@@ -115,7 +115,7 @@ def request(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as e:
-        if e.code == 409:
+        if e.code == 409 and url.startswith(SLSKD_URL):
             raise Disconnected(url) from e
         raise
     return json.loads(raw) if raw else None
@@ -489,18 +489,32 @@ def import_track(request_: Request, pending: Pending) -> tuple[str, int]:
     to another release since the download started, and the file goes onto `current_track`.
     The file is deleted and nothing is imported when there is no such track, as when the track
     has a file by now. It is also deleted when Lidarr's manual-import view of its folder lists
-    no row for it, or when `tags_agree` refuses the row's tag match.
+    no row for it, or when `tags_agree` refuses the row's tag match. The file stays in place
+    when Lidarr answers 404 for the album, because an album that is gone can take no file.
 
     Returns:
         What happened, for the log, and the id of the track the file was for.
+
+    Raises:
+        urllib.error.HTTPError: Lidarr refused any other read, or the import command.
     """
     headers = {"X-Api-Key": LIDARR_API_KEY}
     path = Path(pending.path)
     old = pending.track
-    release_id = monitored_release(
-        request_("%s/api/v1/album/%d" % (LIDARR_URL, old.album_id), headers=headers)
-    )
-    album = Album(old.album_id, old.artist_id, old.artist, release_id)
+    try:
+        found = request_(
+            "%s/api/v1/album/%d" % (LIDARR_URL, old.album_id), headers=headers
+        )
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        e.close()
+        return (
+            "dropped %s and left the file: album %d is gone from Lidarr"
+            % (path.name, old.album_id),
+            old.id,
+        )
+    album = Album(old.album_id, old.artist_id, old.artist, monitored_release(found))
     track = current_track(old, missing_tracks(request_, album))
     if track is None:
         path.unlink(missing_ok=True)
@@ -558,12 +572,26 @@ def import_track(request_: Request, pending: Pending) -> tuple[str, int]:
 
 
 def settle_pending(request_: Request, state: State, now: float) -> list[str]:
-    """Imports the downloads that have arrived and drops the ones that never will."""
+    """Imports the downloads that have arrived and drops the ones that never will.
+
+    An arrived download whose import gets an HTTP error or a timeout stays pending, however
+    long that lasts, and the downloads after it still settle.
+
+    Raises:
+        urllib.error.URLError: Lidarr could not be reached at all.
+    """
     notes, still = [], []
     for p in state.pending:
         path = Path(p.path)
         if path.is_file() and path.stat().st_size == p.size:
-            note, track_id = import_track(request_, p)
+            try:
+                note, track_id = import_track(request_, p)
+            except (urllib.error.HTTPError, TimeoutError) as e:
+                if isinstance(e, urllib.error.HTTPError):
+                    e.close()
+                notes.append("kept %s to import later: %s" % (path.name, e))
+                still.append(p)
+                continue
             notes.append(note)
             back_off(track_id, state, now)
         elif now - p.enqueued > PENDING_TIMEOUT:
@@ -578,7 +606,8 @@ def settle_pending(request_: Request, state: State, now: float) -> list[str]:
 def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
     """One pass: settle arrived downloads, then search up to the budget. Returns a summary."""
     request_ = env.request
-    notes = settle_pending(request_, state, now)
+    for note in settle_pending(request_, state, now):
+        log(note)
     page = request_(
         "%s/api/v1/wanted/missing?page=1&pageSize=%d&monitored=true&includeArtist=true"
         % (LIDARR_URL, PAGE_SIZE),
@@ -588,6 +617,7 @@ def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
     albums.sort(key=lambda a: state.album_turn.get(str(a.id), 0))
     in_flight = {p.track.id for p in state.pending}
     searched = matched = 0
+    notes = []
     for album in albums:
         if searched >= SEARCHES_PER_CYCLE:
             break

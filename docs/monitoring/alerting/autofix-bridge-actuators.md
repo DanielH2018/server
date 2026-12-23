@@ -122,6 +122,14 @@ releases of the album, or one missing track. The download then sits in the queue
   title, because MusicBrainz can give one song a different recording on each release. A
   release fits when every track is covered, or all but one on a release of 8 or more tracks,
   with at most 2 files left over.
+- **A download of several albums** has one queue record per album and is one item, which
+  counts only when every record failed on match failures. Each album that is not complete is
+  compared with its own files alone
+  (`k8s/roles/autofix-bridge/files/lidarr_imports.py:album_files`): the files Lidarr matched to
+  a sibling album and the files it matched to nothing are left out, because they would count as
+  left over against every album. One command imports every album that fits, because Lidarr marks
+  the download imported after the first command. An album that fits no release is named on the
+  Discord line and stays wanted.
 - **What it does.**
   - **A fit** is imported with Lidarr's `ManualImport` command, pinned to that release.
     Lidarr marks the download imported once every file the command names imports.
@@ -198,8 +206,8 @@ The state dir `/var/lib/autofix-fake-remux` is created `sys_user`-owned. Both cr
 shared `hosts/lib/host_lib.py` and run via `uv run --no-project --python <pin>`, the `host_python_version` pin in
 `estate/vars.yml`. monitor-bridge no longer reads these state files, so no
 deploy order applies between `autofix-bridge` and `monitor-bridge`: `fake-remux-health` reads
-the state files itself and writes the three textfile verdicts that the `other-setup-checks` rules
-read.
+the state files itself and writes three textfile verdicts. The `other-setup-checks` rules read
+only `mkv-attachment-repair`.
 
 ## Running either cron by hand
 

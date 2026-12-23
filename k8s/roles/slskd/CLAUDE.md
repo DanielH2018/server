@@ -118,6 +118,13 @@ human in the loop.
   a peer who went offline, backs off its track the same way and the cycle goes on
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on`).
   A disconnected slskd (HTTP 409) ends the cycle. A download that has not arrived in 6 hours is dropped.
+  An arrived file whose album read answers 404 is dropped too: its album is gone from Lidarr, so
+  its track backs off and the file stays for the cleanup
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_album_is_gone_is_dropped_in_place_and_the_next_is_imported`).
+  Any other HTTP error or a timeout from Lidarr during an import logs a `kept` line and keeps the file pending with no age limit,
+  and the cycle goes on to the next file
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_lidarr_fails_on_stays_pending_and_the_next_is_imported`).
+  A Lidarr that cannot be reached at all ends the cycle.
 - **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
   import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat
   is an hour old.

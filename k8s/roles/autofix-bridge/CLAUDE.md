@@ -76,6 +76,10 @@ here must satisfy this summary.
   It **never** blocklists a download whose files Lidarr's
   history shows imported: that one is dismissed
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_an_import_that_still_shows_failed_is_dismissed_once_history_shows_it_imported`).
+  A download of several albums is one item: one command imports every album that fits, and only
+  a download none of whose albums fits is blocklisted
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_download_of_two_albums_is_imported_by_one_command`,
+  `k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_download_none_of_whose_albums_fits_is_blocklisted_once`).
   The backlog search sends one
   `AlbumSearch` for at most `BACKLOG_BATCH` missing albums, and **never** while any missing
   album was searched within `BACKLOG_INTERVAL`
@@ -132,8 +136,8 @@ here must satisfy this summary.
    that one off alone. Its fourth, `files/lidarr_backlog.py`, searches Lidarr's indexers for
    a batch of missing albums every few hours, because Lidarr itself searches an album only
    when it is added; `BACKLOG_BATCH=0` turns it off alone. Its fifth,
-   `files/lidarr_imports.py`, imports a failed Lidarr import whose files fit one release, and
-   blocklists one that fits none. **LIVE
+   `files/lidarr_imports.py`, imports each album of a failed Lidarr import whose files fit one
+   release, and blocklists a download that fits none. **LIVE
    (`DRY_RUN=false`)**, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
    `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr
@@ -141,7 +145,7 @@ here must satisfy this summary.
    `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 2. **Host plane** — the two fake-remux crons, doing work the locked-down container cannot
    (host ffprobe on the media files), each writing a state file `fake-remux-health` reads into
-   a textfile for the `other-setup-checks` rules. Both run as `sys_user`, never root.
+   a textfile. A failed verdict of either pages nobody. Both run as `sys_user`, never root.
    - **The scan never deletes or re-searches**: it flags a file whose quality claims a Remux
      but whose video stream is a re-encode, and seeds the ledger. It ffprobes the file on the
      host, under `media_volume_host_path`.

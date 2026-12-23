@@ -18,7 +18,10 @@ import lidarr_imports as imports
 
 
 def _file(
-    n: int, recording: str | None = None, title: str | None = None
+    n: int,
+    recording: str | None = None,
+    title: str | None = None,
+    album_id: int | None = None,
 ) -> imports.File:
     return imports.File(
         path=f"/data/torrents/Album/{n:02d}.mp3",
@@ -26,6 +29,7 @@ def _file(
         indexer_flags=0,
         recording=recording if recording is not None else f"rec-{n}",
         title=imports.normalise(title if title is not None else f"Song {n}"),
+        album_id=album_id,
     )
 
 
@@ -86,11 +90,13 @@ def test_the_release_with_the_fewest_missing_tracks_wins():
     assert found is not None and found.release_id == 2
 
 
-def _record(n: int, *messages: str, state: str = "importFailed") -> dict:
+def _record(
+    n: int, *messages: str, state: str = "importFailed", album: int | None = None
+) -> dict:
     return {
-        "id": n,
+        "id": n if album is None else 100 * n + album,
         "downloadId": f"{n:040X}",
-        "albumId": n,
+        "albumId": n if album is None else album,
         "title": f"Artist - Album {n}",
         "trackedDownloadState": state,
         "statusMessages": [
@@ -119,10 +125,20 @@ def test_a_failure_with_any_other_message_or_none_is_not_a_candidate():
     assert _failed(_record(3, "Has missing tracks", state="importPending")) == []
 
 
-class _Lidarr:
-    """Answers like Lidarr for one failed download per album id, and keeps the writes.
+def test_a_download_with_one_record_that_failed_otherwise_is_not_a_candidate():
+    assert (
+        _failed(
+            _record(1, "Has unmatched tracks", album=1),
+            _record(1, "Access to the path is denied", album=2),
+        )
+        == []
+    )
 
-    Album `n` has `tracks[n]` on release `n`, the download holds `files[n]`, and a track id in
+
+class _Lidarr:
+    """Answers like Lidarr for failed downloads, and keeps the writes.
+
+    Album `n` has `tracks[n]` on release `n`, download `n` holds `files[n]`, and a track id in
     `held` already has a file in the library. A download in `imported` shows a
     trackFileImported event in its history.
     """
@@ -173,13 +189,12 @@ class _Lidarr:
                     "path": f.path,
                     "quality": f.quality,
                     "indexerFlags": 0,
-                    "tracks": [
-                        {"foreignRecordingId": f.recording, "title": f"Song {i}"}
-                    ]
+                    "album": f.album_id and {"id": f.album_id},
+                    "tracks": [{"foreignRecordingId": f.recording, "title": f.title}]
                     if f.recording
                     else [],
                 }
-                for i, f in enumerate(self.files[n], start=1)
+                for f in self.files[n]
             ]
         if path == "/api/v1/track":
             n = int(query["albumReleaseId"][0])
@@ -358,3 +373,89 @@ def test_a_dry_run_reports_and_changes_nothing(serve):
     _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
     assert (app.commands, app.deletes) == ([], [])
     assert actuator.post[0].startswith("WOULD import [Lidarr] Artist - Album 1")
+
+
+def _two_albums(extra: int = 0) -> _Lidarr:
+    """One download of the 10-track albums 1 and 2, plus `extra` files that match nothing."""
+    files = [_file(n, album_id=1) for n in range(1, 11)]
+    files += [_file(n, album_id=2) for n in range(11, 21)]
+    files += [_file(90 + n, recording="", title="") for n in range(extra)]
+    return _Lidarr(
+        [_record(1, "Has unmatched tracks", album=n) for n in (1, 2)],
+        files={1: files},
+        tracks={1: _tracks(10), 2: _tracks(10, offset=10)},
+    )
+
+
+def _placed(command: dict) -> list[tuple[int, int, int, int]]:
+    """Each file of a command as (artist, album, release, track)."""
+    return [
+        (f["artistId"], f["albumId"], f["albumReleaseId"], *f["trackIds"])
+        for f in command["files"]
+    ]
+
+
+@pytest.mark.parametrize("extra", [0, 3])
+def test_a_download_of_two_albums_is_imported_by_one_command(serve, extra):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    app = _two_albums(extra)
+    actuator = serve(app)
+    summaries = _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    (command,) = app.commands
+    assert _placed(command) == [(501, 1, 1, 100 + n) for n in range(1, 11)] + [
+        (502, 2, 2, 100 + n) for n in range(11, 21)
+    ]
+    assert app.deletes == []
+    assert summaries[-1] == "imports 1 failed, 1 import, 0 blocklist, 0 dismiss"
+    assert actuator.post == [
+        "Imported [Lidarr] Artist - Album 1 — 10 of 10 tracks on release 1; "
+        "10 of 10 tracks on release 2 (3/3)"
+    ]
+
+
+def test_an_album_of_the_download_that_fits_nothing_is_named_and_the_other_imported(
+    serve,
+):
+    app = _two_albums()
+    del app.files[1][15:]
+    actuator = serve(app)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    (command,) = app.commands
+    assert {f["albumId"] for f in command["files"]} == {1}
+    assert app.deletes == []
+    assert "no release fits album 2" in actuator.post[0]
+
+
+def test_a_download_whose_complete_album_is_left_out_imports_the_other(serve):
+    app = _two_albums()
+    app.held = {t.id for t in app.tracks[1]}
+    actuator = serve(app)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    (command,) = app.commands
+    assert {f["albumId"] for f in command["files"]} == {2}
+
+
+def test_a_download_none_of_whose_albums_fits_is_blocklisted_once(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    app = _two_albums()
+    app.files[1] = app.files[1][:5] + app.files[1][10:15]
+    actuator = serve(app)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    assert app.commands == []
+    ((query, body),) = app.deletes
+    assert query["blocklist"] == ["true"]
+    assert body == {"ids": [101]}
+
+
+def test_a_file_two_albums_could_claim_is_imported_onto_one(serve):
+    app = _two_albums()
+    app.files[1][9] = _file(10, recording="elsewhere", title="Intro", album_id=9)
+    del app.files[1][19]
+    for album in (1, 2):
+        last = app.tracks[album].pop()
+        app.tracks[album].append(imports.Track(last.id, last.recording, "intro"))
+    actuator = serve(app)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    (command,) = app.commands
+    paths = [f["path"] for f in command["files"]]
+    assert len(paths) == len(set(paths)) == 19
