@@ -112,7 +112,7 @@ def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
 def test_a_slot_file_that_cannot_be_opened_leaves_the_others_free(tmp_path):
     free = tmp_path / "free.lock"
     with pytest.raises(FileNotFoundError):
-        slots.try_take([free, tmp_path / "missing" / "slot.lock"], queue_machine.SLOTS)
+        slots.try_take([free, tmp_path / "missing" / "slot.lock"], 1)
     release = slots.try_take([free], 1)
     assert release
     release()

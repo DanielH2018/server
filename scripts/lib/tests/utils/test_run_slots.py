@@ -5,16 +5,18 @@ Each holder is a real process, because a slot belongs to a process and its desce
 Run: uv run pytest scripts/lib/tests/utils/test_run_slots.py
 """
 
+import fcntl
 import os
 import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from lib import run_slots
+from lib import flock, run_slots
 from lib.proc_testing import fake_bin, run
 
 PLENTY = 9 * 1024**3
@@ -81,6 +83,61 @@ def test_two_runs_hold_slots_while_memory_is_plentiful_and_a_third_waits(start):
     waiting = _line(third)
     assert waiting.startswith("waiting for a test slot (held by pid ")
     assert str(first.pid) in waiting and str(second.pid) in waiting
+
+
+class _RivalAfterEachTry(list[str]):
+    """Slot paths that let another run try for a slot after each file a take tried."""
+
+    def __init__(self, paths: list[str]):
+        super().__init__(paths)
+        self.rivals_served: list[bool] = []
+
+    def __iter__(self) -> Iterator[str]:
+        for path in list(super().__iter__()):
+            yield path
+            taken = flock.lock_below(self[:], 2)
+            self.rivals_served.append(taken is not None)
+            if taken is not None:
+                os.close(taken)
+
+
+@pytest.mark.parametrize(
+    ("first_is_held", "cap"),
+    [
+        pytest.param(False, 2, id="a take that gets a slot"),
+        pytest.param(True, 1, id="a poll that is refused one"),
+    ],
+)
+def test_a_try_never_refuses_a_slot_to_a_run_that_tries_during_it(
+    tmp_path, first_is_held, cap
+):
+    paths = _RivalAfterEachTry([str(tmp_path / n) for n in run_slots.SLOT_NAMES])
+    holder = flock.lock_file(paths[0]) if first_is_held else None
+    mine = flock.lock_below(paths, cap)
+    for fd in (mine, holder):
+        if fd is not None:
+            os.close(fd)
+    assert (mine is None) == first_is_held
+    assert paths.rivals_served and all(paths.rivals_served)
+
+
+def test_a_wait_that_memory_did_not_cause_does_not_name_memory(slot_env, tmp_path):
+    """Both holders can end between the refused try and the read that names them.
+
+    A shared lock stands in for them: it refuses the try, and the read names no holder.
+    """
+    held = [(tmp_path / name).open("w") for name in run_slots.SLOT_NAMES]
+    for file in held:
+        fcntl.flock(file, fcntl.LOCK_SH)
+    said = []
+
+    def end_the_holders(_: float) -> None:
+        for file in held:
+            file.close()
+
+    with run_slots.hold(said.append, lambda: PLENTY, end_the_holders):
+        pass
+    assert said[0] == "waiting for a test slot (held by a run that just ended)"
 
 
 def test_the_second_slot_stays_shut_below_the_memory_floor(start):
