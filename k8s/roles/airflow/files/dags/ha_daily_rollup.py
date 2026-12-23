@@ -10,7 +10,7 @@ import os
 from datetime import date, datetime, timezone
 
 from homelab_warehouse import ha_rollup as ha
-from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.airflow_dag import daily_rollup, secret_env
 from homelab_warehouse.warehouse import DayNotHeld, TableRows
 
 
@@ -31,4 +31,5 @@ daily_rollup(
     ddl=ha.DDL,
     rows_of=rows,
     problems_of=ha.quality_problems,
+    load_config=secret_env("HA_TOKEN", secret="airflow", key="HA_TOKEN"),
 )

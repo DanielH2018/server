@@ -82,8 +82,6 @@ media_volume_host_path: /srv/media
 pi_peer_backup_src_dir: "/home/{{ sys_user }}/server/containers/wg-easy/config/"
 # upsd's Service, pinned because daniel-box's upsmon.conf names the address.
 nut_k8s_cluster_ip: 10.43.171.124
-# Sonarr's Service, pinned because fake-remux on daniel-box calls it and that host has no cluster DNS.
-sonarr_k8s_cluster_ip: 10.43.114.186
 # The ServiceAccount behind the hosts' read-only kubeconfig, which the audit policy exempts.
 k3s_readonly_sa_name: homelab-readonly
 k3s_readonly_sa_namespace: kube-system

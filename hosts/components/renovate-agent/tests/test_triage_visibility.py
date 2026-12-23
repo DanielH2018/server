@@ -93,7 +93,7 @@ class TestTheRecordAndTheDigest:
 
     def test_a_triaged_pr_left_open_is_named_with_its_caveat(self) -> None:
         """The digest says the PR changed, never that the session is what changed it."""
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(), 0, False),
             al.delta([_pr(1, T0)], [_pr(1, T1)], {}),
             "daniel-box",
@@ -104,7 +104,7 @@ class TestTheRecordAndTheDigest:
         assert "Renovate rebase" in text
 
     def test_an_untouched_pr_gets_no_updated_line(self) -> None:
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(), 0, False),
             al.delta([_pr(1, T0)], [_pr(1, T0)], {}),
             "daniel-box",

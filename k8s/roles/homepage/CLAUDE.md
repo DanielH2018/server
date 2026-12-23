@@ -30,6 +30,10 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   long-open tab shows a checked-off or rescheduled task on its old day too. Flux substitutes
   `${…}` in this Secret, so the script holds no dollar-brace. ENFORCED by
   `tests/services/homepage/test_homepage_reload_on_return.py`.
+- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Nine
+  tiles and the weather have no timer of their own. Keep the weather's `cache:` in
+  `widgets.yaml.j2` below that interval. ENFORCED by
+  `tests/services/homepage/test_homepage_refreshes_widgets.py`.
 - **`custom.js` opens each link on its `.local.` name while the browser is on the LAN.** Keep
   every `href` public. The script switches a link once Jellyfin's `/health` answers on the LAN
   name, so every link stays public while Jellyfin is down. A service that works only on its

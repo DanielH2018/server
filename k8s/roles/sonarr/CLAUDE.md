@@ -59,7 +59,7 @@ conventions.
   each reason and each `DECIDED:` note sits in `builder.py` beside its field.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
   `scripts/renderer/builders/servarr.py:deployment`, which radarr and lidarr call too.
-  `additional_metrics` and `allowed_hosts_extra` are sonarr's alone.
+  `additional_metrics` is sonarr's alone.
 - **The root filesystem is read-only, for all three apps on the shared shape, and each
   role builds its image.** On a read-only root the LinuxServer init skips the `usermod` that
   applies `PUID`, and every `DOCKER_MODS` entry. The show folders on `media-data` are owned by
@@ -97,8 +97,7 @@ conventions.
   The public name still asks for Sonarr's login after Authelia.
 - **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service and the routes,
-  plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
-  address to `allowed_hosts_extra` in `builder.py`. The probes send
+  so a caller by IP sends one of those names as Host. The probes send
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
   ClusterIP under the Service's cluster name through a `--resolve` pin
   (`scripts/diagnostics/probe_lib/health_docker.py:service_name_pin`).

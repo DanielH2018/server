@@ -99,9 +99,9 @@ right, so treat the list as the deliverable and the method as insufficient.
 
 Host → ClusterIP callers targeting a **fenced** pod:
 
-1. `hosts/components/fake-remux` → sonarr, from daniel-box. sonarr's own Ansible-era
-   verify tasks were a second caller until sonarr's Flux flip (D5.20) moved the reads in-cluster.
-   It is same-node and stays that way: sonarr is pinned to daniel-box by the `media-data` PV's
+1. The fake-remux jobs → sonarr, from daniel-box, until #13141 removed the jobs. sonarr's own
+   Ansible-era verify tasks were a second caller until sonarr's Flux flip (D5.20) moved the reads
+   in-cluster. It was same-node: sonarr is pinned to daniel-box by the `media-data` PV's
    *required* `nodeAffinity` (`k8s/roles/media-volume/builder.py:persistent_volume`).
 2. **containerd on daniel-server → `registry`, cross-node, and working.**
    `hosts/components/k3s-agent/templates/registries.yaml.j2` renders
