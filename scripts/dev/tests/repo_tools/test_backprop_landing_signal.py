@@ -104,3 +104,9 @@ def test_the_notes_name_each_counted_pr_and_count_the_rest_by_cause():
         "landing-deploy-failed counts #2, #1, #4",
         "not counted: 1 needs-approval, 2 promote-held",
     ]
+
+
+def test_landings_that_gave_up_waiting_are_a_gap():
+    rows = [_row(n, "ci-timeout", rc=75) for n in (1, 2, 3)]
+    gaps = landing_signal.find_gaps(rows, NOW, OUTCOME)
+    assert [(g.name, g.count) for g in gaps] == [("landing-ci-timeout", 3)]

@@ -57,9 +57,21 @@ def print_blocker_hints(
         sys.stderr.write(line + "\n")
 
 
-def release_for_hold(issue: Issue) -> list[list[str]]:
-    # Load-bearing: `reap` skips held issues, so a claim left on one would never be cleared.
-    return plan_release_held(issue, when=now_iso(), reason="held for the operator")
+def release_before_hold(issue: Issue, plans: list[list[str]]) -> list[list[str]]:
+    """``plans`` with the release of ``issue``'s claim put before the label edit that ends them.
+
+    `reap` skips held issues, so a claim left on one would never be cleared. The release follows
+    the hold comment: were it first, a failed comment would leave the issue neither claimed nor
+    held, and `next` would offer it.
+
+    Args:
+        issue: the issue as loaded. One that already carries a hold gets ``plans`` back unchanged.
+        plans: what `plan_hold` or `plan_lift` returned for it.
+    """
+    if issue.hold is not None:
+        return plans
+    release = plan_release_held(issue, when=now_iso(), reason="held for the operator")
+    return [*plans[:-1], *release, plans[-1]]
 
 
 def cmd_defer(args: argparse.Namespace, tools: FindingsTools) -> int:
@@ -124,12 +136,10 @@ def _run_hold(
     """
     issue = _load_issue(args.number, tools)
     try:
-        plans = plan(issue)
+        plans = release_before_hold(issue, plan(issue))
     except ClaimRefused as exc:
         print(f"#{args.number} refused: {exc.reason}", file=sys.stderr)
         return 3
-    if issue.hold is None:
-        plans += release_for_hold(issue)
     run(plans, args.dry_run, tools)
     print(f"#{args.number} {done}")
     return 0

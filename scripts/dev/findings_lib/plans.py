@@ -154,8 +154,9 @@ def plan_hold(issue: Issue, label: str, *, ask: str = "") -> list[list[str]]:
     turning the operator's own hold into one an agent may lift is the operator's step. An
     `operator-assist` hold posts ``ask`` as an `Operator ask:` comment, which `next --asks`
     reads back; asking again on an issue already held that way posts the new ask alone.
-    Releasing a claim the issue already carries is the caller's job (`plan_release_held`),
-    since `reap` skips held issues.
+    Releasing a claim the issue already carries is the caller's job
+    (`withhold_cli.release_before_hold`). On an issue with no hold yet, the label edit is the
+    last entry.
 
     Raises:
         ClaimRefused: the issue is closed, an `operator-assist` hold has no ``ask``, or the
@@ -172,12 +173,6 @@ def plan_hold(issue: Issue, label: str, *, ask: str = "") -> list[list[str]]:
             f"already `{OPERATOR_ONLY}` — only the operator changes that hold, "
             f"with `reserve {n} --clear`"
         )
-    plans = []
-    if label not in issue.labels:
-        edit = ["issue", "edit", n, "--add-label", label]
-        if OPERATOR_ASSIST in issue.labels:
-            edit += ["--remove-label", OPERATOR_ASSIST]
-        plans.append(edit)
     if label == OPERATOR_ASSIST:
         body = (
             f"{ASK_PREFIX} {ask}\n\n"
@@ -188,7 +183,14 @@ def plan_hold(issue: Issue, label: str, *, ask: str = "") -> list[list[str]]:
             "Held for the operator (`operator-only`): `next` and `claim` skip it, and only "
             "the operator lifts the label."
         )
-    return plans + [["issue", "comment", n, "--body", body]]
+    comment = ["issue", "comment", n, "--body", body]
+    if label in issue.labels:
+        return [comment]
+    edit = ["issue", "edit", n, "--add-label", label]
+    if OPERATOR_ASSIST in issue.labels:
+        edit += ["--remove-label", OPERATOR_ASSIST]
+    # Comment first: a rerun refuses an `operator-only` issue, so a failed comment would be lost.
+    return [comment, edit]
 
 
 def plan_lift(issue: Issue, label: str, *, answer: str = "") -> list[list[str]]:
@@ -218,9 +220,10 @@ def plan_lift(issue: Issue, label: str, *, answer: str = "") -> list[list[str]]:
         body = f"Operator answered: {answer}\n\n`next` may offer it again."
     else:
         body = "Operator-only hold lifted: `next` may offer it again."
+    # Comment first: once the label is gone a rerun refuses, so a failed comment would be lost.
     return [
-        ["issue", "edit", n, "--remove-label", label],
         ["issue", "comment", n, "--body", body],
+        ["issue", "edit", n, "--remove-label", label],
     ]
 
 
@@ -563,7 +566,9 @@ def plan_open(
     Returns:
         A ``(outcome, exit_code, plans)`` tuple: outcome is one of ``created``, ``touched``,
         ``reopened``, ``refuted`` or ``accepted``; exit_code is 3 for the last two, which
-        are the terminal closes nothing reopens; plans is the gh argv list to run.
+        are the terminal closes nothing reopens; plans is the gh argv list to run. A
+        ``reopened`` plan ends with the reopen, and whatever a rerun on an open issue would
+        skip goes before it.
     """
     if existing is None:
         full_body = body
@@ -604,15 +609,16 @@ def plan_open(
         if edit:
             note += " The body carries its detail."
         refile = [] if edit else _plan_refile(existing, body, source)
+        # Reopen last: a rerun on an open issue only touches it, so a failed note would be lost.
         return (
             "reopened",
             0,
             [
                 *edit,
-                ["issue", "reopen", n],
                 ["issue", "comment", n, "--body", note],
                 *refile,
                 *relabel,
+                ["issue", "reopen", n],
             ],
         )
     return (

@@ -25,6 +25,7 @@ from dev.findings_lib.issue_model import (
     IssueState,
     claim_comment,
     release_comment,
+    trailer,
 )
 from dev.findings_lib.milestone import branch_of, description_for
 from dev.findings_lib.plans import (
@@ -35,6 +36,7 @@ from dev.findings_lib.plans import (
     plan_defer,
     plan_hold,
     plan_lift,
+    plan_open,
     plan_release,
     plan_remedy,
 )
@@ -95,6 +97,10 @@ def _apply(issue: Issue, plans: list[list[str]]) -> Issue:
             post = Comment(rest[1], viewer_did_author=True)
             issue = replace(issue, comments=(*issue.comments, post))
             continue
+        if verb == "reopen":
+            assert not rest, argv
+            issue = replace(issue, state=IssueState.OPEN)
+            continue
         assert verb == "edit", argv
         while rest:
             flag, *rest = rest
@@ -106,6 +112,8 @@ def _apply(issue: Issue, plans: list[list[str]]) -> Issue:
                 issue = replace(issue, labels=issue.labels | {value})
             elif flag == "--remove-label":
                 issue = replace(issue, labels=issue.labels - {value})
+            elif flag == "--body":
+                issue = replace(issue, body=value)
             elif flag == "--milestone":
                 issue = replace(issue, milestone=MILESTONES[value])
             elif flag == "--add-blocked-by":
@@ -355,6 +363,73 @@ def test_a_hold_leaves_one_hold_and_only_its_own_lift_takes_it_off(
     lift = _plan(held, plan_lift, {"label": label, "answer": "y"})
     assert lift is not None
     assert _apply(held, lift).hold is None
+
+
+@given(
+    label=st.sampled_from(HOLD_LABELS),
+    lift=st.booleans(),
+    labels=_LABELS,
+    history=_HISTORY,
+    data=st.data(),
+)
+def test_a_hold_or_lift_cut_short_is_finished_by_a_rerun(
+    label, lift, labels, history, data
+):
+    """A gh call that fails after any step loses nothing: the same command again finishes it.
+
+    A comment may be posted twice, so the threads are compared as sets.
+    """
+    if lift:
+        plan, kwargs = plan_lift, {"label": label, "answer": "y"}
+        labels = labels | {label}
+    else:
+        plan, kwargs = plan_hold, {"label": label, "ask": "Run it?"}
+    issue = _issue(labels | {"claude"}, comments=history)
+    first = _plan(issue, plan, kwargs)
+    if first is None:
+        assume(False)
+        return
+    whole = _apply(issue, first)
+    cut = _apply(issue, first[: data.draw(st.integers(0, len(first)), label="steps")])
+    rerun = _apply(cut, _plan(cut, plan, kwargs) or [])
+    assert _state(rerun) == _state(whole)
+    assert {c.body for c in rerun.comments} == {c.body for c in whole.comments}
+
+
+@given(
+    labels=_LABELS,
+    source=st.sampled_from(["backprop", "session"]),
+    leftover=st.booleans(),
+    data=st.data(),
+)
+def test_a_reopen_cut_short_is_finished_by_a_rerun(labels, source, leftover, data):
+    """A gh call that fails before a reopen ends leaves the issue closed, so a rerun repeats it."""
+
+    def plan(issue):
+        outcome, _, plans = plan_open(
+            issue,
+            title="t",
+            body="Regression: 5 since it closed.",
+            labels=["claude", *(["review-leftover"] if leftover else [])],
+            fp="f" * 12,
+            source=source,
+        )
+        return outcome, plans
+
+    fixed = replace(
+        _issue(labels | {"claude"}),
+        state=IssueState.CLOSED,
+        body="Old detail." + trailer("f" * 12, "backprop"),
+    )
+    outcome, first = plan(fixed)
+    assume(outcome == "reopened")
+    whole = _apply(fixed, first)
+    steps = data.draw(st.integers(0, len(first) - 1), label="steps")
+    cut = _apply(fixed, first[:steps])
+    rerun = _apply(cut, plan(cut)[1])
+    assert whole.is_open
+    assert replace(rerun, comments=()) == replace(whole, comments=())
+    assert {c.body for c in rerun.comments} == {c.body for c in whole.comments}
 
 
 @given(

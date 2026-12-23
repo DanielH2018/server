@@ -57,7 +57,7 @@ from dev.findings_lib.plans import (
 )
 from dev.findings_lib.withhold_cli import (
     print_blocker_hints,
-    release_for_hold,
+    release_before_hold,
     split_refs,
 )
 from lib.exit_codes import FINDINGS_BAD_ARGS
@@ -139,9 +139,11 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
         # A `Closes #<n>` merge leaves the claim on the issue; reopening brings it back live,
         # blocking `claim` and withholding it from `next`. Released as its own comment so the body
         # never carries two claim trailers (see the DECIDED marker in `issue_model.claim_of`).
-        plans += plan_release_held(
+        # Before the reopen: a rerun on an open issue releases nothing.
+        release = plan_release_held(
             existing, when=now_iso(), reason="reopened after a re-observation"
         )
+        plans = [*plans[:-1], *release, plans[-1]]
     if blockers:
         plans += plan_add_blockers(existing.number, blockers)
     if args.no_vetted_remediation and "no-vetted-remediation" not in existing.labels:
@@ -153,9 +155,9 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
     if args.reserve and OPERATOR_ONLY not in existing.labels:
         # A matched issue would otherwise drop the flag silently.
         reopened = dataclasses.replace(existing, state=IssueState.OPEN)
-        plans += plan_hold(reopened, OPERATOR_ONLY)
-        if outcome != "reopened" and existing.hold is None:
-            plans += release_for_hold(existing)
+        hold = plan_hold(reopened, OPERATOR_ONLY)
+        # The reopen above has already released the claim.
+        plans += hold if outcome == "reopened" else release_before_hold(existing, hold)
     run(plans, args.dry_run, tools)
     repairable = {k: v for k, v in fields.items() if k != NOT_BEFORE_FIELD}
     fill_missing(existing, repairable, issue_type, tools, args.dry_run)
