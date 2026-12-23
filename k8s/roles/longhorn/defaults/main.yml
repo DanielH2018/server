@@ -3,7 +3,7 @@
 # A version bump is the upgrade: one minor per PR, refresh in the same PR, never automerged
 # (docs/recovery/upgrades/longhorn-upgrade.md).
 # renovate: datasource=github-releases depName=longhorn/longhorn
-k3s_longhorn_version: v1.13.0
+k3s_longhorn_version: v1.13.1
 longhorn_vendored_manifests:
   - name: longhorn.yaml
     url: "https://raw.githubusercontent.com/longhorn/longhorn/{{ k3s_longhorn_version }}/deploy/longhorn.yaml"
