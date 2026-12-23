@@ -1,7 +1,7 @@
 ---
 id: "0013"
 title: daniel-pi stays on Docker and out of the cluster
-status: Accepted
+status: Superseded by ADR-0052
 date: 2026-08-01
 governs: []
 ---
@@ -10,7 +10,11 @@ governs: []
 
 ## Status
 
-Accepted. Decided with [ADR-0002](0002-k3s-over-docker-compose-for-the-cluster-nodes.md).
+Superseded by [ADR-0052](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) on
+2026-12-22. ADR-0052 keeps the Pi out of the cluster and takes Docker off it. The decision was
+accepted on 2026-08-01, with
+[ADR-0002](0002-k3s-over-docker-compose-for-the-cluster-nodes.md).
+
 Amended 2026-10-28: the Pi's services ship in its host package, and `ansible/roles/containers/`
 is retired (*Amendment* below).
 

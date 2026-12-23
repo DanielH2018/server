@@ -17,6 +17,7 @@ from lib import secret_store, yaml_fast
 from lib.json_types import as_list, as_object
 from renderer.renderer_lib.environment import RenderError
 from secrets_mgmt import secret
+from secrets_mgmt.cluster_vars import decrypt
 from secrets_mgmt.cluster_vars_check import file_recipients
 from secrets_mgmt.host_secrets import check as host_check
 
@@ -82,11 +83,20 @@ def test_set_encrypts_to_exactly_the_readers_the_tree_names(
 
 @pytest.mark.parametrize(
     "value",
-    ["a#b=c", " spaced out ", '"quoted"', "back\\slash", "uni é", "#leading"],
+    [
+        "a#b=c",
+        " spaced out ",
+        '"quoted"',
+        "back\\slash",
+        "uni é",
+        "#leading",
+        "a\n\n# b",
+    ],
 )
 def test_a_value_set_for_a_host_reads_back_as_it_was_given(fixture, monkeypatch, value):
     assert _run(fixture, monkeypatch, "set", "new_ui_login", stdin=value) == 0
-    assert _plain(fixture, "new_ui_login") == f"{value}\n"
+    path = _file(fixture, "new_ui_login")
+    assert decrypt(fixture.tree, path, fixture.run) == {"new_ui_login": value}
 
 
 def _render_failing_until_named(fixture, name: str, message: str):
@@ -129,7 +139,8 @@ def test_set_refuses_on_a_render_failure_that_names_no_secret(fixture):
     ("name", "value", "message"),
     [
         ("host_token", "x", "secrets.yml holds it"),
-        ("new_ui_login", "one\ntwo", "holds a line break"),
+        ("new_token", "one\ntwo", "holds a newline"),
+        ("new_ui_login", "one\r\ntwo", "holds a carriage return"),
         ("new_ui_login", "a\\nb", "backslash followed by `n`"),
         ("new_ui_login", "", "empty"),
         ("new_token", 'say "hi"', "holds a double quote"),

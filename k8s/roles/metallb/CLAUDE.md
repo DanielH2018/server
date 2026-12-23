@@ -38,13 +38,16 @@ probes stay green.
 - **The file declares no `caBundle` and no data for the `metallb-webhook-cert` Secret.** The
   controller writes both at runtime, and under server-side apply a field the render does not
   declare stays with the controller, so no patch may declare either.
-- **Two patches give the controller and the speaker requests and a CPU limit, and no memory
-  limit**, `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
+- **Two patches give the controller and the speaker `homelab-critical`, requests and a CPU limit,
+  and no memory limit**, `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
   An OOM kill would drop the load balancer, so the operator ruled that neither
-  container gets a memory limit. Each patch sets `resources` only.
+  container gets a memory limit. Each patch sets `priorityClassName` and `resources` only.
   Upstream ships both with no `resources`, so their pods would run BestEffort, the kubelet's first
   eviction under memory pressure, and an evicted speaker drops the node's announcements.
-  Each patch's header comment names the peak its values were sized from.
+  Without a class the pods sit at priority 0, so a full node evicts them before every app that
+  has one, and a replacement pod cannot preempt an app to get its memory.
+  `tests/k8s/edge/test_metallb_vendored_manifest.py::test_each_metallb_workload_runs_at_homelab_critical`
+  holds the class.
   `tests/k8s/workloads/test_namespace_resource_defaults.py` holds every key but `limits.memory` on both
   containers, and exempts `limits.memory` under a `DECIDED:` marker.
   A kustomize patch cannot read a variable, so
@@ -52,8 +55,8 @@ probes stay green.
   holds each memory request equal to `k3s_metallb_controller_memory_request` or
   `k3s_metallb_speaker_memory_request`, and
   `tests/k8s/edge/test_metallb_vendored_manifest.py::test_no_metallb_workload_runs_besteffort`
-  fails a render that leaves either workload without a request. Changing a request or a limit
-  rolls the speakers, which blips every VIP while the primary node's speaker restarts.
+  fails a render that leaves either workload without a request. Changing the class, a request
+  or a limit rolls the speakers, which blips every VIP while the primary node's speaker restarts.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside
   it in `defaults/main.yml`). A render that drops a CRD would make Flux delete every pool and
   advertisement of its kind. The cost: an object removed from the render stays live until the

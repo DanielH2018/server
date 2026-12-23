@@ -80,8 +80,9 @@ component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
   `ssh-firewall` component declares the two SSH rules as `keep`, `lan-ssh` before
   `ssh-limit`, and `hosts/daniel-pi/package.yml` declares the Pi's three LAN metrics rules.
   The arm adopts each Ansible-era rule in place by relabelling it `homelab:`, deletes the stale
-  `allow 51820/udp`, and leaves the hand-added 51822 allow alone. It sets a default policy only
-  where it differs and enables only an inactive UFW, as the tasks did.
+  `allow 51820/udp`. It sets a default policy only where it differs and enables only an inactive
+  UFW, as the tasks did. The `pi-wireguard` component declares `allow 51822/udp`, and the arm
+  adopts the rule that was added by hand.
   The role keeps no firewall task for any host.
 - **On daniel-server (H7.31), the same arm owns the two SSH rules and declares nothing else.**
   The `k3s` role's agent join rules carry no `homelab:` label, so the arm leaves them until
