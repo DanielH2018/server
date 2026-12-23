@@ -291,6 +291,44 @@ tests:
                 than staying down. Read the host's load and memory, then the exporter pod's
                 restarts and log.
 
+  # The flap arms of a game's exporter whose Deployment wants a pod, and of a job no rule names.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="valheim-stats", instance="valheim-stats.homelab.svc:9420"}'
+        values: '1x10 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1'
+      - series: 'up{job="brand-new-exporter", instance="new:9100"}'
+        values: '1x10 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1'
+      - series: 'kube_deployment_spec_replicas{namespace="homelab", deployment="valheim-stats", job="kube-state-metrics"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ScrapeTargetFlapping
+        exp_alerts:
+          - exp_labels:
+              job: valheim-stats
+              instance: valheim-stats.homelab.svc:9420
+              severity: warning
+              service: game-stats
+            exp_annotations:
+              summary: "valheim-stats: Prometheus's scrapes of the target valheim-stats.homelab.svc:9420 keep failing."
+              description: >-
+                valheim-stats.homelab.svc:9420 of job valheim-stats failed more than 30% of its scrapes over 30
+                minutes, failing at least twice and answering in between, so it flaps rather
+                than staying down. Read the host's load and memory, then the exporter pod's
+                restarts and log.
+          - exp_labels:
+              job: brand-new-exporter
+              instance: new:9100
+              severity: warning
+              service: unmapped
+            exp_annotations:
+              summary: "brand-new-exporter: Prometheus's scrapes of the target new:9100 keep failing."
+              description: >-
+                new:9100 of job brand-new-exporter failed more than 30% of its scrapes over 30
+                minutes, failing at least twice and answering in between, so it flaps rather
+                than staying down. Read the host's load and memory, then the exporter pod's
+                restarts and log.
+
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'

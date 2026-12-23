@@ -28,7 +28,7 @@ from lib.observability import loki_endpoint, prom_endpoint
 from lib.obs_api import loki_query_url, prom_query_url
 
 
-# Prometheus retains ~11.5 days, so a `[30d]` selector silently returns eleven days; `metric`
+# A range selector wider than what Prometheus holds silently returns the shorter span; `metric`
 # measures what is held and says so.
 
 _RANGE_SELECTOR = re.compile(r"\[\s*((?:\d+(?:ms|[smhdwy]))+)\s*(?::[^\]]*)?\]")

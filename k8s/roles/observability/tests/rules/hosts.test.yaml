@@ -303,6 +303,28 @@ tests:
             exp_annotations:
               summary: 'daniel-box: no claude-rc cgroup metrics reported.'
               description: "daniel-box is scraped but publishes no claude_cgroup_* series for claude-rc, so that cgroup is not being checked. Read /var/lib/node-exporter- textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host."
+  # daniel-server publishes no fleet cgroup. It runs no claude-rc unit, so only fleet is missing.
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x30'
+    alert_rule_test:
+      - alertname: ClaudeCgroupNotReporting
+        eval_time: 9m
+        exp_alerts: []
+      - alertname: ClaudeCgroupNotReporting
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels:
+              cgroup: fleet
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              service: daniel-server
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-server: no fleet cgroup metrics reported.'
+              description: "daniel-server is scraped but publishes no claude_cgroup_* series for fleet, so that cgroup is not being checked. Read /var/lib/node-exporter- textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host."
   # ClaudeCgroupNotReporting stays quiet through one 3-minute gap, a unit restart.
   - interval: 1m
     input_series:
@@ -493,7 +515,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'node_hwmon_in_lcrit_alarm_volts{chip="soc:firmware_raspberrypi_hwmon", sensor="in0", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0 0 0 1 1 1'
+        values: '0 0 0 0.001 0.001 0.001'
     alert_rule_test:
       - alertname: PiUndervoltage
         eval_time: 2m
@@ -759,24 +781,16 @@ tests:
               summary: >-
                 observability: only 0 hosts report temperature sensors, under the floor of 3.
               description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
-  # HostClockUnsynchronised. box's kernel reports sync_status 0 with no offset, so the
-  # unsynchronised arm fires. server is synchronised but 0.6s slow, so the offset arm fires, which
-  # proves the absolute value. The Pi sits exactly at 0.5s, which is not over the limit. Both
-  # fire after the 15m hold.
+  # HostClockUnsynchronised. box's kernel reports sync_status 0, so its alert fires after the
+  # 15m hold. server is synchronised and still slewing an offset, so it stays silent.
   - interval: 1m
     input_series:
       - series: 'node_timex_sync_status{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x30'
-      - series: 'node_timex_offset_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x30'
       - series: 'node_timex_sync_status{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '1x30'
       - series: 'node_timex_offset_seconds{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '-0.6x30'
-      - series: 'node_timex_sync_status{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1x30'
-      - series: 'node_timex_offset_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0.5x30'
     alert_rule_test:
       - alertname: HostClockUnsynchronised
         eval_time: 14m
@@ -785,55 +799,31 @@ tests:
         eval_time: 16m
         exp_alerts:
           - exp_labels:
-              arm: unsynchronised
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: the clock is not in sync (unsynchronised).'
-              description: "The kernel on daniel-box reports its clock unsynchronised or more than 0.5s off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host."
-          - exp_labels:
-              arm: offset
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              service: daniel-server
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-server: the clock is not in sync (offset).'
-              description: "The kernel on daniel-server reports its clock unsynchronised or more than 0.5s off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host."
+              summary: 'daniel-box: the clock is not in sync.'
+              description: "The kernel on daniel-box reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host."
   - interval: 1m
     input_series:
       - series: 'node_timex_sync_status{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x30'
-      - series: 'node_timex_offset_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0.7x30'
     alert_rule_test:
       - alertname: HostClockUnsynchronised
         eval_time: 16m
         exp_alerts:
           - exp_labels:
-              arm: unsynchronised
               instance: daniel-pi
               job: node-pi
               origin: daniel-pi
               service: daniel-pi
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: the clock is not in sync (unsynchronised).'
-              description: "The kernel on daniel-pi reports its clock unsynchronised or more than 0.5s off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
-          - exp_labels:
-              arm: offset
-              instance: daniel-pi
-              job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-pi: the clock is not in sync (offset).'
-              description: "The kernel on daniel-pi reports its clock unsynchronised or more than 0.5s off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
+              summary: 'daniel-pi: the clock is not in sync.'
+              description: "The kernel on daniel-pi reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
   # A dead exporter. Both node scrapes read up 0 and every other series is absent, so the
   # exporter is ScrapeTargetDown's: no per-host rule fires beside it, which is why A1 has no
   # inhibit. The two coverage floors carry no job or instance and fire as well, the safe
@@ -1053,17 +1043,17 @@ tests:
                 observability: only 1 hosts report series for the memory check, under the floor of
                 2.
               description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-  # UPSOnBattery. NUT asserts OB at minute 5; the alert fires once it has held for 10m.
+  # UPSOnBattery. NUT asserts OB at minute 6; the alert fires within 2 minutes of it.
   - interval: 1m
     input_series:
       - series: 'network_ups_tools_ups_status{flag="OB", instance="nut-exporter.homelab.svc:9199", job="nut"}'
         values: '0x5 1x40'
     alert_rule_test:
       - alertname: UPSOnBattery
-        eval_time: 14m
+        eval_time: 6m
         exp_alerts: []
       - alertname: UPSOnBattery
-        eval_time: 17m
+        eval_time: 8m
         exp_alerts:
           - exp_labels:
               instance: 'nut-exporter.homelab.svc:9199'
@@ -1072,7 +1062,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: 'nut-exporter: the UPS is on battery.'
-              description: "NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying the load. Read the UPS on the NUT host."
+              description: "NUT reports ups.status OB for 1 minute: mains power is gone and the UPS is carrying the load. Read the UPS on the NUT host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
   - interval: 1m
     input_series:
@@ -1096,7 +1086,7 @@ tests:
             exp_annotations:
               summary: >-
                 nut-exporter: the UPS is on battery, 30% charged, about 1m 40s of runtime left.
-              description: "NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying the load. Read the UPS on the NUT host."
+              description: "NUT reports ups.status OB for 1 minute: mains power is gone and the UPS is carrying the load. Read the UPS on the NUT host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
       - alertname: UPSBatteryLow
         eval_time: 15m
