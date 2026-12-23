@@ -603,8 +603,9 @@ instance of this discipline, and the history entry shows the retirement variant:
   botched rotation locks those three behind a challenge nobody can satisfy until every
   enrolment is redone. Snapshot the PVC in the Longhorn UI first.
 
-  The container reads the current key from its mounted config, so only the **new** value ever
-  reaches a command line. Run these on daniel-box, and **not from a Claude Code session** — a
+  The container reads the current key from its mounted config. The new key travels over stdin to
+  a shell in the container, because `sudo` and the API server both record the arguments of a
+  `kubectl exec`. Run these on daniel-box, and **not from a Claude Code session** — a
   bash-input is transcribed, and a transcribed key is the exposure this file exists to prevent.
 
   The conditions above are gates, and they run as one script before the first command below:
@@ -620,12 +621,14 @@ instance of this discipline, and the history entry shows the retirement variant:
 
   ```bash
   NEW=$(openssl rand -hex 32)
-  sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
-    authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$NEW"
+  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+    IFS= read -r key
+    authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$key"'
 
   # must SUCCEED — the new key opens the data
-  sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
-    authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$NEW"
+  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+    IFS= read -r key
+    authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$key"'
 
   # must FAIL — the config still carries the old key, which should now open nothing
   sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
