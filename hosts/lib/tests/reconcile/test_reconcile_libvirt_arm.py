@@ -1,6 +1,6 @@
 """Reconcile's libvirt arm, against a stub `virsh`.
 
-The clauses are H7's *Red proofs for the checks this slice adds*, libvirt arm. A refused undefine
+A refused undefine
 is drift, so the run succeeds and the updater does not hold the host
 (`test_reconcile_hold_way_out.py` drives the updater). Each red fixture is a copy of reconcile
 with one rule removed (`_reconcile_arms.red`), and its scenario must fail against it.

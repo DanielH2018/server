@@ -5,6 +5,8 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 from renderer.template_filters.service_tier import tier_priority_class
 
+from .jobs import sidecar_volume
+
 SEED_RESOURCES = workload.container_resources(
     cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
 )
@@ -294,25 +296,7 @@ def volumes(ctx: Context) -> list[Manifest]:
             "persistentVolumeClaim": {"claimName": ctx["crowdsec_k8s_claim"]},
         },
         {"name": "crowdsec-tmp", "emptyDir": {}},
-        {
-            "name": "crowdsec-jobs-code",
-            "projected": {
-                "sources": [
-                    {"configMap": {"name": "crowdsec-jobs"}},
-                    {
-                        "configMap": {
-                            "name": "crowdsec-jobs-lib",
-                            "items": [
-                                {
-                                    "key": "check_exporter.py",
-                                    "path": "lib/check_exporter.py",
-                                }
-                            ],
-                        }
-                    },
-                ]
-            },
-        },
+        sidecar_volume(ctx),
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},
         {"name": "crowdsec-jobs-tmp", "emptyDir": {}},
         {"name": "crowdsec-jobs-trace", "emptyDir": {}},

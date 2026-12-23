@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Render, diff and lint the host packages: the checks behind CI's `host_packages` job.
 
-H3's *CI (builds, never signs)* runs these in order. `render` writes every package a tree
+The job runs these in order. `render` writes every package a tree
 holds, `diff` compares the render of the PR head with the render of its merge base, and the
 job ends there when no rendered tree differs. Otherwise the job builds both renders with the
 pinned nfpm, and `lint` checks what it rendered and what it built:
 
-  * the `type: config` lint (H3's *Package rules*, plain files only): no `nfpm.yaml` content
+  * the `type: config` lint (a package ships plain files only): no `nfpm.yaml` content
     entry carries a `type` starting `config`, and no built `.deb` lists a conffile. A conffile
     survives an upgrade that drops or changes it, so the package would stop owning the file it
     ships.
   * the maintainer-script lint: every control script of a built `.deb` holds only the line
     shapes in `SCRIPT_WHITELIST`. `postinst` reloads systemd and starts reconcile without
     blocking, `prerm` stops the package's own `homelab-*` units only on `remove`, and `preinst`
-    refuses a hostname mismatch. The whitelist admits no `dpkg-divert` line; H7's *In-place
-    edits* adds those shapes with the first diversion.
+    refuses a hostname mismatch. The whitelist admits no `dpkg-divert` line,
+    because no package ships a divert (ADR-0029).
 
 `render` runs the renderer that ships in the tree it renders, so a renderer change that alters
 a render shows in the diff. A tree with no `hosts/` directory predates H3.1 and renders no

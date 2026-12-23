@@ -316,8 +316,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       the cluster files to the retired user-home key, so deleting that key's private half
       is what closes it. Rotate through `docs/deploy/secret-rotation.md`, then `host_secrets.py sync daniel-server`
       (**operator-only**) to refresh the host file's copies.
-   Source: `docs/archive/host/h4-secrets-unit.md` ("Which ciphertext each host
-   carries") and `hosts/bootstrap-host.sh` (step 3).
+   Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 12. **daniel-pi's host age key.** `/etc/homelab/age.key` (root, mode 0600) on the Pi is the
     key `homelab-secrets.service` decrypts `secrets/hosts/daniel-pi.sops.yaml` with. The
     Pi generated it at `hosts/bootstrap-host.sh` step 3 on 2026-10-24, so it exists at one
@@ -344,8 +343,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       package's `credentials:` and the outputs it renders. Rotate each through
       `docs/deploy/secret-rotation.md`, then `host_secrets.py sync daniel-pi` (**operator-only**)
       to refresh the host file's copies.
-   Source: `docs/archive/host/h4-secrets-unit.md` (H4.4, H4.5) and
-   `hosts/bootstrap-host.sh` (step 3).
+   Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 
 ### The age keys
 
@@ -1398,7 +1396,7 @@ what each source records — not what "should" have happened.
 | Reading the vault while it is down (*the password vault is unreachable*), and importing *The offline vault export* | **No.** Whether a locked client unlocks offline is unverified, and no import of an export is recorded. | no doc claims otherwise |
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
-| Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **No.** Its guest drill is **operator-only** and waits for the k3s upgrade. CI runs `bootstrap-host.sh` only as far as a simulated install. | `docs/archive/host/h7-delete-ansible.md`, *The proofs* |
+| Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **Partly, once.** The guest drill passed on 2026-11-12 (run `20261112T165424Z`): `bootstrap-host.sh` rebuilt daniel-box in a guest, and k3s, CoreDNS and `ufw` came up. Not drilled: the token, etcd and signing-key restores, daniel-server's join, and real hardware. | `docs/deploy/host-packages.md`, *The guest drill* |
 | Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |

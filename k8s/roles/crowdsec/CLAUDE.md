@@ -159,9 +159,8 @@ chose the sidecar over a `pods/exec` grant.
   limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
 - **The sidecar exports three verdicts on `/metrics`.** `scripts/lib/check_exporter.py` serves `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per job tag,
-  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The role ships it in
-  the `crowdsec-jobs-lib` ConfigMap, and the sidecar's projected `/jobs` volume mounts it at
-  `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
+  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The sidecar's
+  `/jobs` volume mounts it at `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
   rules read it, and netpol-baseline's Prometheus grant admits the port. autofix-bridge and
   monitor-bridge ship the same file, so an edit to it rolls three pods. Its module docstring
   names every transport of the `homelab_check_*` series.

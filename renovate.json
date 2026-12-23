@@ -1061,7 +1061,7 @@
       "automerge": false
     },
     {
-      "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
+      "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1079,7 +1079,7 @@
       "automerge": false
     },
     {
-      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/recovery/upgrades/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
+      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/recovery/upgrades/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1332,7 +1332,7 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29, docs/archive/host/h5-pi-compose.md). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
+      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
       "matchManagers": [
         "custom.regex"
       ],

@@ -137,11 +137,10 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
 ## Module mounting
 
 - **One ConfigMap per module.** `k8s/roles/monitor-bridge/builder.py:script_configmaps` renders each
-  `monitor_bridge_modules` entry as its own ConfigMap, and the Deployment's projected volume
+  module `cli.py` imports as its own ConfigMap, and the Deployment's projected volume
   mounts every one back at its path under `/app`. The shared role's client-side apply caps each
   object near 256 KiB, and the modules total about 700 KB.
-- **A module from `scripts/` ships at its path under `scripts/`.** Each
-  `monitor_bridge_script_modules` entry is read from `scripts/` and mounted at the same path
+- **A module from `scripts/` ships at its path under `scripts/`.** It mounts at the same path
   under `/app`, so `deploy_pipeline.py` imports `from deploy_tools import forge_state,
   promotion_window` in the pod as on a host. `forge_state.py` owns the names `promote` keeps its
   state under and the parse of each read, which `forge.py` and `probe.py landing` use too.

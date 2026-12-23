@@ -49,7 +49,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     the `lapi-register` initContainer on the crowdsec pod registers.
 
     The spec carries `roll_digest8` of the inputs that roll the crowdsec pod: the Deployment,
-    the `crowdsec-jobs` and `crowdsec-jobs-lib` ConfigMaps, and the `crowdsec-config` and
+    the `crowdsec-jobs` ConfigMap, and the `crowdsec-config` and
     `crowdsec-env` Secrets. So every change that rolls the pod renames the Job, and Flux runs
     it again. The node-agent DaemonSet rolls on its own inputs, which stay out: the Job tests
     the LAPI and the edge, not the agents.

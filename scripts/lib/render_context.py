@@ -107,7 +107,7 @@ def render_context(
             With `strict`, it is reported in `UnresolvedVarsError`.
         component_defaults: A host component's ``defaults:`` map, layered with the role
             defaults beneath ``all.yml``. A host_vars value of the same name therefore wins,
-            which an ``overrides`` entry would not (H3's *Component variables*).
+            which an ``overrides`` entry would not.
         withhold: Names removed from every layer before anything resolves. Host mode passes
             the key names of ``secrets.yml``. Under a strict `undefined_cls`, a value that
             reads a withheld name is dropped too.
