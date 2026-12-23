@@ -14,19 +14,21 @@ UNIT = "ExecStart=/usr/lib/homelab/beat --config /etc/homelab/beat.json\n"
 SCRIPT = "DEADLINE_S=900\nwrite_check_textfile beat 1 x $DEADLINE_S\n"
 
 
-def _render(hosts, checks, *, unit=UNIT, script=SCRIPT, config="{}", when=None):
+def _render(
+    hosts, checks, *, unit=UNIT, script=SCRIPT, config="{}", timer="", when=None
+):
     enable = {"target": "timers.target", "when": when} if when else "timers.target"
     component = {
         "files": [
             {"src": "unit", "dst": f"{UNITS}/homelab-beat.service"},
-            {"src": "timer", "dst": f"{UNITS}/homelab-beat.timer"},
-            {"src": "script", "dst": "/usr/lib/homelab/beat"},
+            {"src": "timer.j2", "dst": f"{UNITS}/homelab-beat.timer"},
+            {"src": "script.j2", "dst": "/usr/lib/homelab/beat"},
             {"src": "config", "dst": "/etc/homelab/beat.json"},
         ],
         "enable": {"homelab-beat.timer": enable},
         "checks": checks,
     }
-    sources = {"unit": unit, "timer": "", "script": script, "config": config}
+    sources = {"unit": unit, "timer.j2": timer, "script.j2": script, "config": config}
     root = hosts({"components": ["beat"]}, {"beat": component}, sources)
     return host_mode.render_host("daniel-pi", root)
 
@@ -70,6 +72,23 @@ def test_the_deadline_is_read_wherever_a_producer_holds_it(hosts, sources):
     ]
 
 
+OWNED = {
+    "beat": {
+        "timer": "homelab-beat.timer",
+        "on_calendar": "*:0/5",
+        "deadline_s": 900,
+    }
+}
+TIMER = 'OnCalendar={{ checks["beat"].on_calendar }}\n'
+
+
+def test_the_timer_and_the_script_read_what_the_entry_owns(hosts):
+    script = SCRIPT.replace("900", '{{ checks["beat"].deadline_s }}')
+    package = _render(hosts, OWNED, timer=TIMER, script=script)
+    assert package.files[f"{UNITS}/homelab-beat.timer"][0] == b"OnCalendar=*:0/5\n"
+    assert _series(package)[0].endswith(" 900")
+
+
 def test_a_check_whose_timer_the_host_does_not_enable_is_not_expected(hosts):
     assert CHECK_LIST not in _render(hosts, BEAT, when="1 > 2").files
 
@@ -90,6 +109,12 @@ def test_a_check_whose_timer_the_host_does_not_enable_is_not_expected(hosts):
             BEAT,
             {"script": SCRIPT, "config": '{"deadline_s": 60}'},
             r"deadlines \[60, 900\], not exactly one",
+        ),
+        (OWNED, {"timer": "OnCalendar=hourly\n"}, "not the entry's '\\*:0/5'"),
+        (
+            OWNED,
+            {"timer": TIMER, "script": SCRIPT.replace("900", "60")},
+            "writes the deadline 60, not the entry's 900",
         ),
     ],
 )

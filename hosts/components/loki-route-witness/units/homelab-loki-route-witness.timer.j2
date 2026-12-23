@@ -4,7 +4,7 @@
 Description=Loki read-route witness (timer)
 
 [Timer]
-OnCalendar=*-*-* *:23:00
+OnCalendar={{ checks["loki-read-route-health"].on_calendar }}
 # A slot lost to an outage runs once at boot; a check red before reboot is rerun by the -boot
 # service.
 Persistent=true
