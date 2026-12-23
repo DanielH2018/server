@@ -9,6 +9,10 @@
 # The jails ban through `banaction = ufw`, so the ufw arm's rules and fail2ban's own inserts share
 # one ruleset. fail2ban's rules carry no `homelab:` label, so the arm never deletes one.
 #
+# DECIDED: the sshd jail stays blind to failed logins (2026-12-23). Keys are the only way in, and the
+# failed logins the hosts record come from the LAN, so a working jail would ban the operator's own
+# machines.
+#
 # The Debian package enables fail2ban.service on install, so the component ships no enable link.
 depends:
   - fail2ban
