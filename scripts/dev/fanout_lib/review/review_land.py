@@ -38,11 +38,13 @@ from deploy_tools.land_lib.detach import (
     result_in,
 )
 from deploy_tools.land_lib.outcome import Verdict
+from dev.fanout_lib import operator_waits
 from dev.fanout_lib.land_result import (
     VERDICT_LINE,
     finished,
     last_verdict,
     park_line,
+    reland_command,
 )
 from dev.fanout_lib.review.processes import Runner
 
@@ -235,6 +237,31 @@ def out_of_time(pr: str) -> dict:
         "needs input: the review phases left too little of the unit's run "
         f"time to land safely; land {pr} by hand."
     )
+    return {"type": "result", "is_error": False, "result": f"{text}\n{pr}"}
+
+
+def left_reviewed(pr: str, fixed: str, head: str, hold: str) -> dict:
+    """The batch's final report for a reviewed fix whose PR `hold` keeps from landing.
+
+    Args:
+        pr: the PR's URL.
+        fixed: what the resumed implementer made, such as "conflict resolution".
+        head: the head the review read.
+        hold: the record's `land_hold`. One that waits on the operator is named first and
+            carries no landing command.
+    """
+    passed = f"{fixed} of {pr} passed its review at head {head[:8]}"
+    if operator_waits.reason_of(hold) == "operator-step":
+        text = (
+            "needs input: pass its operator step to the operator before anyone lands it: "
+            f"{hold}. The {passed}."
+        )
+    else:
+        number = pr.rstrip("/").rsplit("/", 1)[-1]
+        text = (
+            f"needs input: the {passed}, and the pipeline did not land it: {hold}. "
+            f"Land it with `{reland_command(number)}`."
+        )
     return {"type": "result", "is_error": False, "result": f"{text}\n{pr}"}
 
 

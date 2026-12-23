@@ -38,6 +38,22 @@ BODY = "the body says "
 REVIEW = "the review asks the operator to rule: "
 UNREAD = "the PR body could not be read"
 PREFIXES = (BOX, BODY, REVIEW, UNREAD)
+# Opens the bracket that holds a PR's other reason. `operator_waits.reason_of` matches some of
+# those reasons at the end of the text, so the closing bracket is what keeps them from matching.
+ALSO = " (also held: "
+
+
+def first(waits: str, other: str) -> str:
+    """One text for a PR that `waits` (a `hold` reason) and `other` may both hold, or "".
+
+    What waits on the operator leads, because `other` reads as a reason a coordinator may land
+    past. A body that could not be read asks nothing, so `other` replaces it.
+    """
+    if not other:
+        return waits
+    if waits in ("", UNREAD):
+        return other
+    return f"{waits}{ALSO}{other})"
 
 
 def hold(body: str | None, review_ask: str = "") -> str:
