@@ -98,7 +98,9 @@
         absence_due: >-
           {% from 'lighting.jinja' import wake_absence_due %}{{ wake_absence_due(elapsed,
              (now() - states['binary_sensor.aqara_fp300_presence'].last_changed).total_seconds()
-             if is_state('binary_sensor.aqara_fp300_presence', 'off') else -1) | bool }}
+             if is_state('binary_sensor.aqara_fp300_presence', 'off') else -1,
+             (now() - states['light.bedroom_lights'].last_changed).total_seconds()
+             if is_state('light.bedroom_lights', 'on') else -1) | bool }}
     - choose:
         - conditions: "{{ in_window and may_light }}"
           sequence:
@@ -141,7 +143,7 @@
             - service: homeassistant.save_persistent_states
         # bedroom_absence_off fires once, 5 min after the FP300 reads empty, and the ramp blocks it, so
         # it never asks again about a room left then.
-        - conditions: "{{ absence_due and is_state('light.bedroom_lights', 'on') }}"
+        - conditions: "{{ absence_due }}"
           sequence:
             - service: script.bedroom_lights_set
               data:

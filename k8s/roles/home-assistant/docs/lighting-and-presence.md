@@ -467,8 +467,9 @@ and the bedtime/wake routines that drive them.
 - **A room left during the wake goes dark 30 min after it.** `bedroom_absence_off` fires once, 5 min
   after the FP300 reads empty, and the wake window blocks it. So `bedroom_wake_ramp` turns the lights
   off from 30 min after the window, once the FP300 has read empty for 5 min (`wake_absence_due`). The
-  operator chose 30 min on 2026-12-23, because the FP300 can lose someone who dozes on. The check
-  repeats each minute for 15 min and reads the saved wake anchor, so an HA restart cannot lose it.
+  operator chose 30 min on 2026-12-23, because the FP300 can lose someone who dozes on. It acts once:
+  lights that such a person asks for afterwards stay on. The check reads the saved wake anchor. A restart
+  inside the 30 min, or across their end, therefore does not lose it.
   `bedroom_absence_off` still applies once the window ends, and it can come first. Its 5 min start when
   the FP300 begins to read empty, so a person who leaves in the ramp's last 5 min, or later, gets a dark
   room 5 min after that reading. So does an empty room when Home Assistant restarts after the ramp.

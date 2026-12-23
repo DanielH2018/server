@@ -392,3 +392,24 @@ def test_a_room_left_during_the_ramp_goes_dark_half_an_hour_after_it(
     levels = _go_on(home, range(25, 95))
     dark = [minute for minute, level in enumerate(levels, 25) if not level]
     assert dark == ([] if off_at is None else list(range(off_at, 95)))
+
+
+@pytest.mark.parametrize(
+    "asked_at",
+    [
+        pytest.param(74.5, id="just before the lights would go off"),
+        pytest.param(80.5, id="after they went off"),
+    ],
+)
+def test_lights_asked_for_by_a_person_the_fp300_does_not_see_stay_on(
+    asked_at,
+):
+    home, _, _ = _wake(25)
+    home.states[PRESENCE] = "off"
+    home.changed[PRESENCE] = WAKE_START + timedelta(minutes=25)
+    _go_on(home, range(25, int(asked_at) + 1))
+    home.call("light.turn_off", {"entity_id": GROUP})
+    home.now = WAKE_START + timedelta(minutes=asked_at)
+    _by_voice(home, brightness_pct=40)
+    after = range(int(asked_at) + 1, 95)
+    assert _go_on(home, after) == [40] * len(after)

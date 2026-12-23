@@ -79,12 +79,16 @@
 {%- endif -%}
 {%- endmacro -%}
 
-{# Whether the lights go off in a room left during the wake: from 30 min after the window, once the
-   FP300 has read empty for 5 min. The FP300 loses a sleeper who dozes on, so the wait is long. It is a
-   span and not one tick, so an HA restart cannot lose it. empty_s is -1 while the FP300 does not read
-   empty. Keep the 90 equal to wake_release_due's end. #}
-{%- macro wake_absence_due(elapsed_min, empty_s) -%}
-{{ 75 <= elapsed_min | float(-1) < 90 and empty_s | float(-1) >= 300 }}
+{# Whether this minute tick turns off the lights of a room left during the wake: 30 min after the
+   window, once the FP300 has read empty for 5 min. The FP300 loses a sleeper who dozes on, so the wait
+   is long. Only the first tick that meets both is due, so lights that a person it does not see asks for
+   later stay on. That is minute 75, or 5 min after an HA restart started the FP300 over. lit_s spares
+   lights that just came on, and is 4 min because after a restart the bulbs can report later than the
+   FP300. empty_s and lit_s are seconds, -1 while the FP300 does not read empty or the lights are off. #}
+{%- macro wake_absence_due(elapsed_min, empty_s, lit_s) -%}
+{%- set e = elapsed_min | float(-1) -%}
+{%- set empty = empty_s | float(-1) -%}
+{{ 75 <= e < 90 and empty >= 300 and (e < 76 or empty < 360) and lit_s | float(-1) >= 240 }}
 {%- endmacro -%}
 
 {# Whether this tick hands the room back to Adaptive Lighting: [45, 90) minutes since the wake anchor,

@@ -285,18 +285,24 @@ def test_asked_level_reads_every_way_to_name_a_level(data, level):
 
 
 @pytest.mark.parametrize(
-    ("elapsed", "empty_s", "due"),
+    ("elapsed", "empty_s", "lit_s", "due"),
     [
-        (74.9, 3000, False),
-        (75, 300, True),
-        (75, 299, False),
-        (89.9, 300, True),
-        (90, 300, False),
-        (80, -1, False),
+        (74.9, 3000, 3000, False),
+        (75, 300, 3000, True),
+        (75, 299, 3000, False),
+        (76, 3000, 3000, False),
+        (89.9, 300, 3000, True),
+        (90, 300, 3000, False),
+        (75, -1, 3000, False),
+        (75, 3000, 240, True),
+        (75, 3000, 239, False),
+        (75, 3000, -1, False),
     ],
 )
-def test_wake_absence_due_waits_half_an_hour_after_the_window(elapsed, empty_s, due):
-    assert render_macro(LIGHT, "wake_absence_due", elapsed, empty_s) == str(due)
+def test_wake_absence_due_waits_half_an_hour_after_the_window(
+    elapsed, empty_s, lit_s, due
+):
+    assert render_macro(LIGHT, "wake_absence_due", elapsed, empty_s, lit_s) == str(due)
 
 
 @pytest.mark.parametrize(

@@ -180,3 +180,28 @@ def test_a_leftover_nightlight_is_dim_amber_and_older_than_any_wake_of_today(
         render_macro(LIGHT, "nightlight_left_on", mode, level, wake_h * 3600)
     )
     assert left is (mode == "xy" and (level or 0) <= 13 and wake_h > 7)
+
+
+@given(
+    empty_from=st.integers(0, 95 * 60),
+    offset_s=st.integers(0, 59),
+    lit_from=st.integers(-3600, 95 * 60),
+)
+def test_an_empty_room_is_put_out_at_one_tick_a_wake_at_most(
+    empty_from, offset_s, lit_from
+):
+    """Ticks run each minute, `offset_s` past the anchor's second. The room stays empty and lit."""
+    due = []
+    for now in range(offset_s, 95 * 60, 60):
+        empty_s = now - empty_from if now >= empty_from else -1
+        lit_s = now - lit_from if now >= lit_from else -1
+        args = (now / 60, empty_s, lit_s)
+        if is_true(render_macro(LIGHT, "wake_absence_due", *args)):
+            due.append(now)
+    first = next(
+        now
+        for now in range(offset_s, 10**5, 60)
+        if now >= max(75 * 60, empty_from + 300)
+    )
+    lit_long_enough = first - lit_from >= 240
+    assert due == ([first] if first < 90 * 60 and lit_long_enough else [])
