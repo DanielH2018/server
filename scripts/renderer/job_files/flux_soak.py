@@ -19,8 +19,9 @@ notification-controller posts as `flux/soak`. In order, it:
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
    `homelab` names another revision. Until the deadline, steps 1 to 3 retry an artifact with no
-   origin key, which a source-controller rollout leaves, and steps 1 to 4 retry a 5xx, a dropped
-   connection or a timeout from a restarting or loaded API server; a 4xx still fails;
+   origin key, which a source-controller rollout leaves. In every step, API server and
+   Prometheus reads retry a 429, a 5xx, a dropped or cut-off answer, a timeout or a temporary
+   DNS failure until a deadline; any other 4xx fails;
 4. waits W past the latest first Ready among the pods R created, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
@@ -391,7 +392,11 @@ def judge_pods(
     before: dict,
     verdict: Verdict,
 ) -> None:
-    """The restart legs over every in-scope pod R created, read after the wait."""
+    """The restart legs over every in-scope pod R created, read after the wait.
+
+    Every read finishes before the first `verdict.fail`, so a caller may retry the whole call.
+    A retry must be of the whole call, because the range window is computed from the clock.
+    """
     namespaces = _namespaces(inputs, scope)
     pods = workload_pods(reads, inputs, namespaces, t0)
     judged, advisory = judged_pods(reads, pods, scope.services)
@@ -478,7 +483,11 @@ def _alert_key(metric: Mapping) -> frozenset:
 
 
 def judge_alerts(reads: Reads, scope: Scope, t0: float, verdict: Verdict) -> None:
-    """A critical or `verify="true"` alert on an in-scope service, activated after T0."""
+    """A critical or `verify="true"` alert on an in-scope service, activated after T0.
+
+    Every read finishes before the first `verdict.fail`, so a caller may retry the whole call.
+    A retry must be of the whole call, because the reads are compared with each other.
+    """
     preexisting: set[frozenset] = set()
     if reads.prometheus_start() > t0:
         # A rule with no `for:` re-activates with a fresh `activeAt` on a Prometheus restart; one
@@ -518,6 +527,8 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     """The soak's verdict on R. Raises SoakError when it cannot reach one."""
     start = reads.clock()
     deadline = start + inputs.wait_seconds
+    # A minute below the Job's `activeDeadlineSeconds`, so an outage ends in the soak's message.
+    judge_deadline = deadline + wait_seconds(inputs, inputs.services)
     sources, artifact = retry_transient(
         reads, deadline, lambda: read_sources(reads, inputs.revision)
     )
@@ -542,17 +553,24 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
         owned.pod["metadata"].get("uid"): restart_counts(owned.pod)
         for owned in first.values()
     }
+    judged, _ = retry_transient(
+        reads, judge_deadline, lambda: judged_pods(reads, first, scope.services)
+    )
     readies = [
-        since
-        for key in judged_pods(reads, first, scope.services)[0]
-        if (since := _ready_since(first[key].pod)) is not None
+        since for key in judged if (since := _ready_since(first[key].pod)) is not None
     ]
     until = max(readies, default=t0) + wait_seconds(inputs, scope.services)
     if until > reads.clock():
         reads.sleep(until - reads.clock())
     verdict.judged, verdict.window = sorted(scope.services), until - t0
-    judge_pods(reads, inputs, scope, t0, before, verdict)
-    judge_alerts(reads, scope, t0, verdict)
+    retry_transient(
+        reads,
+        judge_deadline,
+        lambda: judge_pods(reads, inputs, scope, t0, before, verdict),
+    )
+    retry_transient(
+        reads, judge_deadline, lambda: judge_alerts(reads, scope, t0, verdict)
+    )
     return verdict
 
 
