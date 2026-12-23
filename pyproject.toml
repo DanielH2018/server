@@ -548,8 +548,7 @@ ignore_names = [
 #
 # Fix a diagnostic at its cause rather than widening to `Any` or suppressing it. A line
 # suppression is for a call a test makes wrong on purpose, or an import only the deployed layout
-# or an image supplies, which needs none in a `try` that catches ImportError. cast_quit_app.py
-# carries a `reportMissingImports=false` file comment for pychromecast, which only HA's image has.
+# or an image supplies, which needs none in a `try` that catches ImportError.
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "standard"

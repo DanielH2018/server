@@ -161,12 +161,13 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # The s6 privilege-drop set, and no NET_BIND_SERVICE because HA binds 8123. s6 goes
-        # root -> PUID and never up, so no escalation is needed.
+        # root -> PUID and never up, so no escalation is needed. KILL lets root's s6 signal HA,
+        # which runs as PUID.
         #
         # Read-only root: the image does the init's Python-tree rename and abc's ids at build
         # time, and the init skips every other write outside /config, /run and /tmp.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Still read: init-config-homeassistant re-owns /config to abc on every start.

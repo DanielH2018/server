@@ -1,4 +1,4 @@
-"""What the fan, the purifier, the display and an empty house promise."""
+"""What the fan, the purifier and an empty house promise."""
 
 from collections.abc import Iterator
 
@@ -17,7 +17,6 @@ from bedroom.promises.book import (
     sensed,
     started,
 )
-from bedroom.room import DISPLAY
 from bedroom.trace import Span, Trace, overlap, without
 
 
@@ -167,19 +166,6 @@ def the_purifier_follows_the_person(trace: Trace) -> Iterator[Finding]:
             yield (
                 span.start,
                 f"the purifier ran {span.seconds / MINUTE:.0f} min for nobody",
-            )
-
-
-@rule("bedroom_display_dismiss's description")
-def the_display_sleeps_too(trace: Trace) -> Iterator[Finding]:
-    """The Hub leaves the dashboard within ten minutes of sleep mode."""
-    shown = believed(trace, DISPLAY, "playing")
-    asleep = believed(trace, "input_boolean.bedroom_sleep_mode", "on")
-    for span in overlap(shown, asleep):
-        if span.seconds > 10 * MINUTE:
-            yield (
-                span.start,
-                f"the dashboard stayed up {span.seconds / MINUTE:.0f} min into sleep",
             )
 
 

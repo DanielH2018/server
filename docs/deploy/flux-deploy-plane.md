@@ -687,12 +687,11 @@ step 6 applies.
     kubectl -n flux-system wait kustomization/<tag> --for=condition=Ready --timeout=600s
     ```
 
-    Wait until each reads `Ready`. Then join the agent and run the storage smoke test, which
-    both need Longhorn. The first command runs on daniel-server, and the operator supplies the
-    server token from `docs/recovery/break-glass.md` item 2:
+    Wait until each reads `Ready`. Then join the agent by
+    [Rebuilding daniel-server](host-packages.md#rebuilding-daniel-server), and run the storage smoke
+    test on daniel-box. Both need Longhorn:
 
     ```bash
-    K3S_URL=https://<daniel-box>:6443 K3S_TOKEN=<token> sudo -E hosts/bootstrap-host.sh daniel-server
     sudo .venv/bin/python -B scripts/diagnostics/storage_smoke.py
     ```
 

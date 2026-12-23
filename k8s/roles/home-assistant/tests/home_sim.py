@@ -377,7 +377,10 @@ class HomeSim:
                 self._timers.pop(key, None)
                 if trigger.get("to", new.state) != new.state:
                     continue
-                if "from" in trigger and (old is None or trigger["from"] != old.state):
+                origins = trigger.get("from", old and old.state)
+                if (old and old.state) not in (
+                    origins if isinstance(origins, list) else [origins]
+                ):
                     continue
                 event = SimpleNamespace(
                     id=trigger.get("id"),

@@ -38,7 +38,10 @@ class _Checkout:
         )
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
             tar.extractall(self._dir.name, filter="data")
-        return Path(self._dir.name) / SHIPPED
+        files = Path(self._dir.name) / SHIPPED
+        # Older commits cast to a Nest Hub, which the simulated house lacks.
+        (files / "automations" / "display.yaml").unlink(missing_ok=True)
+        return files
 
     def __exit__(self, *_: object) -> None:
         self._dir.cleanup()

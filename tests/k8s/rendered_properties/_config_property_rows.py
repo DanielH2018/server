@@ -255,6 +255,24 @@ def _local_wildcard_offence(role: str, data: dict) -> str | None:
 _PIHOLE_WILDCARD = "address=/local.example.com/10.0.0.2\nlocal=/local.example.com/\n"
 
 
+def _unbound_recovery_offence(role: str, data: dict) -> str | None:
+    options = dict(
+        line.split(":", 1)
+        for line in map(str.strip, data.get("my_settings.conf", "").splitlines())
+        if ":" in line and not line.startswith("#")
+    )
+    if int(options.get("infra-host-ttl", "900")) > 60:
+        return "`infra-host-ttl` is over 60s, so unbound skips a recovered server for longer"
+    if options.get("infra-keep-probing", "no").strip() != "yes":
+        return (
+            "`infra-keep-probing` is not `yes`, so unbound stops probing a dead server"
+        )
+    return None
+
+
+_UNBOUND_RECOVERS = "server:\n    infra-host-ttl: 60\n    infra-keep-probing: yes\n"
+
+
 _QUIET_APPS = {
     ("blackbox-exporter", "blackbox-exporter"),
     ("karakeep", "karakeep"),
@@ -436,6 +454,23 @@ CONFIG_PROPERTIES = (
                 },
             ),
             ("pihole", {"02-wildcard.conf": "local=/local.example.com/\n"}),
+        ),
+        must_find=frozenset({"pihole-dns-config"}),
+    ),
+    Property(
+        name="pihole-unbound-retries-dead-servers-within-a-minute",
+        reason=(
+            "unbound's probes query a name it answers itself, so a WAN outage no longer restarts "
+            "it, and a restart was what cleared its memory of servers it had marked dead. With "
+            "the defaults, `infra-host-ttl: 900` and `infra-keep-probing: no`, public names can "
+            "keep failing for 15 minutes after the WAN returns (#13146)."
+        ),
+        select=_pihole_dns_config,
+        offence=_unbound_recovery_offence,
+        red=("pihole", {"my_settings.conf": "server:\n    infra-keep-probing: yes\n"}),
+        green=("pihole", {"my_settings.conf": _UNBOUND_RECOVERS}),
+        more_red=(
+            ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
         must_find=frozenset({"pihole-dns-config"}),
     ),
