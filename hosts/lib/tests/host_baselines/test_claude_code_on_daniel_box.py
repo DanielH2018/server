@@ -298,7 +298,6 @@ ALWAYS_RETIRED = {
     f"{TEXTFILES}/gitops_tick.prom",
     f"{TEXTFILES}/setup-drift-check.prom",
     f"{TEXTFILES}/registry-gc.prom",
-    f"{TEXTFILES}/eval-run.prom",
 }
 
 
