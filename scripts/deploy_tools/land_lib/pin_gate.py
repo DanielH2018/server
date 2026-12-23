@@ -109,11 +109,7 @@ def _who(ln: Landing) -> str:
 def _merge_base(ln: Landing, head: str) -> str:
     """Fetch the PR's head and master, then their merge base, or die."""
     pr = ln.opts.pr
-    fetched = ln.git(
-        "fetch", "-q", "--no-write-fetch-head", "origin", f"refs/pull/{pr}/head", BRANCH
-    )
-    if fetched.returncode != 0:
-        ln.die(f"could not fetch PR #{pr}'s head and {BRANCH} for the pin gate", 1)
+    ln.fetch_branch(f"refs/pull/{pr}/head")
     base = ln.git("merge-base", f"origin/{BRANCH}", head)
     if base.returncode != 0 or not base.stdout.strip():
         ln.die(
@@ -160,8 +156,9 @@ def land_rule(ln: Landing, pins: list[str]) -> None:
             f"could not read `{LAST_GOOD_TAG}`'s commit, so PR #{pr} waits: {exc}", 1
         )
     # DECIDED: an absent `last-good` refuses rather than falling back to `prod` or to "no
-    # range". `promote` seeds the tag on its first run, so its absence means the promotion
-    # plane is not running yet, and a bump merged then has nothing that would hold it.
+    # range". A first run's `settle` tags it and no run deletes it, so its absence means that
+    # no promotion has verified yet or that GHCR's 404 is false. A bump merged then has no
+    # verified commit to be judged against or reset to.
     if last_good is None:
         ln.die(
             f"`{LAST_GOOD_TAG}` does not exist, so whether a bump of "
@@ -270,8 +267,7 @@ def recheck_before_merge(ln: Landing, pins: list[str]) -> None:
     """
     if not pins:
         return
-    if ln.git("fetch", "-q", "origin", BRANCH).returncode != 0:
-        ln.die(f"could not fetch {BRANCH} to re-check the land rule — not merging", 1)
+    ln.fetch_branch()
     land_rule(ln, pins)
 
 

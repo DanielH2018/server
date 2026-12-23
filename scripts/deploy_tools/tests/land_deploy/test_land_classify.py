@@ -20,7 +20,8 @@ def test_resolve_records_the_merge_sha_and_fetches_master(landing):
     classify.resolve(ln)
     assert ln.merge_sha == MERGE_SHA and ln.ledger.merge_sha == MERGE_SHA
     assert ln.ledger.t_merged is not None
-    assert ("git", ("fetch", "-q", "origin", "master"), {"cwd": PRIMARY}) in calls
+    fetch = ("fetch", "-q", "--no-write-fetch-head", "origin", "master")
+    assert ("git", fetch, {"cwd": PRIMARY}) in calls
 
 
 def test_a_pr_with_no_merge_commit_dies(landing):

@@ -19,19 +19,30 @@ from typing import Any, NoReturn
 
 from deploy_tools.land_lib.ledger import Ledger
 from deploy_tools.land_lib.options import Options
-from deploy_tools.land_lib.outcome import Outcome
-from deploy_tools.land_lib.pr_json import PrView, parse_view, rest_filter
+from deploy_tools.land_lib.outcome import Cause, Outcome
+from deploy_tools.land_lib.pr_json import (
+    PrView,
+    parse_file,
+    parse_view,
+    rest_filter,
+    touched_paths,
+)
 from deploy_tools.land_lib import gh_read
 from deploy_tools.land_lib.tools import Classifier, Tools
 from deploy_tools.land_lib.transitions import Transitions
 from lib import gh_rate_limit
-from lib.json_types import as_object
+from lib.json_types import JsonObject, as_list, as_object, as_object_list
 
 BRANCH = "master"
 
 # Seconds between attempts at fetching origin/master: three attempts in all. A fetch that fails
 # once has answered seconds later.
 FETCH_BACKOFF_S = (5, 15)
+
+# The most files `gh pr view --json files` lists, however many the PR changes.
+VIEW_FILES_MAX = 100
+# One call of `Landing.listing` fetches every page, up to 30 of them.
+LISTING_TIMEOUT_S = 180
 
 
 @dataclass(frozen=True)
@@ -180,14 +191,40 @@ class Landing:
         print(f"== {line}", flush=True)
         self.warnings.append(line)
 
-    def die(self, msg: str, rc: int, verdict: str | None = None) -> NoReturn:
+    def die(
+        self,
+        msg: str,
+        rc: int,
+        verdict: str | None = None,
+        cause: Cause | None = None,
+    ) -> NoReturn:
         """Stop with a VERDICT line naming `msg` on stdout, or `land: <msg>` on stderr without one.
 
         `rc` has no default: one of 2 collided with three other meanings of 2, so
         every caller names a code land.sh documents. An exit-1 stop with no `verdict` prints
-        `refused` (`Outcome`); exit 64 prints no VERDICT line.
+        `refused` (`Outcome`); exit 64 prints no VERDICT line. `cause` reaches the ledger only
+        when this end is the landing's own (`Outcome.cause`).
         """
-        raise Outcome(rc, f"PR #{self.opts.pr} — {msg}", verdict, error=msg)
+        raise Outcome(
+            rc, f"PR #{self.opts.pr} — {msg}", verdict, error=msg, cause=cause
+        )
+
+    def rerun_cause(self, exc: Exception | None = None) -> Cause | None:
+        """`read-failed` for an end that only a re-run clears, else None.
+
+        Args:
+            exc: what the read raised; None for a git fetch that failed on every attempt.
+
+        Returns:
+            None for a read GitHub answered with a refusal or with something unreadable. None
+            also once the PR has merged, because a reader takes `refused` with `next=rerun` as
+            "nothing merged" (`fanout_lib/land_result.py:park_line`).
+        """
+        if self.ledger.t_merged is not None:
+            return None
+        if exc is None or (isinstance(exc, gh_read.GhReadFailed) and exc.passing):
+            return Cause.READ_FAILED
+        return None
 
     def finish(
         self, verdict: str, rc: int, detail: str, recorded: str = ""
@@ -227,13 +264,13 @@ class Landing:
         would otherwise propagate out of the phase and annotate as `aborted` with no line
         saying which PR read failed.
 
-        A timeout or a 5xx is retried first (`gh_read`).
+        A read GitHub did not answer is retried first (`gh_read`).
         """
         pr = self.opts.pr
         try:
             return self.read_view(fields)
         except gh_read.GhReadFailed as exc:
-            self.die(f"could not read PR #{pr}: {exc}", 1)
+            self.die(f"could not read PR #{pr}: {exc}", 1, cause=self.rerun_cause(exc))
         except ValueError as exc:
             # json.JSONDecodeError is a ValueError subclass.
             self.die(f"could not read PR #{pr}: unparseable gh output: {exc}", 1)
@@ -262,8 +299,36 @@ class Landing:
 
         return self.read(call, label)
 
+    def listing[T](self, what: str, parse: Callable[[JsonObject], T]) -> list[T]:
+        """Every entry of the PR's REST `what` listing (`files`, `reviews`), across all pages.
+
+        `parse` runs inside the read, so an entry of the wrong shape raises as an unparseable
+        answer does.
+
+        Raises:
+            gh_read.GhReadFailed: GitHub did not answer, after `gh_read`'s retries and waits.
+            ValueError: gh answered with something that is not that listing.
+        """
+        label = f"gh api pulls/{what}"
+        url = f"repos/{{owner}}/{{repo}}/pulls/{self.opts.pr}/{what}"
+
+        def call() -> list[T]:
+            got = self.tools.gh_json(
+                "api", "--paginate", "--slurp", url, timeout=LISTING_TIMEOUT_S
+            )
+            return [
+                parse(entry)
+                for page in as_list(got or [], label)
+                for entry in as_object_list(page, f"{label} page")
+            ]
+
+        return self.read(call, label)
+
     def changed_paths(self, head: str) -> list[str]:
-        """The paths the PR changes, as `gh pr view` lists them with the PR at `head`.
+        """The paths the PR changes with the PR at `head`, a large PR's renamed-from paths included.
+
+        `gh pr view` lists at most `VIEW_FILES_MAX` files, so a PR it lists that many for is
+        read from the REST listing, which also names each rename's old path.
 
         The list is read from GitHub once per head: a call for the head the last read found
         returns that read. The merge wait reads it before it asks for the landing turn
@@ -283,9 +348,11 @@ class Landing:
             return parse_view(as_object(got, label))
 
         view = self.read(call, label)
-        paths = tuple(f["path"] for f in view.get("files", []))
-        self._changed = (view.get("headRefOid", ""), paths)
-        return list(paths)
+        paths = [f["path"] for f in view.get("files", [])]
+        if len(paths) >= VIEW_FILES_MAX:
+            paths = touched_paths(self.listing("files", parse_file))
+        self._changed = (view.get("headRefOid", ""), tuple(paths))
+        return paths
 
     def remedy(self, why: str, otherwise: str) -> str:
         """The next step after GitHub refused a write with `why`: `otherwise`, or a rate limit's.
@@ -303,24 +370,31 @@ class Landing:
         """git in the PRIMARY checkout, never raising; callers read returncode."""
         return self.tools.git(*args, cwd=self.opts.primary, check=False)
 
-    def fetch_branch(self) -> None:
-        """Fetch origin/master into the primary checkout, retried after each failed attempt.
+    def fetch_branch(self, *refs: str) -> None:
+        """Fetch origin/master and `refs` into the primary checkout, retrying a failed attempt.
+
+        It writes no `FETCH_HEAD`, which every landing on the host would share.
 
         Raises:
-            Outcome: `refused`, once every attempt failed. With `merge_sha` set the PR is
-              already merged, so the detail names the merge commit and the re-run that follows
-              it through; otherwise it says only that the fetch failed.
+            Outcome: `refused`, once every attempt failed, naming git's own message. With
+              `merge_sha` set the PR is already merged, so the detail names the merge commit
+              and the re-run that follows it through.
         """
+        why = f"could not fetch origin/{BRANCH} in {len(FETCH_BACKOFF_S) + 1} attempts"
         for wait in (*FETCH_BACKOFF_S, None):
-            if self.git("fetch", "-q", "origin", BRANCH).returncode == 0:
+            fetched = self.git(
+                "fetch", "-q", "--no-write-fetch-head", "origin", *refs, BRANCH
+            )
+            if fetched.returncode == 0:
                 return
             if wait is not None:
                 self.tools.sleep(wait)
-        why = f"could not fetch origin/{BRANCH} in {len(FETCH_BACKOFF_S) + 1} attempts"
+            elif said := " ".join(fetched.stderr.split()):
+                why = f"{why}: {said}"
         if self.merge_sha:
             self.die(
                 f"merged as {self.merge_sha[:8]}, deploy not followed: {why}; "
                 f"re-run land.sh --pr {self.opts.pr} to follow the merge through",
                 1,
             )
-        self.die(why, 1)
+        self.die(why, 1, cause=self.rerun_cause())

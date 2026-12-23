@@ -1094,7 +1094,7 @@ A field the landing never reached reads `-`.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
   another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
   beside `refused` means the PR was closed without merging; it keeps `refused`'s
-  `next=fix-and-rerun`, and backprop's landing signal does not count it. Five more causes
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Six more causes
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
@@ -1102,8 +1102,16 @@ A field the landing never reached reads `-`.
       fire is more than 45 minutes away, so the detail names the updater's start command.
     - `own-red` beside `ci-red`: master CI is red on the merge commit itself and green on
       its first parent, so this PR's change turned master red.
-    - `master-moved` beside `refused` and exit 1: the landing already re-ran from a fresh
-      checkout, and master moved past its landing code again before the merge.
+    - `master-moved` beside `refused` and exit 1: master moved past something the landing
+      needs, and a re-run catches up, so `next=rerun`. Either the landing already re-ran from
+      a fresh checkout and master moved past its landing code again before the merge, or
+      master changed a path the PR changes since the run that tested its green head. An
+      approved head, or one `LAND_REQUIRE_HEAD` names, needs a new head instead and carries no
+      cause.
+    - `read-failed` beside `refused` and exit 1: a GitHub read or a git fetch still failed
+      after its retries, before anything merged. GitHub never answered or refused the
+      caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
+      and neither does a read that fails once the PR has merged.
     - `needs-approval` beside `refused`: the landing policy needs the operator's approval,
       and the operator's latest review does not approve the head, so `next=operator`.
 - `sha` is the merge commit's first 8 characters, and `merge` is the whole commit. A landing

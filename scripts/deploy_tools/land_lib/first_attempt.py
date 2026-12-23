@@ -63,6 +63,7 @@ def record(ln: Landing) -> None:
         ln.die(
             f"could not record this landing attempt on {head[:9]} ({exc}); re-run this",
             1,
+            cause=ln.rerun_cause(exc),
         )
 
 
