@@ -339,7 +339,7 @@ ROWS = (
         min_matches=149,
         must_find=frozenset(
             {
-                "k8s/templates/cron-worktree.j2",
+                "k8s/templates/Dockerfile-sports-python.j2",
                 "k8s/roles/karma/templates/config/karma.yaml.j2",
                 "k8s/roles/pihole/builder.py",
                 "k8s/roles/crowdsec/builder_lib/engine.py",

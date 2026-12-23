@@ -82,7 +82,7 @@ and placeholder mode.
 - The render-diff gate's arm 5 refuses the cutover of a suspended role. That role moves in the
   PR that resumes it, or after.
 - The renderer carries one manifest path. Every shared shape lives in the builder library, and
-  `k8s/templates/` holds only the host cron macro.
+  `k8s/templates/` holds only the Dockerfile fragments that more than one role's image includes.
 - Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
   into the builder source beside the field it governs.
 - A builder is code the render runs, so each call runs it twice in forked child processes

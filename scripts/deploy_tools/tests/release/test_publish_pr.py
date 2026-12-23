@@ -1,4 +1,4 @@
-"""publish_pr.py: the sequence three crons run, executed rather than grepped.
+"""publish_pr.py: the sequence docs-refresh runs, executed rather than grepped.
 
 The textual guards in hosts/tests/repo_crons/test_cron_scripts_publish_via_pr.py pinned four
 properties of the inline block -- a PR is opened, only the run's branch is pushed, the failure
