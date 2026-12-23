@@ -31,6 +31,7 @@ failed checks named.
 from functools import partial
 
 
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.delta_confirm import split_confirmed
@@ -115,7 +116,7 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
                 "the PR's head could not be read before the CI fix, so the implementer was "
                 "not resumed. Run `fanout.py place resume <run-id> <batch>` again"
             )
-            return landing, _needs_input(record.pr, why)
+            return landing, {**_needs_input(record.pr, why), RAN_NOTHING: True}
         ci_fix(pipe, landing.line, failures)
         after = pr_head(pipe.run, record.pr, repo)
         if not after:

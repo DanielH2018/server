@@ -88,6 +88,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from deploy_tools.land_lib.detach import batch_log_dir
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
@@ -345,7 +346,8 @@ class Pipeline(BatchRun):
         reviewed = last_review(self.state_dir, self.batch)
         if reviewed.held and not reviewed.landed_since(landed):
             why = "The resume ran nothing, because no landing is newer than this hold"
-            return needs_input(record, f"{reviewed.held} {why}")
+            report = needs_input(record, f"{reviewed.held} {why}")
+            return {**report, RAN_NOTHING: True}
         try:
             first = json.loads(
                 (self.worktree / ".fanout" / "implement.json").read_text()

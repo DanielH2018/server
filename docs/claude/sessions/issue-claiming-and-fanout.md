@@ -794,7 +794,8 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   and a PR with no landing log whose branch merges cleanly.
 - **A PR its review held.** When the batch's last record holds the PR for a review that did
   not complete or for a confident finding, the unit runs nothing until a landing newer than
-  that record has run. The batch ends `needs input:` with the same hold. Review the diff
+  that record has run. The batch ends `needs input:` with the same hold, pages nobody, and
+  the resume does not count towards the bound below. Review the diff
   and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
   (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and

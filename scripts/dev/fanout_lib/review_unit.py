@@ -53,7 +53,7 @@ def run(pipeline: Pipeline, argv: list[str]) -> dict:
         return pipeline.run_all()
     request = json.loads((pipeline.worktree / RESUME_REQUEST).read_text())
     return pipeline.run_resume(
-        str(request["pr"]), str(request["line"]), str(request["landed"])
+        str(request["pr"]), str(request["line"]), str(request.get("landed", ""))
     )
 
 

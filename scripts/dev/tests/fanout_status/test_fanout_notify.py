@@ -161,6 +161,15 @@ def test_a_needs_input_batch_the_delayed_alert_would_miss_pages_at_once(
     assert calls == [page_command(unit, "needs-input")], line
 
 
+def test_a_resume_that_ran_nothing_pages_nobody(tmp_path) -> None:
+    d = fanout(tmp_path, None)
+    report = {"type": "result", "result": "needs input: held.", "ran_nothing": True}
+    (d / "report.json").write_text(json.dumps(report) + "\n")
+    run = Recorder()
+    notify(B, EXITED_0, d, no_merge, run, lambda _: False)
+    assert run.calls == []
+
+
 def test_a_landed_batch_pages_nothing(tmp_path) -> None:
     run = Recorder()
     d = fanout(tmp_path, f"Opened {PR}.", verdict="VERDICT: settled")

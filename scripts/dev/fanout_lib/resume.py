@@ -32,7 +32,8 @@ stamp sorts by time. The newest of these is the PR's last landing:
 `LAND-RESULT:` line's `verdict` field, or the last `VERDICT:` line of a log with none.
 
 THE BOUND. `MAX_RESUMES` per batch of either kind, counted in the manifest as
-`Batch.conflict_resumes`.
+`Batch.conflict_resumes`. A resume whose report says it ran nothing (`RAN_NOTHING`) is taken
+back off the count by the next one.
 """
 
 import argparse
@@ -47,6 +48,7 @@ from deploy_tools.land_lib import detach, serial_lock
 from dev.fanout_lib import launch as launch_mod
 from dev.fanout_lib import launch_lock, sizing
 from dev.fanout_lib import manifest as manifest_mod
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.land_result import FINISHED_VERDICTS, last_verdict, reland_command
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.review.api import MERGE_CONFLICT, PR_CI_RED
@@ -72,7 +74,7 @@ LANDER_LOGS = Path.home() / ".local" / "state" / "fanout-server-lander" / "logs"
 LOCK_TIMEOUT_S = 30.0
 _STAMP = re.compile(r"land\d+-(.+)\.log$")
 _ACTIVE = re.compile(r"(?m)^ActiveState=(\S+)")
-_SECTION = re.compile(r"(?m)^--- (tree|landing|conflicts)\n")
+_SECTION = re.compile(r"(?m)^--- (tree|idle|landing|conflicts)\n")
 _LIVE = frozenset({"active", "activating", "deactivating"})
 
 # Beyond `launch.SNAPSHOT_PATHS`: the files a pipeline reads from its source root at start
@@ -122,7 +124,7 @@ class Resumable:
     """A finished batch that passed every check, and what its resumed unit is told.
 
     Attributes:
-        batch: the batch's manifest entry.
+        batch: the batch's manifest entry, a last resume that ran nothing not counted.
         pr: its open PR's URL.
         line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
             `unlanded_conflict` builds for a PR that conflicts before any landing.
@@ -147,6 +149,8 @@ def read_command(b: Batch) -> str:
     return (
         f"{unit_props_command(b)}; "
         f"echo '--- tree'; test -d {b.worktree}/.fanout && echo standing; "
+        f"echo '--- idle'; "
+        f"grep -s '\"{RAN_NOTHING}\": true' {b.worktree}/.fanout/report.json; "
         f"echo '--- landing'; "
         f"log=$({detach.trusted_dir_test(logs)} && "
         f"ls {logs}/land*-*.log 2>/dev/null | tail -n 1); "
@@ -334,6 +338,9 @@ def resumable(
             f"with {SERVER_TARGET.base}; "
             f"name the log with --log <path>, or land the PR with `{reland_command(pr)}`"
         )
+    # A unit killed before it reports leaves the last run's report in place.
+    if "Result=success" in head.splitlines() and sections.get("idle", "").strip():
+        b = b.last_resume_uncounted()
     if b.conflict_resumes >= MAX_RESUMES:
         if files:
             left = f"#{pr} still conflicts with {SERVER_TARGET.base} in: {', '.join(files)}"
@@ -470,7 +477,7 @@ def _resume_locked(
     except launch_mod.LaunchError as exc:
         error(" ".join(f"{b.batch} on {b.host}: {exc}".split()))
         return FANOUT_PLACE_FAILED
-    resumed = b.resumed_for_conflict()
+    resumed = found.batch.resumed_for_conflict()
     run.batches[index] = resumed
     manifest_mod.save(run, root=root)
     print(

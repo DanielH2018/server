@@ -130,6 +130,15 @@ def test_a_ci_fix_no_review_passed_is_not_landed_by_a_second_resume(tmp_path, re
     assert _phases(run) == [] and not _landings(run)
 
 
+def test_a_request_that_names_no_landing_time_leaves_the_pr_held(tmp_path):
+    """A coordinator's checkout from before the field existed writes such a request."""
+    pipeline, run = _held_ci_fix(tmp_path, red=False, landed="")
+    (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))
+    report = review_unit.run(pipeline, [RESUME_FLAG])
+    assert report["result"].startswith("needs input: ") and report["ran_nothing"]
+    assert not _landings(run)
+
+
 def test_a_held_pr_a_person_has_since_landed_by_hand_is_resumed(tmp_path):
     pipeline, run = _held_ci_fix(tmp_path, red=True, landed="20261204-000001")
     final = review_unit.run(pipeline, [RESUME_FLAG])
