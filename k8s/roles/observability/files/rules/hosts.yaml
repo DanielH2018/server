@@ -341,36 +341,6 @@ groups:
         {{ $labels.origin }} is scraped but its node-exporter publishes no node_hwmon_temp_celsius series
         outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the
         host.
-  - alert: CPUThermalThrottled
-    expr: |
-      max by (origin, job, instance) (
-        node_cooling_device_cur_state{origin="daniel-box", type="Processor"}
-      ) > 0
-    for: 15m
-    labels:
-      severity: warning
-      service: daniel-box
-    annotations:
-      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
-      description: >-
-        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
-        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
-        the cooling devices under /sys/class/thermal.
-  - alert: CPUThermalThrottled
-    expr: |
-      max by (origin, job, instance) (
-        node_cooling_device_cur_state{origin="daniel-server", type="Processor"}
-      ) > 0
-    for: 15m
-    labels:
-      severity: warning
-      service: daniel-server
-    annotations:
-      summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
-      description: >-
-        A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15 minutes,
-        so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read
-        the cooling devices under /sys/class/thermal.
   - alert: HostMetricsMissing
     expr: |
       label_replace(
@@ -396,12 +366,6 @@ groups:
         unless on (origin, instance)
           node_memory_MemAvailable_bytes{origin="daniel-box"},
         "arm", "memory", "", "")
-      or
-      label_replace(
-        up{job="node", origin="daniel-box"} == 1
-        unless on (origin, instance)
-          node_cooling_device_cur_state{origin="daniel-box", type="Processor"},
-        "arm", "thermal-throttle", "", "")
       or
       label_replace(
         up{job="node", origin="daniel-box"} == 1
@@ -446,12 +410,6 @@ groups:
       label_replace(
         up{job="node", origin="daniel-server"} == 1
         unless on (origin, instance)
-          node_cooling_device_cur_state{origin="daniel-server", type="Processor"},
-        "arm", "thermal-throttle", "", "")
-      or
-      label_replace(
-        up{job="node", origin="daniel-server"} == 1
-        unless on (origin, instance)
           node_timex_sync_status{origin="daniel-server"},
         "arm", "clock", "", "")
     for: 15m
@@ -480,10 +438,6 @@ groups:
       label_replace(
         (count(count by (origin) (node_memory_MemAvailable_bytes{job="node"})) or vector(0)) < 2,
         "arm", "memory", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_cooling_device_cur_state{type="Processor"})) or vector(0)) < 2,
-        "arm", "thermal-throttle", "", "")
     for: 15m
     labels:
       severity: warning
