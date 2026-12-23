@@ -19,17 +19,13 @@ from homeassistant.components.light import (
     LightEntity,
     LightEntityFeature,
 )
-from homeassistant.components.media_player import (
-    MediaPlayerEntity,
-    MediaPlayerEntityFeature,
-)
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.helpers.restore_state import RestoreEntity
-from bedroom.room import BULBS, DISPLAY, FAN, PLUG, UNITS, WEATHER, ZIGBEE, Room, source
+from bedroom.room import BULBS, FAN, PLUG, UNITS, WEATHER, ZIGBEE, Room, source
 
 DOMAIN = "bedroom_sim"
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +34,6 @@ DOMAINS = (
     "light",
     "fan",
     "switch",
-    "media_player",
     "sensor",
     "binary_sensor",
     "device_tracker",
@@ -71,8 +66,6 @@ class Devices:
             made = [FanDevice(self, FAN)]
         elif domain == "switch":
             made = [Plug(self, PLUG)]
-        elif domain == "media_player":
-            made = [Display(self, DISPLAY)]
         else:
             for entity in self.room.readings:
                 if entity.startswith(f"{domain}."):
@@ -311,25 +304,6 @@ class Plug(Device, SwitchEntity):
         self.room.command_plug(False)
 
 
-class Display(Device, MediaPlayerEntity):
-    """The Nest Hub, which either shows the dashboard or its ambient screen."""
-
-    _attr_supported_features = MediaPlayerEntityFeature.TURN_OFF
-
-    @property
-    def state(self) -> str:
-        return "playing" if self.room.dashboard else "off"
-
-    @property
-    def app_name(self) -> str | None:
-        return "Home Assistant Lovelace" if self.room.dashboard else None
-
-    async def async_turn_off(self) -> None:
-        """Go back to the ambient screen."""
-        self.room.dashboard = False
-        self.async_write_ha_state()
-
-
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Add every device, and the services whose integrations need a network."""
     room: Room = config[DOMAIN]["room"]
@@ -353,15 +327,5 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     hass.services.async_register("notify", "mobile_app_pixel_9_pro", push("phone"))
     hass.services.async_register("notify", "mobile_app_pixel_watch_3", push("watch"))
 
-    @callback
-    def show_dashboard(_: ServiceCall) -> None:
-        room.dashboard = True
-        devices.show(DISPLAY)
-
-    hass.services.async_register("cast", "show_lovelace_view", show_dashboard)
-    for domain, service in (
-        ("google_assistant", "reload"),
-        ("shell_command", "bedroom_display_quit_app"),
-    ):
-        hass.services.async_register(domain, service, lambda call: None)
+    hass.services.async_register("google_assistant", "reload", lambda call: None)
     return True

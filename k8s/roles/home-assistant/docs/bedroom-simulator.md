@@ -85,7 +85,7 @@ Use made-up times. This repository is public, so no real presence, sleep or abse
 
 - **Why a radio fails.** A fault says that a reply was lost, never how often that happens in the house.
 - **What a push looks like**, or whether the phone made a sound. It checks that the message was sent.
-- **The dashboard**, the Nest Hub's picture and anything else a person looks at.
+- **The dashboard** and anything else a person looks at.
 - **Vendors' behaviour.** The DREO fan answers after 6 seconds and a bulb after 0.3. The FP300 loses a
   still sleeper after 40 minutes, then finds them for 4 minutes in every 84. The real ones vary.
 - **A setting kept outside git**, such as a Zigbee2MQTT device option or a helper changed in the UI.

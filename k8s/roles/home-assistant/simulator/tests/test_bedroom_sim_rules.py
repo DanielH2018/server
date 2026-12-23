@@ -26,7 +26,6 @@ from bedroom.room import (
     AIR,
     BULBS,
     CONTACT,
-    DISPLAY,
     NEXT_ALARM,
     PRESENCE,
     TRACKER,
@@ -216,11 +215,6 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
             reads("11:00", PRESENCE, "off"),
         ],
         [("11:05", "plug", {"on": False})],
-        [],
-    ),
-    "the_display_sleeps_too": (
-        [state("21:00", DISPLAY, "playing"), state("22:00", SLEEP_MODE, "on")],
-        [state("22:00:02", DISPLAY, "off")],
         [],
     ),
     "no_automation_fails": (
