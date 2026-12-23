@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 
-from _renovate import _PACKAGE_RULES, _resolve_setting
+from _renovate import HOMELAB_TOOLS, _PACKAGE_RULES, _resolve_setting
 
 Rules = list[dict]
 Mutation = Callable[[Rules], Rules]
@@ -124,7 +124,6 @@ def resolve(row: Row) -> object:
 
 CI = ".github/workflows/ci.yml"
 PROMOTE = ".github/workflows/promote.yml"
-HOMELAB_TOOLS = "hosts/packages/homelab-tools/package.yml"
 PI_COMPOSE = "hosts/components/pi-compose/services"
 PI_DOCKER = "hosts/components/pi-docker/component.yml"
 
@@ -155,8 +154,11 @@ KIND_GROUP = "kind (binary + node image)"
 
 # cosign decides the signature format Flux's source-controller verifies.
 COSIGN = [
-    Dep("sigstore/cosign", f".github/workflows/{w}.yml", GRA)
-    for w in ("promote", "prune-artifacts", "flux-deletion-drill")
+    *(
+        Dep("sigstore/cosign", f".github/workflows/{w}.yml", GRA)
+        for w in ("promote", "prune-artifacts", "flux-deletion-drill")
+    ),
+    Dep("sigstore/cosign", HOMELAB_TOOLS, GRA),
 ]
 COSIGN_INSTALLER = Dep("sigstore/cosign-installer", PROMOTE, GRA)
 COSIGN_RULE = "The cosign release that promote.yml"
