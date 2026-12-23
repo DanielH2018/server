@@ -9,7 +9,7 @@ stored table and prints the same answer for a diff you name.
 `record` runs each module alone under `strace`, so the table holds what the kernel saw the
 module's process tree read: `affected_lib/record.py` has how, and `affected_lib/table.py` has
 the selection rule and what a row can miss. It needs `strace` on the host, and it runs test
-modules, so it takes long: all of them took 2,449s at four jobs on a hosted runner. The
+modules, so it takes long: all of them took 1,768 to 3,537s at four jobs on a hosted runner. The
 `tables` job of `.github/workflows/pytest-sweep.yml` records them all once a day.
 
 Usage:
