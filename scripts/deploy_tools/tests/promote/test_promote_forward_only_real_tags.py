@@ -1,12 +1,12 @@
-"""The forward-only flag is set on the real roles the H1 plan names (H1.7b).
+"""The forward-only flag is set on the real roles that need it.
 
 `test_promote_forward_only.py` runs the rule over fixture roles, so a real role that omits the flag
-passes every case there. H1.5a omitted it for `longhorn`, and the omission surfaced only when a
-reviewer read the plan against the tree. This file reads the flag from the committed tree through
+passes every case there. H1.5a omitted it for `longhorn`, and the omission surfaced only in
+review. This file reads the flag from the committed tree through
 the same function `promote.py decide` calls, so a named tag that loses it fails here.
 
 `longhorn-backup` must be forward-only: a reset to a revision before a disarm would re-arm B2 and
-restart the transaction-cap spiral (*Forward-only tags and the promote rule*).
+restart the transaction-cap spiral (docs/deploy/flux-deploy-plane.md, *Forward-only tags*).
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_forward_only_real_tags.py
 """

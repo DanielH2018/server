@@ -11,7 +11,7 @@ each live pin back unchanged. The guards here check two things the extract canno
 - the pinDigests rule reaches each compose file.
 
 The `pi-` rows of test_renovate_package_rules.py hold the packageRules to what
-the operator ruled on 2026-10-29 (H5's Open question 1).
+the operator ruled on 2026-10-29.
 
 Run: uv run pytest scripts/tests/test_renovate_pi_compose_pins.py
 """

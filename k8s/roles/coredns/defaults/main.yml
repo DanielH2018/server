@@ -40,12 +40,12 @@ coredns_max_fails: 2
 # own controllers resolve GHCR through this DNS, so Flux could not fetch the bundle that
 # restores it. With prune: false a render that drops an object leaves it serving. The cost is
 # that an object removed here stays live until the operator deletes it (**operator-only**).
-# Full analysis: the H1 plan's *Plumbing tags are never pruned*.
+# docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 # DECIDED: forward-only. A failed revision holds rather than resets `prod`, because a reset
-# would re-fetch an older bundle through the DNS that just failed. Full analysis: the H1 plan's
-# *Forward-only tags and the promote rule*.
+# would re-fetch an older bundle through the DNS that just failed. The rule is
+# docs/deploy/flux-deploy-plane.md, *Forward-only tags*.
 flux_forward_only: true
 
 # Flux applies the tag, so this gates no apply.

@@ -579,7 +579,7 @@ from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. E
 kind cluster, with fixture tags and a stand-in for the restores. It creates `sops-age` after step 6
 rather than at step 4, to show that the closure cannot decrypt without it.
 
-**Before step 1**, H1's steps 1 to 3 have run: k3s is installed, `cluster-base` is applied under
+**Before step 1**, three things are in place: k3s is installed, `cluster-base` is applied under
 `kustomize-controller`'s field manager, and the read-only token exists.
 
 ```bash
@@ -739,7 +739,7 @@ root and the `flux_sync_suspend` key set to `true`.
 
 ### Why the root is withheld, not suspended
 
-H1's order applied the root suspended and resumed it after the restores. Here the root comes
+The root comes
 from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
 suspended sync render, and it never renders `suspend: false` (D5.1b). A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and
@@ -1120,9 +1120,7 @@ line, and `prod` is reported equal to `last-good` only when both digests were re
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so a reset of
 `prod` after a failed bump would re-apply the older version over upgraded objects. A k8s role
 whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. Three rules in
-`scripts/deploy_tools/promote_lib/forward_only.py` follow from it. The plan is
-`docs/archive/host/h1-cluster-config-to-flux.md`, *Forward-only tags and the
-promote rule*.
+`scripts/deploy_tools/promote_lib/forward_only.py` follow from it.
 
 - **A hold without a reset.** `decide` names, in its `no_reset` output, each forward-only tag
   whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of

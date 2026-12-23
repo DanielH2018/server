@@ -1,6 +1,6 @@
 """`hosts/lib/homelab-updater`'s fetch, install, textfile and `dpkg --audit` cases, against stubs.
 
-Each case is one of H3's *Verification* updater cases, as a red and green pair.
+Each case is a red and green pair.
 `_updater_host.py` is the fake host.
 
 Run: uv run pytest hosts/lib/tests/host_lib/test_homelab_updater_fetch.py

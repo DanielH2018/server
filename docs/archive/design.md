@@ -397,13 +397,13 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 | M4 | blackbox_exporter for the ingress probes | Ingress probes run alongside Kuma through one Sunday reboot |
 | M5 | loki-homelab ruler | Two of the bridge's three Loki checks are ruler rules, each selector matching a stream; `swallowed_verdicts` waits for M6 |
 | M6 | Switch the readers and retire Kuma | `probe.py health` reads `ALERTS`, and Kuma and the push tokens are gone |
-| H1 | [Hand the cluster content to Flux](host/h1-cluster-config-to-flux.md) | A Longhorn bump lands with no hand apply |
-| H2 | [Shrink the host plane](host/h2-shrink-host-plane.md) | The cluster-reading crons are CronJobs or native features, one family per PR |
-| H3 | [Pi pilot](host/h3-pi-pilot.md) | A later version's added `Depends` installs, and a merge's SHA shows on the Pi |
-| H4 | [Secrets unit; NUT on daniel-server first](host/h4-secrets-unit.md) | NUT runs from the package, and the credential store is 0600 |
-| H5 | [Pi Compose](host/h5-pi-compose.md) | A Renovate bump lands on the Pi, and a removed service loses its container |
-| H6 | [system-upgrade-controller for k3s](host/h6-k3s-suc.md) | A patch bump upgrades both nodes through Plans |
-| H7 | [Remaining roles, then delete Ansible](host/h7-delete-ansible.md) | A fresh Pi rebuilds from `bootstrap-host.sh` alone |
+| H1 | Hand the cluster content to Flux | A Longhorn bump lands with no hand apply |
+| H2 | Shrink the host plane | The cluster-reading crons are CronJobs or native features, one family per PR |
+| H3 | Pi pilot | A later version's added `Depends` installs, and a merge's SHA shows on the Pi |
+| H4 | Secrets unit; NUT on daniel-server first | NUT runs from the package, and the credential store is 0600 |
+| H5 | Pi Compose | A Renovate bump lands on the Pi, and a removed service loses its container |
+| H6 | system-upgrade-controller for k3s | A patch bump upgrades both nodes through Plans |
+| H7 | Remaining roles, then delete Ansible | A fresh Pi rebuilds from `bootstrap-host.sh` alone |
 | G1 | Diff notice alongside the lock | 30 days of notices, counted against the prose edits they caused |
 | G2 | Retire the lock | A PR that moves a cited symbol goes green and carries the notice |
 | G3 | Notice dispatches the freshness reviewer | Declined on 2026-11-12: the post-G2 yield did not fall far enough to build it |

@@ -1,9 +1,15 @@
 #!/bin/sh
 # homelab-updater: install the newest homelab-updater, homelab-<host> and every other installed
 # homelab-* package (homelab-tools, from H3.11), run reconcile, and report the verdict reconcile
-# recorded. The design is H3's *The updater* and *Host-plane
-# holds and stop levers* (docs/archive/host/h3-pi-pilot.md); the step numbers
-# below are that section's.
+# recorded. docs/deploy/host-packages.md is the runbook. A timer run:
+#   1 a held host writes its metrics and exits 0
+#   2 dpkg --configure -a finishes an interrupted install
+#   3 fetch the homelab source alone
+#   4 compare each installed homelab-* package with its candidate
+#   5 install the newer ones from the homelab source alone
+#   6 on a dependency failure, retry over every source
+#   7 run reconcile
+#   8 read reconcile's record, write the metrics, and hold the host when it did not reconcile
 #
 # Usage:
 #   homelab-updater                                    a timer run
@@ -125,8 +131,8 @@ reconciled() {
         [ "$RESULT_UPDATER" = "$UPDATER_VERSION" ] && [ "$RESULT_HOST" = "$HOST_VERSION" ]
 }
 
-# Write homelab_host.prom with M3's write rule: mktemp in the directory, chmod 0644, mv. $1 is
-# homelab_host_reconcile_ok. The applied version is the record's last_ok, and the success
+# Write homelab_host.prom with the textfile write rule: mktemp in the directory, chmod 0644,
+# mv. $1 is homelab_host_reconcile_ok. The applied version is the record's last_ok, and the success
 # timestamp is the one last_success keeps. homelab_package_installed_info names the version dpkg
 # holds of each installed homelab-* package beyond the host package, homelab-updater included,
 # which the landing reads for a host a merge reaches only through a shared package

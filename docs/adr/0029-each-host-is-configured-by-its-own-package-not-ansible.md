@@ -11,8 +11,7 @@ governs:
 
 ## Status
 
-Accepted on 2026-11-12. The operator approved this record
-([H7](../archive/host/h7-delete-ansible.md), exit observation 6) and ruled that
+Accepted on 2026-11-12. The operator approved this record and ruled that
 ADR-0001, ADR-0003, ADR-0011 and ADR-0013 each carry an "Amended by ADR-0029" note
 (*Amendments* below). From the post-migration audit, also on 2026-11-12
 ([#8178](https://github.com/DanielH2018/server/issues/8178)), the operator added ADR-0012,
@@ -49,9 +48,8 @@ The design weighed these alternatives and rejected them:
 
 ansible-pull was the runner-up. It would have kept the roles and changed only who triggers
 them. The plan made it the fallback if H3's `Depends` test failed, or if reconcile crossed
-its line ceiling. The `Depends` test passed on the Pi on 2026-10-16
-([H3](../archive/host/h3-pi-pilot.md)), and the reconcile-size census holds
-reconcile under its ceiling (exit observation 7).
+its line ceiling. The `Depends` test passed on the Pi on 2026-10-16,
+and the reconcile-size census holds reconcile under its ceiling.
 
 ## Decision
 
@@ -74,15 +72,15 @@ and every setup role are deleted, and the GitOps deployer is retired.
 
 ## Decisions recorded with it
 
-H7's plan assigns these narrower decisions to this record.
+Slice H7 assigned these narrower decisions to this record.
 
 ### The design counts four reconcilers, not three
 
 The design named `ufw`, libvirt and users. H7 added the line arm, because it is the only
 mechanism that fits a file a maintainer script generates, or a conffile another package
 owns. A divert was the alternative. It does not stop a maintainer script from rewriting an
-unowned file, and on a conffile it is the approach that H4's review finding H4-R1-04
-rejected. H7 ships no divert.
+unowned file, and on a conffile a divert broke upgrades and rollback, so no
+package ships one.
 
 ### Reconcile carries a line ceiling, and crossing it is design
 
@@ -129,7 +127,7 @@ checkout-sync applies nothing. The contract is in
 
 ### The k3s agent keeps the server token
 
-This resolves H6's *Open questions* 4. H7 adds no agent-scoped token, for three reasons:
+No host gets an agent-scoped token, for three reasons:
 
 - No k3s document describes an already-joined agent switching to an agent-scoped token, so
   the switch would need an operator-attended window and an untested rollback.

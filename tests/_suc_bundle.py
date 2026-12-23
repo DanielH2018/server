@@ -1,8 +1,6 @@
 """A rendered `system-upgrade` tree and the guest snapshots that judge it, for the SUC rehearsal tests.
 
-The role does not exist on master when the rehearsal mode lands (H6.1b is a parallel PR), so the
-tests build the tree `homelab_render.py cluster --role flux --role system-upgrade` would write
-from the H6 plan's description of it. Used by
+The tests build the tree `homelab_render.py cluster --role flux --role system-upgrade` writes. Used by
 hosts/components/hypervisor/tests/test_suc_rehearsal.py and
 tests/staging/test_suc_rehearsal_mode.py.
 """
