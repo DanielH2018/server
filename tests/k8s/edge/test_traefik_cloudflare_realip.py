@@ -7,22 +7,16 @@ and CrowdSec bans on it. The `cloudflare-realip` Middleware replaces XFF with CF
 for a Cloudflare source; it only helps if it runs BEFORE crowdsec and every router's
 forwardAuth, which is the entrypoint chain's first slot.
 
-The plugin is local (files/cloudflare-realip/, projected from a ConfigMap), and four names
-have to agree for Traefik to load it. A mismatch renders and applies cleanly, passes
-`--dry-run`, and at startup disables EVERY plugin — the crowdsec bouncer included, which is
-a whole-edge 404. The last test pins that agreement.
+Whether Traefik can load the plugin at all is tests/k8s/edge/test_traefik_local_plugins.py.
 
 Checked on the RENDERED templates, the same way as the sibling
 tests/services/traefik/test_traefik_http_entrypoint_crowdsec.py.
 """
 
-from pathlib import Path
-
 import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import host_context, render_role_template, traefik_static_config
 
@@ -111,58 +105,3 @@ def test_only_cloudflare_is_a_trusted_forwarder() -> None:
     )
     (config,) = middleware["spec"]["plugin"].values()
     assert config["trustedIPs"] == ctx["cloudflare_ips"]
-
-
-def test_the_local_plugin_names_agree() -> None:
-    """localPlugins key == the Middleware's plugin key; moduleName == the projected directory
-    and prefixes the manifest's `import`; the ConfigMap carries the files the items name."""
-    (local_name, local) = next(
-        iter(traefik_static_config()["experimental"]["localPlugins"].items())
-    )
-    module = local["moduleName"]
-
-    dynamic: list[dict] = [
-        as_object(d, "dynamic.yaml")
-        for d in yaml_fast.safe_load_all(_render("dynamic.yaml"))
-        if d
-    ]
-    middleware = next(
-        d for d in dynamic if d["metadata"]["name"] == "cloudflare-realip"
-    )
-    assert list(middleware["spec"]["plugin"]) == [local_name]
-
-    deployment: dict = as_object(
-        yaml_fast.safe_load(_render("deployment.yaml")), "deployment.yaml"
-    )
-    pod = deployment["spec"]["template"]["spec"]
-    volume = next(v for v in pod["volumes"] if v["name"] == "cloudflare-realip-plugin")
-    paths = {i["key"]: i["path"] for i in volume["configMap"]["items"]}
-    assert set(paths.values()) == {
-        f"src/{module}/cloudflarerealip.go",
-        f"src/{module}/.traefik.yml",
-    }, paths
-    mount = next(
-        m
-        for c in pod["containers"]
-        if c["name"] == "traefik"
-        for m in c["volumeMounts"]
-        if m["name"] == "cloudflare-realip-plugin"
-    )
-    assert mount["mountPath"] == "/plugins-local"
-
-    configmap: dict = as_object(
-        yaml_fast.safe_load(_render("cloudflare-realip-plugin.yaml")),
-        "cloudflare-realip-plugin.yaml",
-    )
-    assert configmap["metadata"]["name"] == volume["configMap"]["name"]
-    assert set(configmap["data"]) == set(paths)
-
-    manifest: dict = as_object(
-        yaml_fast.safe_load(configmap["data"]["traefik-plugin.yml"]),
-        "traefik-plugin.yml",
-    )
-    assert manifest["import"].startswith(module), (manifest["import"], module)
-    source = Path(
-        K8S_ROLES / _ROLE / "files" / "cloudflare-realip" / "cloudflarerealip.go"
-    )
-    assert f"package {manifest['import'].rsplit('/', 1)[-1]}\n" in source.read_text()

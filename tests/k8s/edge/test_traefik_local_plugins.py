@@ -1,0 +1,143 @@
+"""Traefik loads every plugin from a ConfigMap, and the names each one needs agree.
+
+Traefik downloads nothing at start, so a restart without the internet still serves. Four names
+have to agree for a local plugin to load, and every package its source imports has to be
+mounted. A mistake in either renders and applies cleanly, passes `--dry-run`, and at startup
+disables EVERY plugin, which is a whole-edge 404. docs/edge/traefik-plugins-and-startup.md has
+both failures as measured.
+
+Checked on the rendered manifests, laid out as the traefik container sees `/plugins-local`.
+"""
+
+import base64
+import re
+from functools import cache
+from pathlib import PurePosixPath
+
+import pytest
+
+from lib import yaml_fast
+from lib.json_types import as_object
+from lib.repo_paths import K8S_ROLES
+
+from _k8s_render import rendered_role_docs, traefik_static_config
+
+BOUNCER = K8S_ROLES / "traefik" / "files" / "plugins" / "crowdsec-bouncer"
+BOUNCER_MODULE = "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
+REALIP_MODULE = "homelab/cloudflarerealip"
+_IMPORT = re.compile(
+    r'^(?:import)?[ \t]*(?:[\w.]+[ \t]+)?"([^"\s]+)"[ \t]*$', re.MULTILINE
+)
+
+
+def _docs(kind: str) -> dict[str, dict]:
+    return {
+        doc["metadata"]["name"]: doc
+        for _role, _file, doc in rendered_role_docs("traefik")
+        if doc["kind"] == kind
+    }
+
+
+@cache
+def _plugins_local() -> dict[PurePosixPath, bytes]:
+    """Each file below the traefik container's `/plugins-local`, by its path there."""
+    pod = _docs("Deployment")["traefik"]["spec"]["template"]["spec"]
+    edge = next(c for c in pod["containers"] if c["name"] == "traefik")
+    volume = next(
+        m["name"] for m in edge["volumeMounts"] if m["mountPath"] == "/plugins-local"
+    )
+    sources = next(v for v in pod["volumes"] if v["name"] == volume)["projected"][
+        "sources"
+    ]
+    configmaps = _docs("ConfigMap")
+    tree = {}
+    for source in (s["configMap"] for s in sources):
+        configmap = configmaps[source["name"]]
+        held = {k: v.encode() for k, v in configmap.get("data", {}).items()} | {
+            k: base64.b64decode(v) for k, v in configmap.get("binaryData", {}).items()
+        }
+        items = {i["key"]: i["path"] for i in source["items"]}
+        assert set(items) == set(held), f"{source['name']}: a key is not mounted"
+        tree |= {PurePosixPath(path): held[key] for key, path in items.items()}
+    return tree
+
+
+def unmounted_imports(module: str, tree: dict[PurePosixPath, bytes]) -> list[str]:
+    """Each package `module`'s Go files import that `tree` holds no directory for.
+
+    Yaegi looks in the module's own `vendor/`, then below `src/`. A standard-library path has no
+    dot in its first element, and Traefik carries those packages.
+    """
+    src, packages = PurePosixPath("src"), {path.parent for path in tree}
+    return sorted(
+        f"{path} imports {name}"
+        for path, body in tree.items()
+        if path.suffix == ".go" and path.is_relative_to(src / module)
+        for name in _IMPORT.findall(body.decode())
+        if "." in name.split("/")[0]
+        and not packages & {src / module / "vendor" / name, src / name}
+    )
+
+
+def test_every_middleware_plugin_ships_with_the_pod() -> None:
+    """A plugin named by a Middleware and absent from `localPlugins` would be a download."""
+    used = {
+        name
+        for doc in _docs("Middleware").values()
+        for name in doc["spec"].get("plugin", {})
+    }
+    local = traefik_static_config()["experimental"]["localPlugins"]
+    assert {name: entry["moduleName"] for name, entry in local.items()} == {
+        "bouncer": BOUNCER_MODULE,
+        "cloudflarerealip": REALIP_MODULE,
+    }
+    assert used == set(local)
+
+
+@pytest.mark.parametrize("module", [BOUNCER_MODULE, REALIP_MODULE])
+def test_a_plugin_is_mounted_where_its_module_name_points(module: str) -> None:
+    tree, root = _plugins_local(), PurePosixPath("src") / module
+    manifest: dict = as_object(
+        yaml_fast.safe_load(tree[root / ".traefik.yml"]), ".traefik.yml"
+    )
+    assert manifest["import"].startswith(module), (manifest["import"], module)
+    package = manifest["import"].rsplit("/", 1)[-1].replace("-", "_")
+    sources = [
+        body
+        for path, body in tree.items()
+        if path.parent == root and path.suffix == ".go"
+    ]
+    assert sources
+    for body in sources:
+        assert re.search(rf"^package {package}\b", body.decode(), re.MULTILINE)
+
+
+def test_the_bouncer_is_mounted_byte_for_byte() -> None:
+    """The mount is the pinned copy, whose bytes `vendor_manifest.py --check` holds."""
+    root = PurePosixPath("src") / BOUNCER_MODULE
+    mounted = {
+        path.relative_to(root).as_posix(): body
+        for path, body in _plugins_local().items()
+        if path.is_relative_to(root)
+    }
+    assert mounted == {
+        p.relative_to(BOUNCER).as_posix(): p.read_bytes()
+        for p in BOUNCER.rglob("*")
+        if p.is_file()
+    }
+
+
+def test_every_plugin_import_is_mounted_is_clean() -> None:
+    for module in (BOUNCER_MODULE, REALIP_MODULE):
+        assert unmounted_imports(module, _plugins_local()) == []
+
+
+@pytest.mark.parametrize(
+    "lost", ["pkg/ip", "vendor/github.com/leprosus/golang-ttl-map"]
+)
+def test_a_missing_package_is_flagged(lost: str) -> None:
+    gone = PurePosixPath("src") / BOUNCER_MODULE / lost
+    tree = {p: body for p, body in _plugins_local().items() if p.parent != gone}
+    problems = unmounted_imports(BOUNCER_MODULE, tree)
+    assert problems
+    assert all(p.endswith(lost.removeprefix("vendor/")) for p in problems), problems

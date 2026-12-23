@@ -1,6 +1,6 @@
 """Traefik's startupProbe must land on a router that the CrowdSec plugin failure kills.
 
-If Traefik's boot-time download of the CrowdSec bouncer plugin times out, the `crowdsec`
+If Traefik cannot load the CrowdSec bouncer plugin at boot, the `crowdsec`
 Middleware resolves to "invalid middleware type", every router on the https entrypoint is
 rejected, and the pod sits 3/3 Ready serving 404 to the whole fleet. A startupProbe
 (deployment.yaml) aims at a router of Traefik's own (edge-selfcheck-ingressroute.yaml)

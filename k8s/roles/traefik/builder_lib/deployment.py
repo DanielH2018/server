@@ -2,11 +2,11 @@
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import crowdsec, workload
-from renderer.builders.payload import payload
+from renderer.builders.payload import flat_key, payload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
-from .configs import LOG_DIRECTORY, LOG_FILE
+from .configs import LOG_DIRECTORY, LOG_FILE, bouncer_files
 
 LOG = crowdsec.AgentLog("traefik-logs", LOG_DIRECTORY, LOG_FILE)
 
@@ -37,19 +37,19 @@ def _fix_acme_permissions(ctx: Context) -> Manifest:
 def _startup_probe() -> Manifest:
     """The probe that proves this pod built a routing table, which `/ping` does not.
 
-    `/ping` answers 200 from the moment the process is up. If the boot-time download of the
-    bouncer plugin times out, the `crowdsec` Middleware the https entrypoint names resolves to
-    "invalid middleware type", every router on that entrypoint is rejected, and the pod sits
-    Ready serving 404. Traefik does not retry that download.
+    `/ping` answers 200 from the moment the process is up. If a plugin does not load, the
+    `crowdsec` Middleware the https entrypoint names resolves to "invalid middleware type",
+    every router on that entrypoint is rejected, and the pod sits Ready serving 404. Traefik
+    loads its plugins once, at process start.
 
     The target is the `traefik-edge-selfcheck` route: a router on the https entrypoint backed
     by `ping@internal`, so it carries the crowdsec middleware chain but depends on no other
     workload. Plugin missing: the router is rejected with all the others, the probe reads 404,
-    kubelet restarts the container, and the restart re-downloads. A download that keeps
-    failing shows as CrashLoopBackOff rather than a green pod.
+    and kubelet restarts the container. Both plugins ship from ConfigMaps, so a restart does
+    not repair a broken one: the pod shows CrashLoopBackOff rather than green.
 
-    A startupProbe rather than a liveness one: it is scoped to boot, when the download
-    happens, so a steady-state wobble in CrowdSec can never restart-loop the edge. It also
+    A startupProbe rather than a liveness one: it is scoped to boot, when the plugins load, so
+    a steady-state wobble in CrowdSec can never restart-loop the edge. It also
     suppresses the readiness probe until it passes, which keeps a routerless Traefik out of
     the Service.
     """
@@ -59,16 +59,9 @@ def _startup_probe() -> Manifest:
             "port": "https",
             "scheme": "HTTPS",
         },
-        # DECIDED: the shared emptyDir does not need clearing between container starts (#1345).
-        # A failing startupProbe restarts the CONTAINER, so /plugins-storage is the same
-        # emptyDir on every retry. Traefik clears the sources tree at every process start and
-        # re-requests the archive on every install, so a stale or partial archive cannot
-        # short-circuit recovery. This role's CLAUDE.md has the evidence.
-        #
-        # 3 minutes of tolerance (36 x 5s). The download takes ~1s when plugins.traefik.io
-        # answers, and the bouncer's own updateMaxFailure: 5 gives roughly 6 minutes before
-        # a dead LAPI turns into a blanket 403, so this window closes well inside the one
-        # case where a healthy edge could still fail the probe.
+        # 3 minutes of tolerance (36 x 5s). The bouncer's own updateMaxFailure: 5 gives roughly
+        # 6 minutes before a dead LAPI turns into a blanket 403, so this window closes well
+        # inside the one case where a healthy edge could still fail the probe.
         "periodSeconds": 5,
         "failureThreshold": 36,
         # 3s, not 1s: each attempt is a full TLS handshake plus the middleware chain, and 1s can
@@ -91,16 +84,13 @@ def _edge_container(
         mounts += [
             _mount("crowdsec-key", "/secrets/crowdsec", True),
             # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
-            _mount("cloudflare-realip-plugin", "/plugins-local", True),
+            _mount("traefik-plugins", "/plugins-local", True),
         ]
     if acme:
         mounts.append(_mount("traefik-acme", "/data"))
     mounts += [
         # Shared with the crowdsec-agent sidecar, which tails access.log.
         _mount("traefik-logs", LOG_DIRECTORY),
-        # Plugin download dir: with a read-only rootfs Traefik cannot mkdir it and silently
-        # DISABLES plugins, so the crowdsec Middleware never exists and its routers 404.
-        _mount("traefik-plugins-storage", "/plugins-storage"),
         _mount("traefik-tmp", "/tmp"),
     ]
     container: Manifest = {
@@ -180,6 +170,19 @@ def _access_log_rotate(ctx: Context) -> Manifest:
     }
 
 
+def _plugin_source(configmap: str, module: str, paths: dict[str, str]) -> Manifest:
+    """The projection of a plugin's ConfigMap into `module`'s directory, by key and path."""
+    return {
+        "configMap": {
+            "name": configmap,
+            "items": [
+                {"key": key, "path": f"src/{module}/{path}"}
+                for key, path in paths.items()
+            ],
+        }
+    }
+
+
 def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Manifest]:
     volumes: list[Manifest] = [
         {"name": "traefik-config", "configMap": {"name": "traefik-static"}}
@@ -210,7 +213,6 @@ def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Ma
         ]
     volumes.append({"name": "traefik-tmp", "emptyDir": {}})
     if crowdsec_on:
-        module = ctx["traefik_k8s_realip_plugin_module"]
         volumes += [
             *crowdsec.volumes("traefik"),
             # The traefik container gets only the key file; the sidecar's seed gets the whole
@@ -223,32 +225,36 @@ def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Ma
                     "items": [{"key": "lapi_key", "path": "lapi_key"}],
                 },
             },
-            # ConfigMap key is `traefik-plugin.yml`; only the projected name carries the
-            # leading dot.
+            # One volume, because a second mount below a read-only one has no mount point.
             {
-                "name": "cloudflare-realip-plugin",
-                "configMap": {
-                    "name": "traefik-cloudflare-realip",
-                    "items": [
-                        {
-                            "key": "cloudflarerealip.go",
-                            "path": f"src/{module}/cloudflarerealip.go",
-                        },
-                        {
-                            "key": "traefik-plugin.yml",
-                            "path": f"src/{module}/.traefik.yml",
-                        },
-                    ],
+                "name": "traefik-plugins",
+                "projected": {
+                    "sources": [
+                        # ConfigMap key is `traefik-plugin.yml`; only the projected name
+                        # carries the leading dot.
+                        _plugin_source(
+                            "traefik-cloudflare-realip",
+                            ctx["traefik_k8s_realip_plugin_module"],
+                            {
+                                "cloudflarerealip.go": "cloudflarerealip.go",
+                                "traefik-plugin.yml": ".traefik.yml",
+                            },
+                        ),
+                        _plugin_source(
+                            "traefik-crowdsec-bouncer",
+                            ctx["traefik_k8s_bouncer_plugin_module"],
+                            {flat_key(path): path for path in bouncer_files(ctx)},
+                        ),
+                    ]
                 },
             },
         ]
-    volumes += [
-        {"name": "traefik-plugins-storage", "emptyDir": {}},
+    volumes.append(
         {
             "name": "traefik-logs",
             "emptyDir": {"sizeLimit": ctx["traefik_k8s_access_log_size"]},
-        },
-    ]
+        }
+    )
     return volumes
 
 
