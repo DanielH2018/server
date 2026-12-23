@@ -225,6 +225,12 @@ So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp
 appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
 names a spec a declaration shares never deletes it, because that rule is the adopted one.
 
+**To change a rule, edit its `spec` and keep its `id`.** The arm adds the new rule first, and it
+deletes the old one only after `ufw show added` lists every declared rule in the right order. A
+`keep` rule is the exception, so that no edit can cut off SSH. The arm adds the new rule beside the
+old one, counts the old one as drift and names it in the journal. Delete the old one at the host's
+console with `sudo ufw delete <spec>` (**operator-only**).
+
 Reconcile enables UFW only when `ufw status` reads `Status: inactive`, and only once the keep
 rules `ssh-limit` and `lan-ssh` are declared and present. A rebuilt host is the case it exists
 for. The live hosts are active, so there the step does nothing.
@@ -410,7 +416,9 @@ as root on the held host, from a LAN session:
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the five heartbeats
   of `hosts/components/pi-heartbeats/`;
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
-  probe once a minute, as the same user as the heartbeats.
+  probe once a minute, as the same user as the heartbeats;
+- `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
+  coming back after an outage, and wakes the k3s nodes that the outage took down.
 
 To confirm the package owns the probe and its last run succeeded, run this read-only call:
 
@@ -1376,6 +1384,10 @@ Every `k3s` subcommand needs root.
     ```bash
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused-
     ```
+
+    If the k3s pin moved while the node was paused, follow
+    [Check a node's binary after a pause](../recovery/upgrades/k3s-upgrade.md#check-a-nodes-binary-after-a-pause)
+    once the node runs the new version.
 
 1. On daniel-pi, check the boot partition, then move Docker's source to the new release.
    `piboot-try` replaces `flash-kernel` from 26.04 on. It moves the boot assets into

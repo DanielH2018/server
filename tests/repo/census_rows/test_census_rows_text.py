@@ -27,6 +27,7 @@ from _comment_provenance_rows import (
     COMMENTS_DRAW_NO_RULER,
 )
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
+from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
 from _group_vars_host_reader_row import HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER
 from _instruction_ticket_row import INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET
@@ -358,6 +359,7 @@ ROWS += (
     RESET_PATHS,
     TEST_SCRIPT_BODIES,
     ETCD_SNAPSHOT_LONG_FLAGS,
+    RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL,
     RUNBOOK_K3S_COMMANDS_CARRY_SUDO,
     NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA,
     AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY,

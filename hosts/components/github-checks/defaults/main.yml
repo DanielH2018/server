@@ -14,6 +14,8 @@ github_repo: DanielH2018/server
 # stale. Reconcile this list when the drift
 # monitor fires — do not edit the ruleset to match the list.
 github_ruleset_id: 20912512
+# The branches the ruleset covers, with no exclusion.
+github_ruleset_include: [refs/heads/master]
 github_expected_ruleset_contexts:
   - prek (lint + validate + tests + secrets)
   - pull + boot changed images

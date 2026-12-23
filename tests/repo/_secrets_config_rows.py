@@ -226,6 +226,38 @@ SECRETS_CONFIG_ROWS = (
         green=(_toml(r"^usr/lib/homelab/secrets/[^/]+\.sops\.yaml$"),),
     ),
     Census(
+        name="gitleaks-value-file-entries-exempt-one-secrets-own-file",
+        reason=(
+            "The entries for a secret's own file exempt that ciphertext file, in the tree and "
+            "in a package root, and nothing beside it: not a `.bak` copy, a file without "
+            "`.sops`, or one in a subdirectory."
+        ),
+        files=lambda: [GITLEAKS],
+        offence=_exempts_only(
+            "values",
+            (
+                "secrets/values/a_token.sops.env",
+                f"{_PACKAGE_DIR}/values/a_token.sops.env",
+            ),
+            (
+                "secrets/values/a_token.sops.env.bak",
+                "secrets/values/a_token.env",
+                "secrets/values/sub/a_token.sops.env",
+                f"{_PACKAGE_DIR}/values/a_token.env",
+            ),
+        ),
+        red=(
+            _toml(r"secrets/values/[^/]+\.sops\.env", r"values/"),
+            _toml(r"^secrets/values/[^/]+\.sops\.env$"),
+        ),
+        green=(
+            _toml(
+                r"^secrets/values/[^/]+\.sops\.env$",
+                r"^usr/lib/homelab/secrets/values/[^/]+\.sops\.env$",
+            ),
+        ),
+    ),
+    Census(
         name="sops-creation-rules-match-no-yaml-file-outside-secrets",
         reason=(
             "`--config secrets/.sops.yaml` from the repo root must not encrypt a file elsewhere, "

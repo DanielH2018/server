@@ -130,6 +130,8 @@ testpaths = [                        # single source of truth for WHAT runs
 # `-n auto` is set here so a bare `uv run pytest` gets it; the suite is order-independent, so fix a
 # test that writes shared state rather than dropping it.
 addopts = "-n auto --dist loadscope -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p slot_gate -p xdist_width -p render_share -p phase_timing -p named_files -p failure_report -p hypothesis_profiles"
+# /tmp is a tmpfs on daniel-box and daniel-server, so a kept `tmp_path` tree holds RAM.
+tmp_path_retention_policy = "failed"
 # Every warning is a failure: a DeprecationWarning from a dependency bump surfaces on the PR that
 # bumps it.
 filterwarnings = [
@@ -180,6 +182,7 @@ pythonpath = [
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
   "hosts/components/tmp-quota/files",
+  "hosts/components/pi-power-wake/files",
   # `scripts` is the one import root (docs/adr/0039-scripts-is-installed-in-place.md): every
   # module under it imports dotted, `from lib.git import git`. No subdirectory is listed, because
   # a listed one would let a bare sibling import pass here and fail in the cron or hook that runs
@@ -570,6 +573,7 @@ extraPaths = [
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
   "hosts/components/tmp-quota/files",
+  "hosts/components/pi-power-wake/files",
   "hosts/lib",
   "hosts/components/deploy-ui/files",
   "k8s/roles/monitor-bridge/files",

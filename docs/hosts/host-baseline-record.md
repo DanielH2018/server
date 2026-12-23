@@ -75,7 +75,7 @@ component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
   `hosts/tests/host_config/test_ssh_rate_limit_lan_exempt.py` pins the exemption and its ordering.
   The exemption exists because `limit` REJECTs a source at 6 connections in 30 seconds on a
   rolling window, counting SUCCESSFUL ones, so retries sustain the block — parallel Claude
-  sessions over ssh crossed it twice. fail2ban's sshd jail is what answers a credential attack.
+  sessions over ssh crossed it twice. Key-only login is what answers a credential attack: fail2ban's sshd jail sees no failed login.
 - **On daniel-pi (H7.30), the UFW arm of `homelab-reconcile` owns the firewall instead of the tasks.** The
   `ssh-firewall` component declares the two SSH rules as `keep`, `lan-ssh` before
   `ssh-limit`, and `hosts/daniel-pi/package.yml` declares the Pi's three LAN metrics rules.

@@ -204,28 +204,6 @@ def test_discord_crowdsec_webhook_failure_pages(cfg):
     assert "CrowdSec" in msg and "404" in msg
 
 
-def test_discord_healthchecks_webhook_failure_pages(cfg):
-    # A revoked healthchecks.io app webhook (its own check-down alerts, no other alert covers
-    # it) pages, naming it — even though the Alertmanager webhook is fine.
-    cfg = replace(
-        cfg, DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager"
-    )
-    cfg = replace(
-        cfg, DISCORD_HEALTHCHECKS_WEBHOOK_URL="https://discord.com/api/webhooks/5/hc"
-    )
-
-    def get(url, *a, **k):
-        if "/5/hc" in url:
-            raise _http_error(url, 404, "gone")
-        return {"name": "Homelab Alerts"}
-
-    src = FakeSources(get_json=get)
-    assert checks.notify.check_discord(cfg, src)[0]  # streak 1, suppressed
-    ok, msg = checks.notify.check_discord(cfg, src)  # streak 2, pages
-    assert not ok
-    assert "Healthchecks" in msg and "404" in msg
-
-
 def test_email_backstop_disabled_without_password(cfg):
     cfg = replace(cfg, SMTP_PASSWORD="")
     ok, msg = checks.notify.email_backstop(cfg, State().email_probe)
@@ -275,7 +253,6 @@ def test_check_discord_email_backstop_failure_pages(cfg):
         DISCORD_CROWDSEC_WEBHOOK_URL="",
         DISCORD_GITOPS_WEBHOOK_URL="",
         DISCORD_ARR_WEBHOOK_URL="",
-        DISCORD_HEALTHCHECKS_WEBHOOK_URL="",
         SMTP_PASSWORD="app-pw",
     )
     src = FakeSources(get_json=lambda *a, **k: {"name": "Homelab Alerts"})

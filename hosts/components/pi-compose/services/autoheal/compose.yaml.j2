@@ -103,6 +103,13 @@ services:
       disable: true
     depends_on:
       - docker-proxy-lifecycle
+    # A failed poll ends the image's `set -e` script, and the restart sleeps AUTOHEAL_START_PERIOD.
+    # The host's `timeout:2 attempts:1` gives a lookup 2s, too short on a busy Pi. The image's curl
+    # resolves through musl, where `timeout` is the whole lookup's limit (musl caps it at 60) and
+    # `attempts` splits it into resends (capped at 10): 30s, one query every 5s.
+    dns_opt:
+      - "timeout:30"
+      - "attempts:6"
     networks:
 {% for net in container_item.networks %}
       - {{ net }}

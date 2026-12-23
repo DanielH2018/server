@@ -108,8 +108,8 @@ DNS.
 
 ### `DiscordDeliveryFailing`
 
-One of the five Discord webhooks (Alertmanager, CrowdSec, `gitops-deploy`, *arr, healthchecks) no
-longer resolves, or the Gmail SMTP backstop login failed.
+One of the four Discord webhooks (Alertmanager, CrowdSec, `gitops-deploy`, *arr) no longer
+resolves, or the Gmail SMTP backstop login failed.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
@@ -247,8 +247,10 @@ therefore means the incident is over, not that memory came back for a moment.
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
   is files under the `/tmp` tmpfs, which `MemAvailable` does not count, so read
-  `sudo sh -c 'du -xsh /tmp/user/*/claude-*/*/*/scratchpad/*'` for the session that wrote
-  them. The glob runs as root, because each `/tmp/user/<uid>` is mode 0700. On
+  `sudo sh -c 'du -xsh /tmp/user/*/* /tmp/pytest-of-*'` for the tool that wrote them. The
+  glob runs as root, because each `/tmp/user/<uid>` is mode 0700. Claude's scratchpads are on
+  disk, under `/var/tmp/claude-scratch-<uid>`, unless a session started without
+  `CLAUDE_CODE_TMPDIR`. On
   2026-12-10 a session's eight scratchpad git worktrees, each with its own `.venv`, held
   5.3 GiB there. `block-footguns` refuses a `git worktree add` onto a tmpfs.
 - On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
@@ -582,6 +584,30 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
 - `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
   Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
 - The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
+
+### `PiPowerWakeFailed`
+
+`pi-power-wake` on daniel-pi has failed its check for 30 minutes. Either a server is off after an
+outage and the Pi did not get it back, or the Pi could not wake a server after the next one.
+
+- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi. `journalctl -t pi-power-wake` there
+  has the reason for each refusal.
+- **`outage recorded` for a host that is off.** Press its power button. `2 of 2 wakes tried` with an
+  old `last wake` means that the packets did not leave the Pi.
+- **`address unknown` for a host.** The Pi learns the address from its neighbour table while the
+  host answers a ping. Check that a `ping` from the Pi reaches the host.
+- **`signal device: silent`.** The device that shows mains has not answered for a day. It is
+  unplugged, off the Wi-Fi or on another address.
+  `hosts/components/pi-power-wake/component.yml:defaults.pi_power_wake_signal_ip` names the address.
+
+### `PiPowerWakeHeld`
+
+The do-not-wake file on daniel-pi is more than a day old, so the Pi wakes no server after an
+outage.
+
+- Once the planned work is over and both servers are up, run
+  `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+- A release wakes a server that is still off when an outage took it down less than a day ago.
 
 ### `ClaudeGuardrailAuditFailed`
 
@@ -917,7 +943,9 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
 - Read `{job="k8s-audit"} |~ "\"subresource\":\"(exec|attach|portforward|ephemeralcontainers)\""`
   in `loki-homelab`. `user.username` names who asked, `objectRef` names the pod, and
   `requestURI` holds the command.
-- The alert clears 15 minutes after the last request.
+- Each session logs two lines, one when it opens and one when it closes, so the count in the
+  alert is about twice the number of sessions. The alert clears 15 minutes after the last line, and
+  a longer session fires it again when it closes.
 
 ### `KubernetesRbacChangedOutsideFlux`
 

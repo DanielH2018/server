@@ -132,7 +132,6 @@ _RULER = re.compile(
 _RULERS_THAT_SHIP = (
     "hosts/components/deploy-ui/files/deploy_ui.py",
     "hosts/components/k3s-host-checks/files/longhorn_backup_health.py",
-    "hosts/components/k3s-server/templates/audit-policy.yaml.j2",
     "hosts/components/renovate-notify/files/pending_logic.py",
     "hosts/lib/ci_verdict.py",
     "hosts/lib/homelab_repo_sign.py",

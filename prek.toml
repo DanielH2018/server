@@ -251,6 +251,15 @@ language = "system"
 pass_filenames = false
 files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host_lib\\.py$|scripts/(lib|renderer|secrets_mgmt)/.+\\.py$|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$)"
 
+# Renders the cluster only when a file exists under secrets/values/, to know who reads each.
+[[repos.hooks]]
+id = "secret-values"
+name = "Each secret's own file is ciphertext for exactly its readers"
+entry = "uv run --frozen python scripts/secrets_mgmt/secret.py check"
+language = "system"
+pass_filenames = false
+files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host_lib\\.py$|scripts/(lib|renderer|secrets_mgmt)/.+\\.py$|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$)"
+
 # Assert uv.lock stays consistent with pyproject.toml. Every unattended production path
 # (promote.yml, secret-rotation-audit) runs `uv run --frozen`, which installs
 # the committed lock AS-IS and never re-resolves — so a pyproject edit merged without a refreshed

@@ -198,15 +198,30 @@ off-site recovery key. Such a secret is not in `secrets.yml` and has no copy:
 
 - The cluster bundle ships the file itself, beside the cluster file.
 - Its restart digest is the SHA-256 of the ciphertext in the file.
-- A host package ships the file when the host's tree names the secret.
+- A host package ships the file when the host's tree names the secret, and `homelab-secrets`
+  decrypts it with the host file.
 
 `scripts/lib/secret_store.py` is the one reader of both places. A name in both is an error.
-`scripts/secrets_mgmt/git_dates.py` walks the history of `secrets.yml` alone, so the audit derives
-no rotation date for a secret with its own file.
 
-Write no such file by hand. `homelab-secrets` on a host decrypts only the host's own SOPS file
-until [PR 13078](https://github.com/DanielH2018/server/pull/13078) lands, and that PR brings
-the tool that writes and checks a value file.
+```bash
+uv run python scripts/secrets_mgmt/secret.py set <name>      # reads the value from stdin or a hidden prompt
+uv run python scripts/secrets_mgmt/secret.py check           # needs no key; prek and CI run it
+```
+
+`set` needs no private key, because it only encrypts. It takes the readers from the tree, so
+add the reader first. It refuses a name that `secrets.yml` holds, and a value of more than one
+line. A secret that gains or loses a reader needs its value again, through `set`.
+
+`move` takes secrets out of `secrets.yml` and its copies. It decrypts, so the operator runs it
+(**operator-only**):
+
+```bash
+cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
+```
+
+Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit's git-derived
+rotation date does not read `secrets/values/`, so record a rotation of such a secret with
+`secret_rotation.py record --key <name> --last-rotated <date>`.
 
 ## Tiers
 
@@ -603,8 +618,9 @@ instance of this discipline, and the history entry shows the retirement variant:
   botched rotation locks those three behind a challenge nobody can satisfy until every
   enrolment is redone. Snapshot the PVC in the Longhorn UI first.
 
-  The container reads the current key from its mounted config, so only the **new** value ever
-  reaches a command line. Run these on daniel-box, and **not from a Claude Code session** — a
+  The container reads the current key from its mounted config. The new key travels over stdin to
+  a shell in the container, because `sudo` and the API server both record the arguments of a
+  `kubectl exec`. Run these on daniel-box, and **not from a Claude Code session** — a
   bash-input is transcribed, and a transcribed key is the exposure this file exists to prevent.
 
   The conditions above are gates, and they run as one script before the first command below:
@@ -620,12 +636,14 @@ instance of this discipline, and the history entry shows the retirement variant:
 
   ```bash
   NEW=$(openssl rand -hex 32)
-  sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
-    authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$NEW"
+  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+    IFS= read -r key
+    authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$key"'
 
   # must SUCCEED — the new key opens the data
-  sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
-    authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$NEW"
+  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+    IFS= read -r key
+    authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$key"'
 
   # must FAIL — the config still carries the old key, which should now open nothing
   sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \

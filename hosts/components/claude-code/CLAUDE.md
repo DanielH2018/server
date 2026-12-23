@@ -120,9 +120,12 @@ The operator's own Claude Code install is the dotfiles repo's.
 - **Triage's token is a `LoadCredential=` file, `/etc/claude-triage/oauth-token`,** which only
   the session unit loads. The session script joins the whole file without whitespace, so a token
   pasted across `setup-token`'s line wrap still reaches the session whole.
-- **`/tmp` is a tmpfs on both hosts, so a file under it holds RAM.**
-  `tmpfiles.d/homelab-claude-tmp-age.conf` ages the contents of each session's scratchpad and
-  each `pytest-of-<user>` tree at one day, against Ubuntu's 10 days for the rest of `/tmp`.
+- **`/tmp` is a tmpfs on both hosts, so a file under it holds RAM.** Claude's
+  scratchpads and task output are on disk instead, under `/var/tmp/claude-scratch-<uid>`:
+  `CLAUDE_CODE_TMPDIR` in the dotfiles repo's `settings.base.json` names that directory, and
+  `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates it with mode
+  0700. That file ages a scratchpad's contents at three days. It ages pytest trees and tool
+  directories under `/tmp` at one day, against Ubuntu's 10 days for the rest of `/tmp`.
   `systemd-tmpfiles-clean.timer` runs the cleanup daily.
   ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`. A git worktree there costs about
   0.65 GiB with its `.venv`, so `block-footguns` refuses a `git worktree add` onto a tmpfs.

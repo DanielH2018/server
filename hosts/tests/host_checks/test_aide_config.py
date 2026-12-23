@@ -17,6 +17,8 @@ RKHUNTER_DROP_IN = "/etc/rkhunter.d/homelab-aide-owns-accounts.conf"
 
 PAGED = (
     "/etc/passwd",
+    "/etc",
+    "/etc/apt/sources.list",
     "/etc/sudoers.d/90-cloud-init-users",
     "/etc/rancher/k3s/registries.yaml",
     "/etc/systemd/system/sockets.target.wants/homelab-rootq.socket",
