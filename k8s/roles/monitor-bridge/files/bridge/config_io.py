@@ -1,7 +1,7 @@
 """The outbound half of monitor-bridge's configuration: object storage, logs and alerting.
 
 Backblaze B2, Cloudflare R2, the Loki ingestion and log-pattern arms, the log-shipper drop
-counters, the five Discord webhooks and the SMTP backstop.
+counters, the four Discord webhooks and the SMTP backstop.
 
 Two probe intervals here are deliberately opposite in kind and the comments say why:
 `B2_PROBE_INTERVAL_S` caches BOTH outcomes because the fault it detects is a spend cap that
@@ -66,7 +66,6 @@ class IoConfig:
     DISCORD_CROWDSEC_WEBHOOK_URL: str = field(repr=False)
     DISCORD_GITOPS_WEBHOOK_URL: str = field(repr=False)
     DISCORD_ARR_WEBHOOK_URL: str = field(repr=False)
-    DISCORD_HEALTHCHECKS_WEBHOOK_URL: str = field(repr=False)
     DISCORD_CONSECUTIVE: int
     SMTP_HOST: str
     SMTP_PORT: int
@@ -247,13 +246,6 @@ def io_config(
         # Sonarr/Radarr/Prowlarr POST onHealthIssue alerts directly to this webhook, so a revoked
         # one drops them while every container-up check stays green. Empty = not checked.
         DISCORD_ARR_WEBHOOK_URL=_env("DISCORD_ARR_WEBHOOK_URL"),
-        # The healthchecks.io app's own Discord webhook is a FIFTH independent hop: healthchecks
-        # POSTs its own check-down/up alerts to it via a "webhook" notification channel (config
-        # lives only in hc.sqlite, not templated), NOT via Alertmanager. A rotated/revoked URL
-        # silently drops those. It's a redundant secondary path (healthchecks' primary alert route is SMTP
-        # email, and it self-logs send failures in hc.sqlite), but it's still an independent
-        # delivery hop worth verifying. Empty = skipped.
-        DISCORD_HEALTHCHECKS_WEBHOOK_URL=_env("DISCORD_HEALTHCHECKS_WEBHOOK_URL"),
         DISCORD_CONSECUTIVE=_int("DISCORD_CONSECUTIVE"),
         # SMTP login probe for the Alertmanager email backstop, folded into check_discord so a
         # revoked app-password flips it down.

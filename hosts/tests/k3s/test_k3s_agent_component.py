@@ -229,6 +229,19 @@ def test_the_pin_ships_with_its_linkdown_keys_and_never_applies_itself(package):
         assert f"net.{family}.conf.enp88s0.ignore_routes_with_linkdown=1" in keys
 
 
+def test_enp88s0_turns_flow_control_off_from_the_next_boot_and_leaves_its_wake_setting(
+    package,
+):
+    path = "/usr/lib/systemd/network/50-homelab-enp88s0.link"
+    assert package.activations[path] == "reboot"
+    link = settings(text(package, path))
+    assert link["Path"] == ["pci-0000:58:00.0"]
+    for key in ("AutoNegotiationFlowControl", "RxFlowControl", "TxFlowControl"):
+        assert link[key] == ["no"], key
+    assert "path" in link["NamePolicy"][0].split()
+    assert "WakeOnLan" not in link
+
+
 def test_the_wifi_secrets_reach_netplan_only_through_the_guarded_copy(package):
     """A symlink in /etc/netplan would fail `netplan generate` while the output is missing."""
     fallback = "/etc/netplan/80-homelab-wifi-fallback.yaml"

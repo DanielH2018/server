@@ -1,5 +1,5 @@
 # The `dyff` that `shadow_diff.py diff` and the suite's tree-diff tests find on PATH. Without it
-# those tests skip, and docs-refresh records no affected-tests row for their module.
+# those tests skip.
 # homelab-tools installs the pinned binary at /usr/lib/homelab/bin/dyff, off PATH, so this
 # component ships /usr/bin/dyff, a one-line exec of that path, as the flux component does.
 depends:

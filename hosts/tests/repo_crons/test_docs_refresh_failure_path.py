@@ -6,12 +6,13 @@ production code rather than a copy of its logic. Each behaviour has the half tha
 test can go red:
 
 - **prepare_tree leaves no ignored file behind**, so a role that master deleted but whose
-  `__pycache__` survived is gone from the tree the generators and the suite read. The rejecting
-  half runs the same body without `clean -x` and requires the leftover role directory.
+  `__pycache__` survived is gone from the tree the generators read. The rejecting half
+  runs the same body without `clean -x` and requires the leftover role directory.
 - **stray_writes names a write outside the staged paths**, and is silent when every change is
   staged. The clean tree would otherwise drop that write with nothing said.
 - **say_failure names the failing hook**, and still says something when no hook token matches.
-- **say_suite_failure names the failing node ids**, and falls back to the tail without them.
+- **one_line keeps a message's reason on the `status=` line**, and the unlanded arm goes through
+  it. The journal splits a record at each newline.
 - **keep_failure_log keeps one log per failing run**, pruned to the newest few.
 - **build_docs_failure tells a generator failure from a site-build failure**, which
   build_docs.py reports as exit 2 and exit 3.
@@ -24,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from _shell_render import rendered_shell_text
-from lib.proc_testing import run
+from lib.proc_testing import run, write_exec
 from lib.repo_paths import REPO
 
 SCRIPT = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
@@ -32,9 +33,8 @@ SCRIPT = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
 # Named, not globbed: a rename would otherwise leave every test sourcing an empty string and passing
 # on nothing.
 SOURCED = (
+    "one_line",
     "say_failure",
-    "suite_summary",
-    "say_suite_failure",
     "keep_failure_log",
     "keep_tree_evidence",
     "prepare_tree",
@@ -157,11 +157,11 @@ def test_the_stray_check_degrades_the_run():
     assert "GENERATORS_OK=0" in gate, gate
 
 
-def _alert(log_text: str, tmp_path: Path, say: str = "say_failure") -> str:
+def _alert(log_text: str, tmp_path: Path) -> str:
     log = tmp_path / "commit.log"
     log.write_text(log_text)
     run = _bash(
-        f"alert() {{ printf '%s' \"$1\"; }}; {say} 'failed' {shlex.quote(str(log))}",
+        f"alert() {{ printf '%s' \"$1\"; }}; say_failure 'failed' {shlex.quote(str(log))}",
         tmp_path,
         tmp_path / "stamp",
     )
@@ -198,49 +198,40 @@ def test_the_alert_falls_back_to_the_plain_tail_when_no_hook_failed(tmp_path):
     assert "gpg failed to sign the data" in alert, alert
 
 
-# Cron has no tty, so an id wider than 80 columns loses its ` - reason`.
-SUITE_LOG = (
-    "____________________________ test_bad ____________________________\n"
-    "------------------------- Captured log call -------------------------\n"
-    "ERROR    root:witness.py:12 loki answered 503\n"
-    "E       AssertionError: boom\n"
-    "=========================== short test summary info ============================\n"
-    "FAILED hosts/tests/repo_crons/test_loki_route_witness.py::test_an_up_verdict_exits_zero_so_the_timer_rests\n"
-    "FAILED scripts/tests/test_sample.py::test_param[a b] - AssertionError: assert 'a b' == 'c'\n"
-    "ERROR scripts/tests/test_broken.py - ImportError while importing test module '/tmp/x...\n"
-    "========= 2 failed, 9061 passed, 1 error in 312.45s (0:05:12) =========\n"
-    "Exception ignored in: <function _remove at 0x7f>\n"
-    "Traceback (most recent call last):\n"
-    '    hook_error = RuntimeError("Failed to process unraisable exception")\n'
-)
+UV_CHATTER = "   Building server-homelab @ file:///tree\n      Built server-homelab\n"
+REASON = "PR #7 for docs-refresh/x is waiting on CI"
 
 
-def test_the_suite_alert_names_the_failing_node_ids(tmp_path):
-    """ACCEPT: the count line first, then each FAILED/ERROR id, and nothing outside the block."""
-    alert = _alert(SUITE_LOG, tmp_path, say="say_suite_failure")
-    count = "failed: 2 failed, 9061 passed, 1 error in 312.45s (0:05:12); "
-    assert alert.startswith(count), alert
-    assert (
-        "FAILED hosts/tests/repo_crons/test_loki_route_witness.py::"
-        "test_an_up_verdict_exits_zero_so_the_timer_rests" in alert
-    ), alert
-    assert "FAILED scripts/tests/test_sample.py::test_param[a b];" in alert, alert
-    assert alert.endswith("ERROR scripts/tests/test_broken.py"), alert
-    assert "unraisable" not in alert and "loki answered 503" not in alert, alert
+def test_one_line_flattens_a_message_and_keeps_the_reason_at_its_end(tmp_path):
+    message = UV_CHATTER * 20 + REASON
+    run = _bash(
+        f"printf '%s' {shlex.quote(message)} | one_line", tmp_path, tmp_path / "stamp"
+    )
+    assert "\n" not in run.stdout, run.stdout
+    assert run.stdout.endswith(f" {REASON}"), run.stdout
+    assert len(run.stdout) == 400
 
 
-def test_the_suite_alert_falls_back_to_the_tail_without_a_summary(tmp_path):
-    """REJECT: a `timeout` kill prints no summary; without the fallback the alert is empty."""
-    log = "collected 9063 items\n........F.....\nTerminated\n"
-    assert "Terminated" in _alert(log, tmp_path, say="say_suite_failure")
-
-
-def test_the_suite_failure_branch_pushes_the_summary():
-    """The production call site: the tests above prove a function nothing might call."""
-    branch = SCRIPT[SCRIPT.index('if [ "$SUITE_RC" -ne 0 ]; then') :]
-    branch = branch[: branch.index("\nfi\n")]
-    assert 'say_suite_failure "docs-refresh: the test suite failed' in branch, branch
-    assert "say_failure " not in branch, branch
+def test_the_unlanded_arm_reports_its_reason_on_the_status_line(tmp_path):
+    """The script's own lines from the check to the arm's exit, with `uv` printing build output."""
+    arm = SCRIPT[SCRIPT.index('UNLANDED="$("$UV"') :]
+    arm = arm[: arm.index("\nfi\n", arm.index("previous run was unlanded")) + 4]
+    uv = write_exec(
+        tmp_path / "uv",
+        'case "$*" in *build_docs.py*) exit 0 ;; esac\n'
+        f"printf '%s\\n' {shlex.quote(UV_CHATTER + REASON)} >&2\nexit 2\n",
+    )
+    run = _bash(
+        f"UV={uv} PR_BRANCH_PREFIX=docs-refresh/ SITE_DIR=unused PUSH_STATUS=down\n"
+        'alert() { PUSH_MSG="$1"; }\n'
+        'trap \'printf "%s" "status=$PUSH_STATUS $PUSH_MSG"\' EXIT\n'
+        f"{arm}",
+        tmp_path,
+        tmp_path / "stamp",
+    )
+    assert run.stdout.startswith("status=up docs-refresh: "), run.stdout + run.stderr
+    assert "\n" not in run.stdout, run.stdout
+    assert f"{REASON}; rebuilt site only" in run.stdout, run.stdout
 
 
 def test_the_commit_alert_reports_git_s_own_exit_code():
@@ -252,7 +243,7 @@ def test_the_commit_alert_reports_git_s_own_exit_code():
 
 
 def test_the_failure_log_is_kept_outside_the_repo(tmp_path):
-    """on_exit deletes the temp log and the suite output never reaches the cron's logger, so this copy is the record.
+    """on_exit deletes the temp log and the hooks' output never reaches the journal, so this copy is the record.
 
     Outside the tree, because the next run's prepare_tree cleans every untracked file in it.
     """
@@ -274,7 +265,7 @@ def _keep_runs(starts: list[str], tmp_path: Path) -> tuple[Path, list[str]]:
     stamp = tmp_path / "stamp"
     stamp.mkdir(exist_ok=True)
     (stamp / "tree").mkdir()
-    log = shlex.quote(str(tmp_path / "suite.log"))
+    log = shlex.quote(str(tmp_path / "commit.log"))
     script = ""
     for start in starts:
         epoch = int(datetime.fromisoformat(f"{start}+00:00").timestamp())

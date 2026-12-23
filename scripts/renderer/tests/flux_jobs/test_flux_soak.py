@@ -262,6 +262,46 @@ def test_a_503_that_outlasts_the_deadline_fails_naming_it(world, tmp_path):
     assert "HTTP 503, still failing at the deadline" in message
 
 
+# The same upgrade rolls CoreDNS, so a Prometheus query fails before or after the wait.
+
+RESTARTS = "kube_pod_container_status_restarts_total"
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["homelab:pod_service:info", "ALERTS{"],
+    ids=["before-the-wait", "alerts-after-the-wait"],
+)
+def test_a_transient_prometheus_failure_is_retried(world, tmp_path, prefix):
+    world.query_errors[prefix] = [flux_soak.TransientError("Try again")]
+    assert run(world, tmp_path) == (0, "")
+    assert world.query_errors[prefix] == []
+
+
+def test_a_repeated_range_query_still_reaches_t0(world, tmp_path):
+    world.query_errors[RESTARTS] = [flux_soak.TransientError("Try again")]
+    assert run(world, tmp_path) == (0, "")
+    reaches = [
+        at - int(window[1])
+        for promql, at in world.queries
+        if (window := re.fullmatch(RESTARTS + r"\{.*\}\[(\d+)s\]", promql))
+    ]
+    assert len(reaches) == 2
+    assert all(reach <= T0 for reach in reaches)
+
+
+def test_a_prometheus_outage_fails_a_fleet_w_past_the_wait_deadline(world, tmp_path):
+    world.query_errors["ALERTS{"] = [
+        flux_soak.TransientError("Try again") for _ in range(1000)
+    ]
+    started = world.now
+    code, message = run(world, tmp_path, wait_seconds=60)
+    assert code == 1
+    assert "Try again, still failing at the deadline" in message
+    # sonarr's 3600s rule sets the fleet W, though only authelia is in scope.
+    assert 0 <= world.now - (started + 60 + 3600 + 120) < flux_soak.POLL_SECONDS
+
+
 def test_a_kustomization_the_root_prunes_after_the_scope_read_settles(
     world, tmp_path, capsys
 ):
