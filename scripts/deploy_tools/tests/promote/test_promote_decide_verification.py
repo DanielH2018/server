@@ -1,4 +1,4 @@
-"""`promote.py decide`'s half of verification: the pulls, the seed, the wait and the revert rule.
+"""`promote.py decide`'s half of verification: the pulls, the wait and the revert rule.
 
 The tests run `decide` against the real forge clients over the fake transport in
 `_promote_fakes.py`, as `test_promote_decide.py` does. The in-flight wait and the revert rule
@@ -106,35 +106,23 @@ def test_a_failed_pull_of_sha_t_is_an_error_and_moves_nothing(
     assert not bundle_dir.exists()
 
 
-def test_an_absent_last_good_is_seeded_from_prods_digest(world, monkeypatch, capsys):
-    c0, *_, tip = world.commits
-    world.set_prod(c0)
-    world.publish(tip)
-    _, outputs, _, _ = _decide(world, monkeypatch, capsys, tip)
-    assert (outputs["seed"], outputs["reset_digest"]) == ("true", digest_of(c0))
-    assert outputs["prior_digest"] == digest_of(c0), "tag compares prod against this"
-
-
-def test_a_present_last_good_is_the_reset_target_and_is_not_seeded(
-    world, monkeypatch, capsys
-):
+def test_a_present_last_good_is_the_reset_target(world, monkeypatch, capsys):
     c0, *_, tip = world.commits
     world.set_prod(c0)
     world.set_last_good(c0)
     world.publish(tip)
     _, outputs, _, _ = _decide(world, monkeypatch, capsys, tip)
-    assert (outputs["seed"], outputs["reset_digest"]) == ("false", digest_of(c0))
+    assert outputs["reset_digest"] == digest_of(c0)
+    assert outputs["prior_digest"] == digest_of(c0), "tag compares prod against this"
 
 
-def test_a_first_run_seeds_nothing_and_hands_on_no_prod(world, monkeypatch, capsys):
+def test_a_first_run_has_no_reset_target_and_hands_on_no_prod(
+    world, monkeypatch, capsys
+):
     tip = world.commits[-1]
     world.publish(tip)
     _, outputs, bundle_dir, _ = _decide(world, monkeypatch, capsys, tip)
-    assert (outputs["verdict"], outputs["seed"], outputs["reset_digest"]) == (
-        "promote",
-        "false",
-        "",
-    )
+    assert (outputs["verdict"], outputs["reset_digest"]) == ("promote", "")
     assert verify_handoff.read_handoff(bundle_dir)[0] is None
 
 
@@ -272,6 +260,64 @@ def test_prod_reading_absent_after_the_wait_beside_last_good_is_an_error(world):
     decision = promote.decide(reads, supersede_on=False)
     assert decision.verdict == "error"
     assert "prod reads absent while last-good names" in decision.reason
+    assert GHCR_404_TRACE_TEXT in decision.reason
+
+
+def test_a_lasting_404_on_last_good_beside_prod_promotes_nothing(world):
+    _in_flight(world)
+    world.transport.forced["last-good"] = 404
+    world.transport.forced_headers = GHCR_404_TRACE
+    decision = promote.decide(_reads(world), supersede_on=False)
+    assert (decision.verdict, decision.target) == ("error", "")
+    assert "last-good reads absent while prod names" in decision.reason
+    assert GHCR_404_TRACE_TEXT in decision.reason
+
+
+def test_one_404_on_last_good_mid_wait_keeps_the_wait_going(world):
+    c1, tip = _in_flight(world)
+
+    def settle(now: float) -> None:
+        if now == vp.IN_FLIGHT_POLL_S:  # the next read of `last-good` answers 404 once
+            world.transport.forced["last-good"] = 404
+        else:
+            world.transport.forced.pop("last-good", None)
+        if now >= 90:
+            world.set_last_good(c1)
+
+    clock = Clock(settle)
+    decision = promote.decide(_reads(world, clock), supersede_on=False)
+    assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
+    assert clock.now >= 90, "the 404 did not end the wait before the settle"
+
+
+def test_one_404_on_last_good_with_nothing_in_flight_still_promotes(world):
+    c0, *_, tip = world.commits
+    world.set_prod(c0)
+    world.publish(tip)
+    world.transport.forced["last-good"] = 404
+    clock = Clock(lambda now: world.transport.forced.clear())
+    decision = promote.decide(_reads(world, clock), supersede_on=False)
+    assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
+
+
+def test_a_404_on_last_goods_commit_after_its_digest_was_read_is_an_error(world):
+    c0, c1, _, tip = world.commits
+    world.set_prod(c1)
+    world.set_last_good(c0)
+    world.store(digest_of(c0))
+    world.transport.tags["held"] = digest_of(c1)
+    world.publish(tip)
+
+    def get_of_last_good_404s(method, url, headers):
+        if method == "GET" and url.endswith("/manifests/last-good"):
+            return forge.Response(404, GHCR_404_TRACE)
+        return world.transport(method, url, headers)
+
+    registry = forge.Registry(get_of_last_good_404s, "job-token")
+    reads = promote.live_reads(world.clients(registry), world.repo, "master", NOW)
+    decision = promote.decide(reads, supersede_on=False)
+    assert decision.verdict == "error"
+    assert "last-good reads absent" in decision.reason
     assert GHCR_404_TRACE_TEXT in decision.reason
 
 

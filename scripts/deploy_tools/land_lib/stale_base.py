@@ -26,11 +26,11 @@ void the approval; any other head gets a re-run, which updates its branch (`rejo
 import subprocess
 
 
-from lib.json_types import as_list, as_object, as_object_list
+from lib.json_types import as_list, as_object
 from deploy_tools.land_lib import gh_read, policy
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import Outcome, Verdict, say
-from deploy_tools.land_lib.pr_json import parse_file
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, say
+from deploy_tools.land_lib.pr_json import parse_file, touched_paths
 
 # GitHub's compare endpoint lists at most this many files; a list this long may omit a path.
 COMPARE_CAP = 300
@@ -102,7 +102,11 @@ def master_paths_since(ln: Landing, head: str) -> list[str]:
     try:
         paths = ln.read(call, "gh api compare")
     except gh_read.GhReadFailed as exc:
-        ln.die(f"could not compare {head[:8]} with {BRANCH}: {exc}", 1)
+        ln.die(
+            f"could not compare {head[:8]} with {BRANCH}: {exc}",
+            1,
+            cause=ln.rerun_cause(exc),
+        )
     except ValueError as exc:
         ln.die(
             f"could not compare {head[:8]} with {BRANCH}: unparseable gh output: {exc}",
@@ -123,21 +127,17 @@ def _pr_paths(ln: Landing) -> set[str] | None:
     None when the listing is at GitHub's cap, where a path may be missing. Dies when the read
     fails, as `master_paths_since` does.
     """
-    url = f"repos/{{owner}}/{{repo}}/pulls/{ln.opts.pr}/files"
-
-    def call() -> list:
-        got = ln.tools.gh_json("api", "--paginate", "--slurp", url) or []
-        pages = as_list(got, "gh api pulls/files")
-        return [parse_file(e) for p in pages for e in as_object_list(p, "files page")]
-
     try:
-        files = ln.read(call, "gh api pulls/files")
+        files = ln.listing("files", parse_file)
     except (gh_read.GhReadFailed, ValueError) as exc:
-        ln.die(f"could not list PR #{ln.opts.pr}'s files: {exc}", 1)
+        ln.die(
+            f"could not list PR #{ln.opts.pr}'s files: {exc}",
+            1,
+            cause=ln.rerun_cause(exc),
+        )
     if len(files) >= policy.FILE_CAP:
         return None
-    names = [(f["filename"], f.get("previous_filename", "")) for f in files]
-    return {p for pair in names for p in pair if p}
+    return set(touched_paths(files))
 
 
 def refuse_stale_overlap(ln: Landing, head: str) -> None:
@@ -173,16 +173,18 @@ def refuse_stale_overlap(ln: Landing, head: str) -> None:
             f"it onto origin/{BRANCH}, push, get the new head approved, and re-run this",
             1,
         )
-    remedy = (
-        f"update its branch from {BRANCH}, check the new head, and re-run this with it"
-        if ln.opts.require_head is not None
-        else f"re-run this, which updates its branch from {BRANCH} first"
-    )
+    if ln.opts.require_head is not None:
+        cause = None
+        remedy = f"update its branch from {BRANCH}, check the new head, and re-run this with it"
+    else:
+        cause = Cause.MASTER_MOVED
+        remedy = f"re-run this, which updates its branch from {BRANCH} first"
     ln.die(
         f"{BRANCH} changed {len(moved)} path(s) PR #{pr} changes since the run that tested "
         f"{head[:8]} ({_shown(moved)}), so merging it would make a tree no run tested — "
         f"{remedy}",
         1,
+        cause=cause,
     )
 
 

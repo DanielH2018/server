@@ -8,7 +8,7 @@ The 05:00 fallback starts whatever bedroom_manual_off holds. A gate there made a
 manual-off on a night with no wake at all. Only the ramp honours it.
 
 A level set by hand wins over the ramp: a dimmer one stops it for that morning, and a brighter one
-holds until the ramp passes it.
+holds until the ramp passes it. A tap on the Sleep button stops it at any point.
 """
 
 from collections.abc import Callable
@@ -302,13 +302,27 @@ def _dimmed_mid_ramp(dim: Callable[[FakeHome], None]) -> FakeHome:
         pytest.param(_dial_down, 16, id="dial"),
         pytest.param(lambda home: _press(home, "button_2_hold_release"), 3, id="B2"),
         pytest.param(
-            lambda home: _press(home, "button_2_press_release"), 3, id="bedtime"
+            lambda home: _press(home, "button_2_press_release"), 0, id="bedtime"
         ),
     ],
 )
 def test_a_dimmer_level_stops_the_wake_light_for_that_morning_only(dim, level):
     home = _dimmed_mid_ramp(dim)
     assert _go_on(home, range(37, 95)) == [level] * 58, "nor may the release take it"
+    tomorrow = WAKE_START + timedelta(days=1)
+    home.states["sensor.bedroom_wake_start"] = tomorrow.isoformat()
+    levels = _go_on(home, range(45), tomorrow)
+    assert levels[0] == 1 and levels[-1] > 90
+
+
+@pytest.mark.parametrize("minute", [0, 1, 16, 44])
+def test_a_tap_on_sleep_stops_the_wake_light_at_any_point_of_the_ramp(minute):
+    home, _, _ = _wake(minute + 1)
+    home.now += timedelta(seconds=20)
+    _press(home, "button_2_press_release")
+    after = range(minute + 1, 95)
+    assert _go_on(home, after) == [0] * len(after)
+    assert home.states[MANUAL_OFF] == "off"
     tomorrow = WAKE_START + timedelta(days=1)
     home.states["sensor.bedroom_wake_start"] = tomorrow.isoformat()
     levels = _go_on(home, range(45), tomorrow)

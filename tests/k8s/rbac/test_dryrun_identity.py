@@ -40,6 +40,7 @@ MUST_FIND = frozenset(
         ("", "ConfigMap"),
         ("traefik.io", "IngressRoute"),
         ("batch", "Job"),
+        ("apiextensions.k8s.io", "CustomResourceDefinition"),
     }
 )
 

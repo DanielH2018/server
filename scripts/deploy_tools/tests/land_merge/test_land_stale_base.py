@@ -14,7 +14,7 @@ import pytest
 
 from _land_fakes import Fakes
 from deploy_tools.land_lib import land_tested_base, merge, stale_base
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 
 OLD, NEW = "a" * 40, "b" * 40
 # The master commit OLD's green CI run tested it against, newer than OLD's merge base.
@@ -86,12 +86,22 @@ def test_a_stale_head_is_refused_when_master_changed_one_of_its_paths(landing):
     ln, calls = _stale_draft_whose_update_github_refused(landing, INCIDENT_2922[1])
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
-    assert exc.value.rc == 1
+    assert (exc.value.rc, exc.value.cause) == (1, Cause.MASTER_MOVED)
     assert "1 path(s) PR #999 changes" in exc.value.error
     assert _gh_writes(calls) == ["update-branch aaaa"]
     assert (
         _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"] * 2
     )
+
+
+def test_a_stale_head_the_caller_required_carries_no_cause(landing):
+    changed = [{"status": "modified", "filename": "docs/a.md"}]
+    fakes = Fakes(compare=[["docs/a.md"]], pr_files=changed)
+    ln, _ = landing(fakes, require_head=OLD)
+    with pytest.raises(Outcome) as exc:
+        stale_base.refuse_stale_overlap(ln, OLD)
+    assert "check the new head, and re-run this with it" in exc.value.error
+    assert exc.value.cause is None
 
 
 def test_a_stale_head_whose_paths_master_did_not_touch_merges_as_it_stands(landing):
@@ -315,7 +325,7 @@ def test_a_stale_approved_head_is_refused_without_an_update(
     ln, calls = _approved_landing(landing, tmp_path, [compare], pr_files)
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
-    assert exc.value.rc == 1
+    assert (exc.value.rc, exc.value.cause) == (1, None)
     assert "get the new head approved" in exc.value.error
     assert _gh_writes(calls) == []
 

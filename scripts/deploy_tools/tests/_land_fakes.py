@@ -110,7 +110,9 @@ class Fakes:
         default_factory=lambda: [(0, "gate 1 ok\nall 4 gates passed")]
     )
     # What `gh api repos/{owner}/{repo}` answers: the visibility --arm-merge refuses on.
-    repo: dict[str, Any] = field(default_factory=lambda: {"visibility": "public"})
+    repo: dict[str, Any] | Exception = field(
+        default_factory=lambda: {"visibility": "public"}
+    )
     # What the REST `pulls/<n>/files` listing answers, as one page: the landing policy's input.
     pr_files: list[dict[str, Any]] = field(
         default_factory=lambda: [
@@ -263,6 +265,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             return {"remaining": remaining, "reset": reset}
         if args[:2] == ("api", "repos/{owner}/{repo}"):
             calls.append(("gh:repo", args, kwargs))
+            if isinstance(f.repo, Exception):
+                raise f.repo
             return f.repo
         if args[0] == "api" and args[-1].endswith("/files"):
             calls.append(("gh:files", args, kwargs))

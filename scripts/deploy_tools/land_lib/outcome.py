@@ -96,8 +96,15 @@ class Cause(StrEnum):
     on its first parent: this PR's change turned master red, and no wait clears it.
 
     `master-moved` rides beside a `refused` with exit 1 from a landing a fresh checkout ran
-    (`fresh.CHILD_ENV`), when master moved past its landing code again before the merge.
-    Nothing merged, and the same command re-runs from a newer checkout.
+    (`fresh.CHILD_ENV`), when master moved past its landing code again before the merge. It
+    also rides beside one whose green head reached the merge after master changed a path the
+    PR changes (`stale_base.refuse_stale_overlap`). Nothing merged, and the same command
+    re-runs from a newer checkout, or updates the branch first. A head the operator approved
+    or `LAND_REQUIRE_HEAD` names carries no cause there: it needs a new head.
+
+    `read-failed` rides beside a `refused` with exit 1 when a GitHub read or a git fetch still
+    failed after its retries and nothing has merged. GitHub never answered or refused the
+    caller's rate, so the PR needs no fix. A 4xx answer carries no cause.
 
     `needs-approval` rides beside a `refused` from the landing policy when the PR needs the
     operator's approval and the approver's latest review does not approve its head.
@@ -117,6 +124,7 @@ class Cause(StrEnum):
     UPDATER_NOT_DUE = "updater-not-due"
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
+    READ_FAILED = "read-failed"
     NEEDS_APPROVAL = "needs-approval"
     PR_CLOSED = "pr-closed"
     INVALID = "invalid-cause"
@@ -300,6 +308,7 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.REFUSED, LAND_GAVE_UP): Next.RERUN,
     (Verdict.REFUSED, Cause.LANDING_LIVE): Next.FOLLOW_LAND,
     (Verdict.REFUSED, Cause.MASTER_MOVED): Next.RERUN,
+    (Verdict.REFUSED, Cause.READ_FAILED): Next.RERUN,
     (Verdict.REFUSED, Cause.NEEDS_APPROVAL): Next.OPERATOR,
     (Verdict.HANDOFF_TIMEOUT, None): Next.RERUN,
     (Verdict.UNBUILT, None): Next.FIX_BUILDER_AND_RERUN,
@@ -335,6 +344,10 @@ class Outcome(Exception):
     `error` is the `land: <error>` stderr line, printed only when no VERDICT line carries it.
     "" means there is none: `Landing.finish` raises without one. It is a `str` rather than
     `str | None` so a caller that reads it needs no narrowing.
+
+    `cause` is the `Cause` this end brings, or None to keep the one the ledger holds.
+    `pipeline.run` copies it to the ledger. A phase that catches the outcome and carries on
+    drops the cause with it, which a cause set on the ledger before the raise would not be.
     """
 
     def __init__(
@@ -344,6 +357,7 @@ class Outcome(Exception):
         verdict: str | None = None,
         error: str = "",
         recorded: str = "",
+        cause: Cause | None = None,
     ) -> None:
         if verdict is not None and verdict not in VERDICTS:
             raise ValueError(f"unknown verdict {verdict!r}")
@@ -357,6 +371,7 @@ class Outcome(Exception):
         self.verdict = verdict
         self.error = error
         self.recorded = recorded or detail
+        self.cause = cause
 
     def emit(self) -> None:
         """Print `VERDICT: <verdict> (<detail>)` on stdout, else `land: <error>` on stderr.

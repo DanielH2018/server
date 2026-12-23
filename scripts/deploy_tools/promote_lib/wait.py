@@ -173,7 +173,7 @@ class WaitReads:
         published_ancestor: the newest commit on C's first-parent line, C excluded, whose
             `sha-<commit>` tag is published, or None when none is within ANCESTOR_WALK_MAX.
         in_flight: the commit `prod` names while its digest differs from `last-good`'s, the
-            state `decide` waits on, or None when the two agree or either is absent.
+            state `decide` waits on, or None when the two agree or neither exists.
         soak: the state of the newest `flux/soak` status on commit R, or None when R has
             none.
         reboot_window: `(seconds left, end)` while inside the reboot's no-promotion window.

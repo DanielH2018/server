@@ -193,10 +193,13 @@ checks each gate suppresses.
   plain object listing reads lower than the invoice. A listing that hits `B2_STORAGE_MAX_PAGES`
   (50) before the cursor clears is `down`, not a smaller number: the message calls the total a
   FLOOR. A key with no `bucketId` also reads `down`, because a bucket-scoped key is the only
-  kind that can size one bucket. A success is cached for `B2_STORAGE_INTERVAL_S` (86400), since
-  each 1000 versions costs one Class C call and a budget guard must not be a real part of the
-  spend. A failure is not cached, because `b2_reachable` owns the cap signal and a listing
-  failure is more often a 5xx. Empty credentials disable the check. **Behind `b2_reachable`**: a
+  kind that can size one bucket. A completed listing is cached, since each 1000 versions costs
+  one Class C call and a budget guard must not be a real part of the spend: an `up` verdict for
+  `B2_STORAGE_INTERVAL_S` (86400), a `down` one for `LOCK_DOWN_RETRY_S` (an hour). A held verdict
+  keeps its details and ends in `(checked Nh ago)`. After space is freed, the row can therefore
+  stay `down` for up to an hour. A listing that fails is not cached, and the next cycle retries:
+  `b2_reachable` owns the cap signal, a listing failure is more often a 5xx, and one held for an
+  hour would outlast the alert's `for: 10m`. Empty credentials disable the check. **Behind `b2_reachable`**: a
   transaction cap fails this check and B2 Reachable together, and one root cause must not light
   two tiles. Runbook: `longhorn-backup-tiering`.)
 - **`b2_object_lock`** (`files/checks/b2.py:check_b2_object_lock`. One `b2_authorize_account` and
@@ -307,7 +310,9 @@ checks each gate suppresses.
   check catches a drive that goes SMART-FAILED or breaches a threshold while STILL reporting fresh
   data. Nothing else alerts on that: Scrutiny writes to InfluxDB not Prometheus, and its own
   Shoutrrr notifier is unconfigured, so this bridge check is the only drive-failure alert path.
-  Also `down` when Scrutiny lists no devices at all. `SCRUTINY_TEMP_MAX` (°C, default 0 = off) adds
+  Also `down` when Scrutiny lists no devices at all. When freshness and status are both down, one
+  result joins their messages, status first, and carries both sets of details, so a stale drive
+  never hides a failing one. `SCRUTINY_TEMP_MAX` (°C, default 0 = off) adds
   an optional early warning temperature ceiling.
   **A third arm watches NVMe endurance**: `percentage_used` against `SCRUTINY_WEAR_MAX` (default
   80). Scrutiny ships that attribute with `thresh=100`, so its own evaluation cannot fold a breach
@@ -315,7 +320,7 @@ checks each gate suppresses.
   curve offers months of warning where `device_status` offers days. It is the one arm NOT served
   by `/api/summary`, whose `smart` block carries `collector_date`, `temp` and `power_on_hours` but
   no wear attributes. It costs one `/api/device/<wwn>/details` fetch per non-archived device per
-  cycle (~19 KB each, only `smart_results[0]` read), taken after freshness passes so a dead
+  cycle (~19 KB each, only `smart_results[0]` read), taken after freshness and status pass so a dead
   collector costs no per-device calls. A device that reports no `percentage_used` is **unwatched,
   not healthy**: the message names it, and says INERT when no device reports the field at all.
   Missing must not page, because `percentage_used` is NVMe-only and a SATA disk added later

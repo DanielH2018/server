@@ -254,6 +254,12 @@ def parse_file(obj: JsonObject) -> PrFile:
     return entry
 
 
+def touched_paths(files: list[PrFile]) -> list[str]:
+    """Every path `files` names, each rename's old path beside its new one."""
+    names = [(f.get("filename"), f.get("previous_filename")) for f in files]
+    return [path for pair in names for path in pair if path]
+
+
 def parse_review(obj: JsonObject) -> PrReview:
     """A REST review entry: who submitted it, its verdict, when, and on which commit."""
     return {

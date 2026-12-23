@@ -10,10 +10,14 @@ ends the batch, and so does a holder's own wait after which it could not take th
 import subprocess
 from dataclasses import replace
 
-from _land_batch_fakes import OWN, answers, land
+import pytest
+
+from _land_batch_fakes import GREEN, OWN, answers, head_of, land
 from _land_fakes import Fakes
+from deploy_tools import await_ci
 from deploy_tools.land_lib import pr_json
 from lib import gh_rate_limit
+from lib.exit_codes import CI_PENDING
 
 LIMITED = subprocess.CalledProcessError(
     1, "gh", stderr="gh: You have exceeded a secondary rate limit. (HTTP 403)"
@@ -54,6 +58,29 @@ def test_a_holder_stacks_its_batch_only_once_it_holds_the_turn_again(batch_of):
     ]
     assert order[:5] == ["try_turn", "release_turn", "sleep", "try_turn", "stack"]
     assert hub.merged == [OWN, "7"]
+
+
+def test_a_holder_that_loses_the_turn_after_its_batchs_run_merges_its_own_pr(batch_of):
+    ln, hub, _ = batch_of(
+        drafts=("7",),
+        fakes=Fakes(turn=[True, False]),
+        run=((CI_PENDING, "the batch's run is going"), GREEN),
+    )
+    ci, reads = ln.tools.await_ci, []
+
+    def read_ci(sha, timeout, on_checks):
+        if sha == head_of(OWN):
+            reads.append(sha)
+            if len(reads) == 1:
+                raise await_ci.RateLimitedError(30)
+            if len(reads) > 10:
+                pytest.fail("the landing polls its green head and never merges it")
+        return ci(sha, timeout, on_checks)
+
+    ln.tools = replace(ln.tools, await_ci=read_ci)
+    land(ln)
+    assert ln.batched_s > 0, "the batch's run took time for the wait to miscount"
+    assert hub.merged == [OWN]
 
 
 def test_a_holder_whose_turn_a_rate_limit_wait_lost_forms_no_batch(batch_of, capsys):

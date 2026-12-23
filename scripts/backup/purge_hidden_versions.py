@@ -15,7 +15,9 @@ does. The Longhorn key must never hold it (ADR-0041).
 WHAT IT TOUCHES. Only names under `longhorn/backupstore/volumes/` whose current version is a
 hide marker. A name whose current version is an upload is live and never touched, whatever
 older versions it carries. Each purged name loses its upload versions first and its hide
-marker last, so a run cut short leaves a name hidden, never resurrected.
+marker last, so a run cut short leaves a name hidden, never resurrected. When B2 refuses one
+delete, the run leaves the rest of that name's versions in place and goes on to the next name.
+The refused name stays hidden, the run exits 1, and a second run retries it.
 
 WHAT IT REPORTS. monitor-bridge's `b2_storage` row sums every version in the bucket, so the
 count line splits that same total into current bytes, the purgeable hidden bytes, superseded
@@ -114,14 +116,6 @@ def census(versions: list[Version]) -> Census:
     return Census(current, outside, superseded, dict(hidden))
 
 
-def deletion_order(hidden: dict[str, list[Version]]) -> list[Version]:
-    """Every version to delete: all uploads first, then all hide markers."""
-    every = [v for vs in hidden.values() for v in vs]
-    return [v for v in every if v.action != "hide"] + [
-        v for v in every if v.action == "hide"
-    ]
-
-
 def summary(bucket: str, c: Census) -> list[str]:
     """A count line, then the purgeable bytes per volume, largest first."""
     by_volume: dict[str, int] = defaultdict(int)
@@ -138,30 +132,36 @@ def summary(bucket: str, c: Census) -> list[str]:
     return lines
 
 
-def purge(session: B2Session, order: list[Version]) -> tuple[int, int, list[str]]:
-    """Delete each version in `order`, bypassing its governance retention.
+def purge(
+    session: B2Session, hidden: dict[str, list[Version]]
+) -> tuple[int, int, list[str]]:
+    """Delete every version of each name in `hidden`, bypassing its governance retention.
+
+    A name's uploads go before its hide markers, and its first refused delete ends that name,
+    so no refusal makes a pruned object current again.
 
     Returns:
         (deleted, gone, failures): the count deleted, the count the lifecycle rule removed
-        after the listing, and one `name: error` line per other refusal.
+        after the listing, and one `name: error` line per refused name.
 
     Raises:
         B2Error: a call that B2 never answered, which ends the run.
     """
     deleted = gone = 0
     failures = []
-    for v in order:
-        try:
-            session.delete(v.name, v.file_id, bypass_governance=True)
-        except B2Error as exc:
-            if exc.code is None:
-                raise
-            if exc.code == FILE_NOT_PRESENT:
+    for name, versions in hidden.items():
+        for v in sorted(versions, key=lambda v: v.action == "hide"):
+            try:
+                session.delete(name, v.file_id, bypass_governance=True)
+            except B2Error as exc:
+                if exc.code is None:
+                    raise
+                if exc.code != FILE_NOT_PRESENT:
+                    failures.append(f"{name}: {exc}")
+                    break
                 gone += 1
             else:
-                failures.append(f"{v.name}: {exc}")
-            continue
-        deleted += 1
+                deleted += 1
     return deleted, gone, failures
 
 
@@ -177,10 +177,14 @@ def run(session: B2Session, bucket: str, apply: bool) -> tuple[int, list[str]]:
     lines = summary(bucket, c)
     if not apply:
         return OK, [*lines, f"{TAG}: dry run, nothing deleted; --apply to delete"]
-    deleted, gone, failures = purge(session, deletion_order(c.hidden))
+    deleted, gone, failures = purge(session, c.hidden)
     line = f"{TAG}: deleted {deleted} versions, {gone} already gone, {session.class_c} Class C"
     if failures:
-        return FAILED, [*lines, f"{line}; FAILED {len(failures)}: {failures[0]}"]
+        return FAILED, [
+            *lines,
+            f"{line}; FAILED {len(failures)}, each name stays hidden and a second run "
+            f"retries it: {failures[0]}",
+        ]
     return OK, [*lines, line]
 
 

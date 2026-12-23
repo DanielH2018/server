@@ -7,6 +7,7 @@ import pytest
 from _bedroom_journal import (
     Row,
     act,
+    call,
     clock,
     day,
     fan,
@@ -18,7 +19,7 @@ from _bedroom_journal import (
     restart,
 )
 from bedroom.day import ZONE
-from bedroom.room import NEXT_ALARM, PRESENCE, TRACKER
+from bedroom.room import BULBS, NEXT_ALARM, PRESENCE, TRACKER
 from bedroom.rules import judge
 from test_bedroom_sim_rules import ALARM, DAYS, HOT, IN_BED, IN_THE_ROOM, WATCHED
 
@@ -61,6 +62,62 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             act("10:05", "voice", 20),
             light("10:05:02", 20),
             light("10:12", 0),
+        ],
+    ),
+    "the 09:00 reset ends an override from a wake light that is over": lambda: (
+        "lights_put_out_by_hand_stay_out",
+        [
+            *IN_BED,
+            ("08:20", "alarm", {"at": clock("08:20")}),
+            ("08:40", "alarm", {"at": clock("08:40")}),
+            light("08:05", 1),
+            act("08:30", "dial", "button_1_press_release"),
+            light("08:30:01", 0),
+            light("09:01", 35),
+        ],
+    ),
+    "a late alarm is cancelled, which ends the night": lambda: (
+        "lights_put_out_by_hand_stay_out",
+        [
+            *IN_BED[1:],
+            reads("00:01", NEXT_ALARM, datetime(2027, 2, 8, 10, 30, tzinfo=ZONE)),
+            light("08:30", 35),
+            act("08:50", "dial", "button_1_press_release"),
+            light("08:50:01", 0),
+            reads("09:10", NEXT_ALARM, "unavailable"),
+            light("09:20", 35),
+        ],
+    ),
+    "a bulb is off the mesh when the Sleep tap turns the lights off": lambda: (
+        "a_tap_on_sleep_puts_the_lights_out",
+        [
+            person("22:00", "room"),
+            light("22:00", 35),
+            fault("22:03", f"offline:{BULBS[0]}", "22:06"),
+            act("22:05", "dial", "button_2_press_release"),
+            light("22:05:20", 35, 0, 0),
+        ],
+    ),
+    "a tap on Sleep comes before the next wake light": lambda: (
+        "a_tap_on_sleep_puts_the_lights_out",
+        [
+            *IN_BED,
+            ALARM,
+            light("06:00", 35),
+            act("06:20", "dial", "button_2_press_release"),
+            light("06:20:20", 0),
+            light("06:45", 1),
+        ],
+    ),
+    "the watch's Bedtime mode follows a tap on Sleep": lambda: (
+        "bedtime_fades_the_light",
+        [
+            person("21:00", "room"),
+            light("21:00", 30),
+            act("22:00", "dial", "button_2_press_release"),
+            call("22:00", "script.bedroom_bedtime", lights_out=True),
+            call("22:00:10", "script.bedroom_bedtime"),
+            light("22:00:21", 0),
         ],
     ),
     "the person lights the empty room by voice": lambda: (

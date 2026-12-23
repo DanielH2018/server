@@ -167,6 +167,31 @@ def test_an_unpaired_check_overdue_pages_beside_another_checks_not_reporting():
     assert [r["receiver"] for r in reached(route_tree(), target)] == ["discord"]
 
 
+def test_the_shadow_general_rule_holds_no_page():
+    """`recovery-kit` has no pair, so HostCheckOverdue is the one alert that pages it stale."""
+    source = {
+        "alertname": "CheckNotReporting",
+        "check": "recovery-kit",
+        "origin": "daniel-box",
+        "service": "daniel-box",
+        "severity": "warning",
+        "shadow": "true",
+    }
+    target = overdue_alert("recovery-kit", "daniel-box")
+    escalated = {
+        **target,
+        "alertname": "WarningUnresolved",
+        "escalated_from": OVERDUE,
+        "severity": "critical",
+        "service": "alert-escalation",
+    }
+    assert not inhibited(target, [source, target])
+    assert not inhibited(escalated, [source, escalated])
+    pair = {**source, "alertname": "RecoveryKitNotReporting"}
+    assert inhibited(target, [pair, target])
+    assert inhibited(escalated, [pair, escalated])
+
+
 def test_the_same_check_overdue_on_another_origin_still_pages():
     source = PAIRS["AideCheckNotReporting/daniel-box"]
     target = overdue_alert("aide-check", "daniel-server")
