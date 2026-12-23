@@ -309,7 +309,7 @@ def runners_deployment(ctx: Context) -> Manifest:
     # the NetworkPolicy admits this pod.
     wait_for_broker = {
         "name": "wait-for-broker",
-        "image": ctx["n8n_k8s_wait_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-c", f"until nc -z n8n {broker_port}; do sleep 5; done"],
         "securityContext": workload.hardened_security_context(),

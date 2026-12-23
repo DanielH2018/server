@@ -48,9 +48,7 @@ observability_k8s_prometheus_image: prom/prometheus:v3.15.0@sha256:{0}
 observability_k8s_alertmanager_image: prom/alertmanager:v0.34.1@sha256:{0}
 observability_k8s_collector_image: otel/opentelemetry-collector-contrib:{1}@sha256:{0}
 """.format("0" * 64, COLLECTOR_VERSION)
-LOKI_DEFAULTS = (
-    f"loki_homelab_k8s_image: grafana/loki:{LOKI_VERSION}@sha256:{'0' * 64}\n"
-)
+K8S_VARS = f"k8s_loki_image: grafana/loki:{LOKI_VERSION}@sha256:{'0' * 64}\n"
 
 FAKE_CURL = """#!/usr/bin/env bash
 set -euo pipefail
@@ -102,7 +100,7 @@ def checkout(tmp_path):
         "pin the images",
         **{
             "k8s/roles/observability/defaults/main.yml": DEFAULTS,
-            "k8s/roles/loki-homelab/defaults/main.yml": LOKI_DEFAULTS,
+            "k8s/vars.yml": K8S_VARS,
         },
     )
     releases = [

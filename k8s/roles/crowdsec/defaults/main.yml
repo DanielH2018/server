@@ -51,10 +51,6 @@ crowdsec_k8s_node_agent_machines:
   - k8s-node-agent-daniel-server
 crowdsec_k8s_node_agent_collections: "crowdsecurity/linux crowdsecurity/whitelist-good-actors"
 
-# The crowdsec-jobs sidecar runs k8s_python_image. One initContainer copies the statically linked
-# `cscli` into it out of crowdsec_k8s_image and another copies kubectl out of this image.
-crowdsec_k8s_jobs_kubectl_image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
-
 # The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
 # onto k8s_primary_node before the crowdsec Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the

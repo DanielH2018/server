@@ -8,8 +8,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=home-assistant` gates the rollout
-- **Images:** `ghcr.io/danielh2018/home-assistant` (built here), `alpine`
-  (`home_assistant_k8s_init_image`)
+- **Images:** `ghcr.io/danielh2018/home-assistant` (built here), `alpine` (`k8s_alpine_image`)
 - **Route:** `home-assistant.<domain>` · `home-assistant.local.<domain>`, no Authelia
 - **Claim:** `home-assistant-config` (daily -> R2)
 <!-- /generated_from -->

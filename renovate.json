@@ -626,7 +626,7 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because each image pinned there runs in a denied role (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
+      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because a denied role runs most images pinned there (#1936). matchPackageNames leaves out each one whose roles all auto-deploy, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py holds that list. POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -682,6 +682,9 @@
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
         "k8s/roles/zot/defaults/main.yml"
+      ],
+      "matchPackageNames": [
+        "!ghcr.io/onedr0p/exportarr"
       ],
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",

@@ -94,6 +94,7 @@ def collector(ctx: Context) -> list[Manifest]:
 def _store(
     ctx: Context,
     name: str,
+    image: str,
     config_key: str,
     data_path: str,
     port: int,
@@ -109,7 +110,7 @@ def _store(
     ready = "/ready"
     container = {
         "name": name,
-        "image": ctx[f"observability_k8s_{name}_image"],
+        "image": image,
         "imagePullPolicy": "IfNotPresent",
         "args": [f"-config.file=/etc/{name}/{config_key}"],
         "securityContext": workload.hardened_security_context(non_root=True),
@@ -170,10 +171,16 @@ def _store(
 
 
 def loki(ctx: Context) -> list[Manifest]:
-    return _store(ctx, "loki", "loki.yaml", "/loki", 3100)
+    return _store(ctx, "loki", ctx["k8s_loki_image"], "loki.yaml", "/loki", 3100)
 
 
 def tempo(ctx: Context) -> list[Manifest]:
     return _store(
-        ctx, "tempo", "config.yaml", "/var/tempo", 3200, [("otlp-grpc", 4317)]
+        ctx,
+        "tempo",
+        ctx["observability_k8s_tempo_image"],
+        "config.yaml",
+        "/var/tempo",
+        3200,
+        [("otlp-grpc", 4317)],
     )
