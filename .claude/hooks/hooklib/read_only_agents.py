@@ -374,24 +374,38 @@ def _unwrapped(stage: list[str]) -> tuple[list[str], str | None]:
     return words[i:], None
 
 
+def _ssh_split(args: list[str]) -> tuple[list[str], str | None, list[str]]:
+    """`(options, host, remote)`: ssh reads options on both sides of the host.
+
+    `remote` is every word from the first that is neither an option nor the host, flags
+    included, because ssh sends them all to the remote shell.
+    """
+    host_at = _skip_flags(args, 0, _SSH_VALUE_FLAGS)
+    if args[host_at - 1 : host_at] == ["--"] or host_at >= len(args):
+        return args[:host_at], next(iter(args[host_at:]), None), args[host_at + 1 :]
+    remote_at = _skip_flags(args, host_at + 1, _SSH_VALUE_FLAGS)
+    options = args[:host_at] + args[host_at + 1 : remote_at]
+    return options, args[host_at], args[remote_at:]
+
+
 def _ssh_problem(
     args: list[str], written_paths: WrittenPaths, depth: int
 ) -> str | None:
-    for i, arg in enumerate(args):
-        option = args[i + 1] if arg == "-o" and i + 1 < len(args) else arg[2:]
+    options, host, words = _ssh_split(args)
+    for i, arg in enumerate(options):
+        option = options[i + 1] if arg == "-o" and i + 1 < len(options) else arg[2:]
         if (arg == "-o" or arg.startswith("-o")) and re.match(
             r"(?i)\s*(proxycommand|localcommand|permitlocalcommand|proxyjump)", option
         ):
             return "passes an ssh option that runs a local command"
         if arg == "-F" or arg.startswith("-F"):
             return "reads an ssh config file the command names"
-    found = commands._positionals(args, _SSH_VALUE_FLAGS)
-    if len(found) < 2:
+    if not words:
         return "opens an interactive ssh session"
-    remote = " ".join(found[1:])
+    remote = " ".join(words)
     # The remote shell has no session cwd, so every relative path there is non-scratch.
     problem = read_only_reason(remote, "/", written_paths, depth + 1)
-    return f"runs on `{found[0]}` a command that {problem}" if problem else None
+    return f"runs on `{host}` a command that {problem}" if problem else None
 
 
 def _python_problem(words: list[str], repo_root: str) -> str | None:
