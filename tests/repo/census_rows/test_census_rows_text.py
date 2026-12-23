@@ -44,6 +44,7 @@ from _host_vars_path_row import INSTRUCTIONS_NAME_NO_HOST_VARS_PATH
 from _docs_mentions_row import DOCS_MENTIONS_RESOLVE
 from _boot_network_oneshot_row import BOOT_NETWORK_ONESHOTS_RETRY
 from _byte_rate_unit_row import BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT
+from _claude_service_name_row import CLAUDE_PANELS_MATCH_THE_DESKTOP_APP
 from _helpers import REPO, discover_docs
 from deploy_tools.land_lib import policy
 from lib.facts.citations import macro_citations
@@ -383,6 +384,7 @@ ROWS += (
     DOCS_MENTIONS_RESOLVE,
     BOOT_NETWORK_ONESHOTS_RETRY,
     BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT,
+    CLAUDE_PANELS_MATCH_THE_DESKTOP_APP,
 )
 
 _IDS = [row.name for row in ROWS]
