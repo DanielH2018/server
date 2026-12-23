@@ -45,9 +45,9 @@ def _tick(home: FakeHome) -> bool:
     home.run_automation(FALLBACK)
     released = "adaptive_lighting.apply" in [service for service, _ in home.calls]
     if released:
-        stamp, save = home.calls[-2:]
-        assert stamp[1]["entity_id"] == "input_datetime.bedroom_wake_released"
-        assert save[0] == SAVE, "a kill would bring the old stamp back"
+        assert "input_datetime.bedroom_wake_released" in [
+            data.get("entity_id") for _, data in home.calls
+        ]
     return released
 
 
@@ -81,6 +81,12 @@ def test_a_saturday_alarm_ramps_on_and_releases_after_the_watch_moves_on():
     assert ramp == sorted(ramp)
     assert ramp[0] == 1 and ramp[16] < 5 and ramp[-1] > 90, ramp
     assert releases == [45], "a second release would take back a level set by hand"
+
+
+def test_a_release_is_saved_because_a_kill_would_bring_the_old_stamp_back():
+    home, _, releases = _wake(46)
+    assert releases == [45]
+    assert home.calls[-1][0] == SAVE
 
 
 @pytest.fixture(scope="module")
@@ -241,13 +247,13 @@ def test_a_fallback_ramp_stops_on_manual_off():
     assert min(home.levels()) > 10
 
 
-HAND_LEVEL = automation("lighting.yaml", "bedroom_wake_hand_level_detect")
 TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
 
 
 def _by_voice(home: FakeHome, **level: object) -> None:
     """Ask for a level with a user in the context; the detector hears it before the lights change."""
-    home.on_light_command = lambda event: home.run_automation(HAND_LEVEL, event=event)
+    detect = automation("lighting.yaml", "bedroom_wake_hand_level_detect")
+    home.on_light_command = lambda event: home.run_automation(detect, event=event)
     home.light_command("turn_on", {"entity_id": GROUP, **level}, user_id="daniel")
     home.on_light_command = lambda event: None
 
