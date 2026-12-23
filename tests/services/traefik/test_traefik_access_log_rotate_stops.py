@@ -17,8 +17,10 @@ from pathlib import Path
 from _k8s_render import pod_spec, rendered_role_docs
 
 LOG = "/var/log/traefik/access.log"
-# Far below the script's 60-second sleep, and loose enough for a loaded host.
+# Bounds the waits for setup and cleanup, loose enough for a loaded host.
 DEADLINE = 15
+# The script drains for one second; the rest is slack for a loaded host.
+STOP_DEADLINE = 3
 
 
 def _script(log: Path) -> str:
@@ -88,7 +90,7 @@ def test_a_stop_request_during_the_sleep_ends_the_script_and_its_children(tmp_pa
             lambda: "sleep" in _members(proc.pid).values(), "the script is in its sleep"
         )
         proc.send_signal(signal.SIGTERM)
-        assert proc.wait(timeout=DEADLINE) == 0
+        assert proc.wait(timeout=STOP_DEADLINE) == 0
         _await(lambda: not _members(proc.pid), "no tail or sleep is left running")
 
 
