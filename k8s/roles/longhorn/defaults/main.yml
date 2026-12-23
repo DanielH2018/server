@@ -7,8 +7,8 @@ k3s_longhorn_version: v1.13.1
 longhorn_vendored_manifests:
   - name: longhorn.yaml
     url: "https://raw.githubusercontent.com/longhorn/longhorn/{{ k3s_longhorn_version }}/deploy/longhorn.yaml"
-    fetched_url: "https://raw.githubusercontent.com/longhorn/longhorn/v1.13.0/deploy/longhorn.yaml"
-    sha256: "d0f99488e7b2789312d45b0127ce7388df71a971e6fca2085e88635303cc0a1f"
+    fetched_url: "https://raw.githubusercontent.com/longhorn/longhorn/v1.13.1/deploy/longhorn.yaml"
+    sha256: "6838d79cf6ceee1a075e821cd55f078bb55b22122519494760bb4e3b200e594d"
 
 # Request only: upstream's empty resources give BestEffort and oom_score_adj 1000, and a limit would
 # add a cgroup-cap kill path.

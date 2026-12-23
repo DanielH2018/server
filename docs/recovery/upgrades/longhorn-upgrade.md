@@ -125,6 +125,18 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    ```
    Longhorn skips a degraded volume, so a volume that stays on the old image needs its own
    look before the next hop.
+
+   **The old instance managers outlive the engine upgrade.** A live upgrade starts the new
+   replica processes in a new instance manager, but the new engine process stays in the old one
+   until its volume detaches
+   ([upstream's page](https://longhorn.io/docs/1.13.1/deploy/upgrade/instance-manager-pods-during-upgrade/)).
+   So a node runs two instance managers until every volume attached there has detached once,
+   which the weekly reboot does. A fix in the engine is live after this step. A fix in the
+   instance manager is live only once the old pod is gone. To list the pods and their images, run:
+   ```bash
+   kubectl -n longhorn-system get instancemanagers.longhorn.io \
+     -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,IMAGE:.spec.image
+   ```
 5. **Verify** before declaring the hop done: every volume healthy, the StorageClass still carries no
    `numberOfReplicas`, and `default-replica-count` still reads its expected value.
 

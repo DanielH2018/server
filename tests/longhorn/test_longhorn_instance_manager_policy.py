@@ -1,10 +1,8 @@
-"""The instance-manager policy patch is upstream's ingress rules with the nodes named on iSCSI.
+"""The instance-manager policy patch is upstream's ingress rules plus the nodes on iSCSI.
 
 The patch replaces `ingress` whole, so without this a Longhorn release that adds a rule would
 lose it.
 """
-
-import copy
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -34,13 +32,11 @@ def _upstream() -> list[dict]:
 
 
 def _with_nodes(ingress: list[dict]) -> list[dict]:
-    rules = copy.deepcopy(ingress)
-    (iscsi,) = [r for r in rules if r.get("ports") == ISCSI]
-    assert "from" not in iscsi, "upstream names the callers itself: drop the patch"
-    iscsi["from"] = [
-        {"ipBlock": {"cidr": cidr}} for cidr in host_context()["k3s_cni0_gateways"]
-    ]
-    return rules
+    assert not [r for r in ingress if r.get("ports") == ISCSI], (
+        "upstream ships an iSCSI rule again: decide whether the patch still needs its own"
+    )
+    nodes = [{"ipBlock": {"cidr": c}} for c in host_context()["k3s_cni0_gateways"]]
+    return [*ingress, {"from": nodes, "ports": ISCSI}]
 
 
 def test_the_patch_is_upstreams_rules_with_the_nodes_named():
