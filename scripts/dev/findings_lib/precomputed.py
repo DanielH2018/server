@@ -40,10 +40,14 @@ def deploy_line(paths: list[str]) -> str:
     return "; ".join(parts) if parts else "nothing to deploy expected"
 
 
-def _imports(stem: str) -> re.Pattern[str]:
-    # `import x`, `from x import`, `from pkg.x import`, `import pkg.x`.
+def _imports(module: _Path) -> re.Pattern[str]:
+    # `import x`, `from x import`, `from pkg.x import`, `import pkg.x`, `from [pkg.]parent import x`.
+    # A regex, not `ast`: a test may import the module inside a script string it runs.
+    stem, parent = re.escape(module.stem), re.escape(module.parent.name)
     return re.compile(
-        rf"^\s*(?:from\s+(?:[\w.]+\.)?{stem}\s+import|import\s+(?:[\w.]+\.)?{stem}\b)",
+        rf"^\s*(?:from\s+(?:[\w.]+\.)?{stem}\s+import"
+        rf"|import\s+(?:[\w.]+\.)?{stem}\b"
+        rf"|from\s+(?:[\w.]+\.)?{parent}\s+import\s+(?:\([^)]*|[^\n(]*)\b{stem}\b)",
         re.M,
     )
 
@@ -71,7 +75,7 @@ def covering_tests(paths: Iterable[str], repo: _Path = REPO) -> list[str]:
         if "files" in p.parts:
             role = _Path(*p.parts[: p.parts.index("files")])
             dirs.add(role / "tests")
-        pattern = _imports(p.stem)
+        pattern = _imports(p)
         for d in dirs:
             for test in (repo / d).rglob("test_*.py"):
                 text = test.read_text(errors="replace")
