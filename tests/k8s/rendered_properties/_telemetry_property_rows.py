@@ -70,6 +70,40 @@ def _node_name_env_offence(role: str, container: dict) -> str | None:
     return "no NODE_NAME env from spec.nodeName, so `${env:NODE_NAME}` expands empty"
 
 
+def _tempo_config(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "ConfigMap" and doc["metadata"]["name"] == "tempo-config":
+        yield (
+            "tempo-config",
+            as_object(yaml_fast.safe_load(doc["data"]["config.yaml"]), "config.yaml"),
+        )
+
+
+def _trace_read_offence(role: str, config: dict) -> str | None:
+    trace = config["overrides"]["defaults"]["global"]["max_bytes_per_trace"]
+    server = config["server"]
+    worker = config["querier"]["frontend_worker"]["grpc_client_config"]
+    messages = {
+        "server receive": server["grpc_server_max_recv_msg_size"],
+        "server send": server["grpc_server_max_send_msg_size"],
+        "querier send": worker["max_send_msg_size"],
+    }
+    small = sorted(name for name, size in messages.items() if size <= trace)
+    return f"{small} do not exceed the {trace}-byte trace cap" if small else None
+
+
+def _tempo(trace: int, receive: int, send: int, querier: int) -> dict:
+    return {
+        "overrides": {"defaults": {"global": {"max_bytes_per_trace": trace}}},
+        "server": {
+            "grpc_server_max_recv_msg_size": receive,
+            "grpc_server_max_send_msg_size": send,
+        },
+        "querier": {
+            "frontend_worker": {"grpc_client_config": {"max_send_msg_size": querier}}
+        },
+    }
+
+
 TELEMETRY_PROPERTIES = (
     Property(
         name="otel-collector-stamps-node-on-logs-only",
@@ -101,5 +135,18 @@ TELEMETRY_PROPERTIES = (
         red=(_ROLE, {"name": "otel-collector", "env": []}),
         green=(_ROLE, {"name": "otel-collector", "env": [NODE_NAME_ENV]}),
         must_find=frozenset({"otel-collector"}),
+    ),
+    Property(
+        name="tempo-can-read-back-the-largest-trace-it-stores",
+        reason=(
+            "Tempo returns a trace in one gRPC message. A message limit at or under "
+            "`max_bytes_per_trace` stores a large trace and then answers 500 for it."
+        ),
+        select=_tempo_config,
+        offence=_trace_read_offence,
+        red=(_ROLE, _tempo(5, 4, 6, 6)),
+        more_red=((_ROLE, _tempo(5, 6, 5, 6)), (_ROLE, _tempo(5, 6, 6, 4))),
+        green=(_ROLE, _tempo(5, 6, 6, 6)),
+        must_find=frozenset({"tempo-config"}),
     ),
 )

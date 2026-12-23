@@ -115,7 +115,8 @@ class PushCheck:
       fn: The check body, or the gate's probe for a row with `is_gate`.
       gate: The gate whose outage suppresses this check (`b2_reachable`, `wan_reachable`),
         `prometheus` for a row that reads Prometheus and sits under `EXPORTER_DEPENDENT`, or
-        `startup_grace` for a reach-out check whose rule carries `for: 10m`. One value per row.
+        `startup_grace` for a reach-out check with no gate. The rules of all but the
+        `prometheus` rows carry `for: 10m`. One value per row.
       is_gate: This row is one of the two reachability gates, which `check.run_once`
         evaluates first.
       critical: The row's rule carries `severity: critical` and mails as well as posts.

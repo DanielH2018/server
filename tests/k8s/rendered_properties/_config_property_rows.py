@@ -291,9 +291,9 @@ def _routine_logging_containers(role: str, tpl: str, doc: dict):
 
 def _routine_logging_offence(role: str, container: dict) -> str | None:
     if container["name"] == "blackbox-exporter":
-        if "--log.level=warn" in container.get("args", []):
+        if "--log.prober=warn" in container.get("args", []):
             return None
-        return "blackbox-exporter runs without --log.level=warn"
+        return "blackbox-exporter runs without --log.prober=warn"
     env = {e["name"]: e.get("value") for e in container.get("env", [])}
     if env.get("LOG_LEVEL") != "warn":
         return f"LOG_LEVEL is {env.get('LOG_LEVEL')!r}, not 'warn'"
@@ -487,14 +487,17 @@ CONFIG_PROPERTIES = (
         red=("sonarr", _container("exportarr", LOG_LEVEL="info")),
         more_red=(
             ("sonarr", _container("exportarr")),
-            ("blackbox-exporter", _container("blackbox-exporter", ["--config.file=x"])),
+            (
+                "blackbox-exporter",
+                _container("blackbox-exporter", ["--log.level=warn"]),
+            ),
             ("karakeep", _container("karakeep", LOG_LEVEL="warn")),
         ),
         green=("sonarr", _container("exportarr", LOG_LEVEL="warn")),
         more_green=(
             (
                 "blackbox-exporter",
-                _container("blackbox-exporter", ["--log.level=warn"]),
+                _container("blackbox-exporter", ["--log.prober=warn"]),
             ),
             ("karakeep", _container("karakeep", LOG_LEVEL="warn", NO_COLOR="1")),
         ),

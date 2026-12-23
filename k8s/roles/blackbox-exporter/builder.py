@@ -66,7 +66,8 @@ def deployment(ctx: Context) -> Manifest:
         "args": [
             "--config.file=/etc/blackbox_exporter/blackbox.yml",
             # At info every SSO probe logs two redirect lines; the verdict is probe_success.
-            "--log.level=warn",
+            # --log.level does not reach a probe's own lines. A failed probe logs at error.
+            "--log.prober=warn",
         ],
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(non_root=True),

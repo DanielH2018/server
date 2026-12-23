@@ -96,9 +96,20 @@ groups:
       # for scripts/validate/alert_conventions.py, which a bare `__name__` selector lacks, and
       # reads as "the collector is scraped", the only case a send failure can be measured in.
       # The `__name__` regex stays, so a send-failed family a new signal adds is covered.
+      # The collector creates a send-failed counter at its first loss, so the series starts above
+      # zero and increase() reads 0. The second arm counts a series with no sample in the 6h
+      # before the window. 6h, so a Prometheus outage does not make an old counter read as new.
       - alert: OtelCollectorExportFailing
         expr: >-
-          sum(increase({__name__=~"otelcol_exporter_send_failed_.*"}[15m])) > 0
+          (
+            sum(increase({__name__=~"otelcol_exporter_send_failed_.*"}[15m])) > 0
+            or
+            sum(
+              {__name__=~"otelcol_exporter_send_failed_.*"}
+              unless on(__name__, instance, exporter)
+              last_over_time({__name__=~"otelcol_exporter_send_failed_.*"}[6h] offset 15m)
+            ) > 0
+          )
           and on() (up{job="otel-collector-internal"} == 1)
         for: 5m
         labels:
@@ -107,8 +118,10 @@ groups:
         annotations:
           summary: >-
             observability: the OTel collector failed to export through {{ range $i, $s := query "sum
-            by (exporter) (increase({__name__=~'otelcol_exporter_send_failed_.*'}[15m])) > 0" |
-            sortByLabel "exporter" }}{{ if $i }}, {{ end }}{{ $s.Labels.exporter }}{{ else }}an
+            by (exporter) (increase({__name__=~'otelcol_exporter_send_failed_.*'}[15m])) > 0 or sum
+            by (exporter) ({__name__=~'otelcol_exporter_send_failed_.*'} unless on(__name__,
+            instance, exporter) last_over_time({__name__=~'otelcol_exporter_send_failed_.*'}[6h]
+            offset 15m)) > 0" | sortByLabel "exporter" }}{{ if $i }}, {{ end }}{{ $s.Labels.exporter }}{{ else }}an
             unnamed exporter{{ end }}.
           description: >-
             The collector gave up on exporting telemetry in the last 15 minutes, so the data

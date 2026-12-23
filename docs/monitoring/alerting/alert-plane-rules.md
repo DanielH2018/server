@@ -262,8 +262,8 @@ scrape. That is the flapping case the per-series 10-minute hold
 never fires on (#6626). `tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two
 sets equal.
 
-- `BlackboxExporterDown` holds back `ScrapeTargetDown` for job `blackbox-ingress` through an
-  Alertmanager inhibit, so a dead exporter pages once
+- `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
+  `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
   (`tests/services/alertmanager/test_alertmanager_blackbox_inhibit.py`).
 - `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
   `instance`, so a dead Flux controller pages once, as a critical
