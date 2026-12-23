@@ -4,7 +4,8 @@ The parser and the launcher are only worth anything against what the kernel repo
 test runs `strace` itself. It needs `strace` on the host, and it skips under
 `affected_tests.py record`: a process already under ptrace cannot start a tracer of its own.
 That skip leaves this module with no row, so the selection runs it on every pull request. It
-lives apart from `test_affected_record.py` so that module keeps its row.
+lives apart from `test_affected_record.py` so that module keeps its row. CI's runners have no
+`strace`, so the `tables` job of `.github/workflows/pytest-sweep.yml` runs it before recording.
 
 Run: uv run pytest scripts/dev/tests/ci/test_affected_record_traced.py
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from dev.affected_lib import record, table
+from lib.facts.citations import tracked_files
 
 from _helpers import REPO
 
@@ -41,9 +43,9 @@ pytestmark = [
 
 
 def _record(module: str) -> table.Row:
-    blobs = table.tracked_blobs(REPO)
+    tracked = tracked_files(REPO)
     git_dir = record.git("rev-parse", "--absolute-git-dir", cwd=REPO).stdout.strip()
-    row = record.record_module(module, REPO, frozenset(blobs), f"{git_dir}/index")
+    row = record.record_module(module, REPO, tracked, f"{git_dir}/index")
     assert isinstance(row, table.Row), row
     return row
 

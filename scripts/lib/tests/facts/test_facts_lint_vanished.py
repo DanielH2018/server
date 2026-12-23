@@ -8,6 +8,7 @@ fired.
 
 import pytest
 
+from lib import suite_tables
 from lib.facts.lint import changed_units, identifiers, lint_sections
 from lib.git_testing import commit, git, init_repo
 
@@ -76,6 +77,23 @@ def test_a_sentence_marked_as_history_is_clean(tmp_path):
     repo = _branch(tmp_path, doc=doc)
     _stage(repo, **{_DEFAULTS: _NEW})
     assert _vanished(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "flagged"),
+    [
+        pytest.param("docs/assets/generated/table.json", False, id="cron-generated"),
+        pytest.param(
+            f"scripts/dev/{suite_tables.AFFECTED_NAME}", False, id="removed-table"
+        ),
+        pytest.param("kuma/files/table.json", True, id="hand-written"),
+    ],
+)
+def test_only_a_line_no_generator_wrote_removes_a_name(tmp_path, source, flagged):
+    doc = "## Window\nSee `kuma_old_table_name`.\n"
+    repo = _branch(tmp_path, doc=doc, **{source: '{"kuma_old_table_name": 1}\n'})
+    _stage(repo, **{source: "{}\n"})
+    assert bool(_vanished(repo)) is flagged
 
 
 def test_an_identifier_that_survives_elsewhere_is_clean(tmp_path):

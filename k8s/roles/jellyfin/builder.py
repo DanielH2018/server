@@ -48,10 +48,14 @@ def _render_gid(ctx: Context) -> int:
 
 
 def plugin_init(ctx: Context, name: str) -> Manifest:
-    """The init container `name`, which runs its plugin script as jellyfin's PUID."""
+    """The init container `name`, which runs its plugin script as jellyfin's PUID.
+
+    Python rather than alpine, because the releases are zips: alpine would need `apk add
+    unzip` as root, and root here holds no DAC_OVERRIDE, so it could not write to `/config`.
+    """
     return {
         "name": name,
-        "image": ctx["jellyfin_k8s_plugin_init_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "-c", public_payload(ctx, f"config/{name}.py.j2")],
         "securityContext": workload.hardened_security_context(

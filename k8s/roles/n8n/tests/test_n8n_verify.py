@@ -22,6 +22,7 @@ from _k8s_render import rendered_role_docs
 import flux_job_verify
 import n8n_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import BUILDER_FILE
@@ -239,16 +240,12 @@ def test_traefiks_fence_admits_the_control_from_any_pod():
     assert 8000 in may_admit_on(policy, "n8n-verify")
 
 
-def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
+def test_the_flipped_job_runs_the_shared_python_image_without_a_token(flipped):
     pod = _job(flipped)["spec"]["template"]["spec"]
     (container,) = pod["containers"]
     assert pod["automountServiceAccountToken"] is False
     assert pod["securityContext"]["runAsNonRoot"] is True
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
     assert _env_of(_job(flipped))["CONTROL_URL"] == (
         "http://traefik.homelab.svc.cluster.local:80/"
     )

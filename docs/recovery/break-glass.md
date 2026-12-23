@@ -1214,8 +1214,8 @@ For a second person without deep familiarity with the repo:
    Karma at `karma.local.<domain>`, which needs an `admins` login and can silence an alert. Most
    alerts name a specific service or subsystem. If Karma is down, an operator with the root
    kubeconfig silences through the `amtool` binary in the Alertmanager image:
-   `kubectl -n observability exec deploy/alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence add alertname=<name> --duration=2h --comment=<why>`. `docs/reference/services.md` names what each service is and who/what depends
-   on it.
+   `kubectl -n observability exec deploy/alertmanager -- amtool --alertmanager.url=http://localhost:9093 silence add alertname=<name> --duration=2h --comment=<why>`. `docs/reference/services.md` lists where each service
+   runs, its route, its login and its backup tier. `k8s/roles/<name>/CLAUDE.md` says what it is.
 2. If Alertmanager itself is unreachable (its own outage, or a cluster/WAN outage), check
    Healthchecks.io instead — it is off-site by design for exactly this case
    (`docs/monitoring/alerting/healthchecks-io-deadman.md`, *What is wired*). A silent check there means the

@@ -36,7 +36,15 @@ def deployment(ctx: Context, port: int) -> Manifest:
     health = {"path": "/healthz", "port": port}
     container = {
         "name": "valheim-stats",
-        "image": ctx["game_stats_k8s_image"],
+        # DECIDED: stock python, and the five hand-written Prometheus exporters (this role's
+        # stats_lib.py, gpu_exporter.py, scripts/lib/check_exporter.py, monitor-bridge's
+        # deploy_pipeline.py and verdict_export.py) keep their stdlib exposition rather than
+        # prometheus_client. The library removes about 75 net lines across them, but it needs one
+        # built image that six pods share (crowdsec and autofix-bridge ship check_exporter.py),
+        # and `images.py:role_tags` hands a role only the images it builds. That costs a
+        # render-contract change, a Dockerfile and a uv.lock pin test, more than it removes.
+        # Revisit only when a second reason needs a shared built image.
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/valheim_stats.py"],
         "securityContext": workload.hardened_security_context(),

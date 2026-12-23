@@ -114,7 +114,7 @@ def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     config_install = {
         "name": "config-install",
-        "image": ctx["home_assistant_k8s_init_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-ec", _install_script()],
         # Run as PUID, not root: every capability is dropped, so root without

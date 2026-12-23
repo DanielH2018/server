@@ -115,7 +115,7 @@ def _claims() -> list[tuple[str, Path, list[Path]]]:
 
     A role's doc answers for its own role. The repo-root doc is not scoped to one role, so it
     answers for the whole k8s tree. A doc that names none is left out rather than skipped: a
-    module that skips a test gets no row in `scripts/dev/affected_tests.json`.
+    module that skips a test gets no row in the affected-tests table.
     """
     docs = [(role.name, role / "CLAUDE.md", [role]) for role in role_dirs()]
     docs.append(("root", REPO / "CLAUDE.md", role_dirs()))

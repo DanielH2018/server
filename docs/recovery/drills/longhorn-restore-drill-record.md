@@ -139,13 +139,13 @@ real, and tears everything down.
   the read-only mount cannot open, because it has a hot `-journal` or a `-wal` without `-shm`,
   is copied with its sidecars into the pod's emptyDir and checked there. The run writes
   `sqlite.<pvc>` as `<epoch> checked=<n> bad=<n>` on a pass and on a failure. A probe log with no
-  summary line fails the run. The probe image (`k3s_longhorn_restore_drill_image`) is
+  summary line fails the run. The probe image (`k8s_python_image`) is
   a Python Alpine image, for Python's `sqlite3` module. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`,
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_reports_a_corrupt_database_as_bad`.
 - **Postgres data directories must start and answer a catalog query.** The probe pod's second
-  container, `postgres`, runs the Airflow role's `airflow_k8s_postgres_image`, so a major upgrade
-  there moves the drill with it. It finds each data directory by its `global/pg_control` and
+  container, `postgres`, runs `k8s_postgres_image`, so the databases' major upgrade moves the
+  drill with it. It finds each data directory by its `global/pg_control` and
   copies it into the scratch emptyDir, because the restore mounts read-only. Then it chowns the
   copy, drops `postmaster.pid` and starts it with `postgres --single`. The check passes only on a
   `pg_class` count. It never asserts a clean shutdown, because a snapshot of a running server
@@ -172,7 +172,7 @@ real, and tears everything down.
   Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
   7 reads the stamp ConfigMap's `last-success`, and check 8 reads the per-volume keys, so a drill
   that stops running pages through the stamp and not through the log.
-- **The image runs BusyBox.** The runner is `alpine/k8s` (`longhorn_restore_drill_runner_image`),
+- **The image runs BusyBox.** The runner is `alpine/k8s` (`k8s_kubectl_image`),
   whose `mktemp`, `date`, `sort` and `stat` are BusyBox applets over musl. The script tests run
   the script inside that digest as well. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_image.py::test_a_suffixed_mktemp_template_passes_on_the_host_and_fails_under_the_image`.

@@ -1,7 +1,7 @@
 """The crowdsec-jobs sidecar's modules and cscli, run inside the pinned images with `docker run`.
 
 The other tests run the modules under the repo's interpreter. These run them where the pod
-does: in `crowdsec_k8s_jobs_image`, with the rendered `/jobs` volume mounted read-only,
+does: in `k8s_python_image`, with the rendered `/jobs` volume mounted read-only,
 the root filesystem read-only, and every capability dropped, as `builder_lib/engine.py:deployment`
 runs the sidecar. The AppSec verify and the home allowlist run end to end against stub `cscli`
 and `kubectl` binaries, and the home-ips discovery answers `--help` under the same confinement
@@ -76,12 +76,7 @@ def docker() -> str:
     return found
 
 
-def _image(key: str, path) -> str:
-    values: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
-    return values[key]
-
-
-JOBS_IMAGE = _image("crowdsec_k8s_jobs_image", K8S_ROLES / "crowdsec/defaults/main.yml")
+JOBS_IMAGE = shared_vars()["k8s_python_image"]
 CROWDSEC_IMAGE = shared_vars()["crowdsec_k8s_image"]
 
 

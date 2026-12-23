@@ -142,7 +142,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "NUT's RB (Replace Battery) verdict — the earliest UPS signal, it can trip while charge/runtime still read fine. UPSReplaceBattery pages on the nut-exporter series alone since #3105; the HA binary_sensor is kept in this panel's query as a second view during an exporter outage.",
+      "description": "NUT's RB (Replace Battery) flag. It turns red when the UPS fails a battery self-test, so OK means no failed test, not a passed one. `upsc` shows whether a test has run, as `ups.test.result`. UPSReplaceBattery pages on the nut-exporter series alone since #3105; the HA binary_sensor is kept in this panel's query as a second view during an exporter outage.",
       "fieldConfig": {
         "defaults": {
           "mappings": [
@@ -199,7 +199,7 @@
           "refId": "A"
         }
       ],
-      "title": "Replace-battery self-test",
+      "title": "Replace-battery flag",
       "type": "stat"
     },
     {
@@ -207,7 +207,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Full-charge runway decaying over weeks/months is the aging-battery signal UPSRuntimeLow's floor eventually trips — widen the range to spot slow decay.",
+      "description": "The UPS's own runtime estimate. It moves with load far more than with age: a light load reads as hours and a heavy one as minutes. Compare days of similar load on the Load panel before reading a fall as an aging battery.",
       "fieldConfig": {
         "defaults": {
           "custom": {

@@ -626,7 +626,7 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it for `crowdsec_k8s_image` (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
+      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because a denied role runs most images pinned there (#1936). matchPackageNames leaves out each one whose roles all auto-deploy, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py holds that list. POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -682,6 +682,9 @@
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
         "k8s/roles/zot/defaults/main.yml"
+      ],
+      "matchPackageNames": [
+        "!ghcr.io/onedr0p/exportarr"
       ],
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
@@ -752,7 +755,7 @@
       "automerge": false
     },
     {
-      "description": "Every Python pin the repo keeps in lockstep, in ONE PR (#5479): the CI setup action, `host_python_version` in estate/vars.yml, `.python-version`, Dockerfile `FROM python:` tags and the k8s `python:<minor>-alpine` pins (#8532). A PR that bumped only the CI pin stayed red against tests/repo/ci_workflows/test_python_version_consistency.py. Patches are in (#12136) because that test holds the CI pin equal to `host_python_version`, and they never automerge because each host needs the interpreter before the pin names it. Digests stay out, so the k8s pins' digest bumps still automerge. The group carries `k8s_autodeploy: false` because it owns denied roles' pins. ENFORCED: the `python-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "Every Python pin the repo keeps in lockstep, in ONE PR (#5479): the CI setup action, `host_python_version` in estate/vars.yml, `.python-version`, Dockerfile `FROM python:` tags and `k8s_python_image` in k8s/vars.yml (#8532). A PR that bumped only the CI pin stayed red against tests/repo/ci_workflows/test_python_version_consistency.py. Patches are in (#12136) because that test holds the CI pin equal to `host_python_version`, and they never automerge because each host needs the interpreter before the pin names it. Digests stay out, so a digest bump of `k8s_python_image` lands with the denied roles' images, before any interpreter moves. The group carries `k8s_autodeploy: false` because it owns denied roles' pins. ENFORCED: the `python-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex",
         "pyenv",
@@ -767,7 +770,7 @@
         ".python-version",
         "estate/vars.yml",
         "k8s/roles/*/templates/Dockerfile*.j2",
-        "k8s/roles/*/defaults/main.yml"
+        "k8s/vars.yml"
       ],
       "matchUpdateTypes": [
         "patch",

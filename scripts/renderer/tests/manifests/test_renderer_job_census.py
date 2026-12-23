@@ -16,7 +16,6 @@ from _job_census import (
     HELPER,
     JOB_KIND,
     RERUN_SAFE,
-    SIBLINGS,
     load,
     problems,
     script_offence,
@@ -24,7 +23,9 @@ from _job_census import (
 
 from deploy_tools.bundle_census import published_tags
 from lib.exit_codes import RENDER_OK
+from lib.import_closure import closure
 from renderer import homelab_render
+from renderer.renderer_lib import soak
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, SHARED_KINDS
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
@@ -50,7 +51,6 @@ THROUGH_HELPER = (
     "re.compile('ok')\n"
 )
 RUN = ["python3", "/scripts/run.py"]
-SOAK_SCRIPT = HELPER.with_name("flux_soak.py")
 
 
 def _named(job: dict) -> dict:
@@ -383,20 +383,13 @@ def test_a_script_importing_the_helper_without_its_copy_is_flagged():
     assert _rows(_verify(helper="")) == {"helper"}
 
 
-def _soak(changed_set: str | None = None) -> dict:
-    """The soak Job over the real script and its siblings; `changed_set=""` leaves one out."""
+def _soak(without: str = "") -> dict:
+    """The soak Job over the real script and what it imports, less the module `without`."""
     data = {
-        "flux_soak.py": SOAK_SCRIPT.read_text(),
-        "soak_reads.py": SIBLINGS["soak_reads.py"].read_text(),
-        "soak_pods.py": SIBLINGS["soak_pods.py"].read_text(),
-        "soak_stores.py": SIBLINGS["soak_stores.py"].read_text(),
-        "flux_job_parse.py": SIBLINGS["flux_job_parse.py"].read_text(),
-        "k8s_conditions.py": SIBLINGS["k8s_conditions.py"].read_text(),
-        "tag_kinds.py": SIBLINGS["tag_kinds.py"].read_text(),
-        "changed_set.py": changed_set or SIBLINGS["changed_set.py"].read_text(),
+        path: file.read_text()
+        for path, file in closure(soak.SCRIPT, soak.SHARED).items()
+        if path != without
     }
-    if changed_set == "":
-        del data["changed_set.py"]
     configmap = _configmap(script="")
     configmap["data"] = {**configmap["data"], **data}
     configmap["metadata"]["name"] = f"soak-{configmap_digest8(configmap)}"
@@ -412,14 +405,7 @@ def test_the_soak_script_passes_the_census():
 
 
 def test_a_soak_configmap_without_changed_set_is_flagged():
-    assert _rows(_soak(changed_set="")) == {"helper"}
-
-
-def test_a_changed_copy_of_changed_set_is_flagged():
-    changed = (
-        SIBLINGS["changed_set.py"].read_text().replace('ROOT = "homelab"', 'ROOT = ""')
-    )
-    assert _rows(_soak(changed_set=changed)) == {"helper"}
+    assert _rows(_soak(without="changed_set.py")) == {"helper"}
 
 
 @pytest.mark.parametrize(

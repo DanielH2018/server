@@ -22,7 +22,7 @@ ACTION = REPO / ".github" / "actions" / "pytest-tools" / "action.yml"
 STEP = "Fail on a missing binary the suite skips without"
 # Skip-gated binaries that no CI leg is meant to have, each with why.
 ABSENT = {
-    "strace": "the hosted image ships none; the traced record runs on the hosts",
+    "strace": "the hosted image ships none; the nightly `tables` job unpacks its own",
     "actionlint": "it is in the `lint` group, which the pytest job leaves out",
     "pyright": "it is in the `lint` group, which the pytest job leaves out",
     "rumdl": "it is in the `lint` group, which the pytest job leaves out",

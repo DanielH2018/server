@@ -451,8 +451,6 @@ PY
 )
 # The Postgres dir is copied and chowned, then single-user mode replays the WAL; `postmaster.pid` is
 # dropped as its PID can name a live process.
-# The image is the Airflow role's pin, so a major upgrade there moves the drill with it.
-{% set postgres_image = (lookup('file', role_file('defaults/main.yml', role='airflow')) | from_yaml).airflow_k8s_postgres_image %}
 PG_CHECK=$(cat <<'PG'
 root=$1 scratch=$2
 copy=$scratch/pg
@@ -488,10 +486,10 @@ PG
 )
 # shellcheck disable=SC2016 # the probe pod's sh expands these, not this script
 PROBE_SH='echo files=$(find /drill -type f | wc -l) bytes=$(find /drill -type f -exec cat {} + | wc -c); python3 -c "$SQLITE_CHECK" /drill /scratch'
-OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k3s_longhorn_restore_drill_image }}" \
+OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k8s_python_image }}" \
   --arg claim "$DRILL" --arg sh "$PROBE_SH" --arg py "$SQLITE_CHECK" \
   --arg scratch_limit "{{ k3s_longhorn_restore_drill_max_actual_bytes }}" \
-  --arg pg_image "{{ postgres_image }}" --arg pg "$PG_CHECK" \
+  --arg pg_image "{{ k8s_postgres_image }}" --arg pg "$PG_CHECK" \
   '{spec: {restartPolicy: "Never", automountServiceAccountToken: false,
     containers: [{name: $name, image: $image, command: ["sh", "-c", $sh],
       env: [{name: "SQLITE_CHECK", value: $py}],
@@ -505,7 +503,7 @@ OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k3s_longhorn_rest
               {name: "scratch", emptyDir: {sizeLimit: $scratch_limit}}]}}') \
   || fail "could not build the probe pod spec"
 RUN_ERR=$($KUBECTL -n "$PVC_NS" run "${DRILL}-probe" --restart=Never \
-  --image={{ k3s_longhorn_restore_drill_image }} \
+  --image={{ k8s_python_image }} \
   --overrides="$OVERRIDES" 2>&1 >/dev/null) || fail "could not create the probe pod: ${RUN_ERR}"
 
 # `probe=<n>s` in the verdict line is the time the bound below limits, image pull included.

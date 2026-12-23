@@ -84,4 +84,3 @@ freshrss_k8s_app_config:
       itemTitle: "normalize-space(.//a[normalize-space()])"
       itemUid: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
       itemUri: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
-freshrss_k8s_config_check_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b

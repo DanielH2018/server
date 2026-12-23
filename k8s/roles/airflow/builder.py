@@ -434,7 +434,6 @@ def _postgres(ctx: Context) -> list[Manifest]:
     return postgres.manifests(
         ctx,
         "airflow-postgres",
-        image=ctx["airflow_k8s_postgres_image"],
         uid=ctx["airflow_k8s_postgres_uid"],
         superuser="airflow",
         secret="airflow",

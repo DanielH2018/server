@@ -133,6 +133,11 @@ def k8s_image(name: str, role: str, tag: str = "") -> Dep:
     return Dep(name, f"k8s/roles/{role}/defaults/main.yml", "docker", tag=tag)
 
 
+def shared_image(name: str, tag: str = "") -> Dep:
+    """The pin of an image several roles run."""
+    return Dep(name, "k8s/vars.yml", "docker", tag=tag)
+
+
 def k8s_base_image(name: str, role: str, tag: str | None = None) -> Dep:
     """The `FROM` pin of a role's built image, which the dockerfile manager extracts."""
     dockerfile = f"k8s/roles/{role}/templates/Dockerfile.j2"
@@ -207,17 +212,14 @@ CLUSTER_GATED = (
 PYTHON_CI = Dep("python", ".github/actions/setup/action.yml", "python-version")
 PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 PYTHON_PYENV = Dep("python", ".python-version", "docker", manager="pyenv")
-PYTHON_K8S = [
-    Dep("python", "k8s/roles/monitor-bridge/defaults/main.yml", "docker"),
-    Dep("python", "k8s/roles/prowlarr/defaults/main.yml", "docker"),
-]
+PYTHON_K8S = shared_image("python", tag="-alpine")
 # The two full-version pins; every other site is major.minor, so it takes no patch.
 PYTHON_PATCH_SITES = [PYTHON_CI, PYTHON_ESTATE]
 PYTHON_SITES = [
     *PYTHON_PATCH_SITES,
     PYTHON_PYENV,
     *(k8s_base_image("python", r) for r in ("ical-proxy", "homelab-mcp")),
-    *PYTHON_K8S,
+    PYTHON_K8S,
 ]
 PYTHON_RULE = "Every Python pin the repo keeps in lockstep"
 
@@ -450,15 +452,15 @@ HOST_ROWS = [
         for d in PYTHON_PATCH_SITES
     ),
     Row(
-        "python-k8s-digest-stays-out-of-the-group",
-        PYTHON_K8S[1],
+        "python-k8s-digest-waits-in-the-denied-roles-group",
+        PYTHON_K8S,
         "digest",
         "groupName",
-        "k8s image {{depName}}",
+        Has("k8s images (manual"),
     ),
     *(
-        Row(f"python-{d.file}-minor-automerge", d, "minor", "automerge", False)
-        for d in PYTHON_K8S
+        Row(f"python-k8s-{u}-automerge", PYTHON_K8S, u, "automerge", False)
+        for u in ("minor", "digest")
     ),
     *(
         Row(f"airflow-{d.name}-minor-group", d, "minor", "groupName", AIRFLOW_GROUP)

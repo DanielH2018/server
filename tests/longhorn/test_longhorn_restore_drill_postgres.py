@@ -3,7 +3,7 @@
 The drill half runs the rendered script through the stubbed `kubectl`, with the probe pod's log
 set by `K3S_STUB_PROBE`, and asserts what the run stamps and the pod it creates. The probe half
 lifts the shell program the probe pod's `postgres` container runs out of the rendered script and
-runs it inside the Airflow role's pinned Postgres image against a data directory `initdb` made
+runs it inside the pinned Postgres image against a data directory `initdb` made
 there, because only that image carries the `postgres` binary the program starts.
 
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_postgres.py
@@ -18,20 +18,13 @@ from pathlib import Path
 
 import pytest
 
-from _helpers import load_yaml
 from _restore_drill import DRILL_TEMPLATE, harness, image_leg_available
 from _shell_render import rendered_shell_text
-from lib.json_types import as_object
+from lib.estate import group_var
 from lib.proc_testing import run as launch
-from lib.repo_paths import K8S_ROLES
 
 PVC = "airflow-postgres-data"
-POSTGRES_IMAGE = str(
-    as_object(
-        load_yaml(K8S_ROLES / "airflow" / "defaults" / "main.yml"),
-        "airflow defaults/main.yml",
-    )["airflow_k8s_postgres_image"]
-)
+POSTGRES_IMAGE = group_var("k8s_postgres_image")
 
 
 def _probe_log(*lines: str, checked: int, bad: int) -> str:

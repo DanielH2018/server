@@ -15,7 +15,6 @@ was factored from, never the factored `Missing`.
 Run: uv run pytest scripts/dev/tests/ci/test_affected_table_properties.py
 """
 
-import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -34,10 +33,6 @@ _SPECS = (
     pathspec.Spec("", ("*b",)),
     pathspec.Spec("a", ("a/a", "*/b")),
 )
-
-
-def _blob(tag: str, path: str) -> str:
-    return hashlib.sha1(f"{tag}:{path}".encode()).hexdigest()
 
 
 def _as_tree(paths: set[str]) -> set[str]:
@@ -70,7 +65,6 @@ def _listing(tree: Iterable[str], directory: str) -> set[str]:
 class _Diff:
     base: frozenset[str]
     head: frozenset[str]
-    blobs: dict[str, str]
     changes: list[tuple[str, str]]
     census: list[str]
     rows: table.Table
@@ -84,10 +78,6 @@ def _diffs(draw) -> _Diff:
     head = _as_tree((base - removed) | draw(st.sets(_paths, max_size=5)))
     kept = sorted(base & head)
     modified = draw(st.sets(st.sampled_from(kept))) if kept else set()
-    blobs = {
-        path: _blob("head" if path in modified or path not in base else "base", path)
-        for path in head
-    }
     changes = sorted(
         [("A", path) for path in head - base]
         + [("D", path) for path in base - head]
@@ -122,9 +112,8 @@ def _diffs(draw) -> _Diff:
                 else ()
             ),
         )
-        current = draw(st.integers(0, 4)) > 0
-        rows.put(module, row, blobs.get(module, "") if current else "0" * 40)
-    return _Diff(frozenset(base), frozenset(head), blobs, changes, census, rows, asked)
+        rows.rows[module] = row
+    return _Diff(frozenset(base), frozenset(head), changes, census, rows, asked)
 
 
 def _must_select(diff: _Diff) -> set[str]:
@@ -157,7 +146,7 @@ def _must_select(diff: _Diff) -> set[str]:
 
 @given(_diffs())
 def test_select_runs_every_module_the_diff_can_affect(diff):
-    selection = table.select(diff.rows, diff.changes, diff.census, diff.blobs)
+    selection = table.select(diff.rows, diff.changes, diff.census, diff.head)
 
     assert selection.full or _must_select(diff) <= set(selection.modules)
 
