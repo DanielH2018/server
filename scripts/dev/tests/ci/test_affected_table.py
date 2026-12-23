@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from dev.affected_lib import pathspec, table
+from lib.facts.citations import tracked_files
 
 from _helpers import REPO
 
@@ -44,37 +45,23 @@ def _row(files=(), dirs=(), missing=(), tree=()) -> table.Row:
     )
 
 
-def _blobs(paths=TREE) -> dict[str, str]:
-    return {path: f"{index:040x}" for index, path in enumerate(paths)}
-
-
-def _table(blobs=None) -> table.Table:
-    blobs = _blobs() if blobs is None else blobs
+def _table() -> table.Table:
     rows = table.Table()
-    rows.put(
-        READER, _row(files=[READER, "docs/a.md", "docs/guides/b.md"]), blobs[READER]
+    rows.rows[READER] = _row(files=[READER, "docs/a.md", "docs/guides/b.md"])
+    rows.rows[LISTER] = _row(files=[LISTER], dirs=["docs"])
+    rows.rows[ASKER] = _row(
+        files=[ASKER], missing=["k8s/roles/x/templates", "docs/conftest.py"]
     )
-    rows.put(LISTER, _row(files=[LISTER], dirs=["docs"]), blobs[LISTER])
-    rows.put(
-        ASKER,
-        _row(files=[ASKER], missing=["k8s/roles/x/templates", "docs/conftest.py"]),
-        blobs[ASKER],
-    )
-    rows.put(
-        INDEXER, _row(files=[INDEXER], tree=[pathspec.WHOLE_INDEX]), blobs[INDEXER]
-    )
-    rows.put(NARROW, _row(files=[NARROW, "lib/n.py"]), blobs[NARROW])
-    rows.put(
-        GLOBBER,
-        _row(files=[GLOBBER], tree=[pathspec.Spec("k8s/*.yml", ("k8s/roles/z/",))]),
-        blobs[GLOBBER],
+    rows.rows[INDEXER] = _row(files=[INDEXER], tree=[pathspec.WHOLE_INDEX])
+    rows.rows[NARROW] = _row(files=[NARROW, "lib/n.py"])
+    rows.rows[GLOBBER] = _row(
+        files=[GLOBBER], tree=[pathspec.Spec("k8s/*.yml", ("k8s/roles/z/",))]
     )
     return rows
 
 
 def _selected(changes, tree=TREE, modules=MODULES) -> list[str]:
-    blobs = _blobs(tree)
-    selection = table.select(_table(blobs), changes, modules, blobs)
+    selection = table.select(_table(), changes, modules, frozenset(tree))
     assert not selection.full, selection.reason
     return selection.modules
 
@@ -142,24 +129,13 @@ def test_a_module_with_no_row_is_always_selected():
     ]
 
 
-def test_a_module_that_differs_from_the_recorded_file_is_selected():
-    """A table older or newer than the base holds another blob for a module changed between."""
-    blobs = _blobs()
-    rows = _table(blobs)
-    moved = blobs | {LISTER: "f" * 40}
-
-    selection = table.select(rows, [("M", "lib/n.py")], MODULES, moved)
-
-    assert selection.modules == [LISTER, NARROW]
-    assert "1 for a module file that differs" in selection.reason
-
-
 def test_a_module_the_diff_edits_is_selected_even_when_its_row_lacks_its_file():
-    blobs = _blobs()
-    rows = _table(blobs)
-    rows.put(NARROW, _row(files=["lib/n.py"]), blobs[NARROW])
+    rows = _table()
+    rows.rows[NARROW] = _row(files=["lib/n.py"])
 
-    assert table.select(rows, [("M", NARROW)], MODULES, blobs).modules == [NARROW]
+    selection = table.select(rows, [("M", NARROW)], MODULES, frozenset(TREE))
+
+    assert selection.modules == [NARROW]
 
 
 @pytest.mark.parametrize(
@@ -177,9 +153,9 @@ def test_a_module_the_diff_edits_is_selected_even_when_its_row_lacks_its_file():
     ],
 )
 def test_the_whole_census_runs_when_the_table_cannot_answer(changes, reason):
-    blobs = _blobs([*TREE, "docs/unread.md"])
+    tracked = frozenset({*TREE, "docs/unread.md"})
 
-    selection = table.select(_table(blobs), changes, MODULES, blobs)
+    selection = table.select(_table(), changes, MODULES, tracked)
 
     assert selection.full and selection.modules == sorted(MODULES)
     assert reason in selection.reason
@@ -187,16 +163,17 @@ def test_the_whole_census_runs_when_the_table_cannot_answer(changes, reason):
 
 def test_an_empty_table_selects_the_whole_census():
     """An added file is in no row by definition, so only the empty-table rule can answer."""
-    blobs = _blobs([*TREE, "docs/new.md"])
+    tracked = frozenset({*TREE, "docs/new.md"})
 
-    selection = table.select(table.Table(), [("A", "docs/new.md")], MODULES, blobs)
+    selection = table.select(table.Table(), [("A", "docs/new.md")], MODULES, tracked)
 
     assert selection.full and selection.modules == sorted(MODULES)
     assert "no usable table" in selection.reason
 
 
 def _load_and_select(path: Path) -> table.Selection:
-    return table.select(table.load(path), [("M", "lib/n.py")], MODULES, _blobs())
+    rows = table.load(path)
+    return table.select(rows, [("M", "lib/n.py")], MODULES, frozenset(TREE))
 
 
 def _edit(path: Path, edit) -> None:
@@ -251,7 +228,7 @@ def test_a_table_that_cannot_be_trusted_selects_every_module(tmp_path, damage, w
 
 def test_a_table_reads_back_as_it_was_written_and_stores_shared_paths_once(tmp_path):
     rows = _table()
-    rows.put(LISTER, _row(files=[LISTER, "docs/a.md", "docs/guides/b.md"]), "b" * 40)
+    rows.rows[LISTER] = _row(files=[LISTER, "docs/a.md", "docs/guides/b.md"])
     rows.recorded_at, rows.commit = "2026-10-01T09:30:00+00:00", "d" * 40
     path = tmp_path / "affected.json"
 
@@ -265,7 +242,7 @@ def test_a_table_reads_back_as_it_was_written_and_stores_shared_paths_once(tmp_p
 def test_recording_the_same_rows_again_writes_the_same_bytes(tmp_path):
     first, second = tmp_path / "first.json", tmp_path / "second.json"
     rows = _table()
-    rows.put(NARROW, _row(missing=PROBES), "c" * 40)
+    rows.rows[NARROW] = _row(missing=PROBES)
 
     table.dump(rows, first)
     table.dump(table.load(first), second)
@@ -287,18 +264,18 @@ def test_import_probes_are_held_as_roots_and_names():
 
 
 def test_an_added_file_selects_a_module_that_probed_its_name_under_another_root():
-    blobs = _blobs([*TREE, "tests/helper.py"])
-    rows = _table(blobs)
-    rows.put(NARROW, _row(files=[NARROW], missing=PROBES), blobs[NARROW])
+    tracked = frozenset({*TREE, "tests/helper.py"})
+    rows = _table()
+    rows.rows[NARROW] = _row(files=[NARROW], missing=PROBES)
 
-    selection = table.select(rows, [("A", "tests/helper.py")], MODULES, blobs)
+    selection = table.select(rows, [("A", "tests/helper.py")], MODULES, tracked)
 
     assert NARROW in selection.modules and not selection.full
 
 
 def test_every_full_sweep_path_names_something_in_the_tree():
     """A renamed workflow or script would otherwise drop out of the rule without a failure."""
-    tracked = table.tracked_blobs(REPO)
+    tracked = tracked_files(REPO)
     lost = [
         entry
         for entry in table.FULL_SWEEP_PATHS

@@ -23,7 +23,8 @@ from pathlib import Path
 
 
 from dev.affected_lib import pathspec, trace, traced_pytest
-from dev.affected_lib.table import Missing, Row, Table, parent_dirs, tracked_blobs
+from dev.affected_lib.table import Missing, Row, Table, parent_dirs
+from lib.facts.citations import tracked_files
 from lib.git import git
 
 MODULE_TIMEOUT_SECONDS = 300
@@ -171,8 +172,7 @@ def refresh(
     Returns:
         The modules recorded, and for each refused module the reason it has no row.
     """
-    blobs = tracked_blobs(repo)
-    tracked = frozenset(blobs)
+    tracked = tracked_files(repo)
     git_index = (
         git("rev-parse", "--absolute-git-dir", cwd=repo).stdout.strip() + "/index"
     )
@@ -185,9 +185,9 @@ def refresh(
     recorded, refused = [], {}
     for module, result in zip(queue, results, strict=True):
         if isinstance(result, Row):
-            table.put(module, result, blobs[module])
+            table.rows[module] = result
             recorded.append(module)
         else:
             refused[module] = result
-            table.drop(module)
+            table.rows.pop(module, None)
     return recorded, refused

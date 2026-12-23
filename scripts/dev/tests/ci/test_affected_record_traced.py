@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from dev.affected_lib import record, table
+from lib.facts.citations import tracked_files
 
 from _helpers import REPO
 
@@ -42,9 +43,9 @@ pytestmark = [
 
 
 def _record(module: str) -> table.Row:
-    blobs = table.tracked_blobs(REPO)
+    tracked = tracked_files(REPO)
     git_dir = record.git("rev-parse", "--absolute-git-dir", cwd=REPO).stdout.strip()
-    row = record.record_module(module, REPO, frozenset(blobs), f"{git_dir}/index")
+    row = record.record_module(module, REPO, tracked, f"{git_dir}/index")
     assert isinstance(row, table.Row), row
     return row
 

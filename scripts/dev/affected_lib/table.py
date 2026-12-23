@@ -23,11 +23,9 @@ paths it asked for and did not find, and through which pathspecs it read git's i
 
 ## A table older or newer than the base
 
-A table is recorded from one master commit, and the base of a diff can be older or newer than
-that commit. A module whose file is not the blob its row was recorded from is selected
-whatever the diff holds, and a module with no row is always selected, so neither side of that
-gap leaves out a test module that was changed or added. A dependency a module gained or lost
-through another file is not covered, and the nightly sweep finds it.
+A table is recorded from one master commit, so it can be older or newer than the base of a
+diff. A table newer than the base is used as it stands, and so is each of its rows. The
+nightly sweep, which runs every module, is the net.
 
 ## When the table cannot answer
 
@@ -44,8 +42,10 @@ row was recorded. Six commits a day touch a file every module reads, so a rule t
 a row after any such change would select the whole suite on almost every run. The cost is that
 a module can gain a dependency on master after its row was recorded, and a pull request that
 changes the dependency then leaves the module out. The nightly sweep in
-`.github/workflows/pytest-sweep.yml` runs every module and catches it there. An edit to the
-module's own file is the one change since the recording that does select it (ADR-0036).
+`.github/workflows/pytest-sweep.yml` runs every module and catches it there. That holds for an
+edit to the module itself too: its row stays in use until the nightly job records it again.
+Edits land faster than the records can follow, and nine hours after a record 70 edited modules
+were selected on every pull request for that alone (2026-12-11).
 
 A row also holds only what the recording host ran. A test that skips there and runs on a CI
 runner reads files the row lacks, so `record.py` gives a module that skipped a test no row.
@@ -54,9 +54,9 @@ runner reads files the row lacks, so `record.py` gives a module that skipped a t
 
 `affected_tests.py record` writes it and `lib/suite_tables.py` says where it is kept. One
 JSON object. `version`, `recorded_at` and `commit` say which schema it has, when it was
-recorded and from which commit. `modules` maps each module to the start of the git blob id its file had when its
-row was recorded. `files`, `dirs` and `missing` each hold `[paths, readers]` pairs, where `readers`
-indexes the sorted module names: paths read by the same modules share one pair, which is what
+recorded and from which commit. `modules` lists each module that has a row. `files`, `dirs`
+and `missing` each hold `[paths, readers]` pairs, where `readers` indexes the sorted module
+names: paths read by the same modules share one pair, which is what
 keeps about 550,000 path references under a megabyte. `missing_roots` and `missing_names` hold
 the import roots and module names of each row's `Missing` in the same pairs, and `missing`
 holds only the paths they do not account for. Factored, `missing` takes about 2 MB where its
@@ -78,6 +78,7 @@ from pathlib import Path
 
 from dev.affected_lib import pathspec
 from lib import suite_tables
+from lib.facts.citations import tracked_files
 from lib.git import git
 
 TABLE_PATH = suite_tables.affected_path()
@@ -95,7 +96,6 @@ FULL_SWEEP_PATHS = (
     "scripts/dev/pytest_shard.py",
 )
 _KINDS = ("files", "dirs", "missing", "missing_roots", "missing_names", "tree")
-_STAMP_LENGTH = 12
 # Longest first: `a/__init__.py` is the package probe for `a`, not a module named `__init__`.
 _PROBE_SUFFIXES = ("/__init__.py", ".py")
 _MODULE_PATH = re.compile(r"[A-Za-z_]\w*(?:/[A-Za-z_]\w*)*", re.ASCII)
@@ -219,50 +219,21 @@ def parent_dirs(paths: Iterable[str]) -> set[str]:
     return found
 
 
-def tracked_blobs(repo: Path) -> dict[str, str]:
-    """Each tracked path of the checkout at `repo`, with the blob id git's index holds for it."""
-    listed = git("ls-files", "-s", "-z", cwd=repo).stdout
-    return {
-        path: meta.split()[1]
-        for meta, _, path in (
-            entry.partition("\t") for entry in listed.split("\0") if entry
-        )
-    }
-
-
 @dataclass
 class Table:
-    """Each recorded module's row, and the module file it was recorded from.
+    """Each recorded module's row.
 
     Attributes:
         rows: The row of each module that has one.
-        stamps: The blob id each of those modules' files had when its row was recorded, cut
-            to `_STAMP_LENGTH` characters.
         recorded_at: When the whole table was recorded, as an ISO 8601 time.
         commit: The commit it was recorded from.
         unusable: Why `load` could read no table, or "" when it read one.
     """
 
     rows: dict[str, Row] = field(default_factory=dict)
-    stamps: dict[str, str] = field(default_factory=dict)
     recorded_at: str = ""
     commit: str = ""
     unusable: str = ""
-
-    def current(self, module: str, blobs: dict[str, str]) -> bool:
-        """Whether `module` has a row recorded from the file `blobs` holds for it."""
-        return (
-            module in self.rows
-            and self.stamps[module] == blobs.get(module, "")[:_STAMP_LENGTH]
-        )
-
-    def put(self, module: str, row: Row, blob: str) -> None:
-        """Store `row` as recorded from the module file whose blob id is `blob`."""
-        self.rows[module], self.stamps[module] = row, blob[:_STAMP_LENGTH]
-
-    def drop(self, module: str) -> None:
-        self.rows.pop(module, None)
-        self.stamps.pop(module, None)
 
 
 @dataclass(frozen=True)
@@ -334,7 +305,6 @@ def _parse(raw: bytes) -> Table:
     }
     return Table(
         rows=rows,
-        stamps=dict(data["modules"]),
         recorded_at=data["recorded_at"],
         commit=data["commit"],
     )
@@ -382,10 +352,7 @@ def dump(table: Table, path: Path = TABLE_PATH) -> None:
         f'"version": {SCHEMA_VERSION}',
         f'"recorded_at": {json.dumps(table.recorded_at)}',
         f'"commit": {json.dumps(table.commit)}',
-        '"modules": '
-        + json.dumps(
-            {n: table.stamps[n] for n in names}, indent=0, separators=(",", ": ")
-        ),
+        '"modules": ' + json.dumps(names, indent=0),
     ]
     parts += [f'"{kind}": {lines(_pairs(table.rows, names, kind))}' for kind in _KINDS]
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -403,7 +370,7 @@ def select(
     table: Table,
     changes: list[tuple[str, str]],
     census: list[str],
-    blobs: dict[str, str],
+    tracked: frozenset[str],
 ) -> Selection:
     """Pick the modules of `census` that `changes` can affect.
 
@@ -413,7 +380,7 @@ def select(
             for an added path, `D` for a deleted one, anything else for a modified one. A
             rename arrives as its `D` and `A` halves.
         census: Every test module in the tree the diff leads to.
-        blobs: Every tracked path in that tree, with its blob id.
+        tracked: Every tracked path in that tree.
     """
 
     def whole(reason: str) -> Selection:
@@ -433,8 +400,8 @@ def select(
         if status != "A" and path not in covered and path not in modules:
             return whole(f"{path} is in no module's row")
 
-    head_dirs = parent_dirs(blobs)
-    base_dirs = parent_dirs((blobs.keys() - added) | deleted)
+    head_dirs = parent_dirs(tracked)
+    base_dirs = parent_dirs((tracked - added) | deleted)
     membership = set()
     for path in added | deleted:
         while "/" in path:
@@ -452,9 +419,8 @@ def select(
         for depth in range(1, path.count("/") + 1)
     }
 
-    selected = {module for module in modules if not table.current(module, blobs)}
-    unrecorded = len(modules - table.rows.keys())
-    edited = len(selected) - unrecorded
+    selected = modules - table.rows.keys()
+    unrecorded = len(selected)
     for module in modules - selected:
         row = table.rows[module]
         if (
@@ -469,8 +435,7 @@ def select(
         sorted(selected),
         False,
         f"{len(changes)} changed path(s) select {len(selected)} of {len(modules)} modules, "
-        f"{unrecorded} of them for having no row and {edited} for a module file that "
-        "differs from the recorded one",
+        f"{unrecorded} of them for having no row",
     )
 
 
@@ -480,4 +445,4 @@ def select_since(table: Table, base: str, census: list[str], repo: Path) -> Sele
         "diff", "--name-status", "--no-renames", "-z", base, "HEAD", cwd=repo
     ).stdout.split("\0")
     changes = list(zip(fields[0::2], fields[1::2], strict=False))
-    return select(table, changes, census, tracked_blobs(repo))
+    return select(table, changes, census, tracked_files(repo))

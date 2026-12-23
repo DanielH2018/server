@@ -84,7 +84,7 @@ def test_a_missing_path_is_kept_only_when_the_table_can_hold_it(
 
     assert row.missing == table.Missing.of(kept)
     row_table = table.Table()
-    row_table.put(TRACE_TEST, row, "0" * 40)
+    row_table.rows[TRACE_TEST] = row
     out = tmp_path / "table.json"
     table.dump(row_table, out)
     # Python's json accepts a lone surrogate escape; prek's `check json` refuses it.
@@ -106,24 +106,13 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
 
     assert row.missing == table.Missing.of({"scripts/b2_drain.py"})
     rows = table.Table()
-    rows.put(TRACE_TEST, row, "0" * 40)
-    rows.put(
-        TABLE_TEST,
-        table.Row(
-            frozenset({"scripts/b2_drain.py"}),
-            frozenset(),
-            table.Missing(),
-            frozenset(),
-        ),
-        "1" * 40,
+    rows.rows[TRACE_TEST] = row
+    rows.rows[TABLE_TEST] = table.Row(
+        frozenset({"scripts/b2_drain.py"}), frozenset(), table.Missing(), frozenset()
     )
-    blobs = {
-        TRACE_TEST: "0" * 40,
-        TABLE_TEST: "1" * 40,
-        "scripts/b2_drain.py/x.py": "2" * 40,
-    }
+    after = frozenset({TRACE_TEST, TABLE_TEST, "scripts/b2_drain.py/x.py"})
     changes = [("D", "scripts/b2_drain.py"), ("A", "scripts/b2_drain.py/x.py")]
-    selection = table.select(rows, changes, [TRACE_TEST, TABLE_TEST], blobs)
+    selection = table.select(rows, changes, [TRACE_TEST, TABLE_TEST], after)
     assert selection.modules == [TABLE_TEST, TRACE_TEST] and not selection.full, (
         selection.reason
     )
@@ -365,7 +354,7 @@ def test_a_directory_a_test_also_listed_is_not_the_harnesss_alone():
     assert traced_pytest.harness_only(log) == {"/repo/scripts/lib"}
 
 
-def test_a_refresh_records_each_module_from_the_file_it_has():
+def test_a_refresh_records_each_module_of_the_queue():
     rows = table.Table()
 
     recorded, refused = record.refresh(
@@ -374,16 +363,15 @@ def test_a_refresh_records_each_module_from_the_file_it_has():
 
     assert recorded == [TRACE_TEST, TABLE_TEST] and not refused
     assert set(rows.rows) == {TRACE_TEST, TABLE_TEST}
-    assert rows.current(TRACE_TEST, table.tracked_blobs(REPO))
 
 
 def test_a_refused_module_loses_the_row_it_had():
     rows = table.Table()
-    rows.put(TRACE_TEST, EMPTY, "0" * 40)
+    rows.rows[TRACE_TEST] = EMPTY
 
     recorded, refused = record.refresh(
         rows, [TRACE_TEST], REPO, record=lambda *_: "pytest exit 1"
     )
 
     assert not recorded and refused == {TRACE_TEST: "pytest exit 1"}
-    assert TRACE_TEST not in rows.rows and TRACE_TEST not in rows.stamps
+    assert TRACE_TEST not in rows.rows

@@ -162,13 +162,11 @@ def test_the_selection_reads_the_table_it_fetches_into_the_checkout(tmp_path):
     commit(checkout, "change", **{"x.py": "2\n"})
 
     def fetch(into: Path) -> str:
-        blobs = affected_table.tracked_blobs(into)
         rows = affected_table.Table()
         for name, read in ((module, "x.py"), ("tests/test_other.py", module)):
-            row = affected_table.Row(
+            rows.rows[name] = affected_table.Row(
                 frozenset({read}), frozenset(), affected_table.Missing(), frozenset()
             )
-            rows.put(name, row, blobs[name])
         affected_table.dump(rows, suite_tables.affected_path(into))
         return "fetched"
 

@@ -92,10 +92,9 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
   every row. The table is not in git ([below](#where-the-two-tables-are-kept)).
 - **The selection.** `scripts/dev/pytest_shard.py --changed-since HEAD^1` diffs the merge
   commit against its base and asks `scripts/dev/affected_lib/table.py:select` which modules
-  the diff reaches. A module with no row always runs, and so does a module whose file is not
-  the one its row was recorded from, whether the table is older or newer than the base
-  (`scripts/dev/tests/ci/test_affected_table.py::test_a_module_that_differs_from_the_recorded_file_is_selected`).
-  An added or deleted file selects a module that read
+  the diff reaches. A module with no row always runs. A module edited on master since its row
+  was recorded keeps that row until the nightly job records it again, and the nightly sweep is
+  the net for a dependency the edit added. An added or deleted file selects a module that read
   git's index only when the path matches one of the module's pathspecs. A read the recorder
   could not narrow to pathspecs matches every path. The whole census runs when the diff
   touches a path that decides what a run is, such as `pyproject.toml`, `uv.lock`, a

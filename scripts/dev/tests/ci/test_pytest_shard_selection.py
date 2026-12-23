@@ -41,16 +41,13 @@ def test_the_diff_from_a_base_selects_its_readers(tmp_path):
     }
     commit(repo, "base", **tree)
     commit(repo, "change", **{"lib/x.py": "X = 2\n"})
-    blobs = table.tracked_blobs(repo)
     rows = table.Table()
     for module, read in (
         ("tests/test_reads_x.py", "lib/x.py"),
         ("tests/test_reads_y.py", "lib/y.py"),
     ):
-        rows.put(
-            module,
-            table.Row(frozenset({read}), frozenset(), table.Missing(), frozenset()),
-            blobs[module],
+        rows.rows[module] = table.Row(
+            frozenset({read}), frozenset(), table.Missing(), frozenset()
         )
 
     selection = pytest_shard.affected("HEAD^1", repo, rows)

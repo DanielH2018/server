@@ -64,14 +64,8 @@ option. It was left to the operator, because it changes when daniel-box spends C
 **Extended on 2026-12-22.** The two tables left git. The nightly sweep's `tables` job records
 every module and stores the result as a workflow artifact, and daniel-box records nothing. A
 change that cannot fetch a usable table runs every test
-(`scripts/dev/affected_lib/table.py:load`). The 2026-12-11 extension no longer holds: a module
-whose file is not the one its row was recorded from runs again, because a table that no commit
-carries can be older or newer than the base it is read against, and the file's blob is the
-check that works in both directions. The cost that extension removed returns, bounded by the
-nightly recording to about a day of edited modules. Measured on 2026-12-23 against a table
-hours old, the rule added 38 to 48 modules to three merged changes that selected 192 to 255
-without it, about a quarter of them for this change's own test edits. Modified test modules on
-master have reached about 270 in one day, so a day-old table can cost far more.
+(`scripts/dev/affected_lib/table.py:load`). The 2026-12-11 extension still holds, with the
+nightly job as the recorder.
 
 ## Consequences
 
