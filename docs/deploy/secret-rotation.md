@@ -232,6 +232,10 @@ secret's date.
 --8<-- "assets/generated/fragments/secret-tiers.md"
 
 - `assisted` — app passwords, API keys and OIDC secrets. An app-side step, below.
+- `internal` — app-issued like `assisted`, with no reminder. A secret belongs here only when no
+  provider issued it **and** nothing accepts it from the internet without Authelia. When either
+  half is in doubt, leave it on `assisted`. The operator chose this on 2026-12-23. Its cost is
+  that a value which leaks unnoticed stays valid for longer.
 - `external` — provider-managed (Cloudflare, Discord, Mullvad, SMTP, LLM). Mint in the
   provider console.
 - `external-90d` — provider-managed like `external`, minted with a 90-day expiry, such as
@@ -242,12 +246,22 @@ secret's date.
 
 `sync` gives a newly registered key its tier from one name rule in
 `scripts/secrets_mgmt/secrets_lib/secret_classify.py`: `*_user` and `*_username` are `ignore`,
-and every other key is `assisted`. An `external` or `pinned` key gets its tier by an edit
+and every other key is `assisted`. An `internal`, `external` or `pinned` key gets its tier by an edit
 to its `tier` in the registry after that `sync`, and `sync` preserves the edit. No job rotates
 a secret unattended. `audit --check` refuses a row whose tier is not in the table above, so a
 hand edit cannot register a tier that nothing audits.
 
+### When a secret may be `internal`
+
+A service that takes logins from the internet without Authelia keeps its secrets on `assisted`:
+Authelia itself, Home Assistant, Jellyfin, LiveSync, Karakeep and Valheim. `auth_exempt` in
+`k8s/services.yml` marks most such services, and a role's builder adds the path-only exceptions.
+A change that opens a service this way moves its secrets from `internal` back to `assisted` in
+the same PR.
+
 ## `assisted` — app-issued (regenerate in the app, then update SOPS)
+
+An `internal` secret is rotated the same way.
 
 General shape: rotate/regenerate the credential **in the app**, `sops set
 secrets/secrets.yml '["<name>"]' '"<new>"'`, update the registry date (`sync` won't,
