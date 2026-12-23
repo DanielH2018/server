@@ -78,10 +78,6 @@ units:
   k3s-agent.service: {policy: windowed}
 credentials:
   - healthchecks_ping_key
-# A test run left this file, and no job on this host writes it. HostCheckOverdue fires on it once
-# its deadline passes.
-legacy:
-  - {path: /var/lib/node-exporter-textfile/eval-run.prom}
 maintainer_scripts: [preinst, postinst, prerm]
 enable:
   homelab-updater.timer: timers.target

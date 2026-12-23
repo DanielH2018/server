@@ -896,7 +896,9 @@ and only a `land.sh` run as `claude` on daniel-box lands it.
   maintenance; an unreadable GitHub exits 1 and pages. A pass that read both also writes
   `homelab_awaiting_operator{reason}` and its `_oldest_seconds` twin to
   `/var/lib/node-exporter-textfile/fanout_operator_waits.prom`: the PRs and batches that wait
-  on a person (`scripts/dev/fanout_lib/operator_waits.py`).
+  on a person (`scripts/dev/fanout_lib/operator_waits.py`). `FanoutBatchNeedsInput` pages on
+  that age for a batch that ended `needs-input`, so disarming the lander also deletes that rule
+  and the delay in `scripts/dev/fanout_lib/notify.py:gauge_counts`.
   Each clean run also writes `claude-fanout-server-lander.prom`, which pages a timer that
   stopped. Disarming adds both files to the component's toggle-gated `legacy:` entries, so the
   reconcile that drops the timer also removes them. The NotReporting rule still fires on the
