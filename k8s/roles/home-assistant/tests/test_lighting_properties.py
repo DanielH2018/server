@@ -3,7 +3,7 @@
 Run: uv run pytest k8s/roles/home-assistant/tests/test_lighting_properties.py
 """
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from jinja_harness import render_macro
 
@@ -173,6 +173,7 @@ def test_lights_that_read_on_are_doubted_only_in_a_room_read_as_dark(
     mode=st.sampled_from(["xy", "color_temp", None]),
     wake_h=st.floats(0, 72, allow_nan=False),
 )
+@example(level=8, mode="xy", wake_h=7.5)
 def test_a_leftover_nightlight_is_dim_amber_and_older_than_any_wake_of_today(
     level, mode, wake_h
 ):

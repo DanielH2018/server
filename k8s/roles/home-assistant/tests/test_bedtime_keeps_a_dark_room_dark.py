@@ -211,3 +211,10 @@ def test_the_watch_fades_over_half_an_hour_and_leaves_the_amber_light_on():
     assert _fades(home) == [1800]
     home.delay(3600)
     assert home.bulbs[LAMP][1]["brightness"] == AMBER
+
+
+def test_a_tap_replaces_a_bedtime_routine_that_waits_on_the_fan():
+    """FakeHome runs no script modes, and a `single` script drops the tap while the fan answers."""
+    routine = yaml.safe_load(SCRIPTS.read_text())["bedroom_bedtime"]
+    assert "bedroom_apply_fan" in str(routine["sequence"][-1])
+    assert routine["mode"] == "restart"
