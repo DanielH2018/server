@@ -229,9 +229,8 @@ sibling modules whose filenames share a first or last `_`-word, such as `land_*.
 and the other modules move into a `<prefix>_lib/` namespace package beside it. A reader
 listing the directory then sees one program rather than several. The operator ruled on
 2026-10-10 that this navigation gain is reason enough on its own. References:
-`scripts/deploy_tools/land.py` with `land_lib/`, `scripts/diagnostics/probe.py` with
-`probe_lib/`, and `hosts/components/fake-remux/files/fake_remux.py` with
-`fake_remux_lib/`. A forwarding shim at an old path does not count. A shim holds only
+`scripts/deploy_tools/land.py` with `land_lib/` and `scripts/diagnostics/probe.py` with
+`probe_lib/`. A forwarding shim at an old path does not count. A shim holds only
 imports and a `__main__` guard whose one statement calls the entrypoint of its own family. Shipped code
 or an older checkout may still run such a path, so a consolidation can leave a shim there
 until the last caller moves. The

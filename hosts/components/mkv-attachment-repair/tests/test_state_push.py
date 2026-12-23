@@ -64,25 +64,16 @@ def test_state_without_a_timestamp_is_a_failure(tmp_path):
     assert "no usable ts" in reason
 
 
-def test_main_emits_one_line_per_triple(tmp_path, capsys):
+def test_main_prints_an_up_line_for_a_fresh_good_state(tmp_path, capsys):
     good = tmp_path / "a.json"
     good.write_text(json.dumps({"ts": NOW, "ok": True, "msg": "fine"}))
-    main(
-        [
-            "state_push.py",
-            "scan",
-            str(good),
-            "26",
-            "replace",
-            str(tmp_path / "missing.json"),
-            "1.2",
-        ],
-        now=NOW,
-    )
-    lines = capsys.readouterr().out.strip().split("\n")
-    assert len(lines) == 2
-    assert lines[0].startswith("up\t")
-    assert lines[1].startswith("down\t")
+    main(["state_push.py", "repair", str(good), "1.2"], now=NOW)
+    assert capsys.readouterr().out == "up\trepair ok 0.0h ago: fine\n"
+
+
+def test_main_prints_a_down_line_for_a_missing_state(tmp_path, capsys):
+    main(["state_push.py", "repair", str(tmp_path / "missing.json"), "1.2"])
+    assert capsys.readouterr().out.startswith("down\tno state file at ")
 
 
 def test_main_survives_a_malformed_invocation(capsys):

@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""Generic {ts,ok,msg} state-file reader for a host that monitor-bridge cannot see.
+"""Reads the repair's {ts,ok,msg} state file and prints its verdict.
 
-Prints one tab-separated line per state file — `up<TAB>msg` or `down<TAB>msg` — for a wrapper to
-turn into a textfile verdict. Always exits 0: a DOWN is data to report, not a crash, and the wrapper needs the
+Prints one tab-separated line — `up<TAB>msg` or `down<TAB>msg` — for a wrapper to turn into a
+textfile verdict. Always exits 0: a DOWN is data to report, not a crash, and the wrapper needs the
 message either way.
-
-Why this is generic: a host cron writes `{ts,ok,msg}` and monitor-bridge reads it over a `:ro`
-bind mount, which stops working the moment the cron changes host. `disk_prune`, `fake_remux`, `fake_remux_replace`, `verify`, `pi_peers` and half a dozen more
-in check.py are all literally this shape, so the port is a parameter, not a rewrite.
 
 Runs on daniel-box via `uv run --no-project --python <pin>` (host_python_version in
 estate/vars.yml). Carries no secrets.
 
-Usage: state_push.py <label> <state-file> <max-age-hours> [<label> <state-file> <max-age-hours> ...]
+Usage: state_push.py <label> <state-file> <max-age-hours>
 """
 
 import json
@@ -26,7 +22,7 @@ from typing import Any
 def verdict(
     state: Mapping[str, object], age_s: float, max_age_s: float, label: str
 ) -> tuple[bool, str]:
-    """Pure: (ok, msg) for one state file. Mirrors monitor-bridge's fake_remux/disk_prune family.
+    """Pure: (ok, msg) for one state file.
 
     Order matters. A run that reported failure is reported as that failure even if it is also
     stale, because its own message names the cause and "N hours ago" does not.
@@ -64,29 +60,28 @@ def read_state(
 
 
 def main(argv: list[str], now: float | None = None) -> int:
-    """Print one `up`/`down`-tab-message line per (label, state-file, max-age-hours) triple.
+    """Print the `up`/`down`-tab-message line for one state file.
 
     Args:
-        argv: sys.argv — argv[0] is ignored, the rest must be triples.
-        now: the epoch every age is measured from; None reads the clock. A test passes a
+        argv: sys.argv — argv[0] is ignored, the rest is label, state file, max age in hours.
+        now: the epoch the age is measured from; None reads the clock. A test passes a
             fixed one so a fixture stamped `now` reads as exactly zero seconds old.
 
     Always returns 0: a malformed call or a DOWN verdict are both printed as data for the
     wrapper to report, never raised.
     """
     args = argv[1:]
-    if not args or len(args) % 3:
-        print("down\tstate_push.py called with %d args (need triples)" % len(args))
+    if len(args) != 3:
+        print("down\tstate_push.py called with %d args (need 3)" % len(args))
         return 0
-    for i in range(0, len(args), 3):
-        label, path, max_age_h = args[i], args[i + 1], args[i + 2]
-        found = read_state(path, now)
-        if found[0] is None:
-            print("down\t%s" % found[1])
-            continue
-        state, age_s = found
-        ok, msg = verdict(state, age_s, float(max_age_h) * 3600, label)
-        print("%s\t%s" % ("up" if ok else "down", msg))
+    label, path, max_age_h = args
+    found = read_state(path, now)
+    if found[0] is None:
+        print("down\t%s" % found[1])
+        return 0
+    state, age_s = found
+    ok, msg = verdict(state, age_s, float(max_age_h) * 3600, label)
+    print("%s\t%s" % ("up" if ok else "down", msg))
     return 0
 
 

@@ -278,7 +278,7 @@ ROWS = (
         shell("nut-secondary", "ups-secondary-health.sh.j2", **B4), NODES,
         moved=({"nut_host_watchdog_interval_minutes": 30}, 3900)),
     Row(OTHER, "MkvAttachmentRepairNotReporting", "mkv-attachment-repair",
-        shell("fake-remux", "fake-remux-health.sh.j2", **B4), ON_BOX),
+        shell("mkv-attachment-repair", "mkv-attachment-repair-health.sh.j2", **B4), ON_BOX),
     Row(OTHER, "EtcdRestoreDrillNotReporting", "etcd-restore-drill-vm",
         shell("hypervisor", "etcd-restore-drill-vm.sh.j2", **B4), ON_SERVER),
     Row(OTHER, "EtcdRestoreDrillEgressFenceNotReporting", "etcd-restore-drill-egress-fence",

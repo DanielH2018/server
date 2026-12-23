@@ -1,9 +1,8 @@
-"""daniel-box's package carries Renovate, fake-remux and the GitHub checks.
+"""daniel-box's package carries Renovate, the mkv repair and the GitHub checks.
 
 The scripts' behaviour has its own tests, under each component's `tests/` and in
 `hosts/tests/`. These hold what the move added: the units and timer slots the package
-ships, the secret outputs, the Sonarr pin the package renders literally, and
-the agent's setup script run against stubs.
+ships, the secret outputs, and the agent's setup script run against stubs.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_h737_box_components.py
 """
@@ -36,10 +35,8 @@ def text(package: host_mode.Package, dst: str) -> str:
     "timer",
     [
         "homelab-renovate-notify",
-        "homelab-fake-remux-scan",
-        "homelab-fake-remux-reconcile",
         "homelab-mkv-attachment-repair",
-        "homelab-fake-remux-health",
+        "homelab-mkv-attachment-repair-health",
         "homelab-github-ruleset-drift",
         "homelab-github-interaction-limit",
     ],
@@ -61,46 +58,25 @@ def test_the_renovate_agent_ships_armed_at_its_slot(package):
     )
 
 
-@pytest.mark.parametrize(
-    ("service", "identifier", "script"),
-    [
-        ("homelab-fake-remux-scan", "fake-remux-scan", "fake_remux.py scan"),
-        (
-            "homelab-fake-remux-reconcile",
-            "fake-remux-reconcile",
-            "fake_remux.py replace",
-        ),
-        (
-            "homelab-mkv-attachment-repair",
-            "mkv-attachment-repair",
-            "mkv_attachment_repair.py",
-        ),
-    ],
-)
-def test_the_media_services_share_one_lock_and_keep_their_journal_tag(
-    package, service, identifier, script
-):
-    unit = text(package, f"{UNITS}/{service}.service")
-    folded = re.sub(r"\\\n\s*", " ", unit)
-    assert (
-        "ExecStart=/usr/bin/flock -w 600 /var/lock/autofix-fake-remux.lock " in folded
-    )
-    assert folded.rstrip().endswith(f"/usr/lib/homelab/fake-remux/{script}")
-    assert f"SyslogIdentifier={identifier}\n" in unit
+def test_the_mkv_repair_service_keeps_its_journal_tag_config_and_state(package):
+    unit = text(package, f"{UNITS}/homelab-mkv-attachment-repair.service")
+    script = "/usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py"
+    assert script in package.files
+    assert unit.rstrip().endswith(script)
+    assert "SyslogIdentifier=mkv-attachment-repair\n" in unit
     assert "StateDirectory=autofix-fake-remux\n" in unit
     assert "AssertPathExists=/etc/autofix-fake-remux/config.env\n" in unit
-    assert package.policies[f"{service}.service"] == "manual"
+    assert package.policies["homelab-mkv-attachment-repair.service"] == "manual"
 
 
-def test_the_fake_remux_config_keeps_the_path_the_scripts_fall_back_to():
-    """A wrong path reads as `disabled (no Sonarr API key)` and exits 0, scanning nothing."""
-    spec = yaml.safe_load((COMPONENTS / "fake-remux/component.yml").read_text())
+def test_the_mkv_repair_reads_the_config_path_the_package_installs():
+    """The script skips a config that does not exist, so a wrong path posts nothing."""
+    component = COMPONENTS / "mkv-attachment-repair"
+    spec = yaml.safe_load((component / "component.yml").read_text())
     [output] = spec["outputs"]
-    assert output["path"] == "/etc/autofix-fake-remux/config.env"
-    assert sorted(output["keys"]) == ["arr_discord_webhook_url", "sonarr_api_key"]
-    for module in ("fake_remux_scan.py", "fake_remux_replace.py"):
-        source = (COMPONENTS / "fake-remux/files/fake_remux_lib" / module).read_text()
-        assert output["path"] in source
+    assert output["keys"] == ["arr_discord_webhook_url"]
+    source = (component / "files/mkv_attachment_repair.py").read_text()
+    assert f'"{output["path"]}"' in source
 
 
 def test_the_package_needs_the_media_tools(package):

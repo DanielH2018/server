@@ -196,8 +196,6 @@ The list leaves these checks out:
 - `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
 - The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
   knows them, and a missing file is legitimate. The scan's severity follows its exit status.
-- `fake-remux-scan` and `fake-remux-replace`: a failure of either pages nobody, so neither has a
-  per-check rule to compare with.
 - `iscsi-sessions`, `ghcr-mirror-pull` and `dockerhub-mirror-pull`: sidecars of the `node-exporter`
   role write them, so no host package ships their producer.
 

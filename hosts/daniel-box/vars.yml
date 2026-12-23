@@ -11,26 +11,6 @@ ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
 ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAININFnXfrEYt6NHTnBAUg8I38Mr7IcE6irEBYRFSVcN4
 has_fwupd: true
-# live = grab a genuine replacement, verify, delete the fake + import. off/shadow also available.
-autofix_fake_remux_replace_mode: live
-# Quality range is deferred to Sonarr's profile; authenticity is enforced post-download,
-# codec-agnostically.
-autofix_fake_remux_policy:
-  deny_release_groups: [NTRX]
-  prefer_release_groups: [VARYG]
-  prefer_indexers: [Nyaa.si, Knaben]
-  depreference_codecs: [av1]
-  gop_max_s: 5
-  min_size_gb: 0.4
-  max_size_gb: 8.0  # sanity ceiling — wide enough for a genuine 2160p WEB-DL episode
-  max_concurrent_replacements: 5
-  searches_per_tick: 2
-  search_spacing_s: 20
-  download_stall_hours: 12
-  import_timeout_s: 3600
-  grab_grace_s: 300
-  max_attempts: 3
-  history_retention_days: 14
 
 # Developer environment, opted in (both default false in hosts/vars.yml).
 has_github_cli: true

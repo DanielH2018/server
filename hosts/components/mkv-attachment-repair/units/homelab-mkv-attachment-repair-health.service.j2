@@ -1,0 +1,10 @@
+# Shipped by the mkv-attachment-repair component. Started by homelab-mkv-attachment-repair-health.timer.
+[Unit]
+Description=Write the mkv attachment repair verdict to the textfile directory
+
+[Service]
+SyslogLevel=notice
+Type=oneshot
+User={{ sys_user }}
+SyslogIdentifier=mkv-attachment-repair-health
+ExecStart=/usr/lib/homelab/mkv-attachment-repair-health
