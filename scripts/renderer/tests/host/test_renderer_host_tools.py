@@ -34,6 +34,7 @@ NAMED_MEMBERS = frozenset(
             "vale",
             "coredns",
             "dyff",
+            "cosign",
         )
     }
 )
@@ -94,6 +95,7 @@ def test_a_package_that_moves_sops_is_missing_a_named_member(hosts):
                 "vale": dict.fromkeys(ARCHES, pin()),
                 "coredns": dict.fromkeys(ARCHES, pin()),
                 "dyff": dict.fromkeys(ARCHES, pin()),
+                "cosign": dict.fromkeys(ARCHES, pin()),
                 "sops-old": dict.fromkeys(ARCHES, pin()),
             }
         },

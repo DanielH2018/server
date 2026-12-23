@@ -108,7 +108,7 @@ k8s_autodeploy_reason: "observability — the cluster metrics plane and Claude C
 # default class would copy into B2. Loki and Prometheus are also bulky, regenerable state.
 observability_storage_class: longhorn-nobackup
 observability_loki_storage: 10Gi
-observability_prometheus_storage: 12Gi
+observability_prometheus_storage: 19Gi
 # Provisioned from ConfigMaps, so only UI state is lost; but allowUiUpdates is true, so a UI-edited
 # board lives only here until export_grafana_dashboards.py round-trips it into git.
 observability_grafana_storage: 1Gi
@@ -222,20 +222,22 @@ observability_flux_deploy_annotation_expr: >-
   {job="k8s", namespace="flux-system", container="soak"} |= "event=deploy" | logfmt
 
 observability_prometheus_retention: 30d
-# DECIDED: the size cap binds before the 30d time cap; read
+# DECIDED: the 30d time cap binds, and the size cap is the safety net; read
 # (time() - prometheus_tsdb_lowest_timestamp_seconds)/86400 before any retention claim.
 #
-# Deliberately well under observability_prometheus_storage (12Gi), not close to it. What the cap
+# Deliberately well under observability_prometheus_storage (19Gi), not close to it. What the cap
 # counts is persisted blocks PLUS the WAL and the m-mapped head chunks; what it does NOT cover is
 # compaction, which needs room for the output block alongside its inputs. Sizing it near the
 # volume is how a size-capped Prometheus still fills its disk; the ~58% ratio below is the
 # thing to hold, not the absolute.
+# tests/k8s/workloads/test_k8s_claims.py holds the ratio between 50% and 60%.
 #
-# Raising it does not defer a cardinality problem. On 2026-12-22 the blocks held 6.48 GB over
-# 21.4 days, index included: 303 MB/day, so 30 days would cost ~9.1 GB. Prometheus reads 7GB as
-# 7.52 GB, and the WAL and head chunks take ~0.29 GB of it. PrometheusLookbackShort warns when
-# the look-back falls under 14 days.
-observability_prometheus_retention_size: 7GB
+# Raising it does not defer a cardinality problem. On 2026-12-23 the blocks held 6.35 GB over
+# 20.7 days, index included: 307 MB/day. A block goes only once all of it is past 30 days, and one
+# spans up to 3, so about 33 days are on disk at the peak: ~10.1 GB. The WAL and head chunks add
+# ~0.31 GB, and 0.59 GB at their highest in 20 days. Prometheus reads 11GB as 11.8 GB.
+# PrometheusLookbackShort warns when the look-back falls under 14 days.
+observability_prometheus_retention_size: 11GB
 
 # Tempo 3.0 refuses vParquet3 and earlier blocks, so the instance must already write vParquet4 (read
 # /status/config).

@@ -469,64 +469,44 @@ groups:
         Prometheus.
   - alert: HostClockUnsynchronised
     expr: |
-      label_replace(
-        max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-box"}) == 0,
-        "arm", "unsynchronised", "", "")
-      or
-      label_replace(
-        max by (origin, job, instance) (abs(node_timex_offset_seconds{job="node", origin="daniel-box"})) > 0.5,
-        "arm", "offset", "", "")
+      max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-box"}) == 0
     for: 15m
     labels:
       severity: warning
       service: daniel-box
     annotations:
-      summary: '{{ $labels.origin }}: the clock is not in sync ({{ $labels.arm }}).'
+      summary: '{{ $labels.origin }}: the clock is not in sync.'
       description: >-
-        The kernel on {{ $labels.origin }} reports its clock unsynchronised or more than 0.5s off, which
-        breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status`
-        on the host.
+        The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks TOTP logins,
+        ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host.
   - alert: HostClockUnsynchronised
     expr: |
-      label_replace(
-        max by (origin, job, instance) (node_timex_sync_status{job="node-pi", origin="daniel-pi"}) == 0,
-        "arm", "unsynchronised", "", "")
-      or
-      label_replace(
-        max by (origin, job, instance) (abs(node_timex_offset_seconds{job="node-pi", origin="daniel-pi"})) > 0.5,
-        "arm", "offset", "", "")
+      max by (origin, job, instance) (node_timex_sync_status{job="node-pi", origin="daniel-pi"}) == 0
     for: 15m
     labels:
       severity: warning
       service: daniel-pi
     annotations:
-      summary: '{{ $labels.origin }}: the clock is not in sync ({{ $labels.arm }}).'
+      summary: '{{ $labels.origin }}: the clock is not in sync.'
       description: >-
-        The kernel on {{ $labels.origin }} reports its clock unsynchronised or more than 0.5s off, which
-        breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without
-        network starts it at a stale time. Read `timedatectl timesync-status` on the host.
+        The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks TOTP logins,
+        ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it
+        at a stale time. Read `timedatectl timesync-status` on the host.
   - alert: HostClockUnsynchronised
     expr: |
-      label_replace(
-        max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-server"}) == 0,
-        "arm", "unsynchronised", "", "")
-      or
-      label_replace(
-        max by (origin, job, instance) (abs(node_timex_offset_seconds{job="node", origin="daniel-server"})) > 0.5,
-        "arm", "offset", "", "")
+      max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-server"}) == 0
     for: 15m
     labels:
       severity: warning
       service: daniel-server
     annotations:
-      summary: '{{ $labels.origin }}: the clock is not in sync ({{ $labels.arm }}).'
+      summary: '{{ $labels.origin }}: the clock is not in sync.'
       description: >-
-        The kernel on {{ $labels.origin }} reports its clock unsynchronised or more than 0.5s off, which
-        breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status`
-        on the host.
+        The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks TOTP logins,
+        ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host.
   - alert: PiUndervoltage
     expr: |
-      node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"} > 0.5
+      node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"} > 0
     labels:
       severity: warning
       service: daniel-pi
@@ -651,7 +631,7 @@ groups:
   - alert: UPSOnBattery
     expr: |
       max by (job, instance) (network_ups_tools_ups_status{flag="OB"}) > 0.5
-    for: 10m
+    for: 1m
     labels:
       severity: critical
       service: nut-exporter
@@ -661,7 +641,7 @@ groups:
         . | first | value | printf "%.0f" }}% charged{{ end }}{{ with query "max(network_ups_tools_battery_runtime)"
         }}, about {{ . | first | value | humanizeDuration }} of runtime left{{ end }}.
       description: >-
-        NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying the load.
+        NUT reports ups.status OB for 1 minute: mains power is gone and the UPS is carrying the load.
         Read the UPS on the NUT host.
       runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
   - alert: UPSBatteryLow

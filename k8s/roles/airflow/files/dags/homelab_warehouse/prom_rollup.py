@@ -27,7 +27,7 @@ from .warehouse import DayNotHeld
 PROM_URL = "http://prometheus.observability.svc.cluster.local:9090"
 STEP_S = 60
 
-# Prometheus' size cap binds before its time cap, so the oldest held day is read from this series.
+# Prometheus' size cap can bind before its time cap, so the oldest held day is read, not assumed.
 OLDEST_SAMPLE_QUERY = "prometheus_tsdb_lowest_timestamp_seconds"
 
 UPS_LOAD_QUERY = "network_ups_tools_ups_load"

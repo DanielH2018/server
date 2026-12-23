@@ -71,8 +71,8 @@ def http_get_json(url: str, timeout: float, user_agent: str) -> object:
 # one is a CURSOR resume over the half-open interval `(start_ns, end_ns]` — hence `start_ns + 1`,
 # which is what keeps the last entry of the previous page from being re-folded into the stats. A
 # shared `loki_query_url` passes `start` through verbatim, correct for its own callers and off by
-# one entry for this one; `obs_api.trailing_window_ns` is inapplicable outright, because nothing
-# here reads a trailing window — the start comes out of SQLite (`initial_cursor`).
+# one entry for this one; `obs_api.trailing_window_ns` is inapplicable outright, because the
+# start comes out of SQLite and a trailing window only bounds it (`initial_cursor`).
 #
 # The cost side is a staging path, not a line count. obs_api's own docstring says an edit there
 # maps to no deploy tag: homelab-mcp's image keeps the previous copy until its next deploy. Two
@@ -145,13 +145,13 @@ def initial_cursor(
 ) -> int:
     """Pick the starting cursor (ns).
 
-    On a fresh DB (stored_cursor==0) or an explicit --backfill, bound the start to the last
-    `backfill_days` rather than epoch: a first query spanning 1970->now exceeds Loki's
-    max_query_length (~30d) and returns HTTP 400. A normal run resumes from the cursor.
+    A normal run resumes from the stored cursor, but never from before the last
+    `backfill_days`: Loki refuses a query longer than its max_query_length (721h) with
+    HTTP 400, whether the cursor is a fresh DB's 0 or one left by a long stop. An explicit
+    --backfill starts at the window's start whatever the cursor.
     """
-    if backfill or stored_cursor == 0:
-        return int((now - backfill_days * 86400) * 1e9)
-    return stored_cursor
+    window_start = int((now - backfill_days * 86400) * 1e9)
+    return window_start if backfill else max(window_start, stored_cursor)
 
 
 def run_cycle(

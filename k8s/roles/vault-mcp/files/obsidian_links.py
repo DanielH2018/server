@@ -16,7 +16,8 @@ from urllib.parse import quote, unquote
 
 NOTE_SUFFIX = ".md"
 
-WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
+# Inside a table Obsidian escapes the alias pipe as `\|`; that backslash is not in the target.
+WIKILINK = re.compile(r"!?\[\[([^\]|#^]*?)(?:[#^][^\]|]*)?(?:\\?\|[^\]]*)?\]\]")
 MDLINK = re.compile(r"!?\[[^\]]*\]\(<?([^)<>\s]+)>?(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?\n)?---[ \t]*(?:\n|\Z)", re.DOTALL)

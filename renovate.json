@@ -122,7 +122,7 @@
     },
     {
       "customType": "regex",
-      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts all three pins in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts all three pins, and the two in hosts/packages/homelab-tools/package.yml, in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/promote\\.yml$/",
         "/(^|/)\\.github/workflows/prune-artifacts\\.yml$/",
@@ -1497,7 +1497,7 @@
       "groupName": "gitleaks (prek.toml and the promote workflow)"
     },
     {
-      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781). No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), and that the `homelab-tools` package ships for break-glass signing (#13125). No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1507,7 +1507,8 @@
       "matchFileNames": [
         ".github/workflows/promote.yml",
         ".github/workflows/prune-artifacts.yml",
-        ".github/workflows/flux-deletion-drill.yml"
+        ".github/workflows/flux-deletion-drill.yml",
+        "hosts/packages/homelab-tools/package.yml"
       ],
       "matchPackageNames": [
         "sigstore/cosign"

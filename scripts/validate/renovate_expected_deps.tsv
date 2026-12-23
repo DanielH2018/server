@@ -72,6 +72,8 @@ regex	hosts/packages/homelab-tools/package.yml	homeport/dyff	github-release-atta
 regex	hosts/packages/homelab-tools/package.yml	homeport/dyff	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	prometheus/node_exporter	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	prometheus/node_exporter	github-release-attachments	digest	-
+regex	hosts/packages/homelab-tools/package.yml	sigstore/cosign	github-release-attachments	digest	-
+regex	hosts/packages/homelab-tools/package.yml	sigstore/cosign	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	twpayne/chezmoi	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	twpayne/chezmoi	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	vale-cli/vale	github-release-attachments	digest	-

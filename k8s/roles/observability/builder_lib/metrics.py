@@ -155,6 +155,8 @@ def alertmanager(ctx: Context) -> list[Manifest]:
         **workload.pod_shell(
             "homelab-critical", run_as_user=65534, run_as_group=65534, fs_group=65534
         ),
+        # Pinned for the reason at Prometheus's nodeSelector.
+        "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         "containers": [container],
         "volumes": [
             # 0444: alertmanager runs as nobody, and a Secret volume's files are root-owned.
@@ -270,6 +272,8 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
             run_as_group=65534,
             non_root=True,
         ),
+        # Pinned for the reason at Prometheus's nodeSelector.
+        "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         "containers": [container],
     }
     return [
@@ -407,6 +411,12 @@ def prometheus(ctx: Context) -> list[Manifest]:
             run_as_group=65534,
             fs_group=65534,
         ),
+        # DECIDED: Prometheus, Alertmanager and kube-state-metrics are pinned to
+        # k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A pod with
+        # a Longhorn volume never leaves a dead node by itself. A preference is not enough: a
+        # pod rescheduled during a reboot stays where it landed. The pin costs little, because
+        # nothing reschedules while the primary node, which holds the control plane, is down.
+        "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         "containers": [container],
         "volumes": [
             {"name": "prometheus-config", "configMap": {"name": "prometheus-config"}},

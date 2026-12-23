@@ -345,7 +345,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "NUT's OB flag: mains power is gone and the UPS is carrying the load. ups.status is one-hot over `flag`, so the exporter forces a 0 whenever the UPS is not asserting it — which is what makes this a 0/1 alert input rather than a series whose absence is ambiguous. UPSOnBattery pages on it after 10 minutes, so a brownout shorter than that does not.",
+      "description": "NUT's OB flag: mains power is gone and the UPS is carrying the load. ups.status is one-hot over `flag`, so the exporter forces a 0 whenever the UPS is not asserting it — which is what makes this a 0/1 alert input rather than a series whose absence is ambiguous. UPSOnBattery pages on it after 1 minute, so a brownout shorter than that does not.",
       "fieldConfig": {
         "defaults": {
           "mappings": [

@@ -1,4 +1,5 @@
-{# The cap is bytes: keeping dropped `_bucket` families would silently cut retention under 3 weeks.
+{# Retention has a cap in bytes: keeping the dropped `_bucket` families would reach it and
+   silently cut the look-back under the 30-day time cap.
    `_count` and `_sum` survive, so rates and averages are intact. #}
 {# DECIDED: etcd_request_duration_seconds_bucket is kept, although it is the largest family in
    the TSDB; etcd write latency is the signal the control-plane scrape exists for. It is also,

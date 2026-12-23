@@ -19,12 +19,16 @@ rules below.
 
 - Image: `templates/Dockerfile.j2`, `files/extensions.sh` · Workload: `k8s/roles/code-server/`
 
-## `extensions.sh` installs but does not prune; retire an extension by adding its id to `RETIRED_EXTS`
+## `extensions.sh` deletes only `.vsctmp` leftovers; retire an extension by adding its id to `RETIRED_EXTS`
 
 - Removing an extension from the image leaves it live on the config volume. Retiring one means
   adding its id to `RETIRED_EXTS` in that script, not just deleting it from the Dockerfile.
 - Extensions are downloaded at build time (Open VSX + MS Marketplace) into `/opt/vsix`;
-  `extensions.sh` installs them into /config on container start.
+  `extensions.sh` installs them into `/config/extensions` on container start.
+- **The editor deletes a replaced version itself**, by renaming its folder to `*.vsctmp` first.
+  `extensions.sh` runs as root and the editor as abc, so the script ends by giving everything in
+  `/config/extensions` the folder's own owner. Without that the delete fails with EACCES and each
+  version stays on the volume. The script starts by deleting any `*.vsctmp` folder left there.
 
 ## Every build input is pinned, and a floating input is refused
 

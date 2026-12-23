@@ -2,7 +2,7 @@ mediaType: SHOWS
 rules:
   - "0":
       - firstValue: Sonarr.addDate
-        action: AFTER
+        action: BEFORE
         customValue:
           type: custom_days
           value: "240"

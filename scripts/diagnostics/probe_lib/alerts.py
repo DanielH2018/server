@@ -2,10 +2,9 @@
 
 One `query_range` over `--days` returns a sample for every step an alert was firing. Each
 series' consecutive samples are one episode; a gap longer than the splitting gap starts the
-next. Prometheus is configured for 30 days, but its size cap
-(`observability_prometheus_retention_size`) deletes blocks first, so it holds less: 22.6 days on
-2026-11-12. A window longer than what it holds prints a stderr warning naming the age of the
-oldest sample.
+next. Prometheus keeps 30 days (`observability_prometheus_retention`), and less once its size
+cap (`observability_prometheus_retention_size`) binds or its volume is rebuilt. A window longer
+than what it holds prints a stderr warning naming the age of the oldest sample.
 
 Shadow alerts are listed and marked: Alertmanager pages nobody for them, and this is where
 their history is read. Watchdog fires always and is left out.
@@ -152,8 +151,7 @@ def history_shortfall_warning(days: float, held_s: float | None) -> str | None:
         return None
     return (
         f"warning: the oldest sample Prometheus holds is {metrics.format_span(held_s)} old, "
-        f"short of the {days:g}d requested; its size cap deleted anything older, so no "
-        "episode before then is listed"
+        f"short of the {days:g}d requested, so no episode before then is listed"
     )
 
 
@@ -293,8 +291,8 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         "--days",
         type=float,
         default=7,
-        help="lookback window in days (default 7). Prometheus' size cap holds less than its "
-        "configured 30d, and a window past what it holds warns with the oldest sample's age",
+        help="lookback window in days (default 7). A window past what Prometheus holds, 30d "
+        "at most by its time cap, warns with the oldest sample's age",
     )
     parser.add_argument(
         "--check", help="filter to alerts whose name or service contains this substring"

@@ -26,8 +26,12 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
   forever;
 - no rule, rule test or Alertmanager template source holds `${`. The rendered
   `alertmanager.yml` is outside this, because it carries placeholders by design;
-- a test case fires every alert and asserts its `service` and `severity`. The cases of
-  `<stem>.test.yaml` and of any `<stem>.<part>.test.yaml` count together (`rule_test_stem`);
+- a test case fires every alert, and one asserts each rule's own `service` and `severity`. A
+  rule also passes on the case of a rule that shares its name and its `rule_shape`, such as the
+  copy for another host. The cases of `<stem>.test.yaml` and of any `<stem>.<part>.test.yaml`
+  count together (`rule_test_stem`). One limit: `FluxControllerDown`,
+  `GhcrMirrorPullNotReporting` and `DockerhubMirrorPullNotReporting` each have two rules that
+  share name, service and severity, so an edit to one of such a pair can still pass;
 - no test group costs more than `MAX_GROUP_EVALUATIONS` rule evaluations, its steps times its
   rule file's rules (`evaluation_problems`);
 - each test file whose rule file holds an alert has a case with no input series that fires an
@@ -149,6 +153,36 @@ PROMQL_SELECTOR = re.compile(
     r"|(?P<bare>\{[^}]*\})"
 )
 JOB_MATCHER = re.compile(r'(?<![\w.])job\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"')
+
+
+def rule_shape(rule: Mapping) -> tuple[str, str, str, str]:
+    """What one alerting rule does, apart from the service and the jobs it does it for.
+
+    Two copies of one rule for different services or hosts have equal shapes, so a test of one
+    covers the other. An `origin` that is not the rule's own service stays in the shape, and so
+    does a negative `job` matcher.
+
+    Returns:
+        The normalised expression, `for`, `keep_firing_for` and `severity`.
+    """
+    labels = rule.get("labels") or {}
+    numbers = {}
+
+    def number_job(match: re.Match[str]) -> str:
+        operator, value = match.groups()
+        if operator.startswith("!"):
+            return match[0]
+        return f"job=<{numbers.setdefault(value, len(numbers) + 1)}>"
+
+    expr = JOB_MATCHER.sub(number_job, " ".join(str(rule.get("expr", "")).split()))
+    if service := labels.get("service"):
+        expr = expr.replace(service, "<service>")
+    return (
+        expr,
+        str(rule.get("for", "")),
+        str(rule.get("keep_firing_for", "")),
+        str(labels.get("severity", "")),
+    )
 
 
 def expression_jobs(expr: str) -> list[list[tuple[str, str]]]:
@@ -451,19 +485,45 @@ def placeholder_problems(paths: list[Path]) -> list[str]:
     ]
 
 
+def unasserted_rules(
+    rules: list[dict], asserted: set[tuple[str, str, str]]
+) -> list[dict]:
+    """The rules whose own service and severity no test case asserts, for them or a twin.
+
+    A twin is a rule with the same name and the same `rule_shape`.
+
+    Args:
+        rules: The alerting rules of one rule file.
+        asserted: The (alert name, service, severity) of each `exp_alerts` entry that lists both
+            labels.
+    """
+
+    def is_asserted(rule: dict) -> bool:
+        labels = rule.get("labels") or {}
+        service = labels.get("service")
+        return any(
+            (name, severity) == (rule["alert"], labels.get("severity"))
+            and service in (None, found)
+            for name, found, severity in asserted
+        )
+
+    covered = {(rule["alert"], rule_shape(rule)) for rule in rules if is_asserted(rule)}
+    return [rule for rule in rules if (rule["alert"], rule_shape(rule)) not in covered]
+
+
 def rule_test_problems(
-    stem: str, alerts: list[str], tests: object, from_job: frozenset[str] = frozenset()
+    stem: str, rules: list[dict], tests: object, from_job: frozenset[str] = frozenset()
 ) -> list[str]:
-    """A problem for each alert no case fires, and for a family with no zero-series case.
+    """A problem for each alert no case fires or asserts, and for no zero-series case.
 
     Args:
         stem: The rule file's name without `.yaml`.
-        alerts: The alert names that rule file holds.
+        rules: The alerting rules that rule file holds.
         tests: The cases of every test file for `stem`, under `tests`, or None when it has none.
         from_job: The alerts that take `service` from their scrape job. Every `exp_alerts`
             entry for one of them must list `service`, not just one firing case.
     """
-    if not alerts:
+    if not rules:
         return []
     if tests is None:
         return [
@@ -489,20 +549,25 @@ def rule_test_problems(
                 "service" in (alert.get("exp_labels") or {}) for alert in expected
             ):
                 unasserted_job_service.add(check.get("alertname"))
-            if all(
-                {"service", "severity"} <= set(alert.get("exp_labels") or {})
-                for alert in expected
-            ):
-                asserted.add(check.get("alertname"))
+            for alert in expected:
+                labels = alert.get("exp_labels") or {}
+                if {"service", "severity"} <= set(labels):
+                    asserted.add(
+                        (check.get("alertname"), labels["service"], labels["severity"])
+                    )
             if not case.get("input_series") and check.get("alertname") != WATCHDOG:
                 zero_series = True
+    alerts = [rule["alert"] for rule in rules]
     problems = [
         f"{stem}/{name}: no test case fires it" for name in alerts if name not in fired
     ]
     problems += [
-        f"{stem}/{name}: no firing case asserts both its service and severity labels"
-        for name in alerts
-        if name in fired and name not in asserted
+        f"{stem}/{rule['alert']} for service "
+        f"{(rule.get('labels') or {}).get('service', 'from its expression')}: no firing case "
+        "asserts both its service and severity labels, and no tested rule of that name differs "
+        "from it only in service and job"
+        for rule in unasserted_rules(rules, asserted)
+        if rule["alert"] in fired
     ]
     problems += [
         f"{stem}/{name}: takes service from its scrape job, and a firing case omits service "
@@ -615,12 +680,12 @@ def rule_problems(
     jobs = service_jobs(prometheus_yml)
     for stem, doc in docs.items():
         problems += rule_file_problems(stem, doc, jobs)
-        alerts = [rule["alert"] for _group, rule in _alerts(doc)]
+        rules = [rule for _group, rule in _alerts(doc)]
         from_job = frozenset(
             rule["alert"]
-            for _group, rule in _alerts(doc)
+            for rule in rules
             if not (rule.get("labels") or {}).get("service")
             and service_from_job(str(rule.get("expr", "")), jobs)[0]
         )
-        problems += rule_test_problems(stem, alerts, tests.get(stem), from_job)
+        problems += rule_test_problems(stem, rules, tests.get(stem), from_job)
     return problems
