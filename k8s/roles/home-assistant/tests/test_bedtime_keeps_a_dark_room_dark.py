@@ -1,5 +1,5 @@
-"""Bedtime: the routine fades only lights that are already on, and the 20:00 prompt fires on every
-night that has no wind-down of its own still ahead.
+"""Bedtime: the routine fades only lights that are already on, a sleeper gets no too-bright blip, and
+the 20:00 prompt fires on every night that has no wind-down of its own still ahead.
 
 The watch's Bedtime mode usually fires after the Tap Dial has turned the room off. An
 unconditional `scene.turn_on` of `scene.bedroom_nightlight` turns the group ON, so the bedtime
@@ -50,6 +50,17 @@ def test_a_dark_room_does_not_pause_adaptive_lighting():
     assert pause not in [step.get("service") for step in sequence]
     (fade,) = [step for step in sequence if "bedroom_nightlight" in str(step)]
     assert [step["service"] for step in fade["then"]] == [pause, "scene.turn_on"]
+
+
+BLIP = automation("lighting.yaml", "bedroom_presence_blip")
+
+
+@pytest.mark.parametrize(("sleep_mode", "blips"), [("on", False), ("off", True)])
+def test_a_sleeper_who_stirs_in_a_bright_room_gets_no_blip(sleep_mode, blips):
+    home = FakeHome(datetime(2027, 6, 9, 8, 10, tzinfo=timezone.utc))
+    home.states["binary_sensor.bedroom_auto_light_allowed"] = "off"
+    home.states["input_boolean.bedroom_sleep_mode"] = sleep_mode
+    assert home.run_automation(BLIP) is blips
 
 
 PROMPT = automation("wake-and-sleep.yaml", "bedroom_bedtime_prompt")

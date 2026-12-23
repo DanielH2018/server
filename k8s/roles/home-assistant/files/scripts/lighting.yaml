@@ -56,13 +56,22 @@ bedroom_lights_set:
   sequence:
     - variables:
         action: >-
-          {% from 'lighting.jinja' import light_decision %}{{ light_decision(reason,
+          {% from 'lighting.jinja' import light_decision, lights_lit, wake_elapsed, wake_frame_due %}{{ light_decision(reason,
             is_state('input_boolean.bedroom_manual_off', 'on'),
             is_state('input_boolean.bedroom_sleep_mode', 'on'),
             is_state('person.daniel', 'home'),
             is_state('binary_sensor.aqara_fp300_presence', 'on'),
             is_state('binary_sensor.bedroom_auto_light_allowed', 'on'),
-            is_state('light.bedroom_lights', 'on')) }}
+            lights_lit(is_state('light.bedroom_lights', 'on'),
+              state_attr('light.bedroom_lights', 'brightness'),
+              (now() - states['light.bedroom_lights'].last_updated).total_seconds(),
+              states('sensor.aqara_fp300_illuminance')),
+            wake_frame_due(
+              wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+                state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()),
+              state_attr('input_datetime.bedroom_wake_released', 'timestamp'),
+              state_attr('input_datetime.bedroom_wake_hand_level', 'timestamp'), now().timestamp(),
+              state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55)) }}
     - choose:
         - conditions: "{{ action == 'natural' }}"
           sequence:
@@ -96,17 +105,18 @@ bedroom_apply_natural:
   mode: restart
   sequence:
     # Pick the active exception ONCE via the tested natural_exception macro (nightlight vs wake vs
-    # default). in_window is computed here (entity reads stay in the caller) and passed in; the
+    # default). in_wake is computed here (entity reads stay in the caller) and passed in; the
     # macro encodes the nightlight<->wake mutual exclusion (tested in test_lighting_macros.py).
     # DECIDED: the wake exception computes wake_elapsed here, never reads
-    # binary_sensor.bedroom_in_wake_window. At the alarm that sensor turns on only at its next minute
-    # refresh, so the alarm's first frame would be the daytime brightness.
+    # binary_sensor.bedroom_in_wake_window. As a wake starts that sensor turns on only at its next minute
+    # refresh, so an arrival or a button 1 press in between would get the daytime brightness.
     - variables:
         exception: >-
-          {% from 'lighting.jinja' import in_wake_window, natural_exception, wake_elapsed %}
-          {% set in_window = in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
-               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) %}
-          {{ natural_exception(is_state('input_boolean.bedroom_sleep_mode', 'on'), now().hour, in_window) }}
+          {% from 'lighting.jinja' import natural_exception, wake_elapsed, wake_running %}
+          {% set in_wake = wake_running(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()),
+               state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp()) %}
+          {{ natural_exception(is_state('input_boolean.bedroom_sleep_mode', 'on'), now().hour, in_wake) }}
     - choose:
         - conditions: "{{ exception == 'nightlight' }}"
           sequence:
@@ -116,11 +126,15 @@ bedroom_apply_natural:
         - conditions: "{{ exception == 'wake' }}"
           sequence:
             - service: script.bedroom_apply_wake
-      # Read illuminance while the lights are off, so it is true ambient.
       default:
         - service: script.bedroom_set_natural_brightness
           data:
-            brightness_pct: "{% from 'lighting.jinja' import natural_brightness %}{{ natural_brightness(now().hour, states('sensor.aqara_fp300_illuminance')) | int }}"
+            brightness_pct: >-
+              {% from 'lighting.jinja' import ambient_lux, natural_brightness %}
+              {{ natural_brightness(now().hour, ambient_lux(is_state('light.bedroom_lights', 'on'),
+                   state_attr('light.bedroom_lights', 'brightness'),
+                   (now() - states['light.bedroom_lights'].last_changed).total_seconds(),
+                   states('sensor.aqara_fp300_illuminance'))) | int }}
             transition: 2
 
 # Used only by Tap Dial button-1 HOLD; the sun term covers stale illuminance after a manual off.
@@ -136,12 +150,26 @@ bedroom_apply_natural_gated:
           target:
             entity_id: light.bedroom_lights
 
-# Called FIRST by every Tap Dial light action except button 2: bedroom_apply_natural serves the
-# nightlight while sleep_mode is on.
+# Called FIRST by both Tap Dial button 1 actions: bedroom_apply_natural serves the nightlight while
+# sleep_mode is on, and no wake frame once a hand-set level has stopped the wake light.
 bedroom_exit_sleep:
-  alias: "Bedroom — exit sleep mode"
+  alias: "Bedroom — exit sleep mode and resume a stopped wake light"
   mode: single
   sequence:
+    # In the wake window only: later, a cleared bedroom_wake_released would release the lights again.
+    - if: >-
+        {% from 'lighting.jinja' import in_wake_window, wake_elapsed %}
+        {{ in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+             state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) }}
+      then:
+        - service: input_datetime.set_datetime
+          target:
+            entity_id:
+              - input_datetime.bedroom_wake_released
+              - input_datetime.bedroom_wake_hand_level
+          data:
+            datetime: "2000-01-01 00:00:00"
+        - service: homeassistant.save_persistent_states
     - service: input_boolean.turn_off
       target:
         entity_id: input_boolean.bedroom_sleep_mode
@@ -164,6 +192,16 @@ bedroom_clear_overrides:
           - input_boolean.bedroom_manual_off
           - input_boolean.bedroom_fan_manual
           - input_boolean.bedroom_sleep_mode
+    # An AL that owns the lights, as after a Zigbee outage, flashes them to its daytime level when its
+    # sleep switch goes off.
+    - if: >-
+        {{ is_state('light.bedroom_lights', 'on')
+           and is_state('switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom', 'on') }}
+      then:
+        - service: adaptive_lighting.set_manual_control
+          data:
+            entity_id: switch.bedroom_adaptive_lighting_bedroom
+            manual_control: true
     - service: switch.turn_off
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom

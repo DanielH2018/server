@@ -6,18 +6,25 @@ the ramp that is running.
 
 The 05:00 fallback starts whatever bedroom_manual_off holds. A gate there made a night that ended with
 manual-off on a night with no wake at all. Only the ramp honours it.
+
+A level set by hand wins over the ramp: a dimmer one stops it for that morning, and a brighter one
+holds until the ramp passes it.
 """
 
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
-from fake_home import FakeHome, automation
+from fake_home import GROUP, LAMP, LEFT, RIGHT, FakeHome, automation
 
 SATURDAY = datetime(2026, 12, 19, tzinfo=timezone.utc)
 MONDAY = datetime(2026, 12, 14, tzinfo=timezone.utc)
 WAKE_START = SATURDAY.replace(hour=6, minute=45)
 ALARM_LEAD = 15
 MANUAL_OFF = "input_boolean.bedroom_manual_off"
+PRESENCE = "binary_sensor.aqara_fp300_presence"
+SAVE = "homeassistant.save_persistent_states"
 
 RESET, RAMP, FALLBACK = (
     automation("wake-and-sleep.yaml", automation_id)
@@ -38,7 +45,9 @@ def _tick(home: FakeHome) -> bool:
     home.run_automation(FALLBACK)
     released = "adaptive_lighting.apply" in [service for service, _ in home.calls]
     if released:
-        assert home.calls[-1][1]["entity_id"] == "input_datetime.bedroom_wake_released"
+        assert "input_datetime.bedroom_wake_released" in [
+            data.get("entity_id") for _, data in home.calls
+        ]
     return released
 
 
@@ -72,6 +81,12 @@ def test_a_saturday_alarm_ramps_on_and_releases_after_the_watch_moves_on():
     assert ramp == sorted(ramp)
     assert ramp[0] == 1 and ramp[16] < 5 and ramp[-1] > 90, ramp
     assert releases == [45], "a second release would take back a level set by hand"
+
+
+def test_a_release_is_saved_because_a_kill_would_bring_the_old_stamp_back():
+    home, _, releases = _wake(46)
+    assert releases == [45]
+    assert home.calls[-1][0] == SAVE
 
 
 @pytest.fixture(scope="module")
@@ -230,3 +245,171 @@ def test_a_fallback_ramp_stops_on_manual_off():
     home.states[MANUAL_OFF] = "off"
     home.run_automation(RAMP)
     assert min(home.levels()) > 10
+
+
+TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
+
+
+def _by_voice(home: FakeHome, **level: object) -> None:
+    """Ask for a level with a user in the context; the detector hears it before the lights change."""
+    detect = automation("lighting.yaml", "bedroom_wake_hand_level_detect")
+    home.on_light_command = lambda event: home.run_automation(detect, event=event)
+    home.light_command("turn_on", {"entity_id": GROUP, **level}, user_id="daniel")
+    home.on_light_command = lambda event: None
+
+
+def _press(home: FakeHome, action: str) -> None:
+    assert home.run_automation(TAP_DIAL, payload_json=SimpleNamespace(action=action))
+
+
+def _dial_down(home: FakeHome) -> None:
+    home.states["timer.bedroom_light_dial"] = "active"
+    _press(home, "dial_rotate_left_step")
+
+
+def _shown(home: FakeHome) -> int:
+    return round((home.context()["state_attr"](GROUP, "brightness") or 0) / 2.55)
+
+
+def _go_on(home: FakeHome, minutes: range, start: datetime = WAKE_START) -> list[int]:
+    """Run more minutes of the wake that began at `start`; returns the level after each."""
+    levels = []
+    for minute in minutes:
+        home.now = start + timedelta(minutes=minute)
+        _tick(home)
+        levels.append(_shown(home))
+    return levels
+
+
+def _dimmed_mid_ramp(dim: Callable[[FakeHome], None]) -> FakeHome:
+    home, levels, _ = _wake(37)
+    assert levels[36] == 28
+    home.now += timedelta(seconds=20)
+    home.calls.clear()
+    dim(home)
+    assert SAVE in [service for service, _ in home.calls]
+    return home
+
+
+@pytest.mark.parametrize(
+    ("dim", "level"),
+    [
+        pytest.param(lambda home: _by_voice(home, brightness_pct=8), 8, id="voice"),
+        pytest.param(lambda home: _by_voice(home, brightness=8), 3, id="scene"),
+        pytest.param(
+            lambda home: _by_voice(home, brightness_step_pct=-10), 18, id="voice step"
+        ),
+        pytest.param(_dial_down, 16, id="dial"),
+        pytest.param(lambda home: _press(home, "button_2_hold_release"), 3, id="B2"),
+        pytest.param(
+            lambda home: _press(home, "button_2_press_release"), 3, id="bedtime"
+        ),
+    ],
+)
+def test_a_dimmer_level_stops_the_wake_light_for_that_morning_only(dim, level):
+    home = _dimmed_mid_ramp(dim)
+    assert _go_on(home, range(37, 95)) == [level] * 58, "nor may the release take it"
+    tomorrow = WAKE_START + timedelta(days=1)
+    home.states["sensor.bedroom_wake_start"] = tomorrow.isoformat()
+    levels = _go_on(home, range(45), tomorrow)
+    assert levels[0] == 1 and levels[-1] > 90
+
+
+def test_a_dim_whose_reply_is_lost_still_stops_the_wake_light():
+    home, _, _ = _wake(37)
+    home.lost_replies = dict.fromkeys((RIGHT, LAMP, LEFT), 1)
+    _by_voice(home, brightness_pct=8)
+    home.calls.clear()
+    _go_on(home, range(37, 50))
+    assert "light.turn_on" not in [service for service, _ in home.calls]
+
+
+def test_lights_dialled_to_nothing_stay_off():
+    home, _, _ = _wake(31)
+    _dial_down(home)
+    _dial_down(home)
+    assert home.states[MANUAL_OFF] == "on"
+    assert _go_on(home, range(31, 95)) == [0] * 64
+
+
+def test_a_brighter_level_holds_until_the_ramp_passes_it(one_alarm):
+    home, _, _ = _wake(21)
+    home.now += timedelta(seconds=30)
+    _by_voice(home, brightness_pct=60)
+    levels = _go_on(home, range(21, 45))
+    assert levels == [max(60, one_alarm[minute]) for minute in range(21, 45)]
+
+
+def test_a_tick_before_the_bulbs_answer_does_not_undo_a_brighter_level():
+    home, _, _ = _wake(21)
+    home.now = WAKE_START + timedelta(minutes=21)
+    home.lost_replies = dict.fromkeys((RIGHT, LAMP, LEFT), 1)
+    _by_voice(home, brightness_pct=60)
+    home.now += timedelta(seconds=1)
+    home.calls.clear()
+    _tick(home)
+    assert "light.turn_on" not in [service for service, _ in home.calls]
+
+
+def test_a_lost_reply_does_not_stop_the_ramp(one_alarm):
+    home = FakeHome(WAKE_START)
+    home.states["sensor.bedroom_wake_start"] = WAKE_START.isoformat()
+    home.light(brightness_pct=35)
+    home.lost_replies = dict.fromkeys((RIGHT, LAMP, LEFT), 2)
+    levels = _go_on(home, range(45))
+    assert levels[0] == 35, "the lights obeyed, and HA never heard so"
+    assert levels[1:] == [one_alarm[minute] for minute in range(1, 45)]
+
+
+def test_button_1_resumes_a_stopped_wake_light(one_alarm):
+    home = _dimmed_mid_ramp(lambda home: _by_voice(home, brightness_pct=8))
+    _press(home, "button_1_hold_release")
+    assert one_alarm[36] <= _shown(home) <= one_alarm[37]
+    assert _go_on(home, range(37, 45)) == [one_alarm[m] for m in range(37, 45)]
+
+
+def test_an_alarm_inside_the_ramp_leaves_a_dimmed_light_alone():
+    home, _, _ = _wake(37, next_alarm_min=40)
+    _by_voice(home, brightness_pct=8)
+    assert _go_on(home, range(37, 50)) == [8] * 13
+
+
+@pytest.mark.parametrize(
+    ("empty_from", "off_at"),
+    [
+        pytest.param(25, 75, id="left during the ramp"),
+        pytest.param(73, 78, id="a restart at minute 73 starts the FP300 over"),
+        pytest.param(None, None, id="still in the room"),
+    ],
+)
+def test_a_room_left_during_the_ramp_goes_dark_half_an_hour_after_it(
+    empty_from, off_at
+):
+    home, _, _ = _wake(25)
+    if empty_from:
+        home.states[PRESENCE] = "off"
+        home.changed[PRESENCE] = WAKE_START + timedelta(minutes=empty_from)
+    levels = _go_on(home, range(25, 95))
+    dark = [minute for minute, level in enumerate(levels, 25) if not level]
+    assert dark == ([] if off_at is None else list(range(off_at, 95)))
+
+
+@pytest.mark.parametrize(
+    "asked_at",
+    [
+        pytest.param(74.5, id="just before the lights would go off"),
+        pytest.param(80.5, id="after they went off"),
+    ],
+)
+def test_lights_asked_for_by_a_person_the_fp300_does_not_see_stay_on(
+    asked_at,
+):
+    home, _, _ = _wake(25)
+    home.states[PRESENCE] = "off"
+    home.changed[PRESENCE] = WAKE_START + timedelta(minutes=25)
+    _go_on(home, range(25, int(asked_at) + 1))
+    home.call("light.turn_off", {"entity_id": GROUP})
+    home.now = WAKE_START + timedelta(minutes=asked_at)
+    _by_voice(home, brightness_pct=40)
+    after = range(int(asked_at) + 1, 95)
+    assert _go_on(home, after) == [40] * len(after)

@@ -3,8 +3,9 @@
 
 # Wake frame: set the lights to the current sunrise-ramp brightness for NOW (warm 2200K), computed
 # from the wake anchor via the wake_brightness macro. bedroom_wake_ramp calls this every minute
-# through the 45-min window; bedroom_apply_natural's wake exception also calls it so a mid-ramp
-# resume (a presence re-trigger) recomputes the right frame. No-op outside the window.
+# through the 45-min window, unless a level set by hand holds (wake_frame_due); bedroom_apply_natural's
+# wake exception also calls it so a mid-ramp resume (a presence re-trigger, Tap Dial button 1)
+# recomputes the right frame. No-op outside the window.
 bedroom_apply_wake:
   alias: "Bedroom — apply wake ramp frame"
   mode: restart
@@ -32,6 +33,48 @@ bedroom_apply_wake:
         entity_id: input_number.bedroom_light_expected_color_temp
       data:
         value: 2200
+
+# Every way a person sets a level calls this before the lights change: bedroom_wake_hand_level_detect for
+# voice, the app and scenes, and the Tap Dial for itself, because its writes carry no user_id.
+bedroom_wake_hand_level:
+  alias: "Bedroom — a person set a level during the wake light"
+  description: >-
+    Let a level that a person sets win over the wake ramp. One dimmer than the ramp stops the wake light
+    for that morning; a brighter one holds until the ramp passes it. No-op outside the wake window.
+  mode: queued
+  fields:
+    level:
+      description: The level asked for, in percent. Below 0.5 is off.
+      required: true
+      example: 10
+  sequence:
+    - variables:
+        elapsed: >-
+          {% from 'lighting.jinja' import wake_elapsed %}
+          {{ wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
+               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()) }}
+    - condition: template
+      value_template: "{% from 'lighting.jinja' import in_wake_window %}{{ in_wake_window(elapsed) }}"
+    - variables:
+        dims: >-
+          {% from 'lighting.jinja' import dims_the_wake %}
+          {{ dims_the_wake(elapsed, level, state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55) | bool }}
+    - choose:
+        # Dimmed to nothing is "off", so it holds as button 1's does.
+        - conditions: "{{ level | float < 0.5 }}"
+          sequence:
+            - service: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.bedroom_manual_off
+      default:
+        - service: input_datetime.set_datetime
+          target:
+            entity_id: >-
+              {{ ['input_datetime.bedroom_wake_hand_level'] + (['input_datetime.bedroom_wake_released'] if dims else []) }}
+          data:
+            datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+    # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
+    - service: homeassistant.save_persistent_states
 
 # Test-only: sweeps the window's frames compressed with the production wake_brightness macro;
 # driven only by script.bedroom_run_scenario.

@@ -31,6 +31,16 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             fault("11:00", "presence-sticks", "23:59"),
         ],
     ),
+    "a room left during the wake goes dark half an hour after it": lambda: (
+        "an_empty_room_goes_dark",
+        [*IN_BED, ALARM, light("07:29", 98), person("07:10", "house")]
+        + [light("08:01", 0)],
+    ),
+    "the wake light passes a brighter level the person set": lambda: (
+        "a_hand_set_level_is_kept",
+        [*IN_BED, light("07:05", 7), ALARM, act("07:05:30", "voice", 20)]
+        + [light("07:05:31", 20), light("07:22", 26)],
+    ),
     "a second alarm rings while the first one's ramp runs": lambda: (
         "the_wake_light_reaches_full",
         [

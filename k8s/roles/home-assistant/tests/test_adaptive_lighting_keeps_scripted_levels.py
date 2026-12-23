@@ -4,10 +4,12 @@ With `adapt_only_on_bare_turn_on`, a turn-on that names only one of the two paus
 for both, and the bulb keeps its last value for the other. So every script and scene names both.
 """
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 import yaml
+from fake_home import AL, FakeHome
 from jinja_harness import render_template
 
 FILES = Path(__file__).resolve().parent.parent / "files"
@@ -110,3 +112,22 @@ def test_color_tracking_runs_only_while_adaptive_lighting_is_paused(
         for template in templates
     }
     assert (rendered == {"True"}) is expected
+
+
+SLEEP_SWITCH = "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom"
+
+
+@pytest.mark.parametrize("lit", [True, False])
+def test_clearing_the_night_pauses_adaptive_lighting_before_its_sleep_switch(lit):
+    """AL sends its daytime level to a bulb it owns the moment the switch goes off."""
+    home = FakeHome(datetime(2027, 2, 8, 5, 25, tzinfo=timezone.utc))
+    home.states[SLEEP_SWITCH] = "on"
+    if lit:
+        home.light(brightness=8)
+    home.run_script("bedroom_clear_overrides")
+    pause = (
+        "adaptive_lighting.set_manual_control",
+        {"entity_id": AL, "manual_control": True},
+    )
+    switch_off = ("switch.turn_off", {"entity_id": SLEEP_SWITCH})
+    assert home.calls[1:] == ([pause, switch_off] if lit else [switch_off])

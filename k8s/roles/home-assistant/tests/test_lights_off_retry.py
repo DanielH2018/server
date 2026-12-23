@@ -1,11 +1,11 @@
-"""A bulb whose reply to "off" was lost gets the "off" again, whoever sent it.
+"""A bulb whose reply to "off" was lost gets the "off" again, and never leaves an arrival in the dark.
 
 Zigbee2MQTT publishes no state when a bulb's reply is lost, so HA keeps the bulb `on` in a dark room.
 The callers' real scripts and automations send the first "off" here.
 """
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -164,3 +164,42 @@ def test_color_tracking_writes_nothing_in_an_empty_room(presence, writes):
     assert home.attributes[(AL, "manual_control_color")], "AL is paused"
     assert home.run_automation(COLOR_TRACK) is writes
     assert ("light.turn_on" in [name for name, _ in home.calls]) is writes
+
+
+@pytest.mark.parametrize(
+    ("room_lux", "minutes_since_on", "level"),
+    [
+        pytest.param("0", 25, 35, id="lost off"),
+        pytest.param("55", 25, 45, id="lit"),
+        pytest.param("0", 1, 45, id="just lit, and the FP300 lags"),
+        pytest.param("unavailable", 25, 45, id="no FP300 reading"),
+    ],
+)
+def test_an_arrival_lights_a_room_that_only_reads_on(room_lux, minutes_since_on, level):
+    home = _room(lost=0)
+    home.now = home.now.replace(hour=19)
+    home.changed[GROUP] = home.now - timedelta(minutes=minutes_since_on)
+    home.states["sensor.aqara_fp300_illuminance"] = room_lux
+    home.run_script("bedroom_lights_set", reason="presence")
+    assert home.levels() == [level] * 3
+
+
+@pytest.mark.parametrize(
+    ("shown", "minutes_since_change", "level"),
+    [
+        pytest.param({"brightness_pct": 35}, 10, 35, id="lamps on"),
+        pytest.param({"brightness": 8}, 10, 14, id="nightlight, so daylight"),
+        pytest.param(None, 1, 35, id="lamps just off"),
+        pytest.param(None, 10, 14, id="daylight"),
+    ],
+)
+def test_the_automatic_level_ignores_the_lamps_own_light(
+    shown, minutes_since_change, level
+):
+    home = FakeHome(NOON.replace(hour=19))
+    if shown:
+        home.light(**shown)
+    home.changed[GROUP] = home.now - timedelta(minutes=minutes_since_change)
+    home.states["sensor.aqara_fp300_illuminance"] = "55"
+    _tap("button_1_hold_release")(home)
+    assert home.levels() == [level] * 3

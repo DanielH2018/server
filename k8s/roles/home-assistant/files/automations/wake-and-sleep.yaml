@@ -18,11 +18,16 @@
     # bedroom_sleep_mode and AL's sleep switch off, so the fallback branch below has no way to ask
     # afterwards whether the night was still running. HA evaluates a `variables:` step when it
     # reaches it, so this step's position is the whole mechanism. AL's sleep switch counts too: a
-    # Tap Dial button-4 tap clears bedroom_sleep_mode alone and leaves the nightlight on.
+    # Tap Dial button-4 tap clears bedroom_sleep_mode alone and leaves the nightlight on. So does the
+    # nightlight itself, which an arrival before 05:00 gets with neither on.
     - variables:
         was_sleeping: >-
+          {% from 'lighting.jinja' import nightlight_left_on %}
           {{ is_state('input_boolean.bedroom_sleep_mode', 'on')
-             or is_state('switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom', 'on') }}
+             or is_state('switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom', 'on')
+             or nightlight_left_on(state_attr('light.bedroom_lights', 'color_mode'),
+                  state_attr('light.bedroom_lights', 'brightness'),
+                  now().timestamp() - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) | bool }}
         light_on: "{{ is_state('light.bedroom_lights', 'on') }}"
     # Daily hygiene (BOTH triggers): clear every overnight override (3 booleans + AL sleep) via the
     # shared script so sleep state / manual-off can't persist into the day. Single source of truth
@@ -35,9 +40,10 @@
     # when you need waking.
     - if: "{{ trigger.id == 'alarm' and is_state('person.daniel', 'home') }}"
       then:
+        # Not "natural": an alarm inside a running ramp leaves a level set by hand alone.
         - service: script.bedroom_lights_set
           data:
-            reason: "natural"
+            reason: "wake"
 
     # Fallback: a no-alarm morning leaves the amber nightlight; `was_sleeping` keeps a real wake
     # from being clobbered.
@@ -52,7 +58,7 @@
 # lighting.jinja.
 - id: bedroom_wake_ramp
   alias: Bedroom wake ramp
-  description: Drive the sunrise ramp once a minute through the wake window; hand back to AL at window end.
+  description: Drive the sunrise ramp once a minute through the wake window; hand back to AL at window end; turn the lights off 30 min later if the room is empty.
   mode: single
   trace:
     stored_traces: 90
@@ -89,6 +95,12 @@
           {% from 'lighting.jinja' import wake_release_due %}{{ wake_release_due(elapsed,
              state_attr('input_datetime.bedroom_wake_released', 'timestamp'), now().timestamp(),
              may_light, is_state('light.bedroom_lights', 'off')) | bool }}
+        absence_due: >-
+          {% from 'lighting.jinja' import wake_absence_due %}{{ wake_absence_due(elapsed,
+             (now() - states['binary_sensor.aqara_fp300_presence'].last_changed).total_seconds()
+             if is_state('binary_sensor.aqara_fp300_presence', 'off') else -1,
+             (now() - states['light.bedroom_lights'].last_changed).total_seconds()
+             if is_state('light.bedroom_lights', 'on') else -1) | bool }}
     - choose:
         - conditions: "{{ in_window and may_light }}"
           sequence:
@@ -98,9 +110,9 @@
         # Past the ramp: hand the room back to Adaptive Lighting for the day, once per wake
         # (wake_release_due). The ramp has reached 100% by now, so AL takes over at full
         # brightness (its 45s transition then settles to the daytime target). NOT reason:"natural"
-        # (ambient-fill): at window-end the lights are on at ~100%, so natural_brightness would read
-        # the lights-DOMINATED FP300 illuminance (violating its "read while OFF" precondition) and
-        # floor the room to ~11%. turn_on_lights:false so a mid-ramp manual-off is never re-lit.
+        # (ambient-fill): at window-end the lights are on at ~100%, so ambient_lux cannot read the
+        # daylight and natural_brightness would treat the room as dark. turn_on_lights:false so a
+        # mid-ramp manual-off is never re-lit.
         # DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp.
         # bedroom_color_track exists only to drift the color while AL is TAKEN OVER; once released,
         # AL drives the color itself. A color_track write on top of it is an explicit light.turn_on,
@@ -121,12 +133,21 @@
               data:
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
                 turn_on_lights: false
-            # Last, so a release that failed runs again on the next tick.
+            # After the release, so one that failed runs again on the next tick.
             - service: input_datetime.set_datetime
               target:
                 entity_id: input_datetime.bedroom_wake_released
               data:
                 datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+            # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
+            - service: homeassistant.save_persistent_states
+        # bedroom_absence_off fires once, 5 min after the FP300 reads empty, and the ramp blocks it, so
+        # it never asks again about a room left then.
+        - conditions: "{{ absence_due }}"
+          sequence:
+            - service: script.bedroom_lights_set
+              data:
+                reason: "off"
 
 # Starts a weekday wake when the watch has no alarm for today; bedroom_wake_ramp drives the ramp from
 # the stamp. A tick, not a 05:00 trigger, so an HA restart or a late return home only delays it.
