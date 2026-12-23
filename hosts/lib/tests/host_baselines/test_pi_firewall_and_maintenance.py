@@ -129,7 +129,7 @@ def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_a
         (metrics.format(9100), "homelab:node-exporter"),
         (metrics.format(9323), "homelab:dockerd-metrics"),
         (metrics.format(1338), "homelab:containerd-metrics"),
-        ("allow 51822/udp", ""),
+        ("allow 51822/udp", "homelab:wireguard"),
     ]
     assert not [c for c in node.calls("ufw") if c["argv"][1:2] == ["--force"]]
     # A job's service is neither enabled nor active, so installing it never runs it: the reboot

@@ -22,9 +22,7 @@
     - **Ports.** The UDP port is published on every interface, and the web port on the Pi's LAN
       IP only (`server_ip`). The Pi runs no Traefik, so the file emits no Traefik labels. The
       Pi's ufw needs no rule for either port: Docker's nat and FORWARD rules bypass ufw's INPUT
-      chain. The Pi carries a hand-added 51822 allow that nothing declares, and reconcile's ufw
-      arm leaves it alone on purpose (the `ufw:` section of `hosts/daniel-pi/package.yml`,
-      and `docs/hosts/host-baseline-record.md`).
+      chain. The 51822 allow is the `pi-wireguard` component's.
     - **A failed release check at start leaves the UI on its loading screen.** v15 asks GitHub
       for its latest release when it starts. If that request fails, `/api/information` returns
       500 "Failed to fetch latest release" until the container restarts. WireGuard keeps

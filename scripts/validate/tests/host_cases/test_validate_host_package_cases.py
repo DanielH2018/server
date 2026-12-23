@@ -17,6 +17,7 @@ import hashlib
 import importlib
 import inspect
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -28,7 +29,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from lib import proc_testing
+from lib import proc_testing, secret_store
+from lib.repo_paths import SECRETS
 from renderer.renderer_lib import host as host_mode
 from validate import host_package_cases as cases
 from validate import host_packages
@@ -152,10 +154,13 @@ def test_a_disarmed_variant_given_a_ciphertext_ships_it_and_changes_only_the_man
 ):
     # The by-hand and disarm cases install the real Pi package, which ships `secrets-unit`, so they
     # seal it to a key the container holds.
-    seal = tmp_path / "seal"
-    seal.mkdir()
+    seal = tmp_path / "seal" / "sops"
+    seal.mkdir(parents=True)
     cipher = "ciphertext-for-this-test-only\n"
     (seal / f"{fx.HOST}.sops.yaml").write_text(cipher)
+    # The render reads each secret's own file from `values/` beside the directory.
+    values = secret_store.VALUES_NAME
+    shutil.copytree(SECRETS / values, seal.parent / values)
 
     plain = fx.pi_disarmed_variant(tmp_path / "plain")
     sealed = fx.pi_disarmed_variant(tmp_path / "sealed", sops_dir=seal)

@@ -1,0 +1,20 @@
+# Shipped by homelab-daniel-pi.
+[Unit]
+Description=The backup WireGuard VPN into the homelab
+Wants=homelab-secrets.service
+After=homelab-secrets.service
+# No start limit: a failed decrypt at boot must not leave the backup VPN down for good.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# This host's journald stores notice and above (MaxLevelStore=notice), so output logs at notice.
+SyslogLevel=notice
+RemainAfterExit=yes
+ExecStart=/usr/bin/wg-quick up wg0
+ExecStop=/usr/bin/wg-quick down wg0
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
