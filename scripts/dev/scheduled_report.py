@@ -362,9 +362,8 @@ def watch_tables(
 ) -> list[str]:
     """Open an issue when the stored test tables are older than allowed; close it once fresh."""
     stored = suite_tables.newest(repo, read=read)
-    since = (
-        stored.created_at if stored else added_at("scripts/lib/suite_tables.py", root)
-    )
+    fetcher = Path(suite_tables.__file__).relative_to(REPO).as_posix()
+    since = stored.created_at if stored else added_at(fetcher, root)
     stale = since is None or now - since > suite_tables.MAX_AGE
     number = open_issue(repo, STALE_TABLES_TITLE, read)
     if stale and number is None:

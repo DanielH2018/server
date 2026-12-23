@@ -283,7 +283,7 @@ class Selection:
 def load(path: Path = TABLE_PATH) -> Table:
     """Read the table at `path`; one that cannot be used is empty and says why."""
     try:
-        return _parse(json.loads(path.read_bytes()))
+        return _parse(path.read_bytes())
     except FileNotFoundError:
         why = "is not there"
     except (
@@ -298,7 +298,8 @@ def load(path: Path = TABLE_PATH) -> Table:
     return Table(unusable=f"{path.name} {why}")
 
 
-def _parse(data: dict) -> Table:
+def _parse(raw: bytes) -> Table:
+    data = json.loads(raw)
     if data["version"] != SCHEMA_VERSION:
         raise ValueError(f"schema version {data['version']}, not {SCHEMA_VERSION}")
     if lacking := [kind for kind in _KINDS if kind not in data]:
