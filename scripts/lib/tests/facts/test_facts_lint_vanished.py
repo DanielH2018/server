@@ -8,7 +8,6 @@ fired.
 
 import pytest
 
-from lib import suite_tables
 from lib.facts.lint import changed_units, identifiers, lint_sections
 from lib.git_testing import commit, git, init_repo
 
@@ -83,9 +82,6 @@ def test_a_sentence_marked_as_history_is_clean(tmp_path):
     ("source", "flagged"),
     [
         pytest.param("docs/assets/generated/table.json", False, id="cron-generated"),
-        pytest.param(
-            f"scripts/dev/{suite_tables.AFFECTED_NAME}", False, id="removed-table"
-        ),
         pytest.param("kuma/files/table.json", True, id="hand-written"),
     ],
 )
