@@ -1,4 +1,4 @@
-"""Census rows over the two secrets-scanning configs: `.gitleaks.toml` and `secrets/.sops.yaml`.
+"""Census rows over the secrets configs: `.gitleaks.toml`, `secrets/.sops.yaml`, `.gitattributes`.
 
 `test_census_rows_roles.py` runs them. A row parses its file in its offence, and its red half
 is a small document that breaks the one property the row holds.
@@ -6,12 +6,14 @@ is a small document that breaks the one property the row holds.
 
 import re
 import tomllib
+from fnmatch import fnmatch
 
 import yaml
-from _row_table import Census, Subject
+from _row_table import Census, Subject, tracked
 from lib import yaml_fast
 from lib.json_types import as_object
 
+GITATTRIBUTES = ".gitattributes"
 GITLEAKS = ".gitleaks.toml"
 _ANCHORED = (r"^secrets/secrets\.yml$", r"^secrets/cluster-vars\.sops\.env$")
 _HOST_FILE = "secrets/hosts/daniel-server.sops.yaml"
@@ -46,6 +48,17 @@ def _unanchored_paths(subject: Subject) -> list[str]:
         if not any(name in p for p in paths)
     ]
     return found
+
+
+def _decrypts_a_value_file(subject: Subject) -> list[str]:
+    parts = "secrets/values/a_token.sops.env".split("/")
+    tails = ["/".join(parts[i:]) for i in range(len(parts))]
+    return [
+        line
+        for line in subject.text.splitlines()
+        if "diff=sops" in line.split()[1:]
+        and any(fnmatch(tail, line.split()[0].lstrip("/")) for tail in tails)
+    ]
 
 
 def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...]):
@@ -256,6 +269,24 @@ SECRETS_CONFIG_ROWS = (
                 r"^usr/lib/homelab/secrets/values/[^/]+\.sops\.env$",
             ),
         ),
+    ),
+    Census(
+        name="git-diff-shows-a-secrets-own-file-encrypted",
+        reason=(
+            "`diff=sops` makes `git diff` print plaintext. The operator chose it for "
+            "`secrets.yml` only (2026-12-23): the name of a secret's own file already says which "
+            "secret changed, so a decrypted diff would add nothing but the value."
+        ),
+        files=lambda: tracked("*.gitattributes"),
+        offence=_decrypts_a_value_file,
+        red=(
+            Subject(GITATTRIBUTES, "secrets/** diff=sops\n"),
+            Subject(GITATTRIBUTES, "secrets/values/* text diff=sops\n"),
+            Subject("secrets/.gitattributes", "*.sops.env diff=sops\n"),
+        ),
+        green=(Subject(GITATTRIBUTES, "* text=auto\nsecrets/secrets.yml diff=sops\n"),),
+        must_find=frozenset({GITATTRIBUTES}),
+        count=lambda subject: subject.text.count("diff=sops"),
     ),
     Census(
         name="sops-creation-rules-match-no-yaml-file-outside-secrets",
