@@ -20,7 +20,7 @@ CLEAN = _report(structured={"summary": "", "findings": []})
 
 def _ended(tmp_path, reports, red=True):
     """A batch whose unit has ended, its first session on disk, and a red landing named."""
-    pipeline, run = _pipeline(tmp_path, reports)
+    pipeline, run = _pipeline(tmp_path, reports, heads=("bbb",))
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))

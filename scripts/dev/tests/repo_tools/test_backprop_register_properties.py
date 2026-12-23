@@ -1,4 +1,4 @@
-"""`register.decide` over generated finding titles.
+"""`register.decide` over generated finding titles, and `register._written` over exit codes.
 
 The titles that misled the first version were a fixed finding that names the alert in passing
 (#8252) and a ruling whose title names only the host (#8234). These draw titles with the alert
@@ -8,6 +8,7 @@ structure, never the matcher under test.
 Run: uv run pytest scripts/dev/tests/repo_tools/test_backprop_register_properties.py
 """
 
+import subprocess
 from datetime import UTC, datetime
 
 from hypothesis import given
@@ -79,3 +80,41 @@ def test_another_signals_finding_on_the_same_subject_never_decides_the_gap(
     assert register.decide(gap, [theirs]).kind == "open"
     mine = Issue(2, gap.title, "open", None)
     assert register.decide(gap, [theirs, mine]).issue == mine
+
+
+_ISSUE = st.builds(
+    Issue,
+    st.integers(1, 9999),
+    st.sampled_from(
+        [f"{ALERT} ({SERVICE}) fires", f"flaps with {ALERT}", f"{SERVICE} load", "Bar"]
+    ),
+    st.sampled_from(["open", "not planned", "accepted", "refuted", "fixed"]),
+    st.just("2026-11-20"),
+)
+
+
+@given(issues=st.lists(_ISSUE, max_size=4), other=st.sampled_from(_SUFFIXES))
+def test_a_full_page_files_nothing_new_and_changes_no_other_decision(issues, other):
+    """Padding the page with hits that decide nothing turns only a new filing into a skip."""
+    filler = Issue(1, f"{ALERT} ({SERVICE}){other}", "fixed", "2026-11-20")
+    padding = [filler] * (register.SEARCH_LIMIT - len(issues))
+    short = register.decide(GAP, issues)
+    full = register.decide(GAP, [*issues, *padding])
+    if short.kind in {"open", "regression"}:
+        assert full.kind == "skip" and "cut off" in full.reason
+    else:
+        assert full == short
+
+
+@given(
+    code=st.integers(0, 5) | st.integers(-15, 255),
+    kind=st.sampled_from(["open", "touch", "regression", "comment"]),
+    stdout=st.text(),
+    stderr=st.text(),
+)
+def test_a_write_fails_unless_it_exits_0_or_the_register_refuses_an_action(
+    code, kind, stdout, stderr
+):
+    proc = subprocess.CompletedProcess([], code, stdout, stderr)
+    fine = code == 0 or (code == 3 and kind != "comment")
+    assert register._written(proc, "svc/FooDown", kind).failed == (not fine)

@@ -15,7 +15,8 @@ kept, and classifies each change:
   renders for that user from the dotfiles repo's `main`;
 - Claude Code's own write: a settings.json whose changed top-level keys are all in
   `quiet_settings_keys`, the keys `/config` and `/model` write;
-- otherwise unexplained, and posted with its diff. A value that looks like a credential is masked.
+- otherwise unexplained, and posted. The post names every such file before the first diff, and
+  the journal gets one line for each. A value that looks like a credential is masked.
 
 Every change is acknowledged once: the kept copy moves to the new content whatever the class. The
 first run keeps a copy of every file and posts nothing. Python bytecode and pytest's cache under a
@@ -66,6 +67,18 @@ class Change:
     @property
     def explained(self) -> bool:
         return bool(self.reason)
+
+    @property
+    def headline(self) -> str:
+        """The path, what happened to it, and the note if there is one."""
+        state = (
+            "added"
+            if self.old is None
+            else "removed"
+            if self.new is None
+            else "changed"
+        )
+        return f"`{self.path}` {state}" + (f" ({self.note})" if self.note else "")
 
 
 def files_under(paths: list[str]) -> dict[str, bytes]:
@@ -191,17 +204,27 @@ def apt_published(package: str) -> list[str]:
     return published_versions(proc.stdout)
 
 
-def chezmoi_render(user: str, chezmoi: str, source: str, target: str) -> bytes | None:
-    """What chezmoi renders for `target` as `user` from `source`, or None if it manages no such file."""
+_NO_SUCH_FILE = (b": not managed", b": not a file, script, or symlink")
+
+
+def chezmoi_render(home: dict[str, str], source: str, target: str) -> bytes | None:
+    """What chezmoi renders for `target` as the home's user, or None if `source` has no such file.
+
+    Raises:
+        OSError: chezmoi failed for any other reason.
+        subprocess.TimeoutExpired: chezmoi did not finish.
+    """
     with tempfile.TemporaryDirectory() as state:
         os.chmod(state, 0o777)
         proc = subprocess.run(
             [
                 "runuser",
                 "-u",
-                user,
+                home["user"],
                 "--",
-                chezmoi,
+                "env",
+                f"HOME={home['home']}",
+                home["chezmoi"],
                 "--source",
                 source,
                 "--persistent-state",
@@ -212,7 +235,13 @@ def chezmoi_render(user: str, chezmoi: str, source: str, target: str) -> bytes |
             capture_output=True,
             timeout=120,
         )
-    return proc.stdout if proc.returncode == 0 else None
+    if proc.returncode == 0:
+        return proc.stdout
+    error = proc.stderr.strip()
+    if error.endswith(_NO_SUCH_FILE):
+        return None
+    reason = error.decode("utf-8", "replace")[-300:]
+    raise OSError(f"chezmoi cat {target} as {home['user']}: {reason}")
 
 
 def sync_dotfiles(repo: str, clone: str) -> str:
@@ -290,14 +319,15 @@ class Boundaries:
         published: The versions of a package the apt sources publish, newest first.
         published_md5s: The md5sums of the published `.deb` for (package, version). Raises when
             the download fails, so the run reports down and retries rather than posting.
-        render: What chezmoi renders for (user, chezmoi binary, source, target), or None.
+        render: What chezmoi renders for (home entry, source, target), or None when the source
+            has no such file. Raises when chezmoi fails, for the same reason.
         sync: Bring the dotfiles clone to `main` from (repo, clone); returns its commit.
     """
 
     owner: Callable[[str], Owner | None] = dpkg_owner
     published: Callable[[str], list[str]] = apt_published
     published_md5s: Callable[[str, str], dict[str, str]] = apt_published_md5s
-    render: Callable[[str, str, str, str], bytes | None] = chezmoi_render
+    render: Callable[[dict[str, str], str, str], bytes | None] = chezmoi_render
     sync: Callable[[str, str], str] = sync_dotfiles
 
 
@@ -338,9 +368,7 @@ def classify(
     for home in config["homes"]:
         if change.path.startswith(home["home"].rstrip("/") + "/"):
             commit = dotfiles()
-            rendered = tools.render(
-                home["user"], home["chezmoi"], config["dotfiles_clone"], change.path
-            )
+            rendered = tools.render(home, config["dotfiles_clone"], change.path)
             if rendered == change.new:
                 return Change(
                     change.path, change.old, change.new, f"dotfiles main {commit}"
@@ -364,26 +392,15 @@ def changes(
 
 
 def message(host: str, unexplained: list[Change]) -> str:
-    """The Discord post for a run's unexplained changes."""
-    parts = [
-        f"**{host}**: {len(unexplained)} Claude Code guardrail change(s) that nothing merged explains."
-    ]
-    for change in unexplained:
-        state = (
-            "added"
-            if change.old is None
-            else "removed"
-            if change.new is None
-            else "changed"
-        )
-        note = f" ({change.note})" if change.note else ""
-        parts.append(
-            f"`{change.path}` {state}{note}\n```diff\n{masked_diff(change)}\n```"
-        )
-    parts.append(
-        'Read the audit record: `{job="audit"} |= "claude-guardrail"` in loki-homelab.'
+    """The Discord post for a run's unexplained changes, diffs last because Discord's limit cuts the end."""
+    return "\n".join(
+        [
+            f"**{host}**: {len(unexplained)} Claude Code guardrail change(s) that nothing merged explains.",
+            'Read the audit record: `{job="audit"} |= "claude-guardrail"` in loki-homelab.',
+            *(c.headline for c in unexplained),
+            *(f"`{c.path}`\n```diff\n{masked_diff(c)}\n```" for c in unexplained),
+        ]
     )
-    return "\n".join(parts)
 
 
 def run(
@@ -414,6 +431,8 @@ def run(
         for c in changes(json.loads(index_path.read_text()), current, snapshot)
     ]
     unexplained = [c for c in found if not c.explained]
+    for change in unexplained:
+        print(f"unexplained: {change.headline}", flush=True)
     delivered = post(message(host, unexplained)) if unexplained else True
     if delivered:
         _store(current, snapshot, index_path)

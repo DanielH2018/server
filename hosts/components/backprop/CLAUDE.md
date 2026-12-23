@@ -24,7 +24,8 @@
   The `triage` signal reads the triage poller's `homelab_triage_unrouted_falls_total` counter
   from Prometheus. Every signal reads the register's search results for each subject's name, and the `hooks`
   signal files to the dotfiles register.
-- **Abort valves:** at most three register writes per signal (`--limit`), and at most 24
+- **Abort valves:** at most three register writes per signal (`--limit`), new findings before
+  touches (`scripts/dev/backprop_lib/register.py:carry_out`), and at most 24
   register reads per run (`scripts/dev/backprop_lib/register.py:MAX_LOOKUPS`), of which one
   signal may spend at most ten on its gaps
   (`scripts/dev/backprop_lib/register.py:SIGNAL_LOOKUPS`). An alert firing now is never
@@ -34,10 +35,17 @@
 - **Required evidence, every run:** one count line per signal in the journal under
   `backprop`, such as `alerts: <n> alert(s) over their weekly episode budget, last 7d; ...`,
   one row per gap with its action, and one line per write naming the issue it created,
-  touched or commented on. A signal whose source cannot be read prints `<signal>:
-  unreadable: <reason>`, the others still run, and the run exits 75, so OnFailure= pages
-  Discord through homelab-alert. Any other failure exits non-zero and pages the same way.
+  touched or commented on. The count line ends `<n> past the write limit` when `--limit` left
+  decided writes out. A register write that fails prints a `failed:` line and the run exits 1.
+  A write the register refuses because the operator closed or ruled on the finding prints a
+  `refused:` line and is no failure. A signal whose source cannot be read prints `<signal>:
+  unreadable: <reason>`, the others still run, and the run exits 75, unless a write also
+  failed. Any non-zero exit makes OnFailure= page Discord through homelab-alert.
 - **Next-run review:** a page names homelab-backprop.service. Read `journalctl -t backprop`.
+  A `failed:` line means that write may be missing from the register, and the text after it is
+  what `findings.py` printed. A failed `open` may still have created its issue, so run
+  `findings.py history <name>` before filing it by hand. The next weekly run decides the gap
+  again if it still recurs.
   An `alerts: unreadable` line means the Prometheus route did not answer, which `probe.py
   targets` and `probe.py alerts` confirm. A `landings: unreadable` line names the host whose
   verdict log it could not read, which `probe.py landing-verdicts` confirms. A `sweep:

@@ -81,7 +81,7 @@ ROUTED = [
     ("gitops-checks.yaml", 4, set()),
     (
         "host-checks.yaml",
-        113,
+        114,
         {
             "ClaudeTranscriptScanFailed",
             "DiskHealthFailed",
@@ -278,7 +278,20 @@ PAGING = {
 }
 DEPLOY_HOLD, _ = PAGING["deploy-hold-active"]
 # The shadow sets, as M3's host-checks rules ship them.
-SHADOW = {**rule_sets("host-checks.yaml", shadow=True), **loki_sets(shadow=True)}
+# The two general check rules, one copy per host and severity.
+EXPECTED_CHECKS = {
+    f"{rule['alert']}/{'/'.join(rule['labels'].values())}": {
+        "alertname": rule["alert"],
+        **rule["labels"],
+    }
+    for rule in rules_of("expected-checks.yaml")
+    if "alert" in rule
+}
+SHADOW = {
+    **rule_sets("host-checks.yaml", shadow=True),
+    **loki_sets(shadow=True),
+    **EXPECTED_CHECKS,
+}
 WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observability"}
 
 
@@ -365,6 +378,21 @@ def test_every_route_a_shadow_alert_reaches_is_the_blackhole(name):
     labels = SHADOW[name]
     assert [r["receiver"] for r in reached(route_tree(), labels)] == [BLACKHOLE]
     assert not_blackholed(labels) == []
+
+
+def test_the_general_check_rules_page_nobody():
+    assert {
+        (a["alertname"], a["service"], a["severity"]) for a in EXPECTED_CHECKS.values()
+    } == {
+        (alert, host, severity)
+        for alert in ("CheckFailed", "CheckNotReporting")
+        for host in ("daniel-box", "daniel-server", "daniel-pi")
+        for severity in ("critical", "warning")
+    }
+    for labels in EXPECTED_CHECKS.values():
+        assert [r["receiver"] for r in reached(route_tree(), labels)] == [BLACKHOLE]
+        paging = {k: v for k, v in labels.items() if k != "shadow"}
+        assert "discord" in not_blackholed(paging)
 
 
 def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():

@@ -7,6 +7,8 @@ operator smoke-test that proves B2 accepts the query.
 
 from dataclasses import replace
 
+import pytest
+
 from bridge.types import CheckResult
 import checks.b2
 import registry
@@ -170,3 +172,52 @@ def test_a_name_only_cursor_still_paginates(cfg):
     assert truncated is False
     assert sent[1]["startFileName"] == "b.txt"
     assert "startFileId" not in sent[1]
+
+
+# How long a verdict holds: an up listing a day, a down one an hour, a failed one not at all.
+
+
+@pytest.fixture
+def b2_cfg(cfg):
+    return replace(cfg, B2_PROBE_KEY_ID="kid", B2_PROBE_APPLICATION_KEY="key")
+
+
+def _storage_src(post_json, state=None):
+    return FakeSources(
+        state=state,
+        get_json=lambda url, headers=None: _v4_auth("b1"),
+        post_json=post_json,
+    )
+
+
+def test_a_bucket_over_the_threshold_is_listed_once_an_hour(b2_cfg):
+    src = _storage_src(
+        lambda url, payload, headers=None: {"files": [{"contentLength": 9e9}]}
+    )
+    results = [
+        checks.b2.check_b2_storage(b2_cfg, src, now=1000.0 + 300 * cycle)
+        for cycle in range(36)
+    ]
+    assert len(src.queries("post_json")) == 3
+    assert not any(ok for ok, _ in results)
+    assert {CheckResult.of(r).details for r in results} == {("storage over 80%",)}
+    assert "(checked" not in results[0][1]
+    assert results[11][1].endswith("(checked 1h ago)")
+
+
+def test_a_failed_listing_is_retried_on_the_next_cycle(b2_cfg):
+    def refuse(url, payload, headers=None):
+        raise RuntimeError("HTTP Error 503")
+
+    first = _storage_src(refuse)
+    failed = CheckResult.of(checks.b2.check_b2_storage(b2_cfg, first, now=1000.0))
+    assert not failed.ok
+    assert failed.details == ("probe failed",)
+
+    second = _storage_src(
+        lambda url, payload, headers=None: {"files": [{"contentLength": 1e9}]},
+        state=first.state,
+    )
+    ok, msg = checks.b2.check_b2_storage(b2_cfg, second, now=1300.0)
+    assert ok
+    assert "(checked" not in msg

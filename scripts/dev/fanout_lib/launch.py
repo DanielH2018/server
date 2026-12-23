@@ -255,6 +255,23 @@ def pr_to_continue(tools: Tools, batch: str, target: Target) -> OpenPr | None:
     return found
 
 
+def refuse_to_orphan(tools: Tools, asked: str, target: Target) -> None:
+    """Refuse a batch renamed from `asked` while `asked`'s branch has an open PR.
+
+    A dropped issue renames the batch, so its launch would start a second PR beside that one.
+
+    Raises:
+        LaunchError: `asked`'s branch has an open PR, or GitHub did not answer.
+    """
+    found = pr_to_continue(tools, asked, target)
+    if found:
+        raise LaunchError(
+            f"{branch_name(asked)} has the open PR {found.url}, and a claim refused one of "
+            "its issues; relaunch the whole batch once every issue is free. If the dropped "
+            "issue is closed for good, someone must land or close the PR first"
+        )
+
+
 def create_worktree_command(
     batch: str,
     target: Target = SERVER_TARGET,

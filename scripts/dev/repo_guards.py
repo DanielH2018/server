@@ -41,7 +41,6 @@ printed and 1 a `gh` call failed; and 64 for bad arguments.
 import re
 import subprocess
 import sys
-import tomllib
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -56,6 +55,7 @@ from lib.facts.lint import vanished_advice
 from lib.facts.notice import branch_notice
 from lib.facts.retirements import retirement_advice
 from lib.repo_paths import REPO
+from lib.static_test_hooks import static_test_hooks
 
 DEFAULT_WEEKS = 8
 CITED_BRANCH = "master"
@@ -64,13 +64,9 @@ CITATION = re.compile(r"(?<![\w/&])#\d{2,}\b|\b20\d\d-\d\d-\d\d\b")
 
 def hook_files(repo: Path = REPO) -> list[str]:
     """The test files and nodes the `static-ratchet-tests*` prek hooks run at commit time."""
-    hooks = [
-        hook
-        for section in tomllib.loads((repo / "prek.toml").read_text())["repos"]
-        for hook in section.get("hooks", [])
-    ]
-    entries = [h["entry"] for h in hooks if h["id"].startswith("static-ratchet-tests")]
-    words = (word for entry in entries for word in entry.split())
+    words = (
+        word for entry in static_test_hooks(repo).values() for word in entry.split()
+    )
     return [word for word in words if word.split("::", 1)[0].endswith(".py")]
 
 
@@ -111,8 +107,9 @@ def drop_candidates(
 ) -> list[str]:
     """The guards that hold none of the `failing` test modules.
 
-    A guard that holds a hook's file stays: a hook file passes at commit, so CI rarely reports
-    it, and `test_repo_guards.py` requires this list to cover every hook file.
+    A guard that holds a hook's file stays. A hook file passes at commit, so CI rarely reports
+    it, and a daniel-server fan-out batch skips the hook, so this list is its last run before
+    the PR. `test_repo_guards.py` requires the list to cover every hook file.
     """
     return [
         guard

@@ -31,6 +31,20 @@
 {{ ((now_s - past | max) / 60) if past else -1 }}
 {%- endmacro -%}
 
+{# Whether bedroom_morning_reset's fallback may end the night: at 09:00, or later in the morning when
+   the watch cancels an alarm. Not while a wake is running, nor while one starts within 2 hours, because
+   the alarm then ends the night itself. ws_ts, lw_ts and now_ts are wake_elapsed's. cancelled is true
+   when sensor.bedroom_wake_start changed, and old_ws_ts is then its old value. Only an old wake that was
+   still ahead counts: the watch also moves its alarm on after ringing, and tomorrow's can be edited at
+   any hour. A cancellation before 09:00 is left to the 09:00 trigger. #}
+{%- macro night_ends_without_a_wake(ws_ts, old_ws_ts, lw_ts, now_ts, hour, cancelled) -%}
+{%- set now_s = now_ts | float -%}
+{%- set to_come = 0 <= ws_ts | float(-1) - now_s <= 2 * 3600 -%}
+{%- set was_to_come = 0 <= old_ws_ts | float(-1) - now_s <= 2 * 3600 -%}
+{{ not to_come and not in_wake_window(wake_elapsed(ws_ts, lw_ts, now_ts)) | bool
+   and (not cancelled | bool or (hour | int >= 9 and was_to_come)) }}
+{%- endmacro -%}
+
 {# Whether a stamp was made since the running wake's anchor. Both stamps that a wake leaves,
    input_datetime.bedroom_wake_released and bedroom_wake_hand_level, expire this way at the next wake.
    stamp_ts and now_ts are epoch seconds. #}
@@ -185,11 +199,12 @@
 {{ brightness | float(0) > 13 }}
 {%- endmacro -%}
 
-{# Whether the 3% nightlight is left over from the night at 09:00. Not a dim level set by
-   hand, whose color is seldom the scene's `xy`, and not a nightlight chosen after today's wake. A wake
-   starts at 02:45 at the earliest, so since_wake_s is under 7 h after any of today's. #}
+{# Whether the 3% nightlight is left over from the night when the morning reset's fallback runs. Not a
+   dim level set by hand, whose color is seldom the scene's `xy`, and not a nightlight chosen after
+   today's wake. A wake starts from 02:45 to 10:45, and the fallback runs from 09:00 until the last one
+   is cancelled, so since_wake_s is under 8 h after any of today's and over 22 h after yesterday's. #}
 {%- macro nightlight_left_on(color_mode, brightness, since_wake_s) -%}
-{{ color_mode == 'xy' and not brighter_than_nightlight(brightness) | bool and since_wake_s | float > 7 * 3600 }}
+{{ color_mode == 'xy' and not brighter_than_nightlight(brightness) | bool and since_wake_s | float > 8 * 3600 }}
 {%- endmacro -%}
 
 {# The daylight to give natural_brightness. The FP300 reads the bulbs' own light while they are on, and

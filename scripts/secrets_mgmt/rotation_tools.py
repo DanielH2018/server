@@ -67,7 +67,7 @@ _HEADER = """\
 # `last_rotated` — `record` sets it to a date only the operator knows (a rename's
 # carry-over, an app-side rotation), and `audit` reads the real date out of the git history
 # when a value changed later than this file records.
-# Tiers: assisted|external|external-90d|pinned|ignore. `audit --check` refuses any other.
+# Tiers: assisted|internal|external|external-90d|pinned|ignore. `audit --check` refuses any other.
 # `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
 # nothing in the tree writes it there, so `sops set` alone rotates nothing and the deploy reads
 # green either way. Change the credential in the app first, then record it here.
@@ -89,6 +89,7 @@ def save_registry(reg: Registry, path: str = REGISTRY_FILE) -> None:
 DEFAULT_TIER_DAYS = MappingProxyType(
     {
         "assisted": 365,
+        "internal": None,
         "external": 365,
         "external-90d": 90,
         "pinned": 730,

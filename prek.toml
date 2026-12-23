@@ -502,6 +502,8 @@ files = "^((scripts|k8s|\\.claude/hooks|evals|hosts/components|hosts/lib)/(.*/)?
 # test_prek_files_cover_entry_imports.py, bounds the hook.
 # CI skips all of them on both `prek run` steps, as it skips the hook above, because its
 # `pytest` job runs the same files. To commit past one, `SKIP=<its id> git commit`.
+# A daniel-server fan-out implementer skips every one, and repo_guards.py runs their tests before
+# the PR (scripts/dev/fanout_lib/review/batch_run.py).
 
 # Any `.py` can change their verdict; test_exit_codes also reads every scripts/*.sh exit contract.
 [[repos.hooks]]
@@ -629,7 +631,7 @@ name = "The host rule groups match their tables"
 entry = "uv run --frozen python scripts/dev/gen_host_rules.py --check"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/observability/(files/rule-tables/.*|files/rules/(host-checks|hosts)\\.yaml|defaults/main\\.yml)|hosts/[^/]+/package\\.yml|hosts/[^/]+/vars\\.yml|scripts/dev/gen_host_rules\\.py|scripts/lib/(cli_help|container_entry|estate|exit_codes|git|inventory_lists|json_types|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
+files = "^(k8s/roles/observability/(files/rule-tables/.*|files/rules/(host-checks|hosts|expected-checks)\\.yaml|defaults/main\\.yml)|hosts/[^/]+/package\\.yml|hosts/[^/]+/vars\\.yml|scripts/dev/gen_host_rules\\.py|scripts/lib/(cli_help|container_entry|estate|exit_codes|git|inventory_lists|json_types|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
 
 # `files` names pyproject.toml and uv.lock too: a commit that only enables a rule changes what every
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.

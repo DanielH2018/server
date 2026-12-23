@@ -243,8 +243,11 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     """`take_turn`, forming the batch once the landing holds the turn for a draft.
 
     The batch is formed as soon as the landing takes the turn with a draft that has had no
-    CI run, which is the one case `merge.await_merge` asks for the turn with a head. The
-    seconds of the batch's run count as seconds in line.
+    CI run, which is the one case `merge.await_merge` asks for the turn with a head. The ask
+    that forms the batch adds the seconds of its run to the seconds in line it returns. A
+    later ask returns its own seconds in line alone: `merge.await_merge` reads any seconds as
+    a wait it must poll again after, so repeating the run's would keep a green head from its
+    merge.
 
     While that draft waits for the turn, the landing asks for the `next` grant
     (`start_ahead`), and says why it holds none each time that reason changes. A draft whose
@@ -259,6 +262,7 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     def take(draft: str) -> tuple[bool, int]:
         batches = bool(draft) and ln.opts.batch and not ln.lands_alone
         withheld = OnChange(_say_withheld)
+        batched = 0
 
         def ask(
             me: Place, others: tuple[Place, ...]
@@ -287,7 +291,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
             if in_turn and batches and not ln.lands_alone:
                 try:
                     kept = _kept(ln, draft)
-                    ln.batched_s = form(ln, draft) if kept is None else kept
+                    batched = form(ln, draft) if kept is None else kept
+                    ln.batched_s = batched
                 except turn.HandOver:
                     raise
                 except Exception as exc:
@@ -300,7 +305,7 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
         finally:
             # `_kept` takes every run it settles, so a run left here was never kept.
             _discard_ahead(ln, cancel=True)
-        return in_turn, waited + ln.batched_s
+        return in_turn, waited + batched
 
     ln.announce_run = partial(_announce, ln)
     ln.refuse_before_turn = partial(refuse_conflict, ln)

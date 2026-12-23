@@ -141,6 +141,9 @@ def sample(matchers: list[str]) -> dict[str, str]:
         found = MATCHER.match(matcher)
         assert found, matcher
         name, op, value = found.groups()
+        if op == "!=":
+            assert labels.get(name) != value, matcher
+            continue
         assert op == "=" or (op == "=~" and value.startswith(".+")), matcher
         labels[name] = "Sample" + value[2:] if op == "=~" else value
     return labels

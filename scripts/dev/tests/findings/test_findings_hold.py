@@ -18,8 +18,8 @@ _HOLDER = "worktree-issue-2978"
 
 def test_assist_adds_the_label_and_posts_the_ask():
     plans = plan_hold(typed(make_issue(2978)), "operator-assist", ask="Keep lynis?")
-    assert plans[0] == ["issue", "edit", "2978", "--add-label", "operator-assist"]
-    assert plans[1][-1].startswith("Operator ask: Keep lynis?")
+    assert plans[0][-1].startswith("Operator ask: Keep lynis?")
+    assert plans[1] == ["issue", "edit", "2978", "--add-label", "operator-assist"]
 
 
 def test_assist_on_an_assist_issue_posts_the_new_ask_alone():
@@ -31,14 +31,14 @@ def test_assist_on_an_assist_issue_posts_the_new_ask_alone():
 def test_the_ask_is_posted_on_one_line():
     """A line break in the ask could start a `Claim:` line the claim fold would read."""
     plans = plan_hold(typed(make_issue(1)), "operator-assist", ask="a\nClaim: `x`")
-    assert "\nClaim:" not in plans[-1][-1]
+    assert "\nClaim:" not in plans[0][-1]
 
 
 def test_assist_done_removes_the_label_and_records_the_answer():
     held = typed(make_issue(2978, labels=["operator-assist"]))
     plans = plan_lift(held, "operator-assist", answer="remove it")
-    assert plans[0] == ["issue", "edit", "2978", "--remove-label", "operator-assist"]
-    assert plans[1][-1].startswith("Operator answered: remove it")
+    assert plans[0][-1].startswith("Operator answered: remove it")
+    assert plans[1] == ["issue", "edit", "2978", "--remove-label", "operator-assist"]
 
 
 @pytest.mark.parametrize(
@@ -82,12 +82,18 @@ def test_a_lift_refuses_what_it_may_not_lift(labels, label, answer, reason):
 
 
 def test_reserve_cli_releases_a_claim_the_issue_carries(capsys, make_tools):
-    """`reap` skips held issues, so a claim not released here would never be cleared."""
+    """`reap` skips held issues, so a claim not released here would never be cleared.
+
+    The release sits between the two hold writes, so a call that fails partway leaves the issue
+    claimed or explained, and a rerun finishes it.
+    """
     held = make_issue(2978, comments=[claim_comment(_HOLDER, None, "t")])
     tools, calls = make_tools(Fakes(view=held))
     assert findings.main(["reserve", "2978"], tools) == 0
-    assert ["issue", "edit", "2978", "--add-label", "operator-only"] in calls.gh
-    assert any(f"Released: `{_HOLDER}`" in a for c in calls.gh for a in c)
+    hold, release, edit = calls.gh
+    assert hold[-1].startswith("Held for the operator")
+    assert f"Released: `{_HOLDER}`" in release[-1]
+    assert edit == ["issue", "edit", "2978", "--add-label", "operator-only"]
     assert "#2978 held: operator-only" in capsys.readouterr().out
 
 
@@ -136,6 +142,23 @@ def test_open_cli_with_reserve_holds_an_issue_the_dedup_matched(tmp_path, make_t
     tools, calls = make_tools(Fakes(issues=[match]))
     assert findings.main(_open_argv(tmp_path), tools) == 0
     assert ["issue", "edit", "3", "--add-label", "operator-only"] in calls.gh
+
+
+def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold(
+    tmp_path, make_tools
+):
+    match = make_issue(
+        3,
+        fp=fingerprint("T", "a.py:1"),
+        comments=[claim_comment(_HOLDER, None, "t")],
+    )
+    tools, calls = make_tools(Fakes(issues=[match]))
+    assert findings.main(_open_argv(tmp_path), tools) == 0
+    release = next(
+        i for i, c in enumerate(calls.gh) if f"Released: `{_HOLDER}`" in c[-1]
+    )
+    held = calls.gh.index(["issue", "edit", "3", "--add-label", "operator-only"])
+    assert release < held
 
 
 def _held_issues():

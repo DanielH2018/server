@@ -1053,6 +1053,23 @@ groups:
             homelab-claude-fanout-server-lander`. If you disabled the timer on purpose, delete
             this rule.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudefanoutlandernotreporting
+      # `notify.py` starts no page for a needs-input batch this gauge counts, so this rule is that
+      # batch's only page (scripts/dev/fanout_lib/notify.py:gauge_counts). The age runs from the
+      # save time of the batch's review record, and a lander pass refreshes it every 10 minutes.
+      - alert: FanoutBatchNeedsInput
+        hosts: [daniel-box]
+        expr: homelab_awaiting_operator_oldest_seconds{reason="needs-input",origin="${host}"} >= 10800
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: a fan-out batch has needed input for 3 hours.'
+          description: >-
+            The oldest fan-out batch that ended needs-input with an open PR has waited {{ $value |
+            humanizeDuration }}, so the session that owns it may be gone. The entries in
+            ~/.local/state/fanout-server-lander/operator-waits.json with reason needs-input and no
+            until name the PRs. Finish or close each one.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#fanoutbatchneedsinput
       - alert: ClaudePipelineTimelineNotReporting
         hosts: [daniel-box]
         expr: |

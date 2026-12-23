@@ -133,12 +133,6 @@ units:
 credentials:
   - k3s_readonly_token
   - healthchecks_ping_key
-  # No unit reads it. It goes in the commit where the operator retires the key and re-syncs this
-  # host's SOPS file, because host_secrets.py check refuses a key in that file no tree names.
-  - anthropic_api_key
-# The deleted eval sweep's last verdict. HostCheckOverdue fires on it once its deadline passes.
-legacy:
-  - {path: /var/lib/node-exporter-textfile/eval-run.prom}
 # On the host, not the component: host_secrets.py names every output key a component declares for
 # each host that lists it, and daniel-server's SOPS file must not carry these.
 outputs:

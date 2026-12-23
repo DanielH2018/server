@@ -158,7 +158,9 @@ inhibit_rules:
   # purpose, against the rule above: a shadow pair still has its other pager, and
   # Alertmanager's inhibitor reads every alert whatever its route. A `shadow!="true"` source
   # would let HostCheckOverdue page beside that pager for every paired check.
-  - source_matchers: ['alertname=~".+NotReporting"']
+  # CheckNotReporting is no source while it is shadow: it covers every check, so it would also
+  # hold HostCheckOverdue for a check whose only pager that is, such as recovery-kit.
+  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
     target_matchers: ['alertname="HostCheckOverdue"']
     equal: [check, origin]
   # One dead blackbox_exporter pages once. A single dead target still pages through
@@ -190,7 +192,7 @@ inhibit_rules:
   # after 48h, naming it in `escalated_from`.
   # Each rule below repeats one above for that escalation (test_warning_escalation_exemptions.py
   # fails one that is missing); a `requires` target needs none.
-  - source_matchers: ['alertname=~".+NotReporting"']
+  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
     equal: [check, origin]
   - source_matchers: ['alertname="BlackboxExporterDown"']

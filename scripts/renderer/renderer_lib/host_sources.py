@@ -46,18 +46,23 @@ COMPONENT_SOURCES = frozenset({"claude-code", "k3s-server", "pi-resolver"})
 COMPONENT_SRC = "component:"
 
 
+def check_defaults(spec: dict) -> dict:
+    """`spec`'s `checks:` map under the name `checks`, so a timer or script can read its entry."""
+    return {"checks": spec["checks"]} if spec.get("checks") else {}
+
+
 def component_sources(spec: dict, directory: Path) -> tuple[dict[str, Path], dict]:
     """The directory each source prefix of `spec` loads from, and the defaults it renders with.
 
     The first value maps `component:` to the borrowed component's directory. The defaults are,
     lowest first: the spec's own `defaults/main.yml`, the `component:` directory's
-    `defaults/main.yml`, then the spec's `defaults:`. Inventory still sits above all of them, so
-    a `host_vars` value wins.
+    `defaults/main.yml`, then the spec's `defaults:` and `checks:`. Inventory still sits above
+    all of them, so a `host_vars` value wins.
 
     Raises:
         RenderRefused: The component is not one of `COMPONENT_SOURCES`.
     """
-    defaults = spec.get("defaults") or {}
+    defaults = {**(spec.get("defaults") or {}), **check_defaults(spec)}
     own = role_defaults(directory)
     component = spec.get("component")
     if component is None:

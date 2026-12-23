@@ -7,7 +7,6 @@ The `protected` import-linter contract in `pyproject.toml` refuses a production 
 it that imports any other module here.
 """
 
-from dev.fanout_lib.review.batch_run import STATE_DIR
 from dev.fanout_lib.review.review import Pipeline
 from dev.fanout_lib.review.review_land import (
     LAND_SH,
@@ -29,7 +28,6 @@ __all__ = [
     "PR_CI_RED",
     "RECORD_NAME",
     "SAVED_FORMAT",
-    "STATE_DIR",
     "VERDICT_LINE",
     "Pipeline",
     "login",

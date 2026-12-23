@@ -47,3 +47,7 @@ enable:
   homelab-fake-remux-reconcile.timer: timers.target
   homelab-mkv-attachment-repair.timer: timers.target
   homelab-fake-remux-health.timer: timers.target
+checks:
+  fake-remux-scan: {timer: homelab-fake-remux-health.timer}
+  fake-remux-replace: {timer: homelab-fake-remux-health.timer}
+  mkv-attachment-repair: {timer: homelab-fake-remux-health.timer}

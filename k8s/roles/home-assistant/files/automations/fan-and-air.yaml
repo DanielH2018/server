@@ -338,7 +338,8 @@
                 message: "Outdoor air went bad ({{ outdoor_pm }}) — shut the window, the purifier can't keep up with it open."
                 tag: window_close_advice
                 alert_class: safety
-                pierce: true
+                # Not its `_held` twin, which turns on 30 s after the reading that runs this.
+                pierce: "{{ is_state('binary_sensor.outdoor_pm2_5_severe', 'on') }}"
         - conditions: "{{ verdict == 'rain' }}"
           sequence:
             - service: script.bedroom_notify
