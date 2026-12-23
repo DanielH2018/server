@@ -13,8 +13,8 @@ a{color:var(--blue);text-underline-offset:2px}
 /* Every label, value, button and cell opens with a capital, whatever case its source sends. A cell
    that opens with code keeps the code's own case. `word` in the script owns what a first letter
    cannot carry: an initialism, and the capital on each part of a hyphenated batch phase. */
-td:not(:has(>code:first-child))::first-letter,button:not(.tab)::first-letter,.tab[onclick*=stages]::first-letter,.tabs>.mute::first-letter,p::first-letter,summary::first-letter,.chip::first-letter,.gauge>*::first-letter,.st::first-letter,#status>*::first-letter,.cap::first-letter{text-transform:uppercase}
-.gauge>span.mute,.tabs>.mute,.cap{display:inline-block}
+td:not(:has(>code:first-child))::first-letter,button:not(.tab)::first-letter,.tab[onclick*=stages]::first-letter,.tabs>.mute::first-letter,.sorts>*::first-letter,p::first-letter,summary::first-letter,.chip::first-letter,.gauge>*::first-letter,.st::first-letter,#status>*::first-letter,.cap::first-letter{text-transform:uppercase}
+.gauge>span.mute,.tabs>.mute,.sorts>.mute,.cap{display:inline-block}
 
 /* Each section is a raised panel, and --accent is the colour its heading's marker takes. */
 .panel,#attention{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px 18px;margin:0 0 18px;--accent:var(--blue)}
@@ -108,18 +108,27 @@ meter::-moz-meter-bar{border-radius:999px;background:var(--green)}meter:-moz-met
 .bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px;font-size:13px}
 
 td.t{white-space:nowrap}td.w{width:46%}td.at{width:34%;max-width:0}.latest{font:12px/1.5 ui-monospace,monospace;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* A narrow screen draws each row as a block: the title cell on its own line, the rest beside one another, each named by its data-l. */
-@media (max-width:700px){main{padding:14px 10px 32px}.panel,#attention{padding:14px 14px 16px;margin-bottom:12px;border-radius:12px}table,tbody{display:block}tr:has(th){display:none}
-tr{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}tr:hover td{background:none}
-td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty{display:none}td.w,td.at{flex-basis:100%;width:auto;max-width:none}
-td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}
-button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:4px;border-radius:12px;padding:8px 14px;margin-bottom:12px}#status .grow,#status .mute{display:none}tr.mini td.w,tr.mini td.at{flex-basis:auto}tr.mini td[data-l]:has(.rest){display:none}.track{max-width:none}}
+/* A phone, upright or sideways, draws each row as a block: the title cell on its own line, the rest beside one another, each named by its data-l. */
+.sorts{display:none}#conlines{max-height:420px}
+@media (max-width:700px),(max-width:960px) and (max-height:500px){main{padding:14px 10px 32px}.panel,#attention{padding:14px 14px 16px;margin-bottom:12px;border-radius:12px}table,tbody{display:block}tr:has(th){display:none}
+tr{position:relative;display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}tr:hover td{background:none}
+td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty,td[data-l]:has(>.rest:empty){display:none}td.w,td.at{flex-basis:100%;width:auto;max-width:none}
+td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}tr:not(.mini) td[data-l] .rest{display:inline}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box;font-size:16px}
+#status{top:4px;border-radius:12px;padding:8px 14px;margin-bottom:12px}#status .grow,#status .mute:not(:only-child){display:none}tr.mini td.w,tr.mini td.at{flex-basis:auto}tr.mini td[data-l]:has(.rest){display:none}.track{max-width:none}
+/* A finger needs about 40 px, and the control that folds a row stands apart from the row's cancel. */
+button{min-height:40px;padding:6px 16px}.tabs{gap:8px}h2>button.head{padding:8px 0;margin:-8px 0}.runs summary,.stage summary{padding:8px 0}td.w>a{display:inline-block;padding:4px 0}
+td>.fold{position:absolute;top:6px;right:0}tr:has(.fold)>td.w{box-sizing:border-box;padding-right:56px}tr.mini:has(.fold){padding-right:56px;min-height:32px}tr.mini:has(.fold)>td.w{padding-right:0}
+.card .fold{min-height:32px;padding:0 13px;margin:-3px -6px 2px 6px}tr:not(.mini)>td:last-child:has(button){display:flex;flex-wrap:wrap;gap:10px;align-items:center}tr:not(.mini)>td:last-child>.rest{display:contents}td:last-child>.mute::first-letter{text-transform:uppercase}
+/* A tooltip needs a mouse, so what one adds to a value is written after it. */
+:is(td,.card,.gauge b) span[title]:not(.mute)::after{content:" · " attr(title);font-weight:400;overflow-wrap:anywhere}
+.sorts{display:contents}.keys{display:none}#finCount{white-space:nowrap}.lane h3{font-size:12px}.step{white-space:normal;min-width:90px}.stage summary{overflow-wrap:anywhere}#logbody,#conlines{max-height:min(420px,70vh)}}
+@media (max-width:700px){.gauges{grid-template-columns:repeat(2,1fr)}}
 </style></head><body><main>
 <header><h1>Deploy queue</h1><div id="msg"></div></header>
 <nav id="status"></nav>
 <div id="attention"></div>
 <section id="sec-queue" class="panel"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-queue')">Landing queue</button></h2><div id="inflight"></div></section>
-<section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
+<section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute keys" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
 <section id="sec-finished" class="panel finished"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-finished')">Recently finished landings <span id="finCount" class="mute"></span></button></h2><div id="landings"></div></section>
 <section id="sec-changes" class="panel changes"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-changes')">Changes</button></h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
@@ -297,10 +306,13 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   // The rows the finished toggle adds or removes under the other filters, not every finished row.
   const hid=Math.abs(rows.length-viewChanges(b.changes,b.stages,{...chg,finished:!chg.finished}).length);
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
-  const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
+  const arrow=k=>chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):'';
+  const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${arrow(k)}</th>`;
+  // A phone hides the table's header, so the same sorts are buttons in the filter bar there.
+  const sorts=[['change','change'],['stage','stage'],['in_state','in state']].map(([k,label])=>`<button class="tab${chg.sort===k?' on':''}" onclick="sortChg('${k}')">${label}${arrow(k)}</button>`).join('');
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
   chgShown=rows.map(c=>'chg:'+c.key);
-  const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'No batch')).join('')}</div>`
+  const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'No batch')).join('')}<span class="sorts"><span class="mute">sort</span>${sorts}</span></div>`
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="plain" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="plain" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
   return notes+bar+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick="setFolds(chgShown,false)">expand all</button><button class="plain" onclick="setFolds(chgShown,true)">minimize all</button></div><table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${changeName(c)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t"><span class="rest">${dismissCtl(c)} </span>${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 
@@ -382,7 +394,7 @@ function openConsole(name){consoleGame=name;document.getElementById('console').h
 function closeConsole(){consoleGame=null;document.getElementById('console').hidden=true;}
 const clock=t=>new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 function consoleView(b){if(!b.lines.length)return `<p class="mute">${esc(b.game)}: no console lines in the last 7 days</p>`;
-  return `<p class="mute">${esc(b.game)} · newest ${b.lines.length} lines, from Loki</p><pre id="conlines" style="max-height:420px">${b.lines.map(l=>`<span class="mute">${clock(l.ts)}</span> ${esc(l.line)}`).join('\n')}</pre>`;}
+  return `<p class="mute">${esc(b.game)} · newest ${b.lines.length} lines, from Loki</p><pre id="conlines">${b.lines.map(l=>`<span class="mute">${clock(l.ts)}</span> ${esc(l.line)}`).join('\n')}</pre>`;}
 async function pollConsole(){if(!consoleGame)return;const old=document.getElementById('conlines');
   const atBottom=!old||old.scrollTop+old.clientHeight>=old.scrollHeight-24;
   await panel('conbody',`/api/game-console?game=${encodeURIComponent(consoleGame)}`,consoleView);
