@@ -120,8 +120,8 @@ the caps or the schedule cannot quietly widen it.
   the primary checkout, and refuses when that command fails or prints no list.
   `hosts/tests/repo_crons/test_renovate_agent_unit.py` pins that the prompt names the same marker
   the rule's `groupName` carries, and
-  `tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py` asserts the
-  marker sits on exactly the per-package rules whose pin a denied role owns. Which rules carry
+  `tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py` asserts
+  the marker sits on exactly the per-package rules whose pin a denied role owns. Which rules carry
   it, and the three rounds that got the marker into a title, are on the docs page.
 - **What is routine** (operator ruling 2026-12-22, `files/renovate_floor.py:Routine`): a version
   bump of a Python development tool in `uv.lock` and `pyproject.toml` whose every file has been on
