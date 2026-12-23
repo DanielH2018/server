@@ -1,5 +1,6 @@
 """Unit tests for the bedroom lighting macros in custom_templates/lighting.jinja."""
 
+import pytest
 from jinja_harness import render_macro
 
 LIGHT = "lighting.jinja"
@@ -175,6 +176,7 @@ def _decision(
     presence=True,
     lux_allowed=True,
     light_on=False,
+    wake_due=True,
 ):
     return render_macro(
         LIGHT,
@@ -186,6 +188,7 @@ def _decision(
         presence,
         lux_allowed,
         light_on,
+        wake_due,
     )
 
 
@@ -203,9 +206,10 @@ def test_light_decision_presence_each_gate_blocks():
 
 
 def test_light_decision_passthrough_reasons_are_ungated():
-    # natural/wake/off ignore the flags (the caller already gated).
+    # natural/off ignore the flags (the caller already gated); wake heeds only its own.
     assert _decision("natural", manual_off=True, person_home=False) == "natural"
     assert _decision("wake", lux_allowed=False) == "wake"
+    assert _decision("wake", wake_due=False) == "noop"
     assert _decision("off", light_on=True) == "off"
 
 
@@ -253,3 +257,56 @@ def test_arrive_relight_allowed_truth_table():
     assert _arrive(False, False, False) == "False"  # not in the room
     assert _arrive(True, True, False) == "False"  # manual-off engaged
     assert _arrive(True, False, True) == "False"  # already on -> never re-stomp
+
+
+def test_wake_running_ends_with_the_window_or_a_stamp_of_this_wake():
+    assert render_macro(LIGHT, "wake_running", 20, NOW - 21 * 60, NOW) == "True"
+    assert render_macro(LIGHT, "wake_running", 20, NOW - 20 * 60, NOW) == "False"
+    assert render_macro(LIGHT, "wake_running", 45, None, NOW) == "False"
+
+
+def test_stamped_this_wake_counts_no_stamp_as_an_old_one():
+    assert render_macro(LIGHT, "stamped_this_wake", 20, None, NOW) == "False"
+
+
+@pytest.mark.parametrize(
+    ("data", "level"),
+    [
+        ({"brightness_pct": 40}, 40),
+        ({"brightness": 51}, 20),
+        ({"brightness_step_pct": -40}, -10),
+        ({"brightness_step": 51}, 50),
+        ({"color_temp_kelvin": 2700}, None),
+    ],
+)
+def test_asked_level_reads_every_way_to_name_a_level(data, level):
+    asked = render_macro(LIGHT, "asked_level", data, 30)
+    assert (float(asked) if asked else None) == (level and pytest.approx(level))
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "empty_s", "lit_s", "due"),
+    [
+        (74.9, 3000, 3000, False),
+        (75, 300, 3000, True),
+        (75, 299, 3000, False),
+        (76, 3000, 3000, False),
+        (89.9, 300, 3000, True),
+        (90, 300, 3000, False),
+        (75, -1, 3000, False),
+        (75, 3000, 240, True),
+        (75, 3000, 239, False),
+        (75, 3000, -1, False),
+    ],
+)
+def test_wake_absence_due_waits_half_an_hour_after_the_window(
+    elapsed, empty_s, lit_s, due
+):
+    assert render_macro(LIGHT, "wake_absence_due", elapsed, empty_s, lit_s) == str(due)
+
+
+@pytest.mark.parametrize(
+    ("brightness", "brighter"), [(None, False), (13, False), (14, True)]
+)
+def test_brighter_than_nightlight(brightness, brighter):
+    assert render_macro(LIGHT, "brighter_than_nightlight", brightness) == str(brighter)

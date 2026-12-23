@@ -96,7 +96,7 @@ def test_fan_dial_starts_the_nudge_without_waiting():
 
 
 def _light_step() -> dict:
-    (light_step, restart_window) = _dial_choice()["then"]
+    (_, light_step, restart_window) = _dial_choice()["then"]
     assert restart_window["service"] == "timer.start"
     return light_step
 
@@ -167,7 +167,9 @@ def test_fan_accumulator_reseeds_only_after_a_quiet_spell(
 
 def test_button_2_press_runs_bedtime_and_hold_toggles_sleep():
     branches = _button_branches()
-    assert branches["button_2_press_release"] == [{"service": "script.bedroom_bedtime"}]
+    assert branches["button_2_press_release"][-1] == {
+        "service": "script.bedroom_bedtime"
+    }
     assert "scene.bedroom_nightlight" in str(branches["button_2_hold_release"])
 
 

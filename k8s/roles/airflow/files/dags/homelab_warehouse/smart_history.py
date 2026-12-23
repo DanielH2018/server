@@ -2,9 +2,11 @@
 
 Scrutiny keeps a reading for every day only for about the last week. Before that it keeps
 points days apart, and then one a month, so the warehouse's nightly copy is the only daily
-record. A day's row per device and attribute is the latest reading Scrutiny holds dated that
-day. A day it no longer holds a reading for gets no row, which is how the catchup loads
-Scrutiny's sparser older points once.
+record. A day's row per device and attribute is the latest reading taken that day.
+
+Scrutiny stamps a reading with the end of its one-day window, so midnight ends the day the
+reading was taken on. It stamps its sparser older points twice, once per downsampling, so those
+points lie two or more days after their readings and no day loads from them.
 
 Rows are long-form, one per attribute, because NVMe and ATA disks report different
 attribute sets. A device is named by its WWN and model; its device name repeats across hosts.
@@ -23,6 +25,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta, timezone
 
 from .prom_rollup import read_json
+from .warehouse import DayNotHeld
 
 SCRUTINY_URL = "http://scrutiny.homelab.svc.cluster.local:8080"
 # The days before today Scrutiny keeps a reading for each one of.
@@ -43,14 +46,23 @@ def _start(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
 
 
-def is_complete(day: date, now: datetime) -> bool:
-    """Whether `day` has ended, so its last reading is final."""
-    return _start(day) + timedelta(days=1) <= now
-
-
 def in_daily_window(day: date, now: datetime) -> bool:
     """Whether Scrutiny still holds a reading for every day as recent as `day`."""
     return now - timedelta(days=DAILY_DAYS) <= _start(day)
+
+
+def require_held(day: date, now: datetime) -> None:
+    """Refuse a day whose readings Scrutiny does not hold whole.
+
+    Loading such a day would replace its rows with none, or with a reading from another day.
+
+    Raises:
+      DayNotHeld: `day` has not ended, or is older than the daily window.
+    """
+    if now < _start(day) + timedelta(days=1):
+        raise DayNotHeld("the day has not ended")
+    if not in_daily_window(day, now):
+        raise DayNotHeld(f"Scrutiny keeps daily readings for only {DAILY_DAYS} days")
 
 
 def _data(body: Mapping) -> Mapping:
@@ -89,8 +101,8 @@ def _reading_on(day: date, results: Sequence[Mapping]) -> Mapping | None:
         (at, r)
         for r in results
         if start
-        <= (at := datetime.fromisoformat(r["date"]))
-        < start + timedelta(days=1)
+        < (at := datetime.fromisoformat(r["date"]))
+        <= start + timedelta(days=1)
     ]
     return max(held, key=lambda pair: pair[0], default=(None, None))[1]
 
@@ -98,7 +110,7 @@ def _reading_on(day: date, results: Sequence[Mapping]) -> Mapping | None:
 def smart_rows(
     day: date, devices: Mapping[str, str], details: Mapping[str, Mapping]
 ) -> list[tuple]:
-    """One `attribute_daily` row per device and attribute with a reading dated `day`."""
+    """One `attribute_daily` row per device and attribute with a reading taken on `day`."""
     rows = []
     for wwn, model in sorted(devices.items()):
         reading = _reading_on(day, details[wwn]["smart_results"])

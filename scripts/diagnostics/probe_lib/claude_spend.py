@@ -24,7 +24,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from lib import observability
 from diagnostics.probe_lib.health_alerts import prom_query
-from lib.obs_api import loki_query_url
+from lib.obs_api import CLAUDE_CODE_STREAM, loki_query_url
 
 DESKTOP = "claude-desktop"
 COORDINATOR = "desktop-coordinator"
@@ -52,7 +52,7 @@ def coordinator_logql(window_s: float) -> str:
     """
     shapes = "|".join(COORDINATOR_PARAMETERS)
     return (
-        'sum by (session_id) (count_over_time({service_name="claude-code"} '
+        f"sum by (session_id) (count_over_time({CLAUDE_CODE_STREAM} "
         f'| app_entrypoint="{DESKTOP}" | event_name="tool_result" '
         f"| tool_parameters=~`({shapes})` [{window_s}s]))"
     )

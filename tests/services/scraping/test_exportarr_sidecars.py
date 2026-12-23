@@ -26,15 +26,13 @@ def _docs():
     return list(rendered_docs())
 
 
-def _sidecars() -> dict[str, dict]:
-    """{role: the rendered exportarr sidecar container} for the three *arr Deployments.
+def _sidecar_args() -> dict[str, list[str]]:
+    """{role: the args of its rendered exportarr sidecar} for the *arr Deployments.
 
-    Every guard below that reads one field off the sidecar goes through here, so the
-    non-vacuity check is written once: a renamed container or a render that dropped a role
-    leaves the dict short, and each caller asserts `set(...) == set(ARRS)` against it. A loop
-    that `continue`s past everything asserts over nothing.
+    A renamed container or a render that dropped a role leaves the dict short, so a caller
+    asserts `set(...) == set(ARRS)` first.
     """
-    found: dict[str, dict] = {}
+    found: dict[str, list[str]] = {}
     for role, name, doc in _docs():
         if doc.get("kind") != "Deployment" or role not in ARRS:
             continue
@@ -42,18 +40,8 @@ def _sidecars() -> dict[str, dict]:
             continue
         for container in doc["spec"]["template"]["spec"]["containers"]:
             if container.get("name") == "exportarr":
-                found[role] = container
+                found[role] = container["args"]
     return found
-
-
-def _census(found: dict) -> None:
-    """Refuse a short census. Every caller reads a field off `_sidecars()`, so a role missing
-    from the dict means that role rendered no `exportarr` container at all — never that the
-    field is absent from one."""
-    assert set(found) == set(ARRS), (
-        f"rendered no exportarr sidecar for {sorted(set(ARRS) - set(found))} — the guard "
-        "below would pass vacuously"
-    )
 
 
 def test_every_arr_runs_an_exportarr_sidecar():
@@ -162,11 +150,6 @@ def test_every_arr_renders_its_exportarr_secret():
         and doc["metadata"]["name"].endswith("-exportarr")
     }
     assert found == {f"{a}-exportarr" for a in ARRS}
-
-
-def _sidecar_args() -> dict[str, list[str]]:
-    """{role: the exportarr sidecar's rendered args} for the three *arr Deployments."""
-    return {role: c["args"] for role, c in _sidecars().items()}
 
 
 def test_only_sonarr_enables_the_additional_metrics_collector():

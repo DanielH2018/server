@@ -17,6 +17,7 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 | bedroom_light_expected_color_temp | `input_number.bedroom_light_expected_color_temp` | Bedroom light expected color temp |
 | bedroom_manual_off | `input_boolean.bedroom_manual_off` | Bedroom manual off override |
 | bedroom_sleep_mode | `input_boolean.bedroom_sleep_mode` | Bedroom sleep mode |
+| bedroom_wake_hand_level | `input_datetime.bedroom_wake_hand_level` | Bedroom wake hand level |
 | bedroom_wake_released | `input_datetime.bedroom_wake_released` | Bedroom wake released |
 | ha_heartbeat | `input_datetime.ha_heartbeat` | HA heartbeat |
 
@@ -27,3 +28,7 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 - **`light.0x001788010ff47ed0`** ← `automation.bedroom_bulb_rejoin_sync`
 - **`light.0x001788010ff4ac53`** ← `automation.bedroom_bulb_rejoin_sync`
 - **`light.bedroom_lights`** ← `automation.bedroom_bulb_rejoin_sync`, `automation.bedroom_color_tracking`, `automation.bedroom_lights_off_retry`, `automation.bedroom_tap_dial_control`, `script.bedroom_alert_pulse`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_preview_wake`, `script.bedroom_run_scenario`, `script.bedroom_set_natural_brightness`
+
+## Unresolved (templated) write targets
+
+- `script.bedroom_wake_hand_level`: `{{ ['input_datetime.bedroom_wake_hand_level'] + (['input_datetime.bedroom_wake_released'] if dims else []) }}`

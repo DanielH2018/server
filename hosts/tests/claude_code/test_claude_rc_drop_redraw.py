@@ -87,23 +87,27 @@ def test_the_commands_exit_status_reaches_systemd():
 
 def test_the_shutdown_event_lands_when_systemd_terminates_the_whole_unit():
     """A stop sends SIGTERM to every process in the cgroup, so the filter must outlive claude."""
+    # A handler would race the wait: a signal between the last bytecode check and a sleep's
+    # syscall runs its handler only once the sleep ends. A blocked one stays pending.
     child = (
-        "import os, signal, sys, time\n"
-        "def stop(*_):\n"
-        "    time.sleep(0.5)\n"
-        f"    os.write(1, {(EVENTS[3] + chr(10)).encode()!r})\n"
-        "    sys.exit(0)\n"
-        "signal.signal(signal.SIGTERM, stop)\n"
+        "import os, signal, time\n"
+        "signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})\n"
         "os.write(1, b'up\\n')\n"
-        "time.sleep(30)\n"
+        "signal.sigwait({signal.SIGTERM})\n"
+        "time.sleep(0.5)\n"
+        f"os.write(1, {(EVENTS[3] + chr(10)).encode()!r})\n"
     )
-    wrapper = subprocess.Popen(
+    with subprocess.Popen(
         [SCRIPT, sys.executable, "-c", child],
         stdout=subprocess.PIPE,
         start_new_session=True,
-    )
-    assert wrapper.stdout is not None
-    assert wrapper.stdout.readline() == b"up\n"
-    os.killpg(wrapper.pid, signal.SIGTERM)
-    out, _ = wrapper.communicate(timeout=30)
+    ) as wrapper:
+        try:
+            assert wrapper.stdout is not None
+            assert wrapper.stdout.readline() == b"up\n"
+            os.killpg(wrapper.pid, signal.SIGTERM)
+            out, _ = wrapper.communicate(timeout=30)
+        except BaseException:
+            os.killpg(wrapper.pid, signal.SIGKILL)
+            raise
     assert out.decode() == EVENTS[3] + "\n"

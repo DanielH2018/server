@@ -270,6 +270,33 @@ KNOWN = (
         ),
     ),
     Known(
+        13064,
+        "the wake ramp overrules a dimmer level",
+        WHEN_FOUND,
+        "a_hand_set_level_is_kept",
+        day(
+            f"{MONDAY} 06:30",
+            1.5,
+            ("06:30", "go", "room"),
+            ("06:30", "alarms", 30.0),
+            ("07:20:30", "voice", 8),
+        ),
+    ),
+    Known(
+        13064,
+        "the wake ramp overrules the dial",
+        WHEN_FOUND,
+        "a_hand_set_level_is_kept",
+        day(
+            f"{MONDAY} 06:30",
+            1.5,
+            ("06:30", "go", "room"),
+            ("06:30", "alarms", 30.0),
+            ("07:21:20", "dial", "button_4_hold_release"),
+            ("07:21:30", "dial", "dial_rotate_left_step"),
+        ),
+    ),
+    Known(
         13065,
         "an alert flashes red over a sleeper under the nightlight",
         WHEN_FOUND,

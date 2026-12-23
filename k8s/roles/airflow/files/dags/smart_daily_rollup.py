@@ -2,8 +2,8 @@
 
 One run per UTC day. `load` replaces the day's rows in `smart.attribute_daily` with the last
 reading Scrutiny holds for each active device that day; `check` reads them back and fails the
-run on a recent day missing a device or a temperature out of bounds. The catchup from
-2026-07-01 loads whichever older days Scrutiny's downsampled history still holds.
+run on a recent day missing a device or a temperature out of bounds. A day older than
+Scrutiny's daily readings is skipped, so clearing its run keeps the rows it has.
 """
 
 from collections.abc import Mapping, Sequence
@@ -11,12 +11,11 @@ from datetime import date, datetime, timezone
 
 from homelab_warehouse import smart_history as sh
 from homelab_warehouse.airflow_dag import daily_rollup
-from homelab_warehouse.warehouse import DayNotHeld, TableRows
+from homelab_warehouse.warehouse import TableRows
 
 
 def rows(day: date) -> TableRows:
-    if not sh.is_complete(day, datetime.now(timezone.utc)):
-        raise DayNotHeld("the day has not ended")
+    sh.require_held(day, datetime.now(timezone.utc))
     devices = sh.active_devices(sh.fetch_summary())
     details = {wwn: sh.fetch_details(wwn) for wwn in devices}
     return {sh.SMART_TABLE: sh.smart_rows(day, devices, details)}

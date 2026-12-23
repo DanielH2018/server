@@ -97,7 +97,7 @@ def _env() -> Environment:
 
 
 @lru_cache(maxsize=None)
-def _wrapper(source: str) -> Template:
+def _compiled(source: str) -> Template:
     return _env().from_string(source)
 
 
@@ -113,7 +113,7 @@ def render_macro(file: str, macro: str, *args, **kwargs) -> str:
     pos = ", ".join(f"a{i}" for i in range(len(args)))
     kw = ", ".join(f"{k}=k_{k}" for k in kwargs)
     call = ", ".join(p for p in (pos, kw) if p)
-    template = _wrapper(
+    template = _compiled(
         "{%% from '%s' import %s %%}{{ %s(%s) }}" % (file, macro, macro, call)
     )
     return template.render(**ctx).strip()
@@ -124,4 +124,4 @@ def render_template(source: str, **ctx) -> str:
 
     The caller passes the HA globals the template reads (states, state_attr, now, ...) as `ctx`.
     """
-    return _env().from_string(source).render(**ctx).strip()
+    return _compiled(source).render(**ctx).strip()
