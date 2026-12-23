@@ -14,8 +14,10 @@ import pytest
 from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
+from deploy_tools import bundle_gates
 from renderer import homelab_render
 from renderer.renderer_lib.restart import RESTART_ANNOTATION
+from secrets_mgmt import cluster_vars
 
 TAG = "code-server"
 KEY = "code_server_password"
@@ -48,8 +50,8 @@ def bundles(tmp_path_factory) -> tuple[Path, Path]:
     """Two renders that differ only in the ciphertext of `KEY`'s file."""
     root = tmp_path_factory.mktemp("value-files")
     return (
-        _render(root / "first", "ENC[AES256_GCM,data:first]"),
-        _render(root / "second", "ENC[AES256_GCM,data:second]"),
+        _render(root / "first", "ENC[AES256_GCM,data:MQ==,iv:aQ==,tag:dA==,type:str]"),
+        _render(root / "second", "ENC[AES256_GCM,data:Mg==,iv:aQ==,tag:dA==,type:str]"),
     )
 
 
@@ -68,7 +70,7 @@ def test_the_cluster_vars_kind_lists_the_cluster_file_and_the_value_file(bundles
     [secret] = as_object_list(generator["secretGenerator"], "secretGenerator")
     assert secret["envs"] == ["cluster-vars.sops.env", f"{KEY}.sops.env"]
     assert (directory / f"{KEY}.sops.env").read_text() == (
-        f"{KEY}=ENC[AES256_GCM,data:first]\n"
+        f"{KEY}=ENC[AES256_GCM,data:MQ==,iv:aQ==,tag:dA==,type:str]\n"
     )
     assert not (directory / f"{UNREAD}.sops.env").exists()
 
@@ -76,3 +78,15 @@ def test_the_cluster_vars_kind_lists_the_cluster_file_and_the_value_file(bundles
 def test_a_new_ciphertext_in_the_file_moves_the_restart_digest(bundles):
     first, second = bundles
     assert _checksum(first) != _checksum(second)
+
+
+def test_the_publish_gates_take_the_copy_as_ciphertext(bundles, tmp_path):
+    out = bundles[0]
+    copies = sorted((out / "cluster" / "cluster-vars").glob("*.sops.env"))
+    assert [p.name for p in copies] == ["cluster-vars.sops.env", f"{KEY}.sops.env"]
+    assert cluster_vars.main(["check", "--ciphertext-only", *map(str, copies)]) == 0
+    assert bundle_gates.gates(out, [TAG]) == []
+
+    plain = tmp_path / f"{KEY}.sops.env"
+    plain.write_text(f"{KEY}=hunter2\n")
+    assert cluster_vars.main(["check", "--ciphertext-only", str(plain)]) == 1
