@@ -15,6 +15,7 @@ import pytest
 
 from dataclasses import replace
 
+from lib import secret_store
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from deploy_tools import bundle_census, ci_images
 from lib import image_digests, yaml_fast
@@ -114,7 +115,7 @@ def test_a_render_of_every_target_builds_every_image():
     A builder role that left the render targets would drop its context from the full render,
     and from `cluster_vars.py` and `standalone_map.py`, which render the same tag set.
     """
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     built = images.render_images(
         placeholders.placeholder_vars(keys), tags=cluster.select_tags(None)
     )
@@ -187,7 +188,7 @@ def test_every_consumer_ref_equals_tags_json(out):
 def test_a_consumer_rendered_from_another_tag_map_is_flagged(out):
     """The red half: the consumer names an image no build produced."""
     stubs = {
-        **placeholders.placeholder_vars(homelab_render.secret_keys()),
+        **placeholders.placeholder_vars(secret_store.names()),
         "k8s_built_image_tags": {"nut": "sha-000000000000"},
     }
     rendered = cluster.render_tag("nut", stubs)
@@ -244,7 +245,7 @@ def test_a_kustomization_path_into_cluster_is_clean():
 
 
 def test_a_context_that_reads_a_secret_is_flagged():
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     leak = images.BuiltImage(
         "nut", {"Dockerfile": f"ENV P={placeholders.sentinel(keys[0])}\n"}, "sha-0"
     )

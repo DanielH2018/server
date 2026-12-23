@@ -8,6 +8,7 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_vendored.py
 
 import pytest
 
+from lib import secret_store
 from deploy_tools.bundle_census import census
 from deploy_tools.bundle_gates import source
 from lib import yaml_fast
@@ -267,7 +268,7 @@ def test_a_stub_render_writes_the_vendored_files(tmp_path, vendoring):
 
 
 def test_both_round_trip_sides_carry_the_vendored_files(tmp_path, vendoring):
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     passes = stub_passes(shadow_diff.stub_vars(), keys, frozenset())[:1]
     sides = render_sides(
         tmp_path / "rt", ["littlelink"], keys, passes, vendored=vendoring

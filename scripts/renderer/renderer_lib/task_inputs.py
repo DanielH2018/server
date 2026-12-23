@@ -20,7 +20,7 @@ import jinja2
 
 from lib import yaml_fast
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.derived import content_tag
 from renderer.builders.image_context import context_data
 from renderer.renderer_lib.environment import evaluate, renderer_env
@@ -130,7 +130,7 @@ def site_variables(site: BuildSite, ctx: dict) -> dict:
     # ships and never a build's context. The operator ruled on 2026-12-17 (#11188) that rule
     # 5's scan of the templates goes, and this guard replaces what it kept from them.
     # (ADR-0046)
-    secrets = frozenset(secret_keys())
+    secrets = frozenset(secret_store.names())
     defaults = cast(dict, _parsed(IMAGE_BUILDER / "defaults" / "main.yml"))
     variables = {**defaults, **{k: v for k, v in ctx.items() if k not in secrets}}
     return {

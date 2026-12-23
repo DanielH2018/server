@@ -60,7 +60,7 @@ from lib.repo_paths import (
     BUILDER_LIB,
     builder_files,
 )
-from renderer.builders.secret import plain, wrap
+from renderer.builders.secret_ref import plain, wrap
 from renderer.builders.secret_tokens import (
     TOKENS_A,
     TOKENS_B,

@@ -16,10 +16,10 @@ from collections.abc import Mapping, Sequence
 import pytest
 
 import pihole_sibling_guard
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import SECRETS
 from lib.role_files import cluster_vars_source_path
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -210,8 +210,7 @@ def _render_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
     tree = tmp_path
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
-    (tree / "secrets").mkdir()
-    shutil.copy(SECRETS / "cluster-vars.source", tree / "secrets")
+    copy_digest_inputs(tree)
     if edit:
         edit(role)
     return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles")

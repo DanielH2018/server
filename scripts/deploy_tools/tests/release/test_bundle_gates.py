@@ -30,9 +30,10 @@ secretGenerator:
 
 @pytest.fixture
 def inputs(tmp_path):
-    """The fixture `secrets.yml` and shared vars, as gate keyword arguments."""
-    secrets = tmp_path / "secrets.yml"
-    secrets.write_text("domain: ENC[x]\nemail: ENC[x]\nsops:\n  version: 3\n")
+    """A fixture `secrets/` directory and shared vars, as gate keyword arguments."""
+    (tmp_path / "secrets.yml").write_text(
+        "domain: ENC[x]\nemail: ENC[x]\nsops:\n  version: 3\n"
+    )
     estate_vars = tmp_path / "estate-vars.yml"
     estate_vars.write_text(f"domain: {DOMAIN}\n")
     inventory = Inventory(
@@ -40,7 +41,7 @@ def inputs(tmp_path):
         k8s_vars=tmp_path / "k8s-vars.yml",
         host_vars=tmp_path / "hosts",
     )
-    return {"secrets": secrets, "inventory": inventory}
+    return {"secrets_dir": tmp_path, "inventory": inventory}
 
 
 def _gates(tmp_path, inputs, files, published=("bento-pdf",), kinds=()):
@@ -75,7 +76,7 @@ def test_a_secret_key_reference_in_a_tag_without_post_build_is_flagged(
 ):
     extra = {"configmap.yaml": CONFIGMAP.format(value='"${email}"')}
     assert _gates(tmp_path, inputs, _bento(extra)) == [
-        "source: cluster/bento-pdf/configmap.yaml holds ${email}, a key of secrets.yml, "
+        "source: cluster/bento-pdf/configmap.yaml holds ${email}, a secret's name, "
         "and the Kustomization bento-pdf in flux/bento-pdf.yaml has no postBuild"
     ]
 
@@ -166,8 +167,8 @@ def test_a_deferred_document_without_post_build_over_a_secret_key_is_flagged(
 ):
     """The gate read only the file's first document and walked only `cluster/<tag>/`."""
     assert _gates(tmp_path, inputs, _deferring()) == [
-        "source: cluster/bento-pdf-deferred/configmap.yaml holds ${email}, a key of "
-        "secrets.yml, and the Kustomization bento-pdf-deferred in flux/bento-pdf.yaml has "
+        "source: cluster/bento-pdf-deferred/configmap.yaml holds ${email}, a secret's "
+        "name, and the Kustomization bento-pdf-deferred in flux/bento-pdf.yaml has "
         "no postBuild"
     ]
 
@@ -240,7 +241,5 @@ def test_a_stub_value_in_a_configmap_is_flagged(tmp_path, inputs):
 
 
 def test_a_secrets_file_with_no_key_fails_every_gate(tmp_path, inputs):
-    inputs["secrets"].write_text("sops:\n  version: 3\n")
-    assert _gates(tmp_path, inputs, _bento()) == [
-        f"gates: {inputs['secrets']} names no key"
-    ]
+    (tmp_path / "secrets.yml").write_text("sops:\n  version: 3\n")
+    assert _gates(tmp_path, inputs, _bento()) == [f"gates: {tmp_path} names no secret"]

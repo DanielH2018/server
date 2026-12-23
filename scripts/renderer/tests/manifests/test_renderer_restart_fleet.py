@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from lib import secret_store
 from lib.exit_codes import RENDER_OK
 from renderer.renderer_lib.documents import parse_documents
 from renderer import homelab_render
@@ -78,9 +79,7 @@ def renders(tmp_path_factory) -> dict[str, Path]:
     """Both roles rendered: `base` as committed, then `edited`."""
     root = tmp_path_factory.mktemp("restart-fleet")
     source = root / "cluster-vars.source"
-    source.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
-    )
+    source.write_text("".join(f"{key} {'d' * 64}\n" for key in secret_store.names()))
     cluster_file = root / "cluster-vars.sops.env"
     cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     outs = {}
@@ -133,7 +132,7 @@ def _observability_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
 
     `edit` adds a board to one dashboard ConfigMap and a rule file to `prometheus-rules`.
     """
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     (tag,) = render_placeholders(["observability"], keys).tags
     if edit:
         for name in (DASHBOARDS, "prometheus-rules.yaml"):

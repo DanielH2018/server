@@ -26,17 +26,17 @@ from renderer.builders.payload import (
     role_file_base64,
 )
 from renderer.builders.isolation import PACKAGE
-from renderer.builders.secret import wrap
+from renderer.builders.secret_ref import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderError,
     render_tag,
     role_context,
 )
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.template_filters.role_label import ROLE_LABEL
 
-SECRET = secret_keys()[0]
+SECRET = secret_store.names()[0]
 
 PLAIN = """\
 def manifests(ctx):

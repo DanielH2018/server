@@ -19,6 +19,7 @@ import pytest
 
 import apply_prefs
 import qbittorrent_job
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -333,8 +334,7 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> list[dict]:
     """
     tree = tmp_path
     shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
-    (tree / "secrets").mkdir()
-    shutil.copy(SECRETS / "cluster-vars.source", tree / "secrets")
+    copy_digest_inputs(tree)
     if edit:
         edit(tree)
     return _docs(

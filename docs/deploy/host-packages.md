@@ -96,10 +96,12 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
 - **A unit that cannot start yet.** A unit whose rendered outputs do not exist, or whose call
   fails, is added to `pending.json` and keeps its old hash in `applied.json`. The run exits 1,
   so the host holds. The next run tries it again.
-- **A package that ships `secrets-unit`.** The manifest then carries `secrets_inputs_sha256`.
-  When it differs from `applied.json`, or `homelab-secrets.service` is not active, reconcile runs
-  a blocking `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only
-  once that unit is active and every credential and output in `secrets.json` exists. A package
+- **A package that ships `secrets-unit`.** The package holds the host's SOPS file and each
+  `secrets/values/` file whose name the host's tree names (`secret-rotation.md`, *A secret in
+  its own file*). The manifest then carries `secrets_inputs_sha256`. When it differs from
+  `applied.json`, or `homelab-secrets.service` is not active, reconcile runs a blocking
+  `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
+  that unit is active and every credential and output in `secrets.json` exists. A package
   without the field makes no call that names `homelab-secrets`, as the Pi's did until H4.5.
 - **A legacy entry whose replacement failed to start.** Reconcile keeps the entry while a unit
   the same component or package spec ships failed to start in that run, and logs
