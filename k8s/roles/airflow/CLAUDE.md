@@ -38,7 +38,7 @@ the catalogue of what each DAG loads.
   an hour-long gap or a value out of bounds.
 - **A day the source no longer wholly holds is skipped, not loaded.** The function that reads
   it raises `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DayNotHeld`.
-  Prometheus' 7GB size cap binds before its 30-day time cap, so
+  Prometheus' size cap can delete a day before its 30-day time cap does, so
   `k8s/roles/airflow/files/dags/homelab_warehouse/prom_rollup.py:held_window` reads the
   oldest sample live.
 - **Transforms stay stdlib-only and Airflow-free**, so the role's tests import them without

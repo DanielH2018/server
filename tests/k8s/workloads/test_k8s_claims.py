@@ -7,9 +7,10 @@ name the claims they must find and refuse a claim with two creators.
 Run: uv run pytest tests/k8s/workloads/test_k8s_claims.py
 """
 
+import re
 from collections import Counter
 
-from _k8s_render import rendered_docs
+from _k8s_render import rendered_docs, rendered_role_docs
 
 
 def _from_k8s_claims(name: str, doc: dict) -> bool:
@@ -51,7 +52,7 @@ _KNOWN_CLAIMS = {
     ("homelab", "media-data"): ("media-local", "400Gi"),
     # A render that dropped `namespace` would create empty claims in homelab beside the live ones.
     ("observability", "loki-data"): ("longhorn-nobackup", "10Gi"),
-    ("observability", "prometheus-data"): ("longhorn-nobackup", "12Gi"),
+    ("observability", "prometheus-data"): ("longhorn-nobackup", "19Gi"),
     ("observability", "grafana-data"): ("longhorn-nobackup", "1Gi"),
     ("observability", "tempo-data"): ("longhorn-nobackup", "5Gi"),
 }
@@ -155,3 +156,45 @@ def test_every_claim_renders_from_k8s_claims():
         "these files render a PersistentVolumeClaim; declare it in the role's "
         f"k8s_claims instead: {claims_from_other_templates(pvcs)}"
     )
+
+
+# Prometheus reads `GB` as GiB, so both spellings are one unit.
+_GIB = re.compile(r"(\d+)(?:GB|Gi)")
+
+
+def retention_share(size_cap: str, claim: str) -> float:
+    """The share of `claim`, such as `19Gi`, that Prometheus' `size_cap`, such as `11GB`, takes."""
+    parsed = [_GIB.fullmatch(text) for text in (size_cap, claim)]
+    cap, volume = [int(match.group(1)) for match in parsed if match]
+    return cap / volume
+
+
+def share_is_safe(share: float) -> bool:
+    """Compaction needs the rest of the volume; a smaller cap wastes it."""
+    return 0.5 <= share <= 0.6
+
+
+def test_prometheus_size_cap_stays_well_under_its_claim():
+    docs = [doc for _role, _name, doc in rendered_role_docs("observability")]
+    [claim] = [
+        doc["spec"]["resources"]["requests"]["storage"]
+        for doc in docs
+        if doc.get("kind") == "PersistentVolumeClaim"
+        and doc["metadata"]["name"] == "prometheus-data"
+    ]
+    flag = "--storage.tsdb.retention.size="
+    [size_cap] = [
+        arg.removeprefix(flag)
+        for doc in docs
+        if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "prometheus"
+        for container in doc["spec"]["template"]["spec"]["containers"]
+        for arg in container.get("args", [])
+        if arg.startswith(flag)
+    ]
+    share = retention_share(size_cap, claim)
+    assert share_is_safe(share), f"{size_cap} is {share:.0%} of {claim}"
+
+
+def test_a_size_cap_or_a_claim_raised_alone_is_flagged():
+    assert not share_is_safe(retention_share("11GB", "12Gi"))
+    assert not share_is_safe(retention_share("7GB", "19Gi"))

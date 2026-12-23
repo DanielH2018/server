@@ -293,7 +293,7 @@ sets equal.
 temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
 checks. Its Pi pressure rules replace the Prometheus half
 of `pi_pressure`. `HostClockUnsynchronised` ports no bridge check: it pages
-a host whose kernel reports its clock as not synchronized, or more than 0.5s off, for 15 minutes.
+a host whose kernel reports its clock as not synchronized for 15 minutes.
 The generator renders each host its own copy, as for `host-checks`.
 
 ## blackbox-ingress

@@ -479,6 +479,102 @@ tests:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
               description: Pod valheim-7c9d-k2m4q has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add it to the override table in workload-service.yaml, or label it.
 
+  # K8sNodeNotReady. daniel-server's Ready turns Unknown at minute 3 and fires 2 minutes later.
+  # Its series vanish at minute 8, and the alert keeps firing through the change.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 0x4 stale'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="unknown"}'
+        values: '0x2 1x4 stale'
+    alert_rule_test:
+      - alertname: K8sNodeNotReady
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: K8sNodeNotReady
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {service: daniel-server, severity: critical}
+            exp_annotations:
+              summary: 'daniel-server: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+      - alertname: K8sNodeNotReady
+        eval_time: 8m
+        exp_alerts:
+          - exp_labels: {service: daniel-server, severity: critical}
+            exp_annotations:
+              summary: 'daniel-server: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+      - alertname: K8sNodeNotReady
+        eval_time: 9m
+        exp_alerts:
+          - exp_labels: {service: daniel-server, severity: critical}
+            exp_annotations:
+              summary: 'daniel-server: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+
+  # Ready is False rather than Unknown on daniel-server, and the series is there throughout.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 0x10'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="false"}'
+        values: '0x2 1x10'
+    alert_rule_test:
+      - alertname: K8sNodeNotReady
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {service: daniel-server, severity: critical}
+            exp_annotations:
+              summary: 'daniel-server: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+
+  # A 1-minute gap stays quiet, and so does daniel-box's own, which this rule cannot report.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x2 0x10'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 0 1x10'
+    alert_rule_test:
+      - alertname: K8sNodeNotReady
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: K8sNodeNotReady
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: K8sNodeNotReady
+        eval_time: 12m
+        exp_alerts: []
+
+  # daniel-server's series vanish while kube-state-metrics still reports daniel-box.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 stale'
+    alert_rule_test:
+      - alertname: K8sNodeNotReady
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: K8sNodeNotReady
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {service: daniel-server, severity: critical}
+            exp_annotations:
+              summary: 'daniel-server: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+
   # The GPU resource: advertised at 0 for ten minutes, then at 1. The cpu series keeps
   # kube_node_status_allocatable present throughout, so this is the resource going away, not
   # the collector.
