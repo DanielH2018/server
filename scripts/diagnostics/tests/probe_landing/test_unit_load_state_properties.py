@@ -1,7 +1,7 @@
 """`probe.py unit` and `probe.py lander` over generated `systemctl show` answers.
 
-systemd answers `LoadState` for every unit name, so an answer without one is a failed read. Any
-answer that carries one is a verdict.
+systemd answers `LoadState` for every unit name, so an answer without one is a failed read. An
+answer that names a state other than `loaded` is the fail verdict.
 """
 
 import pytest
