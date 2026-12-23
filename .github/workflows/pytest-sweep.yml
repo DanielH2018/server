@@ -153,12 +153,12 @@ jobs:
           fi
 
   # Its own job, so a red test or a suite that hits its time limit still leaves fresh tables.
-  # `record` runs every module alone under `strace`, which took 2,449s at four jobs here, and a
-  # module that fails or skips gets no row and runs on every pull request.
+  # `record` runs every module alone under `strace`, which took 1,768 to 3,537s at four jobs here.
+  # A module that fails or skips gets no row and runs on every pull request.
   tables:
     name: test tables (nightly sweep)
     runs-on: ubuntu-26.04
-    timeout-minutes: 90 # about twice a recording and the setup before it
+    timeout-minutes: 150 # over twice the slowest recording seen; a run stopped here stores nothing
     permissions:
       contents: read
       actions: read # lists and downloads the tables and CI's leg logs
