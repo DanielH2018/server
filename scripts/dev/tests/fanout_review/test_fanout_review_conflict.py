@@ -208,7 +208,8 @@ def test_a_resumed_unit_resumes_the_first_session_for_the_conflict_place_resume_
 def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
     tmp_path, why
 ):
-    pipeline, run = _ended(tmp_path)
+    pipeline, run = _ended(tmp_path, heads=("bbb",))
+    run.given.append("aaa")
     state = tmp_path / "state"
     state.mkdir()
     saved = {"head": "aaa", "blocker": "needs input: the first hold.", **why}
