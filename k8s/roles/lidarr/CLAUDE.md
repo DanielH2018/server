@@ -8,7 +8,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=lidarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/lidarr` (built here), `ghcr.io/onedr0p/exportarr`
-  (`lidarr_k8s_exportarr_image`)
+  (`k8s_exportarr_image`)
 - **Route:** `lidarr.<domain>` · `lidarr.local.<domain>`, Authelia one_factor
 - **Claims:** `lidarr-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
   `media-data` (not Longhorn (media-local)), `lidarr-backups` (weekly -> B2 (default target))
@@ -61,7 +61,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   with a daily zip and a shorter retention, brings the bound under a week. That is the
   operator's decision under the ruling above.
 
-## Edit the manifest through the shared arr shape and the pins in `defaults/main.yml`
+## Edit the manifest through the shared arr shape and the settings in `defaults/main.yml`
 
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
   `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr

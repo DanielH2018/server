@@ -56,7 +56,6 @@ def deployment(ctx: Context) -> Manifest:
     return servarr.deployment(
         ctx,
         "lidarr",
-        exportarr_image=ctx["lidarr_k8s_exportarr_image"],
         rollout_timeout=ROLLOUT_TIMEOUT,
         log_level=ctx["lidarr_k8s_log_level"],
         log_rotate=ctx["lidarr_k8s_log_rotate"],
