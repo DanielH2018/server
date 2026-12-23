@@ -1,0 +1,310 @@
+"""`secret.py set`, `check` and `move`, over the real `sops` and throwaway keys.
+
+Every case runs against the fixture repository of `_secret_tree.py`. No case reads the real
+`secrets/`, and no case prints a value.
+
+Run: uv run pytest scripts/secrets_mgmt/tests/test_secret.py
+"""
+
+import io
+import subprocess
+
+import pytest
+import yaml
+
+from _secret_tree import VALUES, make_secret_tree
+from lib import secret_store, yaml_fast
+from lib.json_types import as_list, as_object
+from renderer.renderer_lib.environment import RenderError
+from secrets_mgmt import secret
+from secrets_mgmt.cluster_vars_check import file_recipients
+from secrets_mgmt.host_secrets import check as host_check
+
+
+@pytest.fixture
+def fixture(tmp_path):
+    return make_secret_tree(tmp_path)
+
+
+def _run(fixture, monkeypatch, *argv: str, stdin: str = "") -> int:
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    return secret.main(
+        list(argv), fixture.tree, fixture.render, fixture.tools(), fixture.run
+    )
+
+
+def _file(fixture, name: str):
+    return secret_store.value_file(name, fixture.tree.secrets_dir)
+
+
+def _keys_of(fixture, name: str) -> set[str]:
+    held = file_recipients(_file(fixture, name).read_text(), dotenv=True)
+    return {owner for owner, public in fixture.public.items() if public in held}
+
+
+def _plain(fixture, name: str) -> str:
+    return fixture.decrypt(_file(fixture, name)).removeprefix(f"{name}=")
+
+
+@pytest.mark.parametrize(
+    ("name", "packages", "owners"),
+    [
+        ("new_token", [], {"recovery", "daniel-box", "cluster"}),
+        (
+            "new_host_token",
+            ["daniel-server"],
+            {"recovery", "daniel-box", "daniel-server"},
+        ),
+        ("new_ui_login", [], {"recovery", "daniel-box"}),
+    ],
+    ids=["cluster", "one-host", "no-reader"],
+)
+def test_set_encrypts_to_exactly_the_readers_the_tree_names(
+    fixture, monkeypatch, capsys, name, packages, owners
+):
+    if "cluster" in owners:
+        fixture.referenced.add(name)
+    for host in packages:
+        package = fixture.tree.root / "hosts" / host / "package.yml"
+        spec = as_object(yaml_fast.safe_load(package.read_text()), "package.yml")
+        spec["credentials"] = [*as_list(spec["credentials"], "credentials"), name]
+        package.write_text(yaml.safe_dump(spec))
+
+    assert _run(fixture, monkeypatch, "set", name, stdin="s3cretzq\n") == 0
+
+    assert _keys_of(fixture, name) == owners
+    assert _plain(fixture, name) == "s3cretzq\n"
+    out = capsys.readouterr()
+    assert "s3cretzq" not in out.out + out.err
+    assert "readers: " in out.out
+    assert _run(fixture, monkeypatch, "check") == 0
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["a#b=c", " spaced out ", '"quoted"', "back\\slash", "uni é", "#leading"],
+)
+def test_a_value_set_for_a_host_reads_back_as_it_was_given(fixture, monkeypatch, value):
+    assert _run(fixture, monkeypatch, "set", "new_ui_login", stdin=value) == 0
+    assert _plain(fixture, "new_ui_login") == f"{value}\n"
+
+
+def _render_failing_until_named(fixture, name: str, message: str):
+    def render():
+        if name not in secret_store.names(fixture.tree.secrets_dir):
+            raise RenderError(message)
+        return fixture.render()
+
+    return render
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "app/builder.py `manifests`: UndefinedError: 'new_user' is undefined",
+        "app/builder.py `manifests`: KeyError: 'new_user'",
+        "app: render_secrets[0] (`app-env`) maps fields to ['new_user'], which are not "
+        "SOPS keys",
+    ],
+    ids=["jinja", "builder", "render-secrets"],
+)
+def test_set_works_while_another_new_secret_the_render_names_is_still_missing(
+    fixture, message
+):
+    fixture.referenced.add("new_password")
+    render = _render_failing_until_named(fixture, "new_user", message)
+    secret.set_value(fixture.tree, "new_password", "pw", render, fixture.run)
+    assert secret_store.value_names(fixture.tree.secrets_dir) == {"new_password"}
+
+
+def test_set_refuses_on_a_render_failure_that_names_no_secret(fixture):
+    render = _render_failing_until_named(fixture, "new_user", "app: bad template")
+    before = fixture.snapshot()
+    with pytest.raises(secret.Refused, match="bad template"):
+        secret.set_value(fixture.tree, "new_password", "pw", render, fixture.run)
+    assert fixture.snapshot() == before
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("host_token", "x", "secrets.yml holds it"),
+        ("new_ui_login", "one\ntwo", "holds a line break"),
+        ("new_ui_login", "a\\nb", "backslash followed by `n`"),
+        ("new_ui_login", "", "empty"),
+        ("new_token", 'say "hi"', "holds a double quote"),
+        ("bad-name", "x", "is not a secret's name"),
+    ],
+)
+def test_set_refuses_what_cannot_be_written_and_leaves_no_file(
+    fixture, monkeypatch, capsys, name, value, message
+):
+    fixture.referenced.add("new_token")
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "set", name, stdin=value) == 1
+    assert message in capsys.readouterr().err
+    assert fixture.snapshot() == before
+
+
+def test_a_refused_set_of_an_existing_file_keeps_the_old_one(fixture, monkeypatch):
+    fixture.referenced.add("new_token")
+    assert _run(fixture, monkeypatch, "set", "new_token", stdin="first") == 0
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "set", "new_token", stdin='"') == 1
+    assert fixture.snapshot() == before
+
+
+def _reencrypt(fixture, name: str, line: str, *owners: str) -> None:
+    _file(fixture, name).write_text(
+        fixture.run(
+            [
+                "sops",
+                "encrypt",
+                "--age",
+                ",".join(fixture.public[o] for o in owners),
+                "--input-type",
+                "dotenv",
+                "--output-type",
+                "dotenv",
+                "/dev/stdin",
+            ],
+            input=line,
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=fixture.tree.root.parent,
+        ).stdout
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "owners", "message"),
+    [
+        ("new_token=x\n", ["recovery", "daniel-box"], "1 missing and 0 not"),
+        (
+            "new_token=x\n",
+            ["recovery", "daniel-box", "cluster", "daniel-server"],
+            "0 missing and 1 not",
+        ),
+        (
+            "new_token=x\nother=y\n",
+            ["recovery", "daniel-box", "cluster"],
+            "not exactly `new_token`",
+        ),
+    ],
+    ids=["a-reader-missing", "a-key-too-many", "two-keys"],
+)
+def test_check_flags_a_file_its_readers_cannot_take(
+    fixture, monkeypatch, capsys, line, owners, message
+):
+    fixture.referenced.add("new_token")
+    _file(fixture, "new_token").parent.mkdir()
+    _reencrypt(fixture, "new_token", line, *owners)
+    assert _run(fixture, monkeypatch, "check") == 1
+    assert message in capsys.readouterr().err
+
+
+def test_check_flags_a_plaintext_value_and_a_name_in_both_places(
+    fixture, monkeypatch, capsys
+):
+    _file(fixture, "host_token").parent.mkdir()
+    _file(fixture, "host_token").write_text("host_token=plaintext\n")
+    assert _run(fixture, monkeypatch, "check") == 1
+    err = capsys.readouterr().err
+    assert "host_token is not SOPS ciphertext" in err
+    assert "in secrets.yml and in secrets/values/" in err
+
+
+def test_check_reports_an_undefined_name_and_writes_no_stand_in(
+    fixture, monkeypatch, capsys
+):
+    """A stand-in would let the render pass, and `check` would report clean."""
+    assert _run(fixture, monkeypatch, "set", "new_ui_login", stdin="x") == 0
+    fixture.referenced.add("never_set")
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "check") == 1
+    assert "'never_set' is undefined, so no reader is known" in capsys.readouterr().err
+    assert fixture.snapshot() == before
+
+
+def test_check_with_no_value_file_renders_nothing(fixture):
+    def render():
+        raise AssertionError("check rendered the cluster with no file to judge")
+
+    assert secret.check(fixture.tree, render) == []
+
+
+MOVED = ("cluster_token", "shared_token", "host_token", "number_pin")
+
+
+def test_move_leaves_one_copy_that_reads_back_the_same(fixture, monkeypatch, capsys):
+    tree = fixture.tree
+    kept = secret_store.parse(tree.secrets.read_text())["box_token"]
+    assert _run(fixture, monkeypatch, "move", *MOVED) == 0
+    fixture.commit("moved")
+
+    for name in MOVED:
+        assert _plain(fixture, name) == f"{VALUES[name]}\n"
+    assert secret_store.parse(tree.secrets.read_text()) == {"box_token": kept}
+    assert fixture.decrypt(tree.cluster_file) == ""
+    assert not secret_store.parse(tree.source.read_text().replace(" ", ": "))
+    # daniel-server's every key moved, so its file is gone; daniel-box's is untouched.
+    assert sorted(p.name for p in (tree.secrets_dir / "hosts").iterdir()) == [
+        "daniel-box.sops.yaml"
+    ]
+    assert _keys_of(fixture, "shared_token") == {
+        "recovery",
+        "daniel-box",
+        "cluster",
+        "daniel-server",
+    }
+    text = (tree.secrets_dir / "secret_rotation.yml").read_text()
+    registry = as_object(yaml_fast.safe_load(text), "secret_rotation.yml")
+    entries = as_object(registry["entries"], "entries")
+    dates = {n: str(as_object(r, n)["last_rotated"]) for n, r in entries.items()}
+    assert dates["box_token"] == "2000-01-01"
+    assert all(dates[name] != "2000-01-01" for name in MOVED)
+    assert host_check(tree.root, fixture.tools()) == []
+    out = capsys.readouterr().out
+    assert (
+        "shared_token   moved, reads back the same   readers: cluster, daniel-server"
+        in out
+    )
+    assert not [v for v in VALUES.values() if str(v) in out]
+
+
+def test_a_move_that_fails_part_way_leaves_every_file_as_it_was(
+    fixture, monkeypatch, capsys
+):
+    real = fixture.run
+    unsets = []
+
+    def fail_on_the_second_unset(argv, **kwargs):
+        if argv[1] == "unset":
+            unsets.append(argv)
+            if len(unsets) == 2:
+                raise subprocess.CalledProcessError(1, argv)
+        return real(argv, **kwargs)
+
+    fixture.run = fail_on_the_second_unset
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "move", *MOVED) == 1
+    assert "Nothing was changed" in capsys.readouterr().err
+    assert fixture.snapshot() == before
+
+
+def test_a_move_whose_new_file_reads_back_differently_changes_nothing(
+    fixture, monkeypatch, capsys
+):
+    real = fixture.run
+
+    def drop_the_value(argv, **kwargs):
+        if argv[1] == "encrypt":
+            kwargs["input"] = "host_token=other\n"
+        return real(argv, **kwargs)
+
+    fixture.run = drop_the_value
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "move", "host_token") == 1
+    assert "does not read back the same" in capsys.readouterr().err
+    assert fixture.snapshot() == before

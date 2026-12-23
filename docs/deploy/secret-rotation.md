@@ -198,15 +198,30 @@ off-site recovery key. Such a secret is not in `secrets.yml` and has no copy:
 
 - The cluster bundle ships the file itself, beside the cluster file.
 - Its restart digest is the SHA-256 of the ciphertext in the file.
-- A host package ships the file when the host's tree names the secret.
+- A host package ships the file when the host's tree names the secret, and `homelab-secrets`
+  decrypts it with the host file.
 
 `scripts/lib/secret_store.py` is the one reader of both places. A name in both is an error.
-`scripts/secrets_mgmt/git_dates.py` walks the history of `secrets.yml` alone, so the audit derives
-no rotation date for a secret with its own file.
 
-Write no such file by hand. `homelab-secrets` on a host decrypts only the host's own SOPS file
-until [PR 13078](https://github.com/DanielH2018/server/pull/13078) lands, and that PR brings
-the tool that writes and checks a value file.
+```bash
+uv run python scripts/secrets_mgmt/secret.py set <name>      # reads the value from stdin or a hidden prompt
+uv run python scripts/secrets_mgmt/secret.py check           # needs no key; prek and CI run it
+```
+
+`set` needs no private key, because it only encrypts. It takes the readers from the tree, so
+add the reader first. It refuses a name that `secrets.yml` holds, and a value of more than one
+line. A secret that gains or loses a reader needs its value again, through `set`.
+
+`move` takes secrets out of `secrets.yml` and its copies. It decrypts, so the operator runs it
+(**operator-only**):
+
+```bash
+cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
+```
+
+Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit's git-derived
+rotation date does not read `secrets/values/`, so record a rotation of such a secret with
+`secret_rotation.py record --key <name> --last-rotated <date>`.
 
 ## Tiers
 
