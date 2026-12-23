@@ -10,14 +10,14 @@ secret, no volume (`k8s/roles/gpu-exporter/builder.py:OMITTED_DEFAULTS`). See re
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=gpu-exporter` gates the rollout
-- **Image:** `python` (`gpu_exporter_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
 - **Its rollout.** The Kustomization's `wait` holds the rollout.
-  `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
-  decides whether Renovate automerges the image bump.
+  `k8s_autodeploy` gates no apply: Flux applies every merged change. It decides no
+  automerge either, because the role's one image is the shared `k8s_python_image`.
 - **The builder omits `service.yaml`** (`OMITTED_DEFAULTS`), so the bundle holds no Service.
 
 ## The two nodes have different GPUs, so the exporter follows the pods

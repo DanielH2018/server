@@ -16,6 +16,7 @@ import pytest
 import flux_job_verify
 import media_volume_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
@@ -137,11 +138,7 @@ def test_the_flipped_job_mounts_the_claim_as_the_media_stack(flipped):
     mount = next(m for m in container["volumeMounts"] if m["name"] == "media")
     assert (mount["mountPath"], mount.get("subPath")) == ("/data", None)
     assert pod["automountServiceAccountToken"] is False
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_a_pv_change_renames_the_job(stubs, tmp_path):

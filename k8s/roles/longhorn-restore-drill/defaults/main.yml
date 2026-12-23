@@ -64,7 +64,6 @@ k3s_longhorn_restore_drill_empty_ok_pvcs:
 # 60 MiB sits ~11 MB above the 51 MB bare-ext4 band; raising it widens what a `files=0` restore is
 # waived for.
 k3s_longhorn_restore_drill_empty_ok_max_actual_bytes: 62914560
-k3s_longhorn_restore_drill_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 # A drill restores 51 MB in ~21s and the rotation admits volumes 25x that size: a slow restore
 # is not itself a failure, but a hung one must not leave a
 # Volume CR attached forever, and a timeout fires as a restore failure that nothing distinguishes

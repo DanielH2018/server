@@ -27,17 +27,13 @@ from bridge.types import Check
 from check_table import CHECKS
 from checks.domain_registration import days_remaining
 
-# Mirrors `lib/exit_codes.py:USAGE_ERROR`, which the pod cannot import: it mounts only this role's
-# `files/`.
-USAGE_ERROR = 64
-
 
 class _ArgumentParser(argparse.ArgumentParser):
-    """argparse's parser, except that a usage error exits `USAGE_ERROR` rather than 2."""
+    """argparse's parser, except that a usage error exits `os.EX_USAGE` rather than 2."""
 
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
-        self.exit(USAGE_ERROR, f"{self.prog}: error: {message}\n")
+        self.exit(os.EX_USAGE, f"{self.prog}: error: {message}\n")
 
 
 def build_parser() -> argparse.ArgumentParser:

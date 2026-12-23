@@ -170,4 +170,4 @@ Five decisions inside it are deliberate:
 **Why the values themselves.** The pod egresses through Mullvad, which forwards no ports, so
 the client can only pair with peers it dials itself. Every raised limit is about dialing faster
 and wider; none of it substitutes for an inbound port, and
-`k8s/roles/qbittorrent/files/apply_prefs.py` has the per-setting reasons.
+`k8s/roles/qbittorrent/files/desired_prefs.py` has the per-setting reasons.

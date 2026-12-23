@@ -88,7 +88,7 @@ from docs.catalog_lib.route_facts import NO_PAGE
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
-from lib.repo_paths import REPO, has_builder
+from lib.repo_paths import REPO, builder_files, has_builder
 
 SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
@@ -134,28 +134,21 @@ def image_repository(ref: str) -> str:
 
 
 def image_vars(
-    role: str, defaults: dict[str, Any], group_vars: dict[str, Any]
+    role_dir: Path, defaults: dict[str, Any], group_vars: dict[str, Any]
 ) -> list[tuple[str, str]]:
-    """`(var, ref)` for every `*_image` the role pins, in the role's defaults then group_vars.
+    """`(var, ref)` for every `*_image` the role runs, in the role's defaults then group_vars.
 
-    A pin hoisted to group_vars keeps the role's name as its prefix (`crowdsec_k8s_image`
-    lives in all.yml because traefik's and authelia's sidecars read it too), which is how the
-    hoisted one is found without a hand-kept list.
+    A group_vars pin counts when the role's own builder or a template of it names the variable.
+    One that only a shared builder reads for the role, such as the CrowdSec sidecar's, does not.
     """
-    prefix = role.replace("-", "_") + "_"
-    found = [
+    sources = [*builder_files(role_dir), *sorted(role_dir.glob("templates/**/*.j2"))]
+    named = set(re.findall(r"\w+_image\b", "\n".join(p.read_text() for p in sources)))
+    return [
         (str(k), str(v))
-        for k, v in defaults.items()
-        if str(k).endswith("_image") and isinstance(v, str)
+        for layer, names in ((defaults, defaults.keys()), (group_vars, named))
+        for k, v in layer.items()
+        if k in names and str(k).endswith("_image") and isinstance(v, str)
     ]
-    found += [
-        (str(k), str(v))
-        for k, v in group_vars.items()
-        if str(k).startswith(prefix)
-        and str(k).endswith("_image")
-        and isinstance(v, str)
-    ]
-    return found
 
 
 def built_images(defaults: dict[str, Any]) -> list[str]:
@@ -190,7 +183,7 @@ def glance_lines(
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [
         f"`{image_repository(ref)}` (`{var}`)"
-        for var, ref in image_vars(name, defaults, group_vars)
+        for var, ref in image_vars(role_dir, defaults, group_vars)
     ]
     if images:
         label = "Image" if len(images) == 1 else "Images"

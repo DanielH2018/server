@@ -22,9 +22,8 @@ window, so it shortens none of them and the window does not read it.
 deploy-pipeline exporter, reports the widest window any T has, at VERIFY_CAP_S.
 
 It imports nothing outside the standard library. monitor-bridge's pod ships it at
-`/app/deploy_tools/promotion_window.py`
-(`k8s/roles/monitor-bridge/defaults/main.yml:monitor_bridge_script_modules`), so the pod imports
-it by the same dotted name a checkout does.
+`/app/deploy_tools/promotion_window.py`, so the pod imports it by the same dotted name a checkout
+does.
 """
 
 from dataclasses import dataclass

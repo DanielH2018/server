@@ -66,8 +66,6 @@ qbittorrent_k8s_mem_request: 256Mi
 
 qbittorrent_k8s_prefs_check_schedule: "37 6 * * *"
 
-qbittorrent_k8s_prefs_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-
 # Above the check's worst case: 60 s connect wait, two 15 s requests and a cold image pull.
 qbittorrent_k8s_prefs_check_deadline_seconds: 300
 # Two schedule periods; it must exceed one, because probe.py health judges the newest Job.

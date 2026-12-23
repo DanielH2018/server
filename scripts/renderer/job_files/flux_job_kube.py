@@ -1,9 +1,7 @@
 """The Kubernetes API client a Flux Job script calls the API server with.
 
-A Job script carries this file and `flux_job_connect.py` beside it as byte-identical copies;
-the Job census in `scripts/renderer/tests/_job_census.py` holds both. The API server's CA
-reaches the connection through `SSL_CERT_FILE`, which the Job sets. Standard library only: the
-Job image is `python:3.15-alpine`.
+The API server's CA reaches the connection through `SSL_CERT_FILE`, which the Job sets.
+Standard library only: the Job image is `python:3.15-alpine`.
 
 Typical usage example:
 

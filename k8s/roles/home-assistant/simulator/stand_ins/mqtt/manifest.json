@@ -1,0 +1,10 @@
+{
+  "domain": "mqtt",
+  "name": "MQTT (simulated)",
+  "codeowners": [],
+  "dependencies": [],
+  "documentation": "https://github.com/DanielH2018/server",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "1.0.0"
+}

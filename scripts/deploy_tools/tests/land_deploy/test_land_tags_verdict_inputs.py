@@ -160,6 +160,16 @@ def test_a_rotation_names_only_the_keys_left_stale():
     assert "regenerate it with `cluster_vars.py write`" not in note
 
 
+def test_a_change_to_a_secrets_own_file_alone_reaches_the_note():
+    stale = {"mqtt_password": "no deploy reaches its copy in Home Assistant"}
+    note = land_tags.plane_note(
+        ["secrets/values/mqtt_password.sops.env"],
+        "a1..b2",
+        read_stale=lambda old, new, deployed: stale,
+    )
+    assert "`mqtt_password`: no deploy reaches" in note
+
+
 def test_a_range_git_cannot_read_keeps_the_blanket_note():
     note = land_tags.plane_note(["secrets/secrets.yml"], "0000000..1111111")
     assert note == land_tags.plane_note(["secrets/secrets.yml"])

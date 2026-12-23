@@ -1014,7 +1014,7 @@
       "options": {
         "legend": {
           "calcs": [
-            "sum"
+            "lastNotNull"
           ],
           "displayMode": "list",
           "placement": "bottom"
@@ -1175,7 +1175,7 @@
       "options": {
         "legend": {
           "calcs": [
-            "sum"
+            "lastNotNull"
           ],
           "displayMode": "list",
           "placement": "bottom"
@@ -1495,7 +1495,7 @@
       "options": {
         "legend": {
           "calcs": [
-            "sum"
+            "mean"
           ],
           "displayMode": "list",
           "placement": "bottom"

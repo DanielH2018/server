@@ -18,15 +18,6 @@ def homelab_secret_stub(key: object) -> str:
     return STUB_PREFIX + str(key).replace("_", "-")
 
 
-def homelab_stub_keys(secrets: Iterable[object]) -> list[str]:
-    """The sorted secret key names that take a stub, from the parsed `secrets.yml` mapping.
-
-    The mapping may be the ciphertext file: only its keys are read. `sops`, SOPS's own
-    metadata block, is left out.
-    """
-    return sorted(str(key) for key in secrets if key != "sops")
-
-
 def homelab_unstubbed_keys(
     keys: Iterable[object], values: Mapping[str, object] | Iterable[object]
 ) -> list[str]:

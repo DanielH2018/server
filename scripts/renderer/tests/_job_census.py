@@ -24,13 +24,13 @@ Job and its directory:
   every script the Job runs is one the `helper` row reads, or a prepull Job's shell no-op;
 - `helper`: no Python script in a ConfigMap the Job mounts opens a connection except through
   `flux_job_connect.py`, which must sit beside it as a byte-identical copy. A script imports
-  only the modules in `ALLOWED_IMPORTS`, none of which opens a connection, and uses no name in
-  `FORBIDDEN`. It reads from `flux_job_connect` only the names in the helper's `__all__`, and
+  only the modules in `ALLOWED_IMPORTS`, none of which opens a connection, and the scripts
+  beside it, which this row reads too. It uses no name in `FORBIDDEN`. It reads from `flux_job_connect` only the names in the helper's `__all__`, and
   reaches `urllib` only through a submodule `ALLOWED_IMPORTS` holds, so it cannot walk through
   an allowed module to `urllib.request`. It uses neither module as a value and reads no dunder,
   as an attribute or a string, so `getattr`, `vars` and `__globals__` cannot reach around those
   two rules. The row guards against a mistake, not an adversary: a name spelled out at run time
-  passes it. A `SIBLINGS` copy is byte-identical.
+  passes it.
 
 A CronJob's gate Job (`cronjob_gate.is_gate_copy`) skips `delivery` and `helper`.
 
@@ -40,7 +40,7 @@ The test module is `test_renderer_job_census.py`.
 import ast
 import json
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from pathlib import Path, PurePosixPath
 
 from lib import tag_kinds, yaml_fast
@@ -73,31 +73,6 @@ ADMITTED: dict[tag_kinds.TagKind | None, frozenset[str]] = {
     tag_kinds.VERIFY: frozenset({"verify", "mutation"}),
 }
 HELPER = REPO / "scripts/renderer/job_files/flux_job_connect.py"
-# Modules a script may import, each carried beside it (`IMPORTS`) as a byte-identical copy.
-CHANGED_SET = REPO / "scripts/deploy_tools/changed_set.py"
-CONDITIONS = REPO / "scripts/lib/k8s_conditions.py"
-TAG_KINDS = REPO / "scripts/lib/tag_kinds.py"
-SOAK_READS = REPO / "scripts/renderer/job_files/soak_reads.py"
-SOAK_PODS = REPO / "scripts/renderer/job_files/soak_pods.py"
-SOAK_STORES = REPO / "scripts/renderer/job_files/soak_stores.py"
-KUBE = REPO / "scripts/renderer/job_files/flux_job_kube.py"
-PARSE = REPO / "scripts/renderer/job_files/flux_job_parse.py"
-VERIFY_LEGS = REPO / "scripts/renderer/job_files/flux_job_verify.py"
-SIBLINGS = {
-    p.name: p
-    for p in (
-        HELPER,
-        CHANGED_SET,
-        CONDITIONS,
-        TAG_KINDS,
-        SOAK_READS,
-        SOAK_PODS,
-        SOAK_STORES,
-        KUBE,
-        PARSE,
-        VERIFY_LEGS,
-    )
-}
 # DECIDED: an allowlist of imports, not a denylist of connecting calls. A denylist missed
 # `urlretrieve`, `asyncio.open_connection`, `ftplib` and `importlib` in review. No module
 # here opens a connection; a script builds its `Request` from `flux_job_connect`, so
@@ -113,7 +88,7 @@ SIBLINGS = {
 # outside the row for the same reason: the row does not resolve an allowed module's re-export
 # chains. The literal names a connection needs on any such route are refused instead:
 # `socket` as an attribute, `import_module` and the frame names.
-ALLOWED_IMPORTS = frozenset(path.stem for path in SIBLINGS.values()) | frozenset(
+ALLOWED_IMPORTS = frozenset(
     {
         "argparse",
         "base64",
@@ -205,7 +180,6 @@ SUBMODULE_ONLY = (
 # each one reaches past the names the rules here check.
 DUNDER = re.compile(r"__\w+__")
 PYTHONS = frozenset({"python", "python3"})
-IMPORTS = {k: re.compile(rf"^\s*(?:from|import)\s+{k[:-3]}\b", re.M) for k in SIBLINGS}
 
 # A bundle's directories, each name mapped to its documents.
 Bundle = Mapping[str, list[dict]]
@@ -386,13 +360,19 @@ def _helper_exports() -> frozenset[str]:
     raise AssertionError(f"{HELPER} declares no __all__")
 
 
-def script_offence(name: str, text: str) -> list[str]:
-    """Each way the Python `text` of the script `name` could connect without the helper."""
+def script_offence(
+    name: str, text: str, beside: Collection[str] = (HELPER.stem,)
+) -> list[str]:
+    """Each way the Python `text` of the script `name` could connect without the helper.
+
+    `beside` names the modules that ship with it, which it may import.
+    """
     try:
         tree = ast.parse(text)
     except SyntaxError as err:
         return [f"{name} does not parse ({err.msg}), so the census cannot read it"]
     exports = _helper_exports()
+    may_import = ALLOWED_IMPORTS.union(beside)
     # The local names `import flux_job_connect [as f]` binds to the helper module.
     helpers = {
         a.asname or a.name
@@ -409,10 +389,10 @@ def script_offence(name: str, text: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             found |= {
-                f"import {a.name}" for a in node.names if a.name not in ALLOWED_IMPORTS
+                f"import {a.name}" for a in node.names if a.name not in may_import
             }
         elif isinstance(node, ast.ImportFrom):
-            if node.level or node.module not in ALLOWED_IMPORTS:
+            if node.level or node.module not in may_import:
                 found.add(f"from {'.' * node.level}{node.module or ''} import")
             found |= {a.name for a in node.names if a.name in FORBIDDEN}
             if node.module == "flux_job_connect":
@@ -464,8 +444,8 @@ def script_offence(name: str, text: str) -> list[str]:
         ):
             found.add(repr(node.value))
     return [
-        f"{name} uses {use}; import only ALLOWED_IMPORTS and connect with "
-        "flux_job_connect.open_url"
+        f"{name} uses {use}; import only ALLOWED_IMPORTS and what ships beside it, and "
+        "connect with flux_job_connect.open_url"
         for use in sorted(found)
     ]
 
@@ -483,20 +463,16 @@ def helper_offence(job: Mapping, directory: str, docs: list[dict]) -> list[str]:
             )
             continue
         data = configmaps[name].get("data") or {}
-        for key, text in sorted(data.items()):
-            if not key.endswith(".py"):
-                continue
-            offences += [
-                f"{name}/{key} imports {module}, which {name} lacks"
-                for module, imports in IMPORTS.items()
-                if module not in data and imports.search(text)
-            ]
-            if key in SIBLINGS:
-                if text.rstrip("\n") != SIBLINGS[key].read_text().rstrip("\n"):
-                    offences.append(f"{name}/{key} differs from the tracked {key}")
-                if key == HELPER.name:
-                    continue
-            offences += [f"{name}/{line}" for line in script_offence(key, text)]
+        beside = {key.removesuffix(".py") for key in data if key.endswith(".py")}
+        for module in sorted(beside):
+            key = f"{module}.py"
+            text = data[key]
+            if key != HELPER.name:
+                offences += [
+                    f"{name}/{line}" for line in script_offence(key, text, beside)
+                ]
+            elif text.rstrip("\n") != HELPER.read_text().rstrip("\n"):
+                offences.append(f"{name}/{key} differs from the tracked {key}")
     return offences
 
 

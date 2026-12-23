@@ -35,10 +35,10 @@ from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through
     k8s_services,
     service_tags_at,
 )
+from lib import secret_store
 from lib.repo_paths import REPO
 from lib.role_paths import SECRETS_FILE, tag_for
 from lib.yaml_fast import UnparsableYaml, parse_yaml
-from secrets_mgmt.cluster_vars_check import ciphertexts
 from secrets_mgmt.consumers import tree_consumers
 from secrets_mgmt.host_secrets import tree_hosts, tree_keys
 from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
@@ -48,7 +48,8 @@ from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
 # Named for the rotation, not `SECRET`: CodeQL flags a constant so named as sensitive data when
 # printed.
 _ROTATION_NOTE = (
-    "`secrets/secrets.yml` changed, and a secret's VALUE lives in no role's template — so "
+    "A secret changed (`secrets/secrets.yml` or `secrets/values/`), and a secret's VALUE "
+    "lives in no role's template — so "
     "a rotation **maps to no deploy tag by construction**, and a consumer keeps rendering the "
     "OLD value until its own role renders again. Resolve them: `uv run python "
     "scripts/secrets_mgmt/secret_rotation.py consumers <secret>` greps the tree for who now "
@@ -94,7 +95,7 @@ def unread_additions(
     Raises:
         subprocess.CalledProcessError: git cannot read `old`'s store or `deployed`'s tree.
     """
-    before = ciphertexts(git("show", f"{old}:{SECRETS_FILE}", cwd=repo).stdout)
+    before = secret_store.ciphertexts_at(lambda *a: git(*a, cwd=repo).stdout, old)
     added = [n for n in names if n not in before and n not in OUTSIDE_THE_TREE]
     if not added:
         return set()
@@ -122,7 +123,8 @@ def plane_note(
     """What this PR still needs a HUMAN to apply, or "" if nothing.
 
     A rotated secret is the one shape left. A secret's value lives in no role's template, so
-    `secrets/secrets.yml` derives zero tags however many roles consume it. `range_` is the
+    `secrets/secrets.yml` or a secret's own file derives zero tags however many roles consume
+    it. `range_` is the
     PR's own `<base>..<head>`: with it, the note names only the changed keys whose copies
     the landing leaves stale (`stale_copies.unapplied_keys`), and is "" when the PR
     refreshed every copy it applies. A key the PR added that no file reads owes nothing; it
@@ -137,7 +139,10 @@ def plane_note(
     # `git_dates.rotation_evidence` reads rotations that way. Anything the range cannot
     # answer keeps the blanket note: a missing range, an unreadable side. A changed key no
     # file reads keeps it too, because a UI login is such a key; an ADDED one has no copy.
-    if SECRETS_FILE not in files:
+    if not any(
+        path == SECRETS_FILE or path.startswith(secret_store.VALUES_PATH)
+        for path in files
+    ):
         return ""
     old, sep, new = range_.partition("..")
     if not (sep and old and new):
@@ -152,7 +157,7 @@ def plane_note(
         unread = set()
     if unread:
         print(
-            "  added to secrets.yml but read by no file, so owed nothing: "
+            "  added as a secret but read by no file, so owed nothing: "
             + ", ".join(f"`{name}`" for name in sorted(unread))
         )
     return rotation_note(stale, unread)

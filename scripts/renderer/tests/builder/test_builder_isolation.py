@@ -15,9 +15,9 @@ import pytest
 
 from renderer.builders import role
 from renderer.builders.isolation import BuilderError, run_builder
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 
-KEY = secret_keys()[0]
+KEY = secret_store.names()[0]
 CTX = {KEY: "s3cretPW", "domain": "example.com"}
 SECRET = "kind: Secret\nstringData:\n  pw: s3cretPW\n"
 
@@ -67,7 +67,7 @@ def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unch
     solo = _texts(clean)
     deepcopy = copy.deepcopy
 
-    shipped = run_builder(patching, CTX, secret_keys(), "manifests")
+    shipped = run_builder(patching, CTX, secret_store.names(), "manifests")
 
     assert role.texts(shipped.built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy

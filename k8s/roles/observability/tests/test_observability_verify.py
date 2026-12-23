@@ -18,6 +18,7 @@ import flux_job_verify
 import observability_verify
 from flux_job_kube import Kube
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
@@ -206,15 +207,11 @@ def test_the_role_grants_get_on_the_collector_alone(flipped):
     ]
 
 
-def test_the_flipped_job_runs_the_flux_job_image(flipped):
+def test_the_flipped_job_runs_the_shared_python_image(flipped):
     pod = _job(flipped)["spec"]["template"]["spec"]
     (container,) = pod["containers"]
     assert pod["securityContext"]["runAsNonRoot"] is True
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_a_collector_only_change_renames_the_job(stubs, tmp_path):

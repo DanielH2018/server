@@ -18,10 +18,9 @@ Run: uv run pytest tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py
 
 from functools import cache
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from renderer.renderer_lib.cluster import render_tag
 from renderer.shadow_diff import stub_vars
-from secrets_mgmt.rotation_tools import sops_names
 
 # Only qbittorrent keeps a push Secret.
 MOVED_ROLES = ("crowdsec", "qbittorrent")
@@ -45,7 +44,7 @@ data:
 @cache
 def sentinels() -> dict[str, str]:
     """Each secrets.yml key name -> a value no template could produce by itself."""
-    return {name: f"Zq{i:04d}sentinelZq" for i, name in enumerate(sops_names())}
+    return {name: f"Zq{i:04d}sentinelZq" for i, name in enumerate(secret_store.names())}
 
 
 def leaked(rendered: str, values: dict[str, str]) -> list[tuple[str, str]]:

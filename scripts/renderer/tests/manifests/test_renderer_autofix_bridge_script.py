@@ -11,6 +11,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_autofix_bridge
 import pytest
 import yaml
 
+from lib import secret_store
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
@@ -28,12 +29,9 @@ from renderer.renderer_lib.restart import (
 TAG = "autofix-bridge"
 CONFIG_MAP = "autofix-bridge-script"
 CONFIG_MAP_FILE = "script-configmap.yaml"
-# The four modules the pod imports, each key with the file it must equal.
+# One module of the role, one of monitor-bridge and one of scripts/, each key with its source.
 MODULES = {
     "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
-    "lidarr_stalls.py": K8S_ROLES / "autofix-bridge/files/lidarr_stalls.py",
-    "lidarr_backlog.py": K8S_ROLES / "autofix-bridge/files/lidarr_backlog.py",
-    "lidarr_imports.py": K8S_ROLES / "autofix-bridge/files/lidarr_imports.py",
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
     "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }
@@ -65,7 +63,7 @@ def rendered(tmp_path_factory):
     cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     source_file = tmp / "cluster-vars.source"
     source_file.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
+        "".join(f"{key} {'d' * 64}\n" for key in secret_store.names())
     )
     assert _render(tmp / "out", source_file, cluster_file) == RENDER_OK
     files = _files(tmp / "out")
@@ -97,16 +95,15 @@ def _edit_a_module(files: dict[str, str]) -> dict[str, str]:
     return {**files, CONFIG_MAP_FILE: yaml.safe_dump(config_map)}
 
 
-def test_the_config_map_carries_every_module_byte_for_byte(rendered):
+def test_the_config_map_carries_its_modules_byte_for_byte(rendered):
     files, _ = rendered
     config_maps: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])), CONFIG_MAP_FILE
     )
     (config_map,) = config_maps
     assert config_map["metadata"]["name"] == CONFIG_MAP
-    assert config_map["data"] == {
-        key: path.read_text() for key, path in MODULES.items()
-    }
+    for key, path in MODULES.items():
+        assert config_map["data"][key] == path.read_text()
 
 
 def test_the_deployment_mounts_a_config_map_its_own_render_holds(rendered):

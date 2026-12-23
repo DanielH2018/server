@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from lib.git_testing import commit, git, init_repo
-from secrets_mgmt.cluster_vars_check import digest
+from lib import secret_store
 from secrets_mgmt.stale_copies import unapplied_keys
 
 _OLD, _NEW = "ENC[AES256_GCM,data:old,type:str]", "ENC[AES256_GCM,data:new,type:str]"
@@ -23,7 +23,7 @@ def _store(**values: str) -> str:
 
 
 def _source(**values: str) -> str:
-    return "".join(f"{k} {digest(v)}\n" for k, v in values.items())
+    return "".join(f"{k} {secret_store.digest(v)}\n" for k, v in values.items())
 
 
 def _rotation(tmp_path: Path, before: dict, after: dict) -> tuple[str, str, str]:
@@ -160,6 +160,46 @@ def test_a_reader_the_rotation_added_counts_with_the_working_tree_at_old(
     repo, old, new = _rotation(tmp_path, before, after)
     git(repo, "checkout", "-q", old)
     assert unapplied_keys(old, new, repo) == {"late_token": why}
+
+
+def _value_file(name: str, ciphertext: str) -> dict:
+    return {f"secrets/values/{name}.sops.env": f"{name}={ciphertext}\n"}
+
+
+def _moved(tmp_path: Path) -> tuple[str, str, str]:
+    """A repo whose second commit moves every key into its own file, at new ciphertext."""
+    keys = {
+        "pod_token": _OLD,
+        "box_token": _OLD,
+        "sonarr_api_key": _OLD,
+        "unread_token": _OLD,
+    }
+    after = {
+        "secrets/secrets.yml": _store(),
+        "secrets/cluster-vars.source": "",
+        "secrets/hosts/daniel-box.sops.yaml": None,
+    }
+    for name in keys:
+        after |= _value_file(name, _NEW)
+    return _rotation(tmp_path, _keys(**keys), after)
+
+
+def test_moving_keys_into_their_own_files_rotates_nothing(tmp_path):
+    repo, old, new = _moved(tmp_path)
+    assert unapplied_keys(old, new, repo) == {}
+
+
+def test_a_value_changed_after_its_move_owes_what_no_deploy_reaches(tmp_path):
+    repo, old, _moved_at = _moved(tmp_path)
+    rotated = "ENC[AES256_GCM,data:newer,type:str]"
+    files = {}
+    for name in ("pod_token", "sonarr_api_key"):
+        files |= _value_file(name, rotated)
+    head = commit(Path(repo), "rotate", **files)
+    assert unapplied_keys(old, head, repo) == {
+        "sonarr_api_key": "no deploy reaches its copy in Bazarr's config on the "
+        "bazarr-config PVC and Prowlarr's Sonarr application"
+    }
 
 
 def test_a_reader_only_the_merge_commit_holds_counts(tmp_path):

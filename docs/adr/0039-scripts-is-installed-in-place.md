@@ -5,7 +5,7 @@ status: Accepted
 date: 2026-11-19
 governs:
   - ".claude/hooks/run-hook.sh#the hook's own scripts/ goes ahead of the venv's .pth"
-  - "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py#a shared module keeps its own insert of `hosts/lib`"
+  - "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py#a shared module keeps its own insert of `hosts/lib`"
 ---
 
 # ADR-0039: scripts/ is installed in place as the one import root, and each tree's own root goes first
@@ -109,5 +109,5 @@ venv per tree.
 
 - `.claude/hooks/run-hook.sh`, the `--project` leg's `PYTHONPATH`. That leg is the runner
   every session's guards go through, so it is where the running tree's root has to come first.
-- `scripts/lib/longhorn_lib/longhorn_backup_health_logic.py`, the shared module's own insert of
-  `hosts/lib`. Its four sibling modules carry the same insert for the same reason.
+- `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py`, the shared module's own insert of
+  `hosts/lib`.
