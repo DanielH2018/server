@@ -94,8 +94,9 @@ A bad apply here detaches volumes under every stateful service while host probes
     setting. `tests/longhorn/test_longhorn_storageclass.py::test_the_class_differs_from_upstreams_only_by_the_replica_count`
     holds the class equal to upstream's minus that one parameter, so a release that adds a
     parameter fails until the patch carries it.
-  - `longhorn-instance-manager-policy.yaml` names the nodes as the callers of the instance
-    manager's iSCSI port. It replaces `ingress` whole, so
+  - `longhorn-instance-manager-policy.yaml` adds a rule that names the nodes as the callers of
+    the instance manager's iSCSI port, for which upstream ships no rule. It replaces `ingress`
+    whole, so
     `tests/longhorn/test_longhorn_instance_manager_policy.py::test_the_patch_is_upstreams_rules_with_the_nodes_named`
     holds it equal to upstream's rules plus `k3s_cni0_gateways`. A third node needs its cni0
     address in both, or no volume attaches there.
