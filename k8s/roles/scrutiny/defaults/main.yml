@@ -41,7 +41,8 @@ k8s_claims:
     size: "{{ scrutiny_k8s_config_size }}"
 
 # Collector cadence, pinned because monitor-bridge's SMART Data Freshness window (26 h)
-# must not depend on the image's default.
+# must not depend on the image's default. The collector's clock is UTC, so two readings span
+# one UTC day, which the Homelab history board's "Disk data written per day" panel relies on.
 scrutiny_k8s_collector_cron: "0 0 * * *"
 
 render_secrets:

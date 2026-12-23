@@ -1206,7 +1206,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Bytes each disk wrote between consecutive readings, divided by the days between them. NVMe counts a data unit as 512,000 bytes.",
+      "description": "Bytes each disk wrote from a day's reading to the next one, divided by the days between them. The collector reads at 00:00 UTC, so a point covers the UTC day it is dated. NVMe counts a data unit as 512,000 bytes.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1245,7 +1245,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, metric, value FROM (SELECT day::timestamptz AS time, model AS metric, (value - lag(value) OVER w) * 512000 / NULLIF(day - lag(day) OVER w, 0) AS value FROM smart.attribute_daily WHERE attribute = 'data_units_written' WINDOW w AS (PARTITION BY wwn ORDER BY day)) t WHERE value IS NOT NULL AND $__timeFilter(time) ORDER BY 1",
+          "rawSql": "SELECT time, metric, value FROM (SELECT day::timestamptz AS time, model AS metric, (lead(value) OVER w - value) * 512000 / (lead(day) OVER w - day) AS value FROM smart.attribute_daily WHERE attribute = 'data_units_written' WINDOW w AS (PARTITION BY wwn ORDER BY day)) t WHERE value IS NOT NULL AND $__timeFilter(time) ORDER BY 1",
           "refId": "A"
         }
       ],

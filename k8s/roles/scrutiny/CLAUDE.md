@@ -69,8 +69,10 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
   cannot move the tag itself. A tag move stays a deliberate, supervised change: its PR is
   reviewed and merged by hand, and `promote` applies it.
 - The collector runs on its own cron (`scrutiny_k8s_collector_cron`, daily at
-  midnight), pinned because monitor-bridge's SMART-freshness check has a fixed window
-  and must not depend on the image's own default schedule.
+  midnight UTC), pinned because monitor-bridge's SMART-freshness check has a fixed window
+  and must not depend on the image's own default schedule. The container's `TZ` is `UTC`, not
+  the homelab's timezone, so that two consecutive readings span one UTC day. The "Disk data
+  written per day" panel on the Homelab history board subtracts them.
 - **InfluxDB and the web run on a read-only root**, each with a `/tmp` emptyDir. InfluxDB's
   first-run setup writes `/tmp/config.json`, and the web's SQLite keeps its temp files there.
   Every other write lands on a claim or the `/etc/influxdb2` emptyDir.

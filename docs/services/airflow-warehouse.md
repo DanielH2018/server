@@ -103,10 +103,12 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   attribute, from Scrutiny by ClusterIP through the `scrutiny` entry's `netpol_from` entry. Scrutiny keeps a
   reading for each day only for about the last
   `k8s/roles/airflow/files/dags/homelab_warehouse/smart_history.py:DAILY_DAYS` days, then
-  points days apart, then one a month. So a day's row is the latest reading Scrutiny holds
-  dated that day, a day it no longer holds gets no row, and `check` requires every active
-  disk only inside the daily window. The `catchup` run from 2026-07-01 loaded the sparse older
-  points once.
+  points days apart, then one a month. Scrutiny stamps a reading with the end of its one-day
+  window, so a reading stamped midnight belongs to the day that ended then. A day older than
+  the daily window is skipped, because the sparse points lie two or more days after their
+  readings, and a skipped day keeps the rows it has. The collector reads each disk at 00:00
+  UTC, so a day's row is the disk's state as that day starts, and the day's writes are the
+  next row minus this one.
 - **`dns_daily_rollup`** loads `dns.counts_daily` from both Pi-hole instances' query
   databases, which keep 91 days: each day's total, blocked and client counts, every client's
   queries, permitted and blocked summed, and the top
