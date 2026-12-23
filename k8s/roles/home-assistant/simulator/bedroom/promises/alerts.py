@@ -243,9 +243,8 @@ def the_bedtime_prompt_comes(trace: Trace) -> Iterator[Finding]:
         wind_down = (
             ahead - 9 * HOUR if ahead and 3 <= trace.clock(ahead).hour < 11 else None
         )
-        tonight = (
-            wind_down and trace.clock(wind_down).date() == trace.clock(eight).date()
-        )
+        # A late alarm's wind-down falls after midnight and is still tonight's.
+        tonight = wind_down and wind_down < eight + 12 * HOUR
         due = wind_down if wind_down and tonight else eight
         around = Span(due - 2 * MINUTE, due + 2 * MINUTE)
         moved = any(

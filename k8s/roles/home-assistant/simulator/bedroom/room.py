@@ -38,6 +38,8 @@ AIR = "sensor.bedroom_airgradient_one_"
 LATITUDE, LONGITUDE = 40.0, -90.0
 
 ABSENCE_DELAY = 60  # the FP300's `absence_delay_timer`
+# The FP300 loses a motionless sleeper (docs/lighting-and-presence.md) and sees one who stirs.
+SLEEPER_LOST_AFTER, SLEEPER_LOST_FOR, SLEEPER_STIRS_FOR = 40 * 60, 80 * 60, 4 * 60
 ALARM_MOVES_AFTER = 5  # the watch moves `next_alarm` within seconds of ringing
 FAN_ACK = 6  # DREO's cloud acknowledgement
 BULB_ACK = 0.3
@@ -212,6 +214,7 @@ class Room:
         self.plug = False
         self.place = "house"
         self.asleep = False
+        self._slept_at = 0.0
         self.clearness = 0.5
         self.alarms: list[float] = []
         self.dashboard = False
@@ -383,7 +386,7 @@ class Room:
     def _sense(self) -> None:
         """Let the FP300 look: `on` at once, `off` a minute after it last saw someone."""
         sensed = self.place == "room" or self.has("presence-sticks")
-        if self.has("presence-drops"):
+        if self.has("presence-drops") or (self.asleep and self._lies_still()):
             sensed = False
         if sensed:
             self._left_at = None
@@ -392,6 +395,11 @@ class Room:
             self._left_at = self.now
         elif self.now - self._left_at >= ABSENCE_DELAY:
             self.read(PRESENCE, "off")
+
+    def _lies_still(self) -> bool:
+        lost = self.now - self._slept_at - SLEEPER_LOST_AFTER
+        cycle = SLEEPER_LOST_FOR + SLEEPER_STIRS_FOR
+        return lost >= 0 and lost % cycle < SLEEPER_LOST_FOR
 
     # Person and watch
 
@@ -412,6 +420,7 @@ class Room:
 
     def sleep(self, asleep: bool) -> None:
         self.asleep = asleep
+        self._slept_at = self.now
         self.note("person", place=self.place, asleep=asleep)
 
     def set_alarms(self, alarms: list[float]) -> None:

@@ -1,7 +1,7 @@
-"""Faults the review of 2026-12-22 found by reading, as days the simulator must fail.
+"""Faults with an issue, as days the simulator must fail.
 
-Each names the last commit that has the fault. `bedroom_sim.py known` plays them, which is how we
-know the simulator can see a fault at all.
+Each names a commit that has the fault. `bedroom_sim.py known` plays them there, which is how we know
+the simulator can see a fault at all, and in the working tree, which shows whether it is fixed.
 """
 
 from dataclasses import dataclass
@@ -15,6 +15,7 @@ BEFORE_WAKE_FIX = "b12ac1c11^"
 BEFORE_LEVEL_FIX = "9558d1485^"
 BEFORE_OUTAGE_FIX = "2d4ea04ab^"
 WHEN_WRITTEN = "ef4287de6"
+WHEN_FOUND = "c65abb615"
 
 
 @dataclass(frozen=True)
@@ -238,6 +239,140 @@ KNOWN = (
             ("18:01", "go", "room"),
             ("18:05", "fault", f"lost-command:{RIGHT}", 1),
             ("18:05:10", "scene", "bedroom_bright"),
+        ),
+    ),
+    Known(
+        13063,
+        "leaving during the wake ramp leaves the lights on",
+        WHEN_FOUND,
+        "an_empty_room_goes_dark",
+        day(
+            f"{MONDAY} 06:30",
+            3,
+            ("06:30", "go", "room"),
+            ("06:30", "sleep"),
+            ("06:30", "alarms", 30.0),
+            ("07:05", "wake"),
+            ("07:10", "go", "house"),
+        ),
+    ),
+    Known(
+        13064,
+        "the wake ramp overrules a level set by hand",
+        WHEN_FOUND,
+        "a_hand_set_level_is_kept",
+        day(
+            f"{MONDAY} 06:30",
+            1.5,
+            ("06:30", "go", "room"),
+            ("06:30", "alarms", 30.0),
+            ("07:05", "scene", "bedroom_bright"),
+        ),
+    ),
+    Known(
+        13065,
+        "an alert flashes red over a sleeper under the nightlight",
+        WHEN_FOUND,
+        "nothing_brightens_the_room_of_a_sleeper",
+        day(
+            f"{MONDAY} 02:00",
+            1,
+            ("02:00", "go", "room"),
+            ("02:02", "bedtime_mode", "on"),
+            ("02:05", "sleep"),
+            ("02:20", "read", AIR + "carbon_dioxide", 1300),
+        ),
+    ),
+    Known(
+        13065,
+        "an alert cuts the bedtime fade short",
+        WHEN_FOUND,
+        "bedtime_fades_the_light",
+        day(
+            f"{MONDAY} 21:00",
+            1,
+            ("21:00", "go", "room"),
+            ("21:05", "bedtime_mode", "on"),
+            ("21:10", "read", AIR + "carbon_dioxide", 1300),
+        ),
+    ),
+    Known(
+        13066,
+        "a hold on button 1 dims a lit room",
+        WHEN_FOUND,
+        "the_automatic_level_ignores_the_lamps_own_light",
+        day(
+            f"{MONDAY} 19:00",
+            0.5,
+            ("19:00", "go", "room"),
+            ("19:10", "dial", "button_1_hold_release"),
+        ),
+    ),
+    Known(
+        13067,
+        "a reply to off lost for longer than the retries leaves the next arrival in the dark",
+        WHEN_FOUND,
+        "a_dark_room_lights_for_a_person",
+        day(
+            f"{MONDAY} 19:00",
+            1,
+            ("19:00", "go", "room"),
+            ("19:10", "fault", f"lost-reply:{BULBS[0]}", 20),
+            ("19:12", "go", "house"),
+            ("19:25", "go", "room"),
+        ),
+    ),
+    Known(
+        13067,
+        "a nightlight from the small hours lasts into the day",
+        WHEN_FOUND,
+        "no_nightlight_by_day",
+        day(f"{SATURDAY} 03:30", 6.5, ("04:30", "go", "room")),
+    ),
+    Known(
+        13067,
+        "a wake after a Zigbee outage opens with a flash",
+        WHEN_FOUND,
+        "a_wake_starts_gently",
+        day(
+            f"{MONDAY} 04:30",
+            1.5,
+            ("04:30", "go", "room"),
+            ("04:30", "alarms", 70.0),
+            ("04:35", "bedtime_mode", "on"),
+            ("04:40", "sleep"),
+            ("04:45", "fault", "zigbee", 20),
+        ),
+    ),
+    Known(
+        13067,
+        "a restart soon after a wake takes a hand-set light to full",
+        WHEN_FOUND,
+        "a_hand_set_level_is_kept",
+        day(
+            f"{MONDAY} 08:33",
+            2,
+            ("08:33", "go", "room"),
+            ("08:33", "sleep"),
+            ("08:33", "alarms", 37.0),
+            ("09:20", "wake"),
+            ("09:43", "restart", "kill", 10),
+            ("09:53:30", "voice", 45),
+        ),
+    ),
+    Known(
+        13067,
+        "on a bright morning the blip flashes over a sleeper",
+        WHEN_FOUND,
+        "nothing_brightens_the_room_of_a_sleeper",
+        day(
+            "2027-06-08 23:00",
+            9.5,
+            ("23:00", "sky", 0.9),
+            ("23:00", "go", "room"),
+            ("23:05", "bedtime_mode", "on"),
+            ("23:10", "sleep"),
+            ("23:10", "alarms", _minutes(9.8)),
         ),
     ),
 )

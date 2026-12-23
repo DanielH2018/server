@@ -18,7 +18,7 @@ uv run python k8s/roles/home-assistant/simulator/bedroom_sim.py hunt --days 40 -
 | `hunt` | Plays random days, two at a time, and shortens a few examples of each broken promise |
 | `play <seed or file>` | Plays one day. `--events` prints it, `--journal <file>` writes everything that happened |
 | `shrink <seed or file> --rule <promise>` | Cuts a day to the fewest events that still break that promise |
-| `known` | Plays each fault in `simulator/bedroom/known.py` against the last commit that had it |
+| `known` | Plays each fault in `simulator/bedroom/known.py` against a commit that had it, then against this checkout, and says which are still there |
 
 `--ref <commit>` plays the files of another commit. `--faults 0` plays days on which every device works.
 A day takes 5 to 15 seconds of CPU, and the first run downloads Home Assistant into uv's cache. A seed
@@ -84,5 +84,6 @@ Use made-up times. This repository is public, so no real presence, sleep or abse
 - **Why a radio fails.** A fault says that a reply was lost, never how often that happens in the house.
 - **What a push looks like**, or whether the phone made a sound. It checks that the message was sent.
 - **The dashboard**, the Nest Hub's picture and anything else a person looks at.
-- **Vendors' behaviour.** The DREO fan answers after 6 seconds and a bulb after 0.3. The real ones vary.
+- **Vendors' behaviour.** The DREO fan answers after 6 seconds and a bulb after 0.3. The FP300 loses a
+  still sleeper after 40 minutes, then finds them for 4 minutes in every 84. The real ones vary.
 - **A setting kept outside git**, such as a Zigbee2MQTT device option or a helper changed in the UI.

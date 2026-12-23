@@ -37,14 +37,6 @@ def later(spans: list[Span], seconds: float) -> list[Span]:
     return [Span(s.start, s.end + seconds) for s in spans]
 
 
-def until_moved(trace: Trace, starts: list[float]) -> list[Span]:
-    """From each moment until the person next goes somewhere."""
-    moves = [at for at, _, _ in trace.place().changes()]
-    return [
-        Span(at, min((m for m in moves if m > at), default=trace.end)) for at in starts
-    ]
-
-
 def lamp_acts(trace: Trace) -> list[float]:
     """When the person did something by hand that may change the lights."""
     return [

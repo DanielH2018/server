@@ -16,7 +16,6 @@ from bedroom.promises.book import (
     rule,
     sensed,
     started,
-    until_moved,
     wakes,
 )
 from bedroom.room import WINDOW_LUX
@@ -37,9 +36,13 @@ def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
     )
     excused += later(trace.down(), 8 * MINUTE)
     excused += wakes(trace)
-    # Asked for from elsewhere in the house, so nobody leaves the room to start the timer.
-    from_afar = [at for at in lamp_acts(trace) if trace.place().at(at) != "room"]
-    excused += until_moved(trace, from_afar)
+    # Asked for while the FP300 saw nobody, so nobody leaves the room to start the timer.
+    seen = sensed(trace)
+    unseen = [at for at in lamp_acts(trace) if not any(at in s for s in seen)]
+    excused += [
+        Span(at, min((s.start for s in seen if s.start > at), default=trace.end))
+        for at in unseen
+    ]
     for span in without(overlap(lit, empty), excused):
         if span.seconds > 10 * MINUTE:
             yield (
@@ -206,13 +209,20 @@ def nothing_brightens_the_room_of_a_sleeper(trace: Trace) -> Iterator[Finding]:
         Span(s.start + 10 * MINUTE, s.end)
         for s in trace.asleep().spans(bool, trace.start)
     ]
-    acts = lamp_acts(trace)
+    changes = list(trace.level().changes())
+    told = believed(trace, "input_boolean.bedroom_sleep_mode", "on")
+    # Without Bedtime mode, a sleeper the FP300 finds again is an arrival (lighting-and-presence.md).
+    arrivals = [
+        at
+        for at, old, _ in changes
+        if old < LIT and not any(at in span for span in told)
+    ]
     allowed = [
         *wakes(trace),
-        *(Span(t, t + 20) for t in acts),
+        *(Span(t, t + 20) for t in [*lamp_acts(trace), *arrivals]),
         *(Span(t, t + 20) for t in trace.at_clock(9)),
     ]
-    for at, old, new in trace.level().changes():
+    for at, old, new in changes:
         if new - old > NIGHTLIGHT and any(at in s for s in without(asleep, allowed)):
             yield at, f"the light rose from {old}% to {new}% while the person slept"
 
@@ -254,7 +264,10 @@ def _already_there(trace: Trace) -> list[Span]:
     woke = [at for at, _, asleep in trace.asleep().changes() if not asleep]
     for override in ("bedroom_manual_off", "bedroom_sleep_mode"):
         woke += [s.end for s in believed(trace, f"input_boolean.{override}", "on")]
-    return until_moved(trace, woke)
+    moves = [at for at, _, _ in trace.place().changes()]
+    return [
+        Span(at, min((m for m in moves if m > at), default=trace.end)) for at in woke
+    ]
 
 
 @rule("docs/lighting-and-presence.md, the operator's 2026-12-22 ruling in #12958")
@@ -380,12 +393,13 @@ def the_bulbs_agree(trace: Trace) -> Iterator[Finding]:
 def only_a_hand_sets_manual_off(trace: Trace) -> Iterator[Finding]:
     """The manual-off override turns on only when the person turns the lights off."""
     # A start may restore an older value; the operator chose no reset for it (role CLAUDE.md).
-    acts = [*lamp_acts(trace), *started(trace), *(s.start for s in trace.down())]
+    acts = [*lamp_acts(trace), *started(trace)]
     for at, old, new in trace.state("input_boolean.bedroom_manual_off").changes():
         if (
             at >= trace.start
             and (old, new) == ("off", "on")
             and not any(0 <= at - t < 30 for t in acts)
+            and not any(s.start <= at <= s.end for s in trace.down())
         ):
             yield at, "manual-off turned on, and nobody had touched the lights"
 

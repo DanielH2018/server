@@ -121,7 +121,8 @@ class Day:
 def day(start: str, hours: float, *events: tuple) -> Day:
     """A day written by hand: each event is `("HH:MM", what, *arguments)`, in order.
 
-    A time earlier than the one before it is on the next date.
+    A time earlier than the one before it is on the next date. Do not start between midnight and
+    01:30: a first boot reads the empty `bedroom_last_wake` as midnight, so a wake would be running.
     """
     begins = parse(start)
     made, last = [], begins

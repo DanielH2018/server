@@ -1,6 +1,7 @@
 """The simulated bedroom's devices, and how the radio fails them."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import pytest
 from bedroom.room import BULB_ACK, BULBS, NEXT_ALARM, PRESENCE, TRACKER, Room
@@ -89,21 +90,39 @@ def test_presence_is_seen_at_once_and_dropped_after_a_minute(house: House):
     assert house.states[PRESENCE] == "off"
 
 
-def test_the_phone_does_not_report_a_trip_shorter_than_its_delay(house: House):
+def test_a_still_sleeper_is_lost_until_they_stir(house: House):
+    house.room.go("room")
+    house.room.sleep(True)
+    house.wait(30 * 60)
+    assert house.states[PRESENCE] == "on"
+    house.wait(60 * 60)
+    assert house.states[PRESENCE] == "off"
+    house.wait(32 * 60)
+    assert house.states[PRESENCE] == "on"
+
+
+def test_the_phone_reports_only_a_trip_longer_than_its_delay(house: House):
     house.room.go("out")
     house.wait(60)
     house.room.go("house")
     house.wait(600)
     assert TRACKER not in house.states
+    house.room.go("out")
+    house.wait(600)
+    assert house.states[TRACKER] == "not_home"
 
 
 def test_the_watch_moves_on_once_its_alarm_has_rung(house: House):
-    house.room.set_alarms([house.now + 600, house.now + 90_000])
-    first = house.states[NEXT_ALARM]
+    alarms = [house.now + 600, house.now + 90_000]
+    house.room.set_alarms(alarms)
+
+    def shown() -> float:
+        return datetime.fromisoformat(house.states[NEXT_ALARM]).timestamp()
+
     house.wait(599)
-    assert house.states[NEXT_ALARM] == first
+    assert shown() == alarms[0]
     house.wait(30)
-    assert house.states[NEXT_ALARM] > first
+    assert shown() == alarms[1]
 
 
 def test_a_frozen_watch_keeps_the_rung_alarm(house: House):

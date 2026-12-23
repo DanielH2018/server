@@ -104,6 +104,8 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
         level = trace.fan().at(settled)
         if level == trace.fan().at(act - 0.01):
             continue  # The dial was on the lights, or the fan was at that level.
+        if any(act in span for span in away(trace)):
+            continue  # Started from outside, so the away shut-off is still to come.
         ends = [
             trace.end,
             *(at for at, _, _ in acts[index + 1 :]),

@@ -5,9 +5,23 @@ The days are journals written by hand, so no Home Assistant runs here. Every tim
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
 
 import pytest
+from _bedroom_journal import (
+    Row,
+    act,
+    call,
+    clock,
+    day,
+    fan,
+    fault,
+    light,
+    person,
+    push,
+    reads,
+    restart,
+    state,
+)
 from bedroom.day import ZONE
 from bedroom.room import (
     AIR,
@@ -20,77 +34,10 @@ from bedroom.room import (
 )
 from bedroom.promises.book import RULES
 from bedroom.rules import judge
-from bedroom.trace import Trace
 
-Row = tuple[str, str, dict[str, Any]]
 SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
 FAN_MANUAL = "input_boolean.bedroom_fan_manual"
 HOT = "threshold_alert_binary_sensor.bedroom_temp_high"
-
-
-def clock(text: str) -> float:
-    """Epoch time of `HH:MM[:SS]` on a Monday."""
-    hour, minute, *second = map(int, text.split(":"))
-    second = second[0] if second else 0
-    return datetime(2027, 2, 8, hour, minute, second, tzinfo=ZONE).timestamp()
-
-
-def day(*rows: Row) -> Trace:
-    journal = sorted(
-        ((clock(at), kind, details) for at, kind, details in rows), key=lambda e: e[0]
-    )
-    return Trace(journal, clock("00:00"), clock("23:59"))
-
-
-def person(at: str, place: str, asleep: bool = False) -> Row:
-    return at, "person", {"place": place, "asleep": asleep}
-
-
-def light(at: str, percent: float, *others: float) -> Row:
-    bulbs = [percent, *(others or (percent, percent))]
-    return at, "level", {"mean": sum(bulbs) / 3, "bulbs": bulbs}
-
-
-def reads(at: str, entity: str, value: object) -> Row:
-    return at, "reading", {"entity": entity, "value": str(value)}
-
-
-def state(at: str, entity: str, value: str) -> Row:
-    return at, "state", {"entity": entity, "new": value, "attributes": {}}
-
-
-def act(at: str, name: str, *args: object) -> Row:
-    return at, "act", {"name": name, "args": list(args)}
-
-
-def push(at: str, tag: str, message: str, **more: str) -> Row:
-    data = {"tag": tag, "importance": more.pop("importance", "default")}
-    return (
-        at,
-        "push",
-        {
-            "device": "phone",
-            "title": more.pop("title", ""),
-            "message": message,
-            "data": data,
-        },
-    )
-
-
-def call(at: str, service: str, **data: object) -> Row:
-    return at, "call", {"service": service, "data": data}
-
-
-def fault(at: str, name: str, until: str) -> Row:
-    return at, "fault", {"name": name, "until": clock(until)}
-
-
-def fan(at: str, level: int) -> Row:
-    return at, "fan", {"on": level > 0, "level": level}
-
-
-def restart(down: str, up: str) -> list[Row]:
-    return [(down, "ha", {"state": "stopped"}), (up, "ha", {"state": "started"})]
 
 
 ALARM = ("07:00", "alarm", {"at": clock("07:00")})
@@ -144,7 +91,7 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
     ),
     "nothing_brightens_the_room_of_a_sleeper": (
         [*WATCHED, light("00:05", 3), ALARM],
-        [light("06:50", 9)],
+        [light("01:00", 0), light("01:30", 35), light("06:50", 9)],
         [light("02:00", 60)],
     ),
     "a_dark_room_lights_for_a_person": (
@@ -309,6 +256,72 @@ def test_a_day_that_breaks_the_promise_is_flagged(name: str) -> None:
     assert {b.rule for b in judge(day(*shared, *broken), name)} == {name}
 
 
+# The other ways to break a promise that makes more than one claim.
+BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
+    "the light is already bright when the alarm rings": (
+        "the_wake_light_reaches_full",
+        [*WATCHED, light("06:45", 60), ALARM, light("07:29", 98)],
+    ),
+    "a level asked for by voice never arrives": (
+        "a_hand_set_level_is_kept",
+        [*IN_THE_ROOM, act("10:05", "voice", 20), light("10:05:02", 80)],
+    ),
+    "the room is still lit after the bedtime fade": (
+        "bedtime_fades_the_light",
+        [*DAYS["bedtime_fades_the_light"][0], light("22:20", 25)],
+    ),
+    "the fan runs on in an empty house": (
+        "leaving_home_turns_things_off",
+        [
+            fan("10:00", 5),
+            reads("11:00", TRACKER, "not_home"),
+            reads("15:00", TRACKER, "home"),
+        ],
+    ),
+    "a device dies and nothing says so": (
+        "a_dead_device_is_reported",
+        DAYS["a_dead_device_is_reported"][0],
+    ),
+    "one open window is mentioned twice": (
+        "the_window_reminder_is_true",
+        [
+            *DAYS["the_window_reminder_is_true"][0],
+            *DAYS["the_window_reminder_is_true"][1],
+            push("10:25", "window_left_open", "open", title="Window still open"),
+        ],
+    ),
+    "a shut window is said to be open": (
+        "the_window_reminder_is_true",
+        [push("10:15", "window_left_open", "open", title="Window still open")],
+    ),
+    "a window is said to be shut again after no reminder": (
+        "the_window_reminder_is_true",
+        [push("10:15", "window_left_open", "shut", title="Window closed")],
+    ),
+    "clean outdoor air is blamed": (
+        "a_window_message_names_the_right_cause",
+        [
+            reads("09:50", "sensor.outdoor_pm2_5", 6),
+            push("10:00", "window_close_advice", "Outdoor air went bad (PM2.5 6)"),
+        ],
+    ),
+    "nobody is asked about bedtime nine hours before the alarm": (
+        "the_bedtime_prompt_comes",
+        [
+            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 7, tzinfo=ZONE)),
+            person("21:00", "room"),
+            reads("21:00", PRESENCE, "on"),
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("how", BROKEN_TOO)
+def test_each_other_way_to_break_a_promise_is_flagged(how: str) -> None:
+    name, rows = BROKEN_TOO[how]
+    assert len(judge(day(*rows), name)) == 1
+
+
 # A behaviour the operator accepted, or a day that proves nothing, is no breach.
 EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
     "the FP300 is held by the running fan": lambda: (
@@ -322,6 +335,7 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
         "the_wake_light_reaches_full",
         [
             *DAYS["the_wake_light_reaches_full"][0],
+            light("07:20", 60),
             light("07:29", 98),
             ("07:25", "alarm", {"at": clock("07:25")}),
         ],
@@ -342,6 +356,31 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
     "the person lights the empty room by voice": lambda: (
         "an_empty_room_goes_dark",
         [person("10:00", "house"), act("10:05", "voice", 40), light("10:05:01", 40)],
+    ),
+    "the FP300 misses the person who asks for light and then leaves": lambda: (
+        "an_empty_room_goes_dark",
+        [
+            person("10:00", "room"),
+            act("10:05", "voice", 40),
+            light("10:05:01", 40),
+            person("10:30", "house"),
+        ],
+    ),
+    "the person starts the fan from outside the house": lambda: (
+        "a_hand_set_fan_is_kept",
+        [
+            reads("10:00", TRACKER, "not_home"),
+            act("10:05", "fan_app", 100),
+            fan("10:05", 9),
+            fan("10:30", 0),
+        ],
+    ),
+    "a late alarm puts the wind-down after midnight": lambda: (
+        "the_bedtime_prompt_comes",
+        [
+            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 9, 30, tzinfo=ZONE)),
+            *DAYS["the_bedtime_prompt_comes"][0],
+        ],
     ),
     "the dial turns the lights while the fan stands still": lambda: (
         "a_hand_set_fan_is_kept",

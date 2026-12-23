@@ -3,7 +3,7 @@
 import pytest
 from bedroom.day import FAULTS, VOCABULARY, Day, Event, random_day
 from bedroom.known import KNOWN
-from bedroom.promises.book import RULES
+from bedroom.rules import RULES
 from bedroom.shrink import shrink
 from hypothesis import given
 from hypothesis import strategies as st
@@ -20,7 +20,7 @@ def test_a_day_survives_its_json_form(seed: int):
 @given(SEEDS)
 def test_a_seed_always_gives_the_same_day(seed: int):
     assert random_day(seed) == random_day(seed)
-    assert random_day(seed) != random_day(seed + 1)
+    assert random_day(seed).events != random_day(seed + 1).events
 
 
 @given(SEEDS)
@@ -46,7 +46,8 @@ def test_every_known_fault_names_a_rule():
 def test_shrinking_keeps_only_what_the_breach_needs():
     noise = [Event(float(at), "sky", (0.5,)) for at in range(0, 1200, 20)]
     needed = [Event(605.3, "go", ("room",)), Event(651.2, "dial", ("button_1",))]
-    events = tuple(sorted([*noise, *needed], key=lambda e: e.at))
+    spare = Event(1000.0, "go", ("house",))
+    events = tuple(sorted([*noise, *needed, spare], key=lambda e: e.at))
 
     def breaks(day: Day) -> float | None:
         """A dial turn after an arrival breaks the promise two minutes later."""
