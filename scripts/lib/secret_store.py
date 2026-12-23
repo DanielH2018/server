@@ -33,6 +33,12 @@ def value_file(name: str, secrets_dir: Path = SECRETS) -> Path:
     return secrets_dir / VALUES_NAME / f"{name}{SUFFIX}"
 
 
+def file_of(name: str, secrets_dir: Path = SECRETS) -> Path:
+    """The file to decrypt for `name`: its own when it has one, else `secrets.yml`."""
+    own = value_file(name, secrets_dir)
+    return own if own.is_file() else secrets_dir / STORE_NAME
+
+
 def value_names(secrets_dir: Path = SECRETS) -> frozenset[str]:
     """The names that have their own file."""
     found = (secrets_dir / VALUES_NAME).glob("*" + SUFFIX)

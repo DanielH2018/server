@@ -1,4 +1,4 @@
-"""A secret in its own file reaches its host, beside one the host's SOPS file still holds.
+"""A secret in its own file reaches its host and the diagnostics, beside one that has not moved.
 
 The host package is rendered from the fixture repository of `_secret_tree.py` after
 `secret.py move`, installed under a scratch root, and decrypted by `hosts/lib/homelab-secrets`
@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from _secret_tree import VALUES, make_secret_tree
+from diagnostics.probe_lib import core
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from secrets_mgmt import secret
@@ -96,3 +97,16 @@ def test_a_key_two_files_define_fails_the_run_and_names_it(installed, capsys):
     assert script.main([]) == 1
     assert "defines host_token, which another file defines" in logged[0]
     assert not (root / "run/credstore").exists()
+
+
+def test_the_diagnostics_decrypt_a_secret_from_either_place(tmp_path, monkeypatch):
+    fixture = make_secret_tree(tmp_path)
+    tree = fixture.tree
+    moved = ["move", "cluster_token"]
+    assert secret.main(moved, tree, fixture.render, fixture.tools(), fixture.run) == 0
+    for name in ("PATH", "SOPS_AGE_KEY_FILE", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(name, fixture.run.keywords["env"][name])
+    monkeypatch.delenv("SOPS_AGE_KEY", raising=False)
+    monkeypatch.delenv("SOPS_AGE_KEY_CMD", raising=False)
+    for name in ("cluster_token", "shared_token"):
+        assert core.sops_extract(name, tree.secrets_dir) == VALUES[name]
