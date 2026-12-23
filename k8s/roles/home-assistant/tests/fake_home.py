@@ -1,7 +1,7 @@
 """Run the role's real automations and scripts against a fake bedroom.
 
 `FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, and the light and
-wake scripts. It logs every other service call and does nothing. A test states the room, fires a
+wake scripts, and the alert flash. It logs every other service call and does nothing. A test states the room, fires a
 trigger or runs a script, and asserts the room after. `home_sim.HomeSim` is the one to use when the
 test is about thresholds, template sensors or trigger timing.
 """
@@ -58,10 +58,12 @@ class FakeHome:
             "sun.sun": "above_horizon",
             "input_datetime.bedroom_last_wake": "unknown",
             "timer.bedroom_light_dial": "idle",
+            "input_boolean.bedroom_fan_manual": "off",
             "input_boolean.bedroom_manual_off": "off",
             "input_boolean.bedroom_sleep_mode": "off",
             "input_text.bedroom_al_paused_bulbs": "unknown",
             "input_number.bedroom_light_expected_color_temp": "2700",
+            "script.bedroom_lights_out": "off",
             "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom": "off",
         }
         self.attributes: dict[tuple[str, str], Any] = {
@@ -76,12 +78,17 @@ class FakeHome:
             for entity in (GROUP, "binary_sensor.aqara_fp300_presence")
         }
         self.calls: list[tuple[str, dict]] = []
+        self.light_commands: list[str] = []
         self.lost_replies: dict[str, int] = {}
         self.on_light_command: Callable[[SimpleNamespace], object] = lambda event: None
         self.on_sleep: Callable[[], None] = lambda: None
         self.scripts: dict[str, dict] = {}
         for name in ("lighting.yaml", "wake-and-sleep.yaml"):
             self.scripts.update(yaml.safe_load((FILES / "scripts" / name).read_text()))
+        # Not bedroom_notify, which stays a logged call for the tests that read what was sent.
+        alerts = yaml.safe_load((FILES / "scripts" / "alerts.yaml").read_text())
+        self.scripts["bedroom_alert_pulse"] = alerts["bedroom_alert_pulse"]
+        self.snapshots: dict[str, tuple[str, dict]] = {}
 
     def stamp(self, helper: str, when: datetime) -> None:
         self.states[helper] = when.strftime("%Y-%m-%d %H:%M:%S")
@@ -118,6 +125,11 @@ class FakeHome:
         domain, _, name = service.partition(".")
         if domain == "script" and name in self.scripts:
             self.run_script(name, **data)
+        elif service == "script.turn_on":
+            started = data["entity_id"]
+            self.states[started] = "on"
+            self.run_script(started.partition(".")[2])
+            self.states[started] = "off"
         elif domain == "light":
             self.light_command(name, data)
         elif domain in ("input_boolean", "switch"):
@@ -131,10 +143,17 @@ class FakeHome:
             ids = data["entity_id"]
             for helper in [ids] if isinstance(ids, str) else ids:
                 self.stamp(helper, when.replace(tzinfo=timezone.utc))
+        elif service == "scene.create":
+            look = self.bulbs[self.lit()[0]] if self.lit() else OFF
+            self.snapshots[f"scene.{data['scene_id']}"] = look
         elif service == "scene.turn_on":
             self._show_scene(data["entity_id"])
 
     def _show_scene(self, entity_id: str) -> None:
+        if entity_id in self.snapshots:
+            state, look = self.snapshots[entity_id]
+            self.light_command(f"turn_{state}", {"entity_id": GROUP, **look})
+            return
         scenes = yaml.safe_load((FILES / "scenes.yaml").read_text())
         (light,) = [
             scene["entities"][GROUP]
@@ -148,6 +167,7 @@ class FakeHome:
         """Send one light command; HA's group forwards its own to the three bulbs as a second call."""
         ids = data["entity_id"]
         ids = [ids] if isinstance(ids, str) else list(ids)
+        self.light_commands.append(f"light.{name}")
         self.on_light_command(
             SimpleNamespace(
                 data=SimpleNamespace(
@@ -200,7 +220,9 @@ class FakeHome:
 
         def state_attr(entity_id: str, name: str):
             if (entity_id, name) == (GROUP, "entity_id"):
-                return list(self.bulbs)
+                # HA drops the members from a group that is unavailable.
+                known = {state for state, _ in self.bulbs.values()} != {"unavailable"}
+                return list(self.bulbs) if known else None
             if entity_id == GROUP and name == "brightness" and self.lit():
                 shown = [_percent(self.bulbs[bulb][1]) for bulb in self.lit()]
                 return round(sum(shown) / len(shown) * 2.55)
@@ -213,9 +235,10 @@ class FakeHome:
             "state_attr": state_attr,
             "is_state": lambda entity_id, state: states(entity_id) == state,
             "expand": lambda ids: [
-                SimpleNamespace(entity_id=i, state=self.bulbs[i][0]) for i in ids
+                SimpleNamespace(entity_id=i, state=self.bulbs[i][0]) for i in ids or []
             ],
             "now": lambda: self.now,
+            "times_called": self.light_commands.count,
             "as_datetime": datetime.fromisoformat,
             "as_timestamp": _as_timestamp,
         }

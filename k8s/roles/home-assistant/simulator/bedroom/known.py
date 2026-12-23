@@ -16,6 +16,7 @@ BEFORE_LEVEL_FIX = "9558d1485^"
 BEFORE_OUTAGE_FIX = "2d4ea04ab^"
 WHEN_WRITTEN = "ef4287de6"
 WHEN_FOUND = "c65abb615"
+BEFORE_LATE_ALARM_FIX = "02bd5a047"
 
 
 @dataclass(frozen=True)
@@ -400,6 +401,47 @@ KNOWN = (
             ("23:05", "bedtime_mode", "on"),
             ("23:10", "sleep"),
             ("23:10", "alarms", _minutes(9.8)),
+        ),
+    ),
+    Known(
+        13140,
+        "the 09:00 reset relights a room put dark during a 09:00 alarm's wake light",
+        BEFORE_LATE_ALARM_FIX,
+        "lights_put_out_by_hand_stay_out",
+        day(
+            f"{MONDAY} 08:30",
+            1.5,
+            ("08:30", "go", "room"),
+            ("08:30", "sleep"),
+            ("08:30", "alarms", 30.0),
+            ("08:49", "wake"),
+            ("08:50", "dial", "button_1_press_release"),
+        ),
+    ),
+    Known(
+        13120,
+        "a tap on the Sleep button leaves the lights on",
+        BEFORE_LATE_ALARM_FIX,
+        "a_tap_on_sleep_puts_the_lights_out",
+        day(
+            f"{MONDAY} 22:00",
+            1,
+            ("22:00", "go", "room"),
+            ("22:10", "dial", "button_2_press_release"),
+        ),
+    ),
+    Known(
+        13120,
+        "a tap on the Sleep button early in the wake light does not stop it",
+        BEFORE_LATE_ALARM_FIX,
+        "a_tap_on_sleep_puts_the_lights_out",
+        day(
+            f"{MONDAY} 06:30",
+            2,
+            ("06:30", "go", "room"),
+            ("06:30", "sleep"),
+            ("06:30", "alarms", 30.0),
+            ("07:01", "dial", "button_2_press_release"),
         ),
     ),
 )

@@ -78,6 +78,12 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
         [act("20:30", "dial", "button_1_press_release"), light("20:30:01", 35)],
         [light("20:30:01", 35)],
     ),
+    "a_tap_on_sleep_puts_the_lights_out": (
+        [*IN_THE_ROOM, light("22:00", 35)]
+        + [act("22:05", "dial", "button_2_press_release"), light("22:05:20", 0)],
+        [act("23:00", "dial", "button_2_hold_release"), light("23:00:01", 3)],
+        [light("23:00:01", 3)],
+    ),
     "the_automatic_level_ignores_the_lamps_own_light": (
         [*IN_THE_ROOM, act("20:00", "dial", "button_1_hold_release")],
         [light("20:00:02", 34)],
@@ -274,6 +280,17 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
         "a_hand_set_level_is_kept",
         [*IN_BED, light("07:20", 16), ALARM, act("07:20:30", "voice", 8)]
         + [light("07:20:31", 8), light("07:22", 18)],
+    ),
+    "the 09:00 reset relights a room put dark in a running wake light": (
+        "lights_put_out_by_hand_stay_out",
+        [*IN_BED, ("09:00", "alarm", {"at": clock("09:00")}), light("08:46", 1)]
+        + [act("08:50", "dial", "button_1_press_release"), light("08:50:01", 0)]
+        + [light("09:00:01", 35)],
+    ),
+    "a tap on Sleep leaves the nightlight on": (
+        "a_tap_on_sleep_puts_the_lights_out",
+        [*IN_THE_ROOM, light("22:00", 35), light("22:05:20", 3)]
+        + [act("22:05", "dial", "button_2_press_release")],
     ),
     "the room is still lit after the bedtime fade": (
         "bedtime_fades_the_light",

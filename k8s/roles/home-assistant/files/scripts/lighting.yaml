@@ -192,8 +192,8 @@ bedroom_clear_overrides:
           - input_boolean.bedroom_manual_off
           - input_boolean.bedroom_fan_manual
           - input_boolean.bedroom_sleep_mode
-    # An AL that owns the lights, as after a Zigbee outage, flashes them to its daytime level when its
-    # sleep switch goes off.
+    # An AL that owns the lights, as after a bare turn-on in the night, flashes them to its daytime
+    # level when its sleep switch goes off.
     - if: >-
         {{ is_state('light.bedroom_lights', 'on')
            and is_state('switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom', 'on') }}

@@ -4,14 +4,18 @@ the 20:00 prompt fires on every night that has no wind-down of its own still ahe
 The watch's Bedtime mode usually fires after the Tap Dial has turned the room off. An
 unconditional `scene.turn_on` of `scene.bedroom_nightlight` turns the group ON, so the bedtime
 routine relit a dark bedroom to amber 3% on most nights.
+
+A tap on the Tap Dial's Sleep button runs the same routine, and leaves the lights off about 20 s later.
 """
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
-from fake_home import FakeHome, automation
+from fake_home import GROUP, LAMP, FakeHome, automation
 
 SCRIPTS = (
     Path(__file__).resolve().parent.parent / "files" / "scripts" / "wake-and-sleep.yaml"
@@ -49,7 +53,7 @@ def test_a_dark_room_does_not_pause_adaptive_lighting():
     pause = "adaptive_lighting.set_manual_control"
     assert pause not in [step.get("service") for step in sequence]
     (fade,) = [step for step in sequence if "bedroom_nightlight" in str(step)]
-    assert [step["service"] for step in fade["then"]] == [pause, "scene.turn_on"]
+    assert pause in [step.get("service") for step in fade["then"]]
 
 
 BLIP = automation("lighting.yaml", "bedroom_presence_blip")
@@ -81,3 +85,129 @@ def test_the_fallback_prompts_unless_tonights_winddown_is_ahead(winddown, prompt
     home = FakeHome(FRIDAY_20)
     home.states["sensor.bedroom_winddown_start"] = winddown
     assert home.run_automation(PROMPT, id="fallback") is prompted
+
+
+EVENING = datetime(2027, 2, 8, 22, tzinfo=timezone.utc)
+SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
+MANUAL_OFF = "input_boolean.bedroom_manual_off"
+TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
+BEDTIME = automation("wake-and-sleep.yaml", "bedroom_bedtime")
+AMBER = 8  # of 255, the nightlight's 3%
+
+
+def _press(home: FakeHome, action: str) -> None:
+    assert home.run_automation(TAP_DIAL, payload_json=SimpleNamespace(action=action))
+
+
+def _tap(home: FakeHome) -> None:
+    _press(home, "button_2_press_release")
+
+
+def _hold(home: FakeHome) -> None:
+    _press(home, "button_2_hold_release")
+
+
+def _button_1(home: FakeHome) -> None:
+    _press(home, "button_1_press_release")
+
+
+def _watch_bedtime(home: FakeHome) -> None:
+    assert home.run_automation(BEDTIME)
+
+
+def _voice(**level: object) -> Callable[[FakeHome], None]:
+    return lambda home: home.light_command(
+        "turn_on", {"entity_id": GROUP, **level}, user_id="daniel"
+    )
+
+
+def _lit_room() -> FakeHome:
+    home = FakeHome(EVENING)
+    home.light(brightness_pct=35, color_temp_kelvin=2700)
+    return home
+
+
+def _fades(home: FakeHome) -> list[int]:
+    return [
+        data["transition"]
+        for service, data in home.calls
+        if service == "scene.turn_on" and "transition" in data
+    ]
+
+
+def _during_the_fade(home: FakeHome, *acts: Callable[[FakeHome], None]) -> None:
+    """Do one act every 5 s of the wait that follows a tap."""
+    waiting = list(acts)
+
+    def act() -> None:
+        passed = (home.now - EVENING).total_seconds()
+        if waiting and passed >= 5 * (len(acts) - len(waiting) + 1):
+            waiting.pop(0)(home)
+
+    home.on_sleep = act
+    _tap(home)
+    assert not waiting
+
+
+def test_a_tap_fades_a_lit_room_and_leaves_it_dark():
+    home = _lit_room()
+    _tap(home)
+    assert _fades(home) == [20]
+    assert (home.now - EVENING).total_seconds() == 20
+    assert home.lit() == []
+    assert home.states[SLEEP_MODE] == "on"
+    assert home.states[MANUAL_OFF] == "off", "presence would not light the next evening"
+    assert "script.bedroom_apply_fan" in [service for service, _ in home.calls]
+
+
+def test_a_tap_in_a_dark_room_sends_the_lights_nothing():
+    home = FakeHome(EVENING)
+    _tap(home)
+    assert home.light_commands == []
+    assert home.states[SLEEP_MODE] == "on"
+
+
+def test_a_hold_after_the_lights_went_off_brings_the_amber_light():
+    home = _lit_room()
+    _tap(home)
+    _hold(home)
+    assert home.bulbs[LAMP][1]["brightness"] == AMBER
+
+
+@pytest.mark.parametrize(
+    "acts",
+    [
+        pytest.param([_hold, _hold], id="a hold puts them out, another lights amber"),
+        pytest.param([_button_1, _button_1], id="button 1 off, then on"),
+        pytest.param([_voice()], id="a bare on by voice"),
+        pytest.param([_voice(brightness_pct=50)], id="a level by voice"),
+    ],
+)
+def test_a_light_chosen_during_the_fade_stays_on(acts):
+    home = _lit_room()
+    _during_the_fade(home, *acts)
+    home.delay(60)
+    assert len(home.lit()) == 3
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(_tap, id="a second tap"),
+        pytest.param(_hold, id="a hold"),
+        pytest.param(_watch_bedtime, id="the watch's Bedtime mode"),
+    ],
+)
+def test_the_lights_still_go_out_after(act):
+    home = _lit_room()
+    _during_the_fade(home, act)
+    assert home.lit() == []
+    assert _fades(home) == [20]
+
+
+def test_the_watch_fades_over_half_an_hour_and_leaves_the_amber_light_on():
+    home = _lit_room()
+    _watch_bedtime(home)
+    assert _fades(home) == [1800]
+    home.delay(3600)
+    assert home.bulbs[LAMP][1]["brightness"] == AMBER

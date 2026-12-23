@@ -13,6 +13,7 @@ from bedroom.promises.book import (
     fallback_wakes,
     lamp_acts,
     later,
+    morning_resets,
     rule,
     sensed,
     started,
@@ -147,7 +148,7 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         ends += [at for at, _, new in trace.place().changes() if new != "room"]
         ends += [at for at, _, new in trace.asleep().changes() if new]
         ends += [t for w in wakes(trace) for t in (w.start, w.start + 45 * MINUTE)]
-        ends += [t for hour in (5, 9) for t in trace.at_clock(hour)]
+        ends += [*trace.at_clock(5), *morning_resets(trace)]
         ends += [
             s.start for s in believed(trace, "input_boolean.bedroom_sleep_mode", "on")
         ]
@@ -192,7 +193,7 @@ def lights_put_out_by_hand_stay_out(trace: Trace) -> Iterator[Finding]:
             *(t for t in acts if t > act),
             *(w.start for w in wakes(trace)),
         ]
-        ends += trace.at_clock(9)
+        ends += morning_resets(trace)
         end = min(t for t in ends if t > act)
         # A kill can bring back a stale override; the operator chose no reset (role CLAUDE.md).
         killed = [
@@ -206,6 +207,44 @@ def lights_put_out_by_hand_stay_out(trace: Trace) -> Iterator[Finding]:
                     at,
                     f"{name} {args[0]} put the lights out, and they came on at {new}%",
                 )
+                break
+
+
+def _sleep_taps(trace: Trace) -> list[float]:
+    return [
+        at for at, _, args in trace.acts("dial") if args[0] == "button_2_press_release"
+    ]
+
+
+@rule("docs/lighting-and-presence.md, B2")
+def a_tap_on_sleep_puts_the_lights_out(trace: Trace) -> Iterator[Finding]:
+    """Half a minute after a tap on Sleep the room is dark, until the person acts or a new wake."""
+    broken = [
+        *later(trace.fault("lost-", "slow", "offline:light", "zigbee"), 5 * MINUTE),
+        *later(trace.down(), MINUTE),
+    ]
+    for tap in _sleep_taps(trace):
+        if any(tap in s for s in broken):
+            continue
+        dark_from = tap + 30
+        ends = [
+            trace.end,
+            *lamp_acts(trace),
+            *(s.start for s in [*wakes(trace), *broken]),
+            *morning_resets(trace),
+        ]
+        end = min(t for t in ends if t > tap)
+        if end <= dark_from:
+            continue
+        if trace.level().at(dark_from) > LIT:
+            yield (
+                dark_from,
+                f"the light is still at {trace.level().at(dark_from)}% after the tap",
+            )
+            continue
+        for at, _, new in trace.level().changes():
+            if dark_from < at < end and new > LIT:
+                yield at, f"the tap put the lights out, and they came on at {new}%"
                 break
 
 
@@ -228,7 +267,7 @@ def nothing_brightens_the_room_of_a_sleeper(trace: Trace) -> Iterator[Finding]:
     allowed = [
         *wakes(trace),
         *(Span(t, t + 20) for t in [*lamp_acts(trace), *arrivals]),
-        *(Span(t, t + 20) for t in trace.at_clock(9)),
+        *(Span(t, t + 20) for t in morning_resets(trace)),
     ]
     for at, old, new in changes:
         if new - old > NIGHTLIGHT and any(at in s for s in without(asleep, allowed)):
@@ -320,8 +359,10 @@ def a_wake_starts_gently(trace: Trace) -> Iterator[Finding]:
 
 @rule("script.bedroom_bedtime's description")
 def bedtime_fades_the_light(trace: Trace) -> Iterator[Finding]:
-    """At bedtime a lit room fades to the nightlight over half an hour, with no jump."""
+    """At the watch's bedtime a lit room fades to the nightlight over half an hour, with no jump."""
     for bedtime, _ in trace.entries("call", service="script.bedroom_bedtime"):
+        if any(0 <= bedtime - tap < 30 for tap in _sleep_taps(trace)):
+            continue  # The tap's own fade is short, and holds off any other.
         before = trace.level().at(bedtime - 1)
         end = bedtime + 31 * MINUTE
         spoiled = [
@@ -359,19 +400,19 @@ def bedtime_fades_the_light(trace: Trace) -> Iterator[Finding]:
 
 @rule("bedroom_morning_reset: it repeats #2509")
 def no_nightlight_by_day(trace: Trace) -> Iterator[Finding]:
-    """From 09:05 to 18:00 the room is not left at the nightlight, unless the person chose it."""
+    """For nine hours after the morning reset the room is not left at the nightlight, unless by hand."""
     dim = trace.level().spans(lambda level: LIT < level <= NIGHTLIGHT, trace.start)
-    for nine in trace.at_clock(9):
-        chosen = [at for at in lamp_acts(trace) if nine - 4 * HOUR < at]
-        end = min([trace.end, nine + 9 * HOUR, *(t for t in chosen if t > nine)])
-        if any(t < nine for t in chosen):
+    for reset in morning_resets(trace):
+        chosen = [at for at in lamp_acts(trace) if reset - 4 * HOUR < at]
+        end = min([trace.end, reset + 9 * HOUR, *(t for t in chosen if t > reset)])
+        if any(t < reset for t in chosen):
             continue
         excused = [
             *later(trace.down(), 5 * MINUTE),
             *trace.fault("lost-", "zigbee", "offline:light"),
             *wakes(trace),
         ]
-        for span in without(overlap(dim, [Span(nine + 5 * MINUTE, end)]), excused):
+        for span in without(overlap(dim, [Span(reset + 5 * MINUTE, end)]), excused):
             if span.seconds > 10 * MINUTE:
                 yield (
                     span.start,

@@ -70,15 +70,18 @@
             - if: "{{ is_state('person.daniel', 'home') }}"
               then:
                 - service: script.bedroom_apply_fan
-        # Button 2 = SLEEP. TAP = bedtime routine. HOLD: in sleep mode with lights on, lights off,
-        # staying in sleep mode (presence_on is gated on it); otherwise nightlight. Unlike B1, B2
-        # does not exit sleep mode.
+        # Button 2 = SLEEP. TAP = bedtime routine, which ends with the lights off, and which stops a wake
+        # light at any point of its ramp. HOLD: in sleep mode with lights on, lights off, staying in sleep
+        # mode (presence_on is gated on it); otherwise nightlight. Unlike B1, B2 does not exit sleep mode.
         - conditions: "{{ act == 'button_2_press_release' }}"
           sequence:
             - service: script.bedroom_wake_hand_level
               data:
                 level: 3
+                stop: true
             - service: script.bedroom_bedtime
+              data:
+                lights_out: true
         - conditions: "{{ act == 'button_2_hold_release' }}"
           sequence:
             - if: "{{ is_state('input_boolean.bedroom_sleep_mode', 'on') and is_state('light.bedroom_lights', 'on') }}"
@@ -599,14 +602,19 @@
   action:
     - if: "{{ trigger.id == 'loaded' }}"
       then:
+        # Named here, because the group has no `entity_id` until a bulb reports.
+        - variables:
+            bulbs:
+              - light.0x001788010ff4ac53
+              - light.0x001788010ff46108
+              - light.0x001788010ff47ed0
         # The bulbs report over MQTT some seconds after start.
-        - wait_template: >-
-            {{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
+        - wait_template: "{{ expand(bulbs) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}"
           timeout: "00:01:00"
         # Not a bulb that is off: AL keeps the pause through its next turn-on.
         - variables:
             to_pause: >-
-              {{ expand(state_attr('light.bedroom_lights', 'entity_id')) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id')
+              {{ expand(bulbs) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id')
                  | select('in', states('input_text.bedroom_al_paused_bulbs').split(',')) | list }}
         - if: "{{ to_pause | count > 0 }}"
           then:
