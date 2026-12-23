@@ -2,15 +2,20 @@
 # Notification routing (bedroom_notify) and the light alert pulse. Conventions: see README.md in this directory.
 
 # Snapshot into a throwaway scene, flash, restore; the caller's blocking call keeps the snapshot
-# clean.
+# clean. The snapshot does not hold who drives the lights, and Adaptive Lighting reads both writes as
+# set by hand, so the script gives each bulb its owner back.
 bedroom_alert_pulse:
   alias: "Bedroom — air-quality alert pulse"
   description: >-
     Snapshot the bedroom lights, flash red for ~2s to flag bad air quality, then restore the
-    snapshot. Only meaningful when the lights are above the nightlight (the caller enforces that), so it
-    never wakes you and never fights Adaptive Lighting at night.
+    snapshot and hand Adaptive Lighting back the bulbs it was driving. Only meaningful when the lights
+    are above the nightlight (the caller enforces that), so it never wakes you and never fights Adaptive
+    Lighting at night.
   mode: single
   sequence:
+    - variables:
+        level_by_hand: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_brightness') or [] }}"
+        color_by_hand: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [] }}"
     - service: scene.create
       data:
         scene_id: bedroom_pre_alert
@@ -29,6 +34,19 @@ bedroom_alert_pulse:
         entity_id: scene.bedroom_pre_alert
       data:
         transition: 0.5
+    - delay: "00:00:01"
+    - if: "{{ is_state('switch.bedroom_adaptive_lighting_bedroom', 'on') }}"
+      then:
+        - repeat:
+            for_each: "{{ expand(state_attr('light.bedroom_lights', 'entity_id')) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+            sequence:
+              - service: adaptive_lighting.set_manual_control
+                data:
+                  entity_id: switch.bedroom_adaptive_lighting_bedroom
+                  lights: "{{ repeat.item }}"
+                  manual_control: >-
+                    {% from 'lighting.jinja' import manual_control_mode %}
+                    {{ manual_control_mode(repeat.item in level_by_hand, repeat.item in color_by_hand) }}
 
 # `pierce` always sounds; otherwise silent while quiet. One-time: mark the "Bedroom critical"
 # channel a DND exception.

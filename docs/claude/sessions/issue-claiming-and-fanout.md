@@ -896,6 +896,23 @@ a hold*). Clearing the hold stays the operator's decision.
 reason, as a batch that needs attention (exit tier 1). The unit's stop does not page for it
 (`fanout_lib/notify.py:PAGED_STATES`).
 
+**A `needs-input` batch with an open PR pages after 3 hours, not when it stops.** In the month to
+2026-12-23, 184 of these pages were sent, and the session that owned the batch had finished 156
+of the batches within 3 hours. `scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
+for one, and the `FanoutBatchNeedsInput` alert reads its age from
+`homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each server lander pass
+writes. The delay costs 3 hours when the owning session has died.
+
+These still page when the unit stops:
+
+- `failed`, `no-pr`, `no-verdict` and `no-report`;
+- a `needs-input` batch with no open PR, or of another repo;
+- a batch that ends `operator ruling asked`, because the operator must act on it;
+- a `needs-input` batch the server lander does not count, because no alert would follow: a
+  `--no-review` batch, which writes no record, and an agent user's batch, whose records the
+  lander does not read (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
+- a batch whose PR GitHub could not be asked about.
+
 A daniel-server batch that stops at its PR is landed by the server lander, whose logs are on
 daniel-box in `~/.local/state/fanout-server-lander/logs`. `status` reads the newest
 `land<pr>-*.log` there and reports the batch `landed`, `parked` by the same rule, or

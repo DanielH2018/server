@@ -14,3 +14,6 @@ files:
 enable:
   homelab-secret-rotation-audit.timer: timers.target
   homelab-secret-rotation-audit-boot.service: multi-user.target
+checks:
+  secret-rotation-audit: {timer: homelab-secret-rotation-audit.timer}
+  recovery-kit: {timer: homelab-secret-rotation-audit.timer}

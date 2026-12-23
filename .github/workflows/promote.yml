@@ -29,8 +29,8 @@ name: promote
 #            moves to. It pulls `prod`'s bundle and T's before anything moves, and hands them
 #            on to `verify`. A step after Decide posts a suspended-changed hold to the
 #            deploy Discord channel, with the webhook and no token.
-#   tag      packages: write. Checks out nothing. Tags `prod`'s digest `last-good` when that
-#            tag is absent, moves `prod` to T, and records its digest in PROD_DIGEST.
+#   tag      packages: write. Checks out nothing. Moves `prod` to T, and records its digest in
+#            PROD_DIGEST.
 #   verify   contents: read, statuses: read, packages: read. Runs `promote.py verify T`,
 #            which waits on T's commit statuses for T's changed set and prints `good` or
 #            `failed`, or `superseded` once a later run has moved `prod` past T.
@@ -777,7 +777,6 @@ jobs:
       prior: ${{ steps.decide.outputs.prior }}
       prior_digest: ${{ steps.decide.outputs.prior_digest }}
       reset_digest: ${{ steps.decide.outputs.reset_digest }}
-      seed: ${{ steps.decide.outputs.seed }}
       clears_hold: ${{ steps.decide.outputs.clears_hold }}
       hold_form: ${{ steps.decide.outputs.hold_form }}
       supersedes: ${{ steps.decide.outputs.supersedes }}
@@ -901,7 +900,6 @@ jobs:
         env:
           TARGET: ${{ needs.promote.outputs.target }}
           DIGEST: ${{ needs.promote.outputs.digest }}
-          SEED: ${{ needs.promote.outputs.seed }}
           PRIOR_DIGEST: ${{ needs.promote.outputs.prior_digest }}
           SUPERSEDES: ${{ needs.promote.outputs.supersedes }}
           HOLD_READ: ${{ needs.promote.outputs.hold_read }}
@@ -947,12 +945,6 @@ jobs:
 
           ghcr_login
           repo=ghcr.io/danielh2018/homelab-manifests
-          if [ "$SEED" = true ]; then
-            grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$PRIOR_DIGEST" \
-              || { echo "::error::decide read no prod digest to seed last-good from"; exit 1; }
-            flux tag artifact "oci://$repo@$PRIOR_DIGEST" --tag last-good
-            echo "seeded last-good at prod's digest $PRIOR_DIGEST"
-          fi
           # Stamped before the move, so verify ignores any older status on T.
           moved_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           if [ -n "${SUPERSEDES:-}" ]; then

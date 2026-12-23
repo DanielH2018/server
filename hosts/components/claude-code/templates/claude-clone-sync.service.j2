@@ -16,4 +16,4 @@ Environment=TMPDIR=/tmp
 # Exits 0 (skip) when the clone is off master or dirty, so work in progress never pages.
 ExecStart=/usr/local/bin/claude-clone-sync.sh {{ claude_code_agent_user_clone_dir }}
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile(claude_code_agent_user ~ '-clone-sync', claude_code_agent_clone_sync_interval) }}
+{{ timer_textfile('claude-clone-sync', claude_code_agent_clone_sync_interval) }}

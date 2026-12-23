@@ -34,7 +34,8 @@ from pathlib import Path
 
 
 from dev.fanout_lib.land_result import VERDICT_LINE
-from dev.fanout_lib.review.api import CONFIDENCE_FLOOR, STATE_DIR
+from dev.fanout_lib.record_store import STATE_DIR
+from dev.fanout_lib.review.api import CONFIDENCE_FLOOR
 from lib.cli_help import ArgumentParser
 
 # `<batch>-<YYYYMMDDTHHMMSSZ>.json`, as `Pipeline._save` names a record.

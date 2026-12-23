@@ -59,20 +59,22 @@ ones a reader asks about:
   - The required CI contexts come from the checkout, at the one path in CI_CONTEXTS_SOURCE.
     The value must be a non-empty list of non-empty strings. `ci_verdict` reads an empty set
     as `pass`, and a string would stall every candidate at `pending` with no error.
-  - `prod` absent from the registry is the first run, and promotes the newest eligible commit.
-    A `prod` that reads absent while `last-good` exists is a failed read, because no run
-    deletes `prod` and GHCR has answered 404 for one that exists (`forge.require_first_run`).
-    Its error names the 404's `x-github-request-id` and `Date`, so GitHub can trace it.
-    Its walk has no `prod` to stop at, so it examines at most FIRST_RUN_WALK_MAX commits from
-    master's tip and reports `current` past them.
+  - `prod` and `last-good` both absent from the registry is the first run, and promotes the
+    newest eligible commit. Its walk has no `prod` to stop at, so it examines at most
+    FIRST_RUN_WALK_MAX commits from master's tip and reports `current` past them.
+    One of the two absent beside the other is a failed read, because no run deletes either and
+    GHCR has answered 404 for a tag that exists (`forge.require_first_run`). The wait reads
+    the absent tag again before that ends the run. The error names the 404's
+    `x-github-request-id` and `Date`, so GitHub can trace it. From a first run's move of
+    `prod` until its `settle` tags `last-good`, every other `decide` ends there.
   - A `sha-<C>` HEAD that returns 404 makes C ineligible. A CI verdict of pending or fail
     does too. A failed signature check is an error, so a Sigstore outage stops promotion
     rather than skipping to an older commit.
 
 OUTPUT. One line on stdout, `trigger=<sha> verdict=<verdict> target=<sha or empty>`, and any
 verdict's reason on stderr. `$GITHUB_OUTPUT` gets `verdict`, `target`, `digest`; `prior` and
-`prior_digest`, which `tag` re-reads before it moves anything; `reset_digest`; `seed`, `true`
-when `tag` tags `prior_digest` `last-good` first; `clears_hold`; `no_reset` and `stateful`,
+`prior_digest`, which `tag` re-reads before it moves anything; `reset_digest`, `last-good`'s
+digest, empty on the first run; `clears_hold`; `no_reset` and `stateful`,
 the forward-only tags and snapshot roles T changes; `hold_form`, the hold they make
 `verdict-status` record and `settle` write (`Decision.hold_form`); `suspended_hold`; and
 `lost_settle` and `lost_settle_digest`, `prod`'s commit and digest when the run that moved it
@@ -129,7 +131,6 @@ from lib.repo_paths import REPO
 
 from deploy_tools import bundle_census
 from deploy_tools import forge
-from deploy_tools.artifact_retention import PROD_TAG
 from deploy_tools.changed_set import suspended_changed
 from deploy_tools import object_loss
 from deploy_tools import tag_rule
@@ -208,8 +209,7 @@ def decide(
         hold_read, flight = settled.hold, settled.in_flight
         required = frozenset(reads.contexts())
         prod = reads.prod()
-        if prod is None:
-            forge.require_first_run(last_good, reads.not_found(PROD_TAG))
+        forge.require_first_run(prod, last_good, reads.not_found)
         tip = reads.tip()
         if prod == tip:
             return Decision("current", reason=f"prod already names master's tip {tip}")
@@ -266,7 +266,7 @@ def decide(
                     print(skip, file=sys.stderr)
                     skipped += 1
                     continue
-                # `last-good`'s bundle: `prod`'s while they agree, and when `tag` seeds it.
+                # `last-good`'s bundle: `prod`'s while they agree.
                 if last_good is None or last_good == prod_digest:
                     last_good_bundle = prod_bundle
                 elif last_good_bundle is None:
@@ -387,7 +387,6 @@ def report(trigger: str, decision: Decision, github_output: str | None) -> int:
                 f"prior={decision.prior}\n"
                 f"prior_digest={decision.prior_digest}\n"
                 f"reset_digest={decision.reset_digest}\n"
-                f"seed={str(decision.seed).lower()}\n"
                 f"clears_hold={str(decision.clears_hold).lower()}\n"
                 f"no_reset={','.join(decision.no_reset)}\n"
                 f"stateful={','.join(decision.stateful)}\n"

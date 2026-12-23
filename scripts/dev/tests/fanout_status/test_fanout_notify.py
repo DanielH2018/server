@@ -1,20 +1,31 @@
-"""A stopped batch pages on every state but `done`, from its unit's ExecStopPost=.
+"""A batch that stops without finishing pages, from its unit's ExecStopPost=.
 
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_notify.py
 """
 
+import dataclasses
 import json
 import shlex
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from deploy_tools.land_lib.detach import batch_log_dir
+from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.launch import snapshot_root, systemd_run_command, worktree_path
 from dev.fanout_lib.manifest import Batch
-from dev.fanout_lib.notify import NOTIFY_SCRIPT, PAGED_STATES, notify, page_command
+from dev.fanout_lib.notify import (
+    NOTIFY_SCRIPT,
+    PAGED_STATES,
+    gauge_counts,
+    notify,
+    page_command,
+)
+from dev.fanout_lib.review.review_record import Record
+from dev.fanout_lib.operator_hold import REVIEW
 from dev.fanout_lib.target import Target
 from lib.repo_paths import REPO as REPO_ROOT
 
@@ -84,6 +95,70 @@ def test_every_state_but_done_pages_once_naming_the_state(
     assert state in PAGED_STATES
     assert run.calls[0][-1] == f"fanout-alert@fanout-b:{state}.service"
     assert "--no-block" in run.calls[0]
+
+
+STOPPED = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
+WAITING = Batch("1345", LANDS, "/wt", "worktree-fanout-1345", "fanout-1345", [1], "t")
+OPEN = BranchPrs(open=(PR,))
+
+
+def _notified(tmp_path, b=WAITING, prs=OPEN, record=(), saved="20261223T085950Z"):
+    """The pages for `b` ending `needs input:` with `record`'s fields in its review record."""
+    state = tmp_path / "state"
+    state.mkdir()
+    if record is not None:
+        fields = {"pr": PR, "outcome": "needs-input", **dict(record)}
+        text = json.dumps(dataclasses.asdict(Record(b.batch, **fields)))
+        (state / f"{b.batch}-{saved}.json").write_text(text)
+    run = Recorder()
+    d = fanout(tmp_path, f"needs input: CI is red.\n{PR}")
+    line = notify(
+        b,
+        EXITED_0,
+        d,
+        no_merge,
+        run,
+        lambda b: gauge_counts(b, lambda *_: prs, state, STOPPED.timestamp),
+    )
+    return run.calls, line
+
+
+def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path) -> None:
+    calls, line = _notified(tmp_path)
+    assert calls == [] and "FanoutBatchNeedsInput pages after 3 hours" in line
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"prs": BranchPrs()},
+        {"prs": BranchPrs(merged=(PR,))},
+        {"prs": None},
+        {"b": dataclasses.replace(WAITING, repo="DanielH2018/dotfiles")},
+        {"b": dataclasses.replace(WAITING, branch="worktree-claude+fanout-1345")},
+        {"record": None},
+        {"record": {"outcome": "failed"}},
+        {"record": {"land_hold": f"{REVIEW}pick a route"}},
+        {"saved": "20261222T085950Z"},
+    ],
+    ids=[
+        "no-pr",
+        "merged-pr",
+        "github-did-not-answer",
+        "another-repo",
+        "agent-user",
+        "no-review-record",
+        "failed-line",
+        "operator-ruling",
+        "an-earlier-launchs-record",
+    ],
+)
+def test_a_needs_input_batch_the_delayed_alert_would_miss_pages_at_once(
+    tmp_path, case
+) -> None:
+    calls, line = _notified(tmp_path, **case)
+    unit = case.get("b", WAITING).unit
+    assert calls == [page_command(unit, "needs-input")], line
 
 
 def test_a_landed_batch_pages_nothing(tmp_path) -> None:

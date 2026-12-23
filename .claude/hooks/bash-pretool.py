@@ -35,6 +35,7 @@ AUTO MODE TAKES NO REWRITE. The auto-mode classifier reviews a call before this 
 it refuses any call whose input a hook then changed. So in auto mode whatever `uv-python`
 produced is emitted as a `deny` whose reason names the rewritten command. The session's one retry
 sends that command, which the classifier reviews as it runs and `uv-python` leaves as it is.
+`uv-python` produces nothing in auto mode for a program the hosts' `python3` can run.
 
 THE MERGE is the one Claude Code performs across separate hooks, read from the 2.1.267
 bundle: `deny` is sticky, `defer` outranks `ask`, `ask` outranks `allow`, and `allow` only

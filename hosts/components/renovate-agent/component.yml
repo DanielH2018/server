@@ -75,3 +75,5 @@ enable:
   homelab-renovate-agent.timer: {target: timers.target, when: renovate_agent_enabled}
   # Armed or not, so the session's toolchain and clone exist before the first session.
   homelab-renovate-agent-setup.service: multi-user.target
+checks:
+  renovate-agent: {timer: homelab-renovate-agent.timer}

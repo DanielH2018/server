@@ -4,11 +4,13 @@ import hashlib
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import claude_guardrail_ack as ack
+import host_lib
 import pytest
 from lib.git_testing import commit, git, git_out, init_repo
-from lib.proc_testing import fake_bin
+from lib.proc_testing import fake_bin, path_with
 
 TOKEN = "ghp_" + "A" * 36
 
@@ -50,6 +52,7 @@ def _run(
     owners=None,
     debs=None,
     download=None,
+    render=None,
     deliver=True,
 ):
     """One pass; returns (ok, verdict, the posts made)."""
@@ -64,7 +67,7 @@ def _run(
         published=lambda package: PUBLISHED.get(package, []),
         published_md5s=download
         or (lambda package, version: _download(debs, package, version)),
-        render=lambda user, chezmoi, source, target: (rendered or {}).get(target),
+        render=render or (lambda home, source, target: (rendered or {}).get(target)),
         sync=lambda repo, clone: "b0b8bf3f",
     )
     ok, line = ack.run(config, tmp_path / "state", "daniel-box", post, tools)
@@ -262,3 +265,43 @@ def test_the_dotfiles_clone_is_readable_to_every_user(tmp_path):
     needed = {p: 0o555 if p.is_dir() else 0o444 for p in paths}
     assert [p for p, bits in needed.items() if p.stat().st_mode & bits != bits] == []
     assert git_out(clone, "status", "--porcelain") == ""
+
+
+def test_a_failed_render_fails_the_run_and_the_next_run_classifies_the_deletion(
+    tmp_path, tree, monkeypatch
+):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-ack`, the post for each unexplained guardrail change)
+    home, _, config = tree
+    _run(tmp_path, config)
+    (home / "hooks" / "guard.sh").unlink()
+
+    def chezmoi_says(error):
+        stub = f"echo 'chezmoi: {error}' >&2\nexit 1\n"
+        monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", runuser=stub)))
+
+    chezmoi_says("open /clone/.chezmoiroot: permission denied")
+    with pytest.raises(OSError, match="permission denied"):
+        _run(tmp_path, config, render=ack.chezmoi_render)
+    chezmoi_says("hooks/guard.sh: not managed")
+    ok, line, posts = _run(tmp_path, config, render=ack.chezmoi_render)
+    assert (ok, posts) == (True, [])
+    assert "1 explained, 0 posted" in line
+
+
+def test_a_post_cut_at_discords_limit_still_names_every_file(tmp_path, tree, capsys):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-ack`, the post for each unexplained guardrail change)
+    home, _, config = tree
+    _run(tmp_path, config)
+    hooks = [f"{home}/hooks/hook-{n:02}.sh" for n in range(14)]
+    for hook in hooks:
+        Path(hook).write_text("echo a line of a new hook\n" * 12)
+    # The real paths are shorter than a tmp_path, and the limit is on characters.
+    _, _, [post] = _run(tmp_path, config)
+    cut = host_lib.clamp_discord(post.replace(str(home), "/home/ubuntu/.claude"))
+    assert cut.endswith(host_lib.DISCORD_TRUNCATED)
+    assert '{job="audit"}' in cut
+    logged = capsys.readouterr().out
+    for hook in hooks:
+        name = hook.replace(str(home), "/home/ubuntu/.claude")
+        assert f"`{name}` added" in cut
+        assert f"unexplained: `{hook}` added" in logged

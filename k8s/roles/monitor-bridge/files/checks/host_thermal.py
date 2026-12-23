@@ -7,6 +7,8 @@ through the `src` argument (`bridge.sources.Sources`), which a test replaces wit
 where they are bound. Rule and enforcement: bridge/config.py's header.
 """
 
+from datetime import datetime
+
 from bridge.config import Config
 from bridge.sources import Sources
 from bridge.types import CheckResult, as_object, optional_object
@@ -46,11 +48,15 @@ def scrutiny_wear_devices(
     return devices
 
 
-def check_scrutiny(cfg: Config, src: Sources) -> tuple[bool, str]:
+def check_scrutiny(
+    cfg: Config, src: Sources, now: datetime | None = None
+) -> tuple[bool, str]:
     """Checks Scrutiny's summary for freshness, drive health, and (if configured) wear.
 
-    Fetches /api/summary once; per-device wear details are fetched only when freshness and
-    health both pass and cfg.SCRUTINY_WEAR_MAX is set. Returns (ok, msg).
+    Fetches /api/summary once and reads freshness and health from it every cycle, so a stale
+    drive never hides a failing one: when either is down, the result joins the down messages,
+    health first, and carries both sets of details. Per-device wear details are fetched only
+    when both pass and cfg.SCRUTINY_WEAR_MAX is set. Returns (ok, msg).
     """
     data = as_object(
         src.get_json(cfg.SCRUTINY_URL + "/api/summary"), "scrutiny summary"
@@ -59,15 +65,18 @@ def check_scrutiny(cfg: Config, src: Sources) -> tuple[bool, str]:
         as_object(data.get("data") or {}, "scrutiny data").get("summary"),
         "scrutiny summary",
     )
-    fresh = CheckResult.of(scrutiny_freshness(summary, cfg.SCRUTINY_MAX_AGE_H))
-    if not fresh.ok:
-        return fresh
+    fresh = CheckResult.of(scrutiny_freshness(summary, cfg.SCRUTINY_MAX_AGE_H, now))
     health = CheckResult.of(scrutiny_health(summary, cfg.SCRUTINY_TEMP_MAX))
-    if not health.ok:
-        return health
+    down = [part for part in (health, fresh) if not part.ok]
+    if down:
+        return CheckResult(
+            False,
+            "; ".join(part.msg for part in down),
+            [detail for part in down for detail in part.details],
+        )
     fresh_msg, health_msg = fresh.msg, health.msg
     # Folded into this check because wear answers the same question as device_status, months
-    # earlier; fetched only once freshness passes.
+    # earlier; fetched only once freshness and health pass.
     if not cfg.SCRUTINY_WEAR_MAX:
         return True, "%s; %s" % (fresh_msg, health_msg)
     wear = CheckResult.of(

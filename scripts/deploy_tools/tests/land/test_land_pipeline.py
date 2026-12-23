@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes, annotations, build_tools
 from deploy_tools.land_lib.outcome import VerdictFile
 from deploy_tools.land_lib.tools import Classifier
@@ -36,6 +37,27 @@ def test_the_annotation_is_written_on_a_verdict(land_run):
         "event=landing pr=999" in logline
         and "verdict=ci-timeout cause= exit=75" in logline
     )
+
+
+_RESET = "read: connection reset by peer"
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        {"record": Attempts(refused=_RESET)},
+        {"repo": subprocess.CalledProcessError(1, ["gh"], stderr=_RESET)},
+    ],
+    ids=["the-attempts-record", "the-repos-visibility"],
+)
+def test_an_ending_that_needs_only_a_re_run_reaches_the_result_line(land_run, fault):
+    pr = {"state": "OPEN", "title": "t", "body": ""}
+    fakes = Fakes(gh_views={"state,title,body,reviewDecision": pr}, **fault)
+    rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
+    assert rc == 1
+    assert "LAND-RESULT: verdict=refused cause=read-failed exit=1 " in out
+    assert " next=rerun" in out
+    assert "verdict=refused cause=read-failed exit=1" in logline
 
 
 def test_the_result_line_sits_just_above_the_verdict(land_run):

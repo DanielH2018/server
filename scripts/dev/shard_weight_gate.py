@@ -430,9 +430,9 @@ def green_pytest_legs(run_id: int, gh: Gh = gh_mod.gh) -> dict[str, str]:
 def _tested_run(run: WorkflowRun, gh: Gh) -> int | None:
     """The id of the run that tested master run `run`'s tree before it merged, or None.
 
-    A push to master runs no pytest leg when a pull-request run already tested its tree, so
-    that run's logs are the tree's measurement. `tested_tree.tested_run` finds it from the
-    record the push itself was proven by.
+    A push to master that `tested_tree.push_is_proven` accepts runs no pytest leg, so the logs
+    of the pull-request run that tested its tree are the tree's measurement.
+    `tested_tree.tested_run` finds that run from the record it left.
     """
     url, _ = tested_tree.tested_run(
         lambda path: json.loads(gh("api", path, cwd=REPO).stdout),

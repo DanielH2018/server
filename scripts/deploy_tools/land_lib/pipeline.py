@@ -20,7 +20,7 @@ and frozen; `plane` is a read-only property over it:
 | `first_attempt.record` (before any other phase) | `opts.pr` | -- |
 | `merge.arm_merge` | `opts.subject`, `opts.require_author` | `direct_merge_subject` |
 | `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code` | -- |
-| `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | -- |
+| `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
 | `classify.refuse_stale_code` | `merge_sha`, `direct_merge_subject`, `opts.since`, `opts.primary`, `tools.stale_code` | -- |
 | `closing_refs.close_stranded` | `opts.pr` | `warnings` |
@@ -35,7 +35,8 @@ and frozen; `plane` is a read-only property over it:
 | `health_verdict.health` | `resolved_tags`, `host_targets`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 
 Every phase may end the landing by raising an `Outcome`, and the last one always does.
-`run` holds that end to `verdict_map.ENDS`, which lists the verdicts each state may end with.
+`run` holds that end to `verdict_map.ENDS`, which lists the verdicts each state may end with,
+and copies the `cause` the `Outcome` carries to `ledger.cause`.
 """
 
 import contextlib
@@ -120,6 +121,8 @@ def run(ln: Landing) -> Outcome:
     except Outcome as outcome:
         verdict_map.check(ln.transitions.state, outcome.verdict)
         ln.ledger.verdict = outcome.verdict or ""
+        if outcome.cause:
+            ln.ledger.cause = outcome.cause
         outcome.add_notes(ln.warnings)
         return outcome
     # Unreachable (the last step is `NoReturn`). Returned, not raised, because `run`'s `except
