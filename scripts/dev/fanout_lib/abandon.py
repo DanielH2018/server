@@ -24,6 +24,9 @@ from dev.fanout_lib.target import SERVER_TARGET, Target, resolve
 from dev.fanout_lib.transport import Tools
 from lib.cli_help import error
 
+# `systemctl stop`'s exit code for a unit that is not loaded.
+UNIT_NOT_LOADED = 5
+
 
 def remote_abandon_command(
     b: Batch, repo: str | None = None, target: Target = SERVER_TARGET
@@ -132,11 +135,7 @@ def cmd_abandon(args: argparse.Namespace, tools: Tools) -> int:
         0 when the tree, the branch and the claims are all gone; 1 otherwise.
     """
     run = manifest_mod.load(args.run_id, root=args.manifest_root)
-    index = next((i for i, b in enumerate(run.batches) if b.batch == args.batch), None)
-    if index is None:
-        names = ", ".join(b.batch for b in run.batches)
-        error(f"run {run.run_id} has no batch {args.batch} (it has {names})")
-        return 1
+    index = next(i for i, b in enumerate(run.batches) if b.batch == args.batch)
     b = run.batches[index]
     if b.removed_at:
         print(f"{b.batch} on {b.host}: removed earlier ({b.removed_at})")
@@ -170,7 +169,8 @@ def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
     """Stop each batch's unit, or the one named, and release the claims it held.
 
     Returns:
-        1 when a release failed, else 0.
+        1 when a stop timed out or failed, or a release failed, else 0. A unit that is not
+        loaded is an agent that already ended, not a failure.
     """
     run = manifest_mod.load(args.run_id, root=args.manifest_root)
     failed = False
@@ -185,7 +185,13 @@ def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
         try:
             proc = tools.run(b.host, status_mod.stop_command(b.unit), 30.0, None)
         except subprocess.TimeoutExpired:
-            print(f"{b.batch} on {b.host}: stop timed out")
+            error(f"{b.batch} on {b.host}: stop timed out")
+            failed = True
+            continue
+        if proc.returncode not in (0, UNIT_NOT_LOADED):
+            detail = " ".join((proc.stderr or proc.stdout).split())
+            error(f"{b.batch} on {b.host}: stop failed ({proc.returncode}): {detail}")
+            failed = True
             continue
         print(
             f"{b.batch} on {b.host}: {'stopped' if proc.returncode == 0 else proc.stderr.strip()}"

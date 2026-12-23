@@ -319,7 +319,29 @@ def test_cli_status_reports_a_read_timeout_as_exit_75_not_a_traceback(tmp_path, 
     fake_run.answers_by_call = [subprocess.TimeoutExpired(cmd="ssh", timeout=30.0)]
     code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
     assert code == 75
-    assert "1 on daniel-box: status read timed out" in capsys.readouterr().out
+    assert "1 on daniel-box: host not read" in capsys.readouterr().out
+
+
+def test_cli_status_reads_a_refused_ssh_as_unread(tmp_path, capsys):
+    save(Manifest("20260101T000000Z", "o", [B]), root=tmp_path)
+    tools, fake_run = fake_tools()
+    fake_run.answers_by_call = [
+        subprocess.CompletedProcess([], 255, "", "ssh: connect: Connection refused")
+    ]
+    argv = ["status", "20260101T000000Z", "--manifest-root", str(tmp_path)]
+    assert main(argv, tools) == 75
+    out = capsys.readouterr().out
+    assert "b on daniel-box: host not read" in out and "failed" not in out
+
+
+def test_cli_status_reads_a_host_whose_command_exits_1(tmp_path, capsys):
+    """The status command's last `grep` exits 1 on a healthy host with no landing logs."""
+    save(Manifest("20260101T000000Z", "o", [B]), root=tmp_path)
+    tools, fake_run = fake_tools()
+    fake_run.answers_by_call = [subprocess.CompletedProcess([], 1, FAILED, "")]
+    argv = ["status", "20260101T000000Z", "--manifest-root", str(tmp_path)]
+    assert main(argv, tools) == 5
+    assert "b on daniel-box: failed" in capsys.readouterr().out
 
 
 def test_cli_status_ranks_a_failed_batch_over_another_hosts_read_timeout(
@@ -338,7 +360,7 @@ def test_cli_status_ranks_a_failed_batch_over_another_hosts_read_timeout(
     ]
     code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
     out = capsys.readouterr().out
-    assert "2 on daniel-server: status read timed out" in out
+    assert "2 on daniel-server: host not read" in out
     assert "b on daniel-box: failed" in out
     assert code == 5
 

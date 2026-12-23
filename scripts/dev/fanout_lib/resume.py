@@ -444,11 +444,7 @@ def _resume_locked(
     """Check, gate and start the resume; the caller holds the launch lock."""
     root = args.manifest_root
     run = manifest_mod.load(args.run_id, root=root)
-    index = next((i for i, b in enumerate(run.batches) if b.batch == args.batch), None)
-    if index is None:
-        names = ", ".join(b.batch for b in run.batches)
-        error(f"run {run.run_id} has no batch {args.batch} (it has {names})")
-        return FANOUT_PLACE_FAILED
+    index = next(i for i, b in enumerate(run.batches) if b.batch == args.batch)
     b = run.batches[index]
     dirs = [args.log_dir] if args.log_dir else None
     found = resumable(run.run_id, b, tools, args.log, dirs)

@@ -502,6 +502,8 @@ files = "^((scripts|k8s|\\.claude/hooks|evals|hosts/components|hosts/lib)/(.*/)?
 # test_prek_files_cover_entry_imports.py, bounds the hook.
 # CI skips all of them on both `prek run` steps, as it skips the hook above, because its
 # `pytest` job runs the same files. To commit past one, `SKIP=<its id> git commit`.
+# A daniel-server fan-out implementer skips every one, and repo_guards.py runs their tests before
+# the PR (scripts/dev/fanout_lib/review/batch_run.py).
 
 # Any `.py` can change their verdict; test_exit_codes also reads every scripts/*.sh exit contract.
 [[repos.hooks]]
