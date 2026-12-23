@@ -168,7 +168,8 @@ def test_fan_accumulator_reseeds_only_after_a_quiet_spell(
 def test_button_2_press_runs_bedtime_and_hold_toggles_sleep():
     branches = _button_branches()
     assert branches["button_2_press_release"][-1] == {
-        "service": "script.bedroom_bedtime"
+        "service": "script.bedroom_bedtime",
+        "data": {"lights_out": True},
     }
     assert "scene.bedroom_nightlight" in str(branches["button_2_hold_release"])
 
