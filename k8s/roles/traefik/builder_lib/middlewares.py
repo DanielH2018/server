@@ -155,6 +155,9 @@ def _bouncer(ctx: Context) -> Manifest:
                     "crowdsecAppsecEnabled": True,
                     "crowdsecAppsecHost": f"crowdsec:{ctx['crowdsec_k8s_appsec_port']}",
                     "crowdsecAppsecUnreachableBlock": False,
+                    # Each request waits for its AppSec answer. Unset, the wait is the plugin's
+                    # httpTimeoutSeconds, 10 s. The stream poll keeps that longer limit.
+                    "crowdsecAppsecTimeoutMilliseconds": 2000,
                 }
             }
         },
