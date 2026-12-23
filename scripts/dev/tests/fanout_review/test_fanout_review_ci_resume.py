@@ -18,9 +18,9 @@ JOB_URL = "https://github.com/DanielH2018/server/actions/runs/9/job/777"
 CLEAN = _report(structured={"summary": "", "findings": []})
 
 
-def _ended(tmp_path, reports, red=True):
+def _ended(tmp_path, reports, red=True, **kwargs):
     """A batch whose unit has ended, its first session on disk, and a red landing named."""
-    pipeline, run = _pipeline(tmp_path, reports, heads=("bbb",))
+    pipeline, run = _pipeline(tmp_path, reports, heads=("bbb",), **kwargs)
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))
@@ -91,3 +91,23 @@ def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert not _landings(run)
     assert "the review asks the operator to rule: Rule on the grant." in final["result"]
+
+
+def test_a_ci_fix_on_a_pr_with_an_open_question_names_the_operator_step(tmp_path):
+    pipeline, run = _ended(
+        tmp_path, [_report(f"Fixed. {PR}"), CLEAN], host="daniel-server"
+    )
+    run.pr_fields = {
+        "headRefName": "worktree-fanout-1345",
+        "baseRefName": "master",
+        "author": {"login": "DanielH2018"},
+        "files": [{"path": "scripts/deploy_tools/land.sh"}],
+    }
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: pass its operator step to the operator")
+    assert "Rule on the grant." in result
+    assert "land.sh --pr" not in result and not _landings(run)

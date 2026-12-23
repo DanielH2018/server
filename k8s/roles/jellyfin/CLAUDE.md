@@ -80,9 +80,8 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 - **A reached cap refuses, it does not prune**, and `k8s/volume-snapshot` snapshots before it
   prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
   together, so the cap stays loose.
-- **The pre-apply snapshot stays armed.** `k8s_autodeploy: true` is justified *by* that snapshot in
-  `k8s/roles/jellyfin/defaults/main.yml:k8s_autodeploy_reason`, so disarming it turns Renovate's
-  automerge off for the fleet's only GPU workload, a larger trade than bounding backend growth.
+- **The pre-apply snapshot stays armed.** A failed image bump can leave the library database
+  unreadable by the old image, and the snapshot is the way back.
 
 ## How the workload is wired: storage, GPU, LAN address, the pre-pull and the verify Jobs
 
@@ -110,9 +109,10 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   `JellyfinLanAddressNotPinned` rule watches the same address from kube-state-metrics, at
   `warning` with `verify="true"`, so the soak checks it on every revision. Its address is a
   literal, so moving the VIP is an edit to that rule too.
-- `k8s_autodeploy: true` lets Renovate automerge an image bump despite `Recreate` + RWO storage —
-  the pre-apply Longhorn snapshot `k8s/volume-snapshot` takes on `jellyfin-config` (restorable by
-  `scripts/backup/volume_revert.py`) is what makes that safe. `media-data` is mounted but **not** covered by that revert.
+- **A person merges each image and plugin bump** (`k8s_autodeploy: false`), because the deploy
+  restarts Jellyfin and ends every playback. `k8s/volume-snapshot` snapshots `jellyfin-config`
+  before each deploy, and `scripts/backup/volume_revert.py` restores it. `media-data` is mounted
+  but **not** covered by that revert.
 - **The `jellyfin-prepull` Kustomization pulls the images before the `Recreate`**, so the old pod
   serves through a 340 MB pull from GHCR (`flux_prepull_timeout` in `defaults/main.yml`).
   The pull Job copies the pod's placement, so the pod names its node with a required affinity

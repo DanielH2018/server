@@ -427,10 +427,12 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
     except ValueError:
         pr = None
     record.person_lands = False
+    asks = operator_hold.hold("", record.operator_ask)
     if not isinstance(pr, dict):
-        record.land_hold = "the PR could not be read"
+        record.land_hold = operator_hold.first(asks, "the PR could not be read")
     elif str(pr.get("headRefOid") or "") != head:
-        record.land_hold = f"the head moved from {head[:8]}"
+        moved = f"the head moved from {head[:8]}"
+        record.land_hold = operator_hold.first(asks, moved)
     else:
         record.land_hold = own_surface.pr_problems(
             pr, pipe.batch, own_surface.live_testpaths_only, record.operator_ask
