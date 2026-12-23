@@ -263,6 +263,25 @@
         {% from 'diagnostics.jinja' import on_or_held %}
         {{ on_or_held(states('binary_sensor.window_sensor_contact'), this.state == 'on') }}
 
+# On for one spell of stale air or free cooling, and automation.bedroom_window_advisor sends when it
+# turns on. It reads the `_held` sensors, which keep their state through a restart; a threshold sensor
+# reads off after one for a value inside its band. `delay_off` outlasts one outdoor reading, which
+# stands for about an hour, so a single reading past a cap does not end the spell.
+- binary_sensor:
+    - name: "Bedroom window opening would help"
+      unique_id: bedroom_window_opening_would_help
+      delay_on: "00:05:00"
+      delay_off: "01:30:00"
+      state: >-
+        {% from 'ventilation.jinja' import open_window_spell %}
+        {{ open_window_spell(states('sensor.bedroom_airgradient_one_temperature'),
+             state_attr('weather.forecast_home', 'temperature'),
+             states('sensor.outdoor_pm2_5'), states('sensor.outdoor_pm10'),
+             is_state('binary_sensor.bedroom_co2_high_held', 'on') or is_state('binary_sensor.bedroom_voc_high_held', 'on'),
+             is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_sleep_mode', 'off')
+               and not is_state('binary_sensor.window_sensor_contact', 'on'),
+             this.state == 'on') }}
+
 # On once the FP300 has seen someone for 30 s; it keeps its state while the FP300 is unavailable, so
 # automation.bedroom_unexpected_occupancy also sees a presence that began during an FP300 outage.
 - binary_sensor:
