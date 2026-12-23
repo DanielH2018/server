@@ -107,22 +107,13 @@ def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
 # `webHookUrl` is labelled `normal`.
 ARR_SENSITIVE_PRIVACY = frozenset({"apiKey", "password", "userName"})
 
-# Matched as lowercase substrings against a field's `name`, or against a plain dict key.
-ARR_SENSITIVE_NAME_PARTS = core.SECRET_NAME_PARTS
-
 REDACTED = core.REDACTED
-
-
-def _name_is_sensitive(name: object) -> bool:
-    """True when a field or key name reads as credential-bearing."""
-    low = str(name).lower()
-    return any(part in low for part in ARR_SENSITIVE_NAME_PARTS)
 
 
 # A credential can also sit inside a value. A Prowlarr proxy download URL in a history record's
 # `data.downloadUrl` carries Prowlarr's API key under a dict key no name rule matches,
 # and a log message can quote the same URL, so the walk below passes every string through
-# `core.redact_query_params` rather than only the URL-shaped keys.
+# `core.redact_url_secrets` rather than only the URL-shaped keys.
 
 
 def redact_arr_payload(obj: JsonValue) -> JsonValue:
@@ -131,24 +122,24 @@ def redact_arr_payload(obj: JsonValue) -> JsonValue:
     Walks the whole decoded response rather than a path allow-list. The paths notification,
     downloadclient, indexer and importlist are the ones known to carry credentials, and a
     name or privacy match on any other path costs nothing. Every string value is also
-    scanned for credential-named URL query parameters (`core.redact_query_params`).
+    scanned for credentials in a URL (`core.redact_url_secrets`).
     """
     if isinstance(obj, list):
         return [redact_arr_payload(item) for item in obj]
     if isinstance(obj, str):
-        return core.redact_query_params(obj)
+        return core.redact_url_secrets(obj)
     if not isinstance(obj, dict):
         return obj
     # A `fields[]` entry's own `name` is the label, so the key-name walk below would never see it.
     if "name" in obj and "value" in obj:
-        sensitive = obj.get("privacy") in ARR_SENSITIVE_PRIVACY or _name_is_sensitive(
+        sensitive = obj.get("privacy") in ARR_SENSITIVE_PRIVACY or core.name_is_secret(
             obj["name"]
         )
         if sensitive and obj["value"] not in (None, ""):
             return {**obj, "value": REDACTED}
     out: JsonObject = {}
     for key, value in obj.items():
-        if _name_is_sensitive(key) and value not in (None, "", [], {}):
+        if core.name_is_secret(key) and value not in (None, "", [], {}):
             out[key] = REDACTED
         else:
             out[key] = redact_arr_payload(value)
@@ -169,7 +160,8 @@ def format_arr_response(
         payload = json.loads(body)
     except json.JSONDecodeError:
         # Not JSON — an error page rather than an API object, so there is no field to walk.
-        return body.strip() + "\n", 1
+        text = body.strip() if show_secrets else core.redact_log_secrets(body.strip())
+        return text + "\n", 1
     if not show_secrets:
         payload = redact_arr_payload(payload)
     return json.dumps(payload, indent=None if as_json else 2) + "\n", 0
