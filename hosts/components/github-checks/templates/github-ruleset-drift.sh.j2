@@ -201,6 +201,15 @@ if [ "$ENFORCEMENT" != "active" ]; then
   exit 1
 fi
 
+# A ruleset aimed at another ref reads active and gates no merge to master.
+COVERS=$(printf '%s' "$BODY" \
+  | jq -r '"\(.target // "no target")", (.conditions.ref_name.include[]?), (.conditions.ref_name.exclude[]? | "!" + .)' | sort)
+EXPECTED_COVERS=$(printf '%s\n' branch {% for ref in github_ruleset_include | sort %}'{{ ref }}' {% endfor %}| sort)
+if [ "$COVERS" != "$EXPECTED_COVERS" ]; then
+  push down "ruleset {{ github_ruleset_id }} covers [$(printf '%s' "$COVERS" | tr '\n' ' ')], declared [$(printf '%s' "$EXPECTED_COVERS" | tr '\n' ' ')] — reconcile github_ruleset_include only if the change was deliberate"
+  exit 1
+fi
+
 if [ "$LIVE" != "$EXPECTED" ]; then
   # removed: expected, no longer required (stops gating merges). added: required, not declared here.
   REMOVED=$(comm -13 <(printf '%s\n' "$LIVE") <(printf '%s\n' "$EXPECTED") | tr '\n' ' ')
@@ -392,5 +401,5 @@ if [ "$FORK_APPROVAL" != "{{ github_fork_approval_policy }}" ]; then
   exit 1
 fi
 
-push up "repo public; ruleset {{ github_ruleset_id }} active, ${LIVE_COUNT} required contexts, matches the declared set, each pinned to app {{ github_actions_app_id }};ruleset {{ github_branch_ruleset_id }} excludes {{ github_branch_ruleset_renovate_exclude }}; ruleset {{ github_ruleset_id }} requires a PR with {{ github_ruleset_required_approvals }} approving reviews; ruleset {{ github_fence_ruleset_id }} restricts every branch except {{ github_fence_ruleset_exclude | join(', ') }}; {% for rs in github_update_restriction_rulesets %}ruleset {{ rs.id }} restricts {{ rs.include | join(', ') }} on {{ rs.repo }}; {% endfor %}all bypass lists as declared; fork pull requests wait for approval ({{ github_fork_approval_policy }})"
+push up "repo public; ruleset {{ github_ruleset_id }} active on {{ github_ruleset_include | join(', ') }}, ${LIVE_COUNT} required contexts, matches the declared set, each pinned to app {{ github_actions_app_id }};ruleset {{ github_branch_ruleset_id }} excludes {{ github_branch_ruleset_renovate_exclude }}; ruleset {{ github_ruleset_id }} requires a PR with {{ github_ruleset_required_approvals }} approving reviews; ruleset {{ github_fence_ruleset_id }} restricts every branch except {{ github_fence_ruleset_exclude | join(', ') }}; {% for rs in github_update_restriction_rulesets %}ruleset {{ rs.id }} restricts {{ rs.include | join(', ') }} on {{ rs.repo }}; {% endfor %}all bypass lists as declared; fork pull requests wait for approval ({{ github_fork_approval_policy }})"
 exit 0
