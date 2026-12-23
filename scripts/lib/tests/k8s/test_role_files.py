@@ -21,8 +21,6 @@ def tree(tmp_path):
         (roles / role / "files" / "a.txt").write_text(f"{role}'s a.txt\n")
     (tmp_path / "hosts" / "lib").mkdir(parents=True)
     (tmp_path / "hosts" / "lib" / "host_lib.py").write_text("HOST = 1\n")
-    (tmp_path / "secrets").mkdir()
-    (tmp_path / "secrets" / "cluster-vars.source").write_text("key sha256:abc\n")
     return roles / "reader"
 
 
@@ -46,11 +44,6 @@ def test_a_cross_role_file_reads_from_the_named_sibling(tree):
 def test_a_repo_file_reads_from_the_repository_root(tree):
     source = "{{ lookup('file', repo_file('hosts/lib/host_lib.py')) }}"
     assert _render(tree, source, role_path=str(tree)) == "HOST = 1"
-
-
-def test_cluster_vars_source_reads_the_repositorys_digest_file(tree):
-    source = "{{ lookup('file', cluster_vars_source()) }}"
-    assert _render(tree, source, role_path=str(tree)) == "key sha256:abc"
 
 
 def test_the_live_roles_resolve_the_live_repository_root():

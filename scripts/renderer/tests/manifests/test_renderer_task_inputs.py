@@ -15,7 +15,8 @@ from lib.repo_paths import K8S_ROLES
 from renderer import shadow_diff
 from renderer.builders import image_context
 from renderer.renderer_lib import cluster, derived, task_inputs
-from renderer.renderer_lib.context import load_stubs, secret_keys
+from lib import secret_store
+from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.images import render_images
 from renderer.renderer_lib.placeholders import SENTINEL_PREFIX, sentinel
 
@@ -130,7 +131,7 @@ def _build_role(tmp_path, dockerfile: str) -> Path:
 def test_a_build_context_with_a_secret_in_reach_renders_what_it_names_is_clean(
     tmp_path,
 ):
-    key = secret_keys()[0]
+    key = secret_store.names()[0]
     role = _build_role(tmp_path, "FROM alpine:3.24\nARG HOST={{ host }}\n")
     ctx = {"role_path": str(role), "host": "demo.example", key: "s3cret-value"}
     (built,) = task_inputs.image_contexts(role, ctx).values()
@@ -138,7 +139,7 @@ def test_a_build_context_with_a_secret_in_reach_renders_what_it_names_is_clean(
 
 
 def test_a_build_context_template_naming_a_secret_is_refused(tmp_path):
-    key = secret_keys()[0]
+    key = secret_store.names()[0]
     role = _build_role(tmp_path, f"FROM alpine:3.24\nARG TOKEN={{{{ {key} }}}}\n")
     ctx = {"role_path": str(role), key: "s3cret-value"}
     with pytest.raises(jinja2.UndefinedError, match=key):
@@ -146,7 +147,7 @@ def test_a_build_context_template_naming_a_secret_is_refused(tmp_path):
 
 
 def test_the_trees_build_contexts_render_with_no_secret_in_reach_is_clean(stubs):
-    secrets = {key: sentinel(key) for key in secret_keys()}
+    secrets = {key: sentinel(key) for key in secret_store.names()}
     images = render_images({**stubs, **secrets})
     assert images
     assert not [

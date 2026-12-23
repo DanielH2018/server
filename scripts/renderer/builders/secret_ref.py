@@ -9,7 +9,7 @@ payload template renders in the builder's child, so that comparison covers it to
 
 Typical usage example:
 
-    ctx = wrap(ctx, secret_keys())
+    ctx = wrap(ctx, secret_store.names())
     url = f"redis://:{ctx['redis_password']}@redis:6379"
 """
 

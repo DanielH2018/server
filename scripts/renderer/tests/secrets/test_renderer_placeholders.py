@@ -3,7 +3,7 @@
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_placeholders.py
 """
 
-from renderer import homelab_render
+from lib import secret_store
 from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.placeholders import (
@@ -81,7 +81,7 @@ def test_a_deferred_directory_gets_its_own_key_set():
 def test_pihole_substitutes_and_its_deferred_directory_does_not():
     # The named member of the rule above in the real tree: pihole's Secret holds keys, and
     # the second instance it defers holds none.
-    result = render_placeholders(["pihole"], homelab_render.secret_keys())
+    result = render_placeholders(["pihole"], secret_store.names())
     assert result.key_sets["pihole"]
     assert result.key_sets["pihole-deferred"] == frozenset()
     assert result.substituting() == ["pihole"]

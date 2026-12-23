@@ -48,6 +48,7 @@ def test_a_failed_read_lowers_nothing():
         ("k8s/roles/metallb/defaults/main.yml", Kind.SERIAL),
         ("k8s/roles/flux/builder.py", Kind.SERIAL),
         ("secrets/cluster-vars.sops.env", Kind.SERIAL),
+        ("secrets/values/a_token.sops.env", Kind.SERIAL),
         ("k8s/services.yml", Kind.SERIAL),
         (K8S_PATH, Kind.K8S),
         ("k8s/roles/sonarr/defaults/main.yml", Kind.K8S),

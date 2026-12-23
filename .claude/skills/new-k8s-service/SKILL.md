@@ -61,7 +61,7 @@ builder*, has the contract.
 - Keep a config file or a script as a template under `templates/config/`, and embed it with
   `scripts/renderer/builders/payload.py:payload`.
 - Read a secret from `ctx` and interpolate it in an f-string. It arrives as a
-  `scripts/renderer/builders/secret.py:SecretRef`, and any other operation fails the render.
+  `scripts/renderer/builders/secret_ref.py:SecretRef`, and any other operation fails the render.
   `scripts/renderer/builders/isolation.py:run_builder` also fails it when the text holding
   the secret is transformed: it builds the role twice with other tokens in place of the
   secrets and refuses a role whose two builds ship different text.

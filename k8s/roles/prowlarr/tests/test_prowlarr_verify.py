@@ -20,11 +20,12 @@ from _netpol_peers import may_admit_on
 
 import flux_job_verify
 import prowlarr_verify
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SECRETS
+from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -145,10 +146,7 @@ def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     roles = tree / "k8s" / "roles"
     for role in (TAG, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, roles / role)
-    (tree / "secrets").mkdir()
-    shutil.copy(
-        SECRETS / "cluster-vars.source", tree / "secrets" / "cluster-vars.source"
-    )
+    copy_digest_inputs(tree)
     if edit_policy:
         builder = roles / TAG / BUILDER_FILE
         text = builder.read_text()

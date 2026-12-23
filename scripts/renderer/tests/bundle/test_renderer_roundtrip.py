@@ -21,8 +21,9 @@ import sys
 
 import pytest
 
+from lib import secret_store
 from lib.proc_testing import fake_bin
-from renderer import homelab_render, shadow_diff
+from renderer import shadow_diff
 from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
 from renderer.renderer_lib import roundtrip
@@ -201,7 +202,7 @@ def test_roundtrip_over_equal_renders_is_clean(flux_on_path, tmp_path, capsys):
 
 
 def test_a_one_byte_edit_to_a_secret_value_is_flagged(flux_on_path, tmp_path):
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     guarded = guarded_keys(read_guard_map())
     passes = stub_passes(shadow_diff.stub_vars(), keys, guarded)
     sides = _render_sides(tmp_path / "rt", ["configarr"], keys, passes)
@@ -277,7 +278,7 @@ def test_observability_with_one_checksum_annotation_changed_is_flagged(
 ):
     # The clean half above passes whether or not the annotations are compared, so this half
     # changes one hashed value on the placeholder side and requires the round trip to see it.
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
     sides = _render_sides(tmp_path / "rt", ["observability"], keys, passes)
     annotation = re.compile(r"(checksum/config: )\S+")
@@ -447,7 +448,7 @@ def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(
         )
         return rendered
 
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
     sides = _render_sides(
         tmp_path / "rt", ["home-assistant"], keys, passes, two_documents

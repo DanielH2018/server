@@ -9,6 +9,7 @@ import tarfile
 
 import pytest
 import yaml
+from lib import secret_store
 from lib import yaml_fast
 from lib.json_types import as_object
 from deploy_tools import fresh_cluster_drill as fresh
@@ -144,7 +145,7 @@ def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path
 
 def test_a_rendered_file_with_nothing_to_drop_is_applied_as_rendered():
     rendered = fresh.render_tag(
-        "zot", fresh.placeholder_vars(fresh.secret_keys())
+        "zot", fresh.placeholder_vars(secret_store.names())
     ).files
     kept = {
         name: text

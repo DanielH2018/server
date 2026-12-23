@@ -16,7 +16,6 @@ The cluster files are three kinds:
   nothing. The third field lets `check --no-render` see which manifest a key belongs to.
 """
 
-import hashlib
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -25,7 +24,7 @@ from pathlib import Path
 import yaml
 
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_list, as_object, text_or
 
 # Printed after every failing check: deleting a dropped key's line by hand keeps the names green and
@@ -383,11 +382,6 @@ class SourceLine:
     manifest: str | None = None
 
 
-def digest(ciphertext: str) -> str:
-    """The SHA-256 hex digest of one `ENC[...]` string."""
-    return hashlib.sha256(ciphertext.encode()).hexdigest()
-
-
 _SOURCE_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -436,7 +430,7 @@ def hash_problems(
     for key, line in sorted(source.items()):
         if key not in ciphertexts:
             out.append(f".source names {key}, which secrets.yml no longer holds")
-        elif digest(ciphertexts[key]) != line.digest:
+        elif secret_store.digest(ciphertexts[key]) != line.digest:
             out.append(
                 f"{key} changed in secrets.yml since the cluster files were written"
             )
@@ -559,12 +553,6 @@ def manifest_problems(name: str, text: str, rendered: str | None) -> list[str]:
     return out
 
 
-def ciphertexts(secrets_text: str) -> dict[str, str]:
-    """Each `secrets.yml` key's raw `ENC[...]` string, from the encrypted file alone."""
-    data = as_object(yaml_fast.safe_load(secrets_text) or {}, "secrets.yml")
-    return {k: v for k, v in data.items() if k != "sops" and isinstance(v, str)}
-
-
 def check_tree(
     tree: Tree,
     expected: Expected | None,
@@ -599,12 +587,22 @@ def check_tree(
     source = parse_source(source_file)
     out += source_problems(source_file)
     held = dotenv_names(tree.cluster_file.read_text()) if exists else set()
-    out += hash_problems(source, ciphertexts(tree.secrets.read_text()))
+    own = secret_store.value_names(tree.secrets_dir)
+    out += [
+        f"{key} has its own file under {secret_store.VALUES_PATH}, and the cluster files "
+        "still hold it"
+        for key in sorted(own & (held | source.keys()))
+    ]
+    try:
+        stored = secret_store.ciphertexts(tree.secrets_dir)
+    except secret_store.DuplicateSecret as exc:
+        return [*out, str(exc)]
+    out += hash_problems({k: v for k, v in source.items() if k not in own}, stored)
     out += coverage_problems(source, held, present)
     if expected is not None:
         # An absent file has already said so once; a line per missing key adds nothing.
         if exists:
-            out += names_problems(held, expected.keys)
+            out += names_problems(held - own, expected.keys - own)
         out += manifest_set_problems(expected.manifests, present)
         out += source_mapping_problems(
             source, (e for e in expected.manifests if e.name in present)

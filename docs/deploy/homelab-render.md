@@ -49,7 +49,12 @@ C1 in [the contracts](../archive/contracts.md) defines the interface.
 ## The stub form
 
 A stub render never reads a secret. Every key of `secrets/secrets.yml` renders as its
-stub instead, which the filter `homelab_secret_stub` builds:
+stub instead, which the filter `homelab_secret_stub` builds.
+
+A secret can also live in a file of its own, `secrets/values/<name>.sops.env`
+(`secret-rotation.md`, *A secret in its own file*). Where this page says a key of
+`secrets/secrets.yml`, such a secret counts too: `scripts/lib/secret_store.py:names` reads
+both places.
 
 - A key `K` becomes `stub-` plus `K` with underscores turned to hyphens, such as
   `stub-email`. That shape is a valid DNS label, so a stubbed host name still passes
@@ -59,10 +64,9 @@ stub instead, which the filter `homelab_secret_stub` builds:
   the store on 2026-10-15. Every render reads its value from
   `estate/vars.yml`.
 
-Two more filters serve the stale-stub-file refusal. `homelab_stub_keys` lists the key names
-that take a stub, from the parsed `secrets.yml`. It reads keys only, so the ciphertext file is
-enough. `homelab_unstubbed_keys` returns the keys whose value is not exactly its stub. It
-returns names only, never a value. `homelab_render.py cluster --secret-stubs` refuses a stub
+One more filter serves the stale-stub-file refusal. `homelab_unstubbed_keys` returns the keys
+whose value is not exactly its stub. It returns names only, never a value. The names it takes
+come from `secret_store.names`, which reads names only, so the ciphertext files are enough. `homelab_render.py cluster --secret-stubs` refuses a stub
 file that leaves any key without its stub, and writes nothing (*Write the stub file*).
 
 ## Render the cluster tree
@@ -157,8 +161,10 @@ alone.
 Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
 of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
 names. Both modes hash the
-placeholder-form documents and the digests in `secrets/cluster-vars.source`, so they
-stamp the same value. `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
+placeholder-form documents and each secret's ciphertext digest, so they stamp the same value.
+`secrets/cluster-vars.source` records the digest of a copied key, and a secret with its own
+file digests as that file's ciphertext (`secret_store.digest_lines`).
+`docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
 Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
@@ -171,7 +177,8 @@ the rule.
 `--all-images`, so the `images` job still finds every context and `tags.json` (#5593). It
 takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
 `cluster-vars` kind copies the cluster file, `secrets/cluster-vars.sops.env`, byte for
-byte.
+byte. It also copies the file of each secret under `secrets/values/` that a published tag
+names, and lists every copy in its `secretGenerator`'s `envs`.
 
 `cluster` exits 2 and writes nothing in seven cases:
 
@@ -193,7 +200,7 @@ byte.
 It exits 1 when a template fails to render, and it writes nothing then either. It also exits
 1 when a SOPS manifest lacks `kustomize.toolkit.fluxcd.io/substitute: disabled`, and when a
 flux-owned tag's restart target names no rendered workload or reads a secret key that
-`cluster-vars.source` does not record. A placeholder render exits 1 in three more cases: an
+`cluster-vars.source` does not record and no file under `secrets/values/` holds. A placeholder render exits 1 in three more cases: an
 image context holds a secret's sentinel, a rendered ref names a built image with a tag other
 than `DIR/images/tags.json`'s, or a Kustomization path reaches `DIR/images/`. It exits 64
 on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDER_*` family.
@@ -350,8 +357,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
   pihole's guard and gravity Jobs digest their pod's Secrets too, through
   `scripts/renderer/renderer_lib/digest_job.py:roll_digest8`, which adds the
-  `cluster-vars.source` line of each key whose `${key}` the Secret holds.
-- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's token
+  ciphertext digest of each key whose `${key}` the Secret holds.
+- **Secrets.** `scripts/renderer/builders/secret_ref.py:SecretRef` carries each secret key's token
   into a builder, and never its value. A bare f-string field is the only thing that gives
   its text. `str()`, `%`, a string method, `+`, a comparison, a truth test, a format spec
   and a slice each raise, in the builder and in any function the secret is passed to, so a
@@ -502,9 +509,7 @@ A template names a file it looks up from its role, never from the tree's root.
 `role_file('files/x.py')` is the path of a file in the role being rendered, and
 `role_file('files/x.yaml', role='crowdsec')` is one in a sibling role.
 `repo_file('hosts/lib/host_lib.py')` is a path from the repository root, for a file no role
-holds. `cluster_vars_source()` is the path of `secrets/cluster-vars.source`, which a verify Job
-hashes into its roll digest, so rotating a key it reads re-runs it; `lib.repo_paths.CLUSTER_VARS_SOURCE` places it.
-`scripts/lib/role_files.py` defines all three, and `make_env` registers them in every
+holds. `scripts/lib/role_files.py` defines both, and `make_env` registers them in every
 environment. Each resolves from `role_path`, the rendering role's directory, which
 `render_context` sets. A test that renders a copy of a role therefore reads the copy, and a
 copy whose templates call `repo_file()` or name a sibling role is laid out as
