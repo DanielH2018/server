@@ -22,7 +22,8 @@ $12.53. That run is the baseline to compare the next full run with.
 ## Running them
 
 The engine lives in the chezmoi checkout. To make a hermetic run, export `ANTHROPIC_API_KEY`
-first. That step is **operator-only**: an agent never reads the key.
+first. That step is **operator-only**: an agent never reads the key. `secrets/secrets.yml` holds no
+key for these runs. Create one in the Claude Console for the run, and delete it there afterwards.
 
 ```bash
 # The cases and the definitions they grade, from the checkout you want to test.
