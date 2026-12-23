@@ -138,6 +138,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         if any(act < t < settled for t in acts):
             continue
         level = trace.level().at(settled)
+        # The ramp may pass a level brighter than its own, never one the person dimmed it to.
+        passable = wakes(trace) if level >= trace.level().at(act - 1) else []
         if name == "voice" and args[0] != "off" and abs(level - args[0]) > 5:
             yield settled, f"voice {args[0]} left {level}%"
             continue
@@ -157,6 +159,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         if level < LIT or end <= settled:
             continue
         for at, _, new in trace.level().changes():
+            if new > level and any(at in w for w in passable):
+                continue
             if settled < at < end and abs(new - level) > 5 and not _is_flash(trace, at):
                 yield (
                     at,

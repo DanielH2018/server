@@ -270,6 +270,11 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
         "a_hand_set_level_is_kept",
         [*IN_THE_ROOM, act("10:05", "voice", 20), light("10:05:02", 80)],
     ),
+    "the wake light overrules a level the person dimmed it to": (
+        "a_hand_set_level_is_kept",
+        [*IN_BED, light("07:20", 16), ALARM, act("07:20:30", "voice", 8)]
+        + [light("07:20:31", 8), light("07:22", 18)],
+    ),
     "the room is still lit after the bedtime fade": (
         "bedtime_fades_the_light",
         [*DAYS["bedtime_fades_the_light"][0], light("22:20", 25)],
