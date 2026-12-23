@@ -44,9 +44,6 @@ PROXY = Dep(
     f"{PI_COMPOSE}/autoheal/compose.yaml.j2",
     "docker",
 )
-WG_EASY = Dep(
-    "ghcr.io/wg-easy/wg-easy", f"{PI_COMPOSE}/wg-easy/compose.yaml.j2", "docker"
-)
 AUTOHEAL_RULE = "willfarrell/autoheal:latest"
 MONTHLY = ["before 6am on the first day of the month"]
 
@@ -132,11 +129,6 @@ IMAGE_ROWS = [
             AUTOHEAL_RULE,
             lambda rule: rule.pop("matchDepNames"),
         ),
-    ),
-    *(
-        Row(f"pi-wg-easy-{u}-{field}", WG_EASY, u, field, value)
-        for u in ("digest", "major")
-        for field, value in (("automerge", False), ("groupName", Has("(manual")))
     ),
     *(
         Row(f"nginx-{d.name}-{u}-soak", d, u, "minimumReleaseAge", "1 day")
