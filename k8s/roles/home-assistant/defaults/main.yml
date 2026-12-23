@@ -55,11 +55,9 @@ home_assistant_root_files:
   - scenes.yaml
   - templates.yaml
   - rest.yaml
-  - cast_quit_app.py
 
 home_assistant_automation_files:
   - alerts.yaml
-  - display.yaml
   - fan-and-air.yaml
   - lighting.yaml
   - presence.yaml

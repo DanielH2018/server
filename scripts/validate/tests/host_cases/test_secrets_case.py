@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from renderer.renderer_lib import host as host_mode
 from validate.host_package_cases import Cases
 from validate.validate_lib import secrets_case as case
 from validate.validate_lib.host_fixtures import render_fixture
@@ -101,6 +102,10 @@ class _Cases(Cases):
         self.added[label] = (deb, name)
 
 
+def _seal(c, values, form):
+    return f"{form}:{sorted(values)}\n"
+
+
 def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_ciphertext(
     tmp_path,
 ):
@@ -115,7 +120,7 @@ def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_
     case.seal_pi(
         cases,
         c,
-        seal=lambda c, values: f"sealed:{sorted(values)}\n",
+        seal=_seal,
         make_deb=fake_build,
     )
 
@@ -130,10 +135,12 @@ def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_
     )
     assert set(built) == {"1.0", "1.0.3", "1.0.4"}
     for directory in built.values():
-        shipped = directory / "root/usr/lib/homelab/secrets/daniel-pi.sops.yaml"
-        assert shipped.read_text() == (
-            "sealed:['healthchecks_ping_key', 'monitor_discord_webhook_url']\n"
+        shipped = directory / "root/usr/lib/homelab/secrets"
+        assert (shipped / "daniel-pi.sops.yaml").read_text() == (
+            "yaml:['healthchecks_ping_key', 'monitor_discord_webhook_url']\n"
         )
+        own = shipped / "values/pi_wireguard_private_key.sops.env"
+        assert own.read_text() == "dotenv:['pi_wireguard_private_key']\n"
 
 
 def test_seal_pi_refuses_a_job_that_built_no_homelab_tools(tmp_path):
@@ -146,9 +153,18 @@ def test_seal_host_seals_the_named_hosts_credentials(tmp_path):
         _Cases(tmp_path),
         _Container(),
         "daniel-server",
-        seal=lambda c, values: f"sealed:{sorted(values)}\n",
+        seal=_seal,
     )
 
     sealed = (seal_dir / "daniel-server.sops.yaml").read_text()
     assert "'nut_monitor_password'" in sealed
     assert "'monitor_discord_webhook_url'" not in sealed
+
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-pi", "daniel-server"])
+def test_a_sealed_host_package_installs_the_files_the_real_one_does(tmp_path, host):
+    seal_dir = case.seal_host(_Cases(tmp_path), _Container(), host, seal=_seal)
+
+    sealed = host_mode.render_host(host, sops_dir=seal_dir)
+
+    assert set(sealed.files) == set(host_mode.render_host(host).files)

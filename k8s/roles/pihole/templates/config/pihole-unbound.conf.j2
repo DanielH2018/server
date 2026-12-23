@@ -14,6 +14,11 @@ server:
     # cache-min-ttl is unset there; 60 floors short TTLs, while 300+ would blunt DNS failover.
     cache-min-ttl: 60
 
+    # A WAN outage marks every upstream server dead, and no probe restarts unbound to clear that.
+    # The defaults (900 and no) can keep public names failing for 15 minutes after it ends.
+    infra-host-ttl: 60
+    infra-keep-probing: yes
+
     # Set to 0 to use system default and avoid startup warnings
     so-sndbuf: 0
 

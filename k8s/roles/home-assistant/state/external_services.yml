@@ -32,7 +32,6 @@ services:
   - camera.snapshot
   - camera.turn_off
   - camera.turn_on
-  - cast.show_lovelace_view
   - climate.set_fan_mode
   - climate.set_humidity
   - climate.set_hvac_mode
@@ -206,7 +205,6 @@ services:
   - select.select_next
   - select.select_option
   - select.select_previous
-  - shell_command.reload
   - siren.toggle
   - siren.turn_off
   - siren.turn_on

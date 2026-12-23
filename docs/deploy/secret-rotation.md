@@ -213,8 +213,9 @@ uv run python scripts/secrets_mgmt/secret.py check           # needs no key; pre
 ```
 
 `set` needs no private key, because it only encrypts. It takes the readers from the tree, so
-add the reader first. It refuses a name that `secrets.yml` holds, and a value of more than one
-line. A secret that gains or loses a reader needs its value again, through `set`.
+add the reader first. It refuses a name that `secrets.yml` holds. It takes a value of more
+than one line when only hosts read the secret. A secret that gains or loses a reader needs its
+value again, through `set`.
 
 `move` takes secrets out of `secrets.yml` and its copies. It decrypts, so the operator runs it
 (**operator-only**):
@@ -711,6 +712,12 @@ instance of this discipline, and the history entry shows the retirement variant:
 
   Verify with a **TOTP challenge, not a login** — a password login succeeds without the storage
   key ever being read.
+
+- **`pi_wireguard_private_key` and `pi_wireguard_peers`** — the server key and the device list
+  of daniel-pi's backup VPN (`hosts/components/pi-wireguard/`). They hold no data, but every
+  device's config names the server's public key and its own `PresharedKey`. A new server key
+  cuts every device off until each one has a new config. Rotate only from the LAN, with every
+  device at hand.
 
 After any rotation, run `audit` to confirm the secret's window resets (green), and watch
 `SecretRotationAuditFailed`, which reads the daily audit's verdict.

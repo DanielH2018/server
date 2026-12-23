@@ -56,7 +56,7 @@ def test_the_list_carries_each_check_with_its_severity_own_rule_and_deadline(hos
 @pytest.mark.parametrize(
     "sources",
     [
-        {"script": "DEADLINE_S = 700  \n".replace("  \n", "\n") + "CHECK = 'beat'\n"},
+        {"script": "DEADLINE_S = 700\nCHECK = 'beat'\n"},
         {"script": "# beat\n", "config": '{"deadline_s": 700}'},
         {
             "script": "",

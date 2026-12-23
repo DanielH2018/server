@@ -57,7 +57,7 @@ wrong is worth more than the record of one that did not.
 | [0010](0010-pull-based-gitops-over-argo-and-flux.md) | The homelab keeps its own pull-based deployer instead of Argo CD or Flux | Superseded by ADR-0020 | 2026-08-21 |
 | [0011](0011-one-lock-serialises-every-deploy-path.md) | One lock serialises every path that writes the git tree | Accepted | 2026-08-23 |
 | [0012](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | A deploy is not finished until the rollout completes and the pod stays up | Accepted | 2026-08-20 |
-| [0013](0013-daniel-pi-stays-on-docker.md) | daniel-pi stays on Docker and out of the cluster | Accepted | 2026-08-01 |
+| [0013](0013-daniel-pi-stays-on-docker.md) | daniel-pi stays on Docker and out of the cluster | Superseded by ADR-0052 | 2026-08-01 |
 | [0014](0014-kopia-retired-longhorn-owns-the-b2-credentials.md) | Kopia is retired and Longhorn owns the B2 credentials | Accepted | 2026-08-14 |
 | [0015](0015-d2-for-hand-authored-diagrams.md) | A hand-drawn diagram is D2 source in the repo, not Mermaid in the page | Accepted | 2026-08-24 |
 | [0016](0016-code-scanning-stays-on-default-setup.md) | Code scanning stays on default setup, and false positives are removed in code | Superseded by ADR-0024 | 2026-09-02 |
@@ -96,6 +96,7 @@ wrong is worth more than the record of one that did not.
 | [0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | The vault connector may replace a section and move a note, but not delete or overwrite a whole note | Accepted | 2026-12-07 |
 | [0050](0050-the-vault-connector-route-admits-only-anthropics-egress.md) | The vault connector's public route admits only Anthropic's egress | Accepted | 2026-12-10 |
 | [0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | A design finding is graded by what leaving the code costs, and keeps the medium floor | Accepted | 2026-12-18 |
+| [0052](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | daniel-pi runs its own WireGuard and no Docker, and stays out of the cluster | Accepted | 2026-12-22 |
 
 ## The long-form behind a record
 

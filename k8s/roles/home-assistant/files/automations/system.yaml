@@ -208,7 +208,7 @@
         alert_class: alert_chain
 
 # The integration's own sync at start can fail with a 500: Google calls back /api/google_assistant
-# before the pod's readiness probe has passed. SETUP.md section 10e has the evidence. The delay must outlast the readiness probe's initialDelaySeconds plus
+# before the pod's readiness probe has passed. SETUP.md section 10d has the evidence. The delay must outlast the readiness probe's initialDelaySeconds plus
 # two periods (tests/test_google_assistant_resync.py). Only `google_assistant.reload` syncs every
 # linked account: `request_sync` and the sync button take the agent user from the caller's
 # context, which an automation leaves empty.

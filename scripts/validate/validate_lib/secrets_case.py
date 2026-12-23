@@ -28,6 +28,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from lib import secret_store
 from validate import host_packages
 from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.pi_host_seed import seed_pi_host
@@ -50,6 +51,7 @@ CIPHERTEXT = f"{PACKAGE_ROOT}/usr/lib/homelab/secrets/{HOST}.sops.yaml"
 MANIFEST = f"{PACKAGE_ROOT}/usr/lib/homelab/manifest.json"
 HASH_FIELD = "secrets_inputs_sha256"
 NAME = "install a package that carries secrets-unit, then run homelab-secrets"
+Seal = Callable[[Container, dict[str, str], str], str]
 
 
 def compare_builds(real: Path, fixture: Path) -> list[str]:
@@ -79,17 +81,21 @@ def compare_builds(real: Path, fixture: Path) -> list[str]:
     return problems
 
 
-def encrypt(c: Container, values: dict[str, str]) -> str:
-    """The ciphertext of `values`, encrypted in `c` to the public half of its age key."""
+def encrypt(c: Container, values: dict[str, str], form: str = "yaml") -> str:
+    """The ciphertext of `values`, encrypted in `c` to the public half of its age key.
+
+    `form` is the SOPS format: `yaml` for a host's file, `dotenv` for a secret's own file.
+    """
     public = c.ok(f"age-keygen -y {AGE_KEY}").strip()
-    plain = "".join(f"{key}: {value}\n" for key, value in values.items())
+    separator = {"yaml": ": ", "dotenv": "="}[form]
+    plain = "".join(f"{key}{separator}{value}\n" for key, value in values.items())
     # A scratch directory with no .sops.yaml above it, so only the flags choose the recipient.
     c.ok(
         f"rm -rf /tmp/seal && mkdir /tmp/seal && cd /tmp/seal && printf %s {shlex.quote(plain)}"
-        f" > {HOST}.yaml && {SOPS} --encrypt --age {public} --input-type yaml"
-        f" --output-type yaml {HOST}.yaml > {HOST}.sops.yaml"
+        f" > plain && {SOPS} --encrypt --age {public} --input-type {form}"
+        f" --output-type {form} plain > sealed"
     )
-    return c.ok(f"cat /tmp/seal/{HOST}.sops.yaml")
+    return c.ok("cat /tmp/seal/sealed")
 
 
 # A `docker` that accepts every verb and prints nothing: the container holds no engine, and
@@ -114,22 +120,24 @@ def seal_host(
     cases: CaseRun,
     c: Container,
     host: str,
-    seal: Callable[[Container, dict[str, str]], str] | None = None,
+    seal: Seal | None = None,
 ) -> Path:
     """Give `c` a throwaway age key, and return a SOPS directory to render `host` with.
 
     A host package ships `secrets-unit` and the operator's ciphertext, which only that host's
     key decrypts, and reconcile exits 1 when `homelab-secrets` cannot run. So `c` gets the
-    homelab-tools build, for its `sops`, and a fresh age key. The directory holds a ciphertext
-    encrypted to that key, naming every credential and output key the real package lists, each
-    with a fake value.
+    homelab-tools build, for its `sops`, and a fresh age key. Every credential and output key the
+    real package lists is encrypted to that key with a fake value: in `<host>.sops.yaml` in the
+    directory, or, for a secret that has its own file in the repo, in one under `values/` beside
+    the directory, where the render reads it.
 
     Args:
         cases: The `Cases` whose homelab-tools build is installed, and under whose `work` the
             directory is made.
         c: The container the key is made in.
         host: The host whose package is rendered.
-        seal: Encrypts a key-to-value map in `c`; `encrypt` unless a test passes a stand-in.
+        seal: Encrypts a key-to-value map in `c` in the SOPS format it is given; `encrypt`
+            unless a test passes a stand-in.
 
     Raises:
         CaseFailed: The job built no homelab-tools, or the package lists no credential.
@@ -148,21 +156,25 @@ def seal_host(
     expect(bool(package.credentials), f"{host}'s package lists no credential to seal")
     # An output's keys are decrypted by the unit too; without them homelab-secrets fails, and
     # reconcile keeps every legacy entry and exits 1.
-    keys = sorted(
-        {*package.credentials, *(k for out in package.outputs for k in out["keys"])}
-    )
+    keys = {*package.credentials, *(k for out in package.outputs for k in out["keys"])}
+    own = keys & secret_store.value_names()
     seal_dir = sealed_sops(cases, c, host)
     seal_dir.mkdir(parents=True)
-    (seal_dir / f"{host}.sops.yaml").write_text(
-        seal(c, {key: f"fixture-only-{key}" for key in keys})
-    )
+    if shared := sorted(keys - own):
+        (seal_dir / f"{host}.sops.yaml").write_text(
+            seal(c, {key: f"fixture-only-{key}" for key in shared}, "yaml")
+        )
+    for key in sorted(own):
+        path = secret_store.value_file(key, seal_dir.parent)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(seal(c, {key: f"fixture-only-{key}"}, "dotenv"))
     return seal_dir
 
 
 def seal_pi(
     cases: CaseRun,
     c: Container,
-    seal: Callable[[Container, dict[str, str]], str] | None = None,
+    seal: Seal | None = None,
     make_deb: Callable[[Path, str, Path], Path] | None = None,
 ) -> None:
     """Rebuild the real Pi package and its two variants with a ciphertext `c` can decrypt.

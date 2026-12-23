@@ -1,0 +1,16 @@
+{#- The FORWARD rules are inserted, because ufw's default drops routed traffic. `e+` is any wired
+    interface, so the VPN reaches the LAN and none of Docker's bridges. The board's own interface
+    name holds its hardware address, which stays out of this public repo. -#}
+[Interface]
+PrivateKey = {{ pi_wireguard_private_key }}
+Address = {{ wg_client_subnet | replace('.0/', '.1/') }}
+ListenPort = {{ pi_wireguard_port }}
+MTU = 1420
+PostUp = iptables -I FORWARD -i %i -o e+ -j ACCEPT
+PostUp = iptables -I FORWARD -i e+ -o %i -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostUp = iptables -t nat -A POSTROUTING -s {{ wg_client_subnet }} -o e+ -j MASQUERADE
+PostDown = iptables -D FORWARD -i %i -o e+ -j ACCEPT
+PostDown = iptables -D FORWARD -i e+ -o %i -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostDown = iptables -t nat -D POSTROUTING -s {{ wg_client_subnet }} -o e+ -j MASQUERADE
+
+{{ pi_wireguard_peers }}
