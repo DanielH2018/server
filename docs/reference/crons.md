@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-22 18:17 UTC
-generated_sha: 3407f796d
+generated_at: 2026-12-23 06:17 UTC
+generated_sha: 0d46f39aa
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 3407f796d
 
 # Scheduled jobs
 
-71 job(s) scheduled by the host packages' timers.
+67 job(s) scheduled by the host packages' timers.
 
 !!! warning "The state column is a heuristic"
     It is judged from the command text, and nothing in a unit declares its own blast radius. A job that runs a wrapper script reads as "read the script" rather than being guessed at. Treat it as a pointer, not an authority.
@@ -21,8 +21,6 @@ generated_sha: 3407f796d
 |---|---|---|---|---|---|
 | homelab-aide-check.timer | `OnCalendar=Mon *-*-* 03:00:00` | daniel-box, daniel-server | `root` | read the script | `hosts/components/aide-scan/units/homelab-aide-check.timer` |
 | homelab-apt-autoremove.timer | `OnCalendar=Sun *-*-* 02:00:00` | daniel-box, daniel-pi, daniel-server | `root` | read the script | `hosts/components/host-maintenance/units/homelab-apt-autoremove.timer` |
-| homelab-b2-budget-listing.timer | `OnCalendar=*-*-* 7:20:00` | daniel-box | `ubuntu` | read the script | `hosts/components/k3s-host-checks/units/homelab-b2-budget-listing.timer.j2` |
-| homelab-b2-deletion-accounting.timer | `OnCalendar=*-*-* 7:10:00` | daniel-box | `ubuntu` | read the script | `hosts/components/k3s-host-checks/units/homelab-b2-deletion-accounting.timer.j2` |
 | homelab-b2-retention.timer | `OnCalendar=*-*-* 7:30:00` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/units/homelab-b2-retention.timer.j2` |
 | homelab-backprop.timer | `OnCalendar=Mon *-*-* 23:53:00` | daniel-box | `ubuntu` | read the script | `hosts/components/backprop/units/homelab-backprop.timer` |
 | homelab-board-sync.timer | `OnCalendar=*-*-* *:47:00` | daniel-box | `ubuntu` | read the script | `hosts/components/board-sync/units/homelab-board-sync.timer` |
@@ -53,14 +51,12 @@ generated_sha: 3407f796d
 | homelab-etcd-restore-drill.timer | `OnCalendar=Mon *-*-* 10:20:00` | daniel-box | `root` | read the script | `hosts/components/k3s-host-checks/units/homelab-etcd-restore-drill.timer.j2` |
 | homelab-etcd-restore-drill.timer | `OnCalendar=*-*-01 11:20:00` | daniel-server | `root` | read the script | `hosts/components/k3s-host-checks/units/homelab-etcd-restore-drill.timer.j2` |
 | homelab-etcd-token-drift.timer | `OnCalendar=*-*-* 2:45:00` | daniel-box | `root` | read the script | `hosts/components/k3s-host-checks/units/homelab-etcd-token-drift.timer.j2` |
-| homelab-eval-sweep.timer | `OnCalendar=Sun *-*-* 02:00:00` | daniel-box | `ubuntu` | read the script | `hosts/components/eval-sweep/units/homelab-eval-sweep.timer` |
 | homelab-fake-remux-health.timer | `OnCalendar=*:0/10:00` | daniel-box | `ubuntu` | read the script | `hosts/components/fake-remux/units/homelab-fake-remux-health.timer.j2` |
 | homelab-fake-remux-reconcile.timer | `OnCalendar=*:0/20:00` | daniel-box | `ubuntu` | read the script | `hosts/components/fake-remux/units/homelab-fake-remux-reconcile.timer.j2` |
 | homelab-fake-remux-scan.timer | `OnCalendar=*-*-* 04:45:00` | daniel-box | `ubuntu` | read the script | `hosts/components/fake-remux/units/homelab-fake-remux-scan.timer.j2` |
 | homelab-firmware-update.timer | `OnCalendar=Sun *-*-* 07:00:00` | daniel-box | `root` | read the script | `hosts/components/host-maintenance/units/homelab-firmware-update.timer` |
 | homelab-github-interaction-limit.timer | `OnCalendar=*-*-* 06:50:00` | daniel-box | `root` | read the script | `hosts/components/github-checks/units/homelab-github-interaction-limit.timer.j2` |
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | read the script | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |
-| homelab-infra-map.timer | `OnCalendar=*-*-* *:00,15,30,45:00` | daniel-box | `ubuntu` | read the script | `hosts/components/infra-map/units/homelab-infra-map.timer` |
 | homelab-k3s-restart.timer | `OnCalendar=Mon..Fri *-*-02..31 11:32:00` | daniel-box | `root` | yes (restart) | `hosts/components/k3s-restart/units/homelab-k3s-restart.timer.j2` |
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi | `root` | read the script | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-server | `root` | read the script | `hosts/components/k3s-server/units/homelab-kubelet-shutdown-lock.timer` |
