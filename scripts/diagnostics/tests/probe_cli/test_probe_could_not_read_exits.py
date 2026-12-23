@@ -13,9 +13,11 @@ Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_could_not_read
 
 import inspect
 import json
+import os
 import shutil
 import subprocess
 
+import pytest
 
 from diagnostics import probe
 from diagnostics.probe_lib import ha, health
@@ -107,10 +109,37 @@ def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
 
     rc = _vip_placement_on("daniel-stage", tmp_path, monkeypatch, reads=no_read)
     err = capsys.readouterr().err
-    if _decided_at(probe._dispatch, "except (WrongCluster"):
+    if _decided_at(probe.main, "except (WrongCluster"):
         return
     assert rc == PROBE_UNREADABLE, f"a WrongCluster refusal exited {rc}"
     assert kubectl.cluster_refusal("prod", "stage") in err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["vip-placement"], ["stray-claims"], ["readonly-rbac"], ["health", "sonarr"]],
+    ids=lambda argv: argv[0],
+)
+@pytest.mark.parametrize("lacks", ["kubectl", "kubeconfig"])
+def test_a_host_that_cannot_run_kubectl_exits_unreadable(
+    argv, lacks, tmp_path, monkeypatch, capsys
+):
+    """On both routes: `health` is dispatched apart from the handler table."""
+    found = None if lacks == "kubectl" else "/usr/bin/kubectl"
+    monkeypatch.setattr(shutil, "which", lambda name, path=None: found)
+    monkeypatch.setenv("KUBECONFIG", str(tmp_path / "absent"))
+    monkeypatch.setattr(os, "access", lambda path, mode: False)
+
+    def run(argv, **_):
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    kubectl.forget_served_cluster()
+    rc = _exit_code(lambda: probe.main(argv))
+    captured = capsys.readouterr()
+    assert rc == PROBE_UNREADABLE
+    assert lacks in captured.err
+    assert f"PROBE-VERDICT: unreadable (probe.py {argv[0]}, exit 75)" in captured.out
 
 
 def test_health_cluster_refusal_exits_unreadable(capsys):
