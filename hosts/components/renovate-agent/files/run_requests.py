@@ -1,13 +1,14 @@
 """Carry out the GitHub writes a session asked for, treating its request files as untrusted.
 
 The Renovate session reads GitHub with a read-only token and
-cannot close, comment on or re-run a PR itself. It writes one JSON file per request into
+cannot close, comment on, re-run or refresh a PR itself. It writes one JSON file per request into
 `REQUESTS_DIR` under the state directory instead, and the runner carries the requests out
 with its own token once the session has ended:
 
     {"action": "close", "pr": 71, "body": "Superseded by #80."}
     {"action": "comment", "pr": 71, "body": "..."}
     {"action": "rerun", "pr": 71}
+    {"action": "refresh", "pr": 71}
     {"action": "land", "pr": 71}
 
 A `land` request nominates a PR; the session never lands one. After the other
@@ -17,6 +18,13 @@ before any merge, the lander's own or land.sh's, and starts no further landing a
 else. The lander marks that refusal by starting its verdict line with `REFUSED: `. It drops a
 nomination past the run's landing cap, one for a PR the run closed, and any once the run's
 deadline has passed.
+
+A `refresh` request asks Renovate to rebuild the PR's branch on master, through the repo's
+`scripts/dev/renovate_rebase.py`. Refreshes go last, so that the branch is built on what the run
+landed, and nothing waits for one: the PR lands on a later day.
+
+A session that was stopped may have left a request for a PR it had not finished checking, so
+after one the runner starts no landing and no refresh. It still carries out the other requests.
 
 A request is read only when it is a regular file under `MAX_BYTES`, opened without following
 a link and without blocking, so a symlink, a FIFO or a device node is refused rather than
@@ -40,7 +48,7 @@ REQUEST_LOG = "requests.jsonl"
 MAX_BYTES = 16 * 1024
 MAX_REQUESTS = 50
 MAX_BODY = 4000
-ACTIONS = ("close", "comment", "rerun", "land")
+ACTIONS = ("close", "comment", "rerun", "refresh", "land")
 VERDICT_DIR = "/var/lib/renovate-agent-land"
 # land.sh's VERDICT: states after which the next nomination may land.
 GOES_ON = ("settled", "nothing-to-deploy")
@@ -187,8 +195,10 @@ def _land_all(
     max_lands: int,
     deadline: float,
     clock: Callable[[], float],
-) -> list[Outcome]:
+) -> tuple[list[Outcome], set[int]]:
+    """Land each nomination in turn; the outcomes, and the PRs a landing may have merged."""
     outcomes: list[Outcome] = []
+    maybe_merged: set[int] = set()
     started, stopped = 0, ""
     for name, pr in nominated:
         left = int(deadline - clock())
@@ -205,11 +215,47 @@ def _land_all(
             started += 1
             graded = _land(pr, tools, left)
             detail = graded.detail
+            if graded.landed or not graded.go_on:
+                maybe_merged.add(pr)
             if not graded.go_on:
                 stopped = f"#{pr} stopped the run: {detail}"
             outcomes.append(Outcome(name, graded.landed, detail, "land", pr))
             continue
         outcomes.append(Outcome(name, False, detail, "land", pr))
+    return outcomes, maybe_merged
+
+
+def _refresh(pr: int, repo_dir: str, tools: AgentTools) -> tuple[bool, str]:
+    """Ask Renovate to refresh the PR's branch, with the clone's own rebase script and venv.
+
+    The script reads the repository from its working directory, and exits 3 without asking for a
+    PR still in its waiting period.
+    """
+    python = os.path.join(repo_dir, ".venv", "bin", "python")
+    rc, out = tools.run(
+        [python, "scripts/dev/renovate_rebase.py", str(pr)], cwd=repo_dir
+    )
+    said = out.strip()[:200]
+    return rc == 0, said if rc == 0 else f"renovate_rebase.py exited {rc}: {said}"
+
+
+def _refresh_all(
+    stale: list[tuple[str, int]],
+    gone: set[int],
+    repo_dir: str,
+    tools: AgentTools,
+    deadline: float,
+    clock: Callable[[], float],
+) -> list[Outcome]:
+    outcomes: list[Outcome] = []
+    for name, pr in stale:
+        if pr in gone:
+            done, detail = False, "not refreshed: the run landed or closed it"
+        elif clock() >= deadline:
+            done, detail = False, "not refreshed: the run's deadline passed"
+        else:
+            done, detail = _refresh(pr, repo_dir, tools)
+        outcomes.append(Outcome(name, done, detail, "refresh", pr))
     return outcomes
 
 
@@ -217,18 +263,23 @@ def carry_out(
     requests_dir: str,
     census: set[int],
     repo: str,
+    repo_dir: str,
     tools: AgentTools,
     state_dir: str,
     max_lands: int,
     deadline: float,
+    session_stopped: bool,
     clock: Callable[[], float] = time.time,
 ) -> list[Outcome]:
     """Read every request in `requests_dir`, carry out the valid ones and log each outcome.
 
-    Lands go last, after every close, comment and rerun, under `max_lands` and `deadline`.
+    Landings follow every close, comment and rerun, under `max_lands` and `deadline`, and
+    refreshes follow the landings. After a `session_stopped` neither is started.
     """
     outcomes: list[Outcome] = []
     nominated: list[tuple[str, int]] = []
+    stale: list[tuple[str, int]] = []
+    waiting = {"land": nominated, "refresh": stale}
     try:
         dir_fd = os.open(requests_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError as exc:
@@ -249,9 +300,9 @@ def carry_out(
                 except ValueError as exc:
                     outcomes.append(Outcome(name, False, f"refused: {exc}"))
                     continue
-                if request["action"] == "land":
-                    if request["pr"] not in [pr for _, pr in nominated]:
-                        nominated.append((name, request["pr"]))
+                if (queue := waiting.get(request["action"])) is not None:
+                    if request["pr"] not in [pr for _, pr in queue]:
+                        queue.append((name, request["pr"]))
                     continue
                 done, detail = _carry_out(request, repo, tools)
                 outcomes.append(
@@ -260,7 +311,18 @@ def carry_out(
         finally:
             os.close(dir_fd)
     closed = {o.pr for o in outcomes if o.action == "close" and o.done}
-    outcomes += _land_all(nominated, closed, tools, max_lands, deadline, clock)
+    if session_stopped:
+        outcomes += [
+            Outcome(name, False, "not done: the session was stopped", action, pr)
+            for action, queue in waiting.items()
+            for name, pr in queue
+        ]
+    else:
+        lands, merged = _land_all(nominated, closed, tools, max_lands, deadline, clock)
+        outcomes += lands
+        outcomes += _refresh_all(
+            stale, closed | merged, repo_dir, tools, deadline, clock
+        )
     stamp = int(time.time())
     with open(os.path.join(state_dir, REQUEST_LOG), "a", encoding="utf-8") as log_file:
         for o in outcomes:

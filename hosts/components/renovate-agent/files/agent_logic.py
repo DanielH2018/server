@@ -78,8 +78,8 @@ class Delta:
 
     `touched` is the subset of `remaining` whose `updatedAt` moved during the run — the only
     census-visible trace of a session that commented on or labelled a PR and left it open.
-    A Renovate rebase during the session moves `updatedAt` too, so it is evidence
-    something touched the PR, not proof the session did.
+    A Renovate rebase during the run moves `updatedAt` too, and so does a refresh the runner
+    asked for, so it is evidence something touched the PR, not proof the session did.
     """
 
     resolved: tuple[int, ...]
@@ -336,8 +336,8 @@ def _delta_lines(moved: Delta) -> list[str]:
         # A rebase by Renovate moves updatedAt too, so this line says the PR changed during
         # the run, never that the session is what changed it.
         lines.append(
-            "left open but updated during the run (a triage comment, or a Renovate rebase): "
-            + _nums(moved.touched)
+            "left open but updated during the run (a triage comment, a refresh request, or a "
+            "Renovate rebase): " + _nums(moved.touched)
         )
     if moved.opened:
         lines.append("opened during the run: " + _nums(moved.opened))

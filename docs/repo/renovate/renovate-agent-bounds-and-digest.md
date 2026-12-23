@@ -93,26 +93,44 @@ head that moved and, when asked, a head the operator has not approved. The test
 `hosts/components/renovate-agent/tests/test_renovate_floor.py` fails when a new top-level entry
 is neither on the floor nor listed with a reason.
 
-A refusal before any merge exits 3, `REFUSED_EXIT` in `files/agent_toolbox.py`, and the unit
+A refusal before any merge exits 3, `REFUSED_EXIT` in `files/land_renovate_pr.py`, and the unit
 lists 3 in `SuccessExitStatus=`. A pre-merge refusal is an expected end, so it leaves the unit
-inactive and `SystemdUnitsFailed` quiet (#8729). Two kinds count: the `REFUSED:` lines the lander
-writes itself, and a land.sh `VERDICT: refused` on a PR that GitHub's REST API reports unmerged. land.sh
-merges the PR itself, so nothing merges it after land.sh exits. A failed REST read keeps land.sh's
-exit 1, because a refusal can also come after the merge. A land.sh crash prints `VERDICT: refused`
-too, then its traceback, and the traceback keeps exit 1 so a broken deployer still fails the unit. Any other land.sh failure keeps its own
-nonzero exit and fails the unit.
+inactive and `SystemdUnitsFailed` quiet (#8729). Its verdict line starts with `REFUSED: `. Two kinds
+count: a failed check in the lander itself, and a land.sh `VERDICT: refused` on a PR that
+GitHub's REST API reports unmerged. For the second, the lander writes the marker in front of
+land.sh's own line. land.sh merges the PR itself, so nothing merges it after land.sh exits. A failed
+REST read keeps land.sh's line and exit 1, because a refusal can also come after the merge. A land.sh
+crash prints `VERDICT: refused` too, then its traceback. The traceback keeps the line and exit 1, so
+a broken deployer still fails the unit. Any other land.sh failure keeps its own nonzero exit and
+fails the unit.
 
 **The session nominates and the runner lands** (#967's I9, guardrails plan B2r). The session
 writes a `land` request for each PR it would land, and lands nothing itself. After the session
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
 landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a refusal
-before any merge, and starts no further landing after anything else. Exit code 3 from the lander marks
-that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. It lands at most
+before any merge, and starts no further landing after anything else. The `REFUSED: ` marker names
+that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. The runner never
+reads the exit status for it: systemd unloads a unit that ended in success, and a later `systemctl
+show` reports status 0. It lands at most
 `renovate_agent_max_prs`, skips a PR the run closed, and starts nothing once
 `renovate_agent_run_timeout_s`, the deadline for the session and the landings together, has
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
 digest names each nomination the runner did not land, with why.
+
+**Refreshes follow the landings.** A landing can leave the next PR's branch out of date, above all
+for `uv.lock`. The session then writes a `refresh` request, and the runner runs
+`scripts/dev/renovate_rebase.py` in its clone, with the clone's own venv. The script ticks
+Renovate's rebase box, and refuses with exit 3 while the PR is in its waiting period, which the
+runner logs as not done. The runner skips a PR it landed or closed, and starts no refresh past the
+run's deadline. Nothing waits for the refresh, so the PR lands on a later day.
+
+**A stopped session lands nothing.** The operator ruled on 2026-12-23 that a session killed partway
+gets none of its remaining landings, because it may have stopped in the middle of checking a PR.
+The time limit, the spend limit and a kill all count. So does a session that ended in an error,
+which leaves a check half done in the same way. The runner logs each landing as
+`not done: the session was stopped`, and the digest names it. It starts no refresh either. A close,
+a comment or a re-run is still carried out.
 
 **The session runs in its own unit** (guardrails plan B2r-2a). The runner starts
 `homelab-renovate-agent-session.service`, which polkit lets only the controller start
@@ -193,8 +211,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
 - **GitHub tokens.** Two fine-grained tokens for this repo alone (guardrails plan B1).
   `renovate_agent_gh_token` is the runner's: pull requests and actions read-write, contents,
   checks and metadata read, in `ctl.env`. `renovate_agent_gh_read_token` is the session's,
-  with no write permission at all, in `session.env`. The session asks for a close, a comment
-  or a re-run by writing a JSON request into `/var/lib/renovate-agent-exchange/requests/`,
+  with no write permission at all, in `session.env`. The session asks for a close, a comment,
+  a re-run or a refresh by writing a JSON request into `/var/lib/renovate-agent-exchange/requests/`,
   which `renovate_session.py` passes to Claude Code with `--add-dir` so a headless Write there
   needs no approval. The runner carries each request out with its own token
   after the session ends, through `files/run_requests.py`, and logs each outcome to
@@ -272,8 +290,7 @@ Why each bound is the var it is:
 - **`renovate_agent_budget_usd`:** a runaway backstop, not a planned stop. See below.
 
 **The budget must not be the binding constraint.** The PR cap is what bounds a normal run; the
-budget only catches a loop. A landing in flight runs in the lander unit, so a session
-killed at either limit leaves that landing to finish, but the digest then cannot report it.
+budget only catches a loop. A session stopped at either limit loses its landings for the day.
 
 **The session never runs in the primary checkout.** One untracked file in `/home/<user>/server`
 parks `homelab-checkout-sync` silently. The session works in the controller's clone, which it
@@ -292,7 +309,15 @@ headline is that delta:
 - `ran and merged no Renovate PR` — PRs left the open set, but none merged. Each one is listed as
   `closed without merging` or `state unreadable`.
 - `ran and no Renovate PR changed state` — the failure that would otherwise read green.
+- `ran on <host>, and what moved is unknown` — the second census failed, for example on a rate
+  limit. The digest then says the open PRs could not be read, and names what the run landed.
 - `FAILED — <reason>` — timeout, non-zero exit, or `is_error`.
+
+**The digest is up to four Discord messages.** The first holds what the wrapper measured. The
+session's summary follows as quotes, split between lines, in at most three messages of 1,850
+characters. A longer summary ends in `…(truncated)`. Four messages are what one flush of the
+unsent-message queue posts. A zero-width space after each `@` keeps the summary from pinging
+anybody.
 
 The operator ruled on 2026-11-14 that an unattended session keeps its transcript and loses
 in-place resume, so the digest prints no resume command. Its cost line names the transcript
@@ -345,7 +370,8 @@ whether the agent is worth its cost is a count over one file rather than a read 
   `left_open`, `touched` and `opened` from the measured delta, plus `cost_usd`, `turns` and the
   denial count, and `session_id` when the result JSON carried one (#4603). `landed` is the PRs the
   run's own lander landed; `merged` also counts one that anybody else merged meanwhile. Lines written
-  before #3421 also carry `handed_off`, which no reader uses.
+  before #3421 also carry `handed_off`, which no reader uses. When the open PRs could not be read
+  after the run, the six measured fields are absent, `reason` says so, and `landed` is still there.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
 The PR fields come from the census, not from the session's summary. `left_open` is the PRs
@@ -355,8 +381,8 @@ denylist, for the PR cap, or after triaging them.
 `touched` is the subset of `left_open` whose `updatedAt` moved between the before-census and
 the after-census, and it is the only field a comment-only triage reaches (#3032): commenting
 on or labelling a PR moves it out of no set. **Read it as evidence, not as proof.** A Renovate
-rebase during the session moves `updatedAt` too, and so does anyone else who touches the PR
-while the session runs. A PR whose `updatedAt` either census could not read counts as
+rebase during the run moves `updatedAt` too, and so does a refresh the runner asked for, or anyone
+else who touches the PR meanwhile. A PR whose `updatedAt` either census could not read counts as
 untouched, because an unreadable timestamp is no evidence. The digest names the same PRs on a
 `left open but updated during the run` line.
 

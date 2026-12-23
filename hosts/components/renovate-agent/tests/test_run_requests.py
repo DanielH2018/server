@@ -18,6 +18,7 @@ import renovate_session
 import run_requests
 
 REPO = "o/r"
+CLONE = "/clone"
 CENSUS = {71, 80, 81, 82}
 EPOCH = 1_800_000_000.0
 SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
@@ -31,7 +32,7 @@ class _Gh:
     """
 
     def __init__(self, rc=0, verdicts=None, results=None):
-        self.calls, self.rc = [], rc
+        self.calls, self.cwds, self.rc = [], [], rc
         self.verdicts, self.results = verdicts or {}, results or {}
         self.written: dict[str, str] = {}
 
@@ -47,6 +48,7 @@ class _Gh:
 
     def __call__(self, argv, cwd=None, timeout=120, stdin_text=None):
         self.calls.append(argv)
+        self.cwds.append(cwd)
         if argv[:2] == ["systemctl", "start"]:
             pr = int(argv[2].split("@")[1].split(".")[0])
             self.written[f"{pr}.verdict"] = self.verdicts.get(pr, SETTLED) + "\n"
@@ -75,10 +77,12 @@ def _carry(tmp_path, requests, gh, max_lands=3, deadline=None):
         requests,
         CENSUS,
         REPO,
+        CLONE,
         tools,
         str(tmp_path),
         max_lands=max_lands,
         deadline=EPOCH + 3600 if deadline is None else deadline,
+        session_stopped=False,
         clock=lambda: EPOCH,
     )
 
@@ -241,22 +245,65 @@ def test_a_nomination_for_a_pr_the_run_closed_is_not_landed(tmp_path):
     assert gh.landed() == [80]
 
 
-def test_no_landing_starts_after_the_runs_deadline(tmp_path):
+def test_no_landing_or_refresh_starts_after_the_runs_deadline(tmp_path):
     requests, _ = _run(tmp_path)
     gh = _lander(tmp_path)
     _nominate(requests, 71)
-    [outcome] = _carry(tmp_path, requests, gh, deadline=EPOCH - 1)
-    assert gh.landed() == []
-    assert "deadline passed" in outcome.detail
+    _write(requests, "80-refresh.json", {"action": "refresh", "pr": 80})
+    outcomes = _carry(tmp_path, requests, gh, deadline=EPOCH - 1)
+    assert gh.calls == []
+    assert ["deadline passed" in o.detail for o in outcomes] == [True, True]
+
+
+def _rebase(pr):
+    return ["/clone/.venv/bin/python", "scripts/dev/renovate_rebase.py", str(pr)]
+
+
+def test_a_refresh_runs_after_the_landings_and_not_for_a_pr_the_run_took(tmp_path):
+    requests, _ = _run(tmp_path)
+    gh = _lander(
+        tmp_path,
+        verdicts={81: "VERDICT: ci-red (master CI failed on abcdef12)"},
+        results={81: "exit-code"},
+    )
+    for pr in (71, 80, 81, 82):
+        _write(requests, f"0-{pr}-refresh.json", {"action": "refresh", "pr": pr})
+    _write(requests, "0-80-refresh-again.json", {"action": "refresh", "pr": 80})
+    _write(requests, "82-close.json", {"action": "close", "pr": 82, "body": ""})
+    _nominate(requests, 71, 81)
+    outcomes = _carry(tmp_path, requests, gh)
+    assert gh.landed() == [71, 81]
+    assert [a for a in gh.calls if "renovate_rebase" in a[1]] == [_rebase(80)]
+    assert (gh.calls[-1], gh.cwds[-1]) == (_rebase(80), "/clone")
+    refreshed = {o.pr: o.done for o in outcomes if o.action == "refresh"}
+    assert refreshed == {71: False, 80: True, 81: False, 82: False}
+
+
+def test_a_refresh_the_script_refuses_is_logged_as_not_done(tmp_path):
+    requests, _ = _run(tmp_path)
+    _write(requests, "80-refresh.json", {"action": "refresh", "pr": 80})
+    _carry(tmp_path, requests, _Gh(rc=3))
+    (logged,) = (tmp_path / "requests.jsonl").read_text().splitlines()
+    assert json.loads(logged)["done"] is False
+    assert "exited 3" in json.loads(logged)["detail"]
 
 
 class _Tick:
     """Every process one tick reaches: #71 is open until its landing merges it.
 
+    The session writes one request for #71 per entry of `actions` and ends in `session_result`.
     With `census_lost`, the listing of open PRs fails once #71 has merged.
     """
 
-    def __init__(self, tmp_path, output, census_lost=False):
+    def __init__(
+        self,
+        tmp_path,
+        output,
+        census_lost=False,
+        session_result="success",
+        actions=("land",),
+    ):
+        self.calls, self.session_result, self.actions = [], session_result, actions
         self.merged, self.posts = False, []
         self.state, self.output = tmp_path / "exchange", output
         self.ctl, self.census_lost = tmp_path / "state", census_lost
@@ -308,16 +355,20 @@ class _Tick:
         if argv[:3] == ["gh", "pr", "view"]:
             return 0, json.dumps({"state": "MERGED"})
         if argv == ["systemctl", "start", renovate_agent.SESSION_UNIT]:
-            (self.state / "requests" / "1-71-land.json").write_text(
-                json.dumps({"action": "land", "pr": 71})
-            )
+            for action in self.actions:
+                request = {"action": action, "pr": 71, "body": "Superseded."}
+                path = self.state / "requests" / f"71-{action}.json"
+                path.write_text(json.dumps(request))
             (self.state / "out" / renovate_session.OUTPUT_FILE).write_text(self.output)
             return 0, ""
         if argv[:2] == ["systemctl", "start"]:
             self.merged = True
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
-            return 0, "Result=success\nExecMainStatus=0\n"
+            ours = argv[-1] == renovate_agent.SESSION_UNIT
+            result = self.session_result if ours else "success"
+            return 0, f"Result={result}\nExecMainStatus={int(result != 'success')}\n"
+        self.calls.append(argv)
         return 0, ""
 
     def discord_post(self, webhook, text, ua, log=None, spool_dir=None):
@@ -349,6 +400,42 @@ def test_a_failed_read_after_the_landings_keeps_the_report(tmp_path):
     assert (record["result"], record["landed"]) == ("ran", [71])
     assert "could not be read" in record["reason"] and "merged" not in record
     assert tick.gauge() == "0"
+
+
+OVER_BUDGET = json.dumps(
+    {
+        "type": "result",
+        "subtype": "error_max_budget_usd",
+        "is_error": True,
+        "terminal_reason": "budget_exhausted",
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "session_result, output",
+    [
+        pytest.param("timeout", "", id="time limit"),
+        pytest.param("exit-code", OVER_BUDGET, id="spend limit"),
+        pytest.param("signal", "", id="kill"),
+    ],
+)
+def test_a_stopped_session_lands_nothing_and_its_other_requests_run(
+    tmp_path, session_result, output
+):
+    tick = _Tick(
+        tmp_path,
+        output,
+        session_result=session_result,
+        actions=("land", "refresh", "comment"),
+    )
+    assert tick.main() == 1
+    assert not tick.merged
+    assert [argv[:4] for argv in tick.calls] == [["gh", "pr", "comment", "71"]]
+    assert "#71 not done: the session was stopped" in tick.posts[0]
+    lines = (tick.ctl / "requests.jsonl").read_text().splitlines()
+    done = {r["action"]: r["done"] for r in map(json.loads, lines)}
+    assert done == {"comment": True, "land": False, "refresh": False}
 
 
 def test_the_journal_line_for_a_request_carries_no_session_text(tmp_path):

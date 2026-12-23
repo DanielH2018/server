@@ -289,10 +289,14 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
         requests_dir,
         census,
         cfg["REPO"],
+        cfg["REPO_DIR"],
         tools,
         state_dir,
         max_lands=int(cfg.get("MAX_PRS", "3")),
         deadline=deadline,
+        # Any end but a clean one: the time and spend limits, a kill, and a session that errored
+        # out all leave a check half done.
+        session_stopped=not outcome.ok,
     )
     for request in requests:
         log(request_line(request))
