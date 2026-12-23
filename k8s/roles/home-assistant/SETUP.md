@@ -104,7 +104,7 @@ of use:
 - **`docs/lighting-and-presence.md`** — presence, Adaptive Lighting, the Tap Dial, the lux gate,
   manual override, bedtime and wake.
 - **`docs/alerts-and-notifications.md`** — threshold alerts, `bedroom_notify` routing, away-hold,
-  UPS/CO2/sensor-offline/Zigbee-bridge alerts.
+  UPS/sensor-offline/Zigbee-bridge alerts.
 - **`docs/climate-and-air.md`** — fan control, the dashboard, outdoor AQI and the window advisor.
 - **`docs/platform.md`** — auth, Marketplace, entity naming, the PVC, pod networking.
 - The file headers in `files/automations/*.yaml` and `files/scripts/*.yaml` carry the per-file

@@ -6,7 +6,6 @@ entities:
   - automation.bedroom_away
   - automation.bedroom_bedtime
   - automation.bedroom_bedtime_prompt
-  - automation.bedroom_co2_calibration_reminder
   - automation.bedroom_color_tracking
   - automation.bedroom_fallback_wake_no_watch_alarm
   - automation.bedroom_fan_manual_override_detect

@@ -80,7 +80,8 @@
             - service: script.bedroom_notify
               data:
                 title: "🔌 Power outage"
-                message: "UPS on battery ({{ charge }}% · ~{{ runtime_min }} min runtime)."
+                # A copy of nut_onbatt_shutdown_delay (k8s/roles/nut/defaults/main.yml), in minutes.
+                message: "UPS on battery ({{ charge }}%). The servers shut down after 5 minutes on battery."
                 tag: ups_power
                 alert_class: power
                 watch: true
@@ -173,9 +174,9 @@
 # HA runtime-error alert (homelab-wide, no bedroom_ prefix). Actively notifies when OUR code
 # (automations/scripts/template sensors/template helpers/shell commands) logs an ERROR/CRITICAL at
 # runtime — the runtime complement to the static validation (a macro that throws on an edge case, a
-# template that errors at render). Scope is the pure, tested error_in_scope(level, logger, message)
-# macro (custom_templates/diagnostics.jinja); third-party/HACS chatter, Cast device faults and
-# WARNINGs are excluded there.
+# template that errors at render). Scope is the pure, tested error_in_scope(level, logger)
+# macro (custom_templates/diagnostics.jinja); third-party/HACS chatter and WARNINGs are
+# excluded there.
 # Routine via bedroom_notify (silent while DND/sleep, held-then-digested while away). The per-source
 # tag coalesces a repeating error into one updating notification. Loop-guard: this automation must
 # not re-trigger on an ERROR it (directly or indirectly) caused — so the condition excludes BOTH its
@@ -195,8 +196,7 @@
     - condition: template
       value_template: >-
         {% from 'diagnostics.jinja' import error_in_scope %}
-        {{ (error_in_scope(trigger.event.data.level, trigger.event.data.name,
-                           trigger.event.data.message | join(' ')) | bool)
+        {{ (error_in_scope(trigger.event.data.level, trigger.event.data.name) | bool)
            and trigger.event.data.name != 'homeassistant.components.automation.ha_runtime_error_alert'
            and not (trigger.event.data.name | string).startswith('homeassistant.components.script.bedroom_notify') }}
   action:
