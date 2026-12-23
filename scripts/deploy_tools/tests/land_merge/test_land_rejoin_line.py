@@ -3,6 +3,8 @@
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_rejoin_line.py
 """
 
+import subprocess
+
 import pytest
 
 from deploy_tools.land_lib import batch, stale_base, turn
@@ -177,6 +179,15 @@ def test_a_green_ready_head_that_cannot_rejoin_asks_for_the_turn_as_it_stands(
     land_in_turn(ln)
     assert _undo_calls(calls) == 0
     assert merged_sha(calls) == HEAD
+
+
+def test_an_unreadable_compare_the_landing_survives_leaves_no_cause(landing):
+    unread = subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 502: Bad Gateway")
+    ln, _ = turn_landing(
+        landing, polls=(OPEN, MERGED), start=(READY,), compare=[unread]
+    )
+    assert stale_base.rejoin_line(ln, HEAD, conflicting=False) is False
+    assert ln.ledger.cause == ""
 
 
 def test_a_conflicting_ready_head_is_not_converted_to_draft(landing):

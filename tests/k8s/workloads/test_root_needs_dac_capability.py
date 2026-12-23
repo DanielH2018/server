@@ -75,7 +75,12 @@ FALLBACK_TEMPLATES: frozenset[str] = frozenset()
 
 
 def _manifest_files() -> list[Path]:
-    return tracked_matching(REPO, "k8s/roles/**/templates/*.j2", skip_dirs=("archive",))
+    found = tracked_matching(
+        REPO, "k8s/roles/**/templates/*.j2", skip_dirs=("archive",)
+    )
+    # Non-vacuous: an empty list would pass every check below.
+    assert K8S_ROLES / "code-server/templates/Dockerfile.j2" in found
+    return found
 
 
 def _rendered_index() -> dict[tuple[str, str, str], str]:

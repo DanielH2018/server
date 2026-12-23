@@ -10,7 +10,9 @@ too. `unhealthy` carries `outside-diff` when the PR's diff reached no unhealthy 
 time, `gate-unreadable` or `gate-stale` for a health gate that graded nothing,
 `gate-unreadable` also for a promotion wait on a host with no kubectl or kubeconfig, and
 `updater-not-due` for a host whose updater the operator must start. `ci-red` carries `own-red`,
-and `refused` carries `landing-live`, `master-moved`, `needs-approval` or `pr-closed`. `outcome.Cause` says what each means.
+and `refused` carries `landing-live`, `master-moved` for landing code or a tested base that
+master moved past, `read-failed` for a GitHub read or a fetch that a re-run may pass,
+`needs-approval` or `pr-closed`. `outcome.Cause` says what each means.
 Every other verdict leaves it empty. The Landings board's cause panel selects `cause!=""`, so it
 counts those beside the `deploy-failed` causes. The verdict alone cannot tell
 a tag nothing applies from a held promotion, so `cause` lets the board split

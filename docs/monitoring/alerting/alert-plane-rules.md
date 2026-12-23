@@ -154,6 +154,49 @@ moves. `homelab-reconcile-metrics.service` rewrites the reconcile file at boot, 
 `homelab_host_reboot_pending 1` does not outlive the reboot that cleared it (#6188). The rule's
 15-minute `for` covers the scrapes between the boot and that unit.
 
+## The installed check list
+
+Each host package installs `homelab-expected-checks.prom`, a static textfile with one
+`homelab_check_expected_deadline_seconds` series per check the host runs. It answers the two
+reasons `HostCheckOverdue` is only a backstop. The list says which series should exist, so a file
+that is gone is noticed. It also carries the deadline, so a check that loses its own is noticed.
+
+A component names its checks under `checks:`, each with the timer that runs it, its severity when
+that is `critical`, and `own_rule` when another alert judges its verdict.
+`scripts/renderer/renderer_lib/host_checks.py` reads the deadline from the script or unit the timer
+starts, and lists a check only where the package enables the timer.
+`hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
+lists.
+
+Two rules read the list, in `files/rule-tables/expected-checks.yaml`. Both are shadow, on trial
+beside the per-check rules, and `probe.py check-trial` prints where the two sides differ:
+
+- `CheckFailed` fires on a listed check whose last verdict is down.
+- `CheckNotReporting` fires on a listed check whose last run is older than its deadline, whose file
+  is gone, which never ran, or whose file lost its verdict or its deadline. It also fires when a
+  host exports no list. A check with no result is late one deadline after its last run, or after
+  the list first named it.
+
+The shadow `CheckNotReporting` must hold no page, so the inhibit on `HostCheckOverdue` excludes
+it by name
+(`tests/services/alertmanager/test_alertmanager_host_check_inhibit.py::test_the_shadow_general_rule_holds_no_page`).
+
+`CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
+
+- `systemd-units`: `SystemdUnitsFailed` fires once per failed unit and holds 10 minutes.
+- `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem.
+- `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
+- `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
+- `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
+
+The list leaves these checks out:
+
+- `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
+- The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
+  knows them, and a missing file is legitimate. The scan's severity follows its exit status.
+- `iscsi-sessions`, `ghcr-mirror-pull` and `dockerhub-mirror-pull`: sidecars of the `node-exporter`
+  role write them, so no host package ships their producer.
+
 ## Timers that need no deadline of their own
 
 A failed run pages through `SystemdUnitsFailed` or the unit's `OnFailure=` hook. A timer

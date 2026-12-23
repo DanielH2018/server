@@ -3,7 +3,7 @@
 Run: uv run pytest k8s/roles/home-assistant/tests/test_lighting_properties.py
 """
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from jinja_harness import render_macro
 
@@ -173,13 +173,14 @@ def test_lights_that_read_on_are_doubted_only_in_a_room_read_as_dark(
     mode=st.sampled_from(["xy", "color_temp", None]),
     wake_h=st.floats(0, 72, allow_nan=False),
 )
+@example(level=8, mode="xy", wake_h=7.5)
 def test_a_leftover_nightlight_is_dim_amber_and_older_than_any_wake_of_today(
     level, mode, wake_h
 ):
     left = is_true(
         render_macro(LIGHT, "nightlight_left_on", mode, level, wake_h * 3600)
     )
-    assert left is (mode == "xy" and (level or 0) <= 13 and wake_h > 7)
+    assert left is (mode == "xy" and (level or 0) <= 13 and wake_h > 8)
 
 
 @given(
@@ -205,3 +206,37 @@ def test_an_empty_room_is_put_out_at_one_tick_a_wake_at_most(
     )
     lit_long_enough = first - lit_from >= 240
     assert due == ([first] if first < 90 * 60 and lit_long_enough else [])
+
+
+near = st.one_of(st.none(), st.integers(-300, 300))
+
+
+@given(
+    wake_start=near,
+    old=near,
+    last_wake=st.one_of(st.none(), st.integers(-300, 0)),
+    hour=st.integers(0, 23),
+    cancelled=st.booleans(),
+)
+def test_the_fallback_ends_only_a_night_whose_wake_is_neither_near_nor_running(
+    wake_start, old, last_wake, hour, cancelled
+):
+    """Every anchor is in minutes from now."""
+    ws, old_ws, lw = (
+        None if minutes is None else NOON + minutes * 60
+        for minutes in (wake_start, old, last_wake)
+    )
+    name = "night_ends_without_a_wake"
+    rendered = render_macro(LIGHT, name, ws, old_ws, lw, NOON, hour, cancelled)
+    near_or_running = (last_wake is not None and last_wake > -45) or (
+        wake_start is not None
+        and -45 < wake_start <= 120
+        # An alarm that rang inside the last ramp belongs to it.
+        and not (
+            wake_start < 0
+            and last_wake is not None
+            and 0 <= wake_start - last_wake < 45
+        )
+    )
+    ends_here = not cancelled or (hour >= 9 and old is not None and 0 <= old <= 120)
+    assert is_true(rendered) is (not near_or_running and ends_here)

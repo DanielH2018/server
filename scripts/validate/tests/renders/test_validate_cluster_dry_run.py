@@ -12,10 +12,11 @@ from lib.json_types import as_object
 from validate import cluster_dry_run
 
 
-def _run_cluster_base(
+def _run(
+    role: str = "cluster-base",
     returncodes: tuple[int, int] = (0, 0),
 ) -> tuple[int, list[list[str]], list[list[dict]]]:
-    """Run `main` over cluster-base; each kubectl call exits with the next of `returncodes`."""
+    """Run `main` over `role`; each kubectl call exits with the next of `returncodes`."""
     calls: list[list[str]] = []
     sent: list[list[dict]] = []
 
@@ -34,13 +35,13 @@ def _run_cluster_base(
         return subprocess.CompletedProcess(argv, code, "", "")
 
     code = cluster_dry_run.main(
-        ["--role", "cluster-base", "--kubeconfig", "/k/dryrun"], run=fake_run
+        ["--role", role, "--kubeconfig", "/k/dryrun"], run=fake_run
     )
     return code, calls, sent
 
 
 def test_the_render_is_applied_and_its_policy_created_as_server_dry_runs() -> None:
-    code, calls, sent = _run_cluster_base()
+    code, calls, sent = _run()
     assert code == 0
     kubeconfig = ["kubectl", "--kubeconfig", str(Path("/k/dryrun"))]
     assert calls == [
@@ -69,7 +70,7 @@ def test_the_render_is_applied_and_its_policy_created_as_server_dry_runs() -> No
 
 
 def test_no_secret_rbac_or_binding_reaches_kubectl() -> None:
-    _, _, sent = _run_cluster_base()
+    _, _, sent = _run()
     kinds = {doc["kind"] for docs in sent for doc in docs}
     assert kinds.isdisjoint(
         {
@@ -83,9 +84,22 @@ def test_no_secret_rbac_or_binding_reaches_kubectl() -> None:
     ), kinds
 
 
+def test_a_vendored_manifest_is_applied_whole_and_its_patch_is_not() -> None:
+    """metallb patches its vendored `speaker`; the patch alone is a second, partial DaemonSet."""
+    _, _, sent = _run(role="metallb")
+    speakers = [
+        doc
+        for docs in sent
+        for doc in docs
+        if (doc["kind"], doc["metadata"]["name"]) == ("DaemonSet", "speaker")
+    ]
+    assert len(speakers) == 1
+    assert speakers[0]["spec"]["selector"]
+
+
 def test_a_kubectl_refusal_is_the_exit_code() -> None:
-    assert _run_cluster_base(returncodes=(1, 0))[0] == 1
+    assert _run(returncodes=(1, 0))[0] == 1
 
 
 def test_a_refused_policy_create_is_the_exit_code() -> None:
-    assert _run_cluster_base(returncodes=(0, 1))[0] == 1
+    assert _run(returncodes=(0, 1))[0] == 1

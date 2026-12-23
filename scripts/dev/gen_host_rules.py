@@ -32,6 +32,9 @@ table's counts: `host_count`, and `count_<job>` for each scrape job (`count_node
 `count_node_pi`), so a coverage floor follows the table. A rule with no `hosts:` key is
 otherwise copied as it stands, and an unknown placeholder is an error.
 
+`severities: [critical, warning]` renders each host's copy once per severity, as the placeholder
+`severity`, for a rule whose series carry the severity: a rule's own label must be a literal.
+
 `per_host: {<host>: {...}}` merges a partial rule over one host's copy, for the copies that
 differ in more than their placeholders.
 """
@@ -51,9 +54,9 @@ from lib.repo_paths import K8S_ROLES, REPO
 
 SELF = "scripts/dev/gen_host_rules.py"
 ROLE = K8S_ROLES / "observability"
-GROUPS = ("host-checks", "hosts")
+GROUPS = ("host-checks", "hosts", "expected-checks")
 PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
-TABLE_KEYS = ("hosts", "per_host")
+TABLE_KEYS = ("hosts", "per_host", "severities")
 
 
 class TableError(ValueError):
@@ -192,11 +195,11 @@ def expand(rules: list[dict], facts: dict[str, dict]) -> list[dict]:
                 f"{alert}: per_host names {stray}, which its selector skips"
             )
         for host, found in picked:
-            out.append(
-                _filled(
-                    _merge(body, overrides.get(host) or {}), {**totals, **found}, alert
-                )
-            )
+            merged = _merge(body, overrides.get(host) or {})
+            out += [
+                _filled(merged, {**totals, **found, "severity": severity}, alert)
+                for severity in rule.get("severities") or [None]
+            ]
     return out
 
 

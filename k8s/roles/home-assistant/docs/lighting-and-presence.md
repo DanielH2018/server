@@ -12,11 +12,12 @@ and the bedtime/wake routines that drive them.
     lights off and sets manual-off. A hold resets to auto: it clears overrides and re-syncs
     lux-gated via `bedroom_apply_natural_gated` plus the fan. Both resume a wake light that a
     hand-set level had stopped.
-  - **B2 (Sleep):** a press runs `script.bedroom_bedtime` (a 30-min fade when the lights are on;
-    sleep mode alone when they are off). A hold toggles sleep — in sleep mode with the lights on,
+  - **B2 (Sleep):** a press runs `script.bedroom_bedtime` with `lights_out`. When the lights are on,
+    they fade to the nightlight and are off about 20 s after the press; when they are off, they stay
+    off. A hold toggles sleep — in sleep mode with the lights on,
     it turns the lights off (stays in sleep mode, fan quiet); otherwise it calls
-    `scene.bedroom_nightlight` and clears manual-off. The bedtime routine is on the press because
-    it is the nightly gesture.
+    `scene.bedroom_nightlight` and clears manual-off. So a hold after a press brings the amber light
+    back. The bedtime routine is on the press because it is the nightly gesture.
   - **B3 (Fan character):** a press toggles fan oscillation (sweep↔fixed via `fan.oscillate`). A
     hold stops the fan — engages fan-manual and sets `bedroom_fan_set` off.
   - **B4 (Fan):** a press sets auto — clears fan-manual, calls `bedroom_apply_fan`, and closes the
@@ -175,14 +176,20 @@ and the bedtime/wake routines that drive them.
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
+  - **The red alert flash keeps each bulb's owner.** The flash and the restore pause AL for every bulb.
+    `script.bedroom_alert_pulse` reads both pause lists first, and gives each lit bulb its old setting
+    1 s after the restore.
+  - **AL's `lights` names the three bulbs, not the group.** An unavailable group has no members, so AL
+    would drop the bulbs in a Zigbee outage and forget which ones a person had set.
 - **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
   list in memory only, and adapts every lit bulb as it loads.
   - **The record.** `input_text.bedroom_al_paused_bulbs` lists the bulbs AL is paused for. The
     automation calls `homeassistant.save_persistent_states` after each change, because HA otherwise
     saves helpers every 15 min and the pod never stops cleanly.
   - **The load.** AL loads with `only_once: true`, so it adapts nothing by itself. The automation
-    waits up to 60 s for the bulbs to report, pauses AL for each recorded bulb that is not off, and
-    then sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
+    waits up to 60 s for the bulbs to report. It names them itself, because the group has no members
+    until one reports. Then it pauses AL for each recorded bulb that is not off, and
+    sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
     AL integration alone takes the same path.
   - **What it does not restore.** The record does not say which of brightness and color was paused,
     so a bulb that was paused for one comes back paused for both.
@@ -263,9 +270,9 @@ and the bedtime/wake routines that drive them.
   you (it wins over the wake ramp; at wake time sleep_mode is cleared and hour≥5, so it's false).
   **Note (since 2026-06-20):** while `sleep_mode` is on, `bedroom_presence_on` is GATED OFF entirely
   (see its conditions), so there is NO automatic "got up overnight" nightlight — getting up leaves
-  the room dark and a B2 tap brings the nightlight back. The sleep-mode arm of this exception is thus
+  the room dark and a B2 hold brings the nightlight back. The sleep-mode arm of this exception is thus
   reached via `presence_on` only in the 00:00–05:00 *no-sleep-mode* case (up late, not yet in bed);
-  it still protects the B2-tap nightlight and any other direct caller of the dispatcher.
+  it still protects the B2-hold nightlight and any other direct caller of the dispatcher.
   The morning wake ramp is the next exception. It spans a **45-min window** (`alarm−15` →
   `alarm+30`, so the alarm sits 1/3 in — NOT centered), with a gentle-then-steep three-segment curve:
   1% at window start → ~3% at the alarm → 20% at `alarm+20` (the knee) → **100% at `alarm+30`**.
@@ -383,8 +390,17 @@ and the bedtime/wake routines that drive them.
   A dark room stays dark: the watch's Bedtime mode usually fires after the Tap Dial has already
   turned the lights off, and an unconditional fade relit the room to amber. It then turns on AL's
   sleep switch, so a bare turn-on during the night gets AL's sleep level. The fade is a per-call `transition: 1800` on `scene.turn_on` (NOT baked into
-  the scene), so only bedtime ramps — the B2-press and overnight "got up" nightlight stay instant.
+  the scene), so only bedtime ramps — the B2-hold and overnight "got up" nightlight stay instant.
   (Lengthened 900 -> 1800 on 2026-06-23 — the 15-min descent felt too fast.)
+  **A B2 press fades in 20 s and ends dark** (`lights_out`; the operator asked for one press on
+  2026-12-23). `script.bedroom_lights_out` waits out the fade, then sends a plain "off" through the
+  mediator. Only a person's choice of a light cancels the "off": a hold that lights the amber, button 1,
+  the light dial, voice, a scene. An automation's write does not, so the room still ends dark after a red
+  alert flash or the repair of a bulb that rejoins Zigbee. A flash that was running at the press puts the
+  old level back until the "off". The watch's Bedtime mode starts no fade of its own during the wait. A press
+  just after the watch's Bedtime mode restarts the routine, so it still ends dark.
+  The "off" carries no `user_id`, so it does not set manual-off. If Home Assistant restarts within the
+  20 s, the nightlight stays on.
   Two settings make the fade gradual. `reset_manual_control_on_sleep_mode_change: false` keeps the
   pause when AL's sleep switch turns on; with AL's default, the switch clears the pause and AL drops
   the room to 1% at once, as it did on 2026-12-20. The scene sets its level as `brightness`, because
@@ -393,8 +409,8 @@ and the bedtime/wake routines that drive them.
   mid-fade. The bulb does the
   brightness+color ramp internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart
   mid-fade doesn't abort it — only a bulb power-cycle would. Triggered by `automation.bedroom_bedtime`
-  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), with a **Tap
-  Dial button-2 (Sleep) press** as the manual fallback (`bedroom_tap_dial_control`). **Charging is deliberately
+  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), off the bedtime prompt's button, and off a **Tap
+  Dial button-2 (Sleep) press** (`bedroom_tap_dial_control`). **Charging is deliberately
   NOT a trigger** (operator charges in-room). **Fan stays temperature-responsive, just bounded to a
   seasonal band:** when `bedroom_sleep_mode` is on, `bedroom_apply_fan`/`fan_target_level` apply an
   **outdoor-temp seasonal FLOOR** (L2 winter `< 45°F` / L3 shoulder `45–68°F` / L4 summer `≥ 68°F`,
@@ -412,9 +428,14 @@ and the bedtime/wake routines that drive them.
   MORNING alarms only (local hour 03:00–11:00) so a nap/evening alarm never arms it. It anchors the
   real alarm's wake: `bedroom_morning_reset` time-triggers `at: sensor.bedroom_wake_start` (id
   `alarm`). Everything else reads it together with the `input_datetime.bedroom_last_wake` stamp,
-  through `wake_elapsed` (see *One anchor drives every wake* below). `bedroom_morning_reset` also has a `09:00` `fallback` trigger that clears the
+  through `wake_elapsed` (see *One anchor drives every wake* below). `bedroom_morning_reset` also has a `fallback` trigger at 09:00 that clears the
   overnight overrides (sleep mode, AL sleep, manual-off, fan-manual) on no-alarm days; only the
-  `alarm` trigger runs the ramp. The fallback re-applies natural lighting in ONE case — the night was
+  `alarm` trigger runs the ramp. **The fallback does not end a night whose wake is still to come or
+  running** (`night_ends_without_a_wake`), so night mode lasts until a late alarm. Someone up before
+  that alarm gets no automatic light until it. Cancelling the alarm after 09:00 ends the night at that
+  moment, which also clears a manual-off or a fan override set that morning. No fallback follows a ramp
+  that runs past 09:00, so an "off" or a B2 press during it lasts until button 1 or the next wake.
+  The fallback re-applies natural lighting in ONE case — the night was
   still running and the lights were still on when it fired, so the
   bedtime nightlight would otherwise hold the room at amber 3% all day (#2509). The night counts as
   running while `bedroom_sleep_mode` or AL's sleep switch is on: a Tap Dial B4 tap clears only the
@@ -462,6 +483,10 @@ and the bedtime/wake routines that drive them.
   - **Where it is recorded.** A dimmer level stamps `input_datetime.bedroom_wake_released`, so that wake
     sends no more frames and no release. Any level stamps `input_datetime.bedroom_wake_hand_level`. The
     next wake is later than both stamps, so nothing has to clear them.
+  - **A press on the Sleep button stops the wake light at any point of the ramp.** The operator ruled
+    this on 2026-12-23. For the first 17 minutes the ramp is no brighter than the nightlight, so the
+    press passes `stop` to `script.bedroom_wake_hand_level` rather than rely on its level. The lights
+    end off, as on an evening press, and the watch's alarm still rings. A hold has no `stop`.
   - **Dimmed to nothing is "off".** A light dial turned down to 0% in the wake window sets manual-off.
   - **To get the wake light back,** press or hold button 1.
 - **A room left during the wake goes dark 30 min after it.** `bedroom_absence_off` fires once, 5 min

@@ -56,8 +56,9 @@ NOT_FAILURE_CAUSES = outcome.PROMOTION_CAUSES | {
 }
 WHAT = "landing verdict(s) over their weekly PR budget, last 7d"
 SCOPE = "land.sh"
-# rc 75 is a refusal to start a second landing for a PR whose landing is live.
-_LANDING_LIVE_RC = 75
+# Beside `refused`, this exit merged nothing and asks for a re-run. Beside any other verdict it is
+# a wait that ran out.
+_GAVE_UP_RC = 75
 _VERDICT = re.compile(r"^VERDICT: (\S+)")
 OUTCOME_PATH = "scripts/deploy_tools/land_lib/outcome.py"
 
@@ -123,7 +124,7 @@ def _failing(rows: list[Landing], now: float) -> list[Landing]:
         r
         for r in rows
         if r.verdict is not None
-        and r.rc != _LANDING_LIVE_RC
+        and not (r.rc == _GAVE_UP_RC and r.verdict == outcome.Verdict.REFUSED)
         and now - r.at <= WINDOW_DAYS * 86400
         and r.verdict not in NOT_FAILURES
     ]
