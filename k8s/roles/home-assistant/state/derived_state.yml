@@ -38,6 +38,10 @@ cells:
     domain: input_boolean
     entity: input_boolean.bedroom_sleep_mode
     name: Bedroom sleep mode
+  bedroom_wake_hand_level:
+    domain: input_datetime
+    entity: input_datetime.bedroom_wake_hand_level
+    name: Bedroom wake hand level
   bedroom_wake_released:
     domain: input_datetime
     entity: input_datetime.bedroom_wake_released
@@ -46,7 +50,10 @@ cells:
     domain: input_datetime
     entity: input_datetime.ha_heartbeat
     name: HA heartbeat
-dynamic_writes: {}
+dynamic_writes:
+  script.bedroom_wake_hand_level:
+    - '{{ [''input_datetime.bedroom_wake_hand_level''] + ([''input_datetime.bedroom_wake_released'']
+      if dims else []) }}'
 writes:
   automation.bedroom_arrive_home:
     - script.bedroom_run_scenario
@@ -74,6 +81,7 @@ writes:
     - automation.bedroom_tap_dial_control
     - script.bedroom_clear_overrides
     - script.bedroom_run_scenario
+    - script.bedroom_wake_hand_level
   input_boolean.bedroom_sleep_mode:
     - automation.bedroom_tap_dial_control
     - script.bedroom_bedtime
@@ -83,8 +91,11 @@ writes:
   input_datetime.bedroom_last_wake:
     - automation.bedroom_fallback_wake_no_watch_alarm
     - automation.bedroom_wake_ramp
+  input_datetime.bedroom_wake_hand_level:
+    - script.bedroom_exit_sleep
   input_datetime.bedroom_wake_released:
     - automation.bedroom_wake_ramp
+    - script.bedroom_exit_sleep
   input_datetime.ha_heartbeat:
     - automation.ha_heartbeat
   input_number.bedroom_fan_expected_level:
@@ -141,6 +152,7 @@ writes:
     - automation.bedroom_keep_al_pause_across_restarts
     - automation.bedroom_wake_ramp
     - script.bedroom_bedtime
+    - script.bedroom_clear_overrides
     - script.bedroom_run_scenario
   timer.bedroom_light_dial:
     - automation.bedroom_tap_dial_control

@@ -174,10 +174,13 @@
             # cannot fall through to the recovery default.
             - if: "{{ not severe_shadowed }}"
               then:
-                # Pulse only when the lights are already on, so it never wakes you or fights
-                # Adaptive Lighting.
+                # Pulse only when the lights give more than the nightlight, so it never wakes you, cuts
+                # a bedtime fade short or fights Adaptive Lighting.
                 # Before the notify, which a renamed notify service aborts.
-                - if: "{{ cfg.pulse and is_state('light.bedroom_lights', 'on') }}"
+                - if: >-
+                    {% from 'lighting.jinja' import brighter_than_nightlight %}
+                    {{ cfg.pulse and is_state('light.bedroom_lights', 'on')
+                       and brighter_than_nightlight(state_attr('light.bedroom_lights', 'brightness')) | bool }}
                   then:
                     - service: script.bedroom_alert_pulse
                 - service: script.bedroom_notify

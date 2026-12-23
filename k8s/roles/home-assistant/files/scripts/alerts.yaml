@@ -7,7 +7,7 @@ bedroom_alert_pulse:
   alias: "Bedroom — air-quality alert pulse"
   description: >-
     Snapshot the bedroom lights, flash red for ~2s to flag bad air quality, then restore the
-    snapshot. Only meaningful when the lights are already on (the caller enforces that), so it
+    snapshot. Only meaningful when the lights are above the nightlight (the caller enforces that), so it
     never wakes you and never fights Adaptive Lighting at night.
   mode: single
   sequence:

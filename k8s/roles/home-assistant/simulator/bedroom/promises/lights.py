@@ -26,7 +26,7 @@ NIGHTLIGHT = 5.0  # percent
 
 @rule("bedroom_absence_off's description; docs/lighting-and-presence.md")
 def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
-    """No light stays on for more than ten minutes in a room nobody is in."""
+    """No light stays on for more than ten minutes in an empty room, or 30 after a wake window."""
     lit = trace.level().spans(lambda level: level > LIT, trace.start)
     empty = trace.place().spans(lambda place: place != "room", trace.start)
     # The FP300 holding presence for the running fan or the dog is accepted: docs/
@@ -35,7 +35,9 @@ def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
         trace.fault("presence-sticks", "offline:fp300", "zigbee"), 8 * MINUTE
     )
     excused += later(trace.down(), 8 * MINUTE)
-    excused += wakes(trace)
+    # bedroom_wake_ramp puts an empty room out 30 minutes after the window, on its next minute tick. The
+    # ten minutes below are the end of that wait.
+    excused += later(wakes(trace), 21 * MINUTE)
     # Asked for while the FP300 saw nobody, so nobody leaves the room to start the timer.
     seen = sensed(trace)
     unseen = [at for at in lamp_acts(trace) if not any(at in s for s in seen)]
@@ -136,6 +138,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         if any(act < t < settled for t in acts):
             continue
         level = trace.level().at(settled)
+        # The ramp may pass a level brighter than its own, never one the person dimmed it to.
+        passable = wakes(trace) if level >= trace.level().at(act - 1) else []
         if name == "voice" and args[0] != "off" and abs(level - args[0]) > 5:
             yield settled, f"voice {args[0]} left {level}%"
             continue
@@ -155,6 +159,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         if level < LIT or end <= settled:
             continue
         for at, _, new in trace.level().changes():
+            if new > level and any(at in w for w in passable):
+                continue
             if settled < at < end and abs(new - level) > 5 and not _is_flash(trace, at):
                 yield (
                     at,

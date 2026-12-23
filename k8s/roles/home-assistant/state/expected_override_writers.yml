@@ -15,6 +15,7 @@ input_boolean.bedroom_manual_off:
   - automation.bedroom_tap_dial_control
   - script.bedroom_clear_overrides
   - script.bedroom_run_scenario
+  - script.bedroom_wake_hand_level
 input_boolean.bedroom_sleep_mode:
   - automation.bedroom_tap_dial_control
   - script.bedroom_bedtime

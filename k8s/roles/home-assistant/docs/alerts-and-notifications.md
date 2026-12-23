@@ -16,7 +16,8 @@ that reports rather than actuates.
   36 h derivation sits at its threshold in thresholds.yaml. The category is encoded in each trigger `id` (`<cat>_bad`/`<cat>_ok`);
   everything else (label/value/unit, message, coalescing `tag`) is derived generically from the
   triggering sensor. Per-category differences live in a Jinja `cfg` map: `pulse` (red light flash —
-  air quality only, via `script.bedroom_alert_pulse` when lights on), `watch` (wrist buzz), `pierce`
+  air quality only, via `script.bedroom_alert_pulse` while the lights are above the 3% nightlight, so it
+  neither wakes a sleeper nor cuts the bedtime fade short), `watch` (wrist buzz), `pierce`
   (sound through DND — **severe air quality only**), `recovery` (send a "back to normal" notice —
   severe skips it; the moderate recovery covers it). **All notify routes through `script.bedroom_notify`**
   (DND/sleep-aware — see the notification-routing bullet).
