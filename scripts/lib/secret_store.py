@@ -11,7 +11,7 @@ file to the lines of `cluster-vars.source`, which is what every restart digest h
 """
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from lib import yaml_fast
@@ -110,28 +110,32 @@ def ciphertexts_at(git: Callable[..., str], rev: str) -> dict[str, str]:
     Raises:
         subprocess.CalledProcessError: `rev` does not name a tree, as `git` raises it.
     """
-    listed = git("ls-tree", "--name-only", rev, "--", SECRETS_FILE, VALUES_PATH)
-    held: dict[str, str] = {}
-    own: dict[str, str] = {}
-    for path in listed.splitlines():
-        text = git("show", f"{rev}:{path}")
-        if path == SECRETS_FILE:
-            held = parse(text, f"{rev}:{path}")
-        elif path.endswith(SUFFIX):
-            name = path.removeprefix(VALUES_PATH).removesuffix(SUFFIX)
-            own[name] = _value(text, name, f"{rev}:{path}")
+    held = store_at(git, rev)
+    own = {name: value_at(git, rev, name) for name in sorted(value_names_at(git, rev))}
     _refuse_both(set(held) & set(own))
     return held | own
 
 
-def value_names_at(git: Callable[..., str], rev: str) -> frozenset[str]:
-    """`value_names` as the revision `rev` holds them."""
-    listed = git("ls-tree", "--name-only", rev, "--", VALUES_PATH).splitlines()
+def store_at(git: Callable[..., str], rev: str) -> dict[str, str]:
+    """Each key of `secrets.yml` at `rev`, mapped to its ciphertext; empty with no such file."""
+    if not git("ls-tree", "--name-only", rev, "--", SECRETS_FILE).strip():
+        return {}
+    return parse(git("show", f"{rev}:{SECRETS_FILE}"), f"{rev}:{SECRETS_FILE}")
+
+
+def value_names_in(paths: Iterable[str]) -> frozenset[str]:
+    """The names whose own file is one of the repo-relative `paths`."""
     return frozenset(
         path.removeprefix(VALUES_PATH).removesuffix(SUFFIX)
-        for path in listed
-        if path.endswith(SUFFIX)
+        for path in paths
+        if path.startswith(VALUES_PATH) and path.endswith(SUFFIX)
     )
+
+
+def value_names_at(git: Callable[..., str], rev: str) -> frozenset[str]:
+    """`value_names` as the revision `rev` holds them."""
+    listed = git("ls-tree", "--name-only", rev, "--", VALUES_PATH)
+    return value_names_in(listed.splitlines())
 
 
 def value_at(git: Callable[..., str], rev: str, name: str) -> str:
