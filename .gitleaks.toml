@@ -65,8 +65,9 @@ targetRules = ["generic-api-key"]
 paths = ['''^scripts/validate/schemas/kubernetes\.io/v[0-9.]+/SOURCE\.json$''']
 
 # The bouncer plugin's pinned copy carries upstream's `testData`, whose LAPI key is an example that
-# upstream publishes. The copy keeps upstream's bytes, so the value cannot go. It needs both the
-# path and that one value (`condition = "AND"`).
+# upstream publishes. The copy keeps upstream's bytes, so the value cannot go. The second path is the
+# rendered ConfigMap, whose base64 gitleaks decodes. It needs a path and that one value
+# (`condition = "AND"`).
 [[allowlists]]
 description = "The example LAPI key in the upstream bouncer plugin's manifest"
 condition = "AND"

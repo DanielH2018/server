@@ -19,7 +19,7 @@ whose chain names the `crowdsec` Middleware, the probe path stays the route's ow
 route matches on a path rather than a Host. A kubelet probe sends no SNI, and Traefik
 answers a matched `Host()` router with 421 when SNI and Host disagree.
 
-## Both plugins load from the cluster, so a restart needs no internet
+## Both plugins ship with the pod, so Traefik downloads nothing at start
 
 Traefik downloads each plugin under `experimental.plugins` at every process start, and it does
 not retry. A failed download disables every plugin, so an edge that restarted during an internet
@@ -39,6 +39,10 @@ this tag's text and would change a `${` in upstream's Go.
 Traefik verified the download against the plugin registry's hash. `tree_sha256` in
 `k8s/roles/traefik/defaults/main.yml` pins the copy instead, and
 `scripts/dev/vendor_manifest.py --check` holds the files to it in CI.
+
+The pod's `crowdsec-agent` sidecar still reads CrowdSec's hub over the internet at every start
+(#13245). It has no readinessProbe, but a sidecar that keeps exiting leaves the pod NotReady, and
+the Service then drops the edge. So this section covers the traefik container alone.
 
 ## A wrong mount disables every plugin, and `/ping` stays green
 
