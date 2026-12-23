@@ -211,8 +211,8 @@ def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_pa
     [
         (("k8s/roles/**/templates/*.j2",), ["k8s/roles/a/templates/x.j2"]),
         (
-            ("k8s/roles/**/templates/*.j2", "hosts/comps/**/*.j2"),
-            ["hosts/comps/c/y.j2", "k8s/roles/a/templates/x.j2"],
+            ("k8s/roles/**/templates/*.j2", "k8s/vars/**/*.j2"),
+            ["k8s/roles/a/templates/x.j2", "k8s/vars/c/y.j2"],
         ),
     ],
     ids=["one-root", "two-roots"],
@@ -225,9 +225,9 @@ def test_a_skipped_directory_below_a_literal_one_leaves_the_other_files(
         "k8s/roles/a/templates/x.j2",
         "k8s/roles/archive/b/templates/x.j2",
         "k8s/roles/a/archive/templates/x.j2",
-        "hosts/comps/c/y.j2",
-        "hosts/comps/archive/y.j2",
-        "hosts/comps/c/archive/y.j2",
+        "k8s/vars/c/y.j2",
+        "k8s/vars/archive/y.j2",
+        "k8s/vars/c/archive/y.j2",
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text("t\n")
