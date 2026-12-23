@@ -1,7 +1,7 @@
 """The early purge of hidden Longhorn versions, driven through the real B2Session over a fake transport."""
 
 from backup import purge_hidden_versions as purge
-from lib.b2 import B2Session
+from lib.b2 import B2Error, B2Session
 
 PREFIX = purge.BACKUPSTORE_PREFIX
 PRUNED = f"{PREFIX}a1/b2/pvc-a/blocks/aa/bb/pruned.blk"
@@ -49,14 +49,17 @@ VERSIONS = {
 
 
 class FakeTransport:
-    def __init__(self, *responses):
+    def __init__(self, *responses, refused=frozenset()):
         self.responses = list(responses)
+        self.refused = refused
         self.calls = []
 
     def __call__(self, url, headers, payload, timeout):
         api = url.rsplit("/", 1)[-1]
         self.calls.append((api, payload))
         if api == "b2_delete_file_version":
+            if payload["fileId"] in self.refused:
+                raise B2Error("HTTP 401: access denied", code="access_denied")
             return {}
         return self.responses.pop(0)
 
@@ -109,6 +112,17 @@ def test_an_apply_deletes_a_pruned_name_upload_first_and_leaves_a_live_name(caps
         {"fileName": PRUNED, "fileId": "pruned-hide", "bypassGovernance": True},
     ]
     assert "deleted 2 versions, 0 already gone" in out
+
+
+def test_a_refused_upload_delete_keeps_the_names_hide_marker(capsys):
+    transport = FakeTransport(
+        _auth(), _buckets(), VERSIONS, refused=frozenset({"pruned-up"})
+    )
+    code, out, _ = _run(transport, capsys, ["--apply"])
+    assert code == 1
+    assert [d["fileId"] for d in transport.deletes()] == ["pruned-up"]
+    assert "FAILED 1, each name stays hidden and a second run retries it" in out
+    assert PRUNED in out
 
 
 def test_a_key_without_bypass_governance_is_refused_before_listing(capsys):

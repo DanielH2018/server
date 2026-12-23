@@ -97,8 +97,10 @@ keep a later edit from widening it.
 - **Writes, and nothing else.** Files on the role's two volumes: the match store, a cache of
   Community Dragon's and Data Dragon's static data, a copy of TFT Academy's tier list page and the built page on
   the data volume, and the comp ids on
-  the kept volume. The built page is a site: the page, its icons, and one file of boards for
-  each selection, which the page's Explorer tab reads. It never writes the notes. It writes nothing in the cluster and has no
+  the kept volume. The built page is a site: the page, its icons, and the files of boards that
+  the page's Explorer tab reads. A board file is named by its content, so selections of the same
+  matches share one, and each stays for a day after the last build that named it. The crawl never
+  writes the notes. It writes nothing in the cluster and has no
   use for the Kubernetes API.
 - **Calls out.** Riot's API, on the `americas`, `europe` and `asia` routing hosts and the
   `na1`, `euw1` and `kr` platform hosts, `raw.communitydragon.org`, and

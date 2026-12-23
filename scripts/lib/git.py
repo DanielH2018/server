@@ -21,11 +21,12 @@ import re
 import subprocess
 import tarfile
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path, PurePosixPath
 
 
 _PATHSPEC_MAGIC = re.compile(r"[:\\\[]")
+_WILDCARD = re.compile(r"[*?\[]")
 
 
 def is_plain_pathspec(spec: str) -> bool:
@@ -117,26 +118,35 @@ def git_stdout(*args: str, cwd: str | Path | None = None, **kwargs) -> str:
     return git(*args, cwd=cwd, **kwargs).stdout.strip()
 
 
+def _literal_dir(glob: str) -> str:
+    """The directory `glob` starts with before any wildcard, with its `/`; `""` for none."""
+    before_wildcard = _WILDCARD.split(glob, maxsplit=1)[0]
+    return before_wildcard[: before_wildcard.rfind("/") + 1]
+
+
 def _ls_files_args(
-    globs: Iterable[str], skip_dirs: Iterable[str] = ()
+    globs: Collection[str], skip_dirs: Collection[str] = ()
 ) -> tuple[str, ...]:
     """The `git ls-files` arguments that list a superset of what `globs` match.
 
-    Each of `skip_dirs` becomes an exclude that drops exactly the paths below a directory of
-    that name.
+    Each of `skip_dirs` becomes excludes that drop only paths below a directory of that name.
+    git matches an exclude with the directory all `globs` share cut off its front, so an
+    exclude that does not start with that directory drops the wrong paths. Each exclude
+    therefore starts at a glob's own literal directory.
     """
     # git's own `*` crosses `/` and matches empty, so `*` for `**/` lists a superset.
     includes = (glob.replace("**/", "*") for glob in globs)
     excludes = (
         f":(exclude){spec}"
+        for root in dict.fromkeys(map(_literal_dir, globs))
         for name in skip_dirs
-        for spec in (f"{name}/*", f"*/{name}/*")
+        for spec in (f"{root}{name}/*", f"{root}*/{name}/*")
     )
     return ("ls-files", "-z", "--", *includes, *excludes)
 
 
 def tracked_matching(
-    repo: Path, *globs: str, skip_dirs: Iterable[str] = ()
+    repo: Path, *globs: str, skip_dirs: Collection[str] = ()
 ) -> list[Path]:
     """The tracked files of the checkout at `repo` that match one of `globs`, absolute and sorted.
 
@@ -150,10 +160,13 @@ def tracked_matching(
     if not globs:
         return []
     listed = git(*_ls_files_args(globs, skip_dirs), cwd=repo).stdout
+    paths = (PurePosixPath(path) for path in listed.split("\0") if path)
     return sorted(
         repo / path
-        for path in listed.split("\0")
-        if path and any(PurePosixPath(path).full_match(glob) for glob in globs)
+        for path in paths
+        if any(path.full_match(glob) for glob in globs)
+        # The excludes miss a skipped name inside a glob's own literal directory.
+        and not set(skip_dirs) & set(path.parts[:-1])
     )
 
 

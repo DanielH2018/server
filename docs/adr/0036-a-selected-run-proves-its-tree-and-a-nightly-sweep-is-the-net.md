@@ -67,6 +67,14 @@ change that cannot fetch a usable table runs every test
 (`scripts/dev/affected_lib/table.py:load`). The 2026-12-11 extension still holds, with the
 nightly job as the recorder.
 
+**Extended on 2026-12-23.** A recorded tree proves a push only when the first parent is good:
+its gate passed, or its gate has not failed and the parent is itself proven
+(`scripts/dev/tested_tree.py:push_is_proven`). The pull-request run selected from the diff
+against its base, so what a red base broke was outside its selection, and the push run that
+skipped read green over it ([#13131](https://github.com/DanielH2018/server/issues/13131)). A
+push on a red parent, or on an unfinished parent with no record, runs CI again from the newest
+green ancestor.
+
 ## Consequences
 
 - A module broken through a stale row stays broken on master until the next sweep, up to a
