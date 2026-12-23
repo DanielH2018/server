@@ -175,10 +175,10 @@
         entity_id: input_boolean.bedroom_fan_manual
 
 # `from:` on the "off" edge: a reconnect or an HA start also ends in "off", and would make an old
-# "off" look new. The clear on "on" leaves an "off" given while HA was down with no age, so it holds.
+# "off" look new. The clear on "on" leaves an "off" given while HA was down with no time, so it holds.
 - id: bedroom_fan_off_stamp
   alias: Bedroom fan off stamp
-  description: While the fan override is on, record when the fan was switched off, so that Sleep can tell an old "off" from a new one.
+  description: While the fan override is on, record until when the fan's "off" holds, so that Sleep can tell an old "off" from a new one. The end of Sleep renews it.
   mode: queued
   max: 10
   trigger:
@@ -193,12 +193,18 @@
       entity_id: input_boolean.bedroom_fan_manual
       from: "off"
       to: "on"
+    - platform: state
+      entity_id: input_boolean.bedroom_sleep_mode
+      from: "on"
+      to: "off"
   condition:
     - condition: state
       entity_id: input_boolean.bedroom_fan_manual
       state: "on"
   action:
     - service: script.bedroom_fan_stamp_off
+      data:
+        slept: "{{ trigger.entity_id == 'input_boolean.bedroom_sleep_mode' }}"
 
 # Rebuild the override from the physical fan: an unclean shutdown restores the helpers stale.
 - id: bedroom_fan_startup_reconcile

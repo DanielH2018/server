@@ -115,7 +115,7 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
         ends += [a - 15 * MINUTE for a in alarms(trace)]
         ends += [s.start for s in trace.fault("offline:fan")]
         if level == 0:
-            ends += [at for at in _sleep_after(trace, act) if at - act > 30 * MINUTE]
+            ends += _sleep_that_ends(trace, act)
         end = min(t for t in ends if t > act)
         # A kill can bring back an override up to 15 minutes old, and the reconcile rebuilds only a
         # speed more than one level from the automatic one.
@@ -131,22 +131,31 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
                 break
 
 
-def _sleep_after(trace: Trace, off: float) -> list[float]:
-    """The one Sleep that may end an "off": the first after it, and none if it came during Sleep."""
+def _sleep_that_ends(trace: Trace, off: float, slack: float = 0) -> list[float]:
+    """The first Sleep to start once an "off" no longer holds, if there is one.
+
+    An "off" holds for 30 minutes, and for 2 hours from each start and end of a Sleep that kept it.
+    """
     mode = trace.state("input_boolean.bedroom_sleep_mode")
-    if mode.at(off) == "on":
-        return []
-    return [at for at, _, new in mode.changes() if at > off and new == "on"][:1]
+    held_until = off + (120 if mode.at(off) == "on" else 30) * MINUTE
+    for at, old, new in mode.changes():
+        if at <= off:
+            continue
+        if new == "on" and at > held_until + slack:
+            return [at]
+        if new == "on" or old == "on":
+            held_until = at + 120 * MINUTE
+    return []
 
 
 def _ended_offs(trace: Trace) -> list[Span]:
-    """From each Sleep that ends an "off" over 30 minutes old, until the person next sets the fan."""
+    """From each Sleep that ends an old "off", until the person next sets the fan."""
     acts = [
         at
         for at, name, args in trace.acts("dial", "fan_remote", "fan_app")
         if name != "dial" or args[0].startswith(("dial_rotate", "button_3_hold"))
     ]
-    # An "off" given while Home Assistant could not see the fan has no age, so it holds.
+    # An "off" given while Home Assistant could not see the fan may have no age, and then it holds.
     blind = [*later(trace.down(), 5 * MINUTE), *trace.fault("offline:fan")]
     offs = [at for at, _, new in trace.fan().changes() if new == 0]
     found = []
@@ -158,11 +167,11 @@ def _ended_offs(trace: Trace) -> list[Span]:
             (at for at, old, _ in trace.fan().changes() if old == 0 and at > off),
             default=trace.end,
         )
-        asked = [off, *(at for at in acts if off < at < on)]
-        for start in _sleep_after(trace, off):
-            last = max(at for at in asked if at <= start)
-            if start < on and start - last > 31 * MINUTE:
-                found.append(Span(start, min([on, *(at for at in acts if at > start)])))
+        asked = [off, *(at for at in acts if off < at < on), on]
+        for ask, following in zip(asked, asked[1:], strict=False):
+            for start in _sleep_that_ends(trace, ask, slack=MINUTE):
+                if start < following:
+                    found.append(Span(start, following))
     return found
 
 

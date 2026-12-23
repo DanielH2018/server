@@ -65,10 +65,18 @@
 {{ (primary if primary is not none else (fp300_f | float) + FP300_OFFSET_F) | round(1) }}
 {%- endmacro -%}
 
-{# Whether the "off" a person gave the fan is old enough for Sleep to end it. `off_at` is an epoch
-   time, or None when the age is unknown, and then the "off" holds. Used by
-   script.bedroom_fan_end_old_off. Tested in tests/test_fan_macros.py. #}
+{# How many seconds an "off" a person gave the fan holds against the next Sleep. One that Sleep kept
+   holds for the longer time from when that Sleep starts and again from when it ends, so a second
+   Sleep in the same night keeps it and the Sleep after a nap does not. Used by
+   script.bedroom_fan_stamp_off. Tested in tests/test_fan_macros.py. #}
 {% set FAN_OFF_HOLD_S = 1800 %}
-{%- macro fan_off_is_old(off_at, now_ts) -%}
-{{ off_at is number and now_ts - off_at > FAN_OFF_HOLD_S }}
+{% set FAN_OFF_SLEPT_HOLD_S = 7200 %}
+{%- macro fan_off_hold_s(slept) -%}
+{{ FAN_OFF_SLEPT_HOLD_S if slept else FAN_OFF_HOLD_S }}
+{%- endmacro -%}
+
+{# Whether Sleep ends that "off". `held_until` is an epoch time, or None when it is unknown, and then
+   the "off" holds. Used by script.bedroom_fan_end_old_off. Tested in tests/test_fan_macros.py. #}
+{%- macro fan_off_is_old(held_until, now_ts) -%}
+{{ held_until is number and now_ts > held_until }}
 {%- endmacro -%}

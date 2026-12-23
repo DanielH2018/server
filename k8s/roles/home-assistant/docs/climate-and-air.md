@@ -59,16 +59,22 @@ advisor.
     `script.bedroom_bedtime` calls it while sleep mode is still off, and `bedroom_sleep_mode_fan`
     calls it when a person switches sleep mode on. The watch can run the bedtime routine again in the
     night, and an "off" given during Sleep must survive that.
-  - **Once a night.** That script also drops the age, and an "off" given during Sleep never gets one. A
-    Button 1 press ends Sleep, so without this a second Sleep tap at 03:00 would end the "off" that the
-    first one kept. The "off" then holds until a B4 tap or the morning reset, also after a nap.
-  - **The age.** `script.bedroom_fan_stamp_off` keeps the time in `input_text.bedroom_fan_off_at`.
-    `bedroom_fan_off_stamp` calls it for any "off" while the override is on, the away shut-off of a
-    hand-set fan included. The B3 hold and the dial call it too, because a second "off" on a fan that is
-    already off changes no state. Each stamp is saved at once, so it survives a restart.
-  - **No age means recent.** A hand-set fan that is switched off while Home Assistant is down has
-    none, so it holds. A fan on automatic has no override to hold, and the temperature starts it again.
-    The helper is an `input_text` because an `input_datetime` with no saved state reads midnight today.
+  - **A second Sleep in one night keeps the "off".** A Button 1 press ends Sleep, so a tap at 03:00
+    starts it again. An "off" that Sleep kept, or that was given during Sleep, therefore holds until 2
+    hours after that Sleep ends. A nap's "off" is past that by the night, so Sleep ends it. One from a nap
+    that ends within 2 hours of bedtime still holds.
+  - **The time.** `script.bedroom_fan_stamp_off` keeps the end of the hold in
+    `input_text.bedroom_fan_off_held_until`. `bedroom_fan_off_stamp` calls it for any "off" while the
+    override is on, the away shut-off of a hand-set fan included, and as Sleep ends. The B3 hold and the
+    dial call it too, because a second "off" on a fan that is already off changes no state. Each stamp is
+    saved at once, so it survives a restart.
+  - **An unavailable fan counts as off.** Sleep judges its "off" as usual, and the first temperature
+    reading after the reconnect starts it. A fan that comes back on clears the time, so a hand-set
+    speed stays.
+  - **No time means recent.** A hand-set fan that is switched off while Home Assistant is down has
+    none, so it holds for that Sleep. A fan on automatic has no override to hold, and the temperature
+    starts it again. The helper is an `input_text` because an `input_datetime` with no saved state reads
+    midnight today.
 - **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
   runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
   high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is

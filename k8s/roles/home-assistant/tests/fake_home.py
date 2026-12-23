@@ -250,4 +250,5 @@ class FakeHome:
             "now": lambda: self.now,
             "as_datetime": datetime.fromisoformat,
             "as_timestamp": as_timestamp,
+            "timedelta": timedelta,
         }

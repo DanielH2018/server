@@ -160,42 +160,48 @@ bedroom_fan_nudge:
 # A second "off" while the fan is already off changes no state, so the Tap Dial's B3 hold and
 # bedroom_fan_nudge call this themselves. bedroom_fan_off_stamp calls it for every other "off".
 bedroom_fan_stamp_off:
-  alias: "Bedroom — note when the fan was switched off"
+  alias: "Bedroom — note until when a fan off holds"
   description: >-
-    Store the time if the fan is off and Sleep has not started. Clear it otherwise, so an "off" given
-    during Sleep has no age and holds for the night.
+    Store until when Sleep keeps the fan's "off", or clear it while the fan runs. A fan that is
+    unavailable counts as off; bedroom_fan_off_stamp clears the time if it comes back on.
   mode: queued
+  fields:
+    slept:
+      description: Sleep kept this "off", so it holds for the longer time. Always so while sleep mode is on.
+      required: false
+      example: true
   sequence:
     - service: input_text.set_value
       target:
-        entity_id: input_text.bedroom_fan_off_at
+        entity_id: input_text.bedroom_fan_off_held_until
       data:
         value: >-
-          {{ now().isoformat() if is_state('fan.tower_fan', 'off')
-             and is_state('input_boolean.bedroom_sleep_mode', 'off') else '' }}
+          {% from 'fan.jinja' import fan_off_hold_s %}
+          {% set kept = slept | default(false) or is_state('input_boolean.bedroom_sleep_mode', 'on') %}
+          {{ '' if is_state('fan.tower_fan', 'on')
+             else (now() + timedelta(seconds=fan_off_hold_s(kept) | int)).isoformat() }}
     # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
     - service: homeassistant.save_persistent_states
 
-# Call this only as Sleep starts: later in the night it would end an "off" meant for that night. It
-# drops the age too, because Button 1 ends Sleep and a second tap in the same night starts it again.
+# Call this only as Sleep starts: later in the night it would end an "off" meant for that night.
 bedroom_fan_end_old_off:
   alias: "Bedroom — end an old fan off as Sleep starts"
   description: >-
-    Clear the manual fan override if the fan was switched off more than 30 min ago. A newer "off", one
-    of unknown age and a speed set by hand stay. The caller re-applies the fan.
+    Clear the manual fan override if the fan's "off" no longer holds, and otherwise let the "off" hold
+    for this Sleep. A speed set by hand stays. The caller re-applies the fan.
   mode: single
   sequence:
+    # Not "is off": a fan that is unavailable as Sleep starts comes back off, still under the override.
     - if: >-
         {% from 'fan.jinja' import fan_off_is_old %}
-        {{ is_state('fan.tower_fan', 'off')
-           and fan_off_is_old(as_timestamp(states('input_text.bedroom_fan_off_at'), none), now().timestamp()) | bool }}
+        {{ not is_state('fan.tower_fan', 'on')
+           and fan_off_is_old(as_timestamp(states('input_text.bedroom_fan_off_held_until'), none), now().timestamp()) | bool }}
       then:
         - service: input_boolean.turn_off
           target:
             entity_id: input_boolean.bedroom_fan_manual
-    - service: input_text.set_value
-      target:
-        entity_id: input_text.bedroom_fan_off_at
-      data:
-        value: ""
-    - service: homeassistant.save_persistent_states
+        - service: homeassistant.save_persistent_states
+      else:
+        - service: script.bedroom_fan_stamp_off
+          data:
+            slept: true

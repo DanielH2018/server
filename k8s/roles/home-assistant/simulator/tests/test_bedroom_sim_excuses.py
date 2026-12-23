@@ -163,6 +163,18 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             fan("22:00:06", 2),
         ],
     ),
+    "Sleep ends an off from a nap": lambda: (
+        "a_hand_set_fan_is_kept",
+        [
+            fan("10:00", 2),
+            state("13:00", SLEEP_MODE, "on"),
+            act("13:10", "dial", "button_3_hold_release"),
+            fan("13:10", 0),
+            state("14:00", SLEEP_MODE, "off"),
+            state("22:00", SLEEP_MODE, "on"),
+            fan("22:00:06", 2),
+        ],
+    ),
     "a new off holds the fan still through the night": lambda: (
         "the_fan_hums_through_the_night",
         [

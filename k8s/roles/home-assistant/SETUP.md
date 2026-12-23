@@ -159,7 +159,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | FP300 correction while the AirGradient is out | `FP300_OFFSET_F` in `custom_templates/fan.jinja` |
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
 | Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
-| How old a fan "off" must be for Sleep to end it (30 min) | `FAN_OFF_HOLD_S` in `custom_templates/fan.jinja` |
+| How old a fan "off" must be for Sleep to end it (30 min; 2 h after the end of a Sleep that kept it) | `FAN_OFF_HOLD_S` and `FAN_OFF_SLEPT_HOLD_S` in `custom_templates/fan.jinja` |
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |
 | How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |

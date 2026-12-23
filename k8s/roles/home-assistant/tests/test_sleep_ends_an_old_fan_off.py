@@ -1,6 +1,7 @@
 """Sleep starts the white noise over a fan "off" that is more than 30 minutes old.
 
-A newer "off", one whose age a restart lost, and a speed set by hand all hold for the night.
+A newer "off", one whose age a restart lost, and a speed set by hand all hold for the night. An "off"
+that Sleep kept holds until 2 hours after that Sleep ends.
 """
 
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from home_sim import HomeSim, passes, run_steps
 FAN = "fan.tower_fan"
 MANUAL = "input_boolean.bedroom_fan_manual"
 SLEEP = "input_boolean.bedroom_sleep_mode"
-OFF_AT = "input_text.bedroom_fan_off_at"
+HELD_UNTIL = "input_text.bedroom_fan_off_held_until"
 LEVEL = "input_number.bedroom_fan_expected_level"
 WATCH = "binary_sensor.pixel_watch_3_bedtime_mode"
 MINUTE = 60
@@ -29,7 +30,7 @@ class Bedroom(HomeSim):
                 FAN: "on",
                 MANUAL: "off",
                 SLEEP: "off",
-                OFF_AT: "unknown",
+                HELD_UNTIL: "unknown",
                 LEVEL: "2",
                 WATCH: "off",
                 "person.daniel": "home",
@@ -39,6 +40,7 @@ class Bedroom(HomeSim):
             automations=(
                 "bedroom_fan_off_stamp",
                 "bedroom_fan_manual_detect",
+                "bedroom_fan_temperature",
                 "bedroom_sleep_mode_fan",
                 "bedroom_bedtime",
             ),
@@ -57,10 +59,12 @@ class Bedroom(HomeSim):
         self.saved: dict[str, str] = {}
 
     def call(self, service: str, data: dict) -> None:
+        if service.startswith("fan.") and self.state(FAN) == "unavailable":
+            return
         super().call(service, data)
         if service == "homeassistant.save_persistent_states":
             self.saved = {
-                helper: self.state(helper) for helper in (MANUAL, OFF_AT, LEVEL)
+                helper: self.state(helper) for helper in (MANUAL, HELD_UNTIL, LEVEL)
             }
 
     def kill(self) -> None:
@@ -206,7 +210,7 @@ def test_a_recent_off_holds_through_a_restart():
 def test_an_off_whose_age_a_restart_lost_holds(lost):
     home = Bedroom()
     _hold_button_3(home)
-    home.restart(while_down={OFF_AT: lost})
+    home.restart(while_down={HELD_UNTIL: lost})
     home.advance(3 * 60 * MINUTE)
     _one_press(home)
     assert home.state(FAN) == "off"
@@ -245,16 +249,94 @@ def _off_during_sleep(home: Bedroom) -> None:
     _hold_button_3(home)
 
 
-@pytest.mark.parametrize("switch_off", [_off_before_sleep, _off_during_sleep])
+def _off_of_unknown_age(home: Bedroom) -> None:
+    _hold_button_3(home)
+    home.saved[HELD_UNTIL] = "unknown"
+    home.kill()
+    _one_press(home)
+
+
+SLEPT_OFFS = pytest.mark.parametrize(
+    "switch_off", [_off_before_sleep, _off_during_sleep, _off_of_unknown_age]
+)
+
+
+@SLEPT_OFFS
 @pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
-def test_an_off_that_held_at_sleep_holds_when_sleep_starts_again(
-    switch_off, start_sleep
+@pytest.mark.parametrize(
+    ("awake", "fan"),
+    [
+        pytest.param(5 * MINUTE, "off", id="up for 5 min"),
+        pytest.param(120 * MINUTE, "off", id="up for 2 h"),
+        pytest.param(120 * MINUTE + 1, "on", id="up for over 2 h"),
+        pytest.param(9 * 60 * MINUTE, "on", id="a nap"),
+    ],
+)
+def test_an_off_that_sleep_kept_holds_until_2_hours_after_it(
+    switch_off, start_sleep, awake, fan
 ):
     home = Bedroom()
     switch_off(home)
     home.advance(5 * 60 * MINUTE)
     _press(home, "button_1_press_release")
-    assert home.state(SLEEP) == "off"
-    home.advance(5 * MINUTE)
+    assert (home.state(SLEEP), home.state(FAN)) == ("off", "off")
+    home.advance(awake)
     start_sleep(home)
-    assert home.state(FAN) == "off"
+    assert home.state(FAN) == fan
+
+
+@SLEPT_OFFS
+def test_an_off_that_sleep_kept_is_as_old_after_a_restart(switch_off):
+    home = Bedroom()
+    switch_off(home)
+    _press(home, "button_1_press_release")
+    home.kill()
+    home.advance(110 * MINUTE)
+    kept = home.state(MANUAL)
+    home.advance(10 * MINUTE)
+    _one_press(home)
+    assert kept == "on"
+    assert home.state(FAN) == "on"
+
+
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+@pytest.mark.parametrize(
+    ("age", "fan"),
+    [
+        pytest.param(5 * 60 * MINUTE, "on", id="old"),
+        pytest.param(10 * MINUTE, "off", id="recent"),
+    ],
+)
+def test_an_off_is_judged_while_the_fan_is_unavailable(start_sleep, age, fan):
+    home = Bedroom()
+    _hold_button_3(home)
+    home.advance(age)
+    home.set(FAN, "unavailable")
+    start_sleep(home)
+    home.advance(5 * MINUTE)
+    home.set(FAN, "off")
+    home.set("sensor.bedroom_fan_control_temperature", "68.4")
+    assert home.state(FAN) == fan
+
+
+def test_an_off_given_while_the_fan_is_unavailable_has_an_age():
+    home = Bedroom()
+    home.set(FAN, "unavailable")
+    _hold_button_3(home)
+    home.set(FAN, "off")
+    home.advance(31 * MINUTE)
+    _one_press(home)
+    assert home.state(FAN) == "on"
+
+
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+def test_a_hand_set_speed_stays_when_the_fan_is_unavailable_at_sleep(start_sleep):
+    home = Bedroom()
+    _dial_up(home)
+    home.advance(5 * 60 * MINUTE)
+    home.set(FAN, "unavailable")
+    start_sleep(home)
+    home.set(FAN, "on", {"percentage": 33})
+    home.set("sensor.bedroom_fan_control_temperature", "68.4")
+    assert (home.state(MANUAL), home.state(HELD_UNTIL)) == ("on", "")
+    assert home.state(LEVEL) == "3"

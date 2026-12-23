@@ -189,14 +189,13 @@ def test_fan_control_temperature_corrects_the_fp300_only_as_a_fallback(
 
 
 @pytest.mark.parametrize(
-    ("off_at", "old"),
-    [
-        (1000.0, False),
-        (999.0, True),
-        (1001.0, False),
-        (3000.0, False),
-        (None, False),
-    ],
+    ("held_until", "old"),
+    [(1000.0, False), (999.0, True), (1001.0, False), (None, False)],
 )
-def test_an_off_is_old_after_30_minutes_and_never_without_an_age(off_at, old):
-    assert render_macro(FAN, "fan_off_is_old", off_at, 2800.0) == str(old)
+def test_an_off_is_old_after_its_time_and_never_without_one(held_until, old):
+    assert render_macro(FAN, "fan_off_is_old", held_until, 1000.0) == str(old)
+
+
+@pytest.mark.parametrize(("slept", "minutes"), [(False, 30), (True, 120)])
+def test_an_off_that_sleep_kept_holds_longer(slept, minutes):
+    assert int(render_macro(FAN, "fan_off_hold_s", slept)) == minutes * 60

@@ -319,6 +319,7 @@ class HomeSim:
             "is_state_attr": lambda e, name, value: state_attr(e, name) == value,
             "now": lambda: self.now,
             "as_timestamp": as_timestamp,
+            "timedelta": timedelta,
         }
 
     def call(self, service: str, data: dict) -> None:

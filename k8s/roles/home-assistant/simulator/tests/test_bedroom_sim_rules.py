@@ -311,6 +311,14 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
         + [fan("18:00", 0), state("18:00", FAN_MANUAL, "on")]
         + [state("20:00", SLEEP_MODE, "off"), state("22:00", SLEEP_MODE, "on")],
     ),
+    "an off from a nap silences the fan for the night": (
+        "the_fan_hums_through_the_night",
+        [fan("10:00", 2), state("10:00", SLEEP_MODE, "off")]
+        + [state("13:00", SLEEP_MODE, "on"), fan("13:10", 0)]
+        + [act("13:10", "dial", "button_3_hold_release")]
+        + [state("13:10", FAN_MANUAL, "on"), state("14:00", SLEEP_MODE, "off")]
+        + [state("22:00", SLEEP_MODE, "on")],
+    ),
     "a second Sleep in one night ends an off that held": (
         "a_hand_set_fan_is_kept",
         [fan("15:00", 2), act("20:50", "dial", "button_3_hold_release")]
