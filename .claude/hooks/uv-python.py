@@ -3,19 +3,20 @@
 #   reason: the PreToolUse:Bash rewrite arm, run by bash-pretool.py in its own process
 r"""The `bash-pretool.py` arm that routes bare python/pytest through `uv run`.
 
-WHY THE REWRITE EXISTS. This repo is 3.14-only (`requires-python = ">=3.14"`) and uses PEP
-758 syntax — unparenthesized `except OSError, yaml.YAMLError:` — in 8 files, among them
-`scripts/diagnostics/probe.py`, `scripts/renderer/template_filters/toposort.py` and
-`k8s/roles/monitor-bridge/files/check.py`. An interpreter older than 3.14 cannot *parse*
-those files, and `/usr/bin/python3` has none of the venv's packages, so a bare `pytest` reports
-a SyntaxError or an ImportError that reads like a repo bug and is really an interpreter bug. CLAUDE.md already says to run everything through `uv run`; a
+WHY THE REWRITE EXISTS. This repo requires Python 3.15 (`requires-python = ">=3.15"`), and
+the hosts' `/usr/bin/python3` is 3.14 with none of the venv's packages. A bare `pytest` or repo
+script therefore reports an ImportError or a version error that reads like a repo bug and is
+really an interpreter bug. CLAUDE.md already says to run everything through `uv run`; a
 session ran the suite bare anyway, which is what this arm makes structurally impossible rather
 than merely documented.
 
 It rewrites the command instead of denying it, so the session gets the answer it asked for
 rather than a round-trip. Auto mode is the exception: its classifier refuses a call a hook
 changed after its review, so there `bash-pretool.py` denies with this arm's rewrite as the
-command to send instead. `uv run` resolves the venv from the *caller's* working directory, so a
+command to send instead. That refusal costs a round trip, so in auto mode the arm leaves a
+command alone when the host interpreter can run every program it would route: each is
+`python3 -c` or a heredoc on stdin whose source is visible and imports only the standard
+library (`_runs_on_the_host`). `uv run` resolves the venv from the *caller's* working directory, so a
 worktree keeps its own checkout — which is why this rewrites the command rather than pinning a
 PATH at the primary checkout's `.venv/bin`.
 
@@ -52,15 +53,17 @@ untouched when it cannot understand its input, so every refusal below returns No
 the same posture by construction — `bash-pretool.py` runs each arm under its own `try/except`,
 so this arm raising costs the rewrite and nothing else.
 
-`claude_guard.segment` is NOT the splitter here, where it is for every other arm. Its `Segment`
-exposes no offsets into the original text and lifts heredoc bodies off the segment, so it can
-say where a command begins but not where to splice. Judging needs the segments; rewriting needs
-the offsets.
+`claude_guard.segment` is NOT the splitter for the rewrite, where it is for every other arm. Its
+`Segment` exposes no offsets into the original text and lifts heredoc bodies off the segment, so
+it can say where a command begins but not where to splice. Judging needs the segments, so
+`_runs_on_the_host` reads them; rewriting needs the offsets.
 """
 
+import ast
 import re
+import sys
 
-from _hook_common import BashCall
+from _hook_common import BashCall, ParsedSegment, Unsplittable, segments
 
 # `*.py` covers a shebang-invoked script that names no interpreter; the path excludes `=`, since
 # `P=x.py` is an assignment.
@@ -80,6 +83,16 @@ _INTERESTING = re.compile(r"python|pytest|py\.test|\.py")
 _HEREDOC_OPENER = re.compile(r"^-?[ \t]*[^ \t\n;&|<>()]")
 
 _DELIMITER_END = frozenset(";&|<>()")
+
+# `python` is absent on the hosts, so only `python3` can be left to run there.
+_HOST_PYTHON = r"^\s*python3(?:\s+-[IuBEsSPqO]+(?=\s))*"
+
+# The program is one quoted word the shell passes through unchanged.
+_INLINE_PROGRAM = re.compile(
+    _HOST_PYTHON
+    + r"""\s+-[IuBEsSPqO]*c\s*('[^']*'|"(?:[^"$`\\]|\\(?![$`"\\\n]))*")(?=[\s<>]|$)"""
+)
+_STDIN_PROGRAM = re.compile(_HOST_PYTHON + r"(?:\s+-(?=\s|<|$)|(?=\s*<<))")
 
 
 def _parse_heredoc_delimiter(cmd: str, i: int) -> tuple[int, str, bool] | None:
@@ -248,6 +261,66 @@ def rewrite_command(cmd: str) -> str | None:
     return updated if updated != cmd else None
 
 
+def _program_source(segment: ParsedSegment) -> str | None:
+    """The Python source `segment` hands `python3`, or None when the text does not show it."""
+    inline = _INLINE_PROGRAM.match(segment.text)
+    if inline:
+        return inline.group(1)[1:-1]
+    # Two `<` are the heredoc operator itself; a third redirects stdin somewhere else.
+    if not _STDIN_PROGRAM.match(segment.text) or segment.text.count("<") != 2:
+        return None
+    if len(segment.heredocs) != 1:
+        return None
+    body = segment.heredocs[0]
+    if not segment.heredoc_quoted[0] and any(char in body for char in "$`\\"):
+        return None
+    return body
+
+
+def _imports_only_the_library(source: str) -> bool:
+    """True when `source` imports standard-library modules only and leaves `sys.path` alone.
+
+    A wrong answer costs an ImportError the session can read, so an import that `source` hides,
+    such as one inside `exec`, is not looked for.
+    """
+    if "sys.path" in source or "importlib" in source:
+        return False
+    try:
+        tree = ast.parse(source)
+    except SyntaxError, ValueError:
+        return False
+    modules: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules.append("." if node.level else node.module or "")
+    return all(m.partition(".")[0] in sys.stdlib_module_names for m in modules)
+
+
+def _runs_on_the_host(cmd: str) -> bool:
+    """True when the hosts' own `python3` can run every program the rewrite would route."""
+    starts = command_starts(cmd)
+    if starts is None:
+        return False
+    try:
+        routed = [s for s in segments(cmd) if _SEGMENT_PROG.match(s.text)]
+    except Unsplittable:
+        return False
+    # A program inside `$( )` is a command start and not a top-level segment.
+    if len(routed) != sum(bool(_SEGMENT_PROG.match(cmd[at:])) for at in starts):
+        return False
+    sources = [_program_source(segment) for segment in routed]
+    return all(
+        source is not None and _imports_only_the_library(source) for source in sources
+    )
+
+
 def rewrite(call: BashCall) -> str | None:
     """The rewritten command of `call`, or None to leave the call as typed."""
-    return rewrite_command(call.command)
+    updated = rewrite_command(call.command)
+    if updated is None:
+        return None
+    if call.permission_mode == "auto" and _runs_on_the_host(call.command):
+        return None
+    return updated
