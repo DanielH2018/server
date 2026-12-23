@@ -834,7 +834,9 @@ still reads the command the session typed.
 Auto mode takes no rewrite (#9004). Its classifier reviews the call before the hook runs and
 refuses any call whose input a hook then changed. So in auto mode a `uv-python` rewrite becomes a
 `deny` whose reason names the rewritten command. The retry sends that command, which `uv-python`
-leaves as it is.
+leaves as it is. In auto mode `uv-python` leaves a command alone, with no `deny`, when every
+program it would route is `python3 -c` or a here-document on stdin that imports only the standard
+library (`.claude/hooks/uv-python.py:_runs_on_the_host`).
 
 The rewrite rides in the same `hookSpecificOutput` as the verdict. Per the Claude Code 2.1.267
 bundle, a `deny` drops the `updatedInput` and the call keeps the text as typed, an `ask`

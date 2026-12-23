@@ -1,9 +1,9 @@
 """Tests for the uv-python PreToolUse rewrite arm.
 
-The arm exists because this repo is 3.14-only and uses PEP 758 syntax that Ubuntu's
-3.12 /usr/bin/python3 cannot parse. A bare `pytest` therefore fails with a SyntaxError
-that names a repo file, which reads as a repo bug. The rewrite makes the documented
-`uv run` rule structural.
+The arm exists because this repo requires Python 3.15 and the hosts' /usr/bin/python3 is 3.14
+with none of the venv's packages. A bare `pytest` therefore fails with an error that names a
+repo file, which reads as a repo bug. The rewrite makes the documented `uv run` rule
+structural.
 
 Every failure of this arm is silent by construction: its posture is "no rewrite -> the
 command stands", so a broken rewrite does not error, it just stops rewriting — which is
@@ -57,10 +57,14 @@ def _load(name):
 arm = _load("uv-python")
 
 
-def rewrite(command, tool_name="Bash"):
+def rewrite(command, tool_name="Bash", mode="default"):
     """The arm's rewritten command for a PreToolUse payload, or None."""
     call = parse_payload(
-        {"tool_name": tool_name, "tool_input": {"command": command}}
+        {
+            "tool_name": tool_name,
+            "tool_input": {"command": command},
+            "permission_mode": mode,
+        }
     ).bash()
     return arm.rewrite(call) if call else None
 
@@ -277,6 +281,57 @@ def test_a_body_apostrophe_no_longer_decides_the_outcome():
         "git commit -F - <<'EOF'\nSubject\n\nIt doesn't touch probe.py at all.\nEOF"
     )
     assert rewrite(command) is None
+
+
+# Auto mode, where a rewrite costs a refusal: a program the host interpreter can run stays.
+
+_STDLIB_ONLY = [
+    "python3 -c 'import json, sys; print(json.load(sys.stdin))'",
+    "cat data.json | python3 -c 'import json, os.path; print(os.path.sep)'",
+    "cd /tmp && python3 -I -c \"import re; print('a\\n')\" | head -1",
+    "python3 -Ic 'from collections import Counter'",
+    "python3 - <<'EOF'\nimport tomllib\nprint(tomllib)\nEOF",
+    "python3 <<EOF\nimport csv\nEOF",
+    "python3 -c 'import os'; python3 - <<'EOF' > out.txt\nimport re\nEOF",
+]
+
+
+@pytest.mark.parametrize("command", _STDLIB_ONLY)
+def test_auto_mode_leaves_a_standard_library_program_alone(command):
+    assert rewrite(command, mode="auto") is None
+
+
+@pytest.mark.parametrize("command", _STDLIB_ONLY)
+def test_outside_auto_mode_a_standard_library_program_is_still_rewritten(command):
+    assert "uv run python3" in rewrite(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pytest",
+        "python3 -V",
+        "python3 -m json.tool x.json",
+        "python3 scripts/diagnostics/probe.py targets",
+        "python -c 'import json'",
+        "python3 -c 'import yaml'",
+        "python3 -c 'from . import x'",
+        "python3 -c 'import sys; sys.path.insert(0, \"scripts\")'",
+        "python3 -c 'import importlib'",
+        "python3 -c 'print('",
+        'python3 -c "print($HOME)"',
+        'python3 -c "$PROGRAM"',
+        "cat x.py | python3 -",
+        "python3 - < x.py",
+        "python3 <<< 'import os'",
+        "python3 - <<EOF\nprint($X)\nEOF",
+        "python3 - <<'EOF'\nimport yaml\nEOF",
+        "python3 -c 'import os' && pytest",
+        "python3 -c 'import os'; echo $(cd x; python3 foo.py)",
+    ],
+)
+def test_auto_mode_still_routes_what_the_host_cannot_be_shown_to_run(command):
+    assert rewrite(command, mode="auto") is not None
 
 
 # Through the dispatcher
