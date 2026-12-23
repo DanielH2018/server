@@ -76,7 +76,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "os_version is the host proxy: 6.8.0-137-generic is daniel-box, 7.0.0-28-generic is daniel-server (this cluster's Loki has no other kernel). A host with a flat zero line here while its collector shows up=1 above means Claude Code itself is not exporting on that host, not that the pipeline is broken. Two causes, cheapest check first: the host cannot authenticate (daniel-server hit this on 2026-08-22 — `claude -p` exited 'OAuth session expired and could not be refreshed', so no session started and nothing was exported; re-auth restored both signals within minutes), or a session started before the telemetry config landed and is reading the old one (config is read once, at process start — restart it).",
+      "description": "The collector stamps node on each log record. A host with a flat zero line here while its collector shows up=1 above means Claude Code itself is not exporting on that host, not that the pipeline is broken. Two causes, cheapest check first: the host cannot authenticate (daniel-server hit this on 2026-08-22 — `claude -p` exited 'OAuth session expired and could not be refreshed', so no session started and nothing was exported; re-auth restored both signals within minutes), or a session started before the telemetry config landed and is reading the old one (config is read once, at process start — restart it).",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -98,8 +98,8 @@
       "id": 3,
       "targets": [
         {
-          "expr": "sum by (os_version) (count_over_time({service_name=\"claude-code\"} [$__auto]))",
-          "legendFormat": "{{os_version}}",
+          "expr": "sum by (node) (count_over_time({service_name=~\"claude-code.*\"} [$__auto]))",
+          "legendFormat": "{{node}}",
           "queryType": "range",
           "refId": "A"
         }
@@ -219,13 +219,13 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum by (node) (sum_over_time({service_name=\"claude-code\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "sum by (node) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
           "legendFormat": "{{node}}",
           "queryType": "instant",
           "refId": "A"
@@ -256,7 +256,7 @@
       "id": 8,
       "targets": [
         {
-          "expr": "topk(10, sum by (session_id, node) (sum_over_time({service_name=\"claude-code\"} | event_name=`api_request` | unwrap cost_usd [$__range])))",
+          "expr": "topk(10, sum by (session_id, node) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range])))",
           "queryType": "instant",
           "refId": "A"
         }
@@ -324,7 +324,7 @@
       "id": 10,
       "targets": [
         {
-          "expr": "sum by (status_code) (count_over_time({service_name=\"claude-code\"} | event_name=`api_error` [$__auto]))",
+          "expr": "sum by (status_code) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`api_error` [$__auto]))",
           "legendFormat": "{{status_code}}",
           "queryType": "range",
           "refId": "A"
@@ -359,7 +359,7 @@
       "id": 11,
       "targets": [
         {
-          "expr": "sum by (model) (count_over_time({service_name=\"claude-code\"} | event_name=`api_error` [$__auto]))",
+          "expr": "sum by (model) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`api_error` [$__auto]))",
           "legendFormat": "{{model}}",
           "queryType": "range",
           "refId": "A"
@@ -390,7 +390,7 @@
       },
       "targets": [
         {
-          "expr": "{service_name=\"claude-code\"} | event_name=`api_error`",
+          "expr": "{service_name=~\"claude-code.*\"} | event_name=`api_error`",
           "queryType": "range",
           "refId": "A"
         }
@@ -425,7 +425,7 @@
       "id": 13,
       "targets": [
         {
-          "expr": "sum by (hook_event) (sum_over_time({service_name=\"claude-code\"} | event_name=`hook_execution_complete` | unwrap num_non_blocking_error [$__auto]))",
+          "expr": "sum by (hook_event) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`hook_execution_complete` | unwrap num_non_blocking_error [$__auto]))",
           "legendFormat": "{{hook_event}}",
           "queryType": "range",
           "refId": "A"
@@ -461,7 +461,7 @@
       "id": 14,
       "targets": [
         {
-          "expr": "sum by (hook_event) (sum_over_time({service_name=\"claude-code\"} | event_name=`hook_execution_complete` | unwrap num_blocking [$__auto]))",
+          "expr": "sum by (hook_event) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`hook_execution_complete` | unwrap num_blocking [$__auto]))",
           "legendFormat": "{{hook_event}}",
           "queryType": "range",
           "refId": "A"
