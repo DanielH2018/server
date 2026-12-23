@@ -299,7 +299,7 @@ def home_ips_pod(ctx: Context) -> Manifest:
         "containers": [
             {
                 "name": "crowdsec-home-ips",
-                "image": ctx["crowdsec_k8s_jobs_image"],
+                "image": ctx["k8s_python_image"],
                 "imagePullPolicy": "IfNotPresent",
                 "command": ["python3", "/jobs/home_ips_discover.py"],
                 "env": [

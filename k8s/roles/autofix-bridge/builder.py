@@ -41,7 +41,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
     namespace = ctx["k8s_namespace"]
     container = {
         "name": NAME,
-        "image": ctx["autofix_bridge_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/autofix.py"],
         "ports": [{"name": "checks", "containerPort": port}],

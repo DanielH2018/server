@@ -1,7 +1,4 @@
 ---
-# The cluster home of autofix-bridge's containerized *arr remediation loop.
-autofix_bridge_k8s_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-
 # A module missing here never reaches the ConfigMap and the pod dies at import. bridge/common.py
 # and lib/check_exporter.py are shipped from their owners, never a second copy; `name` is the
 # ConfigMap key (no slash), `path` the mount under /app.

@@ -13,8 +13,10 @@ full literal moves through Renovate. A workflow pin on a different minor still f
 
 import re
 import tomllib
+from collections.abc import Iterable
 
 from lib import estate, yaml_fast
+from lib.facts.pins import image_pins
 from lib.json_types import as_object
 from _helpers import REPO
 from _k8s_render import rendered_build_texts
@@ -149,58 +151,31 @@ def test_a_composite_actions_pin_is_read():
     assert workflow_pins("action.yml", text) == [("action.yml", "3.14.7")]
 
 
-K8S_ROLES = REPO / "k8s/roles"
-_PYTHON_IMAGE_PIN = re.compile(r"^(\w+_image):\s*['\"]?python:(\d+\.\d+)", re.MULTILINE)
-# A role whose pin the census must find, so a regex or layout change cannot pass over nothing.
-KNOWN_PYTHON_IMAGE_PINS = frozenset({"monitor_bridge_k8s_image", "flux_job_image"})
+Pin = tuple[str, str, str]
 
 
-def off_version_pins(text: str, canonical: str) -> list[tuple[str, str]]:
-    """(variable, minor) for each `*_image: python:X.Y-…` pin whose minor differs from `canonical`.
-
-    `canonical` is `.python-version` as written; the comparison is on major.minor.
-    """
-    return [
-        (var, minor)
-        for var, minor in _PYTHON_IMAGE_PIN.findall(text)
-        if minor != _minor(canonical)
-    ]
+def off_version_pins(pins: Iterable[Pin], canonical: str) -> list[Pin]:
+    """The `(tag, variable, file)` image pins whose Python minor differs from `canonical`'s."""
+    return [pin for pin in pins if not pin[0].startswith(f"{_minor(canonical)}-")]
 
 
-def _k8s_defaults() -> dict[str, str]:
-    return {
-        path.relative_to(REPO).as_posix(): path.read_text()
-        for path in sorted(K8S_ROLES.glob("*/defaults/main.yml"))
-    }
-
-
-def test_k8s_python_image_pins_match_the_python_version_file():
-    """Role `files/` code runs in these images and CI tests it on `.python-version`."""
-    canonical = _canonical()
-    defaults = _k8s_defaults()
-    found = {
-        var for text in defaults.values() for var, _ in _PYTHON_IMAGE_PIN.findall(text)
-    }
-    missing = KNOWN_PYTHON_IMAGE_PINS - found
-    assert not missing, f"census found no python image pin named {sorted(missing)}"
-    mismatched = [
-        (path, pin)
-        for path, text in defaults.items()
-        for pin in off_version_pins(text, canonical)
-    ]
-    assert not mismatched, (
-        f"k8s python image pins disagree with .python-version ({canonical}): {mismatched}. "
+def test_the_k8s_python_image_matches_the_python_version_file():
+    """Role `files/` code runs in this image and CI tests it on `.python-version`."""
+    pins = image_pins(REPO)["python"]
+    assert ("k8s_python_image", "k8s/vars.yml") in {pin[1:] for pin in pins}
+    off = off_version_pins(pins, _canonical())
+    assert not off, (
+        f"k8s python image pins disagree with .python-version ({_canonical()}): {off}. "
         f"The pods would run a different interpreter than CI tests their code on."
     )
 
 
-_PIN_314 = "monitor_bridge_k8s_image: python:3.14-alpine@sha256:" + "0" * 64 + "\n"
+_PIN_314 = ("3.14-alpine", "k8s_python_image", "k8s/vars.yml")
 
 
 def test_an_off_version_python_image_pin_is_flagged():
-    assert off_version_pins(_PIN_314, "3.15") == [("monitor_bridge_k8s_image", "3.14")]
+    assert off_version_pins([_PIN_314], "3.15") == [_PIN_314]
 
 
 def test_a_matching_python_image_pin_is_clean():
-    assert off_version_pins(_PIN_314, "3.14.6") == []
-    assert off_version_pins("seed_volume_image: alpine:3.24\n", "3.15") == []
+    assert off_version_pins([_PIN_314], "3.14.6") == []

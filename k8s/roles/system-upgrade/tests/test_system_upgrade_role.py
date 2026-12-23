@@ -9,6 +9,7 @@ import pytest
 from _k8s_render import render_role_template
 
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
@@ -112,7 +113,7 @@ def test_prepare_mounts_nothing_and_runs_from_the_host_package(template):
     assert "volumes" not in prepare
     assert prepare["args"][0].startswith(GATE_DIR)
     assert prepare["args"][-2:] == ["--host-root", "/host"]
-    assert prepare["image"] == DEFAULTS["system_upgrade_gate_image"]
+    assert prepare["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_the_two_plans_run_the_gate_in_their_own_mode():

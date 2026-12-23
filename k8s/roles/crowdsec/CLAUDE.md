@@ -10,8 +10,8 @@ dashboard and the dashboard findings.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
-- **Images:** `python` (`crowdsec_k8s_jobs_image`), `alpine/k8s`
-  (`crowdsec_k8s_jobs_kubectl_image`), `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
+- **Images:** `alpine/k8s` (`crowdsec_k8s_jobs_kubectl_image`), `python` (`k8s_python_image`),
+  `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
