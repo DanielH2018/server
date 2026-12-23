@@ -12,19 +12,24 @@ the host's package enables that timer, so an entry carries no `when:`. `severity
 unless it says `critical`. `own_rule` names the alert that judges the check's verdict in place of
 `CheckFailed`; `CheckNotReporting` still covers the check.
 
+An entry may also own what its timer and script need, `on_calendar` and `deadline_s`. The
+component's templates read them as `checks["<check>"].on_calendar` and `.deadline_s`.
+
 The deadline is read from the producer: the timer's service, and the packaged files that service
-names. The render fails when they do not name the check or do not hold exactly one deadline.
+names. The render fails when they do not name the check, do not hold exactly one deadline, or do
+not carry the `on_calendar` or `deadline_s` the entry gives.
 
 The list ships as a static textfile. It never comes from the result files, because a missing
 result file would then remove its own expectation.
 """
 
+import dataclasses
 import re
 from pathlib import Path
 
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_manifest import UNIT_DIR
-from renderer.renderer_lib.host_package import Package
+from renderer.renderer_lib.host_package import Check, Package
 
 CHECK_LIST = "/var/lib/node-exporter-textfile/homelab-expected-checks.prom"
 SERIES = "homelab_check_expected_deadline_seconds"
@@ -50,28 +55,41 @@ def add_checks(package: Package, directory: Path, spec: dict) -> None:
     checks = spec.get("checks") or {}
     if not isinstance(checks, dict):
         raise RenderRefused(f"{directory}: checks {checks!r} is not a map")
-    for check, entry in checks.items():
-        if (
-            not isinstance(entry, dict)
-            or not {"timer"} <= set(entry) <= {"timer", "severity", "own_rule"}
-            or not _NAME.fullmatch(str(check))
-            or entry.get("severity", "warning") not in SEVERITIES
-            or not _ALERT.fullmatch(str(entry.get("own_rule", "X")))
-        ):
+    for name, entry in checks.items():
+        check = _parse(entry) if _NAME.fullmatch(str(name)) else None
+        if check is None:
             raise RenderRefused(
-                f"{directory}: checks entry {check!r}: {entry!r} is not a check name mapped "
-                f"to {{timer, severity: {' | '.join(SEVERITIES)}, own_rule: <alert>}}"
+                f"{directory}: checks entry {name!r}: {entry!r} is not a check name mapped "
+                f"to {{timer, severity: {' | '.join(SEVERITIES)}, own_rule: <alert>, "
+                "on_calendar: <text>, deadline_s: <seconds>}"
             )
-        if entry["timer"] not in (spec.get("enable") or {}):
+        if check.timer not in (spec.get("enable") or {}):
             raise RenderRefused(
-                f"{directory}: check {check!r} names {entry['timer']!r}, which the "
+                f"{directory}: check {name!r} names {check.timer!r}, which the "
                 "component's enable map does not hold"
             )
-        if entry["timer"] not in package.enable_links():
+        if check.timer not in package.enable_links():
             continue
-        if check in package.checks:
-            raise RenderRefused(f"{package.name}: two components list check {check!r}")
-        package.checks[check] = entry
+        if name in package.checks:
+            raise RenderRefused(f"{package.name}: two components list check {name!r}")
+        package.checks[name] = check
+
+
+def _parse(entry: object) -> Check | None:
+    """`entry` as a `Check`, or None when a key or a value is not one the map takes."""
+    if not isinstance(entry, dict) or "timer" not in entry:
+        return None
+    if set(entry) - {field.name for field in dataclasses.fields(Check)}:
+        return None
+    check = Check(**entry)
+    valid = (
+        isinstance(check.timer, str)
+        and check.severity in SEVERITIES
+        and (check.own_rule is None or _ALERT.fullmatch(str(check.own_rule)))
+        and (check.on_calendar is None or isinstance(check.on_calendar, str))
+        and (check.deadline_s is None or type(check.deadline_s) is int)
+    )
+    return check if valid else None
 
 
 def producer_text(package: Package, timer: str) -> str:
@@ -88,12 +106,14 @@ def producer_text(package: Package, timer: str) -> str:
     return "\n".join([unit, *(package.files[path][0].decode() for path in reached)])
 
 
-def deadline(package: Package, check: str, timer: str) -> int:
-    """The deadline in seconds that the producer `timer` starts writes for `check`.
+def deadline(package: Package, check: str, entry: Check) -> int:
+    """The deadline in seconds that the producer `entry.timer` starts writes for `check`.
 
     Raises:
-        RenderRefused: The producer does not name the check, or holds no one deadline.
+        RenderRefused: The producer does not name the check, holds no one deadline, or does not
+            carry what the entry gives.
     """
+    timer = entry.timer
     text = producer_text(package, timer)
     if check not in text:
         raise RenderRefused(
@@ -109,7 +129,20 @@ def deadline(package: Package, check: str, timer: str) -> int:
             f"{package.name}: check {check!r}: what {timer} starts holds the deadlines "
             f"{sorted(found)}, not exactly one"
         )
-    return found.pop()
+    [seconds] = found
+    unit = package.files[str(UNIT_DIR / timer)][0].decode()
+    calendars = re.findall(r"^OnCalendar=(.*)$", unit, re.M)
+    if entry.on_calendar and calendars != [entry.on_calendar]:
+        raise RenderRefused(
+            f"{package.name}: check {check!r}: {timer} has OnCalendar {calendars}, not the "
+            f"entry's {entry.on_calendar!r}"
+        )
+    if entry.deadline_s not in (None, seconds):
+        raise RenderRefused(
+            f"{package.name}: check {check!r}: what {timer} starts writes the deadline "
+            f"{seconds}, not the entry's {entry.deadline_s}"
+        )
+    return seconds
 
 
 def add_check_list(package: Package) -> None:
@@ -125,10 +158,10 @@ def add_check_list(package: Package) -> None:
         f"# TYPE {SERIES} gauge",
     ]
     for check, entry in sorted(package.checks.items()):
-        labels = {"check": check, "severity": entry.get("severity", "warning")}
-        if "own_rule" in entry:
-            labels["own_rule"] = entry["own_rule"]
+        labels = {"check": check, "severity": entry.severity}
+        if entry.own_rule:
+            labels["own_rule"] = entry.own_rule
         rendered = ",".join(f'{name}="{value}"' for name, value in labels.items())
-        seconds = deadline(package, check, entry["timer"])
+        seconds = deadline(package, check, entry)
         lines.append(f"{SERIES}{{{rendered}}} {seconds}")
     package.files[CHECK_LIST] = (("\n".join(lines) + "\n").encode(), 0o644)

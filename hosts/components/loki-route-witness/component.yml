@@ -10,11 +10,15 @@ files:
   - {src: templates/loki-read-route-health.sh.j2, dst: /usr/lib/homelab/loki-read-route-health, mode: "0755"}
   - {src: loki_route_health.py, dst: /usr/lib/homelab/loki_route_health.py, mode: "0755"}
   - {src: units/homelab-loki-route-witness.service.j2, dst: /usr/lib/systemd/system/homelab-loki-route-witness.service}
-  - {src: units/homelab-loki-route-witness.timer, dst: /usr/lib/systemd/system/homelab-loki-route-witness.timer}
+  - {src: units/homelab-loki-route-witness.timer.j2, dst: /usr/lib/systemd/system/homelab-loki-route-witness.timer}
   - {src: units/homelab-loki-route-witness-boot.service, dst: /usr/lib/systemd/system/homelab-loki-route-witness-boot.service}
   - {src: tmpfiles.d/homelab-loki-route-witness.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-loki-route-witness.conf}
 enable:
   homelab-loki-route-witness.timer: timers.target
   homelab-loki-route-witness-boot.service: multi-user.target
 checks:
-  loki-read-route-health: {timer: homelab-loki-route-witness.timer}
+  # Two slots: a run the boot grace skips may take one.
+  loki-read-route-health:
+    timer: homelab-loki-route-witness.timer
+    on_calendar: "*-*-* *:23:00"
+    deadline_s: 7200
