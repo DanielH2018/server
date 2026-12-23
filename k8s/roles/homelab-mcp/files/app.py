@@ -372,7 +372,7 @@ def top_containers(by: str = "cpu", n: int = 5) -> list[dict]:
 # Each api_request event carries its own cost_usd. The cost counter carries session_id, so a
 # sum of its live series drops every session whose series has gone stale.
 _CLAUDE_COST_7D = (
-    'sum_over_time({service_name="claude-code"} | event_name=`api_request` '
+    f"sum_over_time({obs_api.CLAUDE_CODE_STREAM} | event_name=`api_request` "
     "| unwrap cost_usd [7d])"
 )
 
@@ -427,7 +427,7 @@ def claude_code_events(limit: int = 100, hours: float = 24.0) -> list[dict]:
     reach this store; it reads the homelab Loki.
     """
     base = k8s_reads.claude_loki_base_or_raise(CLAUDE_LOKI)
-    parsed = _loki_range(base, '{service_name="claude-code"}', limit, hours)
+    parsed = _loki_range(base, obs_api.CLAUDE_CODE_STREAM, limit, hours)
     return k8s_reads.claude_event_rows(parsed)
 
 
