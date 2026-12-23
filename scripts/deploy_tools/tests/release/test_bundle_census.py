@@ -465,7 +465,7 @@ def test_an_unpublished_plumbing_tag_is_not_judged(tmp_path):
 
 
 def test_the_named_members_cover_the_six_plumbing_tags_and_the_drill():
-    """Named members: H1's *Plumbing tags are never pruned* names one list per tag, and H2.3b one."""
+    """docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*, needs one list per tag."""
     assert set(bundle_census.NAMED_MEMBERS) == {
         "cluster-base",
         "metallb",

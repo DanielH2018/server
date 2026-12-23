@@ -2,7 +2,7 @@
 """Vendor an upstream manifest into a role, pinned to the sha256 of the bytes it fetched.
 
 A role that applies an upstream manifest through Flux keeps the file byte for byte under
-`files/upstream/` (H1, *Vendored upstream manifests*), because the renderer reads only the git
+`files/upstream/` (docs/deploy/homelab-render.md, *Vendored upstream manifests*), because the renderer reads only the git
 tree. Its `defaults/main.yml` pins each file in a list whose key ends `vendored_manifests`:
 
     metallb_vendored_manifests:

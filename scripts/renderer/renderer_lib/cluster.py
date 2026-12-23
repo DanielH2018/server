@@ -21,8 +21,8 @@ such Job runs, and `manifests_documents`, the builder's documents with each secr
 
 A role's vendored files are no template, and `attach_vendored` adds them to `DIR/cluster/<tag>/`
 byte for byte after every pass that edits rendered text (H1.1a). `rendered_docs()` holds none
-of them, so the fleet guards, except the per-container resources guard, never read them; H1's
-*Vendored upstream manifests* names the guards that bypasses and why it is accepted.
+of them, so the fleet guards, except the per-container resources guard, never read them;
+docs/deploy/homelab-render.md, *Vendored upstream manifests*, says why that is accepted.
 
 A value a role task computes, such as a content tag or a script checksum, comes from
 `task_inputs.derived_facts`, under every other layer.

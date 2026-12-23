@@ -1,6 +1,6 @@
 """Reconcile's users arm, against stub `getent`, `usermod` and `systemd-sysusers`.
 
-The clauses are H7's *Red proofs for the checks this slice adds*, users arm. A run that ends
+A run that ends
 `ok` is what homelab-updater accepts as reconciled, and a failed run is what it holds the host
 on (`test_reconcile_hold_way_out.py` drives the updater), so these tests read
 `applied()["result"]`. Each red fixture is a copy of reconcile with one rule removed

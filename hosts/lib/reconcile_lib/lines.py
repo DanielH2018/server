@@ -1,7 +1,7 @@
 """The line arm: one anchored line, or one marker-delimited block, in a file dpkg does not overwrite.
 
-The design is docs/archive/host/h7-delete-ansible.md, *Reconcilers for state dpkg
-does not hold*. A host package's manifest lists "lines" in `reconcilers` and carries:
+The runbook is docs/deploy/host-packages.md, *The users, libvirt and line arms*.
+A host package's manifest lists "lines" in `reconcilers` and carries:
 
     "lines": {"edits": [
         {"path": "/etc/audit/auditd.conf", "line": "num_logs = 3", "regexp": "^num_logs\\s*="},

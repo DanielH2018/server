@@ -1,7 +1,6 @@
 """Reconcile's activation step: what runs when a packaged file's hash changes.
 
-Each test is one of H7's *Red proofs for the checks this slice adds*, activation entries. The
-fake host is `_reconcile_host.py`; `_reconcile_arms.py` ships files and builds the red fixtures.
+The fake host is `_reconcile_host.py`; `_reconcile_arms.py` ships files and builds the red fixtures.
 The clause "homelab-reboot then refuses" belongs to the reboot timer: the flag file
 this suite asserts is the interface the timer reads.
 
