@@ -1,6 +1,6 @@
 """Reconcile's line arm, against stub `dpkg` and `dpkg-query`.
 
-The clauses are H7's *Red proofs for the checks this slice adds*, line arm. The arm edits a real
+The arm edits a real
 file under the test root, so the assertions read the file. What a stub cannot show is dpkg
 replacing a conffile; the two owning-package upgrade cases below stand for the arm's side of
 that (an upgrade that keeps the local file, and one that restored the package's copy), and the

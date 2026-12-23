@@ -1,6 +1,6 @@
 """The `tools:` key of a shared package spec: pinned upstream binaries, built once per architecture.
 
-`homelab-tools` (H3, C5, *`homelab-tools`*) ships upstream release binaries such as `sops` and
+`homelab-tools` ships upstream release binaries such as `sops` and
 `chezmoi`. A render reads the git tree alone, so it carries the pins and never the bytes: the
 builder downloads each binary, checks its sha256 against the pin, and puts it at the path this
 module derives. The spec lists, for each tool and each architecture::

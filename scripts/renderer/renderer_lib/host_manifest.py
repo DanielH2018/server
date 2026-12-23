@@ -1,6 +1,6 @@
 """The manifest `homelab-reconcile` reads, and the three spec keys that feed it.
 
-A host package installs `/usr/lib/homelab/manifest.json` (H3, *Shared names*), in the schema
+A host package installs `/usr/lib/homelab/manifest.json`, in the schema
 `hosts/lib/homelab-reconcile`'s docstring documents:
 
 - `units` lists every unit the host package and `homelab-updater` install, and every unit the
@@ -19,7 +19,7 @@ A host package installs `/usr/lib/homelab/manifest.json` (H3, *Shared names*), i
 
 A package or component may also carry `units`, a policy for each unit reconcile must not
 restart on a change, `enable`, the enable links it installs, and `legacy`, the Ansible-era
-entries reconcile retires (H3, *The host handoff rule*)::
+entries reconcile retires::
 
     units: {homelab-x.service: {policy: manual}}    # or windowed
     enable:                                         # see host_manifest.add_enable_links
@@ -40,7 +40,7 @@ enable links the packages install. A shared package installs no manifest, and li
 entry and no enable link.
 
 `units:`, `enable:` and `legacy:` in a `package.yml` or `component.yml` feed it. The version and SHA stay
-out of it, so a render changes only when the package's content does (H3, *Package rules*).
+out of it, so a render changes only when the package's content does.
 """
 
 import json

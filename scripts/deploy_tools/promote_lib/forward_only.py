@@ -2,9 +2,8 @@
 
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so resetting
 `prod` after a failed bump would re-apply an older vendored file over upgraded objects. Three
-rules keep a promotion from doing that. The plan is
-docs/archive/host/h1-cluster-config-to-flux.md, *Forward-only tags and the promote
-rule* and *Longhorn and MetalLB bumps gate at the merge*; contracts.md C2 states them as *The
+rules keep a promotion from doing that. The runbook
+is docs/deploy/flux-deploy-plane.md, *Forward-only tags*; contracts.md C2 states them as *The
 forward-only gates* and *A hold without a reset*.
 
 THE HOLD WITHOUT A RESET. `no_reset_names` names the tags under which a failed revision holds

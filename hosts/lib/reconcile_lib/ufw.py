@@ -1,7 +1,7 @@
 """The ufw arm: the firewall rules a host package declares, and no others.
 
-The design is docs/archive/host/h7-delete-ansible.md, *Reconcilers for state dpkg
-does not hold*. A host package's manifest lists "ufw" in `reconcilers` and carries:
+The runbook is docs/deploy/host-packages.md, *The UFW arm*.
+A host package's manifest lists "ufw" in `reconcilers` and carries:
 
     "ufw": {"rules":  [{"id": "ssh-limit", "spec": "limit 22/tcp", "keep": true,
                         "position": "last", "before": null}, ...],

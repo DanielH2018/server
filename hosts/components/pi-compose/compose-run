@@ -1,6 +1,5 @@
 #!/bin/sh
-# Bring the Pi's `homelab` Compose project up (H5, docs/archive/host/h5-pi-compose.md,
-# *homelab-compose.service*). homelab-compose.service runs this as root.
+# Bring the Pi's `homelab` Compose project up. homelab-compose.service runs this as root.
 #
 # Six steps, in this order. Every check that can refuse runs before compose-adopt, so adopt removes
 # an Ansible-era container only in a run that can create its replacement at once.
@@ -13,7 +12,7 @@
 #   6 metric       homelab_compose.prom in node_exporter's textfile directory, whatever the outcome
 #
 # The script prints no value Compose interpolated, and it starts or restarts no unit: reconcile is
-# the only process that does (H4, *The restart contract*).
+# the only process that does (docs/deploy/host-packages.md, *The restart contract*).
 #
 # HOMELAB_ROOT prefixes every path, so a test runs it against a scratch tree.
 set -u
@@ -95,7 +94,7 @@ package_sha() {
   printf '%s\n' "${sha:-unknown}"
 }
 
-# M3's textfile convention: mktemp in the same directory, chmod 0644 (mktemp makes 0600, which
+# The textfile write rule: mktemp in the same directory, chmod 0644 (mktemp makes 0600, which
 # node_exporter and the recovery heartbeat could not read), then one mv.
 write_metric() {
   result=$1 duration=$2 finished=$3

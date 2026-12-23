@@ -1,4 +1,4 @@
-"""The longhorn-reconcile script against a fixture API server (H1 plan, H1.6).
+"""The longhorn-reconcile script against a fixture API server.
 
 `World` answers the script's reads from dicts, applies its merge patches the way the API server
 does, and records every call. The label cases are a transition table with the
