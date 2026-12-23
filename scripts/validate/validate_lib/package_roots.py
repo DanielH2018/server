@@ -27,7 +27,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_object
 from validate.validate_lib.host_specs import load_nfpm
 
@@ -94,7 +94,11 @@ def prove(gitleaks: Path, config: Path) -> list[str]:
     # Split so this file holds no token, and the repo's own gitleaks hook stays quiet.
     token = "ghp_" + "aB3dE5fG7hI9jK1lM2nO4pQ6rS8tU0vW2xY4"
     problems = []
-    for where, flagged in ((f"{SOPS_DIR}/x.sops.yaml", False), ("etc/x.conf", True)):
+    for where, flagged in (
+        (f"{SOPS_DIR}/x.sops.yaml", False),
+        (f"{SOPS_DIR}/values/x.sops.env", False),
+        ("etc/x.conf", True),
+    ):
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / where
             path.parent.mkdir(parents=True)
@@ -109,8 +113,12 @@ def prove(gitleaks: Path, config: Path) -> list[str]:
 
 
 def host_keys(root: Path) -> set[str]:
-    """The key names of the root's SOPS files, which sit in plaintext beside the ciphertext."""
-    keys: set[str] = set()
+    """The key names of the root's SOPS files, which sit in plaintext beside the ciphertext.
+
+    They are the keys of the host's own file, and one per value file under `values/`
+    (`lib.secret_store`).
+    """
+    keys: set[str] = set(secret_store.value_names(root / SOPS_DIR))
     for sops in sorted((root / SOPS_DIR).glob("*.sops.yaml")):
         keys |= set(
             as_object(yaml_fast.safe_load(sops.read_text()) or {}, str(sops))

@@ -22,7 +22,10 @@
 #     pytest job's `host_secrets.py check`, which fails a value that is not an `ENC[` string
 #     and a key that drifts from `secrets.yml`. It reads no key. `host_secrets.py sync` is the
 #     only writer.
-#   - the publish job's copies of both under out/cluster/, which PR D3.3a first publishes:
+#   - each secret's own file secrets/values/<name>.sops.env and its copy in a host package: the
+#     pytest job's `secret.py check`, which fails a value that is not an `ENC[` string and any
+#     second line beside it. `secret.py set` and `move` are the writers.
+#   - the publish job's copies of all three under out/cluster/, which PR D3.3a first publishes:
 #     `cluster_vars.py check --ciphertext-only` on exactly those files, which D3.3a adds to the
 #     publish job ahead of its gitleaks step. That step loads this file with
 #     `--config .gitleaks.toml`. The rest of out/cluster/ is plaintext by design and stays
@@ -40,9 +43,11 @@ paths = [
   '''^secrets/cluster-vars\.sops\.env$''',
   '''^secrets/cluster-manifests/[^/]+\.sops\.yaml$''',
   '''^secrets/hosts/[^/]+\.sops\.yaml$''',
-  '''^out/cluster/cluster-vars/cluster-vars\.sops\.env$''',
+  '''^secrets/values/[^/]+\.sops\.env$''',
+  '''^out/cluster/cluster-vars/[^/]+\.sops\.env$''',
   '''^out/cluster/[^/]+/[^/]+\.sops\.yaml$''',
   '''^usr/lib/homelab/secrets/[^/]+\.sops\.yaml$''',
+  '''^usr/lib/homelab/secrets/values/[^/]+\.sops\.env$''',
 ]
 
 # `generic-api-key` fires on the digest beside a suggestive key name; the value is a digest of
