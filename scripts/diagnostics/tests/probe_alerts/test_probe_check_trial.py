@@ -78,6 +78,14 @@ def test_a_short_episode_on_one_side_alone_differs(name, shared):
     assert [row.differs for row in trial.rows] == [True]
 
 
+def test_a_shared_episode_that_lasts_longer_on_one_side_differs():
+    trial = _compare(
+        _alert("DiskHealthFailed", range(200, 230)),
+        _alert("CheckFailed", range(200, 215)),
+    )
+    assert [row.differs for row in trial.rows] == [True]
+
+
 def test_a_failure_never_stands_in_for_a_silent_check():
     trial = _compare(
         _alert("DiskHealthFailed", range(200, 230)),
