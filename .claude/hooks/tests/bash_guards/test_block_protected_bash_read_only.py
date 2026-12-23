@@ -115,6 +115,12 @@ FLAGGED = [
     # A write inside a substitution or an ssh remote command.
     "cat $(rm -rf x)",
     "ssh daniel-server 'rm -rf /srv/x'",
+    "ssh daniel-server find /srv/x -delete",
+    "ssh -p 22 daniel-server sort -o /srv/x /srv/x",
+    "ssh daniel-server -p 22 find /srv/x -delete",
+    "ssh -- daniel-server find /srv/x -delete",
+    "ssh daniel-server -- find /srv/x -delete",
+    "ssh daniel-server -o ProxyCommand='rm x' true",
     # The redirect check runs before the command allowlist, so an allowed ghread cannot bypass it.
     "ghread pr list --state open > CLAUDE.md",
 ]
@@ -147,6 +153,8 @@ CLEAN = [
     "rootq ufw",
     "rootq-socket nft",
     "ssh daniel-server rootq nft",
+    "ssh -p 22 daniel-server grep -F -o error /var/log/syslog",
+    "ssh daniel-server -- journalctl -u k3s -n 50",
     "ssh daniel-server 'journalctl -u k3s -n 50 | grep -i error'",
     "for f in a b; do cat $f; done",
     "cat $(git rev-parse --show-toplevel)/CLAUDE.md",
