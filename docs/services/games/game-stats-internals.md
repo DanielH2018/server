@@ -89,7 +89,7 @@ The exporter runs as a `python:3.15-alpine` pod with `stats_lib.py` mounted alon
 entry script by a ConfigMap. A script invoked directly gets only its own directory on
 `sys.path`, so a copy has to sit beside the script.
 `k8s/roles/game-stats/builder.py:configmap` writes the ConfigMap, and it embeds the entry
-script and `stats_lib.py` with `role_file`. The scripts never pass through Jinja, so their
+script and `stats_lib.py` with `role_scripts`. The scripts never pass through Jinja, so their
 `{…}` exposition strings need no escaping.
 
 Because the ConfigMap is part of the render, a script edit changes the render. The

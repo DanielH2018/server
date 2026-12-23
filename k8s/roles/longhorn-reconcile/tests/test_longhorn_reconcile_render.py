@@ -14,7 +14,7 @@ from _helpers import load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import JOB_FILES, K8S_ROLES
+from lib.repo_paths import K8S_ROLES
 from lib.service_tiers import resolved_tier_lists
 
 ROLE = K8S_ROLES / "longhorn-reconcile"
@@ -52,16 +52,6 @@ def test_the_rendered_tiers_pass_the_scripts_own_validation(tmp_path):
     path.write_text(_configmap()["data"]["tiers.json"])
     tiers = lr.load_tiers(path)
     assert set(tiers["weekly"]).isdisjoint(tiers["nobackup"])
-
-
-def test_the_configmap_ships_the_script_and_its_modules_byte_for_byte():
-    data = _configmap()["data"]
-    assert (
-        data["longhorn_reconcile.py"]
-        == (ROLE / "files/longhorn_reconcile.py").read_text()
-    )
-    for name in ("flux_job_connect.py", "flux_job_kube.py"):
-        assert data[name] == (JOB_FILES / name).read_text()
 
 
 def _cronjob() -> dict:

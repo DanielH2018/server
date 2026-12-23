@@ -1,7 +1,7 @@
 """prowlarr's manifests, flaresolverr beside it, and the Jobs Flux runs in `prowlarr-verify`."""
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -59,7 +59,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "notification.yaml": servarr.notification(
             ctx,
             role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+            role_scripts(
+                ctx, "files/seed_arr_notification.py", role="arr-notification"
+            ),
             digest8([deployment(ctx)]),
         ),
         # No Role: the Jobs dial prowlarr and flaresolverr over the pod network and exec into
@@ -82,13 +84,11 @@ def verify_job(ctx: Context) -> list[Manifest]:
     """
     entry = ctx["container_item"]
     namespace = ctx["k8s_namespace"]
-    script = "prowlarr_verify.py"
     fs_port = ctx["prowlarr_k8s_flaresolverr_port"]
     return digest_job(
         ctx,
         "prowlarr-verify",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/prowlarr_verify.py"),
         # A flaky check fails rather than passing on a retry.
         {"backoffLimit": 0, "activeDeadlineSeconds": 180},
         [
@@ -105,7 +105,6 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 "value": digest8([flaresolverr_fence(ctx), flaresolverr(ctx)]),
             },
         ],
-        verify_legs=True,
     )
 
 
@@ -349,13 +348,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "prowlarr-app-keys", "namespace": namespace},
-        "data": {
-            script: role_file(ctx, f"files/{script}") + "\n",
-            "flux_job_connect.py": repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_connect.py"
-            )
-            + "\n",
-        },
+        "data": role_scripts(ctx, f"files/{script}"),
     }
     container = {
         "name": "seed",

@@ -1,7 +1,7 @@
 """The k8s files another k8s role embeds, mapped to the roles that read them.
 
 A template reads one with `lookup('file', role_file('<path>', role='<role>'))`, and a
-builder with `role_file(ctx, "<path>", role="<role>")`.
+builder with `role_file(ctx, "<path>", role="<role>")`, or `role_scripts` for a script.
 
 `scripts/secrets_mgmt/consumers.py` asks this of the whole tree, so a secret a reader renders
 out of another role's file credits that reader too. `narrow_lib/secret_keys.py` asks it of a
@@ -16,7 +16,7 @@ from lib.repo_paths import builder_files
 
 # A path built from a variable is not matched.
 _CROSS_ROLE_FILE = re.compile(
-    r"""role_file\(\s*(?:ctx\s*,\s*)?['"]([^'"]+)['"]\s*,\s*role\s*=\s*['"]([^'"]+)['"]\s*,?\s*\)"""
+    r"""role_(?:file|scripts)\(\s*(?:ctx\s*,\s*)?['"]([^'"]+)['"]\s*,\s*role\s*=\s*['"]([^'"]+)['"]\s*,?\s*\)"""
 )
 
 
@@ -27,7 +27,7 @@ def embedding_sources(role_dir: Path) -> Iterator[Path]:
 
 
 def cross_role_files(text: str) -> list[str]:
-    """Each other role's file `text` names through `role_file`, as `k8s/roles/<role>/<path>`."""
+    """Each other role's file `text` names through `role_file` or `role_scripts`, as `k8s/roles/<role>/<path>`."""
     return [f"k8s/roles/{role}/{path}" for path, role in _CROSS_ROLE_FILE.findall(text)]
 
 
