@@ -161,12 +161,6 @@ def test_drill_tears_down_on_every_exit_path() -> None:
         assert obj in CODE, f"cleanup must remove the drill's {obj.split()[-1]}"
 
 
-def test_drill_never_prints_the_restored_file() -> None:
-    """These are service config volumes and several hold credentials — count, never print."""
-    assert "wc -c" in CODE, "the probe must measure bytes, not emit them"
-    assert "cat /drill" not in CODE, "the probe must never print a restored file"
-
-
 def test_drill_distinguishes_no_output_from_an_empty_volume() -> None:
     """The first real run failed here, and the message could not say why.
 

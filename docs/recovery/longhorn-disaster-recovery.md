@@ -859,6 +859,8 @@ ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The k
 | `excluded_nopvc` | one volume per line |
 | `seen.<pvc>` | the epoch the drill first saw the candidate |
 | `success.<pvc>` | the epoch of the candidate's last passing drill |
+| `sqlite.<pvc>` | `<epoch> checked=<n> bad=<n>`, the last SQLite check; only the drill reads it |
+| `postgres.<pvc>` | `<epoch> checked=<n>`, the Postgres directories on the last pass; only the drill reads it |
 | `attempts.<pvc>`, `retries.<pvc>` | the epoch of the last attempt and retry; only the drill reads these |
 
 An absent ConfigMap, or one with no `last-success`, is a drill that has never passed: check 7

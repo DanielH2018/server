@@ -79,6 +79,14 @@ def test_a_probe_log_without_the_sqlite_summary_fails(tmp_path: Path) -> None:
     assert f"success.{PVC}" not in run.cm
 
 
+def test_a_file_name_cannot_pass_for_the_file_and_byte_counts(tmp_path: Path) -> None:
+    run = harness(tmp_path, [PVC])
+    log = "sqlite ok files=0 bytes=0\n" + _probe_log(checked=1, bad=0)
+    proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
+    assert proc.returncode == 0, proc.stderr
+    assert "(files=3, bytes=4096, " in proc.stdout, proc.stdout
+
+
 def _probe_program() -> str:
     match = re.search(
         r"<<'PY'\n(.*?)\nPY\n", rendered_shell_text(*DRILL_TEMPLATE), re.DOTALL
@@ -133,9 +141,13 @@ def test_the_probe_pod_runs_the_program_over_a_read_only_mount(tmp_path: Path) -
     assert len(created) == 1, run.calls
     spec = json.loads(created[0].split("--overrides=", 1)[1])["spec"]
     container = spec["containers"][0]
-    assert container["command"][:2] == ["sh", "-c"]
-    assert 'python3 -c "$SQLITE_CHECK" /drill /scratch' in container["command"][2]
-    assert {"name": "SQLITE_CHECK", "value": _probe_program()} in container["env"]
+    assert container["command"] == [
+        "python3",
+        "-c",
+        _probe_program(),
+        "/drill",
+        "/scratch",
+    ]
     mounts = {m["mountPath"]: m for m in container["volumeMounts"]}
     volumes = {v["name"]: v for v in spec["volumes"]}
     assert mounts["/drill"]["readOnly"] is True
@@ -173,8 +185,61 @@ def test_the_probe_skips_a_fifo_instead_of_blocking_on_it(tmp_path: Path) -> Non
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.splitlines() == [
         "sqlite ok good.db",
+        f"files=1 bytes={(root / 'good.db').stat().st_size}",
         "sqlite_checked=1 sqlite_bad=0",
     ]
+
+
+def test_the_probe_counts_every_file_and_prints_no_content(tmp_path: Path) -> None:
+    """These are service config volumes and several hold credentials: count, never print."""
+    root = tmp_path / "drill"
+    (root / "nested").mkdir(parents=True)
+    (root / "token").write_text("hunter2")
+    (root / "nested" / "large").write_bytes(b"s3cret" * 400_000)
+    (root / "link").symlink_to("token")
+    proc = _run_probe(root, tmp_path / "scratch")
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines() == [
+        "files=2 bytes=2400007",
+        "sqlite_checked=0 sqlite_bad=0",
+    ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 path")
+@pytest.mark.parametrize("unreadable", ["broken.db", "nested"])
+def test_a_file_the_probe_cannot_read_ends_it_red(
+    tmp_path: Path, unreadable: str
+) -> None:
+    """A read error, or a directory that cannot be listed, is never a skipped file."""
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
+    root = tmp_path / "drill"
+    (root / "nested").mkdir(parents=True)
+    _make_db(root / "good.db")
+    _make_db(root / "broken.db")
+    (root / unreadable).chmod(0o000)
+    try:
+        proc = _run_probe(root, tmp_path / "scratch")
+    finally:
+        (root / unreadable).chmod(0o600)
+    assert proc.returncode != 0
+    assert "PermissionError" in proc.stderr, proc.stderr
+    assert "sqlite_checked=" not in proc.stdout, proc.stdout
+
+
+def test_a_database_that_lost_its_first_page_reads_bad_by_its_sidecar(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "drill"
+    root.mkdir()
+    _make_db(root / "app.db")
+    data = (root / "app.db").read_bytes()
+    (root / "app.db").write_bytes(bytes(4096) + data[4096:])
+    (root / "app.db-wal").touch()
+    proc = _run_probe(root, tmp_path / "scratch")
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert lines[0].startswith("sqlite bad app.db: "), lines
+    assert lines[-1] == "sqlite_checked=1 sqlite_bad=1"
 
 
 def _wal_only_corruption(conn: sqlite3.Connection) -> None:
@@ -230,5 +295,5 @@ def test_a_database_a_read_only_open_refuses_is_checked_from_a_copy(
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
     assert lines[0].startswith(verdict), lines
-    assert lines[1:] == [f"sqlite_checked=1 sqlite_bad={int(corrupt_wal)}"]
+    assert lines[-1] == f"sqlite_checked=1 sqlite_bad={int(corrupt_wal)}"
     assert not any((tmp_path / "scratch").iterdir()), "the copy must be removed"
