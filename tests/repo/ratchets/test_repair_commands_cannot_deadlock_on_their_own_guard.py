@@ -24,10 +24,10 @@ guard reads the pre-repair state. Every other order is safe.
 - `scripts/validate/refresh_vendored_schemas.py`. Writes the schemas unconditionally, and
   its guard, `test_vendored_core_schemas_match_the_cluster`, is a test the script does
   not run first. Not deadlocked.
-- The docs-refresh cron (`docs-refresh.sh.j2`). Regenerates first, then runs the suite
-  explicitly and commits, so the run sees the regenerated output. Not deadlocked. A generator
-  that FAILS leaves stale output for the fragment guard to reject, which is the guard doing
-  its job; the alert names the gate.
+- The docs-refresh cron (`docs-refresh.sh.j2`). Regenerates, then commits, so the commit hooks
+  read the regenerated output. It runs no tests, and CI tests the PR it opens. Not deadlocked. A
+  generator that FAILS leaves stale output for the fragment guard to reject in CI, which is the
+  guard doing its job; the next run reports the red PR.
 - `scripts/deploy_tools/land_lib/host_tests.py`. Runs a draft's affected tests in a
   throwaway checkout and writes only a log line outside the repo. It repairs nothing and no
   write waits on its verdict. Not deadlocked.

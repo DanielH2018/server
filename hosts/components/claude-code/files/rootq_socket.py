@@ -8,6 +8,8 @@ for a user in the socket's group that has no sudo, such as the agent user. The o
 Usage: rootq-socket stat PATH | sha256 PATH | matches PATH REPO_FILE   (tier 1, no content)
        rootq-socket nft | ufw | sshd | crontab | cat PATH              (tier 2, redacted)
 
+A PATH that is not on the allowlist is refused with the paths that verb takes.
+
 The root helper runs the same script as `rootq` and refuses what that script refuses, so
 nothing is validated here beyond `matches`. This client hashes REPO_FILE as the caller and
 sends only the hash, so root never opens a caller-named file. REPO_FILE must be relative, hold

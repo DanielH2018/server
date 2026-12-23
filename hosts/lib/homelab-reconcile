@@ -763,12 +763,22 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     except OSError as exc:
         log(f"cannot create {RUN_DIR}: {exc}", ERR)
 
-    # Step 1: stop what the manifest dropped, and every homelab unit whose file has gone.
-    dropped = {u for u in set(prev.units) - set(units) if is_homelab(u)}
+    # Step 1: stop what the manifest dropped, and every homelab unit whose file has gone. systemd
+    # refuses a stop of a template's own name, and not_found_homelab_units names its instances.
+    # Never stop a dropped foreign unit in any load state but `not-found`: another package or k3s
+    # still ships its file, and it lost only our drop-in.
+    removed = {u for u in set(prev.units) - set(units) if not template_unit(u)}
+    dropped = {u for u in removed if is_homelab(u)}
+    gone = {
+        unit
+        for unit, state in unit_states(removed - dropped).items()
+        if state.get("LoadState") == "not-found"
+        and state.get("ActiveState") == "active"
+    }
     unlinked = {
         u for u in prev.enable_links - links if is_homelab(u) and u.endswith(".timer")
     }
-    stopping = dropped | unlinked | not_found_homelab_units()
+    stopping = dropped | gone | unlinked | not_found_homelab_units()
     for unit in stop(sorted(stopping)):
         ok = False
         if unit in prev.units and unit not in units:
@@ -841,13 +851,13 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
 
     # The restart set, built before step 2: the units whose file or drop-in changed, and the
     # units in pending.json, each only when it is enabled or active. A foreign unit the manifest
-    # dropped is walked once more, because its drop-in has gone.
-    foreign_dropped = {u for u in prev.units if u not in units and not is_homelab(u)}
+    # dropped is walked once more, because its drop-in has gone, unless its file went too.
+    foreign_dropped = removed - dropped - gone
     queued = read_pending()
     states = unit_states(set(units) | foreign_dropped | queued | links | shadowed)
     hashes = {}
     changed = {u for u in shadowed if not left_alone(u, units, links, manual, states)}
-    for unit in sorted((set(units) | foreign_dropped) - dropped):
+    for unit in sorted(set(units) | foreign_dropped):
         hashes[unit] = unit_hash(unit), prev.units.get(unit)
         if hashes[unit][0] != hashes[unit][1] and not left_alone(
             unit, units, links, manual, states
@@ -857,7 +867,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     if idle:
         log(f"dropping {', '.join(sorted(idle))} from the queue: nothing to restart")
         ok = update_pending(set(), idle) and ok
-    restart_set = sorted(changed | (queued - idle))
+    restart_set = sorted((changed | (queued - idle)) - gone)
 
     # Step 2: start every enabled unit outside the set that is not active, never a masked or a
     # windowed one. After the first start, a unit is asked again: that start may have pulled it in.

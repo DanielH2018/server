@@ -12,6 +12,7 @@ import hmac
 import re
 import ssl
 from pathlib import Path, PurePosixPath
+from urllib.parse import unquote
 
 # docker-proxy runs CONTAINERS=1, so GET /containers/{id}/json returns the
 # container's full Config incl. Env (its secrets) and haproxy can't body-filter.
@@ -119,22 +120,89 @@ def parse_targets(resp: dict) -> list[dict]:
     return rows
 
 
-# Credentials the apps write into their own log lines: Home Assistant's cast `refresh_token`
-# and Prowlarr's `apikey=` in the *arr Torznab error URLs. Alloy redacts new
-# records on the way into Loki, but the older records stay for its 744h retention and a pod's
-# live log never passes through Alloy. The image imports no first-party module, so these copy
-# `scripts/diagnostics/probe_lib/core.py:redact_log_secrets` rather than import it.
-_LOG_SECRET_RES = (
-    re.compile(r"(refresh_token[\"']?:\s*[\"']?)[0-9a-f]{32,}"),
-    re.compile(r"(apikey=)[0-9a-fA-F]{32}"),
+# Credentials the apps write into their own log lines. Alloy redacts new records on the way into
+# Loki, but the older records stay for its 744h retention and a pod's live log never passes
+# through Alloy. The image imports no first-party module, so everything down to
+# `redact_log_secrets` copies `scripts/diagnostics/probe_lib/core.py` rather than import it, and
+# `tests/test_safe_reads.py` requires both to print the same lines.
+_LOG_SECRET_RE = re.compile(r"(refresh_token[\"']?:\s*[\"']?)[0-9a-f]{32,}")
+
+# No separator is required: a raw JSON body may spell `&` as `\u0026`.
+_APIKEY_RE = re.compile(r"(apikey=)[^&#;\s\"'\\]+", re.IGNORECASE)
+
+# Each class stops at a JSON string's end.
+_LOG_TOKEN_RES = (
+    re.compile(r"(discord(?:app)?\.com/api/webhooks/[0-9]+/)[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(/api/webhook/)[0-9A-Za-z_-]{16,}"),
+    re.compile(r"(AUTH_SECRET(?: already exists)?: )[A-Za-z0-9+/=]+"),
 )
+
+_REDACTED = "<redacted>"
+
+_SECRET_NAME_PARTS = (
+    "apikey",
+    "password",
+    "passkey",
+    "webhook",
+    "token",
+    "secret",
+    "credential",
+    "cookie",
+    "auth",
+)
+
+# Matched whole, not as substrings, so `sortKey=date` still prints.
+_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code"})
+
+# A URL query parameter inside any text, the JSON-escaped `\u0026` included.
+_QUERY_PARAM_RE = re.compile(r"([?&;]|u0026)([^=&#?;\s\"'\\]+)=([^&#;?\s\"'\\]*)")
+
+# `%3F`/`%26`/`%3B` separate and `%3D` assigns, in either hex case.
+_ENCODED_QUERY_PARAM_RE = re.compile(
+    r"(%3F|%26|%3B)([^=&#?;%\s\"'\\]+)(%3D)((?:(?!%26|%3B|%23)[^&#;\s\"'\\])*)",
+    re.IGNORECASE,
+)
+
+# Subsonic names redact under `/rest/` only: a bare `p=` is pagination on other paths.
+_SUBSONIC_PARAM_RES = tuple(
+    re.compile(rf"((?<![A-Za-z_.~%-])/rest/[^\"\s]*(?:[?&]|u0026){name}=)[^&\"\s\\]+")
+    for name in ("u", "t", "s", "p")
+)
+
+# A private tracker's announce URL carries its passkey in the path.
+_ANNOUNCE_KEY_RES = (
+    re.compile(r"(/|%2F)[0-9A-Z_-]{16,}(?=(?:/|%2F)announce)", re.IGNORECASE),
+    re.compile(r"((?:/|%2F)announce(?:\.php)?(?:/|%2F))[0-9A-Z_-]{16,}", re.IGNORECASE),
+)
+
+
+def _name_is_secret(name: str) -> bool:
+    low = unquote(name).lower().replace("_", "").replace("-", "")
+    return low in _SECRET_NAMES or any(part in low for part in _SECRET_NAME_PARTS)
+
+
+def _redact_url_secrets(text: str) -> str:
+    def _sub(m: re.Match[str]) -> str:
+        if m.group(3) and _name_is_secret(m.group(2)):
+            return f"{m.group(1)}{m.group(2)}={_REDACTED}"
+        return m.group(0)
+
+    def _encoded_sub(m: re.Match[str]) -> str:
+        if m.group(4) and _name_is_secret(m.group(2)):
+            return f"{m.group(1)}{m.group(2)}{m.group(3)}{_REDACTED}"
+        return m.group(0)
+
+    for pattern in (*_SUBSONIC_PARAM_RES, *_ANNOUNCE_KEY_RES):
+        text = pattern.sub(rf"\g<1>{_REDACTED}", text)
+    text = _QUERY_PARAM_RE.sub(_sub, text)
+    return _ENCODED_QUERY_PARAM_RE.sub(_encoded_sub, text)
 
 
 def redact_log_secrets(text: str) -> str:
     """Return `text` with the logged credential values replaced by `<redacted>`."""
-    for pattern in _LOG_SECRET_RES:
-        text = pattern.sub(r"\g<1><redacted>", text)
-    return text
+    for pattern in (_LOG_SECRET_RE, _APIKEY_RE, *_LOG_TOKEN_RES):
+        text = pattern.sub(rf"\g<1>{_REDACTED}", text)
+    return _redact_url_secrets(text)
 
 
 def parse_loki(resp: dict) -> list[dict]:

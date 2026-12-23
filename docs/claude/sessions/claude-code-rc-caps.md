@@ -169,7 +169,7 @@ re-read of the issue's Verify-by query is the check on it.
 - **The k3s unit has its own claim.** cgroup2 is mounted with `memory_recursiveprot` on both
   hosts. Under that option a parent's protection is shared among the children that claim
   none, in proportion to their usage. Without its own claim, k3s would share `system.slice`'s
-  3G with the docs-refresh run's pytest, which peaked at 8.5 GiB on 2026-11-22. A child's
+  3G with its siblings, such as the docs-refresh run's MkDocs build. A child's
   effective protection never exceeds its parent's, so `system.slice` stays at or above the
   k3s value.
 - **kubelet resets `kubepods.slice` at each start.** kubelet owns `kubepods.slice` as a
@@ -576,8 +576,8 @@ second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` o
 - **The first slot never waits on memory**, so the queue drains even while memory is short.
 - **A replay of four days of session calls put the wait between two bounds.** With two
   unconditional slots, 3-9% of calls waited, 123 s at most. With one, 27-42% waited, 1,357 s at
-  most. The replay left out background calls, the landings' host tests and the crons. docs-refresh
-  runs the whole suite twice a day and holds a slot for minutes, so a wait can be longer than that.
+  most. The replay left out background calls, the landings' host tests and the crons, so a wait
+  can be longer than that.
 
 A `pyright` typed by hand is refused by `block-footguns`, which prints the `run_slot.py` form.
 A checkout older than the gate takes no slot. `claude code-review eval run` checks out old PRs, so
@@ -601,8 +601,8 @@ each time exiting k3s ([#9060](https://github.com/DanielH2018/server/issues/9060
 - **A drop-in on `user-1000.slice` would miss part of the fleet.** `claude-rc.service` and
   `claude-bg-resume.service` sit directly under `user.slice`, beside the login slices.
 - **A weight on `k3s.service` alone ranks k3s only inside `system.slice`.** The k3s components
-  set one too (`k3s_cpu_weight`), because the docs-refresh run's pytest and MkDocs are
-  `system.slice` siblings of k3s.
+  set one too (`k3s_cpu_weight`), because units such as the docs-refresh run, with its
+  MkDocs build, are `system.slice` siblings of k3s.
 - **A weight on `k3s.service` does not rank `system.slice` against the pods.** At systemd's
   default of 100, busy pods outweighed the slice that holds etcd and the controllers about six
   to one ([#9075](https://github.com/DanielH2018/server/issues/9075)). Both k3s components
