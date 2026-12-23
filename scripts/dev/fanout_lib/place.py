@@ -38,7 +38,9 @@ before each batch's agent starts; `claim` takes the same claims and launches not
 Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' tiers 5, 1, 75, 0:
 - 0: every batch launched with every issue claimed; `status`: none needs a hand.
 - 1: `launch` refused before placing, or a batch failed to launch. `resume` refused, naming
-  the reason and the command that fits, or its unit failed to start. `status`: a batch reads
+  the reason and the command that fits, or its unit failed to start. `stop`, `abandon` or
+  `resume` named a batch the run does not have. `stop`: a stop timed out or failed, or a
+  release failed. `status`: a batch reads
   `parked` (its landing waits on a hold or rule that is not its own), `needs-input`,
   `no-pr`, `no-verdict` (land.sh printed no VERDICT) or `no-report`, or a `running` batch
   is throttled over its MemoryHigh.
@@ -52,7 +54,8 @@ Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' ti
 - 8: `launch` or `resume` waited 120 s for the launch lock (`fanout_lib.launch_lock`) while another
   launch held it, and did nothing.
 - 64: a malformed `--batch`, an unregistered `--repo`, or a run-id with no manifest.
-- 75: `status` only: a host's read timed out and no batch reported 1 or 5.
+- 75: `status` only: a host could not be read, by a timeout or a refused ssh, and no batch
+  reported 1 or 5.
 
 A launch costs one remote ssh connection per host it reads for headroom, a second only for
 a host a batch is actually placed on (its session-health read), plus one
@@ -357,7 +360,7 @@ def _launch_locked(
     run = manifest_mod.Manifest(run_id, holder, [])
     refused = False
     for batch, host in placed:
-        numbers = batches[batch]
+        asked, numbers = batch, batches[batch]
         allowed_here = excused.get(batch, ())
         chosen = sizes.get(batch)
         if target.is_server:
@@ -372,6 +375,8 @@ def _launch_locked(
         issues = [fetched[n] for n in numbers]
         rung = sizing.size([label for i in issues for label in i.labels], chosen)
         try:
+            if batch != asked:
+                launch_mod.refuse_to_orphan(tools, asked, target)
             pr = launch_mod.pr_to_continue(tools, batch, target)
             brief = render_brief(
                 issues, host, batch, health, target, args.review, tracked, pr
@@ -604,4 +609,9 @@ def main(argv: Sequence[str] | None = None, tools: Tools | None = None) -> int:
         if refused := manifest_mod.unreadable(args.run_id, args.manifest_root):
             error(refused)
             return FANOUT_PLACE_BAD_ARGS
+        if batch := getattr(args, "batch", None):
+            run = manifest_mod.load(args.run_id, root=args.manifest_root)
+            if refused := manifest_mod.without_batch(run, batch):
+                error(refused)
+                return FANOUT_PLACE_FAILED
     return args.fn(args, tools or Tools())

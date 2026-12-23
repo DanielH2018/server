@@ -165,7 +165,9 @@ def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
     assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
         "homelab/bazarr-config is bound to its original volume pvc-old-a, "
         "never lost or brought back as an object by an etcd restore — a healthy one "
-        "needs no restore; delete a faulted one before restoring pvc-old-a-1234"
+        "needs no restore; delete a faulted one, to restore pvc-old-a-1234, only when "
+        "daniel-server is up and holds no usable copy "
+        "(docs/recovery/longhorn-disaster-recovery.md)"
     ]
 
 

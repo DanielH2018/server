@@ -68,6 +68,24 @@ def test_a_side_that_fires_alone_differs(name, old_only, new_only):
     assert row.differs
 
 
+@pytest.mark.parametrize("name", ["DiskHealthFailed", "CheckFailed"])
+@pytest.mark.parametrize("shared", [(), range(500, 530)])
+def test_a_short_episode_on_one_side_alone_differs(name, shared):
+    trial = _compare(
+        _alert(name, [*range(200, 203), *shared]),
+        *[_alert(n, shared) for n in ("DiskHealthFailed", "CheckFailed") if n != name],
+    )
+    assert [row.differs for row in trial.rows] == [True]
+
+
+def test_a_shared_episode_that_lasts_longer_on_one_side_differs():
+    trial = _compare(
+        _alert("DiskHealthFailed", range(200, 230)),
+        _alert("CheckFailed", range(200, 215)),
+    )
+    assert [row.differs for row in trial.rows] == [True]
+
+
 def test_a_failure_never_stands_in_for_a_silent_check():
     trial = _compare(
         _alert("DiskHealthFailed", range(200, 230)),
