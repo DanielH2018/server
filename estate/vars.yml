@@ -39,7 +39,7 @@ pgid: 1000
 lan_subnet: "10.0.0.0/24"
 # Also the DHCP server: only it knows leased device names, so Pi-hole forwards PTR lookups here.
 lan_router_ip: "10.0.0.1"
-# Exists only so comments citing wg-easy's client range share one name; no template reads it.
+# The client range of both VPN servers. daniel-pi's wg0 takes its first address.
 wg_client_subnet: "10.8.0.0/24"
 # Panel finds pods by `app=<deployment>` and console by Loki `container=<server deployment>`.
 # `start_refused` blocks start/restart with that reason; stop stays allowed.

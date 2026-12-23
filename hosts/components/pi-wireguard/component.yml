@@ -1,0 +1,32 @@
+# daniel-pi's own WireGuard: the backup way into the homelab when the cluster is down (ADR-0052).
+#
+# Nothing enables the unit, so wg-easy's container still serves the port. `pi-wireguard-cutover`
+# switches between the two, and `pi-wireguard-check` compares this config with a running VPN.
+#
+# The two secrets are the server's private key and the device list: every line of wg0.conf below
+# the `[Interface]` section. Each has a file under secrets/values/.
+#
+# Ubuntu's AppArmor profile lets wg-quick read its config under /etc/wireguard only. AppArmor
+# judges the path a symlink resolves to, so wg-quick.apparmor adds the rendered file's real path.
+depends:
+  - apparmor
+  - wireguard
+defaults:
+  # The router forwards this port to the Pi, and every client config names it.
+  pi_wireguard_port: 51822
+outputs:
+  - src: wg0.conf.j2
+    path: /etc/wireguard/wg0.conf
+    owner: root
+    group: root
+    mode: "0600"
+    keys: [pi_wireguard_peers, pi_wireguard_private_key]
+    dependents: [homelab-wireguard.service]
+files:
+  - {src: wg-quick.apparmor, dst: /etc/apparmor.d/local/wg-quick, activate: "reload:apparmor.service"}
+  - {src: pi-wireguard-check, dst: /usr/lib/homelab/pi-wireguard-check, mode: "0755"}
+  - {src: pi-wireguard-cutover, dst: /usr/lib/homelab/pi-wireguard-cutover, mode: "0755"}
+  - {src: units/homelab-wireguard.service, dst: /usr/lib/systemd/system/homelab-wireguard.service}
+ufw:
+  rules:
+    - {id: wireguard, spec: "allow {{ pi_wireguard_port }}/udp"}

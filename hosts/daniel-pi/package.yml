@@ -42,6 +42,9 @@
 # publishes a newer homelab-daniel-pi, so the Pi applies a change without waiting for the daily
 # fire. The daily timer below stays the fallback. No file here needs a credential.
 #
+# pi-wireguard is the host's own WireGuard (ADR-0052). Nothing enables it, so wg-easy still serves
+# the port. The Pi reads its two secrets from their own files, under secrets/values/.
+#
 # pi-power-wake is a one-minute timer that wakes both k3s nodes over the LAN once mains is back
 # after a power-loss shutdown. No file here needs a credential.
 #
@@ -53,7 +56,7 @@
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
 description: daniel-pi's homelab host package
-components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, pi-power-wake, crowdsec-probe, pi-compose, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, pi-power-wake, crowdsec-probe, pi-compose, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key
@@ -72,7 +75,6 @@ lines:
 depends:
   - homelab-tools
   - linux-raspi
-  - wireguard
 maintainer_scripts: [preinst, postinst, prerm]
 files:
   - {src: units/homelab-updater.timer.conf, dst: /usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf}
@@ -81,8 +83,7 @@ files:
   - {src: units/homelab-updater-log.conf, dst: /usr/lib/systemd/system/homelab-updater.service.d/50-homelab-log.conf}
 enable:
   homelab-updater.timer: timers.target
-# A legacy rule sharing a declared spec is adopted: relabelled in place, never deleted. The
-# hand-added 51822 allow stays undeclared: it has no `homelab:` label and no legacy entry names it.
+# A legacy rule sharing a declared spec is adopted: relabelled in place, never deleted.
 ufw:
   rules:
     - {id: node-exporter, spec: "allow from {{ lan_subnet }} to any port 9100 proto tcp"}
