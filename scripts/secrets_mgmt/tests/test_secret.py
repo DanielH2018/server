@@ -15,6 +15,7 @@ import yaml
 from _secret_tree import VALUES, make_secret_tree
 from lib import secret_store, yaml_fast
 from lib.json_types import as_list, as_object
+from renderer.renderer_lib.environment import RenderError
 from secrets_mgmt import secret
 from secrets_mgmt.cluster_vars_check import file_recipients
 from secrets_mgmt.host_secrets import check as host_check
@@ -88,12 +89,40 @@ def test_a_value_set_for_a_host_reads_back_as_it_was_given(fixture, monkeypatch,
     assert _plain(fixture, "new_ui_login") == f"{value}\n"
 
 
+def _render_failing_until_named(fixture, name: str, message: str):
+    def render():
+        if name not in secret_store.names(fixture.tree.secrets_dir):
+            raise RenderError(message)
+        return fixture.render()
+
+    return render
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "app/builder.py `manifests`: UndefinedError: 'new_user' is undefined",
+        "app/builder.py `manifests`: KeyError: 'new_user'",
+        "app: render_secrets[0] (`app-env`) maps fields to ['new_user'], which are not "
+        "SOPS keys",
+    ],
+    ids=["jinja", "builder", "render-secrets"],
+)
 def test_set_works_while_another_new_secret_the_render_names_is_still_missing(
-    fixture, monkeypatch
+    fixture, message
 ):
-    fixture.referenced |= {"new_user", "new_password"}
-    assert _run(fixture, monkeypatch, "set", "new_password", stdin="pw") == 0
+    fixture.referenced.add("new_password")
+    render = _render_failing_until_named(fixture, "new_user", message)
+    secret.set_value(fixture.tree, "new_password", "pw", render, fixture.run)
     assert secret_store.value_names(fixture.tree.secrets_dir) == {"new_password"}
+
+
+def test_set_refuses_on_a_render_failure_that_names_no_secret(fixture):
+    render = _render_failing_until_named(fixture, "new_user", "app: bad template")
+    before = fixture.snapshot()
+    with pytest.raises(secret.Refused, match="bad template"):
+        secret.set_value(fixture.tree, "new_password", "pw", render, fixture.run)
+    assert fixture.snapshot() == before
 
 
 @pytest.mark.parametrize(

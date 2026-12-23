@@ -72,7 +72,12 @@ from secrets_mgmt.rotation_tools import RotationTools
 Render = Callable[[], Expected]
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_UNDEFINED = re.compile(r"'([^']+)' is undefined")
+# The renderer names an unknown secret in three shapes: Jinja's strict undefined, a
+# builder's `ctx[name]`, and `render_secrets`.
+_MISSING = re.compile(
+    r"'(\w+)' is undefined|KeyError: '(\w+)'"
+    r"|maps fields to \[([^\]]*)\], which are not SOPS keys"
+)
 _REGISTRY = "secret_rotation.yml"
 
 
@@ -164,6 +169,13 @@ def _refuse_manifest_keys(names: Sequence[str], expected: Expected) -> None:
         )
 
 
+def _missing_names(message: str) -> list[str]:
+    """The secrets a render failure says are unknown; none for any other failure."""
+    found = _MISSING.search(message)
+    held = next((group for group in found.groups() if group), "") if found else ""
+    return re.findall(r"\w+", held)
+
+
 def _render(tree: Tree, expected: Render, *, stand_in: bool = True) -> Expected:
     """`expected()`, with a stand-in for each other secret a template names and none holds.
 
@@ -183,18 +195,19 @@ def _render(tree: Tree, expected: Render, *, stand_in: bool = True) -> Expected:
             try:
                 return expected()
             except (RenderError, RenderRefused, ValueError) as exc:
-                missing = _UNDEFINED.search(str(exc))
-                if not stand_in or not missing or not _NAME.fullmatch(missing[1]):
+                missing = {
+                    name: secret_store.value_file(name, tree.secrets_dir)
+                    for name in (_missing_names(str(exc)) if stand_in else [])
+                }
+                if not missing or any(path.exists() for path in missing.values()):
                     raise Refused(f"the cluster render failed: {exc}") from exc
-                path = secret_store.value_file(missing[1], tree.secrets_dir)
-                if path.exists():
-                    raise Refused(f"the cluster render failed: {exc}") from exc
-                _replace(path, f"{missing[1]}=\n")
-                stand_ins.append(path)
-                print(
-                    f"the render also names {missing[1]}, which no secret holds yet",
-                    file=sys.stderr,
-                )
+                for name, path in missing.items():
+                    _replace(path, f"{name}=\n")
+                    stand_ins.append(path)
+                    print(
+                        f"the render also names {name}, which no secret holds yet",
+                        file=sys.stderr,
+                    )
     finally:
         for path in stand_ins:
             path.unlink()
