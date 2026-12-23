@@ -35,12 +35,12 @@ DIGEST_SOAK_DAYS = 3
 VERSION_SOAK_DAYS = 7
 
 # The packages renovate.json soaks for LESS than DIGEST_SOAK_DAYS, as {title token: days}.
-# `nginx:alpine` and `nginxinc/nginx-unprivileged` are re-pushed about every 3.6 days, so a
+# `nginx:alpine` and `nginx/nginx-unprivileged` are re-pushed about every 3.6 days, so a
 # 3-day soak restarted on every re-push leaves an automerge window the once-daily Renovate run
 # usually misses. The rule there soaks them 1 day. Keyed on the image reference as a pending row spells it, because the title is all this
 # module gets. `test_soak_constants_match_renovate_json` asserts this map against renovate.json,
 # so a new exception there with no entry here fails rather than silently measuring 3 days.
-FAST_DIGEST_SOAK_DAYS = {"nginx:alpine": 1, "nginxinc/nginx-unprivileged:": 1}
+FAST_DIGEST_SOAK_DAYS = {"nginx:alpine": 1, "nginx/nginx-unprivileged:": 1}
 
 # Grace added on top of an item's own soak before it counts as stuck. It covers the two
 # legitimate reasons an item outlives its soak by a little: the `before 6am` schedule means

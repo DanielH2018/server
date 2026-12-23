@@ -1,7 +1,7 @@
 ---
 # nginx-unprivileged: stock nginx binds 80, which fails at startup under `capabilities: drop:
 # [ALL]`.
-docs_k8s_image: nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+docs_k8s_image: nginx/nginx-unprivileged:1.31-alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless Deployment, RollingUpdate, no PVC, HTTP readinessProbe, and the tag above is a

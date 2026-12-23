@@ -617,7 +617,7 @@
       ],
       "matchPackageNames": [
         "nginx",
-        "nginxinc/nginx-unprivileged"
+        "nginx/nginx-unprivileged"
       ],
       "matchUpdateTypes": [
         "digest",
@@ -651,6 +651,7 @@
         "k8s/roles/flux/defaults/main.yml",
         "k8s/roles/game-stats/defaults/main.yml",
         "k8s/roles/image-builder/defaults/main.yml",
+        "k8s/roles/jellyfin/defaults/main.yml",
         "k8s/roles/jupyterlab/defaults/main.yml",
         "k8s/roles/karakeep/defaults/main.yml",
         "k8s/roles/livesync/defaults/main.yml",
@@ -801,6 +802,19 @@
       "versioning": "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?(?<compatibility>[a-z]+\\d+)?-ls(?<revision>\\d+)$"
     },
     {
+      "description": "LinuxServer images whose upstream version has two or three numbers, such as `12.4ubu2604-ls60` and `1.31.0-ls335`. Renovate compares a `revision` only beside a `build`, so the `-lsNN` rebuild number is the `build` here, and a rebuild of one upstream version counts as newer. The distro suffix is the compatibility, so a new Ubuntu base needs a hand edit. It must follow the LinuxServer rule. ENFORCED: scripts/tests/test_renovate_package_rules.py::test_a_linuxserver_rebuild_counts_as_newer.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "lscr.io/linuxserver/bazarr",
+        "lscr.io/linuxserver/freshrss",
+        "lscr.io/linuxserver/jellyfin",
+        "lscr.io/linuxserver/speedtest-tracker"
+      ],
+      "versioning": "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?(?<compatibility>[a-z]+\\d+)?-ls(?<build>\\d+)$"
+    },
+    {
       "description": "Sonarr runs the v5 beta, which LinuxServer tags `develop-5.0.0.N-lsNN`. This versioning matches only that channel and major, so a v4 tag, a channel change or a later major is never offered, and v5 stable needs a hand edit (#6292). A bump waits for a tick on the dependency dashboard and never automerges, because a migrated database does not downgrade. It must follow the LinuxServer rule. ENFORCED: the `sonarr-` rows and tests of scripts/tests/test_renovate_develop_channels.py.",
       "matchDatasources": [
         "docker"
@@ -832,7 +846,7 @@
       "matchPackageNames": [
         "lscr.io/linuxserver/qbittorrent"
       ],
-      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_(?<compatibility>v\\d+)\\.\\d+\\.\\d+-ls(?<revision>\\d+)$"
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_(?<compatibility>v\\d+)\\.\\d+\\.\\d+-ls(?<build>\\d+)$"
     },
     {
       "description": "LinuxServer tags WireGuard `1.0.<wireguard-tools date>-rN-lsNN` (e.g. 1.0.20260223-r0-ls131), which the LinuxServer rule rejects. The date is the patch and the Alpine package release `rN` the build. It must follow the LinuxServer rule.",
@@ -1444,13 +1458,14 @@
       "matchPackageNames": [
         "vosmiic/jellyfin-ani-sync"
       ],
-      "groupName": "jellyfin-ani-sync (manual — finish the targetAbi + MD5, raise jellyfin with it)",
+      "groupName": "jellyfin-ani-sync (manual — finish the targetAbi + MD5, raise jellyfin with it; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,
+      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1461,13 +1476,14 @@
       "matchPackageNames": [
         "intro-skipper/intro-skipper"
       ],
-      "groupName": "intro-skipper (manual — finish the sha256 + targetAbi, check the Jellyfin line)",
+      "groupName": "intro-skipper (manual — finish the sha256 + targetAbi, check the Jellyfin line; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,
+      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1478,13 +1494,14 @@
       "matchPackageNames": [
         "jellyfin/jellyfin-plugin-webhook"
       ],
-      "groupName": "jellyfin webhook (manual — finish the targetAbi + MD5, check the Jellyfin line)",
+      "groupName": "jellyfin webhook (manual — finish the targetAbi + MD5, check the Jellyfin line; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,
+      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1495,13 +1512,14 @@
       "matchPackageNames": [
         "danieladov/jellyfin-plugin-mergeversions"
       ],
-      "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line)",
+      "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,
+      "groupSingleUpdates": true,
       "automerge": false
     },
     {

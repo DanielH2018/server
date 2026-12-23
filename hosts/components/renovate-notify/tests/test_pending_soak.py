@@ -165,7 +165,7 @@ def test_item_soak_is_one_day_for_an_nginx_alpine_digest():
     assert pl.item_soak_days("Update nginx:alpine Docker digest to df221db") == 1
     assert (
         pl.item_soak_days(
-            "Update nginxinc/nginx-unprivileged:1.31-alpine Docker digest to 6a23acd"
+            "Update nginx/nginx-unprivileged:1.31-alpine Docker digest to 6a23acd"
         )
         == 1
     )
