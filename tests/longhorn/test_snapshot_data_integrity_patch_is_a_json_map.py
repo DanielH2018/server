@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Guards the shape of the rendered DataEngineSpecific Settings.
 
-`default-replica-count` and both `snapshot-data-integrity` Settings are
-`DataEngineSpecific: true`, which makes their `value` a JSON MAP
+`default-replica-count`, `fast-replica-rebuild-enabled` and both `snapshot-data-integrity`
+Settings are `DataEngineSpecific: true`, which makes their `value` a JSON MAP
 SERIALISED AS A STRING -- `{"v1":"enabled","v2":"enabled"}` -- and not the bare string every
 other Longhorn setting the `longhorn` role renders takes. The failure mode is quiet: a Setting
 copying a sibling's `value: enabled` shape is accepted by the API, stored, and ignored by
@@ -34,6 +34,7 @@ MAP_SETTINGS = {
     "default-replica-count": "k3s_longhorn_replica_count",
     "snapshot-data-integrity": "k3s_longhorn_snapshot_data_integrity",
     "snapshot-data-integrity-cronjob": "k3s_longhorn_snapshot_data_integrity_cronjob",
+    "fast-replica-rebuild-enabled": "k3s_longhorn_fast_replica_rebuild",
 }
 
 
@@ -84,6 +85,12 @@ def test_the_mode_is_a_value_longhorn_knows() -> None:
         "fast-check",
         "disabled",
     )
+
+
+def test_the_fast_rebuild_switch_is_a_string_longhorn_reads() -> None:
+    """A bare YAML `false` renders "False", so the default must be a quoted string."""
+    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
+    assert defaults["k3s_longhorn_fast_replica_rebuild"] in ("true", "false")
 
 
 def test_the_schedule_is_a_five_field_cron() -> None:
