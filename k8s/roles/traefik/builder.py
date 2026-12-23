@@ -1,7 +1,7 @@
 """traefik's manifests: the ingress edge, its RBAC, its config and its own routes.
 
 Three switches choose the files. `traefik_k8s_manage_crowdsec` adds the bouncer's Secret, the
-real-IP plugin and the edge self-check route, `traefik_k8s_manage_acme` the Cloudflare token
+source of both plugins and the edge self-check route, `traefik_k8s_manage_acme` the Cloudflare token
 Secret, and `traefik_k8s_manage_livesync_gate` the file-provider gate Secret. The tag prunes,
 so a switch turned off makes Flux delete the objects it stopped writing.
 """
@@ -18,6 +18,7 @@ from renderer.renderer_lib.digest_job import (
 )
 
 from .builder_lib.configs import (
+    bouncer_plugin,
     cloudflare_token,
     crowdsec_secret,
     livesync_gate,
@@ -54,6 +55,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         files |= {
             "edge-selfcheck-ingressroute.yaml": [edge_selfcheck_route(ctx)],
             "cloudflare-realip-plugin.yaml": [realip_plugin(ctx)],
+            "crowdsec-bouncer-plugin.yaml": [bouncer_plugin(ctx)],
             "crowdsec-secret.yaml": [crowdsec_secret(ctx)],
         }
     if ansible_bool(ctx["traefik_k8s_manage_acme"]):
