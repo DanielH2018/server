@@ -16,3 +16,5 @@ files:
   - {src: units/homelab-docs-refresh.timer, dst: /usr/lib/systemd/system/homelab-docs-refresh.timer}
 enable:
   homelab-docs-refresh.timer: timers.target
+checks:
+  docs-refresh: {timer: homelab-docs-refresh.timer}

@@ -36,7 +36,7 @@ _UNIT_KEYS = (
 _PACKAGE_KEYS = ("components", "description", "maintainer_scripts", "tools", "tools_on")
 
 # A `hosts/components/<name>/component.yml`.
-ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "compose"))
+ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "checks", "compose"))
 # A `hosts/<host>/package.yml` or `hosts/packages/<pkg>/package.yml`.
 PackageFile = keys_model("PackageFile", (*_UNIT_KEYS, *_PACKAGE_KEYS))
 

@@ -209,6 +209,18 @@ dial, behind a Ready pod.
 Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its host, and its
 `*NotReporting` rule pages when the file stops changing.
 
+### `CheckFailed` and `CheckNotReporting`
+
+These two rules watch every check a host package lists. They are shadow, so they page nobody, and
+each check's own alert is the one to act on.
+
+- `uv run python scripts/diagnostics/probe.py check-trial` lists where they and the per-check
+  rules fired differently.
+- The `check` label names the check, and `checks:` in a `hosts/components/*/component.yml` names
+  its timer. Read the timer's service with `journalctl -u`.
+- `check="expected-checks"` means the host exports no list. Reinstall the host package if
+  `/var/lib/node-exporter-textfile/homelab-expected-checks.prom` is missing on the host.
+
 ### `DiskHealthFailed`
 
 `disk-health.sh` on daniel-box read the root filesystem above its threshold, or `df` failed.

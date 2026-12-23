@@ -270,6 +270,20 @@ enable:
   homelab-claude-otel-health.timer:
     target: timers.target
     when: inventory_hostname == artifacts_k8s_node
+checks:
+  claude-guardrail-audit: {timer: homelab-claude-guardrail-audit.timer}
+  claude-guardrail-ack: {timer: homelab-claude-guardrail-ack.timer}
+  claude-dotfiles-mirror: {timer: homelab-claude-dotfiles-mirror.timer}
+  claude-weekly-summary: {timer: homelab-claude-weekly-summary.timer}
+  claude-config-render: {timer: homelab-claude-config-render.timer}
+  claude-clone-sync: {timer: homelab-claude-clone-sync.timer}
+  claude-worktree-sweep: {timer: homelab-claude-worktree-sweep.timer}
+  claude-dotfiles-sync: {timer: homelab-claude-dotfiles-sync.timer}
+  claude-fanout-server-lander: {timer: homelab-claude-fanout-server-lander.timer}
+  claude-pipeline-timeline: {timer: homelab-claude-pipeline-timeline.timer}
+  claude-memory-sync: {timer: homelab-claude-memory-sync.timer}
+  sync-artifacts: {timer: homelab-sync-artifacts.timer}
+  claude-otel-health: {timer: homelab-claude-otel-health.timer}
 # Retiring claude-rc.service stops the Remote Control host and drops the phone's sessions.
 legacy:
   # Reconcile stops the dropped unit in step 1, before retiring these, so a run in flight cannot

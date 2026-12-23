@@ -24,3 +24,6 @@ enable:
   homelab-github-ruleset-drift-boot.service: multi-user.target
   homelab-github-interaction-limit.timer: timers.target
   homelab-github-interaction-limit-boot.service: multi-user.target
+checks:
+  github-ruleset-drift: {timer: homelab-github-ruleset-drift.timer}
+  github-interaction-limit: {timer: homelab-github-interaction-limit.timer}

@@ -16,3 +16,5 @@ files:
 enable:
   homelab-loki-route-witness.timer: timers.target
   homelab-loki-route-witness-boot.service: multi-user.target
+checks:
+  loki-read-route-health: {timer: homelab-loki-route-witness.timer}

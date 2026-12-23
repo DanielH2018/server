@@ -23,6 +23,7 @@ EXPECTED_MODULES = frozenset(
         "alerts",
         "arr",
         "builder",
+        "check_trial",
         "claude_spend",
         "flux",
         "ha",
@@ -74,7 +75,7 @@ def test_list_flag_prints_every_subcommand_with_a_description(capsys):
     assert probe.main(["--list"]) == 0
     out = capsys.readouterr().out
     lines = out.strip().splitlines()
-    assert len(lines) == len(subcommands.SUBCOMMANDS) == 30
+    assert len(lines) == len(subcommands.SUBCOMMANDS) == 31
     for subcommand in subcommands.SUBCOMMANDS:
         assert any(
             line.startswith(subcommand.name) and subcommand.summary in line
