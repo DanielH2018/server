@@ -6,7 +6,7 @@
 # HostDiskFull and the five UPS rules are critical, so Discord and email; the rest are
 # warnings, so Discord alone.
 # PiLoadHigh, PiMemoryLow, PiDiskFull, PiFilesystemReadOnly and PiMetricsMissing are the
-# Prometheus half of `pi_pressure`, and `PiPortDead` in extra-probes.yaml is the other half.
+# Prometheus half of `pi_pressure`.
 # PiUndervoltage and PiUndervoltageMissing are check_host_temp's.
 #
 # ONE COPY PER HOST. `service` must be a literal (scripts/validate/alert_conventions.py), and a
@@ -45,7 +45,6 @@
 # had no streak, so they have no `for:`. The numeric literals are the retired bridge env keys' values. A ported
 # threshold's `DECIDED:` marker on its rule is what a retune is reviewed against.
 #
-# DROPPED ON PURPOSE. The Pi's published-port arm is `PiPortDead` in extra-probes.yaml.
 # DECIDED: a Claude Code process running as a retired uid never pages. As an arm it held the
 # Memory tile DOWN near-continuously, because background jobs and fan-out still started as the
 # operator's uid, and it masked any real memory page, so no rule here reads it.

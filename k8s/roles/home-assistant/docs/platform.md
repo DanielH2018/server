@@ -99,7 +99,7 @@ automations do.
     then walks it right-to-left and takes the first entry it does not trust, so the list holds
     every address that can appear to the RIGHT of the client. In-cluster callers
     (monitor-bridge, homelab-mcp) and the exec probes send no XFF, so HA uses their peer
-    address. A WireGuard peer arrives as the Pi's LAN address, because wg-easy masquerades.
+    address. A WireGuard peer arrives as the Pi's LAN address, because the Pi's VPN masquerades.
   - `ip_ban_enabled: true`, `login_attempts_threshold: 5`.
 
   DECIDED: the whole pod CIDR, not Traefik's pod IP. Traefik's connection to HA is pod-to-pod,

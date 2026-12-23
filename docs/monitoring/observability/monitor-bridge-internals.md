@@ -57,7 +57,7 @@ The rules below shaped those memberships.
 - **`check.EXPORTER_DEPENDENT`** — `node` → `host_packages`. The disk, memory, host temperature and
   UPS checks left in M6 batch A1: the `hosts` rules start every missing-data arm from
   `up == 1`, so a dead exporter leaves them quiet beside `ScrapeTargetDown`. `pi_pressure` and
-  its `node-pi` entry left in batch B8, and `PiHostDown` inhibits `PiPortDead` in Alertmanager.
+  its `node-pi` entry left in batch B8.
 - **`startup_grace`** is one value of the same column as the gate names. The bridge holds
   nothing for it since M6 batch A6's Cutover-2: the row's rule in `bridge-exporter.yaml` carries
   `for: 10m`, which rides out the weekly reboot. The value stays so the rules and the table

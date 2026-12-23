@@ -106,8 +106,7 @@ def test_the_scrape_config_is_actually_parseable():
     assert "node" in _node_exporter_jobs()
 
 
-# The `hosts` rules and `PiPortDead` watch the Pi's exporter, so it feeds no bridge row. Its one dependent alert is held by an Alertmanager inhibit on
-# `PiHostDown` (alertmanager.yml.j2), so the map carries no `node-pi` key.
+# The `hosts` rules watch the Pi's exporter, so it feeds no bridge row and has no `node-pi` key.
 JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi"}
 
 

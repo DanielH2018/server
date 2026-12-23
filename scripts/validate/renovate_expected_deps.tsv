@@ -54,7 +54,6 @@ regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
 regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-compose/services/wg-easy/compose.yaml.j2	ghcr.io/wg-easy/wg-easy	docker	digest	-
 regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-ce	deb	-	-

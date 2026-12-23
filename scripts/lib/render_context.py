@@ -176,9 +176,8 @@ _HOSTS_KEYS = (
 def _hosts(inventory: Inventory) -> dict[str, dict]:
     """Each host's literal values of ``_HOSTS_KEYS``, keyed by host name.
 
-    ``group_vars``' ``k8s_pi_client_ip`` reads the Pi's address this way, and
-    observability's ``blackbox-pi-ports`` scrape job and artifacts' service index read the Pi's
-    ``compose_services``, so a strict render needs both. ``compose_services`` goes in
+    ``group_vars``' ``k8s_pi_client_ip`` reads the Pi's address this way, and artifacts'
+    service index reads the Pi's ``compose_services``, so a strict render needs both. ``compose_services`` goes in
     parsed by ``parse_containers_list``, because those templates pass it to the same
     filters as ``services``, which re-check no entry. A value goes in only while
     it holds no Jinja: here it would resolve against the rendered host's context, so a Pi value

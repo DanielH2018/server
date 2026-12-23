@@ -180,8 +180,7 @@ equivalent of the cluster checks above, backed by `probe_lib/pi_plane.py`.
   Pi's own live set by itself would repeat `monitors`' N/N-up mistake.
 - **`alerts --pi`** — scopes the firing-alert history to daniel-pi. An alert is the Pi's when
   its `job` is one of the Pi's scrape jobs in `prometheus.yml.j2`, or its `service` is
-  `daniel-pi`. The jobs are the `k8s_pi_client_ip` targets above plus `blackbox-pi-ports`,
-  whose targets are the Pi's published container ports (`PiPortDead`).
+  `daniel-pi`. The jobs are the `k8s_pi_client_ip` targets above.
 - **`pi containers`** — one ssh call to daniel-pi (`docker ps -aq` piped into `docker inspect`
   in the same remote shell, so this is a single ssh invocation regardless of container count)
   rendering name/image/status/health/networks for every container on the host. Flags a running

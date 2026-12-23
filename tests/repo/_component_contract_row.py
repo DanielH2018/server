@@ -120,5 +120,9 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "homelab-ups-watchdog.timer only reads and reports; upsmon is the actor that "
             "changes state, and k8s/roles/nut/CLAUDE.md documents it"
         ),
+        "hosts/components/pi-wireguard/component.yml": (
+            "homelab-pi-wireguard-check.timer only compares the tunnel with its config and "
+            "writes a metric"
+        ),
     },
 )

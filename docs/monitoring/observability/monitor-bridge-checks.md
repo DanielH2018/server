@@ -536,7 +536,7 @@ selectors to the series the writer emits. The reasoning behind each rule (the `u
 every missing-data arm, the per-host copies, the `unless on ()` that lets mains loss outrank the
 UPS runway arms) is in `k8s/roles/observability/files/rules/hosts.yaml`.
 Pi Pressure (M6 batch B8) retired into `PiLoadHigh`, `PiMemoryLow`, `PiDiskFull`,
-`PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`, and into `PiPortDead`. Its row,
+`PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`. Its row,
 tile, check body, verdicts, `PI_*` keys and push token are gone, and the 14 hand-written Kuma
 probe tiles retired into the `extra-probes` group beside it. The read-only arm (#2668) has no
 grace, like `KubeletCSIMountReadOnly`, because a read-only remount does not self-heal. The
@@ -544,21 +544,7 @@ filesystems are keyed by device, because the SD card is mounted twice (`/` and `
 and tmpfs is out, because log2ram's 128 MiB `/var/log` fills and flushes by design. The Pi's own
 rules exist because the `hosts.yaml` disk and memory rules name daniel-box and daniel-server: a
 90% memory floor on a 456 MB box would fire at 45.6 MB available, where `PiMemoryLow` fires at
-50 MB. The published-port arm is `PiPortDead`: one `tcp_connect` target per Pi container with a
-`port` in the `blackbox-pi-ports` job, held for 10 minutes, which is the bridge's two cycles. After a
-Pi restart a container can come back attached to no Docker network while it still reports
-`Up (healthy)`, because its healthcheck curls loopback inside its own netns. Its published port
-stops listening, and only a recreate restores it, because autoheal's restart loop re-enters the
-same empty sandbox. The rule's description carries that hint, and `ssh daniel-pi docker ps` tells
-a stopped container from a detached one. `PiHostDown` inhibits `PiPortDead`, as
-`EXPORTER_DEPENDENT["node-pi"]` suppressed the port arm while the Pi's exporter was down.
-`udp_port` is not probed, because a UDP port has no TCP-connect equivalent. The arm adds a named
-port and no reachability coverage: Kuma HTTP-monitored wg-easy and `ScrapeTargetDown` covered
-`alloy`, but nothing said which port went quiet, and the 2026-08-08 sweep across four monitors for
-that answer missed dozzle. The Pi limits carry `DECIDED:` markers in `hosts.yaml`, the port
-set is pinned in
-`tests/services/scraping/test_pi_publishing_containers.py`, and `PiPortDead`'s hold and recreate
-hint in `tests/services/scraping/test_extra_probe_targets.py`. A fourth node-exporter host needs only
+50 MB. The Pi limits carry `DECIDED:` markers in `hosts.yaml`. A fourth node-exporter host needs only
 its `observability_expected_hosts` entry. `scripts/dev/gen_host_rules.py` renders its per-host
 copies, and it raises the floors of `HostCoverageShortfall` and
 `HostTemperatureCoverageShortfall` to the host table's counts, so no host can go dark behind the

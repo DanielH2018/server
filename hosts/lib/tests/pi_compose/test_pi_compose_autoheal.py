@@ -146,7 +146,7 @@ def lifecycle_problems(services: dict[str, dict]) -> list[str]:
 def test_only_autoheal_and_its_proxy_join_the_lifecycle_network_is_clean(project):
     """The proxy accepts writes, so no other service in the project may reach it."""
     # fact: .claude/rules/docker.md#Conventions
-    assert "wg-easy" in project["services"]
+    assert "autoheal" in project["services"]
     assert lifecycle_problems(project["services"]) == []
 
 
@@ -155,8 +155,8 @@ def test_a_third_lifecycle_member_or_a_widened_proxy_is_flagged():
         "autoheal": {"networks": ["lifecycle"]},
         "docker-proxy-lifecycle": {"networks": ["lifecycle"]},
     }
-    joined = {**pair, "wg-easy": {"networks": ["proxy", "lifecycle"]}}
-    assert lifecycle_problems(joined) == ["wg-easy joins lifecycle"]
+    joined = {**pair, "other": {"networks": ["proxy", "lifecycle"]}}
+    assert lifecycle_problems(joined) == ["other joins lifecycle"]
     widened = {**pair, "docker-proxy-lifecycle": {"networks": ["lifecycle", "proxy"]}}
     assert lifecycle_problems(widened) == [
         "docker-proxy-lifecycle joins ['lifecycle', 'proxy'], not lifecycle alone"

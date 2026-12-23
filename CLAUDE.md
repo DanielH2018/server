@@ -10,8 +10,9 @@ services stop when a node goes down, and the `docs-refresh` cron regenerates it.
   Longhorn storage, most workloads.
 - `daniel-server` — k3s agent node: Intel XE graphics, LVM storage, UPS hardware and the
   `nut_host` shutdown chain.
-- `daniel-pi` — Raspberry Pi, the **only** Docker host (wg-easy, autoheal,
-  docker-proxy-lifecycle). It is LAN-only except its backup wg-easy, whose 51822/udp the router forwards. Its containers ship in its `homelab-daniel-pi` package.
+- `daniel-pi` — Raspberry Pi, the **only** Docker host (autoheal, docker-proxy-lifecycle).
+  It is LAN-only except its backup WireGuard, a host service whose 51822/udp the router
+  forwards. Its containers ship in its `homelab-daniel-pi` package.
 
 **A new service is a k3s role under `k8s/roles/<name>/`** unless it must run on the Pi.
 daniel-box and daniel-server have no Docker, so a Compose service there deploys nothing. The

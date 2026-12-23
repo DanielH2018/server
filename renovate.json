@@ -1335,7 +1335,7 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
+      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1366,24 +1366,6 @@
         "before 6am on the first day of the month"
       ],
       "updateNotScheduled": false
-    },
-    {
-      "description": "The Pi's wg-easy pin never automerges. wg-easy is the remote-access path into the LAN, so a bad image can cut the tunnel the operator would use to fix it, and a v15 bump is a migration. Scoped by file, not package name, so the cluster's wg-easy keeps its own rules (#4011).",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/wg-easy/compose.yaml.j2"
-      ],
-      "groupName": "pi image wg-easy (manual — a person lands it, then connects a peer from outside the LAN; a v15 bump is a migration, not a redeploy)",
-      "groupSingleUpdates": true,
-      "automerge": false,
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "rebaseWhen": "conflicted"
     },
     {
       "description": "Read the `apache/airflow` base tag `slim-X.Y.Z-pythonA.B` as a version, so Renovate offers version bumps and not digest bumps alone; the python suffix is the compatibility, so it never changes the interpreter.",

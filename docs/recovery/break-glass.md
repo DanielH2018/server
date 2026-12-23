@@ -140,7 +140,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
    wg-easy runs as a k8s workload (`k8s/roles/wg-easy/`). If daniel-box is rebuilt on new
    hardware, the forward's destination IP needs updating to match; the client subnet
    (`10.8.0.0/24`) and admin UI (`wg-easy.daniel-hunter.com`, behind Authelia) do not
-   change. The router also forwards `51822/udp` to `daniel-pi`, whose wg-easy is the backup
+   change. The router also forwards `51822/udp` to `daniel-pi`, whose own VPN is the backup
    way in when the cluster's endpoint is down. The operator confirmed that forward on
    2026-12-16. If the Pi is rebuilt, the forward's destination must match `server_ip` in
    `hosts/daniel-pi/vars.yml`.
@@ -665,7 +665,7 @@ so the rebuild creates both and the repo gains two commits: the recipient and th
 Check these before you start:
 
 - A client connects from outside the LAN through the cluster's wg-easy on `51820/udp` (item 6).
-  The Pi's wg-easy is down for the whole rebuild.
+  The Pi's backup VPN is down for the whole rebuild.
 - The old SD card is out of the Pi and kept unchanged, because it is the rollback.
 - The Pi is on Ethernet, because script step 4 masks `wpa_supplicant.service`.
 - daniel-box's host-package repository answers. Script step 5 installs from it and exits 1 when
@@ -697,7 +697,7 @@ that role fails its `pi-peer-backup-verify` gate.
     ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
     ```
 
-    Write down the fingerprint the last line prints, because step 6 compares it. The address must equal `server_ip` in `hosts/daniel-pi/vars.yml`. No package
+    Write down the fingerprint the last line prints, because step 8 compares it. The address must equal `server_ip` in `hosts/daniel-pi/vars.yml`. No package
     pins the address, so correct the router's DHCP reservation if it differs.
 4. To create the age key and run the one-time host steps, run the script through `sh`, because
     the boot partition is FAT. It prints the new public key.
@@ -716,83 +716,25 @@ that role fails its `pi-peer-backup-verify` gate.
     key**. `compose-run` refuses to start the project without `compose.env`, and
     `homelab-secrets` cannot write that file until the package carries ciphertext for this key.
     On daniel-box, run the re-encrypt from `secrets/`, commit, and merge through a PR. The merged
-    PR's host wait does not settle until step 10.
+    PR's host wait does not settle until step 9.
 
     ```bash
     sops updatekeys hosts/daniel-pi.sops.yaml
     ```
 
+    The backup VPN's two secrets have a file each, and no rule names those files. Encrypt each
+    one again for the new key, from the repo root. The value stays in the pipe:
+
+    ```bash
+    for name in pi_wireguard_private_key pi_wireguard_peers; do
+      sops decrypt --output-type json secrets/values/$name.sops.env | jq -r ".$name" |
+        uv run python scripts/secrets_mgmt/secret.py set $name
+    done
+    ```
+
     Wait until `uv run python scripts/diagnostics/probe.py builder` lists a `homelab-daniel-pi`
     version built from that merge.
-6. To restore the WireGuard keys, first create the directories on the Pi. The first line runs as
-    `ubuntu`, because `systemd-tmpfiles` refuses a parent that `ubuntu` does not own.
-
-    ```bash
-    install -d /home/ubuntu/server/containers/wg-easy
-    sudo install -d -o root -g root -m 0755 /home/ubuntu/server/containers/wg-easy/config
-    ```
-
-    Then trust the Pi's new SSH host key on daniel-box, because the copy sends client private
-    keys over this connection. The `pi-ssh-name` component pins the old key in
-    `/etc/ssh/ssh_known_hosts`, and `ssh` refuses a changed key without asking, so this step
-    trusts the new key in your own `known_hosts` only. Run `ssh-keygen -R` once for `daniel-pi`
-    and once for the inventory's `server_ip`. Then run
-    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi true`, and answer `yes` only when the
-    `ED25519` fingerprint it shows equals the one from step 3. If they differ, stop: something
-    other than the rebuilt Pi answered.
-
-    Then copy `wg0.conf`, `wg0.json` and `wg-easy.db` from daniel-box, outside the 23:00 window of
-    the `pi-peer-backup` CronJob. The Pi runs wg-easy v15, which keeps its peers and settings in
-    `wg-easy.db`. The pipe writes no client private key to daniel-box's disk.
-
-    ```bash
-    image=$(sudo k3s kubectl -n homelab get cronjob pi-peer-backup \
-        -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')
-    sudo k3s kubectl -n homelab apply -f - << EOF
-    apiVersion: v1
-    kind: Pod
-    metadata:
-      name: wg-easy-restore
-    spec:
-      restartPolicy: Never
-      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
-      containers:
-        - name: restore
-          image: $image
-          command: [sleep, "3600"]
-          volumeMounts: [{name: data, mountPath: /data}]
-      volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: pi-peer-backup-data}
-    EOF
-    sudo k3s kubectl -n homelab wait --for=condition=Ready pod/wg-easy-restore --timeout=300s
-    sudo k3s kubectl -n homelab exec wg-easy-restore -- ls -l --full-time /data/peers
-    ```
-
-    Read the listing before you copy:
-
-    - **`wg-easy.db` is there and not empty.** Run the copy below as written. It names each file,
-      so a missing one makes `tar` fail and tells you the restore is incomplete. Do not archive
-      the directory itself, because its mode would replace the mode of the Pi's directory.
-    - **The listing also shows `wg-easy.db-wal`.** Add that name to the `tar` only when its time
-      is not older than the database's. The nightly pull never deletes a file, so an older one is
-      left from an earlier night and does not belong to this database.
-    - **`wg-easy.db` is missing or empty.** Remove its name from the `tar`, copy the other two
-      files, and follow *A backup with no database* at the end of step 8.
-
-    ```bash
-    set -o pipefail
-    sudo k3s kubectl -n homelab exec wg-easy-restore -- \
-        tar -C /data/peers -cf - wg0.conf wg0.json wg-easy.db |
-        ssh daniel-pi \
-        'sudo tar -C /home/ubuntu/server/containers/wg-easy/config --no-same-owner -xf -'
-    echo "copy exit: $?"
-    sudo k3s kubectl -n homelab delete pod wg-easy-restore
-    ```
-
-    Go on only when the copy's exit code is 0.
-
-7. To install the packages and write the first integrity baselines, run the whole script. It
+6. To install the packages and write the first integrity baselines, run the whole script. It
     takes over an hour on this board. When it stops, read the reason on stderr, fix the cause, and
     run the same command again. A rerun resumes an unfinished baseline.
 
@@ -800,41 +742,35 @@ that role fails its `pi-peer-backup-verify` gate.
     sudo sh /boot/firmware/bootstrap-host.sh daniel-pi
     ```
 
-8. To start the Compose project and move `/var/log` to RAM, reboot the Pi. Script step 6 only
+7. To start the Compose project and move `/var/log` to RAM, reboot the Pi. Script step 6 only
     installs the Docker engine, and `log2ram` mounts only at boot. After the reboot, check each:
 
     ```bash
     findmnt /var/log
     ls /var/lib/rkhunter/db/rkhunter.dat
-    systemctl is-active homelab-compose.service
+    systemctl is-active homelab-wireguard.service homelab-compose.service
     sudo docker ps
     ```
 
     `findmnt` shows a tmpfs, `ls` finds the rkhunter database, `systemctl is-active` prints
-    `active`, and `docker ps` lists `wg-easy`, `autoheal` and
-    `docker-proxy-lifecycle` running.
+    `active` twice, and `docker ps` lists `autoheal` and `docker-proxy-lifecycle` running.
     The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
+8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the
+    old key in `/etc/ssh/ssh_known_hosts`, and `ssh` refuses a changed key without asking. Run
+    `ssh-keygen -R` once for `daniel-pi` and once for the inventory's `server_ip`. Then run
+    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi true`, and answer `yes` only when the
+    `ED25519` fingerprint it shows equals the one from step 3. If they differ, stop: something
+    other than the rebuilt Pi answered.
 
-    **A backup with no database.** Skip this when step 6 copied `wg-easy.db`. Without it, wg-easy
-    starts with no peers and shows its setup wizard:
-
-    1. From the LAN, open the Pi's admin UI at `http://<server_ip>:51821` and run the setup
-        wizard. Choose to import an existing configuration, and give it the backup's `wg0.json`,
-        which step 6 put in the Pi's `config/` directory. The wizard is the only import path for
-        that file. Give `51822` as the port clients dial.
-    1. In the Admin Panel, under *Interface*, set the interface port to 51822. The wizard leaves
-        it at 51820, and no peer can handshake until it matches the port the container publishes.
-    1. Compare the peers the UI lists with the clients you expect. A peer added after the move to
-        v15 is in no `wg0.json`, so create it again.
-9. To re-pin the host key, write the key fields of
-    `ssh daniel-pi cat /etc/ssh/ssh_host_ed25519_key.pub` to
+    Then write the key fields of
+    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi cat /etc/ssh/ssh_host_ed25519_key.pub` to
     `ssh_host_ed25519_key` in `hosts/daniel-pi/vars.yml`, with the fingerprint in the
     comment above it. That value is the repo's one copy of the key. Merge it through a PR.
     `promote` applies the new `pi-peer-backup-ssh` Secret, and the next host package update on daniel-box and
     daniel-server ships the new `/etc/ssh/ssh_known_hosts`. Each other account that has the
     old key in its `known_hosts`, such as the agent user, needs the same `ssh-keygen -R`.
-10. To make the Pi report the applied version, start the updater on the Pi. Only the updater
+9. To make the Pi report the applied version, start the updater on the Pi. Only the updater
     writes `homelab_host_applied_info`, and its poll starts it only for a newer publish.
 
     ```bash
@@ -843,7 +779,7 @@ that role fails its `pi-peer-backup-verify` gate.
 
     When it fails or logs a hold, read `journalctl -u homelab-updater -u homelab-reconcile`, fix
     the cause, and run `sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest`.
-11. To accept the rebuild, run these reads on daniel-box. An agent can run them.
+10. To accept the rebuild, run these reads on daniel-box. An agent can run them.
 
     ```bash
     uv run python scripts/diagnostics/probe.py metric 'homelab_host_applied_info{host="daniel-pi"}'
@@ -855,19 +791,17 @@ that role fails its `pi-peer-backup-verify` gate.
     the second must read 0. A landing's host wait reads the first series, so a Pi that cannot
     write its textfile directory leaves every later host landing waiting.
 
-    Then prove the two remaining paths, which are **operator-only**. To prove the peer backup, run
-    `sudo k3s kubectl -n homelab create job ppb-manual --from=cronjob/pi-peer-backup` on
-    daniel-box, and read its verdict with
-    `uv run python scripts/diagnostics/probe.py loki-query '{container="pi-peer-backup"}'`. Delete
-    the job afterwards. To prove WireGuard, follow steps 5 to 7 of *Access-path proof after the
-    install* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
-    rebuild.
-12. To retire the old key after acceptance, remove it from the Pi's creation rule, run step 5's
-    `sops updatekeys`, and merge through a PR. Item 12 says when a lost or exposed card also
+    Then prove the backup VPN, which is **operator-only**. Follow *Prove the path from outside the
+    LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
+    rebuild. `PiPeerBackupFailed` fires after a rebuild, because the folder that job copies is
+    gone. The encrypted secrets hold the same keys, and
+    [ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) retires the job.
+11. To retire the old key after acceptance, remove it from the Pi's creation rule, run step 5's
+    commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.
 
-To roll back at any step before step 12, put the old SD card back in the Pi and revert the
-host-key pin commit if step 9 merged one. The old age key stays a recipient until step 12, so the
+To roll back at any step before step 11, put the old SD card back in the Pi and revert the
+host-key pin commit if step 8 merged one. The old age key stays a recipient until step 11, so the
 old card still decrypts the next package. Leave the recipient commit in place until the next
 rebuild.
 
@@ -1015,7 +949,7 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
    and neither returned until #7628's firmware change, which no run has re-proved.
 5. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
-   running, and its wg-easy stays a way in from outside the LAN while the cluster is off.
+   running, and its VPN stays a way in from outside the LAN while the cluster is off.
 6. When the power comes back, follow the next scenario. Its last two steps clear the promotion
    hold and the wake hold.
 

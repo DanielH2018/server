@@ -1,41 +1,27 @@
-"""M6 batch B8's probe jobs reproduce Kuma's 14 hand-written tiles and the Pi's published ports.
+"""observability's `blackbox-extra` scrape job probes each hand-written target.
 
-observability's `prometheus.yml.j2` renders two scrape jobs for blackbox_exporter: `blackbox-extra`
-(one target per hand-written non-push tile that has a probe) and `blackbox-pi-ports` (one
-`tcp_connect` target per container the Pi publishes a port for). These guards render both from the
-real inventory and hold each to the thing it replaces
-(ADR-0026). Cutover-a1 deleted
-the tiles, so the target addresses, modules and tiers are literals here, copied from the deleted
-tiles' declarations (`git show 50f2b2c410:k8s/roles/uptime-kuma/templates/static-monitors.yaml.j2`).
-A target added after the cutover, such as `vault-mcp`'s, has no tile and is listed beside them.
-The ical-proxy target moved off its tile's `/calendar1.ics` to `/health`, which also fails on a
-stale feed.
+The guards render the job from the real inventory and hold its addresses, modules and tiers to
+the literals here. The ical-proxy target is `/health`, not `/calendar1.ics`, because `/health`
+also fails on a stale feed.
 
-The rejecting halves are `test_a_published_port_the_job_lacks_is_flagged`,
-`test_an_all_clear_pointed_at_an_app_route_is_flagged` and
+The rejecting halves are `test_an_all_clear_pointed_at_an_app_route_is_flagged` and
 `test_an_untiered_service_probe_leaves_the_critical_tier`. The named members are the Mosquitto
-target, the keyword target that expects `OK`, and `wg-easy` on 51821.
+target and the keyword target that expects `OK`.
 
 Run: uv run pytest tests/services/scraping/test_extra_probe_targets.py
 """
 
-import copy
-
 from _helpers import K8S_ROLES
 from _k8s_render import host_context, render_role_template
-from renderer.template_filters.entry_fields import published_ports
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.template_filters.service_tier import in_service_tier
 
-OBS = K8S_ROLES / "observability"
 BLACKBOX = K8S_ROLES / "blackbox-exporter"
-PI_PORTS_JOB = "blackbox-pi-ports"
 EXTRA_JOB = "blackbox-extra"
 
 # The substring is the port or path the deleted tile named.
 PROBES = {
-    ("wg-easy", "http_2xx"): ":51821",
     ("email-to-rss", "http_2xx"): "/admin/login",
     ("ical-proxy", "http_2xx"): ":5000/health",
     ("livesync", "http_401"): "livesync.local.",
@@ -59,21 +45,13 @@ KEYWORDS = {"http_body_ok": "ok", "http_body_OK": "OK"}
 
 
 def rendered_jobs(
-    pi_services: list[dict] | None = None,
     box_containers: list[dict] | None = None,
 ) -> dict[str, dict]:
     """Every scrape job of the rendered `prometheus.yml`, by name.
 
-    `pi_services` replaces the Pi's `compose_services`; `box_containers` replaces the cluster's.
+    `box_containers` replaces the cluster's services.
     """
-    overrides = {}
-    if pi_services is not None:
-        hosts = copy.deepcopy(host_context()["hosts"])
-        hosts["daniel-pi"]["compose_services"] = pi_services
-        overrides["hosts"] = hosts
-    if box_containers is not None:
-        overrides["services"] = box_containers
-    overrides = overrides or None
+    overrides = None if box_containers is None else {"services": box_containers}
     text = render_role_template("observability", "prometheus.yaml", overrides)
     docs: list[dict] = [
         as_object(doc, "prometheus.yaml")
@@ -89,20 +67,14 @@ def rendered_jobs(
 
 def targets(
     job: str,
-    pi_services: list[dict] | None = None,
     box_containers: list[dict] | None = None,
 ) -> dict[str, dict]:
     """A job's targets, each mapped to its labels."""
     return {
         target: item["labels"]
-        for item in rendered_jobs(pi_services, box_containers)[job]["static_configs"]
+        for item in rendered_jobs(box_containers)[job]["static_configs"]
         for target in item["targets"]
     }
-
-
-def pi_containers() -> list[dict]:
-    """Every Pi service entry, from the package's `compose_services`."""
-    return copy.deepcopy(host_context()["hosts"]["daniel-pi"]["compose_services"])
 
 
 def extra_probes() -> list[tuple[str, str, str, str]]:
@@ -206,11 +178,7 @@ def test_every_module_a_target_names_is_in_blackbox_yml():
         yaml_fast.safe_load((BLACKBOX / "files" / "blackbox.yml").read_text()),
         "blackbox.yml",
     )
-    used = {
-        labels["module"]
-        for job in (EXTRA_JOB, PI_PORTS_JOB)
-        for labels in targets(job).values()
-    }
+    used = {labels["module"] for labels in targets(EXTRA_JOB).values()}
     assert used <= config["modules"].keys(), sorted(used - config["modules"].keys())
     for module, keyword in KEYWORDS.items():
         regexp = config["modules"][module]["http"]["fail_if_body_not_matches_regexp"]
@@ -228,76 +196,3 @@ def test_the_rendered_configmap_names_the_lan_domain_in_the_dns_module():
         config["modules"]["dns_a_homepage"]["dns"]["query_name"]
         == f"homepage.local.{domain}"
     )
-
-
-def test_the_pi_job_has_one_target_per_published_port():
-    containers = pi_containers()
-    address = host_context()["hosts"]["daniel-pi"]["server_ip"]
-    expected = {
-        f"{address}:{port}": name
-        for name, port in (pair.split(":") for pair in published_ports(containers))
-    }
-    got = {
-        target: labels["service"] for target, labels in targets(PI_PORTS_JOB).items()
-    }
-    assert got == expected
-    assert got[f"{address}:51821"] == "wg-easy"
-    assert {labels["module"] for labels in targets(PI_PORTS_JOB).values()} == {
-        "tcp_connect"
-    }
-
-
-def test_a_published_port_the_job_lacks_is_flagged():
-    containers = [*pi_containers(), {"name": "newpub", "port": 9999}]
-    address = host_context()["hosts"]["daniel-pi"]["server_ip"]
-    assert f"{address}:9999" in targets(PI_PORTS_JOB, containers)
-    assert f"{address}:9999" not in targets(PI_PORTS_JOB)
-
-
-def pi_port_dead_rule() -> dict:
-    rules: dict = as_object(
-        yaml_fast.safe_load(
-            (OBS / "files" / "rules" / "extra-probes.yaml").read_text()
-        ),
-        "extra-probes.yaml",
-    )
-    [rule] = [r for r in rules["groups"][0]["rules"] if r["alert"] == "PiPortDead"]
-    return rule
-
-
-def test_pi_port_dead_holds_the_retired_rows_down_streak():
-    # The rule holds a dead port for PI_PORTS_CONSECUTIVE (2) bridge cycles of INTERVAL (300s), so a
-    # seconds-long container recreate during a Pi deploy pages nobody.
-    assert pi_port_dead_rule()["for"] == f"{2 * 300 // 60}m"
-
-
-def recreate_hint_problems(rule: dict) -> list[str]:
-    """Why `rule` would page a dead Pi port without telling the reader what to do about it."""
-    problems = []
-    if rule["expr"] != 'probe_success{job="blackbox-pi-ports"} == 0':
-        problems.append(
-            "does not fire on a refused connect to a blackbox-pi-ports target"
-        )
-    description = rule["annotations"]["description"]
-    for needle in ("RECREATE", "docker ps"):
-        if needle not in description:
-            problems.append(f"description lacks {needle!r}")
-    return problems
-
-
-def test_pi_port_dead_fires_on_a_refused_connect_and_names_the_recreate_hint():
-    # A Pi container that comes back attached to no network keeps `Up (healthy)` while its port is
-    # closed;
-    # only a recreate restores it.
-    assert recreate_hint_problems(pi_port_dead_rule()) == []
-
-
-def test_a_pi_port_rule_that_loses_its_hint_or_its_selector_is_flagged():
-    rule = copy.deepcopy(pi_port_dead_rule())
-    rule["annotations"]["description"] = "A Pi port is closed."
-    rule["expr"] = 'probe_success{job="blackbox-extra"} == 0'
-    assert recreate_hint_problems(rule) == [
-        "does not fire on a refused connect to a blackbox-pi-ports target",
-        "description lacks 'RECREATE'",
-        "description lacks 'docker ps'",
-    ]

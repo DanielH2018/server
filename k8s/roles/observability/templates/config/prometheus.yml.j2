@@ -208,10 +208,6 @@ scrape_configs:
     scrape_interval: 1m
     metrics_path: /probe
     static_configs:
-      # Pi target needs 30s: at the 10s default a loaded Pi's probes stop at blackbox's 9.5s
-      # cap.
-      - targets: ['http://{{ hosts['daniel-pi'].server_ip }}:51821']
-        labels: {service: wg-easy, module: http_2xx, page_tier: warning, __scrape_timeout__: 30s}
       - targets: ['https://email-rss.{{ domain }}/admin/login']
         labels: {service: email-to-rss, module: http_2xx, page_tier: warning}
       - targets: ['http://ical-proxy.{{ k8s_namespace }}.svc.cluster.local:5000/health']
@@ -242,27 +238,6 @@ scrape_configs:
         labels: {service: nut, module: tcp_connect, page_tier: warning}
       - targets: ['http://airflow-scheduler.{{ k8s_namespace }}.svc.cluster.local:8974/health']
         labels: {service: airflow, module: http_2xx, page_tier: own-rule}
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [module]
-        target_label: __param_module
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
-  # This job catches a container that comes back attached to no Docker network (port stays
-  # closed).
-  - job_name: blackbox-pi-ports
-    scrape_interval: 1m
-    # A contended Pi can take over 10s to accept a connect, reported as a closed port.
-    scrape_timeout: 30s
-    metrics_path: /probe
-    static_configs:
-{% for published in ((hosts['daniel-pi'].compose_services | published_ports) | sort) %}
-      - targets: ['{{ hosts['daniel-pi'].server_ip }}:{{ published.split(':')[1] }}']
-        labels: {service: {{ published.split(':')[0] }}, module: tcp_connect}
-{% endfor %}
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
