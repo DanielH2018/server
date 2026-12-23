@@ -60,9 +60,8 @@ def deployment(ctx: Context, port: int) -> Manifest:
             {"name": "POLL_INTERVAL", "value": "20"},
             {"name": "METRICS_PORT", "value": str(port)},
             {"name": "DB_PATH", "value": "/data/stats.db"},
-            # Keeps the first-run query under Loki's ~30d max_query_length. There is no
-            # Valheim history to find in that window, so this is a ceiling, not an
-            # expectation.
+            # Keeps the first query after a fresh DB or a long stop under Loki's 721h
+            # max_query_length.
             {"name": "BACKFILL_DAYS", "value": "28"},
         ],
         "ports": [{"containerPort": port}],

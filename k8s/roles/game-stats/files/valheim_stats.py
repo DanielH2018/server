@@ -45,7 +45,7 @@ Environment (all optional except METRICS_PORT):
     POLL_INTERVAL     seconds between Loki polls (default 20)
     HTTP_TIMEOUT      seconds allowed per Loki request (default 10)
     DB_PATH           SQLite file holding the stats (default /data/stats.db)
-    BACKFILL_DAYS     days of Loki history read on a first run (default 28)
+    BACKFILL_DAYS     most days of Loki history a start reads back (default 28)
     LOKI_PAGE_LIMIT   lines per Loki page (default 5000)
     HEALTH_MAX_AGE    seconds without a poll before health fails (default 3 * POLL_INTERVAL + 30)
 """
@@ -61,7 +61,6 @@ import stats_lib
 _env = stats_lib.env
 log = stats_lib.log
 extract_entries = stats_lib.extract_entries
-initial_cursor = stats_lib.initial_cursor
 escape_label_value = stats_lib.escape_label_value
 
 LOKI_URL = _env("LOKI_URL", "http://loki-homelab:3100").rstrip("/")
@@ -69,9 +68,8 @@ LOKI_QUERY = _env("LOKI_QUERY", '{container="valheim"}')
 POLL_INTERVAL = int(_env("POLL_INTERVAL", "20"))
 HTTP_TIMEOUT = int(_env("HTTP_TIMEOUT", "10"))
 DB_PATH = _env("DB_PATH", "/data/stats.db")
-# Stay under Loki's max_query_length (~721h) or the
-# first-run query 400s. Valheim has no history to backfill (it was archived long before
-# this Loki existed), so this only ever covers the current server's uptime.
+# Stay under Loki's max_query_length (721h), or the first query after a fresh DB or a long stop
+# 400s.
 BACKFILL_DAYS = float(_env("BACKFILL_DAYS", "28"))
 LOKI_PAGE_LIMIT = int(_env("LOKI_PAGE_LIMIT", "5000"))
 HEALTH_MAX_AGE = int(_env("HEALTH_MAX_AGE", str(3 * POLL_INTERVAL + 30)))
@@ -147,8 +145,6 @@ class StatsState:
         # SteamID <-> name, needed because a disconnect names only the SteamID.
         self.steam_to_name = {}
         self.pending_steam_id = None
-        # name -> last heartbeat whose count covered every open session, theirs included.
-        self.last_present = {}
         self.ambiguous = False
         # name -> highest playtime a read has returned for the open session.
         self.exposed = {}
@@ -173,19 +169,17 @@ class StatsState:
             p["sessions"] += 1
             p["open_start"] = None
             p["last_seen"] = ts
-            self.last_present.pop(name, None)
             self.exposed.pop(name, None)
 
     def _close_stale(self, name: str, ts: float) -> None:
         """Closes a session whose disconnect was missed, at the last time it was seen.
 
-        Ending it at `ts` would bank every hour since as playtime, so it ends at the
-        later of the player's own last event and the last heartbeat that accounted for
-        their session. Another player's presence never extends it.
+        Ending it at `ts` would bank every hour since as playtime, so it ends at
+        `last_seen`: the later of the player's own last event and the last heartbeat that
+        accounted for their session. Another player's presence never extends it.
         """
         p = self.players[name]
         end = min(ts, self._last_evidence(name))
-        self.last_present.pop(name, None)
         self.exposed.pop(name, None)
         p["total_playtime"] += max(0.0, end - p["open_start"])
         p["sessions"] += 1
@@ -194,7 +188,7 @@ class StatsState:
 
     def _last_evidence(self, name: str) -> float:
         p = self.players[name]
-        return max(p["last_seen"] or p["open_start"], self.last_present.get(name, 0.0))
+        return p["last_seen"] or p["open_start"]
 
     def _open_sessions(self) -> list[str]:
         return [n for n, p in self.players.items() if p["open_start"] is not None]
@@ -215,7 +209,7 @@ class StatsState:
                 self._close_stale(n, ts)
         elif not self.ambiguous:
             for n in open_names:
-                self.last_present[n] = ts
+                self.players[n]["last_seen"] = ts
 
     def apply(self, kind: str, value, ts: float) -> None:
         """Applies one console event (connect/spawn/death/disconnect/restart/heartbeat).
@@ -425,8 +419,7 @@ class Store(stats_lib.SqliteStore):
 
         Returns:
             A StatsState populated from the players and steam_names tables, with
-            last_event_ts approximated from each player's last_seen (see the note below
-            for its one blind spot).
+            last_event_ts approximated from each player's last_seen.
         """
         st = StatsState()
         for name, tot, sess, deaths, fs, ls, css in self.conn.execute(
