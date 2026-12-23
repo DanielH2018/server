@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 
 import yaml
 
+from lib.secret_store import VALUES_PATH
+
 # Package-qualified: a bare `import rotation_tools` binds a SECOND module object in a pytest
 # session.
 from secrets_mgmt.rotation_tools import RotationTools
@@ -44,6 +46,9 @@ def build_tools(f: Fakes) -> tuple[RotationTools, list]:
         calls.append(("git", args, {}))
         if f.git_error is not None:
             raise f.git_error
+        # No secret in this history has its own file.
+        if VALUES_PATH in args:
+            return ""
         if args[0] == "log":
             return log + "\n"
         # A named AssertionError carrying the argv, the shape every sibling fake raises

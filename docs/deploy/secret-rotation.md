@@ -219,9 +219,12 @@ line. A secret that gains or loses a reader needs its value again, through `set`
 cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
 ```
 
-Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit's git-derived
-rotation date does not read `secrets/values/`, so record a rotation of such a secret with
-`secret_rotation.py record --key <name> --last-rotated <date>`.
+The audit dates a rotation from the file's git history, as it does for `secrets.yml`. A move is
+no rotation, so the secret keeps the date it had.
+
+Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit reads any new
+ciphertext as a rotation, so a `set` that repeats the same value for a new reader resets the
+secret's date.
 
 ## Tiers
 
@@ -532,7 +535,7 @@ pod rolls, and the old credential still works. The registry marks them `source: 
 
 Verify against the app, not the deploy: a login, an API call, a monitor past its grace window.
 `audit` cannot tell the cases apart — it derives `last_rotated` from the git history of
-`secrets.yml`, so committing the copy advances the date either way. Before calling any
+the stored value, so committing the copy advances the date either way. Before calling any
 rotation done, grep the key across `k8s/`, `hosts/`, `estate/` and `scripts/`, and ask whether
 a hit *writes* it to the app or only reads it; a single reader means SOPS is a record. Mark that key `source: record` in the
 registry and add its mechanism bullet above.
