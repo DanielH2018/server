@@ -194,7 +194,7 @@ files:
   - {src: templates/claude-memory-sync.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-memory-sync.timer, when: "claude_code_memory_sync_enabled"}
   # Tags and textfiles keep the names `sync-artifacts` and `claude-otel-health`, which Loki and
   # host-checks rules read.
-  - {src: tmpfiles.d/homelab-claude-tmp-age.conf, dst: /usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf}
+  - {src: tmpfiles.d/homelab-claude-tmp-age.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf}
   - {src: tmpfiles.d/homelab-claude-agent-checks.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-claude-agent-checks.conf, when: "claude_code_agent_user_enabled and claude_code_agent_check_units | length > 0"}
   - {src: tmpfiles.d/homelab-artifacts.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-artifacts.conf, when: "inventory_hostname == artifacts_k8s_node"}
   - {src: templates/sync-artifacts.sh.j2, dst: /usr/lib/homelab/sync-artifacts, mode: "0755", when: "inventory_hostname == artifacts_k8s_node"}
