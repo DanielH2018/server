@@ -262,7 +262,9 @@ the package, and `homelab-compose.service` runs the project.
   UI is still the Pi's LAN address on `51821/tcp`, and the generated client configs still name
   `wireguard.<domain>:51822`. The Pi's `ufw` needs no rule for either port, because Docker's `nat`
   and FORWARD rules bypass the `ufw` INPUT chain.
-- **The keys.** The WireGuard keys and client config are `wg0.conf` and `wg0.json` in
+- **The keys.** wg-easy v15 keeps its peers and settings in `wg-easy.db`, and writes the
+  WireGuard configuration `wg0.conf` from it. `wg0.json` is v14's peer list, which only the
+  setup wizard's import reads. All three are in
   `/home/ubuntu/server/containers/wg-easy/config/`, the directory the pi-peer-backup CronJob
   pulls nightly. The move recreates the container and leaves that directory in place. A
   `tmpfiles.d` line for it copies the live mode and owner (755 root), so a rebuilt Pi has the
@@ -283,8 +285,8 @@ from a LAN session and are **operator-only**. An agent does not run them.
    `sudo systemctl stop homelab-updater.timer`. Do not reboot the Pi until step 4, because a
    reboot re-arms the timer.
 2. **Before merging, record the keys' fingerprint.** On the Pi, run
-   `sha256sum /home/ubuntu/server/containers/wg-easy/config/wg0.conf /home/ubuntu/server/containers/wg-easy/config/wg0.json`.
-   Note the two hashes, which reveal no key. Also note the peer count with
+   `sudo sha256sum /home/ubuntu/server/containers/wg-easy/config/wg0.conf /home/ubuntu/server/containers/wg-easy/config/wg0.json /home/ubuntu/server/containers/wg-easy/config/wg-easy.db`.
+   Note the three hashes, which reveal no key. Also note the peer count with
    `docker exec wg-easy wg show wg0 peers | wc -l`.
 3. **After the builder publishes the merge commit's package,** run
    `sudo systemctl start homelab-updater.service`. This is the attended install. Reconcile
@@ -294,7 +296,9 @@ from a LAN session and are **operator-only**. An agent does not run them.
       health probe is the image's `wg show`, and the Pi widens it to a 60s timeout.
     - `docker port wg-easy` shows `51822/udp` on every interface and `51821/tcp` on the Pi's
       LAN address only.
-    - The `sha256sum` of step 2 prints the same two hashes, and the peer count is unchanged.
+    - The `sha256sum` of step 2 prints the same hashes for `wg0.conf` and `wg0.json`, and the
+      peer count is unchanged. The hash of `wg-easy.db` can differ, because wg-easy writes to its
+      database while it runs. The file must exist and not be empty.
     - `systemctl is-active homelab-updater.timer` prints `active`.
 5. **Connect a client through the Pi's endpoint.** Use a client config that the Pi's instance
    generated before the move, and connect from outside the LAN, such as a phone on cellular

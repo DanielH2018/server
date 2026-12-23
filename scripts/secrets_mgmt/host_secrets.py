@@ -42,22 +42,19 @@ from pathlib import Path
 
 import yaml
 
-from lib import secret_store, yaml_fast
+from lib import secret_store
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_vars import Run, SopsFailed, decrypt, encrypt
 from secrets_mgmt.cluster_vars_check import Tree
+from secrets_mgmt.consumers import PLAIN_NAME, load_mapping, tree_hosts, tree_keys
 from secrets_mgmt.git_dates import SECRETS_GIT_PATH, ciphertext_rotation_commits
 from secrets_mgmt.rotation_tools import RotationTools
 
 HOSTS_GIT_DIR = "secrets/hosts"
 SUFFIX = ".sops.yaml"
-# A host name is one plain path piece, which keeps a joined path under its directory.
-_HOST = re.compile(r"[a-z][a-z0-9-]*")
 _CIPHERTEXT = re.compile(r"ENC\[AES256_GCM,.*\]")
-# The directories under hosts/ that are not a host's own.
-_NOT_HOSTS = frozenset({"components", "packages", "lib", "keys"})
 
 
 def host_files(root: Path) -> dict[str, Path]:
@@ -67,46 +64,6 @@ def host_files(root: Path) -> dict[str, Path]:
         path.name.removesuffix(SUFFIX): path
         for path in sorted(directory.glob("*" + SUFFIX))
     }
-
-
-def _load(path: Path) -> dict:
-    data = yaml_fast.safe_load(path.read_text()) if path.is_file() else None
-    return data if isinstance(data, dict) else {}
-
-
-def _unit_keys(spec: dict) -> set[str]:
-    """The keys one `package.yml` or `component.yml` names: its credentials and output keys."""
-    keys = {str(k) for k in spec.get("credentials") or []}
-    for output in spec.get("outputs") or []:
-        if isinstance(output, dict):
-            keys |= {str(k) for k in output.get("keys") or []}
-    return keys
-
-
-def tree_keys(root: Path, host: str) -> frozenset[str]:
-    """The secret keys `hosts/<host>/package.yml` and its components name.
-
-    These are the credentials `homelab-secrets` materialises and the keys each declared
-    output's placeholders use. A host with no `package.yml`
-    names none.
-    """
-    spec = _load(root / "hosts" / host / "package.yml")
-    keys = _unit_keys(spec)
-    for name in spec.get("components") or []:
-        if isinstance(name, str) and _HOST.fullmatch(name):
-            keys |= _unit_keys(
-                _load(root / "hosts" / "components" / name / "component.yml")
-            )
-    return frozenset(keys)
-
-
-def tree_hosts(root: Path) -> list[str]:
-    """Every host that has a package spec, sorted."""
-    return sorted(
-        path.parent.name
-        for path in (root / "hosts").glob("*/package.yml")
-        if path.parent.name not in _NOT_HOSTS
-    )
 
 
 def _key_problems(host: str, carried: set[str], named: frozenset[str]) -> list[str]:
@@ -125,7 +82,7 @@ def _plaintext_problems(host: str, path: Path) -> list[str]:
     """Each value of the file that is not an `ENC[...]` string. Names the key, never a value."""
     return [
         f"{HOSTS_GIT_DIR}/{host}{SUFFIX}: {key} is not SOPS ciphertext"
-        for key, value in sorted(_load(path).items())
+        for key, value in sorted(load_mapping(path).items())
         if key != "sops"
         and not (isinstance(value, str) and _CIPHERTEXT.fullmatch(value))
     ]
@@ -159,7 +116,9 @@ def _freshness_problems(
     for host, path in files.items():
         rel = f"{HOSTS_GIT_DIR}/{host}{SUFFIX}"
         copies = ciphertext_rotation_commits(tools, rel)
-        for key in sorted(k for k in _load(path) if k != "sops" and k not in own):
+        for key in sorted(
+            k for k in load_mapping(path) if k != "sops" and k not in own
+        ):
             if key not in source:
                 out.append(f"{rel}: {key} has no commit in {SECRETS_GIT_PATH}")
             elif key not in copies:
@@ -194,7 +153,7 @@ def check(root: Path, tools: RotationTools) -> list[str]:
             problems.append(
                 f"{HOSTS_GIT_DIR}/{host}{SUFFIX}: hosts/{host}/package.yml does not exist"
             )
-        carried = {k for k in _load(files[host]) if k != "sops"}
+        carried = {k for k in load_mapping(files[host]) if k != "sops"}
         problems += [
             f"{HOSTS_GIT_DIR}/{host}{SUFFIX}: {key} has its own file under "
             f"{secret_store.VALUES_PATH} (run sync)"
@@ -213,7 +172,7 @@ def sync(root: Path, host: str, run: Run = subprocess.run) -> int:
     The plaintext reaches `sops` on stdin and never an argv or a file. A failure leaves the
     old file in place, because the new one is written through a temporary file and renamed.
     """
-    if not _HOST.fullmatch(host):
+    if not PLAIN_NAME.fullmatch(host):
         print(f"sync: {host!r} is not a plain host name", file=sys.stderr)
         return FAILED
     keys = tree_keys(root, host)

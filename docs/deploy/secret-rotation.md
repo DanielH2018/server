@@ -98,15 +98,19 @@ A value can have several consumers Flux applies, as `peanut_password` does for h
 peanut, and a host package can read it too. Every step that handles the value is **operator-only**.
 
 1. Set the new value with `sops set` (**operator-only**).
-2. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write` (**operator-only**). Commit
-   `secrets.yml`, the cluster files it rewrote and the registry together, then open the PR.
-3. Run `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <key>`. It prints the
-   Flux path for each k8s consumer, and a command for each host package.
-4. Land the PR with `land.sh`. A PR that changes either cluster file waits on the
-   `cluster-vars` Kustomization and on every Kustomization that depends on it. The landing
+2. Run `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <key>`. It prints the
+   Flux path for each k8s consumer, and a `host_secrets.py sync <host>` command for each host
+   that carries the key.
+3. Run each host sync command that step 2 printed (**operator-only**). CI refuses a PR whose
+   host file is older than the value in `secrets.yml`, so the sync comes before the commit.
+4. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write` (**operator-only**). Commit
+   `secrets.yml`, the cluster files it rewrote, the host files under `secrets/hosts/` that step 3
+   rewrote and the registry together, then open the PR.
+5. Land the PR with `land.sh`. A PR that changes either cluster file waits on the
+   `cluster-vars` Kustomization and on every Kustomization that depends on it. A PR that
+   changes a host file waits on that host's package, which installs the new value. The landing
    ends `settled` when the PR refreshed every copy of each rotated key, and
    `needs-manual-apply` naming each key it left stale.
-5. Run any host-package command from step 3.
 
 ### Changing secrets.yml's recipients
 
@@ -306,8 +310,8 @@ before deciding what is due. Examples:
     the token itself, so create the new one with `influx auth create` before `sops set` stores
     it.
   - The CrowdSec LAPI holds `crowdsec_k8s_bouncer_api_key` and `crowdsec_k8s_agent_password`
-    in its registrations. The CrowdSec bullet below gives the deletes that let them
-    re-register.
+    in its registrations. The CrowdSec bullet below gives the wait that lets the new
+    bouncer key register, and the deletes that let the agents re-register.
   - Each MCP client registered with homelab-mcp holds `homelab_mcp_token` in its own Claude
     configuration. The operator's desktop is one. After rotating it, set the new token on each
     client.
@@ -338,55 +342,82 @@ before deciding what is due. Examples:
   the engine reads `BOUNCER_KEY_*` from its env rather than running `cscli`. Agent
   registration is not: the LAPI pod's `lapi-register` initContainer runs `cscli machines add`
   on every pod start, and adds a machine only when it is absent (#5741). It passes no
-  `--force` and has no update path, so a rotation that skips the deletes leaves every machine on
-  the old password. A deleted machine comes back only when the engine pod next starts.
+  `--force` and has no update path. A deleted machine comes back only when the engine pod next
+  starts.
   Flux owns the `crowdsec`, `traefik` and `authelia` roles, and no local script applies them.
-  Rotation is therefore: `sops set` the new value → `cluster_vars.py write` and open the PR →
-  delete the old registrations on the engine → land the PR with `land.sh`, without `--tags`.
+  For either value, run `sops set` with the new value, run `cluster_vars.py write`, and open the
+  PR. Then follow the value's own steps below, and land the PR with `land.sh`, without `--tags`.
   Flux applies all three roles, and the `checksum/restart` annotation the renderer stamps
   rolls each pod that reads the key, the sidecars included (`docs/deploy/flux-deploy-plane.md`, *Restart
-  triggers*). The delete is required because re-registration never UPDATES an existing key.
-  For the bouncer key that is one command:
-  `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers delete --ignore-missing k8straefik`.
-  The hourly bouncer-prune cron usually deletes the base `k8straefik` row first, and then this
-  command deletes nothing. The old key's `k8straefik@<pod IP>` rows cannot be deleted by name,
-  so they stay valid until the prune removes them, within two hours of the Traefik roll.
-  The engine restart registers the new key either way, because the base name is missing. The
-  bouncer-prune section of `k8s/roles/crowdsec/CLAUDE.md` has the mechanism.
-  For the agent password it is one `cscli machines delete <name>` per machine, and there are
-  five: `k8s-traefik-agent`, `k8s-authelia-agent`, `k8s-node-agent-daniel-box`,
-  `k8s-node-agent-daniel-server` and `crowdsec-verify`. The two node agents come from
-  `crowdsec_k8s_node_agent_machines` in the role's `defaults/main.yml`; a node joining the
-  cluster adds a name there. The landing restarts the node-agent DaemonSet, because the
-  renderer stamps a restart checksum on each workload that reads a Secret of its own render.
-  That restart is what rotates them: `AGENT_PASSWORD` arrives through a `secretKeyRef`, and
-  env resolves once at pod start, so only a new pod reads the new value. Expect the node agents
-  to fail their LAPI login from the delete until the new engine pod's `lapi-register` runs.
-  The delete comes before the landing, so that window spans CI, the merge and Flux's apply.
-  The node agents restart while the engine pod is still rolling, so the machines are deleted and not yet re-added until the new
-  engine pod's `lapi-register` runs. The changed Secret is what rolls the engine pod. The
-  agents converge without help: each agent's liveness probe converges it, restarting the container until registration
-  lands. **Do NOT skip the bouncer delete.** Without it the LAPI keeps the old key's hash, and
-  the rolled Traefik pod presents a key the LAPI rejects. The edge then refuses every
-  request with a 403 from the first one. The bouncer sends its LAPI key to AppSec too,
+  triggers*).
+
+    - **The bouncer key: wait, then land.** At each engine start the image entrypoint registers
+      the key under the name `k8straefik`, and only when no row has that exact name. It never
+      updates a row that exists.
+        1. Once the PR is open, list the rows:
+           `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`.
+           While a row is named exactly `k8straefik`, wait. The hourly bouncer prune removes it
+           within two hours of an engine start.
+        1. Land the PR. The new engine pod registers the new key as `k8straefik`. The serving
+           Traefik pod's own row, `k8straefik@<pod IP>`, keeps the old key valid until Traefik
+           rolls.
+        1. Check that Traefik rolls within 60 minutes of that engine start. After that, the prune
+           can remove the new `k8straefik` row, because the new key has never pulled. If the
+           roll stalls, restart the CrowdSec pod before Traefik rolls, so that the engine
+           registers the new key again.
+
+      **Do not delete the row to save the wait.** `cscli bouncers delete k8straefik` also deletes
+      the `k8straefik@<pod IP>` row of the serving Traefik pod, so every route answers 403 until
+      Traefik rolls. The one reason to accept that outage is to revoke a leaked old key at once.
+      Without the delete, the old key stays valid until the prune removes the old pods' rows,
+      within two hours of the Traefik roll. The bouncer-prune section of
+      `k8s/roles/crowdsec/CLAUDE.md` has the mechanism.
+    - **The agent password: delete the machines, then land.** `lapi-register` never updates a
+      machine that exists, so a rotation that skips the deletes leaves every machine on the old
+      password. Once the PR is open, run one `cscli machines delete <name>` per machine. There are
+      five: `k8s-traefik-agent`, `k8s-authelia-agent`, `k8s-node-agent-daniel-box`,
+      `k8s-node-agent-daniel-server` and `crowdsec-verify`. The two node agents come from
+      `crowdsec_k8s_node_agent_machines` in the role's `defaults/main.yml`; a node joining the
+      cluster adds a name there. The landing restarts the node-agent DaemonSet, because the
+      renderer stamps a restart checksum on each workload that reads a Secret of its own render.
+      That restart is what rotates them: `AGENT_PASSWORD` arrives through a `secretKeyRef`, and
+      env resolves once at pod start, so only a new pod reads the new value. Expect the node agents
+      to fail their LAPI login from the delete until the new engine pod's `lapi-register` runs.
+      The delete comes before the landing, so that window spans CI, the merge and Flux's apply.
+      The changed Secret is what rolls the engine pod. The agents converge without help: each
+      agent's liveness probe restarts the container until registration lands.
+
+  **What a rejected bouncer key does.** While a row named `k8straefik` holds the old key, the LAPI
+  rejects the new one. The bouncer sends its LAPI key to AppSec too,
   because `k8s/roles/traefik/builder_lib/middlewares.py` sets no `crowdsecAppsecKey`.
   AppSec checks that key against the LAPI and answers 401, and the bouncer turns any AppSec
   answer other than 200 or 500 into a 403. The plugin's `bouncer.go` at
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec
-  `config.go` at the `crowdsec_k8s_image` tag. Traefik's startupProbe is what catches it.
-  Its target router carries the `crowdsec` middleware, so the probe reads 403. Kubelet then
-  restarts the container, and the pod never turns Ready. Flux's `traefik` Kustomization
-  waits on that pod and goes red. That guard is an outage, not a prevention: the roll is
-  `Recreate`, so no old pod serves meanwhile. The delete step and the reads below prevent it.
-  The `crowdsec-verify` Job does not prevent it either. It waits on the `traefik` Kustomization
-  as well as on `crowdsec` (`flux_verify_after` in the `crowdsec` role's defaults), so it
-  probes the rolled Traefik pod. It therefore fails, or never starts, after the outage
-  has begun.
-  The `traefik-precheck` Job is the prevention (#6095, switched on by #6157). It runs after `crowdsec` and before `traefik`, sends the new
-  key to the LAPI, and fails on a 403, so Flux holds `traefik` while the old pod serves. Its
-  name changes with the key, so every rotation runs it. A failed run stays failed. To recover,
-  run the bouncer delete, wait for the restarted engine pod, then have the operator delete the
-  failed `traefik-precheck-*` Job; Flux recreates it under the same name and it runs again.
+  `config.go` at the `crowdsec_k8s_image` tag. A Traefik pod that rolled onto such a key would
+  refuse every request, and the roll is `Recreate`, so no old pod would serve meanwhile.
+  The `traefik-precheck` Job prevents that (#6095, switched on by #6157). It runs after `crowdsec`
+  and before `traefik`, sends the new key to the LAPI, and fails on a 403, so Flux holds
+  `traefik` while the old pod serves. Its name changes with the key, so every rotation runs it.
+  The `crowdsec-verify` Job cannot prevent it, because it waits on the `traefik` Kustomization
+  as well as on `crowdsec` (`flux_verify_after` in the `crowdsec` role's defaults).
+
+  **To recover from a failed `traefik-precheck`** (**operator-only**), start from what `promote`
+  has already done. The failed Job fails the promotion. `settle` writes `DEPLOY_HOLD`, then
+  resets `prod` to last-good, so the old key is back in the render and the old pod serves.
+
+    1. Confirm both. `gh variable get DEPLOY_HOLD -R DanielH2018/server` names the failed commit,
+       and `uv run python scripts/diagnostics/probe.py flux` ends `PROBE-VERDICT: ok`, so
+       `traefik` is Ready at the commit `prod` serves.
+    1. List the rows as above, and wait until none is named exactly `k8straefik`.
+    1. If the failed `traefik-precheck-*` Job still exists after the reset, delete it. Flux never
+       re-runs a failed Job under the same name.
+    1. Clear the hold, then dispatch the promote workflow for the master tip:
+
+        ```bash
+        gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
+        gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
+        ```
+
   Verify after: `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
   (`crowdsec_bouncer_api_key` — the retired local LAPI's legacy key — and
@@ -493,27 +524,30 @@ SOPS name.
 
    The pipeline prints nothing on success. A failed validation emits no digest, so `sops set`
    receives nothing and changes nothing.
-3. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write`. The three `_argon2` keys
+3. For a `claude-agent` rotation, first run
+   `uv run python scripts/secrets_mgmt/host_secrets.py sync daniel-box`. daniel-box's package
+   writes the agent's plaintext login, so its host file changes in the same commit as the digest.
+   Then, for every user, run
+   `uv run python scripts/secrets_mgmt/cluster_vars.py write`. The three `_argon2` keys
    are in the cluster file, so a changed digest leaves its `.source` hash stale, and CI's
    `cluster_vars.py check` refuses the PR until `write` runs. `write` also refuses a malformed
-   or duplicated digest, naming the key only. Commit both SOPS values and the cluster files
-   `write` rewrote in one commit, then open the PR.
+   or duplicated digest, naming the key only. Commit both SOPS values, the cluster files
+   `write` rewrote and any host file `sync` rewrote in one commit, then open the PR.
 4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. The PR changes the cluster file, so `land.sh` waits on the `cluster-vars`
-   Kustomization and on every Kustomization that depends on it, as step 4 of *Rotating a
+   Kustomization and on every Kustomization that depends on it, as step 5 of *Rotating a
    value the cluster reads* describes. The renderer stamps a `checksum/restart` annotation
    on the authelia pod, which hashes the `.source` line of each key its Secret references.
    The portal therefore rolls in the revision that carries the new value.
-5. A `claude-agent` rotation also needs the `claude_code` apply, which writes the new
-   plaintext into the agent user's home. Run it only after authelia has converged on the new
-   digest: step 4's landing reads `settled`. If the authelia deploy failed, the old digest is
-   still live, and the old plaintext in the agent's home still matches it. `secret_rotation.py
-   consumers authelia_agent_password` prints the apply command. The agent's login fails from
-   the first of steps 4 and 5 until both have run.
-6. Log in as the rotated user.
+   For a `claude-agent` rotation, the same landing ships both halves: Flux applies the digest,
+   and daniel-box's host package installs the plaintext. The two do not apply together. The
+   agent's login fails from the moment either half applies until both have. If the authelia
+   deploy fails, the host package may already have installed the new plaintext, which the old
+   digest refuses. Then fix the deploy or roll back.
+5. Log in as the rotated user.
 
-**To roll back a rotation,** revert the rotation commit, which restores both encrypted values
-and the cluster files together. The revert is a secrets-only PR too, so land it as in step 4,
-and repeat step 5 for a `claude-agent` rotation.
+**To roll back a rotation,** revert the rotation commit, which restores both encrypted values,
+the cluster files and any host file together. The revert is a secrets-only PR too, so land it as
+in step 4.
 
 **`authelia_claude_totp_secret` follows the same path without the minting step.** Set it with
 `sops set`, run `cluster_vars.py write`, and land as in step 4. The changed `authelia-config`

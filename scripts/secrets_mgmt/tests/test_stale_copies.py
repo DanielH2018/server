@@ -81,6 +81,32 @@ def test_an_unsynced_host_file_names_the_host(tmp_path):
     }
 
 
+def test_a_host_listing_the_component_without_declaring_the_key_is_no_reader(tmp_path):
+    shared = {
+        "hosts/daniel-server/package.yml": "components:\n  - agent\n",
+        "hosts/components/agent/component.yml": "description: names no key\n",
+        "hosts/components/agent/templates/run.j2": "# box_token is daniel-box's\n",
+    }
+    keys = {"pod_token": _OLD, "sonarr_api_key": _OLD}
+    repo, old, new = _rotation(
+        tmp_path, _keys(**keys, box_token=_OLD) | shared, _keys(**keys, box_token=_NEW)
+    )
+    assert unapplied_keys(old, new, repo) == {}
+
+
+def test_a_key_a_role_names_only_in_a_comment_leaves_nothing_stale(tmp_path):
+    comment = {"k8s/roles/authelia/templates/users.yml.j2": "# not login_password\n"}
+    keys = {"pod_token": _OLD, "box_token": _OLD, "sonarr_api_key": _OLD}
+
+    def at(value: str) -> dict:
+        return _keys(**keys) | {
+            "secrets/secrets.yml": _store(**keys, login_password=value)
+        }
+
+    repo, old, new = _rotation(tmp_path, at(_OLD) | comment, at(_NEW))
+    assert unapplied_keys(old, new, repo) == {}
+
+
 def test_a_key_with_a_copy_outside_the_tree_is_stale_however_fresh_the_rest(tmp_path):
     repo, old, new = _rotation(
         tmp_path,
