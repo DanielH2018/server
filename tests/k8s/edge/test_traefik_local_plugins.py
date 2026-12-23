@@ -1,6 +1,6 @@
 """Traefik loads every plugin from a ConfigMap, and the names each one needs agree.
 
-Traefik downloads nothing at start, so a restart without the internet still serves. Four names
+So the traefik container downloads nothing at start. Four names
 have to agree for a local plugin to load, and every package its source imports has to be
 mounted. A mistake in either renders and applies cleanly, passes `--dry-run`, and at startup
 disables EVERY plugin, which is a whole-edge 404. docs/edge/traefik-plugins-and-startup.md has
@@ -80,7 +80,7 @@ def unmounted_imports(module: str, tree: dict[PurePosixPath, bytes]) -> list[str
 
 
 def test_every_middleware_plugin_ships_with_the_pod() -> None:
-    """A plugin named by a Middleware and absent from `localPlugins` would be a download."""
+    """A plugin a Middleware names and `localPlugins` lacks is a download or an invalid type."""
     used = {
         name
         for doc in _docs("Middleware").values()

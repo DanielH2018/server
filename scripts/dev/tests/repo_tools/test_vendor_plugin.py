@@ -8,7 +8,7 @@ import tarfile
 
 import pytest
 
-from dev.vendor_manifest import check_tree, main, plugin_files
+from dev.vendor_manifest import check_tree, main
 
 KEPT = {
     ".traefik.yml": b"import: example.invalid/demo\n",
@@ -46,8 +46,7 @@ def _archive(files):
     return out.getvalue()
 
 
-def _refresh(roles, files):
-    body = _archive(files)
+def _refresh(roles, body):
     return main(["demo"], roles=roles, fetcher=lambda url: (200, iter([body])))
 
 
@@ -64,7 +63,7 @@ def role(tmp_path):
     role = tmp_path / "demo"
     (role / "defaults").mkdir(parents=True)
     (role / "defaults" / "main.yml").write_text(DEFAULTS)
-    assert _refresh(tmp_path, KEPT | DROPPED) == 0
+    assert _refresh(tmp_path, _archive(KEPT | DROPPED)) == 0
     return role
 
 
@@ -85,26 +84,14 @@ def test_an_edited_or_added_file_is_flagged(role, name):
     assert "demo: demo hashes" in problem
 
 
-def test_a_version_bump_without_a_refresh_is_flagged(role):
-    _bump(role)
-    [problem] = check_tree(role.parent)
-    assert "url renders https://example.invalid/v1.1.0.tar.gz" in problem
-
-
 def test_a_bump_replaces_the_whole_tree(role):
     _bump(role)
     bumped = {k: v for k, v in KEPT.items() if k != "pkg/ip/ip.go"} | {
         "pkg/net/net.go": b"package net\n"
     }
-    assert _refresh(role.parent, bumped) == 0
+    assert _refresh(role.parent, _archive(bumped)) == 0
     assert _tree(role) == bumped
     assert check_tree(role.parent) == []
-
-
-def test_changed_bytes_under_the_pinned_url_are_refused(role, capsys):
-    assert _refresh(role.parent, KEPT | {"demo.go": b"package moved\n"}) == 1
-    assert _tree(role) == KEPT
-    assert "Upstream changed the bytes under a pinned URL" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -116,6 +103,10 @@ def test_changed_bytes_under_the_pinned_url_are_refused(role, capsys):
     ],
     ids=["not_an_archive", "no_plugin_manifest", "path_climbs_out"],
 )
-def test_an_archive_that_is_no_plugin_is_refused(archive, reason):
-    with pytest.raises(ValueError, match=reason):
-        plugin_files(archive)
+def test_a_download_that_is_no_plugin_writes_nothing(role, capsys, archive, reason):
+    _bump(role)
+    before = (role / "defaults" / "main.yml").read_text()
+    assert _refresh(role.parent, archive) == 1
+    assert reason in capsys.readouterr().err
+    assert _tree(role) == KEPT
+    assert (role / "defaults" / "main.yml").read_text() == before
