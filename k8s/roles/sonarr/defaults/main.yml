@@ -45,15 +45,6 @@ sonarr_k8s_mem_request: 384Mi
 sonarr_k8s_log_level: info
 sonarr_k8s_log_rotate: "10"
 
-# The exportarr metrics sidecar (servarr.exportarr). Pinned HERE, in the role's own
-# defaults, rather than once in k8s/vars.yml: Renovate's k8s-images manager matches
-# `k8s/roles/*/defaults` and `_image:` keys only, so a shared var there is invisible
-# to it and to the coverage test.
-# radarr and prowlarr carry the same pin for the same reason, and
-# tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep
-# fails if the three drift apart.
-sonarr_k8s_exportarr_image: ghcr.io/onedr0p/exportarr:v2.3.0@sha256:af535d94061cf97a52e1661945ffba78c03f9443eae7c0da1a80a5a4be56b520
-
 k8s_claims:
   - name: "{{ sonarr_k8s_claim }}"
     storage_class: "{{ sonarr_k8s_storage_class }}"

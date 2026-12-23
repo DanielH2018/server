@@ -1,8 +1,4 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
-# (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
-sports_db_k8s_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
-
 # Where a dump-and-restore move to the next Postgres major stands, from
 # scripts/renderer/builders/postgres.py: `off` serves one instance, `migrate` also restores it
 # into a `-next` instance on the next claim, and `cutover` serves from the next image and claim.

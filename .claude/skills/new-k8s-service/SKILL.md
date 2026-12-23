@@ -31,6 +31,10 @@ The script refuses an `--image` that lacks a tag or a digest, because the
 `every-external-image-pin-carries-a-digest` census row refuses a tag alone
 (`scripts/dev/new_k8s_service.py:image_pin`).
 
+**An image another role also runs is pinned once, in `k8s/vars.yml`.** Read that key in the
+builder, or move the other role's pin there. A second pin of one image fails
+`tests/repo/census_rows/test_shared_values_have_one_home.py::test_no_image_has_two_homes_is_clean`.
+
 **Each image pin is a row in Renovate's expected-dependency table.** The PR's
 `renovate config validator` job runs Renovate's own extract and fails until
 `scripts/validate/renovate_expected_deps.tsv` lists every dep the new defaults pin. The failure

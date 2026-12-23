@@ -34,7 +34,7 @@ def cronjob(ctx: Context) -> Manifest:
     uid = ctx["longhorn_restore_drill_uid"]
     container = {
         "name": NAME,
-        "image": ctx["longhorn_restore_drill_runner_image"],
+        "image": ctx["k8s_kubectl_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["bash", "/config/longhorn-restore-drill.sh"],
         # kubectl's discovery cache goes under $HOME, and the image has no home for this uid.

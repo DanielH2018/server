@@ -26,7 +26,6 @@ def deployment(
     ctx: Context,
     app: str,
     *,
-    exportarr_image: str,
     rollout_timeout: str,
     log_level: str,
     log_rotate: str,
@@ -57,7 +56,6 @@ def deployment(
         app: `sonarr`, `radarr` or `lidarr`. The object's name, both labels, the container,
             the config volume, the `<APP>__*` env keys, the exportarr subcommand and
             the built image's name derive from it.
-        exportarr_image: The sidecar's pin, from the role's own defaults too.
         rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
         log_level: The app's log level. Upstream's default is debug.
@@ -203,7 +201,7 @@ def deployment(
                     **init,
                     "containers": [
                         container,
-                        exportarr(ctx, app, exportarr_image, additional_metrics),
+                        exportarr(ctx, app, additional_metrics),
                     ],
                     "volumes": volumes,
                 },
@@ -264,9 +262,7 @@ def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:
     return {"name": f"{app.upper()}__SERVER__ALLOWEDHOSTS", "value": ",".join(hosts)}
 
 
-def exportarr(
-    ctx: Context, app: str, image: str, additional_metrics: bool = False
-) -> Manifest:
+def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manifest:
     """The exportarr metrics sidecar of `app`, which reads the app over `localhost`.
 
     It shares the pod's network namespace, so it needs no entry in the app's caller fence,
@@ -277,7 +273,6 @@ def exportarr(
     Args:
         ctx: The role's render context. The app's port is its entry's.
         app: The exportarr subcommand, which selects the API dialect.
-        image: The pin, from the role's own defaults, where Renovate reads it.
         additional_metrics: Pass `--enable-additional-metrics`. Only sonarr's episode
             collector sits behind it, publishing `sonarr_episode_monitored_total`,
             `_unmonitored_total` and `_quality_total` at two more API calls per series per
@@ -285,7 +280,7 @@ def exportarr(
     """
     return {
         "name": "exportarr",
-        "image": image,
+        "image": ctx["k8s_exportarr_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": [app, *(["--enable-additional-metrics"] if additional_metrics else [])],
         "ports": [{"name": "metrics", "containerPort": METRICS_PORT}],

@@ -9,8 +9,9 @@ write: each rule's position, its managers and its `automerge: false`, all of whi
 load-bearing because later rules win in Renovate.
 
 `k8s/vars.yml` is in the image rule because `promote` re-renders every role running a pin it
-holds, with no denylist check. The census below finds each pin's roles in the rendered manifests
-and asserts that at least one is denied. A pin no role runs fails too.
+holds, with no denylist check. The rule's `matchPackageNames` leaves out an image whose roles all
+auto-deploy. The census below finds each pin's roles in the rendered manifests and holds that
+list to them. A pin no role runs fails too.
 
 Run: uv run pytest tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py
 """
@@ -31,6 +32,7 @@ from dev.autodeploy_renovate_paths import (
     MANUAL_GROUP_PREFIX,
     find_rule,
 )
+from lib.facts.pins import split_image_ref
 from lib.json_types import as_object
 from lib.repo_paths import K8S_VARS
 
@@ -41,10 +43,11 @@ AUTOMERGE_GROUP = "k8s image {{depName}}"
 DIGEST_UPDATE_TYPES = ["digest", "pinDigest"]
 FIRST_PER_PACKAGE_MANUAL_GROUP_PREFIX = "crowdsec bouncer plugin (manual"
 
-# Pins the census must find, each with a role that must be found running it.
-KNOWN_SHARED_PINS = {
-    "crowdsec_k8s_image": "traefik",
-    "k8s_python_image": "gpu-exporter",
+# Images the census must find, each with a role that must be found running it.
+KNOWN_SHARED_IMAGES = {
+    "crowdsecurity/crowdsec": "traefik",
+    "ghcr.io/onedr0p/exportarr": "sonarr",
+    "python": "gpu-exporter",
 }
 
 # Spelled out, because the generator and the check beside it read one derivation.
@@ -67,8 +70,8 @@ LOAD_BEARING_PATHS = {
 }
 
 
-def shared_pin_roles() -> dict[str, set[str]]:
-    """Each `*_image` key of `k8s/vars.yml`, mapped to the roles whose manifests run its image."""
+def shared_image_roles() -> dict[str, set[str]]:
+    """Each image `k8s/vars.yml` pins, mapped to the roles whose manifests run it."""
     data = as_object(yaml_fast.safe_load(K8S_VARS.read_text()), K8S_VARS_REL)
     texts = {
         tag: "\n".join(
@@ -77,22 +80,23 @@ def shared_pin_roles() -> dict[str, set[str]]:
         for tag, rendered in rendered_tags().items()
     }
     return {
-        key: {tag for tag, text in texts.items() if str(ref) in text}
+        parts[0]: {tag for tag, text in texts.items() if str(ref) in text}
         for key, ref in data.items()
-        if key.endswith("_image")
+        if key.endswith("_image") and (parts := split_image_ref(str(ref)))
     }
 
 
-def shared_pin_problems(
-    roles_by_pin: dict[str, set[str]], denylist: set[str]
-) -> list[str]:
-    """Every shared image pin that no denied role runs. Empty means none."""
-    return [
-        f"{pin} in {K8S_VARS_REL} is run by {sorted(roles) or 'no role'}, none of them denied, so "
-        "the manual rule holds its bump for nothing"
-        for pin, roles in sorted(roles_by_pin.items())
-        if not roles & denylist
-    ]
+def misplaced_shared_images(
+    roles_by_image: dict[str, set[str]], denylist: set[str], left_out: set[str]
+) -> set[str]:
+    """The shared images whose place in the manual rule disagrees with their roles' flags.
+
+    `left_out` is the images the rule's `matchPackageNames` excludes. An image no role runs is
+    misplaced either way.
+    """
+    unused = {i for i, roles in roles_by_image.items() if not roles}
+    undenied = {i for i, roles in roles_by_image.items() if not roles & denylist}
+    return (undenied ^ left_out) | unused
 
 
 def _rules() -> list[dict]:
@@ -240,18 +244,32 @@ def test_the_manual_rule_is_scoped_to_container_images() -> None:
     assert rule.get("matchDatasources") == ["docker"]
 
 
-def test_a_denied_role_runs_every_shared_image_pin() -> None:
-    roles_by_pin = shared_pin_roles()
-    for pin, role in KNOWN_SHARED_PINS.items():
-        assert role in roles_by_pin[pin], (pin, sorted(roles_by_pin[pin]))
-    problems = shared_pin_problems(roles_by_pin, _denylist())
-    assert not problems, "\n".join(problems)
+def test_the_manual_rule_holds_exactly_the_shared_images_a_denied_role_runs() -> None:
+    roles_by_image = shared_image_roles()
+    for image, role in KNOWN_SHARED_IMAGES.items():
+        assert role in roles_by_image[image], (image, sorted(roles_by_image[image]))
+    _, rule = find_rule(_rules(), MANUAL_GROUP_PREFIX)
+    names = rule["matchPackageNames"]
+    assert all(name.startswith("!") for name in names), names
+    left_out = {name[1:] for name in names}
+    assert not misplaced_shared_images(roles_by_image, _denylist(), left_out), (
+        "the rule's matchPackageNames must leave out exactly the images that roles run and no "
+        "denied role does"
+    )
 
 
-def test_a_shared_pin_one_denied_role_runs_is_clean() -> None:
-    assert shared_pin_problems({"x_image": {"authelia", "sonarr"}}, {"authelia"}) == []
-
-
-@pytest.mark.parametrize("roles", [{"sonarr"}, set()])
-def test_a_shared_pin_no_denied_role_runs_is_flagged(roles: set[str]) -> None:
-    assert len(shared_pin_problems({"x_image": roles}, {"authelia"})) == 1
+@pytest.mark.parametrize(
+    ("roles", "left_out", "misplaced"),
+    [
+        ({"authelia", "sonarr"}, set(), set()),
+        ({"sonarr"}, {"x"}, set()),
+        ({"authelia", "sonarr"}, {"x"}, {"x"}),
+        ({"sonarr"}, set(), {"x"}),
+        (set(), set(), {"x"}),
+        (set(), {"x"}, {"x"}),
+    ],
+)
+def test_a_shared_image_automerges_only_when_no_denied_role_runs_it(
+    roles: set[str], left_out: set[str], misplaced: set[str]
+) -> None:
+    assert misplaced_shared_images({"x": roles}, {"authelia"}, left_out) == misplaced
