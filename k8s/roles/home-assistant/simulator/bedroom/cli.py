@@ -3,15 +3,14 @@
 import argparse
 import io
 import json
-import multiprocessing
 import subprocess
 import tarfile
 import tempfile
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import nullcontext
 from pathlib import Path
 
+from bedroom.batches import in_workers
 from bedroom.day import FAULTS, VOCABULARY, Day, random_day
 from bedroom.known import KNOWN
 from bedroom.play import play
@@ -126,18 +125,11 @@ def cmd_hunt(args: argparse.Namespace) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     rows = args.out / "broken.jsonl"
     seeds: dict[str, set[int]] = defaultdict(set)
-    spawn = multiprocessing.get_context("spawn")
-    with (
-        _files(args.ref) as files,
-        rows.open("a") as out,
-        ProcessPoolExecutor(
-            args.jobs, mp_context=spawn, max_tasks_per_child=25
-        ) as pool,
-    ):
+    with _files(args.ref) as files, rows.open("a") as out:
         where = (args.faults, files, args.lighting)
         days = range(args.seed, args.seed + args.days)
-        for job in as_completed(pool.submit(_hunt_one, s, *where) for s in days):
-            seed, found = job.result()
+        calls = [(seed, *where) for seed in days]
+        for seed, found in in_workers(args.jobs, _hunt_one, calls):
             for breach in found:
                 row = {"seed": seed, "faults": args.faults, "rule": breach.rule}
                 row |= {"at": breach.at, "what": breach.what}
@@ -150,13 +142,12 @@ def cmd_hunt(args: argparse.Namespace) -> int:
         )
         for name, broken in sorted(seeds.items(), key=lambda kv: -len(kv[1])):
             print(f"  {name}: {len(broken)} days, such as {sorted(broken)[:8]}")
-        shortened = [
-            pool.submit(_shrink_one, name, seed, *where)
+        calls = [
+            (name, seed, *where)
             for name, broken in seeds.items()
             for seed in sorted(broken)[: args.shrink]
         ]
-        for job in as_completed(shortened):
-            name, seed, short = job.result()
+        for name, seed, short in in_workers(args.jobs, _shrink_one, calls):
             (args.out / f"{name}-{seed}.json").write_text(short.to_json() + "\n")
             print(f"\n{name}, from seed {seed}", *short.lines(), sep="\n  ", flush=True)
     return 0
