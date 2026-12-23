@@ -28,9 +28,9 @@ groups:
       # The family's zero-series alert, and what ScrapeTargetDown cannot see. Pod discovery finds no
       # target for a controller with no pod, so a Deployment at 0 replicas or a pod that never
       # schedules leaves no up series at all. One absent() per controller, because a job-wide
-      # absent(up{job="flux"}) waits for all three to vanish. The names mirror the
-      # Deployments the flux role renders, and
-      # tests/services/alert_rules/test_flux_rule_literals.py holds them equal. The last arm pages a scrape that works but carries no controller-runtime
+      # absent(up{job="flux"}) waits for all three to vanish. The names mirror the Deployments
+      # the flux role renders, and tests/services/alert_rules/test_flux_rule_literals.py holds
+      # them equal. The last arm pages a scrape that works but carries no controller-runtime
       # series, as after an upgrade that renamed them. It is conjoined with up == 1, so this
       # rule never pages ScrapeTargetDown's condition a second time.
       - alert: FluxControllerDown
