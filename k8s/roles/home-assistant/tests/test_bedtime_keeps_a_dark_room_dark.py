@@ -92,6 +92,7 @@ SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
 MANUAL_OFF = "input_boolean.bedroom_manual_off"
 TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
 BEDTIME = automation("wake-and-sleep.yaml", "bedroom_bedtime")
+HAND = automation("lighting.yaml", "bedroom_wake_hand_level_detect")
 AMBER = 8  # of 255, the nightlight's 3%
 
 
@@ -116,9 +117,26 @@ def _watch_bedtime(home: FakeHome) -> None:
 
 
 def _voice(**level: object) -> Callable[[FakeHome], None]:
-    return lambda home: home.light_command(
-        "turn_on", {"entity_id": GROUP, **level}, user_id="daniel"
-    )
+    def ask(home: FakeHome) -> None:
+        home.on_light_command = lambda event: home.run_automation(HAND, event=event)
+        home.light_command("turn_on", {"entity_id": GROUP, **level}, user_id="daniel")
+        home.on_light_command = lambda event: None
+
+    return ask
+
+
+def _light_dial(home: FakeHome) -> None:
+    home.states["timer.bedroom_light_dial"] = "active"
+    _press(home, "dial_rotate_right_step")
+
+
+def _air_alert(home: FakeHome) -> None:
+    home.run_script("bedroom_alert_pulse")
+
+
+def _bulb_rejoins(home: FakeHome) -> None:
+    """The last write of bedroom_bulb_rejoin_sync, which copies a peer to the bulb that came back."""
+    home.call("light.turn_on", {"entity_id": LAMP, "brightness": AMBER})
 
 
 def _lit_room() -> FakeHome:
@@ -136,7 +154,7 @@ def _fades(home: FakeHome) -> list[int]:
 
 
 def _during_the_fade(home: FakeHome, *acts: Callable[[FakeHome], None]) -> None:
-    """Do one act every 5 s of the wait that follows a tap."""
+    """Tap, then do one act every 5 s."""
     waiting = list(acts)
 
     def act() -> None:
@@ -146,7 +164,8 @@ def _during_the_fade(home: FakeHome, *acts: Callable[[FakeHome], None]) -> None:
 
     home.on_sleep = act
     _tap(home)
-    assert not waiting
+    while waiting:
+        home.delay(1)
 
 
 def test_a_tap_fades_a_lit_room_and_leaves_it_dark():
@@ -163,7 +182,8 @@ def test_a_tap_fades_a_lit_room_and_leaves_it_dark():
 def test_a_tap_in_a_dark_room_sends_the_lights_nothing():
     home = FakeHome(EVENING)
     _tap(home)
-    assert home.light_commands == []
+    services = [service for service, _ in home.calls]
+    assert not [s for s in services if s.startswith(("light.", "scene."))]
     assert home.states[SLEEP_MODE] == "on"
 
 
@@ -181,6 +201,7 @@ def test_a_hold_after_the_lights_went_off_brings_the_amber_light():
         pytest.param([_button_1, _button_1], id="button 1 off, then on"),
         pytest.param([_voice()], id="a bare on by voice"),
         pytest.param([_voice(brightness_pct=50)], id="a level by voice"),
+        pytest.param([_light_dial], id="the light dial"),
     ],
 )
 def test_a_light_chosen_during_the_fade_stays_on(acts):
@@ -191,18 +212,22 @@ def test_a_light_chosen_during_the_fade_stays_on(acts):
 
 
 @pytest.mark.parametrize(
-    "act",
+    ("act", "off_after"),
     [
-        pytest.param(_tap, id="a second tap"),
-        pytest.param(_hold, id="a hold"),
-        pytest.param(_watch_bedtime, id="the watch's Bedtime mode"),
+        pytest.param(_tap, 25, id="a second tap"),
+        pytest.param(_hold, 20, id="a hold"),
+        pytest.param(_watch_bedtime, 20, id="the watch's Bedtime mode"),
+        pytest.param(_air_alert, 23, id="the restore of a red alert flash"),
+        pytest.param(_bulb_rejoins, 20, id="the repair of a bulb that rejoins"),
     ],
 )
-def test_the_lights_still_go_out_after(act):
+def test_the_lights_still_go_out_after(act, off_after):
+    """FakeHome runs an act inside the wait, so the flash's own 3 s add to it."""
     home = _lit_room()
     _during_the_fade(home, act)
     assert home.lit() == []
-    assert _fades(home) == [20]
+    assert (home.now - EVENING).total_seconds() == off_after
+    assert 1800 not in _fades(home)
 
 
 def test_the_watch_fades_over_half_an_hour_and_leaves_the_amber_light_on():

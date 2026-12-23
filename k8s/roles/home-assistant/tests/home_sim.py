@@ -92,17 +92,6 @@ def run_steps(steps: list, house: House, scope: dict) -> bool:
                 if passes(step["wait_template"], {**scope, **house.context()}):
                     break
                 house.delay(1)
-        elif "wait_for_trigger" in step:
-            (trigger,) = step["wait_for_trigger"]
-            event = trigger["event_data"]
-            service = f"{event['domain']}.{event['service']}"
-            before = live["times_called"](service)
-            scope["wait"] = SimpleNamespace(trigger=None)
-            for _ in range(seconds(step["timeout"])):
-                house.delay(1)
-                if house.context()["times_called"](service) > before:
-                    scope["wait"] = SimpleNamespace(trigger=trigger)
-                    break
         elif "repeat" in step and "for_each" in step["repeat"]:
             for item in _render(step["repeat"]["for_each"], live):
                 scope["repeat"] = SimpleNamespace(item=item)

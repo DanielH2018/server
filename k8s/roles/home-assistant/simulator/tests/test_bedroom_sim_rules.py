@@ -24,6 +24,7 @@ from _bedroom_journal import (
 from bedroom.day import ZONE
 from bedroom.room import (
     AIR,
+    BULBS,
     CONTACT,
     DISPLAY,
     NEXT_ALARM,
@@ -290,6 +291,12 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
     "a tap on Sleep leaves the nightlight on": (
         "a_tap_on_sleep_puts_the_lights_out",
         [*IN_THE_ROOM, light("22:00", 35), light("22:05:20", 3)]
+        + [act("22:05", "dial", "button_2_press_release")],
+    ),
+    "a bulb that rejoins during the fade keeps the lights on": (
+        "a_tap_on_sleep_puts_the_lights_out",
+        [*IN_THE_ROOM, light("22:00", 35), light("22:05:20", 3)]
+        + [fault("22:03", f"offline:{BULBS[0]}", "22:05:06")]
         + [act("22:05", "dial", "button_2_press_release")],
     ),
     "the room is still lit after the bedtime fade": (

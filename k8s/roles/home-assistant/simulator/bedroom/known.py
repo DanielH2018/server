@@ -444,4 +444,30 @@ KNOWN = (
             ("07:01", "dial", "button_2_press_release"),
         ),
     ),
+    Known(
+        13120,
+        "a tap on the Sleep button during a red alert flash leaves the lights on",
+        BEFORE_LATE_ALARM_FIX,
+        "a_tap_on_sleep_puts_the_lights_out",
+        day(
+            f"{MONDAY} 22:00",
+            0.5,
+            ("22:00", "go", "room"),
+            ("22:09", "read", AIR + "carbon_dioxide", 1500),
+            ("22:09:31", "dial", "button_2_press_release"),
+        ),
+    ),
+    Known(
+        13120,
+        "a tap on the Sleep button as a bulb rejoins leaves the lights on",
+        BEFORE_LATE_ALARM_FIX,
+        "a_tap_on_sleep_puts_the_lights_out",
+        day(
+            f"{MONDAY} 22:00",
+            0.5,
+            ("22:00", "go", "room"),
+            ("22:08", "fault", f"offline:{RIGHT}", 2.1),
+            ("22:10", "dial", "button_2_press_release"),
+        ),
+    ),
 )

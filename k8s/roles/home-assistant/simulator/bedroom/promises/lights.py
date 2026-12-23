@@ -219,18 +219,20 @@ def _sleep_taps(trace: Trace) -> list[float]:
 @rule("docs/lighting-and-presence.md, B2")
 def a_tap_on_sleep_puts_the_lights_out(trace: Trace) -> Iterator[Finding]:
     """Half a minute after a tap on Sleep the room is dark, until the person acts or a new wake."""
+    unreachable = trace.fault("offline:light")
     broken = [
-        *later(trace.fault("lost-", "slow", "offline:light", "zigbee"), 5 * MINUTE),
+        *later(trace.fault("lost-", "slow", "zigbee"), 5 * MINUTE),
         *later(trace.down(), MINUTE),
     ]
     for tap in _sleep_taps(trace):
-        if any(tap in s for s in broken):
+        # A bulb that is back by the end of the fade hears the "off".
+        if any(tap in s for s in broken) or any(tap + 20 in s for s in unreachable):
             continue
         dark_from = tap + 30
         ends = [
             trace.end,
             *lamp_acts(trace),
-            *(s.start for s in [*wakes(trace), *broken]),
+            *(s.start for s in [*wakes(trace), *broken, *unreachable]),
             *morning_resets(trace),
         ]
         end = min(t for t in ends if t > tap)

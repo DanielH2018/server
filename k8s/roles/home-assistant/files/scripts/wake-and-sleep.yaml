@@ -41,7 +41,7 @@ bedroom_wake_hand_level:
   description: >-
     Let a level that a person sets win over the wake ramp. One dimmer than the ramp stops the wake light
     for that morning, and so does `stop` whatever the level; a brighter one holds until the ramp passes
-    it. No-op outside the wake window.
+    it. Outside the wake window it only cancels the "off" that a Sleep tap left pending.
   mode: queued
   fields:
     level:
@@ -53,6 +53,9 @@ bedroom_wake_hand_level:
       required: false
       example: true
   sequence:
+    - service: script.turn_off
+      target:
+        entity_id: script.bedroom_lights_out
     - variables:
         elapsed: >-
           {% from 'lighting.jinja' import wake_elapsed %}
@@ -178,23 +181,16 @@ bedroom_bedtime:
       then:
         - service: script.bedroom_apply_fan
 
-# Every way to choose a light (a hold, button 1, the dial, voice, a scene) ends in a light.turn_on, and
-# so does the wake ramp. The trigger is armed after bedroom_bedtime's own fade was sent.
+# A person who chooses a light first turns this script off: bedroom_wake_hand_level and
+# bedroom_exit_sleep do it for the Tap Dial, bedroom_wake_hand_level_detect for voice, the app and scenes.
+# Not on any light.turn_on, because an alert flash and the repair of a rejoined bulb send one too.
 bedroom_lights_out:
   alias: "Bedroom — lights out at the end of the short bedtime fade"
-  description: Turn the lights off in 20 s, unless something turns a light on before that.
+  description: Turn the lights off in 20 s, unless a person chooses a light before that.
   mode: single
   sequence:
-    - wait_for_trigger:
-        - platform: event
-          event_type: call_service
-          event_data:
-            domain: light
-            service: turn_on
-      timeout: "00:00:20"
+    - delay: "00:00:20"
     # The mediator sends a plain "off". One with a transition can bring the bulbs back at a dim level.
-    - if: "{{ wait.trigger is none }}"
-      then:
-        - service: script.bedroom_lights_set
-          data:
-            reason: "off"
+    - service: script.bedroom_lights_set
+      data:
+        reason: "off"

@@ -394,9 +394,10 @@ and the bedtime/wake routines that drive them.
   (Lengthened 900 -> 1800 on 2026-06-23 — the 15-min descent felt too fast.)
   **A B2 press fades in 20 s and ends dark** (`lights_out`; the operator asked for one press on
   2026-12-23). `script.bedroom_lights_out` waits out the fade, then sends a plain "off" through the
-  mediator. Any `light.turn_on` during the wait is a newer choice and cancels the "off": a hold,
-  button 1, the light dial, voice. The repair of a bulb that rejoins Zigbee cancels it too, and the
-  nightlight then stays on. The watch's Bedtime mode starts no fade of its own during the wait. A press
+  mediator. Only a person's choice of a light cancels the "off": a hold that lights the amber, button 1,
+  the light dial, voice, a scene. An automation's write does not, so the room still ends dark after a red
+  alert flash or the repair of a bulb that rejoins Zigbee. A flash that was running at the press puts the
+  old level back until the "off". The watch's Bedtime mode starts no fade of its own during the wait. A press
   just after the watch's Bedtime mode restarts the routine, so it still ends dark.
   The "off" carries no `user_id`, so it does not set manual-off. If Home Assistant restarts within the
   20 s, the nightlight stays on.

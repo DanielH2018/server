@@ -141,7 +141,10 @@ writes:
   script.bedroom_fan_nudge:
     - automation.bedroom_tap_dial_control
   script.bedroom_lights_out:
+    - automation.bedroom_wake_hand_level_detect
     - script.bedroom_bedtime
+    - script.bedroom_exit_sleep
+    - script.bedroom_wake_hand_level
   switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom:
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides

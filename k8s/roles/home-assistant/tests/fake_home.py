@@ -1,9 +1,9 @@
 """Run the role's real automations and scripts against a fake bedroom.
 
-`FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, and the light and
-wake scripts, and the alert flash. It logs every other service call and does nothing. A test states the room, fires a
-trigger or runs a script, and asserts the room after. `home_sim.HomeSim` is the one to use when the
-test is about thresholds, template sensors or trigger timing.
+`FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, the light and wake
+scripts, and the alert flash. It logs every other service call and does nothing. A test states the
+room, fires a trigger or runs a script, and asserts the room after. `home_sim.HomeSim` is the one to
+use when the test is about thresholds, template sensors or trigger timing.
 """
 
 from collections.abc import Callable
@@ -43,6 +43,10 @@ def _as_timestamp(value, default=None):
         return default
 
 
+class _TurnedOff(Exception):
+    """`script.turn_off` ended the script that was started with `script.turn_on`."""
+
+
 class FakeHome:
     """The bedroom at `now`, with every light off, someone home, and no override set."""
 
@@ -64,6 +68,7 @@ class FakeHome:
             "input_text.bedroom_al_paused_bulbs": "unknown",
             "input_number.bedroom_light_expected_color_temp": "2700",
             "script.bedroom_lights_out": "off",
+            AL: "on",
             "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom": "off",
         }
         self.attributes: dict[tuple[str, str], Any] = {
@@ -78,7 +83,7 @@ class FakeHome:
             for entity in (GROUP, "binary_sensor.aqara_fp300_presence")
         }
         self.calls: list[tuple[str, dict]] = []
-        self.light_commands: list[str] = []
+        self.started: list[str] = []
         self.lost_replies: dict[str, int] = {}
         self.on_light_command: Callable[[SimpleNamespace], object] = lambda event: None
         self.on_sleep: Callable[[], None] = lambda: None
@@ -106,8 +111,13 @@ class FakeHome:
         return [bulb for bulb, (state, _) in self.bulbs.items() if state == "on"]
 
     def delay(self, seconds: float) -> None:
-        self.now += timedelta(seconds=seconds)
-        self.on_sleep()
+        """Wait; a started script waits a second at a time, so that a test can act during it."""
+        steps = int(seconds) if self.started else 1
+        for _ in range(steps):
+            self.now += timedelta(seconds=seconds / steps)
+            self.on_sleep()
+            if self.started and self.states[self.started[-1]] == "off":
+                raise _TurnedOff
 
     def run_script(self, name: str, **fields) -> None:
         run_steps(self.scripts[name]["sequence"], self, dict(fields))
@@ -126,10 +136,9 @@ class FakeHome:
         if domain == "script" and name in self.scripts:
             self.run_script(name, **data)
         elif service == "script.turn_on":
-            started = data["entity_id"]
-            self.states[started] = "on"
-            self.run_script(started.partition(".")[2])
-            self.states[started] = "off"
+            self._start_script(data["entity_id"])
+        elif service == "script.turn_off":
+            self.states[data["entity_id"]] = "off"
         elif domain == "light":
             self.light_command(name, data)
         elif domain in ("input_boolean", "switch"):
@@ -149,6 +158,17 @@ class FakeHome:
         elif service == "scene.turn_on":
             self._show_scene(data["entity_id"])
 
+    def _start_script(self, entity_id: str) -> None:
+        self.states[entity_id] = "on"
+        self.started.append(entity_id)
+        try:
+            self.run_script(entity_id.partition(".")[2])
+        except _TurnedOff:
+            pass
+        finally:
+            self.started.pop()
+            self.states[entity_id] = "off"
+
     def _show_scene(self, entity_id: str) -> None:
         if entity_id in self.snapshots:
             state, look = self.snapshots[entity_id]
@@ -167,7 +187,6 @@ class FakeHome:
         """Send one light command; HA's group forwards its own to the three bulbs as a second call."""
         ids = data["entity_id"]
         ids = [ids] if isinstance(ids, str) else list(ids)
-        self.light_commands.append(f"light.{name}")
         self.on_light_command(
             SimpleNamespace(
                 data=SimpleNamespace(
@@ -238,7 +257,6 @@ class FakeHome:
                 SimpleNamespace(entity_id=i, state=self.bulbs[i][0]) for i in ids or []
             ],
             "now": lambda: self.now,
-            "times_called": self.light_commands.count,
             "as_datetime": datetime.fromisoformat,
             "as_timestamp": _as_timestamp,
         }

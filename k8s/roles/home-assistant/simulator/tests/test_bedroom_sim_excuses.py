@@ -19,7 +19,7 @@ from _bedroom_journal import (
     restart,
 )
 from bedroom.day import ZONE
-from bedroom.room import NEXT_ALARM, PRESENCE, TRACKER
+from bedroom.room import BULBS, NEXT_ALARM, PRESENCE, TRACKER
 from bedroom.rules import judge
 from test_bedroom_sim_rules import ALARM, DAYS, HOT, IN_BED, IN_THE_ROOM, WATCHED
 
@@ -86,6 +86,16 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             light("08:50:01", 0),
             reads("09:10", NEXT_ALARM, "unavailable"),
             light("09:20", 35),
+        ],
+    ),
+    "a bulb is off the mesh when the Sleep tap turns the lights off": lambda: (
+        "a_tap_on_sleep_puts_the_lights_out",
+        [
+            person("22:00", "room"),
+            light("22:00", 35),
+            fault("22:03", f"offline:{BULBS[0]}", "22:06"),
+            act("22:05", "dial", "button_2_press_release"),
+            light("22:05:20", 35, 0, 0),
         ],
     ),
     "a tap on Sleep comes before the next wake light": lambda: (
