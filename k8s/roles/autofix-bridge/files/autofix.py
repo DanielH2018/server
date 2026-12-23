@@ -46,6 +46,7 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -498,40 +499,58 @@ def run_once(
         ok, msg = ok and backlog_ok, "%s; %s" % (msg, backlog_msg)
     if imports.enabled:
         imports_ok, imports_msg = cycle_verdict(
-            state, lambda s: (True, run_imports(s, imports))
+            state, lambda s: run_imports(s, imports)
         )
         ok, msg = ok and imports_ok, "%s; %s" % (msg, imports_msg)
     return ok, msg
 
 
-def run_imports(state: CycleState, actuator: ImportsActuator) -> str:
+def run_imports(state: CycleState, actuator: ImportsActuator) -> tuple[bool, str]:
     """One failed-import cycle: imports, blocklists or dismisses the grace-met items, up to the cap.
 
-    Returns the cycle's summary clause. Raises on an unreachable Lidarr or a failed write, which
-    cycle_verdict() converts to a descriptive `down`.
+    An item Lidarr answers with an HTTP error or a timeout is left for the next cycle, and the
+    items after it are still handled. One that fails before any write takes no place under the
+    cap, so items that keep failing never crowd out the rest.
+
+    Returns (ok, summary clause) for the cycle, not ok when an item failed; the clause names
+    each one. Raises on an unreachable Lidarr, which cycle_verdict() converts to a descriptive
+    `down`.
     """
     failed = lidarr_imports.scan(_request, actuator.lidarr)
     met = set(grace_met({f.key for f in failed}, state.import_streaks, GRACE_CYCLES))
     # DECIDED: failed imports drain up to the cap like dead torrents, because neither clears itself.
-    due = [f for f in failed if f.key in met][:MAX_ACTIONS_PER_CYCLE]
     done = dict.fromkeys(lidarr_imports.VERBS, 0)
-    for item in due:
-        decision = lidarr_imports.plan(_request, actuator.lidarr, item)
-        streak = state.import_streaks[item.key]
-        report = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
-        if not actuator.dry_run:
-            lidarr_imports.carry_out(_request, actuator.lidarr, decision)
-            if decision.action == lidarr_imports.IMPORT:
-                # The command runs asynchronously, so the item restarts its grace; if it still
-                # shows as failed then, Lidarr's history decides between dismiss and blocklist.
-                del state.import_streaks[item.key]
+    errors = []
+    acted = 0
+    for item in failed:
+        if item.key not in met:
+            continue
+        if acted >= MAX_ACTIONS_PER_CYCLE:
+            break
+        try:
+            decision = lidarr_imports.plan(_request, actuator.lidarr, item)
+            acted += 1
+            streak = state.import_streaks[item.key]
+            report = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
+            if not actuator.dry_run:
+                lidarr_imports.carry_out(_request, actuator.lidarr, decision)
+        except (urllib.error.HTTPError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()
+            errors.append("%s: %s" % (sanitize(item.title), e))
+            continue
+        if not actuator.dry_run and decision.action == lidarr_imports.IMPORT:
+            # The command runs asynchronously, so the item restarts its grace; if it still
+            # shows as failed then, Lidarr's history decides between dismiss and blocklist.
+            del state.import_streaks[item.key]
         done[decision.action] += 1
         bridge.common.log(report)
         actuator.post(report)
-    return "imports %d failed, %s" % (
+    summary = "imports %d failed, %s" % (
         len(failed),
         ", ".join("%d %s" % (n, action) for action, n in done.items()),
     )
+    return not errors, "; ".join([summary, *errors])
 
 
 def run_backlog(state: CycleState, now: float, actuator: BacklogActuator) -> str:

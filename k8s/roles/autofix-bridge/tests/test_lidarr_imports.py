@@ -140,7 +140,7 @@ class _Lidarr:
 
     Album `n` has `tracks[n]` on release `n`, download `n` holds `files[n]`, and a track id in
     `held` already has a file in the library. A download in `imported` shows a
-    trackFileImported event in its history.
+    trackFileImported event in its history. An album in `gone` answers 404.
     """
 
     def __init__(self, records: list[dict], files: dict, tracks: dict):
@@ -149,6 +149,7 @@ class _Lidarr:
         self.tracks = tracks
         self.held: set[int] = set()
         self.imported: set[str] = set()
+        self.gone: set[int] = set()
         self.commands: list[dict] = []
         self.deletes: list[tuple[dict, dict]] = []
 
@@ -173,6 +174,8 @@ class _Lidarr:
             return 200, {"totalRecords": len(events), "records": events}
         if path.startswith("/api/v1/album/"):
             n = int(path.rsplit("/", 1)[1])
+            if n in self.gone:
+                return 404, {}
             return 200, {
                 "id": n,
                 "artistId": 500 + n,
@@ -268,7 +271,7 @@ def _one_album(n: int = 1) -> _Lidarr:
 
 
 def _cycles(actuator, state, n: int) -> list[str]:
-    return [autofix.run_imports(state, actuator) for _ in range(n)]
+    return [autofix.run_imports(state, actuator)[1] for _ in range(n)]
 
 
 def test_a_download_that_fits_is_imported_onto_its_release_once_grace_is_met(serve):
@@ -459,3 +462,24 @@ def test_a_file_two_albums_could_claim_is_imported_onto_one(serve):
     (command,) = app.commands
     paths = [f["path"] for f in command["files"]]
     assert len(paths) == len(set(paths)) == 19
+
+
+def test_items_lidarr_fails_on_are_reported_and_the_next_is_imported(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    last = autofix.MAX_ACTIONS_PER_CYCLE + 1
+    app = _one_album(last)
+    app.gone = set(range(1, last))
+    app.records = [
+        _record(n, "Has unmatched tracks") for n in [*sorted(app.gone), last]
+    ]
+    actuator = serve(app)
+    state = autofix.CycleState()
+    _cycles(actuator, state, autofix.GRACE_CYCLES - 1)
+    ok, summary = autofix.run_imports(state, actuator)
+    assert not ok
+    assert [summary.count(f"Artist - Album {n}: ") for n in sorted(app.gone)] == [
+        1
+    ] * len(app.gone)
+    (command,) = app.commands
+    assert {f["albumId"] for f in command["files"]} == {last}
+    assert app.deletes == []

@@ -104,21 +104,34 @@ def request(
     data: object = None,
     timeout: float = HTTP_TIMEOUT,
 ) -> object:
-    """One HTTP call; an HTTP 409 from slskd raises `Disconnected`."""
+    """One HTTP call to Lidarr or slskd."""
     hdrs = {"User-Agent": "track-fetch", **(headers or {})}
     body = None
     if data is not None:
         body = json.dumps(data).encode()
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, headers=hdrs, data=body, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
-    except urllib.error.HTTPError as e:
-        if e.code == 409 and url.startswith(SLSKD_URL + "/"):
-            raise Disconnected(url) from e
-        raise
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
     return json.loads(raw) if raw else None
+
+
+def slskd(
+    request_: Request, path: str, method: str = "GET", data: object = None
+) -> object:
+    """One call to slskd's API.
+
+    Raises:
+        Disconnected: slskd answered 409.
+    """
+    url = "%s/api/v0/%s" % (SLSKD_URL, path)
+    try:
+        return request_(url, method=method, data=data)
+    except urllib.error.HTTPError as e:
+        if e.code != 409:
+            raise
+        e.close()
+        raise Disconnected(url) from e
 
 
 @dataclass(frozen=True)
@@ -447,8 +460,9 @@ def tags_agree(matched: list[TagMatch], track: Track) -> bool:
 def search(env: Env, track: Track) -> object:
     """Runs one slskd search for `track` and returns its responses."""
     request_ = env.request
-    created = request_(
-        SLSKD_URL + "/api/v0/searches",
+    created = slskd(
+        request_,
+        "searches",
         method="POST",
         data={
             "searchText": track.query(),
@@ -463,17 +477,17 @@ def search(env: Env, track: Track) -> object:
     deadline = time.time() + SEARCH_TIMEOUT_MS / 1000 + 60
     while time.time() < deadline:
         env.sleep(SEARCH_POLL_S)
-        status = request_("%s/api/v0/searches/%s" % (SLSKD_URL, created["id"]))
+        status = slskd(request_, "searches/%s" % created["id"])
         if isinstance(status, dict) and status.get("isComplete"):
             break
-    return request_("%s/api/v0/searches/%s/responses" % (SLSKD_URL, created["id"]))
+    return slskd(request_, "searches/%s/responses" % created["id"])
 
 
 def enqueue(env: Env, track: Track, found: Candidate, now: float) -> Pending:
     """Asks slskd to download one file, and returns the pending record for it."""
-    env.request(
-        "%s/api/v0/transfers/downloads/%s"
-        % (SLSKD_URL, urllib.parse.quote(found.username)),
+    slskd(
+        env.request,
+        "transfers/downloads/%s" % urllib.parse.quote(found.username),
         method="POST",
         data=[{"filename": found.filename, "size": found.size}],
     )
@@ -604,7 +618,12 @@ def settle_pending(request_: Request, state: State, now: float) -> list[str]:
 
 
 def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
-    """One pass: settle arrived downloads, then search up to the budget. Returns a summary."""
+    """One pass: settle arrived downloads, then search up to the budget. Returns a summary.
+
+    An album whose tracks Lidarr cannot list is skipped and takes the last turn, so it never
+    holds up the albums behind it. Such reads share the search budget, which bounds the time a
+    cycle can spend waiting on timeouts.
+    """
     request_ = env.request
     for note in settle_pending(request_, state, now):
         log(note)
@@ -616,17 +635,22 @@ def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
     albums = stuck_albums(parse_albums(page), state, now, first_run)
     albums.sort(key=lambda a: state.album_turn.get(str(a.id), 0))
     in_flight = {p.track.id for p in state.pending}
-    searched = matched = 0
+    searched = matched = unread = 0
     notes = []
     for album in albums:
-        if searched >= SEARCHES_PER_CYCLE:
+        if searched + unread >= SEARCHES_PER_CYCLE:
             break
+        try:
+            tracks = missing_tracks(request_, album)
+        except (urllib.error.HTTPError, TimeoutError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()
+            log("skipped album %d, its tracks could not be read: %s" % (album.id, e))
+            state.album_turn[str(album.id)] = now
+            unread += 1
+            continue
         track = next(
-            (
-                t
-                for t in missing_tracks(request_, album)
-                if t.id not in in_flight and due(t.id, state, now)
-            ),
+            (t for t in tracks if t.id not in in_flight and due(t.id, state, now)),
             None,
         )
         if track is None:

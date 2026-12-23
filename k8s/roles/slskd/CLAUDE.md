@@ -124,6 +124,9 @@ human in the loop.
   Any other HTTP error or a timeout from Lidarr during an import logs a `kept` line and keeps the file pending with no age limit,
   and the cycle goes on to the next file
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_lidarr_fails_on_stays_pending_and_the_next_is_imported`).
+  A stuck album whose tracks Lidarr cannot list is skipped, logs a `skipped` line and takes the
+  last turn, so the albums behind it are still searched
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_an_album_whose_tracks_cannot_be_read_takes_the_last_turn`).
   A Lidarr that cannot be reached at all ends the cycle.
 - **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
   import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat

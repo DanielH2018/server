@@ -7,11 +7,9 @@ Run: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
 """
 
 import json
-import threading
 import urllib.error
 from collections.abc import Callable
 from email.message import Message
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -459,10 +457,16 @@ def test_a_file_whose_album_is_gone_is_dropped_in_place_and_the_next_is_imported
     ("part", "error"),
     [
         ("api/v1/album/1", _http(500)),
+        ("api/v1/album/1", _http(409)),
         ("track?albumReleaseId=100", _http(404)),
         ("api/v1/album/1", lambda _url: TimeoutError("timed out")),
     ],
-    ids=["the album read fails", "another read answers 404", "a read times out"],
+    ids=[
+        "the album read fails",
+        "Lidarr answers slskd's 409",
+        "another read answers 404",
+        "a read times out",
+    ],
 )
 def test_a_file_lidarr_fails_on_stays_pending_and_the_next_is_imported(
     env, tmp_path, part, error
@@ -504,22 +508,6 @@ def test_a_drop_is_logged_although_the_missing_albums_read_then_fails(
         tf.cycle(env(request, dry_run=False), state, NOW + 600, first_run=False)
     raised.value.close()
     assert capsys.readouterr().out.count("dropped Song 11.mp3") == 1
-
-
-def test_a_409_from_lidarr_is_not_a_disconnected_slskd():
-    class Conflict(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_error(409)
-
-        def log_message(self, format, *args):
-            pass
-
-    with ThreadingHTTPServer(("127.0.0.1", 0), Conflict) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        with pytest.raises(urllib.error.HTTPError) as raised:
-            tf.request("http://127.0.0.1:%d/api/v1/album/1" % server.server_port)
-        raised.value.close()
-        server.shutdown()
 
 
 def _arrive(env, tmp_path, apps: _Apps, state: tf.State) -> Path:
@@ -607,11 +595,27 @@ def test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on(env)
     assert summary.endswith("2 searched, 2 matched, 1 in flight")
 
 
-def test_a_disconnected_slskd_ends_the_cycle(env):
-    def disconnected(url, **_kw):
-        if "api/v0" in url:
-            raise tf.Disconnected(url)
-        return _Apps(albums=[1])(url, **_kw)
-
+@pytest.mark.parametrize("part", ["api/v0/searches", "transfers/downloads/peer"])
+def test_a_409_from_slskd_ends_the_cycle_and_backs_off_no_track(env, part):
+    request = _failing(_Apps(albums=[1], files={"Song 11"}), part, _http(409))
+    state = tf.State()
     with pytest.raises(tf.Disconnected):
-        tf.cycle(env(disconnected, dry_run=False), tf.State(), NOW, first_run=True)
+        tf.cycle(env(request, dry_run=False), state, NOW, first_run=True)
+    assert tf.due(11, state, NOW)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [_http(404), lambda _url: TimeoutError("timed out")],
+    ids=["404", "timeout"],
+)
+def test_an_album_whose_tracks_cannot_be_read_takes_the_last_turn(env, error):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps = _Apps(albums=ALBUMS)
+    request = _failing(apps, "track?albumReleaseId=100", error)
+    state = tf.State()
+    tf.cycle(env(request, dry_run=True), state, NOW, first_run=True)
+    others = ["Song %d1" % a for a in ALBUMS[1:]]
+    assert apps.searches == others[: tf.SEARCHES_PER_CYCLE - 1]
+    tf.cycle(env(request, dry_run=True), state, NOW + 600, first_run=False)
+    assert apps.searches[: len(others)] == others
