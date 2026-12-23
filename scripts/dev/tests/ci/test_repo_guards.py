@@ -7,7 +7,9 @@ import subprocess
 
 import pytest
 from dev import repo_guards
+from dev.repo_guards import GUARDS
 from lib.repo_paths import REPO
+from lib.static_test_hooks import static_test_hooks
 
 
 def test_every_guard_exists_and_the_list_covers_every_hook_file():
@@ -22,6 +24,17 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
         f for f in hooks if not any(f.startswith(p) for p in repo_guards.GUARDS)
     ]
     assert uncovered == []
+
+
+def test_the_guards_run_every_test_of_every_hook_a_batch_skips():
+    """A daniel-server batch skips these hooks, so a test only a hook runs would run in CI alone."""
+    hooks = static_test_hooks(REPO)
+    assert "static-ratchet-tests-python" in hooks
+    for hook, entry in hooks.items():
+        named = [word for word in entry.split() if "/" in word]
+        assert named, hook
+        for test in named:
+            assert any(test == g or repo_guards.covers(g, test) for g in GUARDS), test
 
 
 def test_the_validator_red_proof_census_runs_before_a_pr_opens():
