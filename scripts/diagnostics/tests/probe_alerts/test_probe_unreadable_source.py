@@ -25,7 +25,7 @@ from lib import kubectl
 PROBE = "scripts/diagnostics/probe.py"
 CURL_ERROR = "curl: (6) Could not resolve host: prometheus.local.example.test"
 SSH_ERROR = "ssh: connect to host daniel-pi port 22: Connection refused"
-PI_SERVICE = "wg-easy"
+PI_SERVICE = "autoheal"
 
 
 def _exit_code(call):

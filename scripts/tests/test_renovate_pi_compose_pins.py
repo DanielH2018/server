@@ -6,7 +6,7 @@ Renovate's extract, held against `scripts/validate/renovate_expected_deps.tsv` i
 it reads every service's image with its digest and that its autoReplaceStringTemplate writes
 each live pin back unchanged. The guards here check two things the extract cannot see:
 
-- the table extracts from exactly the three compose files, so a service that loses its manager
+- the table extracts from exactly the compose files named here, so a service that loses its manager
   fails as a missing member;
 - the pinDigests rule reaches each compose file.
 
@@ -29,7 +29,6 @@ PI_IMAGES = {
         "lscr.io/linuxserver/socket-proxy",
         "willfarrell/autoheal",
     },
-    f"{_SERVICES}/wg-easy/compose.yaml.j2": {"ghcr.io/wg-easy/wg-easy"},
 }
 
 

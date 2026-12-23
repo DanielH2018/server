@@ -374,9 +374,9 @@ behind them.
 - **A named member.** Nine guards broke by globbing an empty set in six consecutive PRs (#838,
   #846, #852, two in #858, four in the monitor-bridge package move), and the non-vacuity
   assertion alone caught every one.
-- **A measured transport.** The Pi-detached arm (PR #482) polled glances'
-  `/api/4/containers`, which took 4.43s on an idle Pi and then timed out at the 10s
-  `HTTP_TIMEOUT`, where the sibling endpoints answer in 0.03-0.06s. PR #484 reshaped it so the
+- **A measured transport.** The Pi-detached arm (PR #482) polled glances' container
+  list, which took 4.43s on an idle Pi and then timed out at the 10s
+  `HTTP_TIMEOUT`, where the sibling endpoints answered in 0.03-0.06s. PR #484 reshaped it so the
   cheap signal decides and the expensive one only explains.
 - **Retirement.** In the 90 days to 2026-09-28 the repo added 889 test files and deleted 62
   while the service count held near 50. #3023 retired the two tests that pinned the deploy

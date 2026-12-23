@@ -3,12 +3,18 @@
 import json
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import (
+    opaque_secret,
+    payload,
+    role_file,
+    role_scripts,
+)
 from renderer.builders.role import Context, Manifest
 
 APP_WWW = "freshrss-app-www"
 RUN = "freshrss-run"
 TMP = "freshrss-tmp"
+N8N_FEEDS = "freshrss-n8n-feeds"
 # The image's abc uid and gid. On a read-only root the LSIO init skips the PUID/PGID usermod,
 # so abc keeps them, and init-freshrss-config re-owns all of /config to abc.
 ABC_ID = 911
@@ -25,6 +31,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 ctx, "/api/greader.php", extra_client_cidrs=[ctx["k3s_pod_cidr"]]
             ),
         ],
+        "secret-n8n-feeds.yaml": [n8n_feeds_secret(ctx)],
         "service.yaml": [edge.default_service(ctx), feed_cache_service(ctx)],
     }
 
@@ -51,6 +58,13 @@ def configmaps(ctx: Context) -> list[Manifest]:
             },
         },
     ]
+
+
+def n8n_feeds_secret(ctx: Context) -> Manifest:
+    """The nginx location for the n8n feeds. A Secret, because it holds their webhook IDs."""
+    port = next(s["port"] for s in ctx["services"] if s["name"] == "n8n")
+    conf = payload({**ctx, "n8n_port": port}, "config/n8n-feeds.conf.j2")
+    return opaque_secret(ctx, N8N_FEEDS, {"n8n-feeds.conf": conf + "\n"})
 
 
 def feed_cache_service(ctx: Context) -> Manifest:
@@ -86,6 +100,11 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
             {
                 "name": "feed-cache-nginx-conf",
                 "mountPath": "/etc/nginx/conf.d",
+                "readOnly": True,
+            },
+            {
+                "name": N8N_FEEDS,
+                "mountPath": "/etc/nginx/feed-routes",
                 "readOnly": True,
             },
             {"name": "feed-cache-nginx-cache", "mountPath": "/var/cache/nginx"},
@@ -133,6 +152,7 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
                             "name": "feed-cache-nginx-conf",
                             "configMap": {"name": "freshrss-feed-cache"},
                         },
+                        {"name": N8N_FEEDS, "secret": {"secretName": N8N_FEEDS}},
                         # An emptyDir and not a claim, on purpose: this is an HTTP cache in
                         # front of one upstream. It refills itself, and a claim would spend
                         # Longhorn capacity on bytes that regenerate.

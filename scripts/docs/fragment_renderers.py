@@ -292,7 +292,7 @@ def render_lan_addresses(
         ingress_vip: the k3s MetalLB ingress VIP every `.local` service answers on.
         dns_vip: the Pi-hole DNS MetalLB VIP.
         wg_port: the WireGuard UDP port for wg-easy on daniel-box.
-        pi_wg_port: the WireGuard UDP port for the Pi's backup wg-easy.
+        pi_wg_port: the WireGuard UDP port of the Pi's backup VPN.
         lan_subnet: the physical LAN subnet.
         wg_client_subnet: The client range of both VPN servers.
     """
@@ -302,8 +302,8 @@ def render_lan_addresses(
         ("Pi-hole DNS VIP (MetalLB)", dns_vip, "`dns_k8s_vip`"),
         ("WireGuard UDP port, wg-easy on daniel-box", f"{wg_port}/udp",
          "`udp_port` on the k8s `wg-easy` entry in `k8s/services.yml`"),
-        ("WireGuard UDP port, the Pi's backup wg-easy", f"{pi_wg_port}/udp",
-         "`udp_port` on `wg-easy` in `hosts/daniel-pi/vars.yml`"),
+        ("WireGuard UDP port, the Pi's backup VPN", f"{pi_wg_port}/udp",
+         "`pi_wireguard_port` in `hosts/components/pi-wireguard/component.yml`"),
         ("Home LAN subnet", lan_subnet, "`lan_subnet`"),
         ("WireGuard client subnet", wg_client_subnet, "`wg_client_subnet`"),
     ]  # fmt: skip
