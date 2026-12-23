@@ -8,7 +8,11 @@ Run: uv run pytest k8s/roles/autofix-bridge/tests/test_lidarr_imports.py
 
 import json
 import threading
+import urllib.error
+from collections.abc import Callable, Collection
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -140,7 +144,7 @@ class _Lidarr:
 
     Album `n` has `tracks[n]` on release `n`, download `n` holds `files[n]`, and a track id in
     `held` already has a file in the library. A download in `imported` shows a
-    trackFileImported event in its history. An album in `gone` answers 404.
+    trackFileImported event in its history.
     """
 
     def __init__(self, records: list[dict], files: dict, tracks: dict):
@@ -149,7 +153,6 @@ class _Lidarr:
         self.tracks = tracks
         self.held: set[int] = set()
         self.imported: set[str] = set()
-        self.gone: set[int] = set()
         self.commands: list[dict] = []
         self.deletes: list[tuple[dict, dict]] = []
 
@@ -174,8 +177,6 @@ class _Lidarr:
             return 200, {"totalRecords": len(events), "records": events}
         if path.startswith("/api/v1/album/"):
             n = int(path.rsplit("/", 1)[1])
-            if n in self.gone:
-                return 404, {}
             return 200, {
                 "id": n,
                 "artistId": 500 + n,
@@ -224,7 +225,9 @@ def serve():
     """Serves a `_Lidarr` and returns an imports actuator pointed at it, which records its posts."""
     servers = []
 
-    def start(app: _Lidarr, dry_run: bool = False) -> autofix.ImportsActuator:
+    def start(
+        app: _Lidarr, dry_run: bool = False, request: imports.Request = autofix._request
+    ) -> autofix.ImportsActuator:
         class Handler(BaseHTTPRequestHandler):
             def _reply(self):
                 url = urlsplit(self.path)
@@ -254,6 +257,7 @@ def serve():
             lidarr=(f"http://127.0.0.1:{server.server_port}", "lidarr-key"),
             dry_run=dry_run,
             post=_Posts(),
+            request=request,
         )
 
     yield start
@@ -464,22 +468,94 @@ def test_a_file_two_albums_could_claim_is_imported_onto_one(serve):
     assert len(paths) == len(set(paths)) == 19
 
 
-def test_items_lidarr_fails_on_are_reported_and_the_next_is_imported(serve):
+def _albums(count: int) -> _Lidarr:
+    """Downloads 1 to `count`, each of one 10-track album that fits its release."""
+    return _Lidarr(
+        [_record(n, "Has unmatched tracks") for n in range(1, count + 1)],
+        files={n: [_file(i) for i in range(1, 11)] for n in range(1, count + 1)},
+        tracks={n: _tracks(10) for n in range(1, count + 1)},
+    )
+
+
+def _failing(
+    part: str, downloads: Collection[int], error: Callable[[], Exception]
+) -> imports.Request:
+    """`autofix._request`, raising `error()` for a call to `part` that names one of `downloads`."""
+
+    def request(url, data=None, **kw):
+        call = f"{url} {json.dumps(data)}"
+        if part in url and any(f"{n:040X}" in call for n in downloads):
+            raise error()
+        return autofix._request(url, data=data, **kw)
+
+    return request
+
+
+def _http_500() -> Exception:
+    return urllib.error.HTTPError("", 500, "refused", Message(), BytesIO())
+
+
+def _imported(app: _Lidarr) -> list[int]:
+    return [command["files"][0]["albumId"] for command in app.commands]
+
+
+@pytest.mark.parametrize(
+    ("part", "error"),
+    [
+        ("api/v1/history", _http_500),
+        ("api/v1/manualimport", lambda: TimeoutError("timed out")),
+        ("api/v1/command", _http_500),
+    ],
+    ids=["a read fails", "a read times out", "the import fails"],
+)
+def test_an_item_lidarr_fails_on_is_reported_and_the_next_is_imported(
+    serve, part, error
+):
     # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
-    last = autofix.MAX_ACTIONS_PER_CYCLE + 1
-    app = _one_album(last)
-    app.gone = set(range(1, last))
-    app.records = [
-        _record(n, "Has unmatched tracks") for n in [*sorted(app.gone), last]
-    ]
-    actuator = serve(app)
+    app = _albums(2)
+    actuator = serve(app, request=_failing(part, range(1, 2), error))
     state = autofix.CycleState()
     _cycles(actuator, state, autofix.GRACE_CYCLES - 1)
     ok, summary = autofix.run_imports(state, actuator)
     assert not ok
-    assert [summary.count(f"Artist - Album {n}: ") for n in sorted(app.gone)] == [
-        1
-    ] * len(app.gone)
-    (command,) = app.commands
-    assert {f["albumId"] for f in command["files"]} == {last}
+    assert "Artist - Album 1: " in summary
+    assert _imported(app) == [2]
     assert app.deletes == []
+    (post,) = actuator.post
+    assert "Artist - Album 2" in post
+    # The failed item keeps its grace, so the next cycle tries it again.
+    ok, summary = autofix.run_imports(state, actuator)
+    assert not ok and "Artist - Album 1: " in summary
+
+
+def test_items_that_keep_timing_out_fill_one_cycle_and_then_let_the_next_through(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    cap = autofix.MAX_ACTIONS_PER_CYCLE
+    app = _albums(cap + 1)
+    timing_out = _failing(
+        "api/v1/manualimport", range(1, cap + 1), lambda: TimeoutError("timed out")
+    )
+    actuator = serve(app, request=timing_out)
+    state = autofix.CycleState()
+    *_, full = _cycles(actuator, state, autofix.GRACE_CYCLES)
+    assert full.count("timed out") == cap
+    assert _imported(app) == []
+    (after,) = _cycles(actuator, state, 1)
+    assert after.count("timed out") == cap - 1
+    assert _imported(app) == [cap + 1]
+
+
+def test_a_recovered_item_gets_its_turn_among_newer_items_that_keep_failing(serve):
+    cap = autofix.MAX_ACTIONS_PER_CYCLE
+    app = _albums(cap + 1)
+    failing = set(range(1, cap + 2))
+    actuator = serve(app, request=_failing("api/v1/history", failing, _http_500))
+    state = autofix.CycleState()
+    newer = app.records[1:]
+    del app.records[1:]
+    _cycles(actuator, state, 5 * autofix.GRACE_CYCLES)
+    app.records += newer
+    _cycles(actuator, state, autofix.GRACE_CYCLES)
+    failing.remove(1)
+    _cycles(actuator, state, 2)
+    assert _imported(app) == [1]

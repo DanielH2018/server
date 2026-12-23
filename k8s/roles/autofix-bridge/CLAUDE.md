@@ -80,9 +80,12 @@ here must satisfy this summary.
   a download none of whose albums fits is blocklisted
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_download_of_two_albums_is_imported_by_one_command`,
   `k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_download_none_of_whose_albums_fits_is_blocklisted_once`).
-  An item Lidarr answers with an HTTP error or a timeout stays for the next cycle and fails the
+  An item Lidarr answers with an HTTP error or a timeout stays for a later cycle and fails the
   cycle's verdict, and the items after it are still handled
-  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_items_lidarr_fails_on_are_reported_and_the_next_is_imported`).
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_an_item_lidarr_fails_on_is_reported_and_the_next_is_imported`).
+  It counts toward `MAX_ACTIONS_PER_CYCLE`, and later cycles take it after every item that failed
+  longer ago or not at all
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_items_that_keep_timing_out_fill_one_cycle_and_then_let_the_next_through`).
   The backlog search sends one
   `AlbumSearch` for at most `BACKLOG_BATCH` missing albums, and **never** while any missing
   album was searched within `BACKLOG_INTERVAL`

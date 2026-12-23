@@ -353,6 +353,8 @@ class CycleState:
         backlog_after: epoch seconds before which this process sends no backlog search, even
           if Lidarr's search times have not moved.
         import_streaks: the same as `streaks`, for Lidarr's failed imports.
+        import_turns: item_key -> its place in the order of Lidarr's errors on failed imports,
+          higher for a later error and 0 when the last attempt met none.
     """
 
     def __init__(self, streaks: dict[str, int] | None = None) -> None:
@@ -361,6 +363,7 @@ class CycleState:
         self.posted_hold: frozenset[str] = frozenset()
         self.backlog_after = 0.0
         self.import_streaks: dict[str, int] = {}
+        self.import_turns: dict[str, int] = {}
 
     def hold_changed(self, held: Iterable[str]) -> bool:
         """Records `held` as this cycle's held keys; True when they differ from the last cycle's."""
@@ -462,11 +465,13 @@ class ImportsActuator:
         lidarr: Lidarr's (base URL, API key).
         dry_run: report what it would import or blocklist and change nothing.
         post: delivers one report; a test passes a recorder.
+        request: makes one HTTP call to Lidarr; a test passes one that fails.
     """
 
     lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
     dry_run: bool = DRY_RUN
     post: Callable[[str], object] = post_discord
+    request: lidarr_imports.Request = _request
 
     @property
     def enabled(self) -> bool:
@@ -508,37 +513,37 @@ def run_once(
 def run_imports(state: CycleState, actuator: ImportsActuator) -> tuple[bool, str]:
     """One failed-import cycle: imports, blocklists or dismisses the grace-met items, up to the cap.
 
-    An item Lidarr answers with an HTTP error or a timeout is left for the next cycle, and the
-    items after it are still handled. One that fails before any write takes no place under the
-    cap, so items that keep failing never crowd out the rest.
+    An item Lidarr answers with an HTTP error or a timeout is left for a later cycle, and the
+    items after it are still handled. It counts toward the cap, which bounds the time a cycle
+    waits on timeouts. The next cycles take it after every item that failed longer ago or not at
+    all, so items that keep failing never crowd out the rest.
 
     Returns (ok, summary clause) for the cycle, not ok when an item failed; the clause names
     each one. Raises on an unreachable Lidarr, which cycle_verdict() converts to a descriptive
     `down`.
     """
-    failed = lidarr_imports.scan(_request, actuator.lidarr)
+    failed = lidarr_imports.scan(actuator.request, actuator.lidarr)
     met = set(grace_met({f.key for f in failed}, state.import_streaks, GRACE_CYCLES))
+    turns = {f.key: state.import_turns.get(f.key, 0) for f in failed if f.key in met}
+    state.import_turns = turns
     # DECIDED: failed imports drain up to the cap like dead torrents, because neither clears itself.
+    due = sorted((f for f in failed if f.key in met), key=lambda f: turns[f.key])
     done = dict.fromkeys(lidarr_imports.VERBS, 0)
     errors = []
-    acted = 0
-    for item in failed:
-        if item.key not in met:
-            continue
-        if acted >= MAX_ACTIONS_PER_CYCLE:
-            break
+    for item in due[:MAX_ACTIONS_PER_CYCLE]:
         try:
-            decision = lidarr_imports.plan(_request, actuator.lidarr, item)
-            acted += 1
+            decision = lidarr_imports.plan(actuator.request, actuator.lidarr, item)
             streak = state.import_streaks[item.key]
             report = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
             if not actuator.dry_run:
-                lidarr_imports.carry_out(_request, actuator.lidarr, decision)
+                lidarr_imports.carry_out(actuator.request, actuator.lidarr, decision)
         except (urllib.error.HTTPError, TimeoutError) as e:
             if isinstance(e, urllib.error.HTTPError):
                 e.close()
             errors.append("%s: %s" % (sanitize(item.title), e))
+            turns[item.key] = max(turns.values()) + 1
             continue
+        turns[item.key] = 0
         if not actuator.dry_run and decision.action == lidarr_imports.IMPORT:
             # The command runs asynchronously, so the item restarts its grace; if it still
             # shows as failed then, Lidarr's history decides between dismiss and blocklist.

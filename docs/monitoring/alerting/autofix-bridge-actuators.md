@@ -139,9 +139,11 @@ releases of the album, or one missing track. The download then sits in the queue
     `k8s/roles/slskd/` filled in part, only the tracks the library lacks are imported.
   - **A download Lidarr's history shows imported** but whose record lingers is dismissed,
     with no blocklist and no search.
-- **One item that fails.** An HTTP error or a timeout leaves that item for the next cycle, and
-  the items after it are still handled. The cycle's verdict goes down and names the item. An
-  item that fails before any write takes no place under `MAX_ACTIONS_PER_CYCLE`.
+- **One item that fails.** An HTTP error or a timeout leaves that item for a later cycle, and
+  the items after it are still handled. The cycle's verdict goes down and names the item. The
+  item counts toward `MAX_ACTIONS_PER_CYCLE`, because one file read can wait 60 seconds and a
+  cycle that runs too long trips the liveness probe. Later cycles take it after every item
+  that failed longer ago or not at all, so it never holds up the rest.
 - **Its report.** One Discord line per action, naming the release and the counts behind it.
 - **Turning it off.** An empty `LIDARR_API_KEY` turns it off, and `DRY_RUN` covers it.
 
