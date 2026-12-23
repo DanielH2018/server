@@ -21,11 +21,7 @@ from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
 
 from lib.json_types import JsonObject, JsonValue, as_object_list
 from lib.kubectl import DEFAULT_CLUSTER, kubectl_json
-
-# Not via k8s_endpoint: Sonarr has no Authelia bypass for /api/*, so a Traefik GET 302s to login.
-# Mirrors ARR_PORTS / ARR_API_VERSIONS in arr-notification's seed_arr_notification.py.
-ARR_PORTS = {"sonarr": 8989, "radarr": 7878, "prowlarr": 9696, "lidarr": 8686}
-ARR_API_VERSION = {"sonarr": "v3", "radarr": "v3", "prowlarr": "v1", "lidarr": "v1"}
+from renderer.job_files.arr_api import ARR_API_VERSIONS, ARR_PORTS
 
 # `release?episodeId=<id>` searches every indexer before it answers, so it outlasts the 10s default.
 RELEASE_SEARCH_TIMEOUT = 120
@@ -39,7 +35,7 @@ def arr_url(ip: str, app: str, path: str) -> str:
     `/health`, `api/v3/health`, and `v3/health` all resolve to the app's correct
     `/api/<ver>/health`.
     """
-    ver = ARR_API_VERSION[app]
+    ver = ARR_API_VERSIONS[app]
     p = path.lstrip("/")
     if p.startswith("api/"):
         p = p[len("api/") :]
@@ -64,7 +60,7 @@ def resolve_arr_ip(app: str, cluster: str = DEFAULT_CLUSTER) -> str:
     """Resolve the *arr app's k8s Service ClusterIP.
 
     Used instead of k8s_endpoint because sonarr/radarr/prowlarr
-    have no Authelia bypass rule for /api/* (see the comment above ARR_PORTS). A ClusterIP is
+    have no Authelia bypass rule for /api/* (see `renderer/job_files/arr_api.py`). A ClusterIP is
     stable across pod restarts and redeploys, so this doesn't reintroduce the hand-copied-IP
     staleness `docker inspect` was resolving around in the first place. The ClusterIP answers
     a host process only on the pod's own node: see `curl_host`.
@@ -184,7 +180,7 @@ def run_arr(ns: argparse.Namespace) -> int:
 
     sonarr/radarr/prowlarr/lidarr run as k8s Deployments and have no Docker container to
     `docker inspect` an IP from, so resolve_arr_ip resolves the current address at run
-    time via kubectl — see the comment above ARR_PORTS for why this talks to the Service
+    time via kubectl — see `renderer/job_files/arr_api.py` for why this talks to the Service
     directly instead of going through k8s_endpoint like every other cluster subcommand.
     Pulls <app>_api_key from SOPS and passes it via stdin. Pretty-prints JSON by
     default; `--json` prints it on one line. Credential-bearing values are redacted

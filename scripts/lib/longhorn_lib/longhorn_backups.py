@@ -16,11 +16,11 @@ through `scripts/renderer/template_filters/longhorn_groups.py`. The static Stora
 call a filter and still spells `no-backup` out.
 
 WHERE IT RUNS. The health timer imports it as `lib.longhorn_lib.longhorn_backups`, shipped in
-/usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/ with `host_lib.py` in the directory
-above `lib/` (hosts/components/k3s-host-checks). The reapers and probe.py import it under the same
-name from the checkout. It
-must stay importable on the host Python floor, with no import beyond the standard library and
-`host_lib`.
+/usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/
+(hosts/components/k3s-host-checks). The reapers and probe.py import it under the same name from
+the checkout, and the `longhorn-seed` and `longhorn-reconcile` pods from their ConfigMaps. It
+must stay importable on the host Python floor and in those pods, with no import beyond the
+standard library.
 
 Typical usage example:
 
@@ -29,18 +29,10 @@ Typical usage example:
 """
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-
-import sys as _sys
-from pathlib import Path as _Path
-
-# In the checkout, `hosts/lib` holds host_lib.py and `scripts/lib` holds this package. On a
-# host both sit under the reader's directory, which is already on sys.path, so these inserts
-# name directories that do not exist there and change nothing.
-_sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
-
-import host_lib
+from datetime import datetime
 
 RESOURCE = "backups.longhorn.io"
 LIST_ARGS = ("get", RESOURCE, "-o", "json")
@@ -166,6 +158,35 @@ def completed(backups: list[Backup]) -> list[Backup]:
     return [b for b in backups if b.is_completed]
 
 
+_FRACTIONAL_SECONDS_RE = re.compile(r"\.\d+")
+
+
+def rfc3339_to_epoch(ts: str) -> float | None:
+    """Seconds since the epoch for an RFC3339 timestamp, or None if unparseable.
+
+    Mirrors `date -d "$ts" +%s 2>/dev/null` returning empty on failure — permissively, not
+    strictly: `.status.snapshotCreatedAt` is a plain string Longhorn writes itself with no format
+    guarantee, while `.metadata.creationTimestamp` is a Kubernetes metav1.Time (always
+    seconds-precision UTC with a trailing Z). `date -d` accepts fractional seconds and a numeric
+    UTC offset for either, so this must too, or a sub-second stamp reads as unparseable and pages
+    a false RED on every tick. Fractional digits are dropped (bash's `date -d` truncates them
+    too, and every caller here compares at whole-second resolution) before parsing. A stamp with
+    no UTC offset is unparseable, because `fromisoformat` reads a bare date as naive local time.
+
+    Callers that need bash's `|| echo 0` sentinel behaviour (an epoch of exactly 0 treated as
+    unparseable, since no real Longhorn object carries a 1970-01-01 timestamp) apply that on top
+    of this — it is not baked in here, because not every caller wants it.
+    """
+    if not ts:
+        return None
+    normalized = _FRACTIONAL_SECONDS_RE.sub("", ts)
+    try:
+        when = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    return when.timestamp() if when.tzinfo else None
+
+
 def stamp_order(stamp: str) -> tuple[bool, float, str]:
     """A sort key that orders RFC3339 stamps by the time they name, latest last.
 
@@ -174,7 +195,7 @@ def stamp_order(stamp: str) -> tuple[bool, float, str]:
     every one that does, so it never wins a "newest" pick. Ties within one second fall back to
     the text, because the parser drops fractional seconds.
     """
-    epoch = host_lib.rfc3339_to_epoch(stamp)
+    epoch = rfc3339_to_epoch(stamp)
     return (epoch is not None, epoch or 0.0, stamp)
 
 

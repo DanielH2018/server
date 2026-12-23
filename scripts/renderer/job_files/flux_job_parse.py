@@ -1,7 +1,5 @@
 """The API-server and Prometheus answers a Flux Job script reads, parsed into typed values.
 
-A Job script carries this file beside it as a byte-identical copy, as it carries
-`flux_job_connect.py`; the Job census in `scripts/renderer/tests/_job_census.py` holds both.
 Standard library only: the Job image is `python:3.15-alpine`.
 
 Typical usage example:

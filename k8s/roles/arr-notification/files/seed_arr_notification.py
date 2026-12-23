@@ -47,14 +47,8 @@ import os
 import sys
 import urllib.error
 
+from arr_api import ARR_API_VERSIONS, ARR_PORTS
 from flux_job_connect import Request, open_url
-
-# Mirrors scripts/diagnostics/probe_lib/arr.py. The API is reached at the Service ClusterIP
-# directly, NOT through Traefik: no app has an Authelia bypass for /api/*, so a routed
-# request 302s to the login page instead of reaching the app.
-ARR_PORTS = {"sonarr": 8989, "radarr": 7878, "lidarr": 8686, "prowlarr": 9696}
-# Lidarr and Prowlarr serve /api/v1; Sonarr and Radarr serve /api/v3. Keyed by app so no caller passes it.
-ARR_API_VERSIONS = {"sonarr": "v3", "radarr": "v3", "lidarr": "v1", "prowlarr": "v1"}
 
 IMPLEMENTATION = "Discord"
 
