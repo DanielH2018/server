@@ -73,9 +73,10 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 - **`claude_decisions_rollup`** loads `claude.decision_daily` and `claude.tool_result_daily`
   from observability's Loki, which its task pods reach through netpol-baseline's
   `loki-callers`. The CLI and the SDK report as `claude-code` and the desktop app as
-  `claude-code-desktop`, and every query selects both. LogQL metric queries give exact counts; each `user_*` decision is
-  classified from its session's raw events as `prompted`, `machine`, `remembered` or
-  `unresolved`, and a `config` or `hook` decision is a `rule` or `hook`. The load refuses a
+  `claude-code-desktop`, and every query selects both. LogQL metric queries give exact
+  counts; each `user_*` decision is classified from its session's raw events as `prompted`,
+  `machine`, `remembered` or `unresolved`, and a `config` or `hook` decision is a `rule` or
+  `hook`. The load refuses a
   day where the classified decisions do not add up to the counts, and halves any raw page
   that comes back full. The rules and their measured thresholds are in
   `k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`.

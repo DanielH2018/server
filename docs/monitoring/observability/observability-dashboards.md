@@ -60,7 +60,8 @@ returned data.
 - **The aggregate picks the harmless end.** `min()` over filesystems shows the emptiest one.
 - **`count()` over `rate()` counts series.** A total over the time range is
   `increase(...[$__range])` as an instant query. Summing `increase(...[$__rate_interval])` over a
-  chart's points gives an answer that changes with the panel's width.
+  chart's points gives an answer that changes with the panel's width. A legend's `sum` over a
+  daily level adds the days together, so two weeks of a disk at 9% wear read 117%.
 - **A ratio of raw `_sum` and `_count` is a mean since the process started.** Take the `rate()` of
   both. Traefik records a closed websocket as one request of its whole lifetime, under `code="0"`,
   so a response time leaves code 0 out.
@@ -70,7 +71,8 @@ returned data.
 - **`or vector(0)` turns a dead scrape into a zero.** Where a zero would mislead, use
   `or 0 * count(<a series the same scrape always has>)`.
 - **Grafana fills in what the board leaves out.** With no thresholds set, a stat is green to 80
-  and red above it, and a gauge runs from 0 to 100.
+  and red above it, and a gauge runs from 0 to 100. An instant Loki query answers with one
+  table, and a bar gauge draws only its last row unless `reduceOptions.values` is true.
 
 ## Two panels guard against an absent series
 
