@@ -103,6 +103,12 @@ def test_a_drop_in_with_requires_or_no_confpath_is_flagged():
     ]
 
 
+def test_nut_monitor_logs_at_a_level_journald_stores(package):
+    """`upsmon -F` logs only to stderr, and journald drops a unit's stderr at the default info."""
+    service = text(package, DROPIN).partition("[Service]")[2]
+    assert "SyslogLevel=notice" in service.splitlines()
+
+
 def test_the_watchdog_ships_as_a_plain_package_script_on_a_timer(package):
     script = "/usr/lib/homelab/ups-secondary-health"
     assert "write_check_textfile ups-secondary-health" in text(package, script)
