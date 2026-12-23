@@ -15,6 +15,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     health = next(fence for fence in fences if fence["app"] == "airflow-scheduler")
     callers = netpol_callers(entry)
     return {
+        "admission-policy.yaml": task_pod_policy(ctx),
         "cronjob-db-clean.yaml": [db_clean_cronjob(ctx)],
         "deployment-dag-processor.yaml": [dag_processor_deployment(ctx)],
         "deployment-scheduler.yaml": [scheduler_deployment(ctx, health["port"])],
@@ -73,7 +74,8 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
     """The env every Airflow container shares, then the credentials of its kind.
 
     A `platform` container gets the metadata database and the JWT secret. A task pod gets
-    the warehouse and sports-db connections and the source credentials.
+    the warehouse and sports-db connections. A source's credential reaches only the task that
+    reads it, through its `executor_config`.
     """
     namespace = ctx["k8s_namespace"]
     entry = ctx["container_item"]
@@ -123,12 +125,12 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
         *_values({"AIRFLOW_CONN_WAREHOUSE": conn}),
         _secret_env("SPORTS_WRITER_PASSWORD"),
         *_values({"AIRFLOW_CONN_SPORTS": sports}),
-        _secret_env("HA_TOKEN"),
     ]
 
 
 TEMPLATE = "airflow-pod-template"
 TEMPLATE_DIR = f"/opt/{TEMPLATE}"
+TASK_POD_POLICY = "airflow-task-pods"
 
 
 def _mounts(with_template: bool = True) -> list[Manifest]:
@@ -422,6 +424,141 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     }
     data = {"pod-template.yaml": dump_manifests([pod])}
     return _configmap(ctx, TEMPLATE, data)
+
+
+# Every Secret key a task pod may read, as `<Secret>/<key>`: the template's two passwords, then
+# the credentials the DAGs name in their `executor_config`.
+TASK_SECRET_KEYS = (
+    "airflow/WAREHOUSE_WRITER_PASSWORD",
+    "airflow/SPORTS_WRITER_PASSWORD",
+    "airflow/GITHUB_TOKEN",
+    "airflow/HA_TOKEN",
+    "airflow/HC_PING_KEY",
+    "pihole-env/FTLCONF_webserver_api_password",
+)
+
+
+def task_pod_policy(ctx: Context) -> list[Manifest]:
+    """The policy on what the scheduler writes to pods, and its binding.
+
+    Each validation is the shape `pod_template_configmap` and the DAGs' `executor_config` give
+    a task pod. The match condition names the scheduler's ServiceAccount alone. The label rule
+    reads the pod before the write and after it.
+
+    The binding's action is `Audit`, which writes each failed validation to the API server's
+    audit log. Under `failurePolicy: Fail` an expression that errors takes the same action.
+    """
+    account = f"system:serviceaccount:{ctx['k8s_namespace']}:airflow-scheduler"
+    images = [
+        f"c.image.startsWith('{ctx['k8s_ghcr_pull_host']}/{name}:')"
+        for name in ("airflow", "sports")
+    ]
+    secret_keys = ", ".join(f"'{key}'" for key in TASK_SECRET_KEYS)
+
+    def is_task(pod: str) -> str:
+        labels = f"{pod}.metadata.labels"
+        return (
+            f"(has({labels}) && 'app' in {labels} && {labels}['app'] == 'airflow-task')"
+        )
+
+    def validation(expression: str, message: str) -> Manifest:
+        return {
+            "expression": f"request.operation == 'DELETE' || ({expression})",
+            "message": message,
+        }
+
+    policy = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": TASK_POD_POLICY},
+        "spec": {
+            "failurePolicy": "Fail",
+            "matchConstraints": {
+                "resourceRules": [
+                    {
+                        "apiGroups": [""],
+                        "apiVersions": ["v1"],
+                        "resources": ["pods"],
+                        "operations": ["CREATE", "UPDATE", "DELETE"],
+                    }
+                ]
+            },
+            "matchConditions": [
+                {
+                    "name": "airflow-scheduler-service-account",
+                    "expression": f"request.userInfo.username == '{account}'",
+                }
+            ],
+            "variables": [
+                {
+                    "name": "containers",
+                    "expression": "object.spec.containers + "
+                    "(has(object.spec.initContainers) ? object.spec.initContainers : [])",
+                },
+            ],
+            "validations": [
+                {
+                    "expression": f"(request.operation == 'CREATE' || {is_task('oldObject')})\n"
+                    f" && (request.operation == 'DELETE' || {is_task('object')})",
+                    "message": "the Airflow scheduler writes only pods labelled app: airflow-task",
+                },
+                validation(
+                    f"variables.containers.all(c, {' || '.join(images)})",
+                    "an Airflow task pod runs only the airflow and sports images",
+                ),
+                validation(
+                    "has(object.spec.securityContext)\n"
+                    " && has(object.spec.securityContext.runAsNonRoot)\n"
+                    " && object.spec.securityContext.runAsNonRoot\n"
+                    " && variables.containers.all(c, has(c.securityContext)\n"
+                    "  && !(has(c.securityContext.runAsNonRoot) && !c.securityContext.runAsNonRoot)\n"
+                    "  && !(has(c.securityContext.privileged) && c.securityContext.privileged)\n"
+                    "  && has(c.securityContext.allowPrivilegeEscalation)\n"
+                    "  && !c.securityContext.allowPrivilegeEscalation)",
+                    "an Airflow task pod runs unprivileged, as a non-root user",
+                ),
+                validation(
+                    "variables.containers.all(c, !has(c.securityContext)\n"
+                    "  || !has(c.securityContext.capabilities)\n"
+                    "  || !has(c.securityContext.capabilities.add)\n"
+                    "  || c.securityContext.capabilities.add == [])",
+                    "an Airflow task pod adds no Linux capability",
+                ),
+                validation(
+                    "!(has(object.spec.hostNetwork) && object.spec.hostNetwork)\n"
+                    " && !(has(object.spec.hostPID) && object.spec.hostPID)\n"
+                    " && !(has(object.spec.hostIPC) && object.spec.hostIPC)",
+                    "an Airflow task pod shares no host namespace",
+                ),
+                validation(
+                    "has(object.spec.serviceAccountName)\n"
+                    " && object.spec.serviceAccountName == 'airflow-task'\n"
+                    " && has(object.spec.automountServiceAccountToken)\n"
+                    " && !object.spec.automountServiceAccountToken",
+                    "an Airflow task pod runs as airflow-task and mounts no token",
+                ),
+                validation(
+                    "!has(object.spec.volumes) || object.spec.volumes.all(v, has(v.emptyDir))",
+                    "an Airflow task pod mounts only emptyDir volumes",
+                ),
+                validation(
+                    "variables.containers.all(c, !has(c.envFrom)\n"
+                    "  && (!has(c.env) || c.env.all(e, !has(e.valueFrom)\n"
+                    "   || !has(e.valueFrom.secretKeyRef)\n"
+                    "   || (e.valueFrom.secretKeyRef.name + '/' + e.valueFrom.secretKeyRef.key)\n"
+                    f"    in [{secret_keys}])))",
+                    "an Airflow task pod reads only the Secret keys its DAGs name",
+                ),
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": TASK_POD_POLICY},
+        "spec": {"policyName": TASK_POD_POLICY, "validationActions": ["Audit"]},
+    }
+    return [policy, binding]
 
 
 def _postgres_migrating(ctx: Context) -> bool:
