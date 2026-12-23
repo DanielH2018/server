@@ -309,12 +309,9 @@ def head_tree(ln: Landing, head: str) -> dict[str, str]:
     The primary checkout fetches the PR's pull ref first, because it holds only master. The
     tree is then read at the pinned `head` rather than at what the fetch returned, so a push
     since the checks began cannot change it. `ls-tree` has no truncation limit, which the REST
-    tree endpoint has. A failed fetch is not itself a refusal: a head fetched earlier still
-    reads.
+    tree endpoint has.
     """
-    ln.git(
-        "fetch", "-q", "--no-write-fetch-head", "origin", f"refs/pull/{ln.opts.pr}/head"
-    )
+    ln.fetch_branch(f"refs/pull/{ln.opts.pr}/head")
     listed = ln.git("ls-tree", "-r", "-z", "--full-tree", head)
     tree: dict[str, str] = {}
     if listed.returncode == 0:
