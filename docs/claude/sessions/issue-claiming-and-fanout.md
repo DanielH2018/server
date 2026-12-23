@@ -792,6 +792,11 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   merged or closed PR, a PR whose landing lock is held
   (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is neither a conflict nor a red CI run,
   and a PR with no landing log whose branch merges cleanly.
+- **A PR its review held.** When the batch's last record holds the PR for a review that did
+  not complete or for a confident finding, the unit runs nothing until a landing newer than
+  that record has run. The batch ends `needs input:` with the same hold. Review the diff
+  and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
+  (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
   landing log directory (*A batch's landing log*), the logs in the directory this session's
@@ -948,10 +953,10 @@ and `scripts/dev/fanout_lib/lander_read.py:lander_rulings` takes the newest pass
   land #N`, followed by the next step and the ruling.
   `scripts/dev/fanout_lib/operator_waits.py:reason_of` decides which rulings those are. Four
   wait on a person: the surface the lander itself runs from, an operator step in the PR body,
-  findings left after the fix round, and a batch that ended `needs-input`. Three wait on the
-  batch's coordinator, because the lander judges the same review record on every pass: a
-  head that moved since the review, a CI gate that did not pass, and a review that did not
-  complete. `place runs` lists the batch the same way, and `cc-wait fanout` names it as a
+  findings left after the fix round, and a batch that ended `needs-input`, which includes one
+  whose review did not complete. Three wait on the batch's coordinator, because the lander
+  judges the same review record on every pass: a head that moved since the review, a CI gate
+  that did not pass, and a record that ended `pr` with no completed review. `place runs` lists the batch the same way, and `cc-wait fanout` names it as a
   batch that needs a hand.
 - Any other ruling, such as a draft, stays `done (awaiting the server lander: <ruling>)`.
 - A PR the newest pass did not name reads `done (awaiting the server lander)`. The lander
@@ -1230,7 +1235,8 @@ the same way. On daniel-server `server_lands` makes that comparison.
 The pipeline lands no PR whose first review or delta review did not complete, on either host
 (`scripts/dev/fanout_lib/review/review.py:Pipeline._unreviewed`). The batch ends `needs input:
 the review did not complete`, naming the head to review and the `land.sh` command that comes
-after it, and the PR stays a draft with no CI. While the PR waits on an operator ruling, this
+after it, and the PR stays a draft with no CI. When the PR is not at that head, the line says
+to push the worktree first. While the PR waits on an operator ruling, this
 line and the unpushed one open `pass its operator step to the operator` and name no `land.sh`
 command.
 

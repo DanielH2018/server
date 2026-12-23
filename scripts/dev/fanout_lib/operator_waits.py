@@ -18,12 +18,12 @@ WHAT COUNTS. Only a reason that a person must clear:
   operator ruling, an unchecked operator box, hold wording in the PR body, or a body that
   could not be read.
 - `findings-remain`: findings left after the fix round, which hold the batch.
-- `needs-input`: the batch ended `needs-input`.
+- `needs-input`: the batch ended `needs-input`, as one whose review did not complete does.
 
 A transient reason, such as a draft, waits on the pipeline and is not counted. A reason in
 `COORDINATOR_REASONS` waits on the session that coordinates the batch, because the lander
 judges the same review record on every pass: a head that moved since the review, a CI gate
-that did not pass, a review that did not complete, and a batch that ran as an agent user,
+that did not pass, a record that ended `pr` with no completed review, and a batch that ran as an agent user,
 whose PR only a `land.sh` run as that user on daniel-box hands to the agent's lander. `reason_of` names those too, so
 `place status` reads them as `needs-input`, and the gauge leaves them out. A PR-based wait ends when its PR closes or merges, so a record
 counts only while its PR is open. Its age runs from the record's save time, which is when

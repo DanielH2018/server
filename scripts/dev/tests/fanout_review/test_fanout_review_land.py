@@ -26,6 +26,7 @@ from dev.fanout_lib.review.review_land import (
     RESUME_VERDICTS,
 )
 
+CLEAN = _report(structured={"summary": "", "findings": []})
 EARLIER = "https://github.com/DanielH2018/server/pull/7295"
 EARLIER_ROW = {"url": EARLIER, "number": 7295, "state": "MERGED"}
 
@@ -71,14 +72,15 @@ def test_a_settled_landing_ends_the_batch_without_resuming_the_implementer(tmp_p
     assert json.loads(record.read_text())["verdict"] == "VERDICT: settled (deployed)"
 
 
-def _fixed_but_never_pushed(tmp_path, **kwargs):
-    """A fix round and a clean second review, with the PR still at the first head."""
-    clean = _report(structured={"summary": "", "findings": []})
+def _fixed_but_never_pushed(tmp_path, delta=CLEAN, **kwargs):
+    """A fix round and `delta`'s review of it, with the PR still at the first head."""
     found = _report(structured={"summary": "", "findings": [_finding("off by one")]})
-    reports = [_report(f"Opened {PR}"), found, _report(f"Fixed. {PR}"), clean]
+    reports = [_report(f"Opened {PR}"), found, _report(f"Fixed. {PR}"), delta]
     pipeline, run = _pipeline(tmp_path, reports, **kwargs)
     run.fix_round_pushed = False
     run.draft = True
+    # A run would register at once, so a pipeline that marked the draft ready would go on.
+    run.ci_runs = [[1], [1, 2]]
     return pipeline, run
 
 
@@ -90,6 +92,25 @@ def test_a_fix_that_was_never_pushed_is_not_landed(tmp_path):
     assert "land.sh --pr 4000" in result
     # Marking the draft ready would start CI on the head no review read.
     assert run.lands == [] and run.readied == [] and pipeline.record.person_lands
+
+
+def test_an_unpushed_fix_whose_review_failed_is_pushed_before_it_is_reviewed(tmp_path):
+    pipeline, run = _fixed_but_never_pushed(tmp_path, delta=_report(is_error=True))
+    result = pipeline.run_all()["result"]
+    assert "the PR's head is at aaa, not bbb. Push " in result
+    push, review = result.index(f"Push {tmp_path} "), result.index("review the diff")
+    assert push < review < result.index("land.sh --pr 4000")
+    # A count, because the finding's title may not be public.
+    assert "unjudged findings (1," in result and "off by one" not in result
+    assert run.lands == []
+
+
+def test_a_hold_on_a_pr_whose_body_cannot_be_read_names_no_landing_command(tmp_path):
+    pipeline, run = _fixed_but_never_pushed(tmp_path)
+    run.pr_body = None
+    result = pipeline.run_all()["result"]
+    assert "the PR body could not be read" in result
+    assert "land.sh" not in result and run.lands == []
 
 
 def test_an_unpushed_fix_with_an_open_question_names_the_operator_step(tmp_path):

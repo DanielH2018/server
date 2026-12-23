@@ -16,6 +16,9 @@ WHAT IT READS. One call on the batch's host for the unit's state, the worktree, 
 own landing log and the files that conflict; the forge for the PR; one call on the landing
 locks' host for a live landing of the PR.
 
+A HELD PR. The unit it starts runs nothing for a PR its last review held until a landing
+newer than that hold has run (`review/review.py:Pipeline.run_resume`).
+
 WHERE THE VERDICT COMES FROM. `land.sh --detach` writes `land<pr>-<stamp>.log`, and the
 stamp sorts by time. The newest of these is the PR's last landing:
 
@@ -123,16 +126,18 @@ class Resumable:
         pr: its open PR's URL.
         line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
             `unlanded_conflict` builds for a PR that conflicts before any landing.
+        landed: that landing's `LandingLog.stamp`, "" when no landing has run.
     """
 
     batch: Batch
     pr: str
     line: str
+    landed: str
 
     @property
     def request(self) -> str:
-        """The text `resume_batch` writes for the unit: the PR and the verdict line."""
-        return json.dumps({"pr": self.pr, "line": self.line})
+        """The text `resume_batch` writes for the unit: the PR and the landing that stopped."""
+        return json.dumps({"pr": self.pr, "line": self.line, "landed": self.landed})
 
 
 def read_command(b: Batch) -> str:
@@ -318,9 +323,9 @@ def resumable(
                 f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
                 f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
             )
-        line = last.line
+        line, landed = last.line, last.stamp
     elif files:
-        line = unlanded_conflict(pr, files)
+        line, landed = unlanded_conflict(pr, files), ""
     else:
         return (
             f"{name}: found no landing log for #{pr}, in "
@@ -339,7 +344,7 @@ def resumable(
             f"Repair it by hand, or discard the batch with "
             f"`fanout.py place abandon {run_id} {b.batch}`"
         )
-    return Resumable(b, url, line)
+    return Resumable(b, url, line, landed)
 
 
 def resume_command(batch: str, unit: str, rung: sizing.Rung = sizing.DEFAULT) -> str:

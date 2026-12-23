@@ -46,13 +46,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(pipeline: Pipeline, argv: list[str]) -> dict:
     """Every phase, or with `RESUME_FLAG` only the resume `place resume` named.
 
-    `fanout.py place resume` wrote the PR URL and the landing's `VERDICT:` line to
-    `RESUME_REQUEST` in the worktree before it started this unit.
+    `fanout.py place resume` wrote the PR URL, the landing's `VERDICT:` line and its log's
+    stamp to `RESUME_REQUEST` in the worktree before it started this unit.
     """
     if RESUME_FLAG not in argv:
         return pipeline.run_all()
     request = json.loads((pipeline.worktree / RESUME_REQUEST).read_text())
-    return pipeline.run_resume(str(request["pr"]), str(request["line"]))
+    return pipeline.run_resume(
+        str(request["pr"]), str(request["line"]), str(request["landed"])
+    )
 
 
 def build(argv: list[str] | None, brief: str) -> Pipeline:

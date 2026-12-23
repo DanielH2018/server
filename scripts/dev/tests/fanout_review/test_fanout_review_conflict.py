@@ -178,7 +178,7 @@ def _ended(tmp_path, **kwargs):
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     run.conflicts = FILES
-    request = {"pr": PR, "line": CONFLICT}
+    request = {"pr": PR, "line": CONFLICT, "landed": ""}
     (tmp_path / RESUME_REQUEST).write_text(json.dumps(request))
     return pipeline, run
 
@@ -195,6 +195,29 @@ def test_a_resumed_unit_resumes_the_first_session_for_the_conflict_place_resume_
     assert CONFLICT in prompt and "- `scripts/x.py`" in prompt
     assert len(_landings(run)) == 1
     assert pipeline.record.resumed
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        {"review_error": "the review session failed (error)"},
+        {"remaining": [_finding("Drops the lock")]},
+    ],
+    ids=["a-failed-review", "a-confident-finding"],
+)
+def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
+    tmp_path, why
+):
+    pipeline, run = _ended(tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "aaa", "blocker": "needs input: the first hold.", **why}
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: the first hold.")
+    assert _phases(run) == [] and not _landings(run)
+    # A record of this run would be the newest, and would hold nothing.
+    assert len(list(state.iterdir())) == 1
 
 
 def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path):

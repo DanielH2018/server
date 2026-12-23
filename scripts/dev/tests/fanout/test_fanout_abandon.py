@@ -272,7 +272,11 @@ def test_resume_restarts_a_finished_batch_on_the_verdict_of_a_landing_run_outsid
     ((host, command, request),) = _started(run)
     assert host == "daniel-box" and "--resume-conflict" in command
     assert request is not None
-    assert json.loads(request) == {"pr": PR, "line": CONFLICT}
+    assert json.loads(request) == {
+        "pr": PR,
+        "line": CONFLICT,
+        "landed": "20261120-100000",
+    }
     (batch,) = load(RUN_ID, tmp_path / "runs").batches
     assert batch.conflict_resumes == 1
     assert capsys.readouterr().out == (
@@ -388,6 +392,7 @@ def test_resume_takes_a_pr_that_conflicts_with_master_before_any_landing(tmp_pat
         "pr": PR,
         "line": "VERDICT: merge-conflict (PR #4000 conflicts with origin/master in "
         "2 file(s), read with git merge-tree; no landing has run on it)",
+        "landed": "",
     }
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
 
@@ -401,7 +406,11 @@ def test_resume_takes_a_landing_that_ended_with_its_ci_red(tmp_path):
     ((_, command, request),) = _started(run)
     assert "--resume-conflict" in command
     assert request is not None
-    assert json.loads(request) == {"pr": PR, "line": red}
+    assert json.loads(request) == {
+        "pr": PR,
+        "line": red,
+        "landed": "20261120-100000",
+    }
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
 
 
