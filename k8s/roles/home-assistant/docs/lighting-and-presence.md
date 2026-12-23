@@ -469,8 +469,9 @@ and the bedtime/wake routines that drive them.
   off from 30 min after the window, once the FP300 has read empty for 5 min (`wake_absence_due`). The
   operator chose 30 min on 2026-12-23, because the FP300 can lose someone who dozes on. The check
   repeats each minute for 15 min and reads the saved wake anchor, so an HA restart cannot lose it.
-  `bedroom_absence_off` still applies after the window: an FP300 that starts to read empty then, because
-  the person left or Home Assistant restarted, puts the lights out after its own 5 min.
+  `bedroom_absence_off` still applies once the window ends, and it can come first. Its 5 min start when
+  the FP300 begins to read empty, so a person who leaves in the ramp's last 5 min, or later, gets a dark
+  room 5 min after that reading. So does an empty room when Home Assistant restarts after the ramp.
 - **Each wake goes back to Adaptive Lighting once.** At the end of the ramp, `bedroom_wake_ramp`
   releases AL's manual control, stamps `input_datetime.bedroom_wake_released` and saves the stamp to
   disk, because a kill would otherwise bring the old one back and release the lights twice. The `wake_release_due` macro compares that stamp with the
