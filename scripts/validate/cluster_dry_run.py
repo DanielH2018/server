@@ -2,7 +2,11 @@
 """Dry-run the branch's k8s render against the live API server, with no secret decrypted.
 
 The script renders every tag, or the `--role` tags, in stub mode, so each secret renders as its
-stub. It then applies the render with `kubectl apply --server-side --dry-run=server` as the
+stub. It reads each rendered directory's `kustomization.yaml` and takes the files under its
+`resources`, the list Flux applies, so a role's vendored upstream manifests are sent too. They
+go as upstream wrote them, without the role's patches, because a patch is a partial object.
+
+It applies those files with `kubectl apply --server-side --dry-run=server` as the
 `homelab-dryrun` ServiceAccount, whose admission policy refuses every request that is not a dry
 run (`k8s/roles/cluster-base/builder.py:dryrun_rbac`). It skips Secrets, because a
 dry run returns a Secret's live keys, and RBAC and admission objects other than a
@@ -39,8 +43,10 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.kubectl import kubectl_argv
 from renderer import homelab_render
+from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.shadow_diff import stub_file_text
 
 DEFAULT_KUBECONFIG = Path.home() / ".kube" / "dryrun-config"
@@ -115,11 +121,23 @@ class RenderFailed(Exception):
         self.code = code
 
 
+def _resources(kustomization: Path) -> list[Path]:
+    """The files `kustomization` lists under `resources`, in its order."""
+    where = f"{kustomization.parent.name}/{kustomization.name}"
+    parsed = as_object(yaml_fast.safe_load(kustomization.read_text()), where)
+    files = []
+    for name in as_list(parsed["resources"], f"{where} resources"):
+        if not isinstance(name, str):
+            raise ValueError(f"{where} resources: {name!r} is not a file name")
+        files.append(kustomization.parent / name)
+    return files
+
+
 def _docs_under(cluster_dir: Path) -> list[dict]:
     return [
         doc
-        for path in sorted(cluster_dir.glob("*/*.yaml"))
-        if path.name != "kustomization.yaml"
+        for kustomization in sorted(cluster_dir.glob(f"*/{KUSTOMIZATION}"))
+        for path in _resources(kustomization)
         for doc in yaml_fast.safe_load_all(path.read_text())
         if isinstance(doc, dict)
     ]

@@ -13,6 +13,12 @@ A PR run whose `pytest` legs ran a selection of the test modules records the tre
 way. The push run would diff the same tree against the same base with the same table, so its
 own selection would be the one the PR run already ran (`docs/deploy/ci/ci-throughput.md`).
 
+A recorded tree alone does not prove a push. The PR run tested what its diff from its base can
+affect, so whatever a red base broke was outside that diff. A push is proven only when its
+first parent's gate also passed, or has not failed and the parent is itself proven by this
+rule (`push_is_proven`). The second arm serves a landing batch, whose members reach master
+within a minute of each other, before the run of any of them has finished.
+
 A pull-request run asks a second question, `prove-head`: whether the PR's head carries such a
 record at all, for any tree. The run of a landing batch records one on the head of each PR it
 tested stacked on master, and that PR's own run then skips as master's does. It does not
@@ -39,10 +45,11 @@ It fails safe in every direction: any error, any missing status and any mismatch
 error. Each command exits 0 in all of those cases, so a broken lookup never turns a run red
 by itself.
 
-A push whose tree is not proven gets a second answer from `prove`: `base`, the newest
+A push that is not proven gets a second answer from `prove`: `base`, the newest
 ancestor whose CI gate passed (`green_base`). The run's `pytest` legs select the modules the
-diff from that base can affect, where they would otherwise run every module. `base` is empty
-when the tree is proven, when no ancestor in reach is green and on `prove-head`.
+diff from that base can affect, where they would otherwise run every module, and the host
+package job renders its packages at that base. `base` is empty when the push is proven, when no
+ancestor in reach is green and on `prove-head`.
 
 `prove` and `prove-head` write `proven=true|false` and `base=<sha or nothing>` to the file
 named by $GITHUB_OUTPUT when that variable is set. `stack-batch` writes
@@ -61,13 +68,14 @@ import re
 import subprocess
 import sys
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
 from lib.cli_help import ArgumentParser
 from lib.git import git
-from lib.json_types import JsonValue, as_list, as_object, as_object_list
+from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
 from lib.time_limit import time_limit
 from lib.tree_stack import Conflict, stack
 
@@ -101,6 +109,8 @@ _FETCH_TIMEOUT_S = 30
 STACK_BUDGET_S = 40
 
 Get = Callable[[str], JsonValue]
+# What a failed `Get` or an answer of the wrong shape raises.
+_BAD_LOOKUP = (OSError, ValueError, KeyError, TypeError, AttributeError)
 
 
 class Record(NamedTuple):
@@ -172,11 +182,94 @@ def tested_run(get: Get, repo: str, sha: str, tree: str) -> tuple[str, str]:
             "",
             f"no green {CONTEXT} status from this repository's CI on the PR head carries tree {tree[:8]}",
         )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except _BAD_LOOKUP as exc:
         return "", f"the lookup failed: {type(exc).__name__}: {exc}"
 
 
 MAX_BASE_WALK = 10
+
+
+class Commit(NamedTuple):
+    """One entry of the commit listing. `parent` is its first parent, `""` for a root."""
+
+    sha: str
+    tree: str
+    parent: str
+
+    @classmethod
+    def parse(cls, entry: JsonObject) -> Commit:
+        """The commit `entry` lists, or ValueError or KeyError when it is malformed."""
+        parents = as_object_list(entry["parents"], "parents")
+        return cls(
+            _sha(entry, "commit"),
+            _sha(as_object(entry["commit"], "commit.commit")["tree"], "commit.tree"),
+            _sha(parents[0], "parent") if parents else "",
+        )
+
+
+def _ancestors(get: Get, repo: str, sha: str) -> Iterator[tuple[Commit, CIVerdict]]:
+    """The first-parent ancestors of `sha`, newest first, each with its CI gate's verdict.
+
+    Yields at most `MAX_BASE_WALK`, and reads an ancestor's check-runs only when the caller
+    asks for that ancestor. `get` maps an API path to its decoded JSON and raises on any
+    failure, which reaches the caller.
+
+    Raises:
+        ValueError: the listing is malformed, or it ends before the walk does.
+    """
+    listed = get(f"repos/{repo}/commits?sha={sha}&per_page={MAX_BASE_WALK + 1}")
+    commits = {
+        commit.sha: commit
+        for commit in map(Commit.parse, as_object_list(listed, "commits"))
+    }
+    for behind in range(MAX_BASE_WALK):
+        ancestor = commits.get(commits[sha].parent) if sha in commits else None
+        if ancestor is None or not _OBJECT_ID.fullmatch(ancestor.sha):
+            raise ValueError(f"the commit listing ends {behind} commit(s) back")
+        sha = ancestor.sha
+        path = f"repos/{repo}/commits/{sha}/check-runs?per_page=100"
+        page = as_object(get(path), "check-runs")
+        runs = parse_check_runs(as_object_list(page["check_runs"], "check_runs"))
+        yield ancestor, ci_verdict(runs, {CI_GATE_NAME})
+
+
+def push_is_proven(get: Get, repo: str, sha: str, tree: str) -> tuple[bool, str]:
+    """Whether green runs tested everything on master up to `sha`, whose tree is `tree`.
+
+    The tree must be recorded (`tested_run`), and the first parent must be good: its gate
+    passed, or its gate has not failed and this rule proves the parent too. A parent whose
+    gate failed proves nothing, because the run that recorded `tree` took its tests from the
+    diff against that parent.
+
+    `get` maps an API path to its decoded JSON and raises on any failure. Returns the answer
+    and the reason. A failed lookup, or no green ancestor within `MAX_BASE_WALK` commits,
+    answers False.
+    """
+    run, recorded = tested_run(get, repo, sha, tree)
+    if not run:
+        return False, recorded
+    walked = []
+    try:
+        for ancestor, gate in _ancestors(get, repo, sha):
+            walked.append(ancestor.sha[:8])
+            if gate is CIVerdict.PASS:
+                return True, f"{recorded}, and its ancestor {walked[-1]} is green"
+            if gate is CIVerdict.FAIL:
+                why = f"the gate of {walked[-1]} failed"
+            else:
+                run, why = tested_run(get, repo, ancestor.sha, ancestor.tree)
+                if run:
+                    continue
+                why = f"{walked[-1]} is unfinished and {why}"
+            return False, f"{recorded}, but its parent {walked[0]} is not proven: {why}"
+        return False, (
+            f"{recorded}, but its parent {walked[0]} is not proven: no green ancestor "
+            f"within {MAX_BASE_WALK} commits"
+        )
+    except _BAD_LOOKUP as exc:
+        return False, (
+            f"{recorded}, but the lookup of its parents failed: {type(exc).__name__}: {exc}"
+        )
 
 
 def green_base(get: Get, repo: str, sha: str) -> tuple[str, str]:
@@ -194,34 +287,14 @@ def green_base(get: Get, repo: str, sha: str) -> tuple[str, str]:
     if not _OBJECT_ID.fullmatch(sha):
         return "", "the commit id is unreadable"
     try:
-        listed = get(f"repos/{repo}/commits?sha={sha}&per_page={MAX_BASE_WALK + 1}")
-        first_parent = {
-            _sha(commit, "commit"): _sha(as_list(parents, "parents")[0], "parent")
-            for commit in as_object_list(listed, "commits")
-            if (parents := commit.get("parents"))
-        }
-        ancestor = first_parent.get(sha)
-        for behind in range(1, MAX_BASE_WALK + 1):
-            if ancestor is None or not _OBJECT_ID.fullmatch(ancestor):
+        for behind, (ancestor, gate) in enumerate(_ancestors(get, repo, sha), start=1):
+            if gate is CIVerdict.PASS:
                 return (
-                    "",
-                    f"the commit listing ends {behind - 1} commit(s) behind {sha[:8]}",
+                    ancestor.sha,
+                    f"{ancestor.sha[:8]} is green, {behind} commit(s) back",
                 )
-            path = f"repos/{repo}/commits/{ancestor}/check-runs?per_page=100"
-            page = as_object(get(path), "check-runs")
-            runs = parse_check_runs(as_object_list(page["check_runs"], "check_runs"))
-            if ci_verdict(runs, {CI_GATE_NAME}) is CIVerdict.PASS:
-                return ancestor, f"{ancestor[:8]} is green, {behind} commit(s) back"
-            ancestor = first_parent.get(ancestor)
         return "", f"no green ancestor within {MAX_BASE_WALK} commits of {sha[:8]}"
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        AttributeError,
-        IndexError,
-    ) as exc:
+    except _BAD_LOOKUP as exc:
         return "", f"the lookup failed: {type(exc).__name__}: {exc}"
 
 
@@ -246,7 +319,7 @@ def head_is_proven(get: Get, repo: str, head: str) -> tuple[bool, str]:
             False,
             f"no green {CONTEXT} status from this repository's CI on {head[:8]}",
         )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except _BAD_LOOKUP as exc:
         return False, f"the lookup failed: {type(exc).__name__}: {exc}"
 
 
@@ -339,14 +412,7 @@ def stack_batch(
             f"nothing: #{numbers[conflict.index]} does not merge onto the run's base "
             "and the pull requests before it"
         )
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        AttributeError,
-        subprocess.SubprocessError,
-    ) as exc:
+    except (*_BAD_LOOKUP, subprocess.SubprocessError) as exc:
         return [], f"stacking failed: {type(exc).__name__}: {exc}"
     last = stacked[-1][1]
     if last != tested:
@@ -421,8 +487,9 @@ def main(
     else:
         base = ""
         if args.command == "prove":
-            run, reason = tested_run(get, args.repo, args.sha, args.tree)
-            proven = bool(run)
+            # Both walks read the same ancestors, and one answer each keeps them agreeing.
+            get = cache(get)
+            proven, reason = push_is_proven(get, args.repo, args.sha, args.tree)
             if not proven:
                 base, base_reason = green_base(get, args.repo, args.sha)
                 reason = f"{reason}; {base_reason}"

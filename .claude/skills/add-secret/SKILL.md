@@ -49,8 +49,8 @@ which only the operator can write. Step 6 tells you which case you are in.
      keys): **DO NOT** `sops set` these — rotating/altering them is a DANGER procedure with
      data-loss risk. Stop and point the user at the `pinned` runbook in `docs/deploy/secret-rotation.md`.
    - **generated** — locally generated, no external coupling. Safe to generate. Register it
-     `assisted`: the `auto` tier is retired, and no job rotates a secret unattended
-     (`docs/deploy/secret-rotation.md`, *Tiers*).
+     `internal` when nothing accepts it from the internet without Authelia, and `assisted`
+     otherwise or in doubt (`docs/deploy/secret-rotation.md`, *Tiers*).
    - **assisted / external** — value comes from a provider console or has an app-side step.
 
 3. **Add the secret** (`secrets/.sops.yaml` gives a creation rule to `.yml`/`.yaml` files under
@@ -98,7 +98,7 @@ which only the operator can write. Step 6 tells you which case you are in.
    reconciles `secrets/secret_rotation.yml` (plaintext registry: names/tiers/dates, no values)
    with the live secret names and assigns a tier + staggered due-date. `sync` knows only
    `*_user`/`*_username` (`ignore`); every other name lands in `assisted`. **If step 2 classified
-   the key `external` or `pinned`, edit its `tier` in the registry now** — `sync`
+   the key `internal`, `external` or `pinned`, edit its `tier` in the registry now** — `sync`
    preserves the edit. Then
    `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
 

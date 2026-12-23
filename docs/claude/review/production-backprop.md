@@ -55,7 +55,9 @@ points at the pipeline, not at one PR. Some rows do not count:
 
 - `settled`, `intended-outage`, `nothing-to-deploy` and `deferred`, which are not failures.
 - `merge-conflict` and `pr-ci-red`, which describe the PR itself.
-- A refusal with exit 75, which only says the PR's landing was already live.
+- A `refused` landing with exit 75, which merged nothing and only asks for a re-run. Every
+  other failing verdict with exit 75, such as `ci-timeout` or `merge-timeout`, is a wait that
+  ran out, and it counts.
 - A landing whose recorded cause is in `NOT_FAILURE_CAUSES`
   (`scripts/dev/backprop_lib/landing_signal.py`): `promote-held` and `promote-timeout`, which
   a later promotion finishes, and `needs-approval` and `pr-closed`, which describe the PR.
@@ -152,6 +154,28 @@ or retitle the ruling.
 
 The count starts the day after the close because `closed` is a date with no time, and the
 fix deploys after the issue closes.
+
+### A search that was cut off
+
+One search returns at most 100 hits (`scripts/dev/backprop_lib/register.py:SEARCH_LIMIT`). A
+full page may have cut off the ruling that silences the gap, so the tool turns an `open` or a
+`regression` into a `skip` whose reason says the search was cut off. A `touch` still stands,
+because the open finding it needs is on the page. When the search for the tool's own findings
+is full, the `alerts` signal prints a note instead, because a fix that held may be missing.
+
+### The write order
+
+A signal decides every gap before it writes anything, so a failed lookup leaves nothing half
+written and a rerun repeats nothing. It then spends its `--limit` writes in this order
+(`scripts/dev/backprop_lib/register.py:carry_out`):
+
+1. Each `open` and `regression`, worst gap first.
+1. Each comment confirming that a fix held.
+1. Each `touch`, worst gap first.
+
+A touch only counts one more sighting, so in a busy week an open finding gets fewer of them.
+The signal's count line says how many decided writes the limit left out. A failed write counts
+against the limit, because a failed `open` may already have created its issue.
 
 ## Confirming that a fix held
 

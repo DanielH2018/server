@@ -43,7 +43,7 @@ from dev.backprop_lib import (
     triage_signal,
 )
 from lib import cli_help
-from lib.exit_codes import PROBE_UNREADABLE
+from lib.exit_codes import FAILED, PROBE_UNREADABLE
 
 SIGNALS = {
     "alerts": (alert_signal.run, alert_signal.WHAT),
@@ -67,12 +67,15 @@ UNREADABLE = (
 def run(ns: argparse.Namespace, now: float | None = None) -> int:
     """Run each named signal within one shared read budget, and print its decisions.
 
-    A signal whose source cannot be read is reported and the rest still run; the exit is then
-    PROBE_UNREADABLE, so the unit pages.
+    A signal whose source cannot be read is reported and the rest still run.
+
+    Returns:
+        1 when a register write failed in any signal, else PROBE_UNREADABLE when a source was
+        unread, else 0. The unit pages on either non-zero code.
     """
     now = now if now is not None else datetime.now(UTC).timestamp()
     budget = register.Budget(writes=ns.limit, file=ns.file_findings)
-    records, lines, unread = [], [], []
+    records, lines, unread, failed = [], [], [], False
     for name in sorted(SIGNALS) if ns.signal == "all" else [ns.signal]:
         runner, what = SIGNALS[name]
         budget.writes = ns.limit
@@ -82,9 +85,12 @@ def run(ns: argparse.Namespace, now: float | None = None) -> int:
             unread.append(name)
             lines.append(f"{name}: unreadable: {e}")
             continue
+        failed = failed or out.failed
         records += register.as_json(out)
         lines.append(register.report(out, what))
     print(json.dumps(records) if ns.json else "\n\n".join(lines))
+    if failed:
+        return FAILED
     return PROBE_UNREADABLE if unread else 0
 
 

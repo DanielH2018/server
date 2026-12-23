@@ -67,15 +67,15 @@ def test_open_with_an_open_match_touches_instead_of_creating(issue):
     assert plans[0][:3] == ["issue", "comment", "3"]
 
 
-def test_open_with_a_fixed_match_reopens_then_comments(issue):
+def test_open_with_a_fixed_match_comments_then_reopens(issue):
     existing = issue(3, state="CLOSED", fp="f" * 12)
     outcome, code, plans = plan_open(
         typed(existing), title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
     )
     assert (outcome, code) == ("reopened", 0)
-    assert plans[0][:3] == ["issue", "reopen", "3"]
-    assert plans[1][:3] == ["issue", "comment", "3"]
-    assert "regression" in plans[1][plans[1].index("--body") + 1].lower()
+    assert plans[0][:3] == ["issue", "comment", "3"]
+    assert "regression" in plans[0][plans[0].index("--body") + 1].lower()
+    assert plans[-1] == ["issue", "reopen", "3"]
 
 
 def test_a_reopen_by_the_filing_source_rewrites_the_detail_before_reopening(issue):
@@ -88,8 +88,9 @@ def test_a_reopen_by_the_filing_source_rewrites_the_detail_before_reopening(issu
         fp="f" * 12,
         source="review-2026-08-15",
     )
-    assert [argv[:3] for argv in plans[:2]] == [
+    assert [argv[:3] for argv in plans] == [
         ["issue", "edit", "3"],
+        ["issue", "comment", "3"],
         ["issue", "reopen", "3"],
     ]
     edited = plans[0][plans[0].index("--body") + 1]
@@ -245,6 +246,7 @@ def test_open_cli_reopen_releases_a_claim_the_closed_issue_still_carries(
     `plan_open` then reopens that issue for a later re-observation, and the stale claim
     comes back LIVE: it blocks `claim` and withholds the issue from `next` for as long as
     the claiming worktree exists, which for an orchestrator can be a long time.
+    The release comes first, because a rerun on an issue already reopened posts none.
     """
     body = tmp_path / "b.md"
     body.write_text("B")
@@ -258,8 +260,10 @@ def test_open_cli_reopen_releases_a_claim_the_closed_issue_still_carries(
     tools, calls = make_tools(Fakes(issues=[closed]))
     argv = [*_open_argv(body), "--file", "a.py:1"]
     assert findings.main(argv, tools) == 0
-    assert ["issue", "reopen", "3"] in calls.gh
-    assert any(f"Released: `{_HOLDER}`" in a for c in calls.gh for a in c)
+    release = next(
+        i for i, c in enumerate(calls.gh) if f"Released: `{_HOLDER}`" in c[-1]
+    )
+    assert release < calls.gh.index(["issue", "reopen", "3"])
 
 
 def test_open_cli_reopen_writes_no_release_when_nothing_holds_the_issue(

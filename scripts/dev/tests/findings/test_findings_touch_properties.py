@@ -88,8 +88,8 @@ def test_a_reopen_by_the_filing_source_carries_the_regression_detail(
     _, _, plans = plan_open(
         typed(raw), title="T", body=new, labels=["claude"], fp=FP, source="backprop"
     )
-    edit, reopen = plans[0], plans[1]
-    assert (edit[:3], reopen[:3]) == (["issue", "edit", "1"], ["issue", "reopen", "1"])
+    edit = plans[0]
+    assert (edit[:3], plans[-1]) == (["issue", "edit", "1"], ["issue", "reopen", "1"])
     assert edit[edit.index("--body") + 1] == with_detail(raw["body"], new, "backprop")
 
 
@@ -100,7 +100,8 @@ def test_a_reopen_by_a_session_never_rewrites_a_session_filed_body(old, new):
     _, _, plans = plan_open(
         typed(raw), title="T", body=new, labels=["claude"], fp=FP, source="session"
     )
-    assert plans[0][:3] == ["issue", "reopen", "1"]
+    assert plans[-1] == ["issue", "reopen", "1"]
+    assert not [argv for argv in plans if argv[1] == "edit"]
 
 
 def _refiles(plans: list[list[str]]) -> list[str]:

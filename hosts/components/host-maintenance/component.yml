@@ -52,6 +52,12 @@ enable:
   homelab-systemd-units.timer: timers.target
   homelab-ucf-dist.timer: timers.target
   homelab-firmware-update.timer: {target: timers.target, when: has_fwupd}
+checks:
+  apt-autoremove: {timer: homelab-apt-autoremove.timer}
+  dpkg-purge: {timer: homelab-dpkg-purge.timer}
+  firmware-update: {timer: homelab-firmware-update.timer}
+  ucf-dist: {timer: homelab-ucf-dist.timer}
+  systemd-units: {timer: homelab-systemd-units.timer, own_rule: SystemdUnitsFailed}
 legacy:
   - {cron: "Weekly firmware update", user: root, when: has_fwupd}
   # daniel-box keeps the key file because its k3s health crons and worktree sweep read it.

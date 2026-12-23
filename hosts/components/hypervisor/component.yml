@@ -41,3 +41,6 @@ outputs:
     keys: [r2_access_key_id, r2_secret_access_key, r2_bucket, r2_account_id]
 enable:
   homelab-etcd-restore-drill.timer: {target: timers.target, when: hypervisor_etcd_drill_armed}
+checks:
+  etcd-restore-drill-vm: {timer: homelab-etcd-restore-drill.timer, severity: critical}
+  etcd-restore-drill-egress-fence: {timer: homelab-etcd-restore-drill.timer}

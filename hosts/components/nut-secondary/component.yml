@@ -50,3 +50,5 @@ files:
   - {src: units/homelab-ups-watchdog.timer.j2, dst: /usr/lib/systemd/system/homelab-ups-watchdog.timer}
 enable:
   homelab-ups-watchdog.timer: {target: timers.target, when: nut_host_watchdog_armed}
+checks:
+  ups-secondary-health: {timer: homelab-ups-watchdog.timer, severity: critical}

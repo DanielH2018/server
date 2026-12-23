@@ -25,3 +25,5 @@ files:
   - {src: units/homelab-checkout-sync.timer, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
 enable:
   homelab-checkout-sync.timer: timers.target
+checks:
+  checkout-sync: {timer: homelab-checkout-sync.timer}

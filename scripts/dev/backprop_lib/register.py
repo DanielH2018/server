@@ -11,10 +11,11 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from lib.exit_codes import FINDINGS_REFUSED
 from lib.progress import count_line
 
 REPO = Path(__file__).resolve().parents[3]
@@ -26,6 +27,10 @@ HELD_MARKER = "Held, measured by backprop.py:"
 MAX_LOOKUPS = 24
 # The gaps one signal may look up, so the first signal in a run cannot spend every lookup.
 SIGNAL_LOOKUPS = 10
+# The most hits one search returns. A page this full may have cut off older findings.
+SEARCH_LIMIT = 100
+# Runs `findings.py` with the given arguments, and `repo=` for another register. A test passes a fake.
+Findings = Callable[..., subprocess.CompletedProcess]
 _RULED = frozenset({"not planned", "accepted", "refuted"})
 # Each signal's title suffix, keyed by the signal's CLI name. A title is `<name> (<scope>)<suffix>`.
 TITLE_SUFFIXES = {
@@ -153,7 +158,18 @@ def decide(gap: Gap, issues: list[Issue]) -> Action:
     closed: at or over budget is a regression, under is a fix that held. A fixed finding that
     only mentions the subject is no evidence about it. With none of these, a new finding is
     opened.
+
+    A page of SEARCH_LIMIT hits may have cut off a ruling, so it turns an `open` or a
+    `regression` into a `skip`.
     """
+    action = _decide_on(gap, issues)
+    if len(issues) >= SEARCH_LIMIT and action.kind in {"open", "regression"}:
+        reason = f"search cut off at {SEARCH_LIMIT} hits, so a ruling may be missing"
+        return replace(action, kind="skip", reason=reason)
+    return action
+
+
+def _decide_on(gap: Gap, issues: list[Issue]) -> Action:
     issues = [i for i in issues if not another_signals(i.title, gap)]
     open_ = [i for i in issues if i.outcome == "open" and names_subject(i.title, gap)]
     if open_:
@@ -193,7 +209,7 @@ def finding_body(action: Action) -> str:
     return "\n".join(lines)
 
 
-def _findings(*args: str, repo: str | None = None) -> subprocess.CompletedProcess:
+def run_findings(*args: str, repo: str | None = None) -> subprocess.CompletedProcess:
     target = ["--repo", repo] if repo else []
     return subprocess.run(
         [sys.executable, str(FINDINGS), *args, *target],
@@ -228,9 +244,9 @@ class Budget:
         return True
 
 
-def history(term: str, repo: str | None = None, limit: int = 20) -> list[Issue]:
-    """The register's search hits for `term`. The caller spends a lookup for it."""
-    proc = _findings("history", term, "--json", "--limit", str(limit), repo=repo)
+def history(term: str, findings: Findings, repo: str | None = None) -> list[Issue]:
+    """The register's search hits for `term`, at most SEARCH_LIMIT. The caller spends a lookup."""
+    proc = findings("history", term, "--json", "--limit", str(SEARCH_LIMIT), repo=repo)
     if proc.returncode != 0:
         raise Unread(f"findings.py history {term}: {proc.stderr.strip()[-300:]}")
     return [
@@ -239,9 +255,9 @@ def history(term: str, repo: str | None = None, limit: int = 20) -> list[Issue]:
     ]
 
 
-def has_comment_starting(number: int, marker: str) -> bool:
+def has_comment_starting(number: int, marker: str, findings: Findings) -> bool:
     """Whether finding `number` carries a comment that opens with `marker`."""
-    proc = _findings("show", str(number), "--json")
+    proc = findings("show", str(number), "--json")
     if proc.returncode != 0:
         raise Unread(f"findings.py show {number}: {proc.stderr.strip()[-300:]}")
     comments = json.loads(proc.stdout).get("comments") or []
@@ -254,13 +270,35 @@ def _body_file(text: str) -> str:
     return fh.name
 
 
-def write(
-    action: Action, findings: Callable[..., subprocess.CompletedProcess] = _findings
-) -> str:
-    """Carry out one `open`, `touch` or `regression` action; return one line naming the result.
+@dataclass(frozen=True)
+class Written:
+    """The result of one register write.
 
-    `findings` runs `findings.py` with the given arguments; a test passes a fake.
+    Attributes:
+        line: the report's line for it.
+        failed: whether the write failed. A refusal the operator's ruling explains is no failure.
     """
+
+    line: str
+    failed: bool = False
+
+
+def _written(proc: subprocess.CompletedProcess, label: str, kind: str) -> Written:
+    """The result of one `findings.py` write of `kind`: an action's kind, or `comment`. Pure.
+
+    A refused action means the operator closed or ruled on the finding. A comment is refused
+    only for a fault in the request, so that is a failure.
+    """
+    if proc.returncode == 0:
+        return Written(f"{label}: {(proc.stdout.strip().splitlines() or [kind])[-1]}")
+    why = (proc.stderr.strip() or proc.stdout.strip())[-300:]
+    if proc.returncode == FINDINGS_REFUSED and kind != "comment":
+        return Written(f"{label}: {kind} refused: {why}")
+    return Written(f"{label}: {kind} failed: {why}", failed=True)
+
+
+def write(action: Action, findings: Findings) -> Written:
+    """Carry out one `open`, `touch` or `regression` action."""
     g = action.gap
     label = f"{g.scope}/{g.name}"
     body = _body_file(finding_body(action))
@@ -298,19 +336,30 @@ def write(
             args.append("--reserve")
         proc = findings(*args, repo=g.repo)
     Path(body).unlink(missing_ok=True)
-    if proc.returncode != 0:
-        return f"{label}: {action.kind} failed: {proc.stderr.strip()[-300:]}"
-    return f"{label}: {(proc.stdout.strip().splitlines() or [action.kind])[-1]}"
+    return _written(proc, label, action.kind)
 
 
-def comment(number: int, text: str, label: str) -> str:
-    """Post `text` as a plain comment on finding `number`; return one line naming the result."""
-    body = _body_file(text)
-    proc = _findings("comment", str(number), "--body-file", body)
+@dataclass(frozen=True)
+class HeldComment:
+    """A comment confirming that a fix held, waiting to be posted.
+
+    Attributes:
+        number: the finding it goes on.
+        text: its Markdown, opening with HELD_MARKER.
+        label: the subject, as the report's line names it.
+    """
+
+    number: int
+    text: str
+    label: str
+
+
+def comment(held: HeldComment, findings: Findings) -> Written:
+    """Post `held` on its finding."""
+    body = _body_file(held.text)
+    proc = findings("comment", str(held.number), "--body-file", body)
     Path(body).unlink(missing_ok=True)
-    if proc.returncode != 0:
-        return f"{label}: comment failed: {proc.stderr.strip()[-300:]}"
-    return f"{label}: #{number} commented"
+    return _written(proc, held.label, "comment")
 
 
 @dataclass
@@ -323,7 +372,9 @@ class Outcome:
         actions: the decision for each gap that was looked up.
         unlooked: the gaps the shared lookup budget did not reach.
         notes: extra rows the signal reports, such as a fix that held.
-        done: one line per write carried out.
+        comments: the comments confirming held fixes that the write step posts.
+        done: one result per write carried out.
+        unwritten: the decided writes the budget left out; 0 in a dry run.
     """
 
     signal: str
@@ -331,25 +382,61 @@ class Outcome:
     actions: list[Action] = field(default_factory=list)
     unlooked: list[Gap] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
-    done: list[str] = field(default_factory=list)
+    comments: list[HeldComment] = field(default_factory=list)
+    done: list[Written] = field(default_factory=list)
+    unwritten: int = 0
+
+    @property
+    def failed(self) -> bool:
+        return any(w.failed for w in self.done)
 
 
-def settle(signal: str, gaps: list[Gap], budget: Budget) -> Outcome:
-    """Decide each gap against the register and carry out the writes the budget allows."""
+def look_up(
+    signal: str, gaps: list[Gap], budget: Budget, findings: Findings
+) -> Outcome:
+    """Decide each gap against the register, and write nothing.
+
+    Raises:
+        Unread: a search failed.
+    """
     out = Outcome(signal, gaps)
     for i, gap in enumerate(gaps):
         if i >= SIGNAL_LOOKUPS or not budget.take_lookup():
             out.unlooked = gaps[i:]
             break
-        action = decide(gap, history(gap.name, repo=gap.repo))
-        out.actions.append(action)
-        if (
-            action.kind in {"open", "touch", "regression"}
-            and budget.file
-            and budget.writes > 0
-        ):
-            out.done.append(write(action))
-            budget.writes -= 1
+        out.actions.append(decide(gap, history(gap.name, findings, repo=gap.repo)))
+    return out
+
+
+def carry_out(out: Outcome, budget: Budget, findings: Findings) -> None:
+    """Make the writes `out` decided, as far as the budget allows, and record them on it.
+
+    New findings and regressions go first, then the comments on held fixes, then the touches,
+    because a touch only counts one more sighting. A failed write spends budget too: a failed
+    `open` may have created its issue. A dry run writes nothing.
+    """
+    if not budget.file:
+        return
+    filings = [a for a in out.actions if a.kind in {"open", "regression"}]
+    touches = [a for a in out.actions if a.kind == "touch"]
+    for item in [*filings, *out.comments, *touches]:
+        if budget.writes <= 0:
+            out.unwritten += 1
+            continue
+        budget.writes -= 1
+        out.done.append(
+            comment(item, findings)
+            if isinstance(item, HeldComment)
+            else write(item, findings)
+        )
+
+
+def settle(
+    signal: str, gaps: list[Gap], budget: Budget, findings: Findings = run_findings
+) -> Outcome:
+    """Decide each gap against the register and carry out the writes the budget allows."""
+    out = look_up(signal, gaps, budget, findings)
+    carry_out(out, budget, findings)
     return out
 
 
@@ -363,6 +450,8 @@ def report(out: Outcome, what: str) -> str:
     )
     if out.unlooked:
         head += f"; {len(out.unlooked)} past the lookup budget"
+    if out.unwritten:
+        head += f"; {out.unwritten} past the write limit"
     rows = [*out.notes]
     for a in out.actions:
         ref = f" #{a.issue.number}" if a.issue else ""
@@ -370,7 +459,7 @@ def report(out: Outcome, what: str) -> str:
         rows.append(
             f"{a.kind:<10} {a.gap.scope}/{a.gap.name}  {a.gap.count}/{a.gap.budget}{ref}{why}"
         )
-    return "\n".join([head, *rows, *out.done])
+    return "\n".join([head, *rows, *(w.line for w in out.done)])
 
 
 def as_json(out: Outcome) -> list[dict]:

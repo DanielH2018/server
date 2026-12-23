@@ -14,6 +14,7 @@ from pathlib import Path
 
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, SYSTEM_PROMPT_FILE
 from dev.fanout_lib.prompt_tool import prompt_tool_args
+from dev.fanout_lib.record_store import STATE_DIR
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
@@ -42,7 +43,6 @@ HEADLESS_PROMPT_FILE = SOURCE_ROOT / SYSTEM_PROMPT_FILE
 # The worktree's own copy of `fanout-stop.py` stands down while this file exists, so one Stop spends
 # the block cap once. `.claude/hooks/fanout-stop.py` mirrors the path.
 OWN_COPY = Path(".fanout") / "stop-hook"
-STATE_DIR = Path.home() / ".local" / "state" / "fanout-review"
 
 # One process boundary for claude, git and gh: argv and stdin in, the finished process out.
 

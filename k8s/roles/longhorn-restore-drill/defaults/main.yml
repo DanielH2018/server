@@ -60,6 +60,11 @@ k3s_longhorn_restore_drill_empty_ok_pvcs:
 # 60 MiB sits ~11 MB above the 51 MB bare-ext4 band; raising it widens what a `files=0` restore is
 # waived for.
 k3s_longhorn_restore_drill_empty_ok_max_actual_bytes: 62914560
+# Volumes that may hold fewer databases than on their last turn; every other volume fails the drill
+# then. These hold the operator's own workspaces, where deleting a scratch database is normal use.
+k3s_longhorn_restore_drill_workspace_pvcs:
+  - code-server-workspace
+  - jupyterlab-work
 # A drill restores 51 MB in ~21s and the rotation admits volumes 25x that size: a slow restore
 # is not itself a failure, but a hung one must not leave a
 # Volume CR attached forever, and a timeout fires as a restore failure that nothing distinguishes

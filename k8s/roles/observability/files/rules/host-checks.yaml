@@ -1575,6 +1575,20 @@ groups:
         -u homelab-claude-fanout-server-lander`. If you disabled the timer on purpose, delete this rule.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudefanoutlandernotreporting
+  - alert: FanoutBatchNeedsInput
+    expr: >-
+      homelab_awaiting_operator_oldest_seconds{reason="needs-input",origin="daniel-box"} >= 10800
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: a fan-out batch has needed input for 3 hours.'
+      description: >-
+        The oldest fan-out batch that ended needs-input with an open PR has waited {{ $value | humanizeDuration
+        }}, so the session that owns it may be gone. The entries in ~/.local/state/fanout-server-lander/operator-waits.json
+        with reason needs-input and no until name the PRs. Finish or close each one.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#fanoutbatchneedsinput
   - alert: ClaudePipelineTimelineNotReporting
     expr: |
       (

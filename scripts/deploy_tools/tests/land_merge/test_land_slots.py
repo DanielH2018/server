@@ -13,7 +13,9 @@ import pytest
 from _land_fakes import Fakes
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW, UPDATED, call_order
 from deploy_tools.land_lib import batch, line, serial_lock, slots, turn
+from deploy_tools.land_lib import landing as landing_mod
 from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 from lib.proc_testing import fake_bin, path_with
@@ -452,6 +454,32 @@ def test_the_files_are_read_again_for_a_head_they_were_not_read_at(landing):
     ln.changed_paths(HEAD)
     ln.changed_paths(UPDATED)
     assert _names(calls).count(_FILES) == 2
+
+
+def test_a_pr_of_over_100_files_is_serial_by_a_path_the_view_leaves_out(landing):
+    docs = [f"docs/{i}.md" for i in range(landing_mod.VIEW_FILES_MAX)]
+    ln, _ = _merging(landing, docs)
+    pages = [
+        [{"filename": path, "status": "modified"} for path in docs],
+        [{"filename": "k8s/roles/flux/defaults/main.yml", "status": "modified"}],
+    ]
+    gh_json = ln.tools.gh_json
+    ln.tools = replace(
+        ln.tools,
+        gh_json=lambda *a, **k: pages if a[-1].endswith("/files") else gh_json(*a, **k),
+    )
+    assert slots.kind_of(ln, HEAD)[0] is Kind.SERIAL
+
+
+def test_a_large_prs_renamed_from_path_counts_as_changed(landing):
+    docs = [f"docs/{i}.md" for i in range(landing_mod.VIEW_FILES_MAX)]
+    moved = {
+        "filename": "docs/longhorn.yml",
+        "previous_filename": _SERIAL[0],
+        "status": "renamed",
+    }
+    ln, _ = _merging(landing, docs, pr_files=[moved])
+    assert ln.changed_paths(HEAD) == ["docs/longhorn.yml", _SERIAL[0]]
 
 
 def test_a_draft_a_rule_bars_spends_no_run(landing):

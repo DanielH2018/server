@@ -58,7 +58,8 @@ class Reads:
         bundle: the files of the bundle a digest names, or None when it is absent.
         declared: the objects a `Removes-Object` line declares on the commits after the
             first one up to and including the second.
-        last_good_commit: the commit `last-good` names, or None when the tag does not exist.
+        last_good_commit: the commit `last-good` names, read only once its digest was, so a
+            404 raises.
         forward_only: the tags whose role sets `flux_forward_only: true` at a commit.
         pins: each forward-only pin at a commit (`cluster_pin.pins_at`).
         pulls: the PRs GitHub associates with a commit.
@@ -89,7 +90,7 @@ class Reads:
     not_found: Callable[[str], str]
     bundle: Callable[[str], dict[str, bytes] | None]
     declared: Callable[[str, str], frozenset[str]]
-    last_good_commit: Callable[[], str | None]
+    last_good_commit: Callable[[], str]
     forward_only: Callable[[str], frozenset[str]]
     pins: Callable[[str], Mapping[str, Pin | None]]
     pulls: Callable[[str], list[dict]]
@@ -115,6 +116,22 @@ def prod_commit(manifest: dict | None) -> str | None:
         return forge_state.commit_of(manifest.get("annotations"))
     except ValueError as err:
         raise ReadError(f"prod's manifest has {err}") from err
+
+
+def last_good_commit(registry: forge.Registry) -> str:
+    """The commit `last-good` names, for a run that has already read the tag's digest.
+
+    Raises:
+        forge.ForgeError: the read failed or answered 404, which no run's delete explains.
+        ReadError: as `prod_commit` does.
+    """
+    commit = prod_commit(registry.manifest(LAST_GOOD_TAG))
+    if commit is None:
+        raise forge.ForgeError(
+            f"{LAST_GOOD_TAG} reads absent after its digest was read; no run deletes it, so "
+            f"GHCR's 404 ({registry.not_found(LAST_GOOD_TAG)}) is a failed read"
+        )
+    return commit
 
 
 def runs_past_decide(f: forge.Forge) -> list[WorkflowRun]:
@@ -202,7 +219,7 @@ def live_reads(
         declared=lambda prod, t: removes_object.declared(
             git_read(repo, "log", "--format=%B", f"{prod}..{t}")
         ),
-        last_good_commit=lambda: prod_commit(f.registry.manifest(LAST_GOOD_TAG)),
+        last_good_commit=lambda: last_good_commit(f.registry),
         forward_only=lambda sha: forward_only.forward_only_roles(repo, sha),
         pins=lambda sha: cluster_pin.pins_at(sha, repo),
         pulls=f.github.commit_pulls,

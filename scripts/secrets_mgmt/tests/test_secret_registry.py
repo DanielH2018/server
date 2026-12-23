@@ -21,6 +21,7 @@ from secrets_mgmt.secrets_lib.secret_registry import (
     seed_last_rotated,
     stagger_span,
     sync,
+    unknown_tiers,
 )
 from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS, REGISTRY_FILE, load_registry
 from secrets_mgmt.secrets_lib.registry_model import Entry, parse_registry
@@ -124,6 +125,16 @@ def test_stagger_only_ever_pulls_a_due_date_earlier():
             assert d is not None
             naive = ROTATED_ON + dt.timedelta(days=cadence)
             assert naive - dt.timedelta(days=stagger_span(cadence)) <= d <= naive
+
+
+def test_an_internal_secret_never_comes_due_and_is_a_known_tier():
+    reg = _reg(
+        ("old_db_password", "internal", "2020-01-01"),
+        ("old_api_key", "assisted", "2020-01-01"),
+    )
+    res = audit(reg, dt.date(2026, 6, 11))
+    assert [row[0] for row in res["all"]] == ["old_api_key"]
+    assert unknown_tiers(reg) == []
 
 
 def test_audit_flags_overdue():
