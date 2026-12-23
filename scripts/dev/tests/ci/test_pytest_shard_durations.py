@@ -6,9 +6,8 @@ durations report its own test step produced. Every complaint annotates; none fai
 Its arms read that one report. `heavy_unweighted` asks whether a costly file is MISSING from the
 table; `stale_overweight` and `heavy_underweighted` ask whether a recorded number is still
 roughly what the file costs. They are exercised through `durations_complaints` with an explicit
-weights dict rather than through the CLI: a synthetic path reads as unweighted against the
-committed table, which is what lets the CLI tests below skip a monkeypatch, but no synthetic
-path can be OVER-recorded in it.
+weights dict rather than through the CLI. The CLI tests below replace the table it loads, since
+a checkout holds one only after a fetch.
 
 `test_the_parser_reads_a_report_pytest_just_wrote` drives a real pytest subprocess on purpose:
 every other test here feeds the parser a frozen string, so a change to pytest's report format
@@ -198,15 +197,15 @@ def test_the_parser_reads_a_report_pytest_just_wrote(tmp_path):
     assert totals[module.name] >= 0.05
 
 
-def _run_cli(tmp_path, report: str) -> int:
-    """`--check-durations` over `report`, against the table this repo actually ships.
+POLE = "tests/repo/test_pole.py"
 
-    No monkeypatch and no test-only flag: REPORT's heavy module is a path the census will
-    never hold, so the committed table reads it as unweighted whatever else is in the table.
-    """
+
+def _run_cli(tmp_path, report: str, weights: dict[str, float] | None = None) -> int:
+    """`--check-durations` over `report`, against a table that records `weights`."""
     log = tmp_path / "durations.log"
     log.write_text(report)
-    return pytest_shard.main(["--check-durations", str(log)])
+    recorded = {POLE: 30.0} if weights is None else weights
+    return pytest_shard.main(["--check-durations", str(log)], weights=lambda: recorded)
 
 
 def test_the_cli_annotates_a_heavy_unweighted_module_and_exits_zero(tmp_path, capsys):
@@ -218,22 +217,18 @@ def test_the_cli_annotates_a_heavy_unweighted_module_and_exits_zero(tmp_path, ca
     assert "--refresh-runner" in printed
 
 
-def _recorded_pole() -> str:
-    """A durations line for the committed table's heaviest module, measuring what it records.
-
-    The CLI reads the real table, so a report naming a real module at a made-up cost trips the
-    over- or under-recording arm on whatever that module's entry holds today.
-    """
-    weights = shard_weight_gate.load_runner_weights()
-    path = max(weights, key=weights.__getitem__)
-    return f"{weights[path]:.2f}s call     {path}::test_the_pole\n"
-
-
 def test_the_cli_exits_zero_when_every_heavy_module_is_recorded(tmp_path, capsys):
-    """A report whose only heavy module is the table's own pole, measuring its recorded cost,
-    which the split already packs at that weight."""
-    assert _run_cli(tmp_path, _recorded_pole()) == 0
+    """A report whose only heavy module measures its recorded cost, which the split already
+    packs at that weight."""
+    assert _run_cli(tmp_path, f"30.00s call     {POLE}::test_the_pole\n") == 0
     assert "no unweighted or under-recorded module" in capsys.readouterr().out
+
+
+def test_with_no_weights_table_the_check_says_so_and_annotates_nothing(
+    tmp_path, capsys
+):
+    assert _run_cli(tmp_path, REPORT, weights={}) == 0
+    assert capsys.readouterr().out.startswith("no runner weights table")
 
 
 def test_no_mode_names_every_mode(capsys):

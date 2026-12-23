@@ -183,16 +183,7 @@ SYS_PATH_WRITERS = {
     "scripts/dev/pytest_shard.py": _REACHES_TESTS,
     "scripts/dev/shard_prebuild.py": _REACHES_TESTS,
     "scripts/dev/tighten_ratchets.py": _REACHES_TESTS,
-    **{
-        f"scripts/lib/longhorn_lib/{name}.py": _SHARED_LONGHORN
-        for name in (
-            "longhorn_backup_health_logic",
-            "longhorn_backups",
-            "longhorn_cron_evidence_logic",
-            "longhorn_etcd_s3_logic",
-            "longhorn_skipped_volumes_logic",
-        )
-    },
+    "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py": _SHARED_LONGHORN,
 }
 _LIST_WRITES = {"insert", "append", "extend", "remove", "pop", "clear"}
 

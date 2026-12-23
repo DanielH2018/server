@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 """homelab-reconcile: bring this host's units and legacy entries in line with its packages.
 
-The design is H3's *The reconcile unit* (docs/archive/host/h3-pi-pilot.md), and the
-step numbers below are that section's. `homelab-reconcile.service` runs this as root, under the
+docs/deploy/host-packages.md, *The restart contract*, is the runbook, and the numbered `Step`
+comments below are the run's steps. `homelab-reconcile.service` runs this as root, under the
 host's /usr/bin/python3. It uses the standard library only, and
 hosts/lib/tests/reconcile/test_reconcile_component.py parses it with the 3.12 grammar. The activation step,
 the four arms and the metrics file live in the reconcile_lib package beside it, which the same
@@ -55,7 +55,7 @@ packaged file to the action step 3b runs when its hash changes (reconcile_lib/ac
 `secrets_inputs_sha256` is present only when the package ships the `secrets-unit` component, and
 every secrets rule below keys on it.
 
-The restart contract (docs/archive/host/h4-secrets-unit.md, *The restart contract*):
+The restart contract (docs/deploy/host-packages.md, *The restart contract*):
 reconcile is the only process that starts or restarts a unit outside the boot path. It never starts
 or restarts a `windowed` unit, and never restarts a `manual` one. Step 1b runs `homelab-secrets`
 when the secrets inputs changed. The restart set, built before step 2, holds the units whose file
@@ -466,7 +466,7 @@ def stop(units: list[str]) -> set[str]:
     return failed
 
 
-# Legacy entries (H3, *The host handoff rule*).
+# Legacy entries.
 
 
 # Each legacy path's owners: step 1d reads them all with one `dpkg -S` before it retires any entry.
@@ -600,7 +600,7 @@ def replacement_failed(
     }
 
 
-# The restart queue and the secrets outputs (H4, *The restart contract*).
+# The restart queue and the secrets outputs.
 
 
 def read_pending() -> set[str]:

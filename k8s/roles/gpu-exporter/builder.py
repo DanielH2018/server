@@ -35,7 +35,7 @@ def daemonset(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     container = {
         "name": "gpu-exporter",
-        "image": ctx["gpu_exporter_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": [
             "python",

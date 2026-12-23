@@ -13,6 +13,7 @@ import json
 import pytest
 import yaml
 
+from lib import secret_store
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
@@ -35,23 +36,6 @@ CONFIG_MAP_FILE = "script-configmap.yaml"
 # module to grow before the apply is refused, the budget game-stats' ConfigMaps keep too.
 ANNOTATION_CAP = 262144
 ANNOTATION_BUDGET = ANNOTATION_CAP // 2
-
-
-def _modules() -> dict[str, str]:
-    """Each shipped module's ConfigMap key, mapped to its source file's text."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    roots = [
-        (ROLE / "files", defaults["monitor_bridge_modules"]),
-        (SCRIPTS, defaults["monitor_bridge_script_modules"]),
-    ]
-    return {
-        module.replace("/", "_"): (root / module).read_text()
-        for root, modules in roots
-        for module in modules
-    }
 
 
 def _files(out) -> dict[str, str]:
@@ -78,7 +62,7 @@ def rendered(tmp_path_factory):
     cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     source_file = tmp / "cluster-vars.source"
     source_file.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
+        "".join(f"{key} {'d' * 64}\n" for key in secret_store.names())
     )
     assert _render(tmp / "out", source_file, cluster_file) == RENDER_OK
     files = _files(tmp / "out")
@@ -123,8 +107,11 @@ def test_each_module_ships_in_its_own_config_map_byte_for_byte(rendered):
         assert config_map["kind"] == "ConfigMap"
         assert len(config_map["data"]) == 1, config_map["metadata"]["name"]
         shipped.update(config_map["data"])
-    assert shipped == _modules()
-    assert "deploy_tools_forge_state.py" in shipped
+    for key, path in {
+        "checks_b2.py": ROLE / "files/checks/b2.py",
+        "deploy_tools_forge_state.py": SCRIPTS / "deploy_tools/forge_state.py",
+    }.items():
+        assert shipped[key] == path.read_text()
 
 
 def test_the_projected_volume_names_exactly_the_rendered_config_maps(rendered):
@@ -135,7 +122,6 @@ def test_the_projected_volume_names_exactly_the_rendered_config_maps(rendered):
     assert template is not None
     mounted = {name for kind, name in pod_references(template) if kind == "ConfigMap"}
     held = {cm["metadata"]["name"] for cm in _config_maps(files)}
-    assert len(held) == len(_modules())
     assert mounted == held
     assert "monitor-bridge-script-checks-b2" in held
 

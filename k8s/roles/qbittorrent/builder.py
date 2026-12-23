@@ -100,7 +100,6 @@ def deployment(ctx: Context) -> Manifest:
     sidecar = wireguard.sidecar(
         ctx,
         "qbittorrent",
-        image=ctx["qbittorrent_k8s_wireguard_image"],
         mod=ctx["qbittorrent_k8s_mullvad_mod"],
         secret_mount=ctx["qbittorrent_k8s_secret_mount"],
         location=ctx["qbittorrent_k8s_mullvad_location"],
@@ -253,7 +252,7 @@ def prefs_check_secret(ctx: Context) -> Manifest:
 def prefs_check_cronjob(ctx: Context) -> Manifest:
     container = {
         "name": PREFS_CHECK,
-        "image": ctx["qbittorrent_k8s_prefs_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/prefs_check.py"],
         "env": [

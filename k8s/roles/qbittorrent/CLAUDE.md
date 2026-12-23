@@ -11,8 +11,8 @@ finding and why the prefs plane is shaped this way.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
-- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
-  (`qbittorrent_k8s_wireguard_image`), `python` (`qbittorrent_k8s_prefs_check_image`)
+- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `python` (`k8s_python_image`),
+  `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `qbittorrent.<domain>` · `qbittorrent.local.<domain>`, Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -121,20 +121,20 @@ threads and the libtorrent working-set bound live in `qBittorrent.conf` on the `
 PVC, so **a WebUI change to any of them is live state no render reproduces and a volume restore
 silently reverts.**
 
-`k8s/roles/qbittorrent/files/apply_prefs.py:DESIRED` is the repo-side source of truth for the
-settings tuned for throughput. It diffs before writing
+`k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED` is the repo-side source of truth for the
+settings tuned for throughput. `apply_prefs.py` diffs before writing
 (`k8s/roles/qbittorrent/files/apply_prefs.py:diff_prefs`), sends only the keys that differ, and
 reads back to prove the write, so a second run reports "nothing to do".
 
 **`DESIRED` also holds the excluded-file-name list, which is not a throughput setting.**
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
-`k8s/roles/qbittorrent/files/apply_prefs.py:EXCLUDED_FILE_NAMES` "do not
+`k8s/roles/qbittorrent/files/desired_prefs.py:EXCLUDED_FILE_NAMES` "do not
 download" when a torrent is added. A fake episode that is only such a file then
 downloads and seeds nothing. Sonarr still flags the empty download, so Arr Queue Warnings still
 pages and a human still removes it. RAR volumes are on the list too, because nothing in this
 stack unpacks them, so a RAR release cannot be imported anyway
 (`k8s/roles/qbittorrent/tests/test_apply_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
-`apply_prefs.py` has the observed fake shapes.
+`desired_prefs.py` has the observed fake shapes.
 
 **`DESIRED` keeps a dead swarm from holding a download slot, which takes two keys.** qBittorrent
 downloads at most `max_active_downloads` torrents at once. With `dont_count_slow_torrents` set, a
@@ -148,7 +148,7 @@ completes: removing it with blocklist in Lidarr is what gets a different release
 
 **`DESIRED` pins the no-seeding policy.** Every indexer is public, so a finished torrent stops at
 ratio 0 with no upload slots
-(`k8s/roles/qbittorrent/files/apply_prefs.py:DECIDED: no seeding`). Seeding to a ratio
+(`k8s/roles/qbittorrent/files/desired_prefs.py:DECIDED: no seeding`). Seeding to a ratio
 would also make qui's cross-seed useful; change both keys and this paragraph together.
 
 **Flux applies `DESIRED` on every revision that rolls the pod.** The prefs Job in
@@ -210,10 +210,9 @@ beside the drift check's gate Job
   (`k8s/roles/qbittorrent/builder.py:verify_job`,
   `k8s/roles/qbittorrent/builder.py:prefs_job`).
 - **The script cannot import `apply_prefs.py`**, because the Job census admits no
-  `urllib.request`. Its `DESIRED` is a copy, and `tests/test_qbittorrent_job.py` holds the two
-  equal
-  (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_job_applies_the_preferences_apply_prefs_holds`),
-  and runs each check against a stand-in WebUI. The Job census reads the directory in
+  `urllib.request`. Both import the values from
+  `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED`. `tests/test_qbittorrent_job.py`
+  runs each check against a stand-in WebUI. The Job census reads the directory in
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`.
 - **The Job proves two assumptions, and each fails closed.** A PUID-1000 pod lists
   the sidecar's mod cache through a second read-only mount of the ReadWriteOnce claim, and

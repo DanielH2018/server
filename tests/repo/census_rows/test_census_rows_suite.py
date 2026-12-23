@@ -76,7 +76,6 @@ ROLE_DIRS_CALLERS = frozenset(
         "k8s/workloads/test_checksum_annotations_documented.py",
         "deploy/test_cronjob_only_roles_include_the_gate.py",
         "deploy/test_k8s_autodeploy_guard.py",
-        "deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py",
         "repo/docs/test_role_claude_md.py",
         "services/monitor_bridge/test_bridge_patch_boundary.py",
     )

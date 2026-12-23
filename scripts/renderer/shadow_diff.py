@@ -6,9 +6,8 @@ Stub values are never secrets, so a stub render needs no age key.
 - `stubs` writes them as an extra-vars file: every secret key's stub and the
   sentinel `homelab_secret_stubs: true`, and nothing else. No template reads a live fact, so
   the file pins none. The file is a function of the git tree alone, so an agent, CI and the
-  operator write the same bytes for one commit. It reads only the key NAMES of
-  `secrets/secrets.yml`. SOPS leaves them in plaintext, so nothing is decrypted, and no
-  value of that file reaches the output.
+  operator write the same bytes for one commit. It reads only the secrets' NAMES
+  (`lib.secret_store.names`). Nothing is decrypted, and no value reaches the output.
 - `digest DIR` prints one sha256 line per directory under `DIR/cluster/`, then a `total` line.
   R1's determinism tests write the same lines in CI with `renderer_lib/shadow.py`'s
   functions.
@@ -53,8 +52,7 @@ from pathlib import Path
 
 import yaml
 
-from lib import yaml_fast
-from lib.json_types import as_object
+from lib import secret_store
 from lib.cli_help import ArgumentParser
 from lib.repo_paths import SECRETS as SECRETS_DIR
 from lib.exit_codes import SHADOW_OK, SHADOW_REFUSED
@@ -79,12 +77,8 @@ from renderer.renderer_lib.shadow import TreeRefused, digest_lines
 from renderer.renderer_lib.tree_diff import diff_trees
 
 
-from renderer.template_filters.secret_stubs import (
-    homelab_secret_stub,
-    homelab_stub_keys,
-)
+from renderer.template_filters.secret_stubs import homelab_secret_stub
 
-SECRETS = SECRETS_DIR / "secrets.yml"
 SENTINEL = "homelab_secret_stubs"
 
 _HEADER = (
@@ -93,17 +87,14 @@ _HEADER = (
 )
 
 
-def stub_vars(secrets: Path = SECRETS) -> dict[str, object]:
+def stub_vars(secrets_dir: Path = SECRETS_DIR) -> dict[str, object]:
     """The extra vars of a stub run: every secret key's stub and the sentinel.
 
     Raises:
         ValueError: the sentinel shares a name with a secret key, so one value would silently
             replace the other.
     """
-    # Parsed for its keys only. The values are SOPS ciphertext and are never read.
-    keys = homelab_stub_keys(
-        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
-    )
+    keys = secret_store.names(secrets_dir)
     stubs: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
     if SENTINEL in stubs:
         raise ValueError(f"{SENTINEL} is both a secret key and the stub-run sentinel")
@@ -111,13 +102,13 @@ def stub_vars(secrets: Path = SECRETS) -> dict[str, object]:
     return stubs
 
 
-def stub_file_text(secrets: Path = SECRETS) -> str:
+def stub_file_text(secrets_dir: Path = SECRETS_DIR) -> str:
     """The stub file's bytes: a YAML mapping with sorted keys after a fixed header.
 
     Args:
-        secrets: The secrets file whose key names the stubs are built from.
+        secrets_dir: The `secrets/` directory whose secret names the stubs are built from.
     """
-    variables = stub_vars(secrets)
+    variables = stub_vars(secrets_dir)
     body = yaml.safe_dump(
         variables, sort_keys=True, default_flow_style=False, width=4096
     )
@@ -185,9 +176,7 @@ def _roundtrip(
         return _refused("roundtrip", str(exc))
     except (OSError, ValueError) as exc:
         return _refused("roundtrip", f"the guard map {guard_map} does not read: {exc}")
-    keys = homelab_stub_keys(
-        as_object(yaml_fast.safe_load(SECRETS.read_text()), str(SECRETS))
-    )
+    keys = secret_store.names()
     passes = stub_passes(stub_vars(), keys, guarded)
     # Every failure before the builds is a refusal, never exit 1. CI's red half accepts only
     # exit 1, so a setup failure or an empty substituting set cannot pass as a red proof.

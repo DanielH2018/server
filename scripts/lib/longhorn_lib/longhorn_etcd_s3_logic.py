@@ -6,21 +6,13 @@ line, rather than with a YAML library.
 
 The bound derives from `etcd-snapshot-schedule-cron` in the installed drop-in, read each run, so a
 schedule change in the `homelab-daniel-box` package moves the bound with no `setup/k3s` apply.
-*The token comparison stays on daniel-box* and *Check 12* in
-docs/archive/host/h2-shrink-host-plane.md have the design.
+docs/recovery/k3s-etcd-restore.md describes this check and the daily token comparison.
 """
 
 import re
 from collections.abc import Callable
 
-# Resolves through the same sys.path setup as the sibling logic modules: host_lib.py sits beside
-# `lib/`, which holds this package, on a host, and under `hosts/lib` in the checkout.
-import sys as _sys
-from pathlib import Path as _Path
-
-_sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
-
-from host_lib import rfc3339_to_epoch
+from .longhorn_backups import rfc3339_to_epoch
 
 # ETCDSnapshotFile is cluster-scoped, so the namespace the reader's runner adds changes nothing.
 LIST_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")

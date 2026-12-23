@@ -19,7 +19,7 @@ Deployment write here.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-reconcile` gates the
   rollout
-- **Image:** `python` (`longhorn_reconcile_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -31,8 +31,10 @@ Deployment write here.
 - **Deleting the role deletes the CronJob.** The tag takes the default deletion policy, so the
   CronJob goes with the Kustomization, and nothing else writes the labels.
 - **The group names are a contract with the RecurringJobs.** A one-byte change in a label drops
-  a volume out of its job with nothing failing. `tests/test_longhorn_reconcile.py` types the
-  labels out and holds them equal to `scripts/renderer/template_filters/longhorn_groups.py`.
+  a volume out of its job with nothing failing. The script imports them from
+  `scripts/lib/longhorn_lib/longhorn_backups.py`, as the backup readers do, and
+  `k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile.py::test_the_group_labels_are_the_live_ones`
+  types them out.
 
 ## What it writes, and how often (the autonomous-role contract)
 
@@ -73,9 +75,7 @@ authority is written here to keep a later edit from widening it.
   returns to `default`, the B2 target. Any other volume keeps its target, a blank one included:
   normalising a blank target to `default` would patch every volume on the first run.
   `tests/test_longhorn_reconcile.py::test_each_target_transition_writes_the_live_target_name`
-  holds the table, and
-  `tests/test_longhorn_reconcile.py::test_the_target_names_are_the_ones_setup_k3s_and_the_readers_use`
-  holds the names to `longhorn_lib/longhorn_backups.py`.
+  holds the table.
 
 ## Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
 

@@ -21,41 +21,48 @@ paths it asked for and did not find, and through which pathspecs it read git's i
 - A module with no row is always selected, and so is a module whose own file the diff
   changes.
 
+## A table older or newer than the base
+
+A table is recorded from one master commit, so it can be older or newer than the base of a
+diff. A table newer than the base is used as it stands, and so is each of its rows. The
+nightly sweep, which runs every module, is the net.
+
 ## When the table cannot answer
 
-`select` answers with the whole census, and says why, when a change touches something that
-decides what a run is (`FULL_SWEEP_PATHS`, a `conftest.py`), and when a modified or deleted
-file is in no row at all. No row holding a file means either that no test reads it or that
+`select` answers with the whole census, and says why, when there is no usable table, when a
+change touches something that decides what a run is (`FULL_SWEEP_PATHS`, a `conftest.py`),
+and when a modified or deleted file is in no row at all. `load` calls a table unusable when
+it is missing, unreadable, truncated, of another schema version or lacks a section. No row holding a file means either that no test reads it or that
 the rows which would are older than the file, and the table cannot tell the two apart.
 
 ## What a row can miss
 
 DECIDED: a row is compared with the pull request's own diff, not with every change since the
-row was recorded. Six commits a day touch a file
-every module reads, so a rule that distrusted a row after any such change would select the
-whole suite on almost every run. The cost is that a module can gain a dependency on master
-after its row was recorded, and a pull request that changes the dependency then leaves the
-module out. The nightly sweep in `.github/workflows/pytest-sweep.yml` runs every module and
-catches it there. That holds for an edit to the module itself too: its row stays in use until
-the docs-refresh cron records it again. Edits land faster than two records a day can follow,
-and nine hours after a record 70 edited modules were selected on every pull request for that
-alone (2026-12-11).
+row was recorded. Six commits a day touch a file every module reads, so a rule that distrusted
+a row after any such change would select the whole suite on almost every run. The cost is that
+a module can gain a dependency on master after its row was recorded, and a pull request that
+changes the dependency then leaves the module out. The nightly sweep in
+`.github/workflows/pytest-sweep.yml` runs every module and catches it there. That holds for an
+edit to the module itself too: its row stays in use until the nightly job records it again.
+Edits land faster than the records can follow, and nine hours after a record 70 edited modules
+were selected on every pull request for that alone (2026-12-11).
 
 A row also holds only what the recording host ran. A test that skips there and runs on a CI
 runner reads files the row lacks, so `record.py` gives a module that skipped a test no row.
 
 ## The file
 
-One JSON object. `modules` maps each module to the start of the git blob id its file had when its
-row was recorded. `files`, `dirs` and `missing` each hold `[paths, readers]` pairs, where `readers`
-indexes the sorted module names: paths read by the same modules share one pair, which is what
+`affected_tests.py record` writes it and `lib/suite_tables.py` says where it is kept. One
+JSON object. `version`, `recorded_at` and `commit` say which schema it has, when it was
+recorded and from which commit. `modules` lists each module that has a row. `files`, `dirs`
+and `missing` each hold `[paths, readers]` pairs, where `readers` indexes the sorted module
+names: paths read by the same modules share one pair, which is what
 keeps about 550,000 path references under a megabyte. `missing_roots` and `missing_names` hold
 the import roots and module names of each row's `Missing` in the same pairs, and `missing`
 holds only the paths they do not account for. Factored, `missing` takes about 2 MB where its
 paths took 19 MB (2026-12-17). `tree` holds the pathspecs through which modules read git's
 index, in the same pairs, each as a list of its positive pathspec followed by its command's
-excludes. Nothing in the file moves with the clock, so recording an unchanged row again writes
-the same bytes.
+excludes.
 """
 
 import functools
@@ -70,9 +77,12 @@ from pathlib import Path
 
 
 from dev.affected_lib import pathspec
+from lib import suite_tables
+from lib.facts.citations import tracked_files
 from lib.git import git
 
-TABLE_PATH = Path(__file__).resolve().parents[1] / "affected_tests.json"
+TABLE_PATH = suite_tables.affected_path()
+SCHEMA_VERSION = 1
 
 # A trailing `/` covers everything below a directory.
 FULL_SWEEP_PATHS = (
@@ -80,13 +90,12 @@ FULL_SWEEP_PATHS = (
     "uv.lock",
     ".github/workflows/ci.yml",
     ".github/actions/",
-    "scripts/dev/affected_tests.json",
+    "scripts/lib/suite_tables.py",
     "scripts/dev/affected_tests.py",
     "scripts/dev/affected_lib/",
     "scripts/dev/pytest_shard.py",
 )
 _KINDS = ("files", "dirs", "missing", "missing_roots", "missing_names", "tree")
-_STAMP_LENGTH = 12
 # Longest first: `a/__init__.py` is the package probe for `a`, not a module named `__init__`.
 _PROBE_SUFFIXES = ("/__init__.py", ".py")
 _MODULE_PATH = re.compile(r"[A-Za-z_]\w*(?:/[A-Za-z_]\w*)*", re.ASCII)
@@ -210,44 +219,21 @@ def parent_dirs(paths: Iterable[str]) -> set[str]:
     return found
 
 
-def tracked_blobs(repo: Path) -> dict[str, str]:
-    """Each tracked path of the checkout at `repo`, with the blob id git's index holds for it."""
-    listed = git("ls-files", "-s", "-z", cwd=repo).stdout
-    return {
-        path: meta.split()[1]
-        for meta, _, path in (
-            entry.partition("\t") for entry in listed.split("\0") if entry
-        )
-    }
-
-
 @dataclass
 class Table:
-    """Each recorded module's row, and the module file it was recorded from.
+    """Each recorded module's row.
 
     Attributes:
         rows: The row of each module that has one.
-        stamps: The blob id each of those modules' files had when its row was recorded, cut
-            to `_STAMP_LENGTH` characters.
+        recorded_at: When the whole table was recorded, as an ISO 8601 time.
+        commit: The commit it was recorded from.
+        unusable: Why `load` could read no table, or "" when it read one.
     """
 
     rows: dict[str, Row] = field(default_factory=dict)
-    stamps: dict[str, str] = field(default_factory=dict)
-
-    def current(self, module: str, blobs: dict[str, str]) -> bool:
-        """Whether `module` has a row recorded from the file `blobs` holds for it."""
-        return (
-            module in self.rows
-            and self.stamps[module] == blobs.get(module, "")[:_STAMP_LENGTH]
-        )
-
-    def put(self, module: str, row: Row, blob: str) -> None:
-        """Store `row` as recorded from the module file whose blob id is `blob`."""
-        self.rows[module], self.stamps[module] = row, blob[:_STAMP_LENGTH]
-
-    def drop(self, module: str) -> None:
-        self.rows.pop(module, None)
-        self.stamps.pop(module, None)
+    recorded_at: str = ""
+    commit: str = ""
+    unusable: str = ""
 
 
 @dataclass(frozen=True)
@@ -266,10 +252,29 @@ class Selection:
 
 
 def load(path: Path = TABLE_PATH) -> Table:
-    """Read the table at `path`; a missing file is an empty table."""
-    if not path.exists():
-        return Table()
-    data = json.loads(path.read_text())
+    """Read the table at `path`; one that cannot be used is empty and says why."""
+    try:
+        return _parse(path.read_bytes())
+    except FileNotFoundError:
+        why = "is not there"
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        AttributeError,
+    ) as exc:
+        why = f"cannot be used ({type(exc).__name__}: {str(exc)[:100]})"
+    return Table(unusable=f"{path.name} {why}")
+
+
+def _parse(raw: bytes) -> Table:
+    data = json.loads(raw)
+    if data["version"] != SCHEMA_VERSION:
+        raise ValueError(f"schema version {data['version']}, not {SCHEMA_VERSION}")
+    if lacking := [kind for kind in _KINDS if kind not in data]:
+        raise ValueError(f"no {', '.join(lacking)} section")
     names = sorted(data["modules"])
     sets: dict[str, dict[str, set]] = {
         kind: {n: set() for n in names} for kind in _KINDS
@@ -298,7 +303,11 @@ def load(path: Path = TABLE_PATH) -> Table:
         )
         for name in names
     }
-    return Table(rows=rows, stamps=dict(data["modules"]))
+    return Table(
+        rows=rows,
+        recorded_at=data["recorded_at"],
+        commit=data["commit"],
+    )
 
 
 def _encoded(entry: str | pathspec.Spec) -> str | list[str]:
@@ -332,7 +341,7 @@ def _pairs(rows: dict[str, Row], names: list[str], kind: str) -> list[list]:
 
 
 def dump(table: Table, path: Path = TABLE_PATH) -> None:
-    """Write `table` to `path`, one pair per line so a refresh diffs by line."""
+    """Write `table` to `path`, one pair per line."""
     names = sorted(table.rows)
 
     def lines(items: list[list]) -> str:
@@ -340,12 +349,13 @@ def dump(table: Table, path: Path = TABLE_PATH) -> None:
         return f"[\n{body}\n]" if items else "[]"
 
     parts = [
-        '"modules": '
-        + json.dumps(
-            {n: table.stamps[n] for n in names}, indent=0, separators=(",", ": ")
-        )
+        f'"version": {SCHEMA_VERSION}',
+        f'"recorded_at": {json.dumps(table.recorded_at)}',
+        f'"commit": {json.dumps(table.commit)}',
+        '"modules": ' + json.dumps(names, indent=0),
     ]
     parts += [f'"{kind}": {lines(_pairs(table.rows, names, kind))}' for kind in _KINDS]
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{\n" + ",\n".join(parts) + "\n}\n")
 
 
@@ -360,7 +370,7 @@ def select(
     table: Table,
     changes: list[tuple[str, str]],
     census: list[str],
-    blobs: dict[str, str],
+    tracked: frozenset[str],
 ) -> Selection:
     """Pick the modules of `census` that `changes` can affect.
 
@@ -370,14 +380,14 @@ def select(
             for an added path, `D` for a deleted one, anything else for a modified one. A
             rename arrives as its `D` and `A` halves.
         census: Every test module in the tree the diff leads to.
-        blobs: Every tracked path in that tree, with its blob id.
+        tracked: Every tracked path in that tree.
     """
 
     def whole(reason: str) -> Selection:
         return Selection(sorted(census), True, reason)
 
     if not table.rows:
-        return whole("the table has no rows")
+        return whole(f"no usable table: {table.unusable or 'it has no rows'}")
     for _, path in changes:
         if _forces_full_sweep(path):
             return whole(f"{path} decides what a run is")
@@ -390,8 +400,8 @@ def select(
         if status != "A" and path not in covered and path not in modules:
             return whole(f"{path} is in no module's row")
 
-    head_dirs = parent_dirs(blobs)
-    base_dirs = parent_dirs((blobs.keys() - added) | deleted)
+    head_dirs = parent_dirs(tracked)
+    base_dirs = parent_dirs((tracked - added) | deleted)
     membership = set()
     for path in added | deleted:
         while "/" in path:
@@ -435,4 +445,4 @@ def select_since(table: Table, base: str, census: list[str], repo: Path) -> Sele
         "diff", "--name-status", "--no-renames", "-z", base, "HEAD", cwd=repo
     ).stdout.split("\0")
     changes = list(zip(fields[0::2], fields[1::2], strict=False))
-    return select(table, changes, census, tracked_blobs(repo))
+    return select(table, changes, census, tracked_files(repo))

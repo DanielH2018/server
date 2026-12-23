@@ -51,8 +51,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """`system-upgrade-verify`: one Job per node in `system_upgrade_nodes`, and their script.
 
-    Each Job hashes its node's k3s binary against the pin (H6, *The installed binary matches
-    the release*). The script comes from this ConfigMap, not the host's
+    Each Job hashes its node's k3s binary against the pin, because SUC pulls the upgrade image by
+    tag. The script comes from this ConfigMap, not the host's
     `/usr/lib/homelab/`, because the Job census admits only a mounted ConfigMap's script; only
     the binary arrives by hostPath, read-only. Each spec carries its node, `k3s_version` and
     `k3s_binary_sha256_amd64`, so a pin bump renames every Job and Flux runs them again.
@@ -168,7 +168,7 @@ def plan(ctx: Context, mode: str, control_plane: Manifest, deadline: int) -> Man
                 ]
             },
             "prepare": {
-                "image": ctx["system_upgrade_gate_image"],
+                "image": ctx["k8s_python_image"],
                 "command": ["python3"],
                 "args": [
                     "/host/usr/lib/homelab/k3s_gates.py",

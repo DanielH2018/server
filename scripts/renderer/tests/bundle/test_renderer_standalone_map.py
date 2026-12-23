@@ -9,7 +9,8 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_standalone_map.py
 import pytest
 
 from render_share import sharing_placeholder_renders
-from renderer import homelab_render, standalone_map
+from lib import secret_store
+from renderer import standalone_map
 from renderer.renderer_lib.placeholders import PlaceholderRender, read_guard_map
 from renderer.standalone_map import coverage_problems, fleet_render, guard_map
 
@@ -22,7 +23,7 @@ def render():
 
 @pytest.fixture(scope="module")
 def known_keys():
-    return set(homelab_render.secret_keys())
+    return set(secret_store.names())
 
 
 def test_the_committed_map_covers_every_standalone_use_is_clean(render, known_keys):

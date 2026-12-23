@@ -1,8 +1,8 @@
 """The runner-seconds table the CI shards are packed on: `--record-runner`, `--refresh-runner`
 and the `--leg-spread` reading of one run's legs.
 
-The logs are inline strings and `gh` is a stand-in, so these read no committed table except
-where a test names it, and make no network call.
+The logs are inline strings and `gh` is a stand-in, so these read no real table and make no
+network call.
 
 Run: uv run pytest scripts/dev/tests/ci/test_pytest_shard_runner_table.py
 """
@@ -57,14 +57,24 @@ def test_a_module_the_table_lacks_is_packed_at_its_directorys_median():
     assert packed == weights | dict(zip(new, (10.0, 0.1, 9.0), strict=True))
 
 
-def test_the_committed_runner_table_is_populated():
-    """Non-vacuity: an empty or unreadable table would pack every module at one guess.
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(None, id="missing"),
+        pytest.param(b'{"a.py": ', id="truncated"),
+        pytest.param(b"[1.0]", id="not-an-object"),
+        pytest.param(b'{"a.py": "slow"}', id="not-seconds"),
+    ],
+)
+def test_an_unusable_runner_table_packs_every_module_alike(tmp_path, body):
+    table = tmp_path / "runner.json"
+    if body is not None:
+        table.write_bytes(body)
 
-    No named module and no value bound. The docs-refresh cron rewrites this table and runs
-    the suite before it commits, so a test an honest refresh can break would park the cron
-    on its own output. No census check either: an entry for a deleted module is ignored, so
-    a PR deleting a test module need not touch the table."""
-    assert len(shard_weight_gate.load_runner_weights()) >= 100
+    weights = shard_weight_gate.load_runner_weights(table)
+
+    assert weights == {}
+    assert set(pytest_shard.packing_seconds(FILES, weights).values()) == {1.0}
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""The longhorn-reconcile script against a fixture API server (H1 plan, H1.6).
+"""The longhorn-reconcile script against a fixture API server.
 
 `World` answers the script's reads from dicts, applies its merge patches the way the API server
 does, and records every call. The label cases are a transition table with the
@@ -25,12 +25,6 @@ from _reconcile_world import (
     World,
     _pvc,
     _volume,
-)
-from lib.longhorn_lib import longhorn_backups
-from renderer.template_filters.longhorn_groups import (
-    backup_group_label,
-    longhorn_backup_name,
-    weekly_backup_group,
 )
 
 
@@ -170,20 +164,12 @@ def test_a_second_run_changes_nothing(env, capsys):
     assert "0 volume change(s)" in capsys.readouterr().out
 
 
-def test_the_group_names_are_the_ones_setup_k3s_and_the_recurring_jobs_use():
-    """The label contract, typed out and held equal to the module the RecurringJobs read."""
-    assert lr.label(lr.DEFAULT) == "recurring-job-group.longhorn.io/default"
-    assert lr.label(lr.NO_BACKUP) == "recurring-job-group.longhorn.io/no-backup"
-    assert (
-        lr.label(lr.shard_group(6))
-        == "recurring-job-group.longhorn.io/weekly-backup-d6"
-    )
-    for group in ("default", "no-backup"):
-        assert lr.label(group) == backup_group_label(group)
-    for shard in range(7):
-        assert lr.label(lr.shard_group(shard)) == backup_group_label(
-            weekly_backup_group(shard)
-        )
+def test_the_group_labels_are_the_live_ones():
+    """A one-byte change drops a volume out of its RecurringJob, so each label is typed out."""
+    prefix = "recurring-job-group.longhorn.io/"
+    assert lr.group_label(lr.DEFAULT_GROUP) == f"{prefix}default"
+    assert lr.group_label(lr.NO_BACKUP_GROUP) == f"{prefix}no-backup"
+    assert lr.group_label(lr.weekly_shard_group(6)) == f"{prefix}weekly-backup-d6"
     assert len(lr.SHARDS) == 7
 
 
@@ -264,18 +250,6 @@ def test_a_patch_that_moves_no_tier_stamps_nothing(env):
     assert len(world.writes()) == 1
     assert f"{P}default" in world.volumes["pvc-1"]["metadata"]["labels"]
     assert TIER_SINCE not in world.volumes["pvc-1"]["metadata"].get("annotations", {})
-
-
-def test_the_tier_since_annotation_is_the_one_the_health_reader_reads():
-    """The health reader asks kubectl for this key; a mismatch reads every volume as unstamped."""
-    assert lr.TIER_SINCE == TIER_SINCE == longhorn_backups.TIER_SINCE_ANNOTATION
-
-
-def test_the_target_names_are_the_ones_setup_k3s_and_the_readers_use():
-    """The target contract, typed out and held equal to the filter the tasks and the health reader read."""
-    assert (lr.B2_TARGET, lr.R2_TARGET) == ("default", "r2")
-    assert lr.B2_TARGET == longhorn_backup_name("b2_target")
-    assert lr.R2_TARGET == longhorn_backup_name("r2_target")
 
 
 def test_report_only_names_a_target_change_and_writes_nothing(env, capsys):

@@ -1,8 +1,8 @@
 """Step 3b: run the `activate:` action of each packaged file whose hash changed.
 
 dpkg installs a file and nothing applies it. A `component.yml` file entry therefore declares an
-`activate:` action (docs/archive/host/h7-delete-ansible.md, *How moved config becomes
-live*), and the renderer writes the entries into the manifest's `activations` map, path to action:
+`activate:` action (docs/deploy/host-packages.md, *Activation, pending state and drift*),
+and the renderer writes the entries into the manifest's `activations` map, path to action:
 
     none                         a file the program reads on each use, such as limits.d
     try-restart:<unit>           systemctl try-restart, after the unit's validation
@@ -14,7 +14,7 @@ live*), and the renderer writes the entries into the manifest's `activations` ma
     reboot                       mark the host reboot-pending
     manual:<unit>                mark the unit pending and change nothing live
 
-H4's `udev` action joins this list with its arm. A unit the manifest marks `manual` or
+A udev rule has an arm of its own (udev.py). A unit the manifest marks `manual` or
 `windowed` is never restarted here, so an action on one marks it pending, as `manual:` does.
 
 A validation failure leaves the live service untouched, writes /run/homelab/validate-failed, and

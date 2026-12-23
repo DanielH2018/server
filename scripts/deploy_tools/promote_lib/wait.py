@@ -78,12 +78,10 @@ from lib.exit_codes import FAILED, LAND_GAVE_UP, OK
 from lib.progress import OnChange
 from lib.summary import grouped
 
-from lib import host_modules
-from host_lib import deploy_event
-
 from deploy_tools import forge
 from deploy_tools import forge_state
 from deploy_tools.chained_timeout import OCI_INTERVAL_S, seconds
+from renderer.job_files.deploy_event import deploy_event
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
 from lib.tag_kinds import split_kind
 from deploy_tools.changed_set import (
@@ -656,7 +654,7 @@ def annotate_promotion(
     failed soak is annotated by the soak Job itself (`flux_soak.py`, `result=fail`), and a hold
     or a timeout is not a deploy that ran.
     """
-    annotate(deploy_event(",".join(services), revision[:8], source="promote"))
+    annotate(deploy_event(",".join(services), revision, source="promote"))
 
 
 def report_wait(merge: str, result: WaitResult) -> int:

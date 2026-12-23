@@ -3,7 +3,7 @@
 # every engine package sits at its pin, so on most nights this timer changes nothing. Starting the
 # unit by hand from a LAN session still works and takes the same path.
 #
-# DECIDED: 00:30 UTC (the Pi's clock is UTC), operator ruling 2026-10-30 on H7 Open question 8.
+# DECIDED: 00:30 UTC (the Pi's clock is UTC), operator ruling 2026-10-30.
 # The slot is chosen against the Pi's own schedule, each entry in UTC:
 # - homelab-updater.timer (hosts/daniel-pi/units/homelab-updater.timer.conf) fires once a day at
 #   03:05, after this unit's 90-minute worst case, and the unit masks the timer and waits out a

@@ -15,8 +15,10 @@ import pytest
 from _land_turn_fakes import HEAD, OPEN, land_in_turn, turn_landing
 from deploy_tools.land_lib import host_tests, tools
 from deploy_tools.land_lib.host_tests import Result, Verdict
+from dev.affected_lib import table as affected_table
 from dev.affected_lib.table import Selection
-from lib import flock
+from lib import flock, suite_tables
+from lib.git_testing import commit, init_repo
 from lib.proc_testing import fake_bin, path_with
 
 PRIMARY = Path("/primary")
@@ -151,6 +153,24 @@ def test_a_passing_selection_reads_green(tmp_path):
         tmp_path, Selection(["tests/test_a.py"], False, "1 path"), _pytest(0, "")
     )
     assert result.verdict is Verdict.GREEN
+
+
+def test_the_selection_reads_the_table_it_fetches_into_the_checkout(tmp_path):
+    checkout = init_repo(tmp_path / "repo")
+    module = "tests/test_reads_x.py"
+    commit(checkout, "base", **{module: "", "tests/test_other.py": "", "x.py": "1\n"})
+    commit(checkout, "change", **{"x.py": "2\n"})
+
+    def fetch(into: Path) -> str:
+        rows = affected_table.Table()
+        for name, read in ((module, "x.py"), ("tests/test_other.py", module)):
+            rows.rows[name] = affected_table.Row(
+                frozenset({read}), frozenset(), affected_table.Missing(), frozenset()
+            )
+        affected_table.dump(rows, suite_tables.affected_path(into))
+        return "fetched"
+
+    assert host_tests.select(checkout, fetch).modules == [module]
 
 
 def test_a_selection_of_the_whole_census_is_skipped_unrun(tmp_path):

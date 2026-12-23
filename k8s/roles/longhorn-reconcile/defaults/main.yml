@@ -1,16 +1,13 @@
 ---
-# Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
-# Renovate automerges a bump of the python image below.
+# Auto-deploy stance. It gates no apply, because Flux applies the tag, and no automerge, because
+# the role pins no image: a bump of the shared `k8s_python_image` waits for a person.
 # DECIDED: `true`, as configarr's CronJob does. The image carries a stdlib script and no
 # state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`,
 # which fails the revision on a read or a write that errors. The role writes Volume labels, but
 # a bump changes the interpreter and not the script, and a wrong label is one merge patch to
-# undo. The alternative, `false`, would need a manual rule in renovate.json for the shared
-# python digest, as the denied roles carry. Contradict this with a measured interpreter break.
+# undo. Contradict this with a measured interpreter break.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in longhorn-reconcile-verify, which proves the new image RUNS the reconcile and fails the revision on a read or a write that errors; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but a patch to a label or a target already set is a no-op, so running the same plan twice is harmless"
-
-longhorn_reconcile_k8s_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 
 # DECIDED: hourly, at minute 17. The Ansible tasks this job replaces ran once per `k3s-bringup.yml`
 # apply. Hourly bounds how long a PVC recreated from the `longhorn` class sits in the daily

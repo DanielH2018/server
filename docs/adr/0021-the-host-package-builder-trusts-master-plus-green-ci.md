@@ -11,9 +11,8 @@ governs:
 
 ## Status
 
-Accepted. The operator chose option (a) of
-[H3](../archive/host/h3-pi-pilot.md) *Open questions* 1 on 2026-10-14, with the
-answer "(a) Master + green CI."
+Accepted. The operator chose option (a) of the three options below
+on 2026-10-14, with the answer "(a) Master + green CI."
 
 Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The decision stands: the builder builds a commit on `origin/master`'s
@@ -48,11 +47,11 @@ commit on `origin/master`'s first-parent chain with a green CI verdict.
 k3s nodes take setup roles from master on it.
 
 No operator-signature check can pass on a master commit. `land.sh` squash-merges through
-the REST endpoint, so GitHub commits the merge and signs it with its own key. H3's
-*Baseline* records `committer GitHub` and `verified: true` on `70591c307`. Renovate's
+the REST endpoint, so GitHub commits the merge and signs it with its own key. A read of
+master gives `committer GitHub` and `verified: true` on `70591c307`. Renovate's
 commits are authored by `renovate[bot]`.
 
-H3 *Open questions* 1 weighed three options:
+Three options were weighed:
 
 1. **(a) Master plus green CI, and nothing more.**
 1. **(b) A signed landing tag.** `land.sh` pushes a signed tag for each merge SHA, and the
@@ -83,7 +82,7 @@ commit signature and no landing tag. Every host takes its packages on that ancho
 - **The Pi gains its first unattended path from master to root.** At `70591c307`,
   `daniel-pi.yml` sets `has_gitops: false`, so no deploy reaches the Pi unattended. From
   H3.9b, a merged commit with a green CI verdict reaches root on the Pi within one updater
-  fire. The Pi carries the WireGuard endpoint. H3 *Risks* records this cost.
+  fire. The Pi carries the WireGuard endpoint.
 - **The protection is the merge gate itself:** the branch ruleset, CI, and who can merge.
   A compromised merge path reaches every host, the Pi included. That was already true of
   the two k3s nodes through the GitOps deployer.
@@ -98,7 +97,7 @@ commit signature and no landing tag. Every host takes its packages on that ancho
   builder's `REASONS`.
 - **Option (c) stays available at no design cost.** H3.9b's enable link for
   `homelab-updater.timer` is the switch. Dropping that link moves the Pi to (c), and the
-  operator then meets H3's exit observation 4 with a hand-started run.
+  operator then starts each run by hand.
 - **Reversing to (b) needs a signing key outside every `land.sh` account's reach.** Without
   that, a tag check adds a landing step and protects nothing. Such a key does not exist on
   2026-10-14.

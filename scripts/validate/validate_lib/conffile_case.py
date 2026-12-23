@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The container case for a line-arm edit in a conffile another package owns.
 
-H7's *Red proofs*, line arm, names two upgrades of the package that owns the conffile. In the
+The case makes two upgrades of the package that owns the conffile. In the
 first, the conffile is unchanged. In the second, the upgrade ships a changed conffile and runs
 non-interactively under `--force-confold`, the dpkg option unattended-upgrades passes when a
 host configures it. dpkg then either keeps the local file or holds the package back. The case

@@ -84,44 +84,34 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flux_job_kube import Kube
+from lib.longhorn_lib.longhorn_backups import (
+    B2_TARGET,
+    DEFAULT_GROUP,
+    GROUP_LABEL_PREFIX,
+    NO_BACKUP_GROUP,
+    R2_TARGET,
+    TIER_SINCE_ANNOTATION,
+    WEEKLY_SHARDS,
+    group_label,
+    weekly_shard_group,
+)
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 TIERS_FILE = "/config/tiers.json"
 
-# Contract with the cluster, held equal to longhorn_backups.py by tests/test_longhorn_reconcile.py.
-LABEL_PREFIX = "recurring-job-group.longhorn.io/"
-DEFAULT = "default"
-NO_BACKUP = "no-backup"
-SHARDS = range(7)
+SHARDS = range(WEEKLY_SHARDS)
 ENABLED = "enabled"
 
-# A per-JOB label, never a `trim` group label: four readers treat every key under LABEL_PREFIX as a
-# backup tier.
+# A per-JOB label, never a `trim` group label: four readers treat every key under
+# GROUP_LABEL_PREFIX as a backup tier.
 TRIM_LABEL = "recurring-job.longhorn.io/trim"
 # A CronJob's Job leaves its volume detached between runs, and the trim must not attach it.
 TRIM_WORKLOAD_TYPES = ("ReplicaSet", "StatefulSet")
 
-# Contract with the cluster, held equal to longhorn_backups.py by tests/test_longhorn_reconcile.py.
-B2_TARGET = "default"
-R2_TARGET = "r2"
-
-# The annotation that records when a volume joined its tier. `longhorn_backup_health.py` reads it.
-TIER_SINCE = "homelab/tier-since"
-
 
 class Failed(Exception):
     """A read or a write failed, or the tier input is unusable; the message says which."""
-
-
-def shard_group(shard: int) -> str:
-    """The group name of weekly shard `shard`."""
-    return f"weekly-backup-d{shard}"
-
-
-def label(group: str) -> str:
-    """The label key that puts a volume in `group`."""
-    return LABEL_PREFIX + group
 
 
 def _ok(status: int, body: dict, what: str) -> dict:
@@ -190,54 +180,57 @@ def desired_labels(
         state.update(dict.fromkeys(groups_of(state), ENABLED))
 
     def has(group: str) -> bool:
-        return state.get(label(group)) == ENABLED
+        return state.get(group_label(group)) == ENABLED
 
     def move(to: str, leaving: str) -> None:
-        state[label(to)] = ENABLED
-        state.pop(label(leaving), None)
+        state[group_label(to)] = ENABLED
+        state.pop(group_label(leaving), None)
 
-    in_default = has(DEFAULT)
+    in_default = has(DEFAULT_GROUP)
     # 1. The daily group and the shards, minus the no-backup list.
     if claim in nobackup:
-        for group in (DEFAULT, *(shard_group(s) for s in SHARDS)):
+        for group in (DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS)):
             if has(group):
-                move(NO_BACKUP, group)
+                move(NO_BACKUP_GROUP, group)
     # 2. Back to daily: the class asks for backups and no list overrides it.
     if (
-        has(NO_BACKUP)
+        has(NO_BACKUP_GROUP)
         and claim in class_claims
         and claim not in nobackup
         and claim not in weekly
     ):
-        move(DEFAULT, NO_BACKUP)
+        move(DEFAULT_GROUP, NO_BACKUP_GROUP)
     # 3. The daily group, minus the weekly list. `in_default` is the state before step 1.
     if in_default and claim in weekly:
-        move(shard_group(weekly[claim]), DEFAULT)
+        move(weekly_shard_group(weekly[claim]), DEFAULT_GROUP)
     # 4. Each shard's membership, in shard order.
     for shard in SHARDS:
-        if not has(shard_group(shard)):
+        if not has(weekly_shard_group(shard)):
             continue
         if claim not in weekly:
-            move(DEFAULT, shard_group(shard))
+            move(DEFAULT_GROUP, weekly_shard_group(shard))
         elif weekly[claim] != shard:
-            move(shard_group(weekly[claim]), shard_group(shard))
+            move(weekly_shard_group(weekly[claim]), weekly_shard_group(shard))
     # DECIDED: a volume in a backed-up group as well as `no-backup` keeps the backed-up group
     # alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would.
-    if any(has(group) for group in (DEFAULT, *(shard_group(s) for s in SHARDS))):
-        state.pop(label(NO_BACKUP), None)
+    if any(
+        has(group)
+        for group in (DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS))
+    ):
+        state.pop(group_label(NO_BACKUP_GROUP), None)
     # A volume gaining the trim label in the daily tier is also put in `default`, so it keeps one
     # group label.
     if not trim:
         state.pop(TRIM_LABEL, None)
         return state
     state[TRIM_LABEL] = ENABLED
-    other_groups = [NO_BACKUP, *(shard_group(s) for s in SHARDS)]
+    other_groups = [NO_BACKUP_GROUP, *(weekly_shard_group(s) for s in SHARDS)]
     if (
         claim not in weekly
         and claim not in nobackup
         and not any(has(group) for group in other_groups)
     ):
-        state[label(DEFAULT)] = ENABLED
+        state[group_label(DEFAULT_GROUP)] = ENABLED
     return state
 
 
@@ -278,8 +271,8 @@ def desired_target(current: str, claim: str, r2: set[str]) -> str | None:
 
 def group_keys() -> set[str]:
     """Every group label key this job writes or removes."""
-    groups = [DEFAULT, NO_BACKUP, *(shard_group(s) for s in SHARDS)]
-    return {label(group) for group in groups}
+    groups = [DEFAULT_GROUP, NO_BACKUP_GROUP, *(weekly_shard_group(s) for s in SHARDS)]
+    return {group_label(group) for group in groups}
 
 
 def label_keys() -> set[str]:
@@ -294,9 +287,11 @@ def groups_of(labels: Mapping[str, str]) -> frozenset[str]:
     volume with none. One in only a group this job does not own, such as the retired flat
     `weekly-backup`, reads as none.
     """
-    if any(k.startswith(LABEL_PREFIX) and v == ENABLED for k, v in labels.items()):
+    if any(
+        k.startswith(GROUP_LABEL_PREFIX) and v == ENABLED for k, v in labels.items()
+    ):
         return frozenset(k for k in group_keys() if labels.get(k) == ENABLED)
-    return frozenset({label(DEFAULT)})
+    return frozenset({group_label(DEFAULT_GROUP)})
 
 
 def tier_of(labels: Mapping[str, str], target: str) -> tuple[frozenset[str], str]:
@@ -348,7 +343,7 @@ def plan(
 def describe(change: dict) -> str:
     """One report line for a planned volume patch."""
     parts = [
-        f"{key.removeprefix(LABEL_PREFIX)}{'-' if value is None else '=' + value}"
+        f"{key.removeprefix(GROUP_LABEL_PREFIX)}{'-' if value is None else '=' + value}"
         for key, value in change["labels"].items()
     ]
     if change["target"]:
@@ -400,7 +395,7 @@ def reconcile_labels(
             if change["labels"]:
                 metadata["labels"] = change["labels"]
             if change["tier_since"]:
-                metadata["annotations"] = {TIER_SINCE: change["tier_since"]}
+                metadata["annotations"] = {TIER_SINCE_ANNOTATION: change["tier_since"]}
             if metadata:
                 body["metadata"] = metadata
             if change["target"]:

@@ -3,11 +3,10 @@
 #
 # PROMTOOL, AMTOOL, LOKITOOL, ALLOY AND OTELCOL-CONTRIB FOLLOW THE IMAGE PINS.
 # `observability_k8s_prometheus_image`, `observability_k8s_alertmanager_image` and
-# `observability_k8s_collector_image` in the observability role's defaults, and
-# `loki_homelab_k8s_image` and `loki_homelab_k8s_alloy_image` in the loki-homelab role's, decide
-# which release is fetched. A
-# Renovate image bump therefore moves the tool in the same PR, and the tool CI checks with is
-# the one the pod runs.
+# `observability_k8s_collector_image` in the observability role's defaults,
+# `loki_homelab_k8s_alloy_image` in the loki-homelab role's and `k8s_loki_image` in k8s/vars.yml
+# decide which release is fetched. A Renovate image bump therefore moves the tool in the same PR,
+# and the tool CI checks with is the one the pod runs.
 #
 # PINT FOLLOWS ITS OWN PIN. cloudflare/pint ships no image the cluster runs, so `pint_version`
 # below is its version, and a Renovate regex manager in renovate.json bumps it.
@@ -201,7 +200,7 @@ provision() {
 pint_version="0.90.0"
 prometheus_version="$(image_version "$defaults" observability_k8s_prometheus_image)"
 alertmanager_version="$(image_version "$defaults" observability_k8s_alertmanager_image)"
-loki_version="$(image_version "$loki_defaults" loki_homelab_k8s_image)"
+loki_version="$(image_version "$repo/k8s/vars.yml" k8s_loki_image)"
 prometheus_base="prometheus-$prometheus_version.linux-$arch"
 alertmanager_base="alertmanager-$alertmanager_version.linux-$arch"
 provision prometheus "$prometheus_version" \

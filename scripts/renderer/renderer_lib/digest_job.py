@@ -10,8 +10,7 @@ These name a ConfigMap and a Job by a digest of what they are handed. A digest o
 holds a secret differs between the two builds of `renderer.builders.isolation.run_builder`,
 so the render refuses a role that hands one.
 
-The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
-every such Job runs.
+Every such Job runs `k8s_python_image`.
 """
 
 import copy
@@ -20,6 +19,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from lib import secret_store
 from lib.role_files import cluster_vars_source_path
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
@@ -132,7 +132,7 @@ def script_container(
     """The container that runs `python3 <script_dir>/<script>` from the `script` volume.
 
     Args:
-        ctx: The render context, which carries `flux_job_image`.
+        ctx: The render context.
         name: The container's name.
         script_dir: Where the `script` volume, the script's ConfigMap, mounts.
         script: The script's file name in that ConfigMap.
@@ -142,7 +142,7 @@ def script_container(
     """
     return {
         "name": name,
-        "image": ctx["flux_job_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"{script_dir}/{script}"],
         "env": [*env, {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
@@ -200,15 +200,15 @@ def roll_digest8(
 
     `documents` are the role's objects the pod reads, and `secrets` the Secrets it mounts, as
     `ctx["manifests_documents"]` holds them: with each secret value as Flux's `${key}`. The
-    `cluster-vars.source` line of each key a Secret reads joins the hash. The line holds a
+    digest line of each key a Secret reads joins the hash (`secret_lines`). The line holds a
     digest of the key's ciphertext, so a rotation renames the Job and no value enters the
     hash.
     """
     secret_text = json.dumps(secrets, sort_keys=True, separators=(",", ":"))
     lines = [
         line
-        for line in _cluster_vars_lines(ctx)
-        if "${" + line.split()[0] + "}" in secret_text
+        for key, line in secret_lines(ctx).items()
+        if "${" + key + "}" in secret_text
     ]
     plain = json.dumps(documents, sort_keys=True, separators=(",", ":"))
     text = plain + "".join(lines) + secret_text
@@ -216,21 +216,18 @@ def roll_digest8(
 
 
 def key_ciphertext_digest(ctx: Context, key: str) -> str:
-    """The `cluster-vars.source` digest of `key`'s ciphertext, or "" when it lists no `key`.
+    """The digest of `key`'s ciphertext, or "" when no digest line names `key`.
 
     A Job that carries it in its spec is renamed by a rotation of `key`, and no value enters
     the spec.
     """
-    found = [
-        line.split()[1] for line in _cluster_vars_lines(ctx) if line.split()[0] == key
-    ]
-    return found[-1] if found else ""
+    line = secret_lines(ctx).get(key)
+    return line.split()[1] if line else ""
 
 
-def _cluster_vars_lines(ctx: Context) -> list[str]:
-    """Each key line of `cluster-vars.source`: `<key> <sha256 of its ciphertext> ...`."""
-    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text()
-    return [line for line in source.splitlines() if line and not line.startswith("#")]
+def secret_lines(ctx: Context) -> dict[str, str]:
+    """`secret_store.digest_lines` of the repository holding the role being rendered."""
+    return secret_store.digest_lines(cluster_vars_source_path(Path(ctx["role_path"])))
 
 
 def verify_sa(ctx: Context, name: str) -> Manifest:

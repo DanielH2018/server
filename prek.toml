@@ -107,7 +107,7 @@ language = "system"
 require_serial = true
 # The `scripts/lib/k8s_*.py` modules are named one by one: a rename makes an alternation fail loudly
 # and a pattern match nothing.
-files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -153,7 +153,7 @@ name = "Validate the alert plane and the Alloy and collector configs with promto
 entry = "uv run --frozen python scripts/validate/alert_rules.py"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -240,7 +240,7 @@ language = "system"
 pass_filenames = false
 # The whole `scripts/secrets_mgmt/` tree, because a per-file list goes stale on the next split; the
 # rest is the import closure of `audit --check`.
-files = "^(secrets/secrets\\.yml|secrets/secret_rotation\\.yml|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_codes|git|json_types|k8s_lookups|repo_paths|yaml_fast)\\.py)$"
+files = "^(secrets/.*|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_codes|git|json_types|k8s_lookups|repo_paths|role_paths|secret_store|yaml_fast)\\.py)$"
 
 # Only `cluster_vars.py write` writes these files, so the hook runs checks needing no render or key.
 [[repos.hooks]]
@@ -249,7 +249,7 @@ name = "Cluster SOPS files are ciphertext written by cluster_vars.py"
 entry = "uv run --frozen python scripts/secrets_mgmt/cluster_vars.py check --no-render --base HEAD"
 language = "system"
 pass_filenames = false
-files = "^(secrets/cluster-|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host_lib\\.py$|scripts/(lib|renderer|secrets_mgmt)/.+\\.py$|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$)"
+files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host_lib\\.py$|scripts/(lib|renderer|secrets_mgmt)/.+\\.py$|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$)"
 
 # Assert uv.lock stays consistent with pyproject.toml. Every unattended production path
 # (promote.yml, secret-rotation-audit) runs `uv run --frozen`, which installs
@@ -279,7 +279,7 @@ files = "^(pyproject\\.toml|uv\\.lock)$"
 # `files` is every input the generator reads: the roles, the inventory, the shared templates
 # whose macros declare claims, the template filter it imports, and the Python under scripts/docs and
 # scripts/lib. A role CLAUDE.md matches too, so a hand edit inside the
-# markers is reverted in the same commit. None of the docs-refresh cron's three staged paths
+# markers is reverted in the same commit. Neither of the docs-refresh cron's two staged paths
 # match, so that cron's commit never writes under k8s/roles/. Renovate edits defaults
 # without prek, but only an image tag or digest, which the block does not print.
 [[repos.hooks]]
@@ -457,9 +457,7 @@ exclude = "^docs/assets/generated/"
 # CI skips it on both `prek run` steps, because its `pytest` job runs the same ten files.
 # The `static-ratchet-tests-*` siblings below carry further modules.
 # That job's checkout is not shallow (`fetch-depth: 0`), so the ratchet's allowlist comparison
-# runs there too, against the merge base with origin/master. docs-refresh
-# stages scripts/dev/pytest_shard_runner_weights.json, so this fires on that cron's commit, which
-# runs the whole suite green first. To commit past it, `SKIP=static-ratchet-tests git commit`.
+# runs there too, against the merge base with origin/master.
 # The shell, `hosts/` and wait-source paths are the scripts the shimmed-path census row reads.
 [[repos.hooks]]
 id = "static-ratchet-tests"
@@ -467,7 +465,7 @@ name = "Static ratchet tests (allowlists, section lint, shard partition, doc fra
 entry = "uv run --frozen pytest -q -p no:cacheprovider tests/repo/ratchets/test_allowlist_ratchets.py tests/repo/docs/test_every_section_lints_clean.py tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py scripts/docs/tests/test_gen_doc_fragments.py tests/repo/docs/test_role_claude_md.py tests/repo/census_rows/test_census_rows_python.py tests/repo/census_rows/test_census_rows_suite.py tests/repo/census_rows/test_census_rows_roles.py tests/repo/census_rows/test_census_rows_text.py tests/repo/census_rows/test_census_rows_layout.py"
 language = "system"
 pass_filenames = false
-files = "(\\.py$|(^|/)CLAUDE\\.md$|^scripts/dev/pytest_shard_runner_weights\\.json$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^k8s/roles/[^/]+/(templates|defaults|vars)/|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/)"
+files = "(\\.py$|(^|/)CLAUDE\\.md$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^k8s/roles/[^/]+/(templates|defaults|vars)/|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/)"
 
 # The census reads only tracked modules `is_pytest_only` accepts under a test root, so the gate is
 # those paths plus the import closure.

@@ -31,6 +31,7 @@ from pathlib import Path
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import yaml_fast
+from lib.estate import group_var
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import JOB_FILES, K8S_ROLES
@@ -50,7 +51,6 @@ FILES = JOB_FILES
 SCRIPT = FILES / "flux_snapshot.py"
 HELPER = FILES / "flux_job_connect.py"
 SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
-FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
 MOUNT = "/opt/snapshot"
 # Longhorn's delete webhook refuses a longer snapshot name through every route.
 NAME_LIMIT = 63
@@ -224,7 +224,7 @@ def snapshot_files(
         tag: The deploy tag.
         digest8: The role's `digest8` (`role_digest8`).
         claims: Each snapshot claim mapped to its namespace.
-        image: `flux_job_image`.
+        image: `k8s_python_image`.
         retain: `volume_snapshot_retain`; the script clamps it to a floor of 2.
         timeout: `volume_snapshot_timeout`, the seconds a snapshot has to become ready.
         poll: `volume_snapshot_poll_interval`, in seconds.
@@ -366,7 +366,7 @@ def attach_snapshots(
             f"a Kustomization timeout of {timeout} leaves the snapshot Job no time"
         )
     volume = _defaults(SNAPSHOT_DEFAULTS)
-    image = str(_defaults(FLUX_DEFAULTS)["flux_job_image"])
+    image = group_var("k8s_python_image")
     script, helper = SCRIPT.read_text(), HELPER.read_text()
     attached = []
     for tag in rendered:

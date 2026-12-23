@@ -190,6 +190,24 @@ key a host file carries. No cron calls `sync`.
 
 `uv run python scripts/secrets_mgmt/host_secrets.py check` lists what is out of step.
 
+## A secret in its own file
+
+`secrets/values/<name>.sops.env` holds one secret, as one `<name>=<ciphertext>` line of a
+SOPS dotenv. Its recipients are the machines that read it, daniel-box's operator key and the
+off-site recovery key. Such a secret is not in `secrets.yml` and has no copy:
+
+- The cluster bundle ships the file itself, beside the cluster file.
+- Its restart digest is the SHA-256 of the ciphertext in the file.
+- A host package ships the file when the host's tree names the secret.
+
+`scripts/lib/secret_store.py` is the one reader of both places. A name in both is an error.
+`scripts/secrets_mgmt/git_dates.py` walks the history of `secrets.yml` alone, so the audit derives
+no rotation date for a secret with its own file.
+
+Write no such file by hand. `homelab-secrets` on a host decrypts only the host's own SOPS file
+until [PR 13078](https://github.com/DanielH2018/server/pull/13078) lands, and that PR brings
+the tool that writes and checks a value file.
+
 ## Tiers
 
 <!-- Cadences and counts are generated from TIER_DAYS and the registry; edit those. -->

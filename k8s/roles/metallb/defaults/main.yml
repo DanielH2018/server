@@ -5,7 +5,7 @@
 # verbatim, and `sha256` still describes what Flux applies. scripts/dev/vendor_manifest.py owns
 # the item's shape and the refresh:
 #   uv run python scripts/dev/vendor_manifest.py metallb
-# Merging a bump of the version is the upgrade (H1 Open question 6): land it through land.sh,
+# Merging a bump of the version is the upgrade: land it through land.sh,
 # which runs the metallb-upgrade gates. Run the refresh in the same PR.
 #
 # extractVersion is load-bearing: metallb/metallb publishes the app (`v0.16.0`) and the Helm
@@ -37,8 +37,8 @@ k3s_metallb_speaker_memory_request: 128Mi
 # a CRD would make Flux delete it, and deleting a CRD deletes every IPAddressPool and
 # L2Advertisement of its kind: every VIP, the edge and DNS, goes down at once. With prune: false
 # a render that drops an object leaves it serving. The cost is that an object removed here stays
-# live until the operator deletes it (**operator-only**). Full analysis: the H1 plan's
-# *Plumbing tags are never pruned*.
+# live until the operator deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
+# *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 # MetalLB's CRDs carry a conversion webhook, so a failed promote on this tag holds without resetting

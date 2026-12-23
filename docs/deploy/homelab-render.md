@@ -49,7 +49,12 @@ C1 in [the contracts](../archive/contracts.md) defines the interface.
 ## The stub form
 
 A stub render never reads a secret. Every key of `secrets/secrets.yml` renders as its
-stub instead, which the filter `homelab_secret_stub` builds:
+stub instead, which the filter `homelab_secret_stub` builds.
+
+A secret can also live in a file of its own, `secrets/values/<name>.sops.env`
+(`secret-rotation.md`, *A secret in its own file*). Where this page says a key of
+`secrets/secrets.yml`, such a secret counts too: `scripts/lib/secret_store.py:names` reads
+both places.
 
 - A key `K` becomes `stub-` plus `K` with underscores turned to hyphens, such as
   `stub-email`. That shape is a valid DNS label, so a stubbed host name still passes
@@ -59,10 +64,9 @@ stub instead, which the filter `homelab_secret_stub` builds:
   the store on 2026-10-15. Every render reads its value from
   `estate/vars.yml`.
 
-Two more filters serve the stale-stub-file refusal. `homelab_stub_keys` lists the key names
-that take a stub, from the parsed `secrets.yml`. It reads keys only, so the ciphertext file is
-enough. `homelab_unstubbed_keys` returns the keys whose value is not exactly its stub. It
-returns names only, never a value. `homelab_render.py cluster --secret-stubs` refuses a stub
+One more filter serves the stale-stub-file refusal. `homelab_unstubbed_keys` returns the keys
+whose value is not exactly its stub. It returns names only, never a value. The names it takes
+come from `secret_store.names`, which reads names only, so the ciphertext files are enough. `homelab_render.py cluster --secret-stubs` refuses a stub
 file that leaves any key without its stub, and writes nothing (*Write the stub file*).
 
 ## Render the cluster tree
@@ -103,11 +107,26 @@ under the same subdirectory names, after every pass that edits rendered text. Th
 `patches`. A placeholder render refuses a tag that vendors files and whose own render holds a
 placeholder, because Flux would then substitute into the upstream bytes. No `$` in those bytes
 is escaped. `tests/_k8s_render.py:rendered_docs` reads `render_tag`'s output, which
-holds no vendored file, so the fleet guards never read them. H1's *Vendored upstream manifests*
-(`docs/archive/host/h1-cluster-config-to-flux.md`) says why that is accepted. The
+holds no vendored file, so the fleet guards never read them
+(*Vendored upstream manifests*, below, says why that is accepted). The
 one exception is the per-container resources guard in
 `tests/k8s/workloads/test_namespace_resource_defaults.py`, which reads each vendored workload with its
 patches applied.
+
+### Vendored upstream manifests
+
+The fleet guards do not read a vendored upstream file, and that is accepted. The `sha256` pin in
+the role's defaults ties the bytes to upstream's release. The publish census names the objects
+whose loss matters, and `probe.py health` resolves the vendored workloads
+(`scripts/diagnostics/probe_lib/health_vendored.py`). To make upstream's objects meet every guard
+would take a patch per object, and each refresh would have to merge those patches again.
+
+A vendored file is never edited. A change to an upstream object is a Kustomize patch, and a field
+a controller writes at runtime, such as `caBundle`, stays undeclared. A tag that
+vendors files never substitutes, so a tag that needs a secret in its manifests is a tag of its
+own.
+
+### What a render with `--role` adds
 
 A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` and
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
@@ -142,8 +161,10 @@ alone.
 Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
 of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
 names. Both modes hash the
-placeholder-form documents and the digests in `secrets/cluster-vars.source`, so they
-stamp the same value. `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
+placeholder-form documents and each secret's ciphertext digest, so they stamp the same value.
+`secrets/cluster-vars.source` records the digest of a copied key, and a secret with its own
+file digests as that file's ciphertext (`secret_store.digest_lines`).
+`docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
 Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
@@ -156,7 +177,8 @@ the rule.
 `--all-images`, so the `images` job still finds every context and `tags.json` (#5593). It
 takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
 `cluster-vars` kind copies the cluster file, `secrets/cluster-vars.sops.env`, byte for
-byte.
+byte. It also copies the file of each secret under `secrets/values/` that a published tag
+names, and lists every copy in its `secretGenerator`'s `envs`.
 
 `cluster` exits 2 and writes nothing in seven cases:
 
@@ -178,7 +200,7 @@ byte.
 It exits 1 when a template fails to render, and it writes nothing then either. It also exits
 1 when a SOPS manifest lacks `kustomize.toolkit.fluxcd.io/substitute: disabled`, and when a
 flux-owned tag's restart target names no rendered workload or reads a secret key that
-`cluster-vars.source` does not record. A placeholder render exits 1 in three more cases: an
+`cluster-vars.source` does not record and no file under `secrets/values/` holds. A placeholder render exits 1 in three more cases: an
 image context holds a secret's sentinel, a rendered ref names a built image with a tag other
 than `DIR/images/tags.json`'s, or a Kustomization path reaches `DIR/images/`. It exits 64
 on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDER_*` family.
@@ -266,7 +288,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   a builder's source reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
-  The files are unlabelled. `ctx` also carries `flux_job_image`.
+  The files are unlabelled, and each Job runs `k8s_python_image`.
   `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
   function, so the publish census allows `<tag>-verify` without a render.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
@@ -335,8 +357,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
   pihole's guard and gravity Jobs digest their pod's Secrets too, through
   `scripts/renderer/renderer_lib/digest_job.py:roll_digest8`, which adds the
-  `cluster-vars.source` line of each key whose `${key}` the Secret holds.
-- **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's token
+  ciphertext digest of each key whose `${key}` the Secret holds.
+- **Secrets.** `scripts/renderer/builders/secret_ref.py:SecretRef` carries each secret key's token
   into a builder, and never its value. A bare f-string field is the only thing that gives
   its text. `str()`, `%`, a string method, `+`, a comparison, a truth test, a format spec
   and a slice each raise, in the builder and in any function the secret is passed to, so a
@@ -487,9 +509,7 @@ A template names a file it looks up from its role, never from the tree's root.
 `role_file('files/x.py')` is the path of a file in the role being rendered, and
 `role_file('files/x.yaml', role='crowdsec')` is one in a sibling role.
 `repo_file('hosts/lib/host_lib.py')` is a path from the repository root, for a file no role
-holds. `cluster_vars_source()` is the path of `secrets/cluster-vars.source`, which a verify Job
-hashes into its roll digest, so rotating a key it reads re-runs it; `lib.repo_paths.CLUSTER_VARS_SOURCE` places it.
-`scripts/lib/role_files.py` defines all three, and `make_env` registers them in every
+holds. `scripts/lib/role_files.py` defines both, and `make_env` registers them in every
 environment. Each resolves from `role_path`, the rendering role's directory, which
 `render_context` sets. A test that renders a copy of a role therefore reads the copy, and a
 copy whose templates call `repo_file()` or name a sibling role is laid out as
@@ -1038,9 +1058,9 @@ they belong to the host plane (*Render a host package*).
 
 ## Render a host package
 
-Host mode renders one host's package, and package mode renders one shared package. The plan
-is [H3, Pi pilot](../archive/host/h3-pi-pilot.md), whose *Shared names for the host
-slices* fixes the source tree.
+Host mode renders one host's package, and package mode renders one shared package. Each reads the
+source tree under `hosts/`: `<host>/`, `packages/<name>/`, `components/<name>/`, `lib/` and
+`keys/`.
 
 ```bash
 uv run python scripts/renderer/homelab_render.py host --host daniel-pi --out /tmp/h3
@@ -1123,21 +1143,51 @@ under `/usr/bin/python3`. Its `version` is `${HOMELAB_VERSION}`, which `nfpm` ex
 builder's environment, so two commits with the same tree render the same spec. Every package
 is `arch: all`. The spec sets `version_schema: none`, so `nfpm` keeps the version as
 given. Its default, `semver`, builds `0.5513+gc9db6da8cdee` as `0.5513.0+gc9db6da8cdee`, which
-differs from the form H3's *Package rules* states.
+differs from the form the builder publishes.
+
+### Shared names for the host slices
+
+Every host package uses these names:
+
+- A script installs in `/usr/lib/homelab/`.
+- A unit installs in `/usr/lib/systemd/system/` and is named `homelab-*`, because reconcile and
+  `prerm` act on that prefix alone. A drop-in on another package's unit is
+  `/usr/lib/systemd/system/<unit>.d/50-homelab.conf`.
+- An enable link is a symlink to `../<unit>` under `<target>.wants/`. systemd adds a `Wants=` for a
+  symlink only. Each host package ships its own links, so a host arms a shared timer by shipping
+  its link.
+- A unit that reads a secret declares `Wants=` and `After=homelab-secrets.service`, never
+  `Requires=`. It loads a credential with `LoadCredential=<name>:/run/credstore/<key>`.
+- A writer of textfile metrics never creates `/var/lib/node-exporter-textfile`.
 
 ### Host mode renders no secret
 
-Only cluster mode has a substitution step after it, so only cluster mode renders placeholders
-and escapes `$`.
+Host mode has no substitution step after it, so it renders no placeholder and escapes no `$`. The
+two kinds of file in *Secret-bearing files*, below, are the exception.
 
 - Host mode withholds every top-level key name of `secrets/secrets.yml` from every layer,
   through `render_context`'s `withhold` keyword, and resolves under the strict undefined class.
   An inventory value that reads a secret is dropped with it.
 - A template that reads a secret, or a value aliasing one, fails the render. The error names
   the secret key.
-- A `${` in a host template is shell, and renders byte for byte. Host mode imports nothing
-  from `placeholders.py`.
+- A `${` in a host template is shell, and renders byte for byte.
 
 `scripts/renderer/tests/host/test_renderer_host_mode.py` proves both halves. The secret pair goes
 red when the withholding is removed, because each fixture gives the secret's name a value in a
 layer.
+
+### Secret-bearing files
+
+Two kinds of host file hold a secret reference, and the renderer writes each reference as
+`${<key>}` with cluster mode's `$$` escape (`scripts/renderer/renderer_lib/host_outputs.py`):
+
+- **A declared output.** A spec lists the file under `outputs:`. It installs under
+  `/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
+- **A Compose file.** A file entry marked `compose: true` installs under
+  `/usr/lib/homelab/compose/`, and Compose substitutes it.
+
+Each file passes through exactly one substitution, because a second pass would read an escaped `$$`
+as a reference. The package ships a symlink at the output's path. When another package owns that
+path, set `link: false` and name the output in a drop-in on the consumer's unit, because `dpkg`
+refuses a file over another package's file. Set `persist: true` only for a consumer that starts
+before the decrypt can run. `/var/lib/homelab-secrets` then keeps the plaintext across a reboot.

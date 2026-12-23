@@ -57,7 +57,7 @@ def deployment(ctx: Context) -> Manifest:
     # container seeds a writable emptyDir with alpine, because peanut's image has no cp.
     seed = {
         "name": "seed-config",
-        "image": ctx["peanut_k8s_init_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["cp", "/config-seed/settings.yml", "/config/settings.yml"],
         "securityContext": workload.hardened_security_context(),

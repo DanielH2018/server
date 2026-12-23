@@ -80,8 +80,6 @@ n8n_k8s_broker_port: 5679
 # verdict, the Job keeps pulling, and Flux applies n8n on a later retry.
 flux_prepull_timeout: 3600s
 
-n8n_k8s_wait_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-
 # No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM
 # lines are what moves, and Renovate's dockerfile manager watches those.
 image_builder_builds:

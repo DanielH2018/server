@@ -16,7 +16,7 @@ from lib.proc_testing import run
 
 # A literal, not `xdist_width.WEIGHTS_TABLE`, so these tests fail on behaviour rather than a missing
 # name.
-WEIGHTS_TABLE = "scripts/dev/pytest_shard_runner_weights.json"
+WEIGHTS_TABLE = "scripts/dev/suite_tables/pytest_shard_runner_weights.json"
 
 
 def _tree(root: Path, modules: int, weights: dict[str, float] | None = None) -> Path:
@@ -117,11 +117,15 @@ def test_a_few_heavy_modules_get_more_than_one_worker_through_the_hook(
     assert xdist_width.pytest_xdist_auto_num_workers(config) == 4
 
 
-def test_a_missing_weight_table_is_left_to_xdist(tmp_path):
-    _tree(tmp_path, 2)
+@pytest.mark.parametrize(("modules", "workers"), [(1, 1), (3, 3), (9, 4)])
+def test_with_no_weight_table_each_module_gets_a_worker_up_to_the_ceiling(
+    tmp_path, monkeypatch, modules, workers
+):
+    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "4")
+    _tree(tmp_path, modules)
     (tmp_path / WEIGHTS_TABLE).unlink()
     config = _config(["suite/tests"], pytest.Config.ArgsSource.ARGS, tmp_path, tmp_path)
-    assert xdist_width.pytest_xdist_auto_num_workers(config) is None
+    assert xdist_width.pytest_xdist_auto_num_workers(config) == workers
 
 
 def test_a_whole_suite_run_from_testpaths_is_left_to_xdist(tmp_path):

@@ -1,8 +1,7 @@
 """The crowdsec-jobs sidecar's `/jobs` directory, written the way the kubelet writes it.
 
-The `crowdsec-jobs-code` volume projects two ConfigMaps: every key of `crowdsec-jobs` flat,
-and the items of `crowdsec-jobs-lib` at their nested paths. `write_jobs_dir` follows the
-rendered volume, so a source or an item the Deployment drops is missing here too.
+The `crowdsec-jobs-code` volume mounts each key of `crowdsec-jobs` at its path. `write_jobs_dir`
+follows the rendered volume, so an item the Deployment drops is missing here too.
 """
 
 from pathlib import Path
@@ -38,14 +37,9 @@ def write_jobs_dir(root: Path) -> Path:
         for v in deployment["spec"]["template"]["spec"]["volumes"]
         if v["name"] == "crowdsec-jobs-code"
     ]
-    configmaps = jobs_configmaps()
-    for source in volume["projected"]["sources"]:
-        data = configmaps[source["configMap"]["name"]]
-        items = source["configMap"].get("items") or [
-            {"key": key, "path": key} for key in data
-        ]
-        for item in items:
-            path = root / item["path"]
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(data[item["key"]])
+    data = jobs_configmaps()[volume["configMap"]["name"]]
+    for item in volume["configMap"]["items"]:
+        path = root / item["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data[item["key"]])
     return root

@@ -17,8 +17,8 @@ from urllib.parse import parse_qs
 
 import pytest
 
-import apply_prefs
 import qbittorrent_job
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -220,11 +220,6 @@ def test_an_ignored_write_fails_the_apply(webui, capsys):
     assert "NOT APPLIED: hashing_threads" in capsys.readouterr().err
 
 
-def test_the_job_applies_the_preferences_apply_prefs_holds():
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
-    assert qbittorrent_job.DESIRED == apply_prefs.DESIRED
-
-
 @pytest.fixture(scope="module")
 def stubs(tmp_path_factory):
     path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
@@ -333,8 +328,7 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> list[dict]:
     """
     tree = tmp_path
     shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
-    (tree / "secrets").mkdir()
-    shutil.copy(SECRETS / "cluster-vars.source", tree / "secrets")
+    copy_digest_inputs(tree)
     if edit:
         edit(tree)
     return _docs(

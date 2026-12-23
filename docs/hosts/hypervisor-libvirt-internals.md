@@ -187,8 +187,7 @@ disk.
 
 `/usr/lib/homelab/etcd-restore-drill-vm --rehearse-suc` (H6.1b2), run after
 `/usr/lib/homelab/etcd-drill-prepare` on a host that has not drilled yet, rehearses the `system-upgrade` Plan on this
-guest before it touches production. It is run by hand and never scheduled. The H6 plan's
-*Rehearsal in a drill guest* section owns the design. This section holds what the code does.
+guest before it touches production. It is run by hand and never scheduled.
 
 - **What runs.** The orchestrator builds the guest behind the same fence. It then ships a
   guest-side script and the rendered bundle, and installs k3s at `--guest-version` from the

@@ -1,4 +1,4 @@
-"""`HOST_INPUTS`: every repo path a host render reads (H3, *Steps*, H3.9a item 1).
+"""`HOST_INPUTS`: every repo path a host render reads.
 
 A change under none of them leaves every host package's render as it was, which is what lets
 the landing tell a PR that may reach a host from one that cannot without rendering. Each
@@ -20,8 +20,10 @@ HOST_INPUTS = (
     # They decide the environment `uv run` renders in.
     "pyproject.toml",
     "uv.lock",
-    # Host mode removes its key names (`host.secret_names`).
+    # Host mode removes the secrets' names (`lib.secret_store.names`), and a package ships the
+    # ciphertext of the ones it reads.
     "secrets/secrets.yml",
+    "secrets/values/",
     "secrets/hosts/",
     # The drill script daniel-server's hypervisor component ships (`host_sources.SHARED_FILES`).
     "scripts/backup/etcd_restore_drill.sh",

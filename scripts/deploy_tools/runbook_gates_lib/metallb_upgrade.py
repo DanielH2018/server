@@ -1,8 +1,7 @@
 """Run the stop conditions of a MetalLB pin bump in order, exit code naming the first failure.
 
-After H1, merging `k3s_metallb_version` is the upgrade, so `land.sh` runs these gates before
-it merges such a bump (docs/archive/host/h1-cluster-config-to-flux.md, *Longhorn
-and MetalLB bumps gate at the merge*). MetalLB owns the LoadBalancer VIPs, and its speakers
+Merging `k3s_metallb_version` is the upgrade, so `land.sh` runs these gates before
+it merges such a bump (k8s/roles/metallb/CLAUDE.md). MetalLB owns the LoadBalancer VIPs, and its speakers
 announce them from every node, so the bump must land on a cluster that is whole and on a
 promotion that is not already holding a failed change. Both gates are the ones
 `k3s_upgrade.py` runs:
@@ -35,8 +34,7 @@ from lib import host_modules
 from lib.kubectl import DEFAULT_TOOLS, Tools
 import k3s_gates
 
-# No MetalLB runbook exists; the plan section that defines these gates is the one to read.
-RUNBOOK = "docs/archive/host/h1-cluster-config-to-flux.md"
+RUNBOOK = "k8s/roles/metallb/CLAUDE.md"
 
 
 def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:

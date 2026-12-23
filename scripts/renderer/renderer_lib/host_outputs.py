@@ -1,6 +1,6 @@
 """Secret-bearing files in host mode: declared outputs, compose files and credentials.
 
-H4's *Secret-bearing files* (docs/archive/host/h4-secrets-unit.md) gives host mode
+docs/deploy/homelab-render.md, *Secret-bearing files*, gives host mode
 two exceptions to "render no secret", and `host.py` calls this module for both. Every other host
 file keeps the rule.
 
@@ -39,7 +39,8 @@ the same way and appears in no `outputs` list.
 `credentials:` lists the secret keys `homelab-secrets` writes to `/run/credstore`.
 
 A package that lists the `secrets-unit` component also gets `/usr/lib/homelab/secrets.json`, its
-per-host ciphertext and `secrets_inputs_sha256` in its manifest. A package with an output or a
+per-host ciphertext, the value file of each key it names that has one (`lib.secret_store`) and
+`secrets_inputs_sha256` in its manifest. A package with an output or a
 credential and no `secrets-unit` component fails the render, and so does an output whose dependent
 the package marks `windowed`. `scripts/secrets_mgmt/host_secrets.py:tree_keys` reads `credentials`
 and each output's `keys` from the same specs, so the two agree on the names.
@@ -51,6 +52,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
+from lib import secret_store
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_manifest import UNIT_NAME
 from renderer.renderer_lib.host_package import Package
@@ -93,7 +95,7 @@ def add_credentials(
     """Record the secret keys a spec lists under `credentials:`.
 
     Raises:
-        RenderRefused: The value is not a list of keys of `secrets.yml`.
+        RenderRefused: The value is not a list of secret names.
     """
     if not isinstance(credentials, list):
         raise RenderRefused(f"{directory}: credentials {credentials!r} is not a list")
@@ -101,9 +103,7 @@ def add_credentials(
         if not isinstance(key, str) or not CREDENTIAL_NAME.fullmatch(key):
             raise RenderRefused(f"{directory}: credential {key!r} is not a key name")
         if key not in names:
-            raise RenderRefused(
-                f"{directory}: credential {key} is not a key of secrets.yml"
-            )
+            raise RenderRefused(f"{directory}: credential {key} is not a secret's name")
         if key not in package.credentials:
             package.credentials.append(key)
 
@@ -184,7 +184,7 @@ def add_output(
     keys = frozenset(declared)
     unlisted = sorted(keys - names)
     if unlisted:
-        raise RenderRefused(f"{where}: keys {unlisted} are not keys of secrets.yml")
+        raise RenderRefused(f"{where}: keys {unlisted} are not secrets' names")
     if any(
         o["destination"] == destination and o["persist"] == persist
         for o in package.outputs
@@ -241,9 +241,12 @@ def compose_file(
 def finish(package: Package, host: str | None, sops_dir: Path) -> None:
     """The checks that need every spec rendered, and the `secrets-unit` files of a package that ships it.
 
+    `sops_dir` holds `<host>.sops.yaml`, and each secret's own file is read from `values/`
+    beside it.
+
     Raises:
-        RenderRefused: The package breaks a rule above, or ships `secrets-unit` without its
-            ciphertext at `sops_dir/<host>.sops.yaml`.
+        RenderRefused: The package breaks a rule above, or ships `secrets-unit` without a
+            ciphertext for every key it names.
     """
     named = package.outputs or package.credentials
     if named and host is None:
@@ -271,27 +274,40 @@ def finish(package: Package, host: str | None, sops_dir: Path) -> None:
     if not package.secrets or host is None:
         return
     cipher = sops_dir / f"{host}{SOPS_SUFFIX}"
-    if not cipher.is_file():
+    named_keys = {
+        *package.credentials,
+        *(k for o in package.outputs for k in o["keys"]),
+    }
+    secrets_dir = sops_dir.parent
+    own = sorted(named_keys & secret_store.value_names(secrets_dir))
+    if not cipher.is_file() and not (own and set(own) == named_keys):
         raise RenderRefused(
             f"{package.name}: ships `secrets-unit` and has no {cipher.name} to carry"
         )
-    sops_file = str(SOPS_ROOT / cipher.name)
-    cipher_bytes = cipher.read_bytes()
     manifest = {
-        "sops_file": sops_file,
         "credentials": sorted(package.credentials),
         "outputs": sorted(
             package.outputs, key=lambda o: (o["persist"], o["destination"])
         ),
     }
+    sealed = []
+    if cipher.is_file():
+        manifest["sops_file"] = str(SOPS_ROOT / cipher.name)
+        sealed.append((manifest["sops_file"], cipher.read_bytes()))
+    if own:
+        files = [secret_store.value_file(name, secrets_dir) for name in own]
+        paths = [str(SOPS_ROOT / secret_store.VALUES_NAME / f.name) for f in files]
+        manifest["sops_values"] = paths
+        sealed += [(path, f.read_bytes()) for path, f in zip(paths, files, strict=True)]
     text = (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode()
-    for dst, content in ((sops_file, cipher_bytes), (SECRETS_JSON, text)):
+    sealed.append((SECRETS_JSON, text))
+    for dst, content in sealed:
         if dst in package.files:
             raise RenderRefused(
                 f"{package.name}: {dst} is rendered by the package itself"
             )
         package.files[dst] = (content, 0o644)
-    inputs = [(sops_file, cipher_bytes), (SECRETS_JSON, text)] + [
+    inputs = sealed + [
         (dst, content)
         for dst, (content, _) in sorted(package.files.items())
         if PurePosixPath(dst).is_relative_to(TEMPLATE_ROOT)

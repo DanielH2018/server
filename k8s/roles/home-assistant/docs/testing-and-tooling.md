@@ -52,6 +52,10 @@ Home Assistant restores template sensors at start makes its model wrong, and no 
 `tests/fake_home.py` is the bedroom for the same `run_steps`: three bulbs whose replies can be lost, and
 the light and wake scripts.
 
+**`simulator/` runs the automations in Home Assistant itself.** It plays whole random days, with
+restarts and lost replies, and reports each broken promise. `docs/bedroom-simulator.md` has its
+commands. CI does not run it, so run `hunt` yourself after a change to how the automations interact.
+
 **Property tests hold the invariants that survive a retune.** The `test_*_properties.py`
 modules draw their inputs with Hypothesis, under the seed and example count of
 `tests/hypothesis_profiles.py`. Two of them are stateful. `test_fan_properties.py` replays

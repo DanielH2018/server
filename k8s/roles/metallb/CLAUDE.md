@@ -20,9 +20,15 @@ probes stay green.
   pinned by `k3s_metallb_version` and the `metallb_vendored_manifests` item in
   `defaults/main.yml`. `scripts/dev/vendor_manifest.py` checks the pin and refreshes the copy.
   The refresh command sits above the pin. No render may fetch a URL.
-- **Merging a bump of `k3s_metallb_version` is the upgrade.** `land.sh` runs the `metallb-upgrade`
-  gates before it merges, and MetalLB's CRDs carry a conversion webhook, so the version never runs
-  backwards.
+- **Merging a bump of `k3s_metallb_version` is the upgrade** (operator ruling 2026-10-16). Put the
+  refreshed file in the bump's PR, and keep that PR to this role and docs. In its body, name each
+  object upstream dropped, with the **operator-only** delete it needs. Merge it through `land.sh`,
+  which first runs `uv run python scripts/deploy_tools/runbook_gates.py metallb-upgrade`:
+  `DEPLOY_HOLD` must read `none`, and every node must be Ready. Afterwards, test a VIP from a host
+  that is not the announcer.
+- **Never revert the pin.** MetalLB's CRDs carry a conversion webhook, so the version never runs
+  backwards. *Forward-only tags* in `docs/deploy/flux-deploy-plane.md` has the way out of the hold a
+  failed bump leaves.
 - **The file declares the `prometheus.io/port` and `prometheus.io/scrape` pod-template
   annotations** on the controller and the speaker. Only `kubectl-client-side-apply` owns them
   live, so a vendored file without them would remove them and roll every MetalLB pod at the

@@ -42,7 +42,7 @@ from lib import prom_duration, yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
-from lib.estate import shared_vars
+from lib.estate import group_var, shared_vars
 from lib.import_closure import closure
 from lib.repo_paths import JOB_FILES, K8S_ROLES, REPO, SCRIPTS
 from lib.tag_kinds import DEFERRED, split_kind
@@ -68,7 +68,6 @@ SCRIPT = JOB_FILES / "flux_soak.py"
 SHARED = (SCRIPTS / "deploy_tools", SCRIPTS / "lib")
 SERVICES = "services.json"
 RULES = K8S_ROLES / "observability" / "files" / "rules"
-FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
 MOUNT = "/opt/soak"
 SA_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 # The SHA `digests.json` records `soak` at, so R's own SHA never moves its footprint.
@@ -377,12 +376,7 @@ def soak_files(
                         {
                             # D5.3b3's annotation query selects `container="soak"`.
                             "name": SOAK,
-                            "image": str(
-                                as_object(
-                                    yaml_fast.safe_load(FLUX_DEFAULTS.read_text()),
-                                    str(FLUX_DEFAULTS),
-                                )["flux_job_image"]
-                            ),
+                            "image": group_var("k8s_python_image"),
                             "command": ["python3", f"{MOUNT}/{SCRIPT.name}"],
                             "args": [part for pair in args.items() for part in pair],
                             "env": [

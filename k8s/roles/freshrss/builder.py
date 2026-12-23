@@ -153,7 +153,7 @@ def deployment(ctx: Context) -> Manifest:
     # exits 0. Read it with `kubectl logs deploy/freshrss -c config-check`.
     config_check = {
         "name": "config-check",
-        "image": ctx["freshrss_k8s_config_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/snapshot/config_check.py"],
         "env": [{"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],

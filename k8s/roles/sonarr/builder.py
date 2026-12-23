@@ -69,7 +69,6 @@ def deployment(ctx: Context) -> Manifest:
     return servarr.deployment(
         ctx,
         "sonarr",
-        exportarr_image=ctx["sonarr_k8s_exportarr_image"],
         rollout_timeout=ROLLOUT_TIMEOUT,
         log_level=ctx["sonarr_k8s_log_level"],
         log_rotate=ctx["sonarr_k8s_log_rotate"],

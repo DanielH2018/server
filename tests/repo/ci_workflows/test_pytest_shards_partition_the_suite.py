@@ -10,9 +10,9 @@ and the matrix a run with no plan starts must name every one of them. This guard
 because a fallback list of five beside a split of six would drop a sixth of the suite with
 no error to read anywhere.
 
-Every assignment here packs the committed runner-seconds table,
-`scripts/dev/pytest_shard_runner_weights.json`. This module does not check whether a file is
-missing from it: the docs-refresh cron fills those gaps from CI's logs. Balance is reported by
+Every assignment here packs the checkout's runner-seconds table, or counts every module alike
+when it holds none (`scripts/lib/suite_tables.py`). This module does not check whether a file
+is missing from it: the nightly sweep's `tables` job fills those gaps from CI's logs. Balance is reported by
 `pytest_shard.py --check-durations`,
 run as a step of CI's own `pytest` job. It measures each module while running it, so it sees a
 heavy unweighted file in a quiet directory and a stale recorded number, which a static check
@@ -188,5 +188,5 @@ def test_every_leg_splits_by_the_count_the_plan_and_the_fallback_use():
     runs = [
         str(s.get("run", "")) for s in steps if "pytest_shard.py" in str(s.get("run"))
     ]
-    assert len(runs) == 3, runs
+    assert len(runs) == 4, runs
     assert not [r for r in runs if "--of" in r]

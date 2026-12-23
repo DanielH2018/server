@@ -7,7 +7,7 @@ works and the measurements behind flaresolverr's sizes.
 ## How the role deploys: Flux applies it, a snapshot Job guards `prowlarr-config`, and `-lsNN` tags hide breaking bumps
 
 - **The `-lsNN` linuxserver tag scheme** means a breaking bump can hide as a routine patch
-  bump. `prowlarr_k8s_flaresolverr_image` is its own Deployment, and `prowlarr_k8s_exportarr_image` is a sidecar in the prowlarr pod.
+  bump. `prowlarr_k8s_flaresolverr_image` is its own Deployment, and `k8s_exportarr_image` is a sidecar in the prowlarr pod.
 - **Port:** 9696
 - **Persists:** `prowlarr-config` PVC (`longhorn`, ~84Mi) — indexer definitions and their API
   keys. flaresolverr's browser profile is disposable and sits on an emptyDir.

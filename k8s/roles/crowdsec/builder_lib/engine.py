@@ -5,6 +5,8 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 from renderer.template_filters.service_tier import tier_priority_class
 
+from .jobs import sidecar_volume
+
 SEED_RESOURCES = workload.container_resources(
     cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
 )
@@ -123,7 +125,7 @@ def init_containers(ctx: Context) -> list[Manifest]:
         },
         {
             "name": "jobs-kubectl",
-            "image": ctx["crowdsec_k8s_jobs_kubectl_image"],
+            "image": ctx["k8s_kubectl_image"],
             "imagePullPolicy": "IfNotPresent",
             "command": ["cp", "/usr/bin/kubectl", "/tools/kubectl"],
             "securityContext": NOBODY,
@@ -233,7 +235,7 @@ def jobs_sidecar(ctx: Context) -> Manifest:
     jobs_port = metrics_port(ctx["services"], "crowdsec-jobs")
     return {
         "name": "crowdsec-jobs",
-        "image": ctx["crowdsec_k8s_jobs_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/jobs/crowdsec_jobs.py"],
         "ports": [{"name": "jobs-metrics", "containerPort": jobs_port}],
@@ -294,25 +296,7 @@ def volumes(ctx: Context) -> list[Manifest]:
             "persistentVolumeClaim": {"claimName": ctx["crowdsec_k8s_claim"]},
         },
         {"name": "crowdsec-tmp", "emptyDir": {}},
-        {
-            "name": "crowdsec-jobs-code",
-            "projected": {
-                "sources": [
-                    {"configMap": {"name": "crowdsec-jobs"}},
-                    {
-                        "configMap": {
-                            "name": "crowdsec-jobs-lib",
-                            "items": [
-                                {
-                                    "key": "check_exporter.py",
-                                    "path": "lib/check_exporter.py",
-                                }
-                            ],
-                        }
-                    },
-                ]
-            },
-        },
+        sidecar_volume(ctx),
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},
         {"name": "crowdsec-jobs-tmp", "emptyDir": {}},
         {"name": "crowdsec-jobs-trace", "emptyDir": {}},

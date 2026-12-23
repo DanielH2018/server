@@ -45,7 +45,8 @@ create branch is covered by the schema test and the fixture run alone.
   `# DECIDED:` marker and the argument; widening is an edit to that one list.
 - **It adopts, it never deletes.** A Discord notification this role does not match is left
   alone. Deleting on a name miss would destroy live rows from a deploy path.
-- **The API version is per app, inside the script.** `ARR_API_VERSIONS` maps sonarr and radarr
+- **The API version is per app, in a table the script imports.** `ARR_API_VERSIONS` in
+  `scripts/renderer/job_files/arr_api.py` maps sonarr and radarr
   to `v3` and Lidarr and Prowlarr to `v1`, keyed like `ARR_PORTS`, so no caller passes it. Lidarr's
   notification carries `onHealthIssue`, `onHealthRestored` and `includeHealthWarnings` under
   the same names (Lidarr `v3.1.6.5079`, `NotificationResource`), and so does Prowlarr's (Prowlarr

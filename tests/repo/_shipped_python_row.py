@@ -34,8 +34,5 @@ BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS = Census(
         "k8s/roles/karakeep/builder.py": (
             "the time-tagger imports packages its own image installs"
         ),
-        "k8s/roles/crowdsec/builder_lib/jobs.py": (
-            "check_exporter.py mounts under lib/, from a ConfigMap of its own"
-        ),
     },
 )

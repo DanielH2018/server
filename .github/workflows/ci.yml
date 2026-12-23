@@ -85,8 +85,8 @@ jobs:
   # Most squash commits have the tree of their PR's head run. A PR run whose `pytest` legs ran
   # the whole census is a full sweep (see the `hooks` job), so a master run on a tree it already
   # swept repeats work and checks nothing new. A PR run whose legs ran a selection records its
-  # tree the same way: the push run would diff the same tree against the same base with the
-  # same table, so its selection would be the one the PR run already ran.
+  # tree the same way: the push run would diff the same tree against the same base, so it
+  # would run what the PR run already ran, up to the stored tables having been rebuilt between.
   #
   # `scripts/dev/tested_tree.py` reads the `ci/tested-tree` commit status that the `prek` gate
   # writes on the PR head, and answers `proven=true` only when that status carries the pushed
@@ -203,8 +203,8 @@ jobs:
       # vale_<version>_Linux_64-bit.tar.gz, equal to the amd64 `vale` pin in
       # hosts/packages/homelab-tools/package.yml (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py).
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      VALE_VERSION: v3.31.0
-      VALE_SHA256: 78a1eb4c3ba135e90867cad31d4c3833aa14fb996a1ac1c8c15b1bdadf95c407
+      VALE_VERSION: v3.32.0
+      VALE_SHA256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -275,7 +275,7 @@ jobs:
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
             !.git/alert-tools/otelcol-contrib-*
-          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/roles/loki-homelab/defaults/main.yml') }}
+          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/vars.yml') }}
 
       - name: Provision promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
@@ -518,15 +518,20 @@ jobs:
         run: uv run python scripts/validate/k3s_binary_sum.py --base HEAD^1
 
   # GitHub fixes a matrix before any leg runs, so only a job ahead of it can leave unneeded legs
-  # unstarted.
+  # unstarted. It also fetches the test tables, once for the whole run, and hands them to the
+  # legs: legs that packed from different tables would leave modules in no leg.
   pytest_plan:
     needs: prove
     if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true }}
     name: plan the pytest legs
     runs-on: ubuntu-26.04
-    timeout-minutes: 2
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # lists and downloads the stored tables
     outputs:
       legs: ${{ steps.plan.outputs.legs }}
+      tables: ${{ steps.tables.outputs.tables }}
     steps:
       # A pull request diffs against the merge commit's first parent; a push's green base can be any
       # ancestor.
@@ -534,6 +539,23 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
+      # A store that cannot be read is not an error: the fetch says so and every test runs.
+      - name: Fetch the stored test tables
+        id: tables
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/dev/pytest_shard.py --fetch
+      # Under its own name: under the store's, a master run's copy would read as a fresh rebuild.
+      - name: Hand the tables to the legs
+        if: steps.tables.outputs.tables != ''
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pytest-plan-tables
+          path: scripts/dev/suite_tables/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Plan the legs the selection fills
         id: plan
         if: >-
@@ -575,7 +597,7 @@ jobs:
   # Several tests discover their inputs by walking
   # the tree (test_render_shell's pinned roster, test_healthchecks_pings' rglob), so
   # a hand-kept map from changed paths to tests would skip the tests that should fail on a new
-  # *.sh.j2. `scripts/dev/affected_tests.json` holds what each module's own run read and listed
+  # *.sh.j2. The affected-tests table holds what each module's own run read and listed
   # under `strace`, so a module that walks a directory is selected when a file appears in it.
   # The accepted cost: a module can gain a dependency after its row was recorded, pass on the
   # pull request for not being selected, and fail later. The net for that module is the
@@ -613,6 +635,14 @@ jobs:
           fetch-depth: 0  # several tests read git history and worktree state
           persist-credentials: false
       - uses: $/.github/actions/setup
+      # A plan that failed or fetched nothing hands over nothing, so every leg runs without
+      # tables. A download that fails here fails the leg: the other legs hold the tables.
+      - name: Take the plan's test tables
+        if: needs.pytest_plan.outputs.tables != ''
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: pytest-plan-tables
+          path: scripts/dev/suite_tables
       # Whole modules are packed, never part of one, or loadscope's module-scoped fixtures would
       # rebuild per shard.
       - name: Select this shard's test files
@@ -621,6 +651,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           GREEN_BASE: ${{ needs.prove.outputs.base }}
           PLANNED: ${{ needs.pytest_plan.outputs.legs }}
+          TABLES: ${{ needs.pytest_plan.outputs.tables }}
         run: |
           set -euo pipefail
           since=()
@@ -630,8 +661,10 @@ jobs:
           fi
           planned=()
           if [ -n "${PLANNED:-}" ]; then planned=(--planned "$PLANNED"); fi
+          tables=()
+          if [ -n "${TABLES:-}" ]; then tables=(--tables "$TABLES"); fi
           uv run python scripts/dev/pytest_shard.py --shard "$SHARD" \
-            "${since[@]}" "${planned[@]}" --out "$RUNNER_TEMP/shard.txt"
+            "${since[@]}" "${planned[@]}" "${tables[@]}" --out "$RUNNER_TEMP/shard.txt"
       - name: Install the tools the tests run
         if: steps.select.outputs.count != '0'
         uses: $/.github/actions/pytest-tools
@@ -686,11 +719,11 @@ jobs:
       # The measured half of the shard-weight check. Nothing static separates a heavy module from
       # a light one, so this step reads the durations report the shard just wrote. It has three
       # arms: a heavy module with no recorded weight, a recorded weight far HIGHER than what the
-      # module measured, and one far LOWER. The recorded weights are the runner-seconds table,
-      # scripts/dev/pytest_shard_runner_weights.json.
+      # module measured, and one far LOWER. The recorded weights are the runner-seconds table the
+      # plan handed over; with none, the step checks nothing.
       #
       # DECIDED: the step annotates and never fails, on every event. A wrong weight costs one leg
-      # at most that module's own seconds, until the docs-refresh cron's `--refresh-runner` reads
+      # at most that module's own seconds, until the nightly sweep's `--refresh-runner` reads
       # the module off green master runs, within a day. A failed run costs a full rerun from the
       # 20-job runner pool. A failing version kept failing PRs on a weight the PR could not
       # have known about.
@@ -1056,8 +1089,7 @@ jobs:
           kubectl -n flux-system logs deployment/source-controller --tail=100 || true
           kubectl -n flux-system logs deployment/kustomize-controller --tail=200 || true
 
-  # Target slice H3's host packages (docs/archive/host/h3-pi-pilot.md, *CI (builds,
-  # never signs)*), in two jobs. `host_packages_build` renders every package at the head and at
+  # The host packages, built and never signed, in two jobs. `host_packages_build` renders every package at the head and at
   # the merge base on every run, with no path filter, because a vars.yml edit can change a
   # render. When no rendered tree differs, its build and lint steps skip and it ends green.
   # Otherwise it builds both renders with the pinned nfpm, lints them, and hands the build on:

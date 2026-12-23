@@ -7,6 +7,7 @@ way.
 
 import ast
 import re
+import shutil
 from pathlib import Path
 
 from lib import yaml_fast
@@ -44,6 +45,19 @@ def partial_fake[T](cls: type[T], **members: object) -> T:
 
 
 SECRET_REGISTRY = SECRETS / "secret_rotation.yml"
+
+
+def copy_digest_inputs(tree: Path) -> None:
+    """Give the scratch repository at `tree` what a restart digest reads from `secrets/`.
+
+    `lib.secret_store.digest_lines` reads `cluster-vars.source` and each secret's own file.
+    """
+    secrets = tree / "secrets"
+    secrets.mkdir(parents=True, exist_ok=True)
+    shutil.copy(SECRETS / "cluster-vars.source", secrets)
+    if (values := SECRETS / "values").is_dir():
+        shutil.copytree(values, secrets / "values", dirs_exist_ok=True)
+
 
 # Too generic to match on: a whole-word hit would flag every script that mentions the word.
 GENERIC_SECRET_NAMES = frozenset({"domain"})

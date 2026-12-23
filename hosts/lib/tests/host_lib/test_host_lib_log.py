@@ -1,4 +1,4 @@
-"""host_lib's shared log helpers: `logfmt`, `log`, the crash hook, `deploy_event`, the textfile writes.
+"""host_lib's shared log helpers: `logfmt`, `log`, the crash hook, the textfile writes.
 
 Every host-shipped script prints through the one journald-aware `log`, and the logfmt emitters share
 one quoting rule. The deploy annotation line comes from one function, so a failure and a success match.
@@ -84,24 +84,6 @@ def test_the_excepthook_leaves_the_traceback_plain_off_the_journal(capsys, monke
     err = capsys.readouterr().err
     assert err.startswith("Traceback (most recent call last):\n")
     assert err.endswith("RuntimeError: tick crashed\n") and "<3>" not in err
-
-
-def test_a_successful_deploy_event_is_the_line_every_emitter_wrote_before():
-    assert host_lib.deploy_event("a,b", "abcd1234", source="gitops") == (
-        "event=deploy services=a,b sha=abcd1234 result=ok source=gitops"
-    )
-    assert host_lib.deploy_event("full", "abcd1234") == (
-        "event=deploy services=full sha=abcd1234 result=ok"
-    )
-
-
-def test_a_failed_deploy_event_carries_its_result_and_whole_seconds():
-    assert host_lib.deploy_event(
-        "sonarr", "abcd1234", "rollback", duration_s=61.9, source="gitops"
-    ) == (
-        "event=deploy services=sonarr sha=abcd1234 result=rollback duration_s=61 "
-        "source=gitops"
-    )
 
 
 def test_write_textfile_writes_0644_and_leaves_only_the_target(tmp_path):
