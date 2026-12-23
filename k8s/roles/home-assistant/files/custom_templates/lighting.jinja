@@ -81,7 +81,7 @@
 
 {# Whether the lights go off in a room left during the wake: from 30 min after the window, once the
    FP300 has read empty for 5 min. The FP300 loses a sleeper who dozes on, so the wait is long. It is a
-   span and not one tick, so an HA restart only delays it. empty_s is -1 while the FP300 does not read
+   span and not one tick, so an HA restart cannot lose it. empty_s is -1 while the FP300 does not read
    empty. Keep the 90 equal to wake_release_due's end. #}
 {%- macro wake_absence_due(elapsed_min, empty_s) -%}
 {{ 75 <= elapsed_min | float(-1) < 90 and empty_s | float(-1) >= 300 }}
