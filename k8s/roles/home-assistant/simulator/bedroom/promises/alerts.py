@@ -1,6 +1,7 @@
 """What the alerts promise."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from re import sub
@@ -9,13 +10,13 @@ import yaml
 
 from bedroom.promises.book import (
     pushed,
-    GUESSED,
     HOUR,
     MINUTE,
     Finding,
     alarm_ahead,
     away,
     believed,
+    forgotten,
     later,
     rule,
     sensed,
@@ -26,43 +27,59 @@ from bedroom.trace import Span, Trace, overlap, without
 FILES = Path(__file__).resolve().parents[3] / "files"
 
 
+@dataclass(frozen=True)
+class Limit:
+    """One row of thresholds.yaml: a reading and the bound it should stay on the right side of."""
+
+    name: str
+    reading: str
+    bound: float
+    hysteresis: float
+    is_upper: bool
+
+    @property
+    def id(self) -> str:
+        """The threshold sensor's entity id, as Home Assistant makes it from the name."""
+        slug = sub(r"[^a-z0-9]+", "_", self.name.lower()).strip("_")
+        return f"binary_sensor.{slug}"
+
+    def passed(self, value: str) -> bool:
+        """Whether a reading is past the bound by more than the hysteresis."""
+        return self._beyond(value) > self.hysteresis
+
+    def cleared(self, value: str) -> bool:
+        """Whether a reading is back inside the bound by more than the hysteresis."""
+        return self._beyond(value) < -self.hysteresis
+
+    def _beyond(self, value: str) -> float:
+        if value in ("", "unknown", "unavailable"):
+            return 0.0
+        return (float(value) - self.bound) * (1 if self.is_upper else -1)
+
+
 @cache
-def _limits() -> list[dict]:
-    """Each row of thresholds.yaml, with its entity id and its `_held` sensor's hold in seconds."""
+def _limits() -> tuple[Limit, ...]:
     rows = yaml.safe_load((FILES / "thresholds.yaml").read_text())
-    for row in rows:
-        row["id"] = "binary_sensor." + sub(
-            r"[^a-z0-9]+", "_", row["name"].lower()
-        ).strip("_")
-    return rows
+    return tuple(
+        Limit(
+            row["name"],
+            row["entity_id"],
+            row["upper"] if "upper" in row else row["lower"],
+            row["hysteresis"],
+            "upper" in row,
+        )
+        for row in rows
+    )
 
 
 HOLD = 5 * MINUTE  # the longest `delay_on` in templates.yaml
 
 
-def _past(row: dict, value: str) -> bool:
-    if value in ("", "unknown", "unavailable"):
-        return False
-    number = float(value)
-    if "upper" in row:
-        return number > row["upper"] + row["hysteresis"]
-    return number < row["lower"] - row["hysteresis"]
-
-
-def _clear(row: dict, value: str) -> bool:
-    if value in ("", "unknown", "unavailable"):
-        return False
-    number = float(value)
-    if "upper" in row:
-        return number < row["upper"] - row["hysteresis"]
-    return number > row["lower"] + row["hysteresis"]
-
-
-def _episodes(trace: Trace, row: dict) -> list[Span]:
+def _episodes(trace: Trace, limit: Limit) -> list[Span]:
     """Each stretch from the reading passing the limit until it is clear of it again."""
-    steps = trace.reading(row["entity_id"])
-    bad = steps.spans(lambda v: _past(row, v), trace.start)
-    good = steps.spans(lambda v: _clear(row, v), trace.start)
+    steps = trace.reading(limit.reading)
+    bad = steps.spans(limit.passed, trace.start)
+    good = steps.spans(limit.cleared, trace.start)
     found: list[Span] = []
     for span in bad:
         if found and span.start < found[-1].end:
@@ -82,23 +99,21 @@ def _source_out(trace: Trace, entity: str) -> list[Span]:
 @rule("bedroom_threshold_alert's description; #12959")
 def a_crossed_limit_always_alerts(trace: Trace) -> Iterator[Finding]:
     """A reading past its limit alerts once its hold is over, through restarts and dropouts."""
-    for row in _limits():
-        if "overdue" in row["entity_id"]:
+    for limit in _limits():
+        if "overdue" in limit.reading:
             continue
         severe = next(
-            (r for r in _limits() if r["id"] == row["id"].replace("_high", "_severe")),
-            row,
+            (x for x in _limits() if x.id == limit.id.replace("_high", "_severe")),
+            limit,
         )
-        steps = trace.reading(row["entity_id"])
-        for episode in _episodes(trace, row):
+        steps = trace.reading(limit.reading)
+        for episode in _episodes(trace, limit):
             past = [
-                s
-                for s in steps.spans(lambda v, r=row: _past(r, v), trace.start)
-                if s.start in episode
+                s for s in steps.spans(limit.passed, trace.start) if s.start in episode
             ]
             seen = without(
                 past,
-                [*_source_out(trace, row["entity_id"]), *later(trace.down(), MINUTE)],
+                [*_source_out(trace, limit.reading), *later(trace.down(), MINUTE)],
             )
             seen = without(seen, trace.fault("offline:internet"))
             due = next(
@@ -111,17 +126,19 @@ def a_crossed_limit_always_alerts(trace: Trace) -> Iterator[Finding]:
             )
             if due is None:
                 continue
-            tags = {f"threshold_alert_{r['id']}" for r in (row, severe)}
+            tags = {f"threshold_alert_{x.id}" for x in (limit, severe)}
             if not any(pushed(trace, tag, episode.start, due) for tag in tags):
-                yield due, f"{row['name']}: {steps.at(episode.start)} raised no alert"
+                yield due, f"{limit.name}: {steps.at(episode.start)} raised no alert"
 
 
-@rule(GUESSED)
+@rule(
+    "docs/alerts-and-notifications.md: a restart while it stays bad does not alert again"
+)
 def an_alert_comes_once(trace: Trace) -> Iterator[Finding]:
     """One crossing of a limit sends one alert."""
-    for row in _limits():
-        tag = f"threshold_alert_{row['id']}"
-        for episode in _episodes(trace, row):
+    for limit in _limits():
+        tag = f"threshold_alert_{limit.id}"
+        for episode in _episodes(trace, limit):
             alerts = [
                 at
                 for at, d in trace.pushes()
@@ -129,8 +146,10 @@ def an_alert_comes_once(trace: Trace) -> Iterator[Finding]:
                 and d.get("data", {}).get("tag") == tag
                 and " is " in d["message"]
             ]
-            if len(alerts) > 1:
-                yield alerts[1], f"{row['name']}: {len(alerts)} alerts for one crossing"
+            # A repeat after an unclean shutdown is accepted: docs/alerts-and-notifications.md.
+            unsaved = any(at in s for s in forgotten(trace) for at in alerts)
+            if len(alerts) > 1 and not unsaved:
+                yield alerts[1], f"{limit.name}: {len(alerts)} alerts for one crossing"
 
 
 WATCHED = {
@@ -183,6 +202,8 @@ def the_window_reminder_is_true(trace: Trace) -> Iterator[Finding]:
         if d.get("data", {}).get("tag") == "window_left_open"
     ]
     for span in open_:
+        if any(span.start in s for s in trace.down()):
+            continue  # Home Assistant never saw it shut, so it is the opening before.
         blind = [*out, *later(trace.down(), MINUTE), *deaf]
         clear = [s for s in without([span], blind) if s.seconds > 17 * MINUTE]
         reminders = [at for at, still in said if still and span.start < at < span.end]
@@ -196,7 +217,8 @@ def the_window_reminder_is_true(trace: Trace) -> Iterator[Finding]:
     for index, (at, still) in enumerate(said):
         if still and not any(at in s and at - s.start > 14 * MINUTE for s in open_):
             yield at, "a reminder for a window that is shut or was only just opened"
-        if not still and (index == 0 or not said[index - 1][1]):
+        again = index > 0 and any(said[index - 1][0] in s for s in forgotten(trace))
+        if not still and not again and (index == 0 or not said[index - 1][1]):
             yield at, "the window was said to be shut again, after no reminder"
 
 

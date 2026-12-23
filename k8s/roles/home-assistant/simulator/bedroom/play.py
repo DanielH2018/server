@@ -4,7 +4,9 @@ Runs in the environment that holds Home Assistant (`bedroom_sim.py` makes it), o
 """
 
 import logging
+import sys
 import tempfile
+import warnings
 from collections.abc import Callable, Mapping
 from datetime import timedelta
 from pathlib import Path
@@ -22,6 +24,9 @@ SETTLE = timedelta(minutes=5)  # for the first start, before the day begins
 def play(day: Day, files: Path, adaptive_lighting: Path) -> Trace:
     """Play `day` with the Home Assistant files under `files`."""
     logging.basicConfig(level=logging.CRITICAL, force=True)
+    # A killed Home Assistant drops its running coroutines, and each complains as it is collected.
+    sys.unraisablehook = lambda _: None
+    warnings.filterwarnings("ignore", "coroutine .* was never awaited", RuntimeWarning)
     begins = day.begins()
     with (
         tempfile.TemporaryDirectory(prefix="bedroom-sim-") as work,

@@ -121,6 +121,12 @@ def started(trace: Trace) -> list[float]:
     return [at for at, d in trace.entries("ha", state="started") if at >= trace.start]
 
 
+def forgotten(trace: Trace) -> list[Span]:
+    """The 15 minutes before each kill, whose changes Home Assistant may not have saved."""
+    kills = [at for at, _ in trace.entries("ha", state="killed")]
+    return [Span(at - 15 * MINUTE, at) for at in kills]
+
+
 def believed(trace: Trace, entity: str, value: str) -> list[Span]:
     """When Home Assistant held an entity at a value, while running."""
     return without(

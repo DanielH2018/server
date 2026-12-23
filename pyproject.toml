@@ -482,6 +482,8 @@ ignore_names = [
   "skip_pip", "longitude", "CONFIG_SCHEMA", "_attr_unique_id", "extra_state_attributes",
   "color_mode", "color_temp_kelvin", "xy_color", "async_turn_on", "async_turn_off",
   "async_oscillate", "TRIGGER_SCHEMA", "async_attach_trigger",
+  # The `sys` hook play.py replaces, which the interpreter calls.
+  "unraisablehook",
   # Read by test_host_census.py and named in docs/deploy/host-packages.md.
   "NEVER_CANARY",
   # Validated with the other reboot keys; reboot_window.py says why the window ignores it.

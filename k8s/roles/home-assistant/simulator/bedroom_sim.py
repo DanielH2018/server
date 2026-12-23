@@ -3,6 +3,8 @@
 
 Usage: uv run python k8s/roles/home-assistant/simulator/bedroom_sim.py {list,play,shrink,hunt,known}
 
+`<command> --help` has each command's options, and docs/bedroom-simulator.md explains them.
+
 Home Assistant pins its own Python and packages, so this file only prepares that environment and
 hands over to `bedroom/cli.py`. The version is the one the role's Dockerfile ships. Nothing here
 reaches the live house.
@@ -59,6 +61,9 @@ def adaptive_lighting() -> Path:
 
 
 def main() -> None:
+    if sys.argv[1:] in ([], ["-h"], ["--help"]):
+        print(__doc__)
+        return
     version = home_assistant_version(DOCKERFILE.read_text())
     command = ["uv", "run", "--no-project", "--quiet", "--python", PYTHON]
     # pyproject.toml holds back a release younger than a week. This one the house already runs, so
@@ -70,7 +75,7 @@ def main() -> None:
         "--with",
         f"time-machine=={TIME_MACHINE}",
     ]
-    command += ["python", "-m", "bedroom.cli", "--lighting", str(adaptive_lighting())]
+    command += ["python", "-m", "bedroom", "--lighting", str(adaptive_lighting())]
     os.environ["PYTHONPATH"] = str(HERE)
     os.execvp("uv", [*command, *sys.argv[1:]])
 

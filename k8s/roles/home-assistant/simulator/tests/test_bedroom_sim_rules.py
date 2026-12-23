@@ -355,6 +355,14 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
         "leaving_home_turns_things_off",
         [*DAYS["leaving_home_turns_things_off"][0], *restart("11:05", "11:06")],
     ),
+    "an unclean restart forgets an alert it sent": lambda: (
+        "an_alert_comes_once",
+        [
+            *DAYS["an_alert_comes_once"][0],
+            ("10:10", "ha", {"state": "killed"}),
+            push("10:12", HOT, "Bedroom temp is 95"),
+        ],
+    ),
     "the phone has no internet": lambda: (
         "a_crossed_limit_always_alerts",
         [

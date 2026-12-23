@@ -76,6 +76,8 @@ def the_wake_light_reaches_full(trace: Trace) -> Iterator[Finding]:
 def the_fallback_wake_reaches_full(trace: Trace) -> Iterator[Finding]:
     """On a weekday with no alarm, a 05:00 wake light is full by 05:46."""
     for five in fallback_wakes(trace):
+        if any(five in s for s in later(trace.down(), MINUTE)):
+            continue  # The wake starts when Home Assistant is back, and ends as much later.
         window = Span(five - MINUTE, five + 47 * MINUTE)
         if (
             window.start < trace.start
@@ -140,7 +142,10 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         ends += [
             s.start for s in believed(trace, "input_boolean.bedroom_sleep_mode", "on")
         ]
-        ends += [s.start for s in trace.fault("lost-", "offline:light", "zigbee")]
+        ends += [
+            s.start
+            for s in trace.fault("lost-", "offline:light", "zigbee", "presence-drops")
+        ]
         end = min(t for t in ends if t > act)
         if level < LIT or end <= settled:
             continue

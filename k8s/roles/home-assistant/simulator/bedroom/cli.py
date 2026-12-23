@@ -144,7 +144,10 @@ def cmd_hunt(args: argparse.Namespace) -> int:
                 out.write(json.dumps(row) + "\n")
                 seeds[breach.rule].add(seed)
             out.flush()
-        print(f"{args.days} days, {len(seeds)} of {len(RULES)} promises broken; {rows}")
+        print(
+            f"{args.days} days, {len(seeds)} of {len(RULES)} promises broken; {rows}",
+            flush=True,
+        )
         for name, broken in sorted(seeds.items(), key=lambda kv: -len(kv[1])):
             print(f"  {name}: {len(broken)} days, such as {sorted(broken)[:8]}")
         shortened = [
@@ -236,7 +239,3 @@ def main() -> int:
     command(cmd_list, "list")
     args = parser.parse_args()
     return args.run(args)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
