@@ -31,8 +31,8 @@
 # once with `get` and writes each stamp with a merge `patch`. Keys: `last-success`,
 # `candidates`, `excluded_oversize` and `excluded_nopvc`; `attempts.<pvc>`,
 # `retries.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the epoch the drill
-# passed at; `sqlite.<pvc>` holds `<epoch> checked=<n> bad=<n>`, the last SQLite check's result,
-# and `postgres.<pvc>` holds `<epoch> checked=<n>`, the Postgres directories on the last pass.
+# passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the databases of each
+# kind on that last pass.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -590,17 +590,15 @@ SQLITE_CHECKED=$(sed -n 's/^sqlite_checked=\([0-9]\{1,\}\) sqlite_bad=[0-9]\{1,\
 SQLITE_BAD=$(sed -n 's/^sqlite_checked=[0-9]\{1,\} sqlite_bad=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | tail -1)
 [[ -n "$SQLITE_CHECKED" && -n "$SQLITE_BAD" ]] \
   || fail "the SQLite integrity check on the restored ${PVC} reported no result: ${PROBE}"
-SQLITE_RESULT="$(date +%s) checked=${SQLITE_CHECKED} bad=${SQLITE_BAD}"
 
 PG_CHECKED=$(sed -n 's/^postgres_checked=\([0-9]\{1,\}\) postgres_bad=[0-9]\{1,\}$/\1/p' <<<"$PROBE" | tail -1)
 PG_BAD=$(sed -n 's/^postgres_checked=[0-9]\{1,\} postgres_bad=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | tail -1)
 [[ -n "$PG_CHECKED" && -n "$PG_BAD" ]] \
   || fail "the Postgres check on the restored ${PVC} reported no result: ${PROBE}"
-PG_RESULT="$(date +%s) checked=${PG_CHECKED}"
 
 # A database that is missing, or that lost its header and has no sidecar, shows only as a lower
-# count. This runs before the bad-SQLite branch below, which rewrites a stamp: the lower count must
-# not become the one the next night's retry is compared with.
+# count. The stamps are written only on a pass, so the last PASSED turn is what this compares with:
+# a failed turn's count would fail a later healthy turn, or pass the next night's retry.
 WORKSPACES="{{ k3s_longhorn_restore_drill_workspace_pvcs | join(' ') }}"
 FEWER="" DROPPED=""
 compare_count() {
@@ -615,13 +613,10 @@ if [[ " ${WORKSPACES} " != *" ${PVC} "* ]]; then
   compare_count postgres "$PG_CHECKED"
 fi
 [[ -z "$FEWER" ]] \
-  || fail "restored volume for ${PVC} holds fewer databases than its stamp records (${FEWER}). If the service dropped a database on purpose, remove the stamp key: sudo k3s kubectl -n ${STATE_NS} patch configmap ${STATE_CM} --type merge -p '{\"data\":{${DROPPED}}}'. The probe found: ${PROBE}"
+  || fail "restored volume for ${PVC} holds fewer databases than on its last passed turn (${FEWER}). If the service dropped a database on purpose, remove the stamp key: sudo k3s kubectl -n ${STATE_NS} patch configmap ${STATE_CM} --type merge -p '{\"data\":{${DROPPED}}}'. The probe found: ${PROBE}"
 
-if (( SQLITE_BAD > 0 )); then
-  stamp_set "sqlite.${PVC}" "$SQLITE_RESULT" \
-    || echo "longhorn-restore-drill: cannot record the SQLite result for ${PVC} in ${STATE_CM}" >&2
-  fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
-fi
+(( SQLITE_BAD == 0 )) \
+  || fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
 
 (( PG_BAD == 0 )) \
   || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start and answer a catalog query: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
@@ -635,12 +630,14 @@ fi
 # a hand run proves just as well.
 PASSED_AT=$(date +%s)
 if [[ -z "$OPERATOR_PIN" ]]; then
-  stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" "sqlite.${PVC}" "$SQLITE_RESULT" "postgres.${PVC}" "$PG_RESULT" \
+  stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" \
+    "sqlite.${PVC}" "${PASSED_AT} checked=${SQLITE_CHECKED}" "postgres.${PVC}" "${PASSED_AT} checked=${PG_CHECKED}" \
     || fail "cannot record the pass for ${PVC} in ${STATE_CM}"
 else
   # The per-volume record check 8 reads; the global stamp no longer shows that every volume
   # restored.
-  stamp_set "success.${PVC}" "$PASSED_AT" "sqlite.${PVC}" "$SQLITE_RESULT" "postgres.${PVC}" "$PG_RESULT" \
+  stamp_set "success.${PVC}" "$PASSED_AT" \
+    "sqlite.${PVC}" "${PASSED_AT} checked=${SQLITE_CHECKED}" "postgres.${PVC}" "${PASSED_AT} checked=${PG_CHECKED}" \
     || fail "cannot record the pass for ${PVC} in ${STATE_CM}"
 fi
 NOTE=""

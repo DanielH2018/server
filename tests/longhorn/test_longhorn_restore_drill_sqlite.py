@@ -55,7 +55,7 @@ def test_a_corrupt_database_fails_the_drill_and_stamps_no_success(
     assert "home-assistant_v2.db" in proc.stderr, proc.stderr
     assert "last-success" not in run.cm
     assert f"success.{PVC}" not in run.cm
-    assert run.cm[f"sqlite.{PVC}"].endswith(" checked=2 bad=1")
+    assert f"sqlite.{PVC}" not in run.cm
 
 
 def test_clean_databases_pass_and_record_the_result(tmp_path: Path) -> None:
@@ -65,7 +65,7 @@ def test_clean_databases_pass_and_record_the_result(tmp_path: Path) -> None:
     proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
     assert proc.returncode == 0, proc.stderr
     assert f"success.{PVC}" in run.cm
-    assert run.cm[f"sqlite.{PVC}"].endswith(" checked=2 bad=0")
+    assert run.cm[f"sqlite.{PVC}"].endswith(" checked=2")
 
 
 def test_a_probe_log_without_the_sqlite_summary_fails(tmp_path: Path) -> None:

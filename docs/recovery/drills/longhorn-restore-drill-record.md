@@ -140,7 +140,7 @@ real, and tears everything down.
   header. Any result but `ok` fails the run before the success stamps. A database
   the read-only mount cannot open, because it has a hot `-journal` or a `-wal` without `-shm`,
   is copied with its sidecars into the pod's emptyDir and checked there. The run writes
-  `sqlite.<pvc>` as `<epoch> checked=<n> bad=<n>` on a pass and on a failure. A probe log with no
+  `sqlite.<pvc>` as `<epoch> checked=<n>` on a pass only. A probe log with no
   summary line fails the run. The probe image (`k8s_python_image`) is
   a Python Alpine image, for Python's `sqlite3` module. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`,
@@ -167,9 +167,9 @@ real, and tears everything down.
 - **A volume may not hold fewer databases than its stamps record.** The integrity checks cannot
   see a database that is missing, or one that lost its header and has no file beside it. The drill
   therefore compares the SQLite and the Postgres count with `sqlite.<pvc>` and `postgres.<pvc>`,
-  and a lower count fails the run. That failure rewrites neither stamp, so the next night's retry
-  fails too. A volume with no stamp sets its first count and passes. A turn that fails on a
-  corrupt SQLite database still records its count, which is never below the last passed one.
+  and a lower count fails the run. Only a pass writes the stamps, so the comparison is always with
+  the last passed turn, and the retry after a lower count fails too. A volume with no stamp sets
+  its first count on its first pass.
   When a service dropped a database on purpose, remove the stamp key the `FAIL:` line names. The
   line carries the exact command. This is **operator-only**:
 
