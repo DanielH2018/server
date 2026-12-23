@@ -301,6 +301,24 @@ def test_controller_status_churn_is_dropped_and_other_writes_are_kept(
     )
 
 
+@pytest.mark.parametrize(
+    ("verb", "resource", "level"),
+    [
+        ("get", "pods/exec", "Metadata"),
+        ("get", "pods/attach", "Metadata"),
+        ("get", "pods/portforward", "Metadata"),
+        ("create", "pods/exec", "Metadata"),
+        ("get", "pods/log", "Metadata"),
+        ("get", "pods", "None"),
+    ],
+)
+def test_pod_access_is_logged_whichever_verb_opens_it(
+    verb: str, resource: str, level: str
+):
+    """kubectl opens a session as a websocket GET, or as a POST to an older API server."""
+    assert _audit_level(OPERATOR, verb, "", resource) == level
+
+
 def test_alloy_tails_the_audit_log():
     """A log nobody can read is not a control — and the tail has two halves.
 
