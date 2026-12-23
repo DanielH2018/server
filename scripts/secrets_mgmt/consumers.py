@@ -1,9 +1,10 @@
 """Who holds a copy of a secret, measured from the tree.
 
-`tree_consumers()` answers "who is still holding the old value?" for every secret with a grep
-over the roles and host components — the question a rotation actually poses, and the one
-`audit` does not answer. `consumer_commands()` turns that answer into the apply command per
-plane.
+`tree_consumers()` answers "who is still holding the old value?" for every secret — the question
+a rotation actually poses, and the one `audit` does not answer. A k8s role counts when one of its
+files names the secret. A host counts when its package or components declare the key
+(`tree_keys`), because `host_secrets.py sync` writes the declared keys and no others.
+`consumer_commands()` turns that answer into the apply command per plane.
 
 Both are pure reads: nothing here decrypts, writes or shells out.
 """
@@ -16,7 +17,6 @@ from pathlib import Path
 
 from secrets_mgmt.rotation_tools import REPO
 from lib import secret_store, yaml_fast
-from lib.json_types import as_list, as_object
 from lib.k8s_lookups import k8s_lookup_map
 
 
@@ -25,9 +25,10 @@ from lib.k8s_lookups import k8s_lookup_map
 K8S_PLANE = "k8s"
 HOST_PLANE = "host"
 
-# A file under `hosts/components/<component>/` naming a secret makes every host package listing that
-# component a consumer.
-_COMPONENTS = os.path.join("hosts", "components")
+# A host or component name is one plain path piece, which keeps a joined path under its directory.
+PLAIN_NAME = re.compile(r"[a-z][a-z0-9-]*")
+# The directories under hosts/ that are not a host's own.
+_NOT_HOSTS = frozenset({"components", "packages", "lib", "keys"})
 # `collections/` is vendored third-party; the registry and secrets file name every secret, so
 # counting them would make the check vacuous. `__pycache__` is bytecode, never a render, and CI
 # restores it from older runs, so it can still hold the strings of a deleted role's tests.
@@ -46,17 +47,17 @@ _CENSUS_SKIP_SUFFIXES = (".md",)
 
 
 @lru_cache(maxsize=None)
-def _census_corpus(repo: str = REPO) -> tuple[tuple[str, str, str], ...]:
-    """Every censusable k8s role and host component file, read once — (text, role, plane) each.
+def _census_corpus(repo: str = REPO) -> tuple[tuple[str, str], ...]:
+    """Every censusable k8s role file, read once — (text, role) each.
 
-    The files are those under `k8s/roles/` and `hosts/components/`. A caller that asks about many secrets in one process matches each against the one corpus,
-    a fraction of the I/O of walking ~1600 files per name.
+    The files are those under `k8s/roles/`. A caller that asks about many secrets in one process
+    matches each against the one corpus, a fraction of the I/O of walking ~1600 files per name.
 
     The corpus is cached for the process, which is correct for every caller here — the
     rotation tools and their tests read a tree that does not change under them. A caller that
     edits the tree mid-process must call `_census_corpus.cache_clear()`.
     """
-    corpus: list[tuple[str, str, str]] = []
+    corpus: list[tuple[str, str]] = []
     roles_dir = os.path.join(repo, "k8s", "roles")
     lookups = k8s_lookup_map(repo)
     for dirpath, dirnames, filenames in os.walk(roles_dir):
@@ -82,59 +83,61 @@ def _census_corpus(repo: str = REPO) -> tuple[tuple[str, str, str], ...]:
                 # A file this process cannot read is skipped; failing the census on one would make
                 # the tool useless in a worktree.
                 continue
-            corpus.append((text, role, K8S_PLANE))
+            corpus.append((text, role))
             # A k8s role that `lookup()`s this file from another role renders what it holds, so it
             # is a consumer too.
             rel = os.path.relpath(os.path.join(dirpath, filename), repo)
             for reader in sorted(lookups.get(rel, ())):
-                corpus.append((text, reader, K8S_PLANE))
-    corpus.extend(_host_package_corpus(repo))
+                corpus.append((text, reader))
     return tuple(corpus)
 
 
-def _packages_by_component(repo: str) -> dict[str, list[str]]:
-    """Component name -> the host packages whose `package.yml` lists it, sorted by host."""
-    listed: dict[str, list[str]] = {}
-    hosts_dir = os.path.join(repo, "hosts")
-    for host in sorted(os.listdir(hosts_dir)) if os.path.isdir(hosts_dir) else ():
-        spec_path = os.path.join(hosts_dir, host, "package.yml")
-        if not os.path.isfile(spec_path):
-            continue
-        with open(spec_path, encoding="utf-8") as handle:
-            spec = as_object(yaml_fast.safe_load(handle.read()) or {}, spec_path)
-        for component in as_list(
-            spec.get("components") or [], f"{spec_path} components"
-        ):
-            listed.setdefault(str(component), []).append(host)
-    return listed
+def load_mapping(path: Path) -> dict:
+    """The YAML mapping `path` holds; empty when it is absent or holds none."""
+    data = yaml_fast.safe_load(path.read_text()) if path.is_file() else None
+    return data if isinstance(data, dict) else {}
 
 
-def _host_package_corpus(repo: str) -> list[tuple[str, str, str]]:
-    """(text, host package, `HOST_PLANE`) per file of `hosts/components/` and per package listing it.
+def _unit_keys(spec: dict) -> set[str]:
+    """The keys one `package.yml` or `component.yml` names: its credentials and output keys."""
+    keys = {str(k) for k in spec.get("credentials") or []}
+    for output in spec.get("outputs") or []:
+        if isinstance(output, dict):
+            keys |= {str(k) for k in output.get("keys") or []}
+    return keys
 
-    The second walk root of the census. The first covers `k8s/roles/`; H5.7 moved the first
-    secret consumer, autoheal's webhook, out of it. A component no host package lists
-    contributes nothing, because no package would carry its file.
+
+def tree_keys(root: Path, host: str) -> frozenset[str]:
+    """The secret keys `hosts/<host>/package.yml` and its components name.
+
+    These are the credentials `homelab-secrets` materialises and the keys each declared
+    output's placeholders use. A host with no `package.yml`
+    names none.
     """
-    out: list[tuple[str, str, str]] = []
-    packages = _packages_by_component(repo)
-    root = os.path.join(repo, _COMPONENTS)
-    for dirpath, _dirnames, filenames in os.walk(root):
-        component = os.path.relpath(dirpath, root).split(os.sep)[0]
-        for host in packages.get(component, ()):
-            for filename in filenames:
-                if filename.endswith(_CENSUS_SKIP_SUFFIXES):
-                    continue
-                try:
-                    with open(
-                        os.path.join(dirpath, filename),
-                        encoding="utf-8",
-                        errors="ignore",
-                    ) as handle:
-                        out.append((handle.read(), host, HOST_PLANE))
-                except OSError:
-                    continue
-    return out
+    spec = load_mapping(root / "hosts" / host / "package.yml")
+    keys = _unit_keys(spec)
+    for name in spec.get("components") or []:
+        if isinstance(name, str) and PLAIN_NAME.fullmatch(name):
+            keys |= _unit_keys(
+                load_mapping(root / "hosts" / "components" / name / "component.yml")
+            )
+    return frozenset(keys)
+
+
+def tree_hosts(root: Path) -> list[str]:
+    """Every host that has a package spec, sorted."""
+    return sorted(
+        path.parent.name
+        for path in (root / "hosts").glob("*/package.yml")
+        if path.parent.name not in _NOT_HOSTS
+    )
+
+
+@lru_cache(maxsize=None)
+def _keys_by_host(repo: str) -> tuple[tuple[str, frozenset[str]], ...]:
+    """(host, its `tree_keys`) per host, cached for the process as `_census_corpus` is."""
+    root = Path(repo)
+    return tuple((host, tree_keys(root, host)) for host in tree_hosts(root))
 
 
 def references(name: str, text: str) -> bool:
@@ -148,21 +151,21 @@ def references(name: str, text: str) -> bool:
 
 
 def tree_consumers(name: str, repo: str = REPO) -> dict[str, str]:
-    """Every role that REFERENCES this secret, measured from the tree — role -> plane.
+    """Every k8s role that references this secret and every host that carries it — name -> plane.
 
-    A whole-identifier grep in code rather than routing by name: name-routing once sent nine of 41
-    `monitor_bridge_*` tokens to a role that renders them nowhere. It answers the question a
-    rotation actually poses — "who now holds a stale copy?" — for every secret.
+    The k8s half is a whole-identifier grep in code rather than routing by name: name-routing
+    once sent nine of 41 `monitor_bridge_*` tokens to a role that renders them nowhere.
 
-    Returns a plane per consumer because the repair command differs by plane. A host package
-    that carries the secret through a component under `hosts/components/` is a consumer on
-    `HOST_PLANE`, named by its host.
+    Returns a plane per consumer because the repair command differs by plane. A host whose
+    `tree_keys` holds the secret is a consumer on `HOST_PLANE`. A component file that only
+    mentions the name makes no host a consumer, because no sync would write the key there.
     """
-    found: dict[str, str] = {}
-    for text, role, plane in _census_corpus(repo):
-        if references(name, text):
-            found[role] = plane
-    return found
+    found = {
+        role: K8S_PLANE for text, role in _census_corpus(repo) if references(name, text)
+    }
+    return found | {
+        host: HOST_PLANE for host, keys in _keys_by_host(repo) if name in keys
+    }
 
 
 # Flux substitutes the value from the cluster file, which only the operator's `write`

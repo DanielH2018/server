@@ -20,7 +20,7 @@ from lib.render_guard import copy_host_files
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
-from secrets_mgmt import host_secrets
+from secrets_mgmt.consumers import tree_keys
 
 COMPONENT = REPO / "hosts" / "components" / "claude-code"
 # A role a component may name with `role:` that still ships a `files/` script.
@@ -105,7 +105,7 @@ def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_
 
 
 def test_the_agents_github_token_is_a_host_secret_and_never_rendered(package):
-    keys = host_secrets.tree_keys(REPO, "daniel-server")
+    keys = tree_keys(REPO, "daniel-server")
     assert {"claude_code_agent_gh_token", "discord_alert_webhook"} <= keys
     template = text(
         package, "/usr/lib/homelab/secret-templates/var/lib/claude/.config/gh/hosts.yml"
