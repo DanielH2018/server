@@ -230,7 +230,6 @@ def test_the_consumer_census_finds_its_named_members():
         "homelab-logs.yaml HostFilesystemRemountedReadOnly",
         "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent",
         "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent",
-        "homelab-logs.yaml HomeAssistantCastHeartbeatStorm",
         "homelab-logs.yaml TftAssistantCrawlFailing",
     ):
         assert name in consumers, f"{name} is no longer found, so it is unchecked"

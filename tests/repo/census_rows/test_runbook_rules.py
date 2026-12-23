@@ -214,7 +214,20 @@ ROWS = (
         unit=STEPS,
         select=re.compile(r"systemctl poweroff"),
         precede=_HOLD_SET,
-        red=(move_step(4, before=2),),
+        red=(move_step(4, before=1),),
+    ),
+    RunbookRule(
+        name="planned-shutdown-sets-the-hold-before-the-checks",
+        reason=(
+            "The hold comes before the read for work in flight, so no promotion starts after "
+            "the read found none."
+        ),
+        doc=BREAK_GLASS,
+        heading=(PLANNED_SHUTDOWN,),
+        unit=STEPS,
+        select=re.compile(r"probe\.py landing"),
+        precede=_HOLD_SET,
+        red=(move_step(2, before=1),),
     ),
     RunbookRule(
         name="planned-shutdown-sets-the-wake-hold-before-the-poweroff",

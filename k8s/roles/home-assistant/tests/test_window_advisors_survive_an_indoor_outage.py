@@ -83,8 +83,8 @@ def _message(automation_id: str, **readings: str) -> str:
     home.states |= {
         WEATHER: "sunny",
         "binary_sensor.window_sensor_contact": "off",
-        "binary_sensor.bedroom_co2_high": "off",
-        "binary_sensor.bedroom_voc_high": "off",
+        "binary_sensor.bedroom_co2_high_held": "off",
+        "binary_sensor.bedroom_voc_high_held": "off",
         "binary_sensor.outdoor_pm2_5_severe": "off",
         "sensor.bedroom_airgradient_one_temperature": "72",
         "sensor.bedroom_airgradient_one_pm2_5": "3",
@@ -106,8 +106,8 @@ def _message(automation_id: str, **readings: str) -> str:
     return message
 
 
-CO2 = {"bedroom_co2_high": "on", "carbon_dioxide": "1200"}
-VOC = {"bedroom_voc_high": "on", "voc_index": "250"}
+CO2 = {"bedroom_co2_high_held": "on", "carbon_dioxide": "1200"}
+VOC = {"bedroom_voc_high_held": "on", "voc_index": "250"}
 
 
 @pytest.mark.parametrize(

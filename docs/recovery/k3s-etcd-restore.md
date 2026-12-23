@@ -95,10 +95,10 @@ CRs, and the PVC objects with their volume bindings. It is **not** the contents 
 | Loss | Restored from |
 |---|---|
 | Cluster objects (a bad delete, a corrupted etcd, daniel-box's disk) | the etcd snapshot, here |
-| PVC *contents* (the data inside a volume) | Longhorn backups — B2 by default, R2 for the daily tier (`longhorn-disaster-recovery.md`, *Two targets*) |
+| PVC *contents* (the data inside a volume) | the replica on a surviving node when there is one, otherwise Longhorn backups — B2 by default, R2 for the daily tier (`longhorn-disaster-recovery.md`, *Two targets*) |
 
-A full rebuild needs both, **etcd first**: restore the objects so the PVCs exist, then restore the
-volumes into them.
+A full rebuild needs both, **etcd first**: restore the objects so the PVCs exist, then bring the
+volumes back into them.
 
 ### Since 2026-08-20, a snapshot alone cannot give you the Secrets back — the CLUSTER TOKEN is what must survive
 
@@ -169,7 +169,15 @@ in — putting the token next to the snapshot restores exactly the exposure the 
 
 Snapshots taken **before** 2026-08-20 predate the change and restore without any of this.
 
-Rebuilding from the repo is the other recovery path, and it is usually the better one, because
+Rebuilding from the repo is the other recovery path. **It is the wrong one for a dead daniel-box
+while daniel-server survives.** Restore the snapshot first there, because it holds the Longhorn
+objects that name every volume copy on daniel-server's disk. A cluster built from the repo knows
+none of those copies, so its volumes would come from backups up to a week old, or from none.
+[daniel-box is dead, daniel-server survives](break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
+has the order: restore the snapshot, rejoin daniel-server, read its replicas, and use a backup only
+for a volume with no usable copy. Nobody has rehearsed that order on the real servers.
+
+When no volume copy survives, the repo is usually the better path, because
 the repo is the source of truth. `hosts/bootstrap-host.sh` installs the host package and k3s,
 then Flux applies every workload ([Bootstrapping Flux on a rebuilt
 cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)). The snapshot matters
@@ -414,8 +422,11 @@ skips the installer on a node where k3s is installed, so it never rewrites that 
 1. `kubectl get nodes` — both nodes Ready.
 2. `kubectl get pods -A | grep -v Running` — Longhorn's CSI plane comes back before anything
    with a PVC can start.
-3. Longhorn UI — volumes attached and healthy. If a volume's data is also lost, restore it from
-   the Longhorn backup *after* the PVC object exists, not before.
+3. Longhorn UI — volumes attached and `healthy`, or `degraded` while a replica rebuilds. A
+   `faulted` volume can still have its data on daniel-server's disk, so read
+   [Does daniel-server hold a usable copy?](longhorn-disaster-recovery.md#does-daniel-server-hold-a-usable-copy)
+   before you delete it. Restore from the Longhorn backup only when no usable copy is left, and
+   *after* the PVC object exists, not before.
 4. Let Flux reconcile anything the snapshot predates. The snapshot holds Flux's controllers,
    its sync objects and every Kustomization, so Flux follows `prod` again once the API
    server answers. When `flux-system` is missing or broken, install Flux by

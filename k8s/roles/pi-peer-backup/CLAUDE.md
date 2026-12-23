@@ -1,6 +1,7 @@
 # pi-peer-backup — nightly pull of daniel-pi's WireGuard peer keys
 
-The Pi's wg-easy peer configs (wg0.conf/wg0.json — client private keys, un-rebuildable) rsync
+The Pi's wg-easy state (client private keys, un-rebuildable) is `wg-easy.db`, v15's database of
+peers and settings, with `wg0.conf` and v14's `wg0.json`. The three files rsync
 nightly (`k8s/roles/pi-peer-backup/defaults/main.yml:pi_peer_backup_k8s_schedule`,
 `estate/vars.yml:pi_peer_backup_src_dir`) into a Longhorn PVC
 (`k8s/roles/pi-peer-backup/defaults/main.yml:pi_peer_backup_k8s_storage_class`). The Saturday
@@ -53,8 +54,11 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   has NOPASSWD sudo. The wrapper's exec'd argv stays `sudo rsync …`, so it works under a
   rule scoped to rsync as well as under `ALL`.
 - **Alerting:** the job reports its verdict as `up` on success with the file count, or `down`
-  with the rsync error or the file-count-floor breach (>= 2 files required; no `--delete`, so
-  an empty source can never wipe the copy). A host key that no longer matches the pin reports
+  with the rsync error, a missing or empty `wg-easy.db`, or the file-count-floor breach (>= 2
+  files required; no `--delete`, so an empty source can never wipe the copy). **The database
+  check reads the backup copy**, so it does not notice a `wg-easy.db` that later disappears from
+  the Pi: the last copy stays on the claim and the check passes.
+  `tests/services/pi_peer_backup/test_pi_peer_backup_missing_database.py` holds the check. A host key that no longer matches the pin reports
   down with `daniel-pi host key differs from the committed pin` instead of the generic rsync
   error. `tests/services/pi_peer_backup/test_pi_peer_backup_host_key_failure.py` holds that branch
   apart from an unreachable Pi, which also exits 255. The verdict reaches Prometheus through the
