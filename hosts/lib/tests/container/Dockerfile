@@ -69,7 +69,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
         systemd systemd-sysv python3 ca-certificates age git gnupg curl \
         gcc libc6-dev libyaml-dev; \
     apt-get install -y --download-only tree zram-tools watchdog earlyoom locales log2ram \
-        fail2ban sysstat acct rkhunter aide aide-common \
+        fail2ban sysstat acct rkhunter aide aide-common qrencode \
         auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh; \
     apt-get install -y --download-only nut-client netplan.io; \

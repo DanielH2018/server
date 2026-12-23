@@ -302,6 +302,8 @@ ROWS = (
     ),
     Row("pi-checks.yaml", "PiPowerWakeNotReporting", "pi-power-wake",
         script(REPO / "hosts/components/pi-power-wake/files/pi-power-wake.sh"), ON_PI),
+    Row("pi-checks.yaml", "PiWireguardNotReporting", "pi-wireguard",
+        script(REPO / "hosts/components/pi-wireguard/pi-wireguard-check"), ON_PI),
 )
 # fmt: on
 

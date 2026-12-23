@@ -248,8 +248,7 @@ SCRAPE_PROPERTIES = (
             "not global: an in-cluster target that takes 30s is the failure the monitor exists "
             "to surface, so every other job keeps the default. A blackbox job that probes one Pi "
             "target among cluster ones gives that target alone its budget through the "
-            "per-target `__scrape_timeout__` label: wg-easy's http probe flapped at the 10s "
-            "default (#8252)."
+            "per-target `__scrape_timeout__` label."
         ),
         select=_scrape_jobs,
         offence=_scrape_timeout_offence,

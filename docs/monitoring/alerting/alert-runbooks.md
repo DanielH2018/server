@@ -599,6 +599,19 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
   Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
 - The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
 
+### `PiWireguardFailed`
+
+`pi-wireguard-check` on daniel-pi has failed for 10 minutes. The backup VPN is not running, or
+it runs on another key, port, address or device list than its config. The cluster's VPN is not
+affected.
+
+- Run `sudo /usr/lib/homelab/pi-wireguard-check` on daniel-pi. `differ` in every field means
+  that `wg0` does not exist.
+- Read `journalctl -u homelab-wireguard -u homelab-secrets`. A failed decrypt leaves no config,
+  and the service tries again every 30 seconds.
+- `differ` in one field means that the running VPN is older than its config. Run
+  `sudo systemctl restart homelab-wireguard`, which drops connected devices for a few seconds.
+
 ### `PiPowerWakeFailed`
 
 `pi-power-wake` on daniel-pi has failed its check for 30 minutes. Either a server is off after an

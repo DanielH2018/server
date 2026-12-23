@@ -127,14 +127,12 @@ def test_non_watchtower_label_without_equals_is_ignored():
     assert vct.find_watchtower_label_bugs(docs) == []
 
 
-# `wg-easy` and `autoheal` are the named members, so a scan that stopped reading the component fails
-# here.
+# `autoheal` is the named member, so a scan that stopped reading the component fails here.
 
 
 def test_run_passes_each_clean_packaged_service_to_ok(capsys):
     assert vct.run(print)[1] == 0
     out = capsys.readouterr().out
-    assert "  [ok]   wg-easy\n" in out
     assert "  [ok]   autoheal\n" in out
 
 

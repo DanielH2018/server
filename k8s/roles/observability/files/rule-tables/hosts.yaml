@@ -1,12 +1,12 @@
-# The Prometheus arms of monitor-bridge's `disk`, `memory`, `host_temp` and `ups` checks, and the
-# Prometheus half of `pi_pressure`, as rules, plus HostClockUnsynchronised, which ports no bridge
-# check. scripts/dev/gen_host_rules.py renders this table into files/rules/hosts.yaml, plain
-# YAML that builder.py:prometheus_rules carries verbatim.
+# The Prometheus arms of monitor-bridge's `disk`, `memory`, `host_temp` and `ups` checks as rules,
+# plus the Pi's pressure rules and HostClockUnsynchronised, which port no bridge check.
+# scripts/dev/gen_host_rules.py renders this table into files/rules/hosts.yaml, plain YAML that
+# builder.py:prometheus_rules carries verbatim.
 #
 # HostDiskFull and the five UPS rules are critical, so Discord and email; the rest are
 # warnings, so Discord alone.
-# PiLoadHigh, PiMemoryLow, PiDiskFull, PiFilesystemReadOnly and PiMetricsMissing are the
-# Prometheus half of `pi_pressure`, and `PiPortDead` in extra-probes.yaml is the other half.
+# PiLoadHigh, PiMemoryLow, PiDiskFull, PiFilesystemReadOnly and PiMetricsMissing are the Pi's
+# pressure rules.
 # PiUndervoltage and PiUndervoltageMissing are check_host_temp's.
 #
 # ONE COPY PER HOST. `service` must be a literal (scripts/validate/alert_conventions.py), and a
@@ -45,7 +45,6 @@
 # memory, undervoltage and Pi pressure thresholds had no streak, so they have no `for:`. The numeric literals are the retired bridge env keys' values. A ported
 # threshold's `DECIDED:` marker on its rule is what a retune is reviewed against.
 #
-# DROPPED ON PURPOSE. The Pi's published-port arm is `PiPortDead` in extra-probes.yaml.
 # DECIDED: a Claude Code process running as a retired uid never pages. As an arm it held the
 # Memory tile DOWN near-continuously, because background jobs and fan-out still started as the
 # operator's uid, and it masked any real memory page, so no rule here reads it.
@@ -445,7 +444,6 @@ groups:
             The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell
             below its critical threshold, which corrupts SD cards and stalls USB devices. Check the
             power supply and cable. A clean reading later does not undo the damage.
-      # The Prometheus half of the pi_pressure check: load5 per core over 1.5.
       # DECIDED: load5 over 1.5 per core, the bridge's value kept as is.
       - alert: PiLoadHigh
         hosts: [daniel-pi]

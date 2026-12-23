@@ -190,6 +190,7 @@ it by name
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
 - `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
 - `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
+- `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 
 The list leaves these checks out:
 
@@ -269,9 +270,6 @@ sets equal.
 - `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
   `instance`, so a dead Flux controller pages once, as a critical
   (`tests/services/alertmanager/test_alertmanager_flux_inhibit.py`).
-- `PiHostDown` holds back `PiPortDead`, so a dead Pi pages as the host and not once per published
-  port (`tests/services/alertmanager/test_alertmanager_pi_inhibit.py`). The inhibit has no `equal` list,
-  because the two alerts share no `instance`, and the estate has one Pi.
 - `AutofixBridgeDown` holds the `ScrapeTargetDown` rule for the same job through an inhibit in
   `alertmanager.yml.j2`, so one dead exporter pages once.
 
@@ -283,9 +281,8 @@ sets equal.
 - `files/rules/initial-setup-checks.yaml`, `other-setup-checks.yaml` and `pod-producers.yaml`
   hold the setup-check and pod-producer rules. `EtcdRestoreDrillFailed` is critical, so a
   failed monthly drill pages Discord and email until a drill run passes.
-- `files/rules/extra-probes.yaml` holds the rules for the 14 hand-written probes
-  and the Pi's port arm. Its per-target alerts take `service` from the `blackbox-extra` and
-  `blackbox-pi-ports` scrape jobs, so their rule labels carry none.
+- `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
+  alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
 - `files/rules/pods.yaml` holds the rules for autofix-bridge, the two
   cloudflare-ddns Deployments and the pi-peer-backup CronJob.
 
@@ -293,8 +290,7 @@ sets equal.
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
 temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
-checks. Its Pi pressure rules replace the Prometheus half
-of `pi_pressure`. `HostClockUnsynchronised` ports no bridge check: it pages
+checks. Its Pi pressure rules cover the Pi's load, memory and disk. `HostClockUnsynchronised` ports no bridge check: it pages
 a host whose kernel reports its clock as not synchronized for 15 minutes.
 The generator renders each host its own copy, as for `host-checks`.
 
@@ -370,8 +366,8 @@ walks the tree with inheritance.
 daniel-pi's warnings share one message, grouped by `service`. After the first notice, that group
 sends at most one message per `pi_pace`, new alerts and resolved notices included. When the Pi is
 short of memory its alerts clear and fire again within minutes, and each change was a message.
-`PiHostDown` and wg-easy's `ExtraProbeFailed` keep a group each at the same pace, so the first
-notice of either never waits for the shared group. The Pi's critical alerts keep the root
+`PiHostDown` keeps a group of its own at the same pace, so its first notice never waits for the
+shared group. The Pi's critical alerts keep the root
 pace. No message announces an alert that fires and clears between two of those messages.
 `probe.py alerts` still lists it.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`

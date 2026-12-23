@@ -1,0 +1,8 @@
+# The n8n workflows FreshRSS reads as feeds. `n8n_feed_paths` holds their webhook IDs joined with
+# `|`, so no other path on n8n is forwarded.
+location ~ "^/webhook/(?:{{ n8n_feed_paths }})$" {
+    limit_except GET { deny all; }
+    proxy_pass http://n8n.{{ k8s_namespace }}.svc.cluster.local:{{ n8n_port }};
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 60s;
+}

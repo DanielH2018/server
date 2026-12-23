@@ -13,7 +13,7 @@ restart makes a container crashing every 5 minutes read green forever. So a cycl
 to intervene pushes DOWN, and only a clean cycle pushes `up`.
 
 Three further properties are tested here. The watch set is every container the host
-deploys: the same failed start reaches glances, wg-easy and docker-proxy-lifecycle, and only
+deploys: the same failed start reaches glances and docker-proxy-lifecycle, and only
 the last is invisible from outside. The DOWN line records `docker inspect`'s exit
 code and error BEFORE the restart erases them: the Pi's journal rotates in a day, so that
 line is the only evidence that survives. And one case covers the daemon rather than a
@@ -52,7 +52,7 @@ LINK = f"{UNIT_DIR}/timers.target.wants/{RECOVERY_TIMER}"
 PI_CONTAINERS = [entry["name"] for entry in pi_entries_in(PI_HOST_VARS)]
 EXPECTED_WATCH_SET = {*PI_CONTAINERS, "docker-proxy-lifecycle"}
 # A compose sub-service, not a compose_services entry, so iterating the list alone would miss it.
-MUST_WATCH = frozenset({"autoheal", "docker-proxy-lifecycle", "wg-easy"})
+MUST_WATCH = frozenset({"autoheal", "docker-proxy-lifecycle"})
 
 ALL = sorted(EXPECTED_WATCH_SET)
 
@@ -274,14 +274,14 @@ def test_one_container_mid_recreate_does_not_blame_the_daemon(tmp_path):
     """REJECT: a deploy's recreate window reads `inspect failed` for ONE container while the
     daemon answers for the rest — that is not a daemon failure, and the journal is not read.
     """
-    running = [c for c in ALL if c != "wg-easy"]
+    running = [c for c in ALL if c != "autoheal"]
     status, msg, _, _ = run(
-        SCRIPT, tmp_path, running=running, gone="wg-easy", journal=DAEMON_JOURNAL
+        SCRIPT, tmp_path, running=running, gone="autoheal", journal=DAEMON_JOURNAL
     )
 
     assert status == "down"
-    assert "wg-easy [inspect failed]" in msg, msg
-    assert "restart FAILED: wg-easy" in msg, msg
+    assert "autoheal [inspect failed]" in msg, msg
+    assert "restart FAILED: autoheal" in msg, msg
     assert "dockerd:" not in msg, msg
     assert journalctl_calls(tmp_path) == [], "journal read for one missing container"
 

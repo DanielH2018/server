@@ -223,7 +223,7 @@ def test_hosts_carries_no_value_that_would_resolve_against_the_wrong_host(tree):
 
 
 def test_hosts_carries_a_literal_compose_services_and_omits_a_templated_one(tree):
-    # observability's blackbox-pi-ports job reads the Pi's list this way. A templated
+    # artifacts' service index reads the Pi's list this way. A templated
     # list would resolve against the rendered host, so it stays out like `ansible_host`.
     pi_list = [{"name": "alloy", "port": 12345}]
     template, inv = tree(

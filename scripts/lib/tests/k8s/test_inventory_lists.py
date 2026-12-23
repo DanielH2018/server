@@ -91,9 +91,9 @@ def test_pi_entries_in_raises_when_compose_services_is_missing():
 
 
 def test_the_live_pi_host_vars_list_the_pis_services():
-    """Named members: the helper finds wg-easy and autoheal in the real inventory."""
+    """Named member: the helper finds autoheal in the real inventory."""
     names = {e["name"] for e in pi_entries_in(host_vars(PI_HOST))}
-    assert {"wg-easy", "autoheal"} <= names
+    assert "autoheal" in names
 
 
 def test_importing_it_loads_neither_yaml_nor_jinja2():

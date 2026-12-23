@@ -1,15 +1,17 @@
 # daniel-pi's own WireGuard: the backup way into the homelab when the cluster is down (ADR-0052).
 #
-# Nothing enables the unit, so wg-easy's container still serves the port. `pi-wireguard-cutover`
-# switches between the two, and `pi-wireguard-check` compares this config with a running VPN.
-#
 # The two secrets are the server's private key and the device list: every line of wg0.conf below
-# the `[Interface]` section. Each has a file under secrets/values/.
+# the `[Interface]` section. Each has a file under secrets/values/. To add or remove a device, use
+# `pi-wireguard-device`: docs/edge/wireguard-private-homelab-access.md, *The Pi's backup VPN*.
 #
 # Ubuntu's AppArmor profile lets wg-quick read its config under /etc/wireguard only. AppArmor
 # judges the path a symlink resolves to, so wg-quick.apparmor adds the rendered file's real path.
+#
+# homelab-pi-wireguard-check runs `pi-wireguard-check` every 5 minutes, and PiWireguardFailed
+# (k8s/roles/observability/files/rules/pi-checks.yaml) reads its verdict.
 depends:
   - apparmor
+  - qrencode
   - wireguard
 defaults:
   # The router forwards this port to the Pi, and every client config names it.
@@ -25,8 +27,15 @@ outputs:
 files:
   - {src: wg-quick.apparmor, dst: /etc/apparmor.d/local/wg-quick, activate: "reload:apparmor.service"}
   - {src: pi-wireguard-check, dst: /usr/lib/homelab/pi-wireguard-check, mode: "0755"}
-  - {src: pi-wireguard-cutover, dst: /usr/lib/homelab/pi-wireguard-cutover, mode: "0755"}
+  - {src: pi-wireguard-device.j2, dst: /usr/lib/homelab/pi-wireguard-device, mode: "0755"}
   - {src: units/homelab-wireguard.service, dst: /usr/lib/systemd/system/homelab-wireguard.service}
+  - {src: units/homelab-pi-wireguard-check.service, dst: /usr/lib/systemd/system/homelab-pi-wireguard-check.service}
+  - {src: units/homelab-pi-wireguard-check.timer, dst: /usr/lib/systemd/system/homelab-pi-wireguard-check.timer}
+enable:
+  homelab-wireguard.service: multi-user.target
+  homelab-pi-wireguard-check.timer: timers.target
+checks:
+  pi-wireguard: {timer: homelab-pi-wireguard-check.timer, own_rule: PiWireguardFailed}
 ufw:
   rules:
     - {id: wireguard, spec: "allow {{ pi_wireguard_port }}/udp"}
