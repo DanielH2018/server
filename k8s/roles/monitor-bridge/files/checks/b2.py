@@ -76,22 +76,26 @@ def check_b2_storage(
 ) -> tuple[bool, str]:
     """Throttled B2 storage-headroom probe. (ok, msg).
 
-    SUCCESSES are cached for B2_STORAGE_INTERVAL_S and a failure is not, the
-    EMAIL_PROBE_INTERVAL_S idiom rather than b2_reachable's cache-both: a listing failure is far
-    more likely to be a transient 5xx than a cap, and b2_reachable already owns the cap signal, so
-    there is no spend spiral to protect against here. Empty credentials -> disabled (stays up).
+    A completed listing is cached whatever its verdict, because B2 billed it: an up verdict for
+    B2_STORAGE_INTERVAL_S, a down one for LOCK_DOWN_RETRY_S. So a bucket over the threshold is
+    listed once an hour, and the check can stay down for up to an hour after space is freed.
+
+    A listing that raises is not cached, and the next cycle retries. It is far more likely to be
+    a transient 5xx than a cap, which b2_reachable owns, and holding it for an hour would outlast
+    the alert's `for: 10m`. Empty credentials -> disabled (stays up).
     """
     if not cfg.B2_PROBE_KEY_ID or not cfg.B2_PROBE_APPLICATION_KEY:
         return True, "B2 storage check disabled (no credentials)"
     now = now if now is not None else time.time()
-    if (
-        src.state.b2_storage["ok"]
-        and now - src.state.b2_storage["ts"] < cfg.B2_STORAGE_INTERVAL_S
-    ):
-        return src.state.b2_storage["ok"], "%s (checked %.0fh ago)" % (
-            src.state.b2_storage["msg"],
-            (now - src.state.b2_storage["ts"]) / 3600,
-        )
+    if src.state.b2_storage is not None:
+        listed_at, held = src.state.b2_storage
+        hold = cfg.B2_STORAGE_INTERVAL_S if held.ok else cfg.LOCK_DOWN_RETRY_S
+        if now - listed_at < hold:
+            return CheckResult(
+                held.ok,
+                "%s (checked %.0fh ago)" % (held.msg, (now - listed_at) / 3600),
+                held.details,
+            )
     try:
         api_url, token, bucket_id = b2_storage_api(b2_authorize_data(cfg, src))
         if not api_url or not token:
@@ -113,9 +117,8 @@ def check_b2_storage(
             )
         )
     except Exception as e:
-        result = CheckResult(False, "B2 storage probe failed: %s" % e, ["probe failed"])
-    src.state.b2_storage["ts"] = now
-    src.state.b2_storage["ok"], src.state.b2_storage["msg"] = result
+        return CheckResult(False, "B2 storage probe failed: %s" % e, ["probe failed"])
+    src.state.b2_storage = (now, result)
     return result
 
 
