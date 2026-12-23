@@ -147,9 +147,9 @@ tests:
       - alertname: HostMemoryAvailableLow
         eval_time: 200m
         exp_alerts: []
-  # HostMetricsMissing. box is scraped and publishes / and memory but not /boot, /boot/efi, the
-  # Processor cooling devices or the timex series, so those four arms fire after 15m. server's exporter is
-  # dead (up 0) and publishes nothing: that is ScrapeTargetDown's, so no arm fires for it.
+  # HostMetricsMissing. box is scraped and publishes / and memory but not /boot, /boot/efi or the
+  # timex series, so those three arms fire after 15m. server's exporter is dead
+  # (up 0) and publishes nothing: that is ScrapeTargetDown's, so no arm fires for it.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -187,16 +187,6 @@ tests:
             exp_annotations:
               summary: 'daniel-box: no disk /boot/efi series published.'
               description: "daniel-box is scraped but its node-exporter publishes no series for the disk /boot/efi check, so that check is not looking at the host. Read the matching collector on the host."
-          - exp_labels:
-              arm: thermal-throttle
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-box: no thermal-throttle series published.'
-              description: "daniel-box is scraped but its node-exporter publishes no series for the thermal-throttle check, so that check is not looking at the host. Read the matching collector on the host."
           - exp_labels:
               arm: clock
               instance: daniel-box
@@ -499,32 +489,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: no hwmon temperature sensors published.'
               description: "daniel-pi is scraped but its node-exporter publishes no node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the host."
-  - interval: 1m
-    input_series:
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '2x40'
-      - series: 'node_cooling_device_cur_state{name="1", type="Processor", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x40'
-      - series: 'node_cooling_device_cur_state{name="9", type="intel_powerclamp", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '5x40'
-    alert_rule_test:
-      - alertname: CPUThermalThrottled
-        eval_time: 14m
-        exp_alerts: []
-      - alertname: CPUThermalThrottled
-        eval_time: 17m
-        exp_alerts:
-          - exp_labels:
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-box: the kernel is thermally throttling the CPU.'
-              description: "A Processor cooling device on daniel-box has held a non-zero cur_state for 15 minutes, so the kernel is throttling the CPU for heat. CFS throttling is ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal."
   # PiUndervoltage. The firmware alarm latches at minute 3 and the alert fires at once.
   - interval: 1m
     input_series:
@@ -781,15 +745,6 @@ tests:
                 observability: only 0 hosts report series for the memory check, under the floor of
                 2.
               description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: thermal-throttle
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the thermal-throttle check, under the
-                floor of 2.
-              description: "The thermal-throttle check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
       - alertname: HostTemperatureCoverageShortfall
         eval_time: 24m
         exp_alerts: []
@@ -914,9 +869,6 @@ tests:
       - alertname: HostTemperatureNotReporting
         eval_time: 30m
         exp_alerts: []
-      - alertname: CPUThermalThrottled
-        eval_time: 30m
-        exp_alerts: []
       - alertname: HostMetricsMissing
         eval_time: 30m
         exp_alerts: []
@@ -998,15 +950,6 @@ tests:
                 observability: only 0 hosts report series for the memory check, under the floor of
                 2.
               description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: thermal-throttle
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the thermal-throttle check, under the
-                floor of 2.
-              description: "The thermal-throttle check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
       - alertname: HostTemperatureCoverageShortfall
         eval_time: 30m
         exp_alerts:
@@ -1031,8 +974,6 @@ tests:
         values: '100x40'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '5x40'
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x40'
       - series: 'node_filesystem_size_bytes{mountpoint="/boot", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
@@ -1041,8 +982,6 @@ tests:
         values: '100x40'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '5x40'
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x40'
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '100x40'
       - series: 'node_hwmon_temp_celsius{chip="pci0000:00_0000:00:18_3", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1074,8 +1013,6 @@ tests:
         values: '100x40'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '5x40'
-      - series: 'node_cooling_device_cur_state{name="0", type="Processor", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
     alert_rule_test:
       - alertname: HostCoverageShortfall
         eval_time: 16m
@@ -1116,15 +1053,6 @@ tests:
                 observability: only 1 hosts report series for the memory check, under the floor of
                 2.
               description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: thermal-throttle
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 1 hosts report series for the thermal-throttle check, under the
-                floor of 2.
-              description: "The thermal-throttle check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
   # UPSOnBattery. NUT asserts OB at minute 5; the alert fires once it has held for 10m.
   - interval: 1m
     input_series:
