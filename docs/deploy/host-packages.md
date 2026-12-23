@@ -93,6 +93,12 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
   Each unit gets at most one call per run, preceded by `systemctl reset-failed`, and no call
   uses `--no-block`.
+- **A unit the package drops.** Step 1 stops a dropped `homelab-*` unit. A template such as
+  `homelab-rootq@.service` gets no call of its own, because systemd refuses one. Reconcile stops
+  its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
+  prefix is stopped only when it is active and its `LoadState` is `not-found`, such as `deploy-ui`
+  on a host whose package drops it. In any other load state another package still ships the unit
+  and it lost only the homelab drop-in, so reconcile restarts it under the restart set's rule.
 - **A unit that cannot start yet.** A unit whose rendered outputs do not exist, or whose call
   fails, is added to `pending.json` and keeps its old hash in `applied.json`. The run exits 1,
   so the host holds. The next run tries it again.
@@ -1378,6 +1384,10 @@ Every `k3s` subcommand needs root.
     ```bash
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused-
     ```
+
+    If the k3s pin moved while the node was paused, follow
+    [Check a node's binary after a pause](../recovery/upgrades/k3s-upgrade.md#check-a-nodes-binary-after-a-pause)
+    once the node runs the new version.
 
 1. On daniel-pi, check the boot partition, then move Docker's source to the new release.
    `piboot-try` replaces `flash-kernel` from 26.04 on. It moves the boot assets into

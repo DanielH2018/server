@@ -1,0 +1,14 @@
+# udev applies only the first matching .link file, so this one replaces 99-default.link for enp88s0.
+# The three policy lines are 99-default.link's: NamePolicy's `path` is what names the port enp88s0,
+# which netplan, k3s_node_static_link and the wired-gateway check all name.
+# No WakeOnLan= line: without one, systemd leaves the card's own wake setting alone.
+[Match]
+Path=pci-0000:58:00.0
+
+[Link]
+NamePolicy=keep kernel database onboard slot path
+AlternativeNamesPolicy=database onboard slot path mac
+MACAddressPolicy=persistent
+AutoNegotiationFlowControl=no
+RxFlowControl=no
+TxFlowControl=no

@@ -84,7 +84,9 @@ def test_a_node_on_another_version_reads_pending(env, capsys):
     """A hold can leave a node on the old version while the pin moved."""
     env["K3S_SHA256"] = "0" * 64
     assert _main(env, _reader("v1.36.4+k3s1")) == 0
-    assert "pending" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "pending, its binary is unchecked" in out
+    assert "delete this Job" in out
 
 
 def test_the_munged_form_of_the_pin_counts_as_the_pin(env):

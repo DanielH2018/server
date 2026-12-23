@@ -270,7 +270,9 @@ The `S` flag means the process ran with superuser privileges.
 
 ## fail2ban (Intrusion Prevention)
 
-**What it does:** Watches auth logs and bans IPs that show repeated failed logins, enforcing the ban at the firewall (`banaction = ufw`). Jails are enabled for **sshd** and **postfix**, plus a **recidive** jail that re-bans repeat offenders for much longer. Configured in `/etc/fail2ban/jail.d/homelab.conf` (deployed from `hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2`).
+**What it does:** Watches the journal and bans the IPs its jails match, enforcing the ban at the firewall (`banaction = ufw`). Jails are enabled for **sshd** and **postfix**, plus a **recidive** jail that re-bans repeat offenders for much longer. Configured in `/etc/fail2ban/jail.d/homelab.conf` (deployed from `hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2`).
+
+**It does nothing for SSH logins.** sshd logs a failed login at `info`, and journald stores `notice` and above (`hosts/components/host-tuning/templates/50-homelab-journald.conf`), so the `sshd` jail never sees one and bans nobody. SSH is protected by key-only login on all three hosts, and by UFW's connection limit for sources outside the LAN. The jail stays that way on purpose: the failed logins the hosts record come from the LAN, so a working jail would ban the operator's own machines. To read failed logins on daniel-box or daniel-server, use `/var/log/auth.log`.
 
 **Schedule:** Runs continuously as a systemd service — it reacts to log events in real time, not on a cron.
 
@@ -336,6 +338,6 @@ sudo unattended-upgrade --dry-run --debug
 | `AideCheckFailed` | `sudo journalctl -t aide-check --since -7d` |
 | Unusual commands run as root | `sudo lastcomm` |
 | Unusual I/O or CPU activity | `sar -d` / `sar -u` |
-| Brute-force attempts / banned IPs | `sudo fail2ban-client status sshd` |
+| Failed SSH logins | `sudo grep -E 'Failed\|Invalid user\|Connection closed by authenticating' /var/log/auth.log` |
 | Auto-patch history | `sudo grep Install /var/log/unattended-upgrades/unattended-upgrades.log` |
 | Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove\|dpkg-purge' /var/log/syslog` |

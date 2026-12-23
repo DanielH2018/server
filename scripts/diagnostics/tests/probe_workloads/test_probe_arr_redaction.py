@@ -167,6 +167,11 @@ def test_non_json_body_is_passed_through():
     assert text.strip() == "<html>404</html>"
 
 
+def test_a_credential_in_a_non_json_body_is_redacted():
+    text, _ = arr.format_arr_response("GET /api/v1/x?apikey=TOP-SECRET failed\n")
+    assert "TOP-SECRET" not in text
+
+
 # A credential inside a value: a Prowlarr download URL
 
 

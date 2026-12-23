@@ -38,7 +38,7 @@ _NOT_A_CREDENTIAL: frozenset[str] = frozenset()
 
 # The non-vacuity anchor. A census that finds nothing — a broken pattern, a moved module, a
 # `Config` that failed to compose its bases — makes every assertion below vacuously true. These
-# are the 18 credential-bearing fields marked `repr=False`; the census must still contain all of
+# are the 17 credential-bearing fields marked `repr=False`; the census must still contain all of
 # them, and the failure message names whichever went missing.
 _KNOWN_CREDENTIAL_FIELDS = frozenset(
     {
@@ -51,7 +51,6 @@ _KNOWN_CREDENTIAL_FIELDS = frozenset(
         "DISCORD_CROWDSEC_WEBHOOK_URL",
         "DISCORD_GITOPS_WEBHOOK_URL",
         "DISCORD_ARR_WEBHOOK_URL",
-        "DISCORD_HEALTHCHECKS_WEBHOOK_URL",
         "SMTP_PASSWORD",
         "N8N_API_KEY",
         "SONARR_API_KEY",

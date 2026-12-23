@@ -4,6 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from diagnostics.probe_lib import core
 from safe_reads import (
     allowed_hosts_and_origins,
     bearer_token_valid,
@@ -416,6 +417,51 @@ def test_redact_log_secrets_covers_the_cast_refresh_token():
     token = "f" * 64
     out = redact_log_secrets(f"cast failed: {{'refresh_token': '{token}'}}")
     assert out == "cast failed: {'refresh_token': '<redacted>'}"
+
+
+# Made-up log lines, each holding `_FAKE` where a value must not print. The name rows come from
+# the original's own lists, so a name added there is compared here.
+_FAKE = "f" * 40
+_REDACTED_LINES = [
+    f"cast failed: {{'refresh_token': '{_FAKE}'}}",
+    f"GET /download?x=1apikey={_FAKE}",
+    f"POST https://discord.com/api/webhooks/1111111111/{_FAKE}/slack",
+    f'"RequestPath":"/api/webhook/{_FAKE}","RouterName":"ha"',
+    f"Generated new AUTH_SECRET: {_FAKE}",
+    *(
+        f'"RequestPath":"/rest/ping?c=app&{name}={_FAKE}"'
+        for name in core.SUBSONIC_REST_PARAMS
+    ),
+    f'"RequestPath":"/rest/ping?c=app\\u0026p={_FAKE}"',
+    f"announce failed: https://tracker.example/{_FAKE}/announce",
+    f"announce failed: https://tracker.example/announce.php/{_FAKE}",
+    f"magnet:?tr=https%3A%2F%2Ftracker.example%2Fannounce%2F{_FAKE}",
+    f"/login?next=%2Fcb%3Ftoken%3D{_FAKE}%26x%3D1",
+    f'"/cb?x=1\\u0026code={_FAKE}\\u0026y=2"',
+    *(
+        f"GET /api/x?a=1&{name}={_FAKE}&page=2"
+        for name in sorted({*core.SECRET_NAME_PARTS, *core._SECRET_NAMES})
+    ),
+    f"GET /api/x?Access_Token={_FAKE}",
+]
+_PRINTED_LINES = [
+    "cast failed: {'client_id': None, 'refresh_token': None}",
+    '"RequestPath":"/api/items?p=2&sortKey=date"',
+    "announce ok: https://tracker.example/announce",
+    "WARNING (Thread-5) [pychromecast] Connection reset by peer",
+]
+
+
+@pytest.mark.parametrize("line", _REDACTED_LINES)
+def test_both_redaction_copies_remove_the_same_value(line):
+    out = redact_log_secrets(line)
+    assert _FAKE not in out
+    assert out == core.redact_log_secrets(line)
+
+
+@pytest.mark.parametrize("line", _PRINTED_LINES)
+def test_both_redaction_copies_print_an_ordinary_line(line):
+    assert redact_log_secrets(line) == line == core.redact_log_secrets(line)
 
 
 JSON = st.recursive(

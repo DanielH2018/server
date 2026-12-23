@@ -75,7 +75,7 @@ component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
   `hosts/tests/host_config/test_ssh_rate_limit_lan_exempt.py` pins the exemption and its ordering.
   The exemption exists because `limit` REJECTs a source at 6 connections in 30 seconds on a
   rolling window, counting SUCCESSFUL ones, so retries sustain the block — parallel Claude
-  sessions over ssh crossed it twice. fail2ban's sshd jail is what answers a credential attack.
+  sessions over ssh crossed it twice. Key-only login is what answers a credential attack: fail2ban's sshd jail sees no failed login.
 - **On daniel-pi (H7.30), the UFW arm of `homelab-reconcile` owns the firewall instead of the tasks.** The
   `ssh-firewall` component declares the two SSH rules as `keep`, `lan-ssh` before
   `ssh-limit`, and `hosts/daniel-pi/package.yml` declares the Pi's three LAN metrics rules.
@@ -240,15 +240,19 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
   nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
   outside git ([CI throughput](../deploy/ci/ci-throughput.md)).
-- **A red suite is not a case degradation saves**: the script runs the suite before its commit
-  and exits 1 on a failure, because no prek hook runs the suite: #2827 moved the `pytest` hook
-  to pre-push, and it was removed on 2026-10-02. What degradation saves is the suite being fine
-  and one step alone failing.
+- **The run starts no tests.** CI tests the pull request, and the operator decided that one
+  verdict is enough. A red pull request stays unlanded, so the next run reports DOWN and names it.
+  The checks before the commit are the exit code of the generators and the site build, the check
+  for writes outside the two staged paths, and the commit hooks. A hook that fails publishes
+  nothing.
+- **HISTORY — the suite run.** Until 2026-12-23 the script ran the whole suite before its commit,
+  while CI tested the same pull request. One run used 57 minutes of processor time and peaked at
+  9.7 GiB on daniel-box.
 - **It works in its own worktree, never in the primary checkout.** `prepare_tree` checks out
   `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs
   `git clean -ffdx`, keeping only `.venv`. The primary checkout keeps ignored debris CI never
   sees, such as a deleted role's `__pycache__` or the tree the 2026-11-13 rename left behind,
-  and the suite failed on that debris on daniel-box alone (`039cae5bf` fixed one walker). The
+  and directory walkers failed on that debris on daniel-box alone (`039cae5bf` fixed one). The
   tree also frees the run of the git-tree lock, whose 64-minute wait it lost twice to other
   holders. The tree persists between runs, because the detached landing runs `land.py` from it.
 - **A step that writes outside the two staged paths degrades the run**: the commit leaves the
@@ -259,10 +263,10 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   person clears it.
 - **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named `failure-<UTC start>.log`,
   and the script prunes all but the newest five (#4764). One overwritten file lost the
-  2026-10-12 06:17 traceback to the 18:17 failure of a different test.
-- **A red suite reports pytest's own verdict**: the count line and each `FAILED`/`ERROR` node id
-  from the `short test summary info` block. The output's tail is only the fallback, for a run
-  with no such block. On 2026-10-12 the tail was a shutdown traceback that named no test.
+  2026-10-12 06:17 traceback to the 18:17 run's different failure.
+- **A command's output goes into the `status=` message as one line**, through `one_line`. The
+  journal splits a record at each newline, so a multi-line message would lose its reason to the
+  records after the `status=` line.
 - **Before adding a third staged path**, or a prek hook matching one of the two, check the
   hook cannot fail on generator output — a hook that can wedges this cron on every run, and
   `end-of-file-fixer` and Vale have both already tried. Vale is the one kept exception, on

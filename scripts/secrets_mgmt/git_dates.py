@@ -1,10 +1,11 @@
 """When each secret's ciphertext last changed, read out of git.
 
-A real rotation changes the value in `secrets/secrets.yml` but leaves the registry's
-`last_rotated` behind, because `sync` deliberately will not touch an existing row's date. An
-app-side rotation nobody recorded is then invisible and ages into a false OVERDUE. These
-functions read the date back out of the git history and advance the registry IN MEMORY only,
-so git stays the source of truth and the audit stays read-only.
+A real rotation changes a value in `secrets/secrets.yml`, or in the secret's own file under
+`secrets/values/`. It leaves the registry's `last_rotated` behind, because `sync` deliberately
+will not touch an existing row's date. An app-side rotation nobody recorded is then invisible
+and ages into a false OVERDUE. These functions read the date back out of the git history and
+advance the registry IN MEMORY only, so git stays the source of truth and the audit stays
+read-only.
 
 Nothing here decrypts. Every read goes through `tools.git`, so a test drives the whole
 derivation off a synthetic history.
@@ -17,8 +18,7 @@ from collections.abc import Mapping
 import yaml
 
 
-from lib import yaml_fast
-from lib.json_types import as_object
+from lib import secret_store
 from secrets_mgmt.rotation_tools import RotationTools
 from secrets_mgmt.secrets_lib.registry_model import Registry
 
@@ -321,10 +321,21 @@ def ciphertext_at(
     Never decrypts: the `diff=sops` textconv driver rewrites diff output only, so `git show
     <rev>:<path>` streams the raw blob.
     """
-    data = as_object(
-        yaml_fast.safe_load(tools.git("show", f"{rev}:{path}")) or {}, f"{rev}:{path}"
-    )
-    return {k: str(v) for k, v in data.items() if k != "sops"}
+    return secret_store.parse(tools.git("show", f"{rev}:{path}"), f"{rev}:{path}")
+
+
+def _log(tools: RotationTools, *paths: str) -> list[tuple[str, str, list[str]]]:
+    """Every commit that touched `paths`, newest first, as (sha, "YYYY-MM-DD", paths touched)."""
+    out = tools.git(
+        "log", "--no-renames", "--name-only", "--format=@%H %ad", "--date=short",
+        "--", *paths,
+    )  # fmt: skip
+    commits = []
+    for block in out.split("@")[1:]:
+        head, *touched = [line for line in block.splitlines() if line]
+        sha, day = head.split(" ", 1)
+        commits.append((sha, day, touched))
+    return commits
 
 
 def _revisions(
@@ -337,16 +348,10 @@ def _revisions(
     paths = [path]
     if path.startswith(RENAMED_DIR):
         paths.append(PRE_RENAME_DIR + path.removeprefix(RENAMED_DIR))
-    out = tools.git(
-        "log", "--no-renames", "--name-only", "--format=@%H %ad", "--date=short",
-        "--", *paths,
-    )  # fmt: skip
-    revs: list[tuple[str, str, str]] = []
-    for block in out.split("@")[1:]:
-        head, *names = [line for line in block.splitlines() if line]
-        sha, day = head.split(" ", 1)
-        revs.append((sha, day, path if path in names or not names else names[0]))
-    return revs
+    return [
+        (sha, day, path if path in touched or not touched else touched[0])
+        for sha, day, touched in _log(tools, *paths)
+    ]
 
 
 def ciphertext_rotation_dates(
@@ -425,6 +430,33 @@ def _rotation_walk(
     return found
 
 
+def value_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
+    """name -> date of the newest commit that changed the value in the secret's own file.
+
+    A secret that moved out of `secrets.yml`, or was renamed (`RENAMED_FROM`), has no date until
+    its value changes again. Either one encrypts the value afresh without rotating it, and the
+    registry holds the date the value already had.
+    """
+    live = secret_store.value_names_at(tools.git, "HEAD")
+    found: dict[str, dt.date | None] = {}
+    for sha, day, touched in _log(tools, secret_store.VALUES_PATH):
+        names = (secret_store.value_names_in(touched) & live) - found.keys()
+        if not names:
+            continue
+        before = f"{sha}^"
+        held = secret_store.value_names_at(tools.git, before)
+        stored = secret_store.store_at(tools.git, before) if names - held else {}
+        for name in names:
+            if name not in held:
+                carried = {name, RENAMED_FROM.get(name)} & (held | stored.keys())
+                found[name] = None if carried else dt.date.fromisoformat(day)
+            elif secret_store.value_at(tools.git, sha, name) != secret_store.value_at(
+                tools.git, before, name
+            ):
+                found[name] = dt.date.fromisoformat(day)
+    return {name: day for name, day in found.items() if day is not None}
+
+
 def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
     """Git-derived dates, or {} when git cannot answer (no checkout, shallow clone, git missing).
 
@@ -432,7 +464,7 @@ def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
     take the monitor down on its own.
     """
     try:
-        return ciphertext_rotation_dates(tools)
+        return ciphertext_rotation_dates(tools) | value_rotation_dates(tools)
     except subprocess.CalledProcessError, OSError, yaml.YAMLError, ValueError:
         return {}
 
@@ -469,8 +501,10 @@ def advance_last_rotated(
 
 
 def historical_names(tools: RotationTools) -> set[str]:
-    """Every key any committed revision of secrets.yml has held. Names only, never values."""
+    """Every secret any committed revision has held, in either place. Names, never values."""
     names: set[str] = set()
+    for _rev, _day, touched in _log(tools, secret_store.VALUES_PATH):
+        names |= secret_store.value_names_in(touched)
     for rev, _day, at in _revisions(tools):
         names |= set(ciphertext_at(rev, tools, at))
     return names

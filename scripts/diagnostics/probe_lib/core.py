@@ -19,15 +19,16 @@ import re
 import shlex
 import subprocess
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
 import sys as _sys
 
-from lib import estate, observability
+from lib import estate, observability, secret_store
 from lib.prom_duration import UNIT_SECONDS
 from lib.exit_codes import PROBE_USAGE_ERROR
-from lib.repo_paths import REPO
+from lib.repo_paths import SECRETS
 from lib.ssh import ssh_argv
 
 
@@ -106,14 +107,6 @@ def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]
             "means nothing. Re-run with --loki observability, or use `otelq logs '<logql>'`."
         )
     return requested, None
-
-
-# claude_ha_token lives in the SOPS-encrypted secrets file (repo-root relative).
-SECRETS_PATH = os.path.join(
-    REPO,
-    "secrets",
-    "secrets.yml",
-)
 
 
 def age_phrase(seconds: float) -> str:
@@ -262,13 +255,14 @@ def holds_age_key() -> bool:
     return os.path.isfile(os.path.join(config, "sops", "age", "keys.txt"))
 
 
-def sops_extract(key_name: str) -> str:
-    """Decrypt a single top-level key from the SOPS secrets file.
+def sops_extract(key_name: str, secrets_dir: Path = SECRETS) -> str:
+    """Decrypt one secret, from `secrets.yml` or from its own file.
 
     Requires an age key, which the operator holds and the `claude` agent user does not.
     """
+    path = secret_store.file_of(key_name, secrets_dir)
     out = subprocess.run(
-        ["sops", "-d", "--extract", f'["{key_name}"]', SECRETS_PATH],
+        ["sops", "-d", "--extract", f'["{key_name}"]', str(path)],
         capture_output=True,
         text=True,
     )
@@ -276,12 +270,12 @@ def sops_extract(key_name: str) -> str:
         if not holds_age_key():
             raise observability.Unreadable(
                 f"could not decrypt {key_name}: user {getpass.getuser()} holds no age key, "
-                f"so it cannot read {SECRETS_PATH}. Ask the operator to run this subcommand; "
+                f"so it cannot read {path}. Ask the operator to run this subcommand; "
                 "see docs/claude/sessions/claude-agent-user.md#what-the-claude-user-cannot-do. "
                 f"sops said: {out.stderr.strip()}"
             )
         raise observability.Unreadable(
-            f"could not decrypt {key_name} from {SECRETS_PATH}: {out.stderr.strip()}"
+            f"could not decrypt {key_name} from {path}: {out.stderr.strip()}"
         )
     return out.stdout.strip()
 
@@ -318,7 +312,7 @@ SECRET_NAME_PARTS = (
 
 # Matched whole, not as substrings, so `sortKey=date` still prints; `code` is an OAuth authorization
 # code.
-_SECRET_QUERY_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code"})
+_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code"})
 
 # Subsonic names redact under `/rest/` only: a bare `p=` is pagination on other paths.
 SUBSONIC_REST_PARAMS = ("u", "t", "s", "p")
@@ -342,29 +336,40 @@ _SUBSONIC_PARAM_RES = tuple(
 )
 
 
-def query_param_is_secret(name: str) -> bool:
-    """True when a URL query parameter's name reads as credential-bearing."""
+# A private tracker puts the passkey in the path, before or after `/announce`. A magnet link holds
+# the same URL percent-encoded.
+_ANNOUNCE_KEY_RES = (
+    re.compile(r"(/|%2F)[0-9A-Z_-]{16,}(?=(?:/|%2F)announce)", re.IGNORECASE),
+    re.compile(r"((?:/|%2F)announce(?:\.php)?(?:/|%2F))[0-9A-Z_-]{16,}", re.IGNORECASE),
+)
+
+
+def name_is_secret(name: object) -> bool:
+    """True when a URL query parameter, JSON key or field name reads as credential-bearing."""
     low = unquote(str(name)).lower().replace("_", "").replace("-", "")
-    return low in _SECRET_QUERY_NAMES or any(part in low for part in SECRET_NAME_PARTS)
+    return low in _SECRET_NAMES or any(part in low for part in SECRET_NAME_PARTS)
 
 
-def redact_query_params(text: str) -> str:
-    """Return `text` with the value of each credential-named URL query parameter replaced.
+def redact_url_secrets(text: str) -> str:
+    """Return `text` with each URL's credentials replaced.
 
-    Only the value goes, so the URL around it (host, path, the other parameters) still prints.
+    They are the values of credential-named query parameters and a tracker's passkey beside
+    `/announce`. The URL around them (host, path, the other parameters) still prints.
     """
 
     def _sub(m: re.Match[str]) -> str:
-        if m.group(3) and query_param_is_secret(m.group(2)):
+        if m.group(3) and name_is_secret(m.group(2)):
             return f"{m.group(1)}{m.group(2)}={REDACTED}"
         return m.group(0)
 
     def _encoded_sub(m: re.Match[str]) -> str:
-        if m.group(4) and query_param_is_secret(m.group(2)):
+        if m.group(4) and name_is_secret(m.group(2)):
             return f"{m.group(1)}{m.group(2)}{m.group(3)}{REDACTED}"
         return m.group(0)
 
     for pattern in _SUBSONIC_PARAM_RES:
+        text = pattern.sub(rf"\g<1>{REDACTED}", text)
+    for pattern in _ANNOUNCE_KEY_RES:
         text = pattern.sub(rf"\g<1>{REDACTED}", text)
     text = _QUERY_PARAM_RE.sub(_sub, text)
     return _ENCODED_QUERY_PARAM_RE.sub(_encoded_sub, text)
@@ -380,7 +385,7 @@ def redact_log_secrets(text: str) -> str:
     text = _APIKEY_RE.sub(rf"\g<1>{REDACTED}", text)
     for pattern in _LOG_TOKEN_RES:
         text = pattern.sub(rf"\g<1>{REDACTED}", text)
-    return redact_query_params(text)
+    return redact_url_secrets(text)
 
 
 def _rows_from_loki(data: dict) -> list[tuple[int, str]]:
