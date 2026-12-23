@@ -197,7 +197,7 @@ def test_status_json_prints_one_row_per_batch_with_its_state(tmp_path, capsys):
         ("1", "daniel-box", "cleaned"),
         ("2", "daniel-server", "unread"),
     ]
-    assert rows[1]["line"] == "2 on daniel-server: status read timed out"
+    assert rows[1]["line"] == "2 on daniel-server: host not read"
 
 
 def test_stop_makes_no_call_for_a_batch_clean_already_took(tmp_path, capsys):
@@ -220,6 +220,43 @@ def test_stop_makes_no_call_for_a_batch_clean_already_took(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "1 on daniel-server: cleaned (2026-09-10T12:00:00+00:00)" in out
     assert "2 on daniel-box: stopped" in out
+
+
+def test_stop_refuses_a_batch_the_run_does_not_have(tmp_path, capsys):
+    batch = Batch("1345-1386", "daniel-box", "/w", "b", "u", [1345, 1386], "t")
+    save(Manifest("20260101T000010Z", "o", [batch]), root=tmp_path)
+    tools, run = fake_tools(answers={"daniel-box": ok("")})
+    argv = ["stop", "20260101T000010Z", "1345,1386", "--manifest-root", str(tmp_path)]
+    assert main(argv, tools) == 1
+    assert "has no batch 1345,1386 (it has 1345-1386)" in capsys.readouterr().err
+    assert run.calls == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "said"),
+    [
+        (subprocess.TimeoutExpired("ssh", 30), 1, "error: 1 on daniel-box: stop timed"),
+        (
+            subprocess.CompletedProcess([], 255, "", "ssh: refused"),
+            1,
+            "error: 1 on daniel-box: stop failed (255): ssh: refused",
+        ),
+        (subprocess.CompletedProcess([], 5, "", "Unit u not loaded."), 0, ""),
+    ],
+    ids=["timeout", "refused-ssh", "already-ended"],
+)
+def test_stop_fails_only_when_the_agent_may_still_run(
+    tmp_path, capsys, answer, code, said
+):
+    batch = Batch("1", "daniel-box", "/w", "b", "u", [1], "t")
+    save(Manifest("20260101T000010Z", "o", [batch]), root=tmp_path)
+    tools, run = fake_tools()
+    run.answers_by_call = [answer]
+    argv = ["stop", "20260101T000010Z", "--manifest-root", str(tmp_path)]
+    assert main(argv, tools) == code
+    assert said in capsys.readouterr().err
+    # A stop that did not end the agent leaves its claims held.
+    assert run.calls == run.host_calls
 
 
 def test_a_failed_issue_fetch_launches_nothing_and_writes_no_manifest(tmp_path, capsys):

@@ -90,3 +90,35 @@ def test_an_unreadable_open_pr_launches_nothing_and_releases_the_claim(
     assert len(run.host_calls) == 2  # headroom and health reads; no launch call
     assert any(c[1].startswith("release 1") for c in run.calls if c[0] == "findings")
     assert "could not read the open PR of worktree-fanout-1" in capsys.readouterr().err
+
+
+BOTH = [*CLAIMED, labelled_issue(2, "two")]
+
+
+def _launch_with_issue_2_refused(tmp_path, asked_pr):
+    tools, run = fake_tools(
+        answers={"daniel-box": ok(HEADROOM)},
+        issues=BOTH,
+        refused_claims={2},
+        continued_prs={"worktree-fanout-1-2": asked_pr},
+    )
+    code = _launch(tools, tmp_path, "--batch", "1,2", "--host", "daniel-box")
+    released = any(c[1].startswith("release 1 ") for c in run.calls)
+    added = any("worktree add" in c[1] for c in run.host_calls)
+    return code, added, released
+
+
+def test_a_dropped_issue_refuses_the_batch_while_its_pr_is_open(tmp_path, capsys):
+    pr = OpenPr(ABANDONED_PR, draft=True)
+    assert _launch_with_issue_2_refused(tmp_path, pr) == (1, False, True)
+    assert ABANDONED_PR in capsys.readouterr().err
+
+
+def test_a_dropped_issue_refuses_the_batch_when_github_did_not_answer(tmp_path, capsys):
+    failed = "`gh pr list` timed out"
+    assert _launch_with_issue_2_refused(tmp_path, failed) == (1, False, True)
+    assert "open PR of worktree-fanout-1-2" in capsys.readouterr().err
+
+
+def test_a_dropped_issue_launches_the_rest_when_no_pr_is_open(tmp_path):
+    assert _launch_with_issue_2_refused(tmp_path, None) == (7, True, False)
