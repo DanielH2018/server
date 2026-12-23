@@ -178,6 +178,7 @@
       },
       "hiddenSeries": false,
       "id": 8,
+      "interval": "1m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -213,7 +214,7 @@
             "uid": "EGdsQqhVk"
           },
           "exemplar": true,
-          "expr": "sum(increase(cs_filesource_hits_total[$__rate_interval])) by (node)",
+          "expr": "sum(increase(cs_filesource_hits_total[$__interval])) by (node)",
           "interval": "",
           "intervalFactor": 2,
           "legendFormat": "{{node}}",
@@ -278,6 +279,7 @@
       },
       "hiddenSeries": false,
       "id": 10,
+      "interval": "1m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -312,7 +314,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(increase(cs_parser_hits_total[$__rate_interval])) by (node)",
+          "expr": "sum(increase(cs_parser_hits_total[$__interval])) by (node)",
           "interval": "",
           "intervalFactor": 2,
           "legendFormat": "{{node}}",
@@ -377,6 +379,7 @@
       },
       "hiddenSeries": false,
       "id": 12,
+      "interval": "1m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -411,7 +414,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(increase(cs_bucket_overflowed_total[$__rate_interval])) by (node)",
+          "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (node)",
           "interval": "",
           "intervalFactor": 2,
           "legendFormat": "{{node}}",
@@ -829,11 +832,11 @@
             "y": 3
           },
           "id": 4,
-          "interval": "",
+          "interval": "1m",
           "options": {
             "legend": {
               "calcs": [
-                "total"
+                "sum"
               ],
               "displayMode": "table",
               "placement": "right",
@@ -850,7 +853,7 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_node_hits_ok_total[$__rate_interval])) by (name)",
+              "expr": "sum(increase(cs_node_hits_ok_total[$__interval])) by (name)",
               "format": "time_series",
               "instant": false,
               "interval": "",
@@ -897,10 +900,11 @@
             "y": 3
           },
           "id": 6,
+          "interval": "1m",
           "options": {
             "legend": {
               "calcs": [
-                "total"
+                "sum"
               ],
               "displayMode": "table",
               "placement": "right",
@@ -917,7 +921,7 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_node_hits_ko_total[$__rate_interval])) by (name)",
+              "expr": "sum(increase(cs_node_hits_ko_total[$__interval])) by (name)",
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "{{name}}",
@@ -989,10 +993,11 @@
             "y": 3
           },
           "id": 18,
+          "interval": "1m",
           "options": {
             "legend": {
               "calcs": [
-                "total"
+                "sum"
               ],
               "displayMode": "table",
               "placement": "right",
@@ -1009,7 +1014,7 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_bucket_created_total[$__rate_interval])) by (name)",
+              "expr": "sum(increase(cs_bucket_created_total[$__interval])) by (name)",
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "{{name}}",
@@ -1054,10 +1059,11 @@
             "y": 3
           },
           "id": 20,
+          "interval": "1m",
           "options": {
             "legend": {
               "calcs": [
-                "total"
+                "sum"
               ],
               "displayMode": "table",
               "placement": "right",
@@ -1074,7 +1080,7 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_bucket_overflowed_total[$__rate_interval])) by (name)",
+              "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (name)",
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "{{name}}",
@@ -1122,7 +1128,7 @@
           "options": {
             "legend": {
               "calcs": [
-                "total"
+                "lastNotNull"
               ],
               "displayMode": "table",
               "placement": "right",

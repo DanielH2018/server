@@ -123,6 +123,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Containers running on daniel-box and daniel-server. daniel-pi's Docker containers are not counted.",
       "fieldConfig": {
         "defaults": {
           "mappings": [],
@@ -130,12 +131,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 80
+                "color": "text",
+                "value": null
               }
             ]
           }
@@ -173,7 +170,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "count(container_last_seen{container!=\"\"})",
+          "expr": "count(count by (namespace, pod, container) (container_last_seen{container!=\"\"}))",
           "intervalFactor": 2,
           "refId": "A",
           "step": 1800
@@ -187,6 +184,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Each host's fullest ext4 or xfs filesystem, by df's Use%: used over used plus available.",
       "fieldConfig": {
         "defaults": {
           "decimals": 1,
@@ -256,9 +254,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "min((node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} )/ node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"})",
+          "expr": "max by (instance) ((node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}) / (node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} + node_filesystem_avail_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}))",
           "hide": false,
           "intervalFactor": 2,
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 1800
         }
@@ -437,6 +436,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "One-minute load average over the core count, at the latest scrape. Above 100%, tasks wait for a core or for I/O.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -455,22 +455,21 @@
               "type": "special"
             }
           ],
-          "max": 1,
           "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "rgba(245, 54, 54, 0.9)",
-                "value": 0
+                "color": "green",
+                "value": null
               },
               {
-                "color": "rgba(237, 129, 40, 0.89)",
-                "value": 0.8
+                "color": "orange",
+                "value": 1
               },
               {
-                "color": "rgba(50, 172, 45, 0.97)",
-                "value": 0.9
+                "color": "red",
+                "value": 1.25
               }
             ]
           },
@@ -494,7 +493,7 @@
         "percentChangeColorMode": "standard",
         "reduceOptions": {
           "calcs": [
-            "mean"
+            "lastNotNull"
           ],
           "fields": "",
           "values": false
@@ -512,6 +511,7 @@
           },
           "expr": "sum by(job, instance) (node_load1{job=~\"$server\"}) / count by(job, instance)(count by(job, instance, cpu)(node_cpu_seconds_total{job=~\"$server\"}))",
           "intervalFactor": 2,
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 1800
         }
@@ -524,6 +524,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes per second through each host's physical network cards; sent is drawn below zero. The bridge and overlay interfaces (cni0, flannel.1) are left out, because pod traffic crosses them and a card both.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -577,24 +578,9 @@
               }
             ]
           },
-          "unit": "bytes"
+          "unit": "Bps"
         },
         "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "SENT"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#BF1B00",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
           {
             "matcher": {
               "id": "byType",
@@ -636,9 +622,9 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{id=\"/\"}[$__rate_interval])) by (id)",
+          "expr": "sum by (instance) (rate(node_network_receive_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "intervalFactor": 2,
-          "legendFormat": "RECEIVED",
+          "legendFormat": "{{instance}} received",
           "refId": "A",
           "step": 600
         },
@@ -647,10 +633,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "- sum(rate(container_network_transmit_bytes_total{id=\"/\"}[$__rate_interval])) by (id)",
+          "expr": "-sum by (instance) (rate(node_network_transmit_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "SENT",
+          "legendFormat": "{{instance}} sent",
           "refId": "B",
           "step": 600
         }
@@ -663,6 +649,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Share of each host's CPU time that was not idle or waiting on I/O, all cores together, so 100% is every core busy.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -696,13 +683,15 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
               "mode": "off"
             }
           },
           "mappings": [],
+          "max": 100,
+          "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -814,11 +803,11 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(process_cpu_seconds_total[$__rate_interval])) * 100",
+          "expr": "100 * (1 - sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\",mode=~\"idle|iowait\"}[$__rate_interval])) / sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\"}[$__rate_interval])))",
           "hide": false,
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "host",
+          "legendFormat": "{{instance}}",
           "metric": "",
           "refId": "C",
           "step": 600
@@ -844,6 +833,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "One-minute load average over the core count. Above 100%, tasks wait for a core or for I/O.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -884,7 +874,6 @@
             }
           },
           "mappings": [],
-          "max": 1.5,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -944,6 +933,7 @@
           },
           "expr": "sum by(job, instance) (node_load1{job=~\"$server\"}) / count by(job, instance)(count by(job, instance, cpu)(node_cpu_seconds_total{job=~\"$server\"}))",
           "intervalFactor": 2,
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 600
         }
@@ -956,6 +946,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes used on each host's root filesystem. The Disk space tile has the share of the disk they take.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -989,25 +980,20 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "off"
             }
           },
           "mappings": [],
-          "max": 1000000000000,
           "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 850000000000
+                "color": "green",
+                "value": null
               }
             ]
           },
@@ -1115,10 +1101,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "node_filesystem_size_bytes{fstype=~\"ext4|xfs\", job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"ext4|xfs\", job=~\"$server\"}",
+          "expr": "node_filesystem_size_bytes{mountpoint=\"/\",job=~\"$server\"} - node_filesystem_free_bytes{mountpoint=\"/\",job=~\"$server\"}",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "Used Disk Space",
+          "legendFormat": "{{instance}}",
           "refId": "A",
           "step": 600
         }
@@ -1131,6 +1117,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Memory each host cannot hand out: total minus available.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1164,25 +1151,20 @@
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "normal"
+              "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "line+area"
+              "mode": "off"
             }
           },
           "mappings": [],
-          "max": 16000000000,
           "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 10000000000
+                "color": "green",
+                "value": null
               }
             ]
           },
@@ -1356,10 +1338,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "expr": "node_memory_MemTotal_bytes{job=~\"$server\"} - node_memory_MemAvailable_bytes{job=~\"$server\"}",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "Unavailable Memory",
+          "legendFormat": "{{instance}}",
           "refId": "G",
           "step": 600
         },
@@ -1448,7 +1430,7 @@
           "step": 40
         }
       ],
-      "title": "Available Memory",
+      "title": "Memory in use",
       "type": "timeseries"
     },
     {
@@ -1456,6 +1438,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Bytes per second to each host's physical disk; reads are drawn below zero. Longhorn's volumes appear to the kernel as sdX disks and are left out, because their data already lands on the physical disk.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1514,36 +1497,6 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "IN on /sda"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#7EB26D",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "OUT on /sda"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#890F02",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
               "id": "byType",
               "options": "time"
             },
@@ -1583,10 +1536,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "-sum(rate(node_disk_read_bytes_total[$__rate_interval])) by (device)",
+          "expr": "-sum by (instance) (rate(node_disk_read_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "hide": false,
           "intervalFactor": 2,
-          "legendFormat": "OUT on /{{device}}",
+          "legendFormat": "{{instance}} read",
           "metric": "node_disk_read_bytes_total",
           "refId": "A",
           "step": 600
@@ -1596,9 +1549,9 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(rate(node_disk_written_bytes_total[$__rate_interval])) by (device)",
+          "expr": "sum by (instance) (rate(node_disk_written_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "intervalFactor": 2,
-          "legendFormat": "IN on /{{device}}",
+          "legendFormat": "{{instance}} written",
           "metric": "",
           "refId": "B",
           "step": 600
@@ -2142,7 +2095,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(container_memory_rss{container!=\"\"}) by (namespace, pod, container)",
+          "expr": "max by (namespace, pod, container) (container_memory_rss{container!=\"\"})",
           "hide": false,
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
@@ -2170,6 +2123,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Each container's memory limit. A container with no limit has no row.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2235,7 +2189,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(container_spec_memory_limit_bytes{container!=\"\"}) by (namespace, pod, container) ",
+          "expr": "max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "hide": false,
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
@@ -2255,7 +2209,7 @@
           "step": 240
         }
       ],
-      "title": "Limit memory",
+      "title": "Memory limit",
       "transformations": [
         {
           "id": "reduce",
@@ -2274,6 +2228,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Memory each container uses, page cache included.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2351,7 +2306,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "container_memory_usage_bytes{container!=\"\"}",
+          "expr": "max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"})",
           "hide": false,
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
@@ -2359,7 +2314,7 @@
           "step": 240
         }
       ],
-      "title": "Usage memory",
+      "title": "Memory used",
       "transformations": [
         {
           "id": "reduce",
@@ -2378,6 +2333,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "How much of its memory limit each container uses, page cache included. The kernel reclaims cache before it kills a container, so a high share is not by itself close to an OOM kill. A container with no limit has no row.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2430,7 +2386,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(100 - ((container_spec_memory_limit_bytes{container!=\"\"} - container_memory_usage_bytes{container!=\"\"})  * 100 / container_spec_memory_limit_bytes{container!=\"\"}) ) by (namespace, pod, container) ",
+          "expr": "100 * max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
           "metric": "",
@@ -2462,7 +2418,7 @@
           "step": 240
         }
       ],
-      "title": "Remaining memory",
+      "title": "Memory used, share of limit",
       "transformations": [
         {
           "id": "reduce",

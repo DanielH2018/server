@@ -16,7 +16,7 @@ The APC UPS's periodic self-test "Replace Battery" verdict (NUT sets `RB` in `up
   `files/rules/hosts.yaml` pages on nut-exporter's `network_ups_tools_ups_status{flag="RB"}`.
   No alert reads the HA template
   `binary_sensor.apc_ups_replace_battery` (files/templates.yaml, device_class problem). Only the
-  UPS dashboard's "Replace-battery self-test" panel reads it, through
+  UPS dashboard's "Replace-battery flag" panel reads it, through
   `hass_binary_sensor_state`, as a fallback while nut-exporter is down.
 
 **Load-bearing invariant (don't "fix" it):** the binary_sensor's state expression
