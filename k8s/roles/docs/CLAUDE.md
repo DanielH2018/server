@@ -8,7 +8,7 @@ and generated reference pages are readable in a browser.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=docs` gates the rollout
-- **Image:** `nginxinc/nginx-unprivileged` (`docs_k8s_image`)
+- **Image:** `nginx/nginx-unprivileged` (`docs_k8s_image`)
 - **Route:** `docs.<domain>` · `docs.local.<domain>`, Authelia one_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
