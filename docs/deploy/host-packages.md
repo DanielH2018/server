@@ -1379,6 +1379,10 @@ Every `k3s` subcommand needs root.
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused-
     ```
 
+    If the k3s pin moved while the node was paused, follow
+    [Check a node's binary after a pause](../recovery/upgrades/k3s-upgrade.md#check-a-nodes-binary-after-a-pause)
+    once the node runs the new version.
+
 1. On daniel-pi, check the boot partition, then move Docker's source to the new release.
    `piboot-try` replaces `flash-kernel` from 26.04 on. It moves the boot assets into
    `/boot/firmware/current/` and puts `os_prefix` lines at the top of `config.txt`, keeping

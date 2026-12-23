@@ -6,7 +6,8 @@ so after the Plans finished at the pin (H6, *The installed binary matches the re
 
 The Job reads its node's `kubeletVersion` through the API as `k3s-plan` and executes no host
 binary. A node on another version than `K3S_VERSION` reads pending, with a note and exit 0,
-because a hold can leave a node on the old version while the pin moved. A node at the pinned
+because a hold can leave a node on the old version while the pin moved. The Job is complete
+then, and Flux runs it again only after someone deletes it, so the note says to. A node at the pinned
 version whose binary hashes to another sum fails, naming the node and both sums. Any read
 error fails.
 
@@ -71,7 +72,10 @@ def check(node: dict, env: Mapping[str, str]) -> str:
         raise Failed(f"node {name} reports no kubeletVersion")
     # SUC writes `+` as `-` (`MungeVersion`), so either form names the pin.
     if running.replace("+", "-") != version.replace("+", "-"):
-        return f"node {name} runs {running}, not {version}: pending"
+        return (
+            f"node {name} runs {running}, not {version}: pending, its binary is unchecked; "
+            f"once it runs {version}, delete this Job and Flux runs the check"
+        )
     try:
         got = file_sha256(env["K3S_BINARY"])
     except OSError as err:

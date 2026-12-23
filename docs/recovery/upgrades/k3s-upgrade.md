@@ -322,6 +322,22 @@ Each lever is **operator-only**, except the pull request:
 | The windowed restart on one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
 | Every package change on one host | `sudo systemctl mask --now homelab-updater.timer` | `sudo systemctl unmask homelab-updater.timer`, then `start` it |
 
+### Check a node's binary after a pause
+
+`system-upgrade-verify` compares each node's k3s binary with the pinned sum once per pin. A node
+that was paused when the pin moved read `pending`, so its new binary is unchecked. After you
+resume SUC on a node, wait until `kubectl get nodes` shows the pinned version on it. Then delete
+the completed Jobs (**operator-only**):
+
+```bash
+sudo k3s kubectl -n system-upgrade delete job \
+  -l kustomize.toolkit.fluxcd.io/name=system-upgrade-verify
+```
+
+Flux re-creates them within 10 minutes. The check passed when `kubectl -n system-upgrade logs` of
+each Job says `its k3s binary matches`. A Job that fails turns `flux/system-upgrade-verify` red and
+holds promotion.
+
 ## What this procedure does not serialize
 
 Check the SessionStart
