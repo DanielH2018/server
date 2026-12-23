@@ -17,6 +17,7 @@
 | `cloudflare_ips_drift` | `wan_reachable` |  |  |
 | `healthchecks_drift` | `wan_reachable` |  | `monitoring/alerting/healthchecks-io-deadman` |
 | `domain_registration` | `wan_reachable` |  |  |
+| `dotfiles_mac_test` | `wan_reachable` |  |  |
 | `uptime_robot_monitors` | `wan_reachable` |  | `monitoring/alerting/uptime-robot-monitors` |
 | `b2_storage` | `b2_reachable` | yes | `adr/background/longhorn-backup-tiering` |
 | `b2_object_lock` | `b2_reachable` |  | `adr/background/longhorn-backup-tiering` |

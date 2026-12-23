@@ -286,6 +286,14 @@ checks each gate suppresses.
   table, the cache and the history of the drift it caught. An undocumented console check is named
   and does not page (the `DECIDED:` in `healthchecks_verdict`). Gate: `wan_reachable`. An empty key
   or expected list disables it, and it stays up.)
+- **`dotfiles_mac_test`** (`checks/dotfiles_mac.py`: a dotfiles change lands without its Mac
+  test when GitHub has no Mac for it, and that repo's `mac-retry.yml` asks for the test on main
+  every hour afterwards. Down when the test failed on main, or when the oldest landing without
+  one is older than `DOTFILES_MAC_TEST_MAX_WAIT_S` (a day). Both name every landing since the
+  last pass. It reads main's CI runs from the newest back to that pass with
+  `DEPLOY_PIPELINE_GITHUB_TOKEN`. A failed read holds for
+  `DOTFILES_CI_UNREADABLE_CONSECUTIVE` cycles (an hour). Gate: `wan_reachable`. An empty token
+  disables it, and it stays up.)
 - **`uptime_robot_monitors`** (`checks/uptime_robot.py`, #8593: POSTs Uptime Robot's v2
   `getMonitors` with the account's read-only key and requires every monitor in
   `monitor_bridge_uptime_robot_monitors` to exist and not be paused. A monitor that is down is
@@ -410,7 +418,7 @@ checks each gate suppresses.
   Notification Delivery tile, `cloudflare-ip-drift`, the since-deleted Swallowed Push Verdicts
   tile and `gitops_alive` (since removed). It gates the `wan_reachable` rows:
   `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`, `healthchecks_drift`,
-  `domain_registration`, `uptime_robot_monitors`, `discord`.
+  `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors`, `discord`.
   **DOWN only when NEITHER endpoint answers.** One provider's outage is that provider's problem,
   and suppressing on it would turn Cloudflare's own tiles green during a Cloudflare outage. The
   endpoints are checked in order and the first answer stops the probe, so a healthy cycle costs
