@@ -502,8 +502,8 @@ fallback never engages.
 - If both nodes fire at once, the gateway itself is down, not either node's link.
 - The verdict reaches Prometheus only while Prometheus can scrape the node. If the outage cuts
   the scrape path, the node's `up` reads 0 instead, and `ScrapeTargetDown` pages after its own
-  10 minutes. Alertmanager can run on the node that lost its gateway, in which case the page
-  arrives after the link recovers.
+  10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
+  after the link recovers.
 
 ### `WiredGatewayCheckNotReporting`
 
@@ -1094,14 +1094,11 @@ page through that window, as it does for every paging alert.
 
 The rule cannot report every loss:
 
-- It cannot report daniel-box. Prometheus and Alertmanager depend on daniel-box's control plane.
+- It cannot report daniel-box. Prometheus, Alertmanager and kube-state-metrics are pinned there, so
+  that they outlive daniel-server. The `alertmanager-watchdog` check on Healthchecks.io pages
+  instead, and it names no server.
 - It works poorly after a sudden power loss to the house. Both nodes go off together, and
   Prometheus needs minutes to recover its storage once power is back.
-- It cannot report daniel-server while Prometheus or Alertmanager runs there. The scheduler may
-  place either on daniel-server, and a pod with a Longhorn volume stays on a dead node until an
-  operator force-deletes it. The page is then the `alertmanager-watchdog` check on
-  Healthchecks.io, which names no server.
-  `kubectl -n observability get pods -o wide` shows where each one runs.
 
 ## Pods
 

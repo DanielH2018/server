@@ -210,11 +210,18 @@ the one route `alertmanager.local.<domain>` keeps.
 
 The dashboards serve through a 482 MB Docker Hub pull (`flux_prepull_timeout` in
 `defaults/main.yml`). `flux_prepull_workloads` scopes the Job to Grafana alone.
-The other Deployments pin no node, and the Loki, Tempo and kube-state-metrics images carry no
-`sh` for the Job's script. Grafana prefers `k8s_primary_node` so the Job has a node to copy. A
+Loki and Tempo pin no node, and their images and kube-state-metrics' carry no `sh` for the Job's
+script. Grafana prefers `k8s_primary_node` so the Job has a node to copy. A
 pod the scheduler sends elsewhere after the Job ran pays the cold pull.
 
 The alert plane's catalogue, inhibit list and history are in `docs/monitoring/alerting/alert-plane-rules.md`.
+
+## Prometheus, Alertmanager and kube-state-metrics are pinned to daniel-box, so a dead daniel-server pages
+
+`K8sNodeNotReady` needs all three alive. The reason a preference is not enough is at
+`k8s/roles/observability/builder_lib/metrics.py:DECIDED: Prometheus, Alertmanager and kube-state-metrics`
+(`tests/k8s/rendered_properties/_edge_property_rows.py`, the
+`alert-path-pinned-to-the-primary-node` row).
 
 ## Eviction tiers
 
