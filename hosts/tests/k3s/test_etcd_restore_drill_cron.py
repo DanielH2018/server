@@ -76,7 +76,7 @@ def test_the_drill_is_scheduled(package) -> None:
 
 
 def test_the_root_unit_runs_the_packaged_script(package) -> None:
-    script = _exec_start(package).removeprefix("ExecStart=").split()[0]
+    script = _exec_start(package).removeprefix("ExecStart=-").split()[0]
     assert script in package.files
     assert "Environment=ETCD_DRILL_CHECKOUT=/home/" in _service(package)
 

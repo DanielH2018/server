@@ -50,14 +50,15 @@ exit "${PURGE_RC:-0}"
 """
 
 
-def _run(tmp_path, job: str, rc: int):
+def _run(tmp_path, job: str, rc: int, *, writable: bool = True):
     """Run host-maintenance.sh JOB with its command stubbed to exit `rc`.
 
-    Returns (exit code, the check's textfile series).
+    `writable=False` leaves the textfile directory missing. Returns (exit code, stdout).
     """
     script = write_exec(tmp_path / "host-maintenance.sh", SCRIPT.read_text())
     textfile = tmp_path / "textfile"
-    textfile.mkdir()
+    if writable:
+        textfile.mkdir()
     stubs = fake_bin(
         tmp_path / "bin",
         **{"apt-get": f"exit {rc}\n"},
@@ -74,7 +75,7 @@ def _run(tmp_path, job: str, rc: int):
         },
         stub_bin=stubs,
     )
-    return result.returncode, _textfile(tmp_path, job)
+    return result.returncode, result.stdout
 
 
 def deadline() -> int:
@@ -95,10 +96,19 @@ def deadline() -> int:
     ],
 )
 def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, success):
-    code, series = _run(tmp_path, job, rc)
+    """A failed job exits 0, so the unit's failed state is left to say no verdict was written."""
+    code, out = _run(tmp_path, job, rc)
+    series = _textfile(tmp_path, job)
     assert series["homelab_check_success"] == success
     assert series["homelab_check_deadline_seconds"] == str(deadline())
-    assert (code == 0) == (success == "1")
+    assert code == 0
+    assert (f"{job} failed: exit" in out) == (success == "0")
+
+
+@pytest.mark.parametrize("rc", [0, 1])
+def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path, rc):
+    code, _ = _run(tmp_path, "apt-autoremove", rc, writable=False)
+    assert code == 1
 
 
 def test_each_unit_runs_the_wrapper_with_the_check_its_rules_read():

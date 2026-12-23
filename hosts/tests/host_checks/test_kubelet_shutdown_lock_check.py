@@ -5,7 +5,7 @@ success, so an alert on that line cannot resolve after a fix. `kubelet-shutdown-
 in the k3s-server component reads the lock itself, and two properties hold:
 
 THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
-lock list, or a systemd-inhibit that cannot list, writes 0. Only the second fails the unit.
+lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the unit.
 
 EVERY HOST THAT SHIPS kubelet's graceful-shutdown config ARMS THE TIMER, at a period that fits
 three runs inside the deadline.
@@ -94,7 +94,7 @@ def test_a_kubelet_lock_in_block_mode_writes_success_0(tmp_path):
 
 def test_a_systemd_inhibit_that_cannot_list_writes_success_0(tmp_path):
     code, series = _run(tmp_path, "Failed to connect to bus", rc=1)
-    assert (code, series["homelab_check_success"]) == (1, "0")
+    assert (code, series["homelab_check_success"]) == (0, "0")
 
 
 def graceful_hosts() -> set[str]:

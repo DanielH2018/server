@@ -11,7 +11,8 @@
 # The run that first finds a failure decides the label. It records the decision in
 # $STATE_DIRECTORY/paged-by, keyed by the boot ID and the unit's InactiveEnterTimestampMonotonic,
 # so later runs copy it for that same failure and decide again for a new one.
-# It exits non-zero only when systemctl cannot list the units or the textfile write fails.
+# A systemctl that cannot list the units writes 0. It exits non-zero only when the textfile write
+# fails.
 # Running it by hand is safe and does what the timer does.
 #
 # WHY. node-exporter runs without --collector.systemd, so no rule reads a unit's state, and a
@@ -48,9 +49,11 @@ DEADLINE_S=900
 # --plain drops the bullet column, so the unit name is the first field.
 if ! FAILED=$(systemctl --system list-units --state=failed --no-legend --plain 2>&1); then
   echo "systemctl list-units failed: ${FAILED}"
-  write_check_textfile systemd-units 0 "$(date +%s)" "$DEADLINE_S" \
-    || echo "textfile write failed" >&2
-  exit 1
+  write_check_textfile systemd-units 0 "$(date +%s)" "$DEADLINE_S" || {
+    echo "textfile write failed" >&2
+    exit 1
+  }
+  exit 0
 fi
 UNITS=$(awk 'NF { print $1 }' <<<"$FAILED")
 COUNT=$(grep -c . <<<"$UNITS")

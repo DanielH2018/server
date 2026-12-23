@@ -160,16 +160,17 @@ def test_each_fake_remux_state_file_gets_its_own_verdict_and_status_line(tmp_pat
 # etcd-restore-drill-vm.sh: the two report functions
 
 
-def _run_drill_reports(tmp_path):
-    """Call the rendered `report` and `report_fence` functions, lifted out of the orchestrator.
+def _run_drill_functions(tmp_path, calls, *, writable=True):
+    """Run `calls` over the rendered reporting functions, lifted out of the orchestrator.
 
     The orchestrator still reports through `logger`, so a stub records each call.
+    `writable=False` removes the textfile directory first. Returns (exit code, that directory).
     """
     body = render_shell_script(
         "components", "hypervisor", "etcd-restore-drill-vm.sh.j2", OVERRIDES
     )
     lifted = []
-    for name in ("write_verdict", "report", "report_fence"):
+    for name in ("write_verdict", "report", "report_fence", "fail"):
         match = re.search(rf"^{name}\(\) \{{\n.*?^\}}$", body, re.M | re.S)
         assert match, (
             f"{name}() is gone from etcd-restore-drill-vm.sh.j2; this module lifts it"
@@ -189,14 +190,19 @@ def _run_drill_reports(tmp_path):
         + "\n".join(constants)
         + "\nRUN_ID=r1\nlog() { :; }\n"
         + "\n".join(lifted)
-        + "\nreport down 'drill failed'\nreport_fence up 'fence holds'\n"
+        + f"\n{calls}\n"
     )
-    run(["bash", str(write_exec(tmp_path / "drill.sh", driver))], env=env, check=True)
-    return textfile_dir
+    if not writable:
+        textfile_dir.rmdir()
+    result = run(["bash", str(write_exec(tmp_path / "drill.sh", driver))], env=env)
+    return result.returncode, textfile_dir
 
 
 def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
-    textfile_dir = _run_drill_reports(tmp_path)
+    code, textfile_dir = _run_drill_functions(
+        tmp_path, "report down 'drill failed'\nreport_fence up 'fence holds'"
+    )
+    assert code == 0
 
     logged = _logged(tmp_path)
     assert "status=down run=r1 drill failed" in logged
@@ -216,42 +222,71 @@ def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
         ) == str(EPOCH)
 
 
+@pytest.mark.parametrize(
+    ("rehearse", "writable", "code"), [(0, True, 0), (0, False, 1), (1, True, 1)]
+)
+def test_a_failed_drill_fails_the_run_only_without_a_verdict(
+    tmp_path, rehearse, writable, code
+):
+    """A rehearsal writes no verdict, so its exit code is the one result it has."""
+    got, textfile_dir = _run_drill_functions(
+        tmp_path, f"REHEARSE={rehearse}\nfail 'no guest'", writable=writable
+    )
+    assert got == code
+    written = (textfile_dir / "etcd-restore-drill-vm.prom").exists()
+    assert written == (writable and not rehearse)
+
+
 LIST_ONLY_UNIT = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 
 
-def _run_list_only_verdict(tmp_path, service_result):
-    """Run daniel-box's drill unit's ExecStopPost line as systemd would after `service_result`."""
+def _run_list_only_verdict(tmp_path, exit_code, exit_status, *, writable=True):
+    """Run daniel-box's drill unit's ExecStopPost line as systemd would after the drill's exit.
+
+    ExecStart='s `-` makes SERVICE_RESULT read success whatever the drill did. Returns (exit
+    code, the textfile directory); `writable=False` removes that directory first.
+    """
     unit = host_mode.render_host("daniel-box").files[LIST_ONLY_UNIT][0].decode()
+    assert "\nExecStart=-/usr/lib/homelab/etcd-restore-drill " in unit
     [line] = [raw for raw in unit.splitlines() if raw.startswith("ExecStopPost=")]
     argv = shlex.split(
         line.removeprefix("ExecStopPost=").replace("%%", "%").replace("$$", "$")
     )
     assert argv[:2] == ["/bin/bash", "-c"] and CHECK_LIB_PATH in argv[2]
     textfile_dir, env = _env(tmp_path, "etcd-restore-drill-list-only")
-    env["SERVICE_RESULT"] = service_result
-    run(
-        [*argv[:2], argv[2].replace(CHECK_LIB_PATH, str(CHECK_LIB))],
-        env=env,
-        check=True,
-    )
-    return textfile_dir
+    env |= {
+        "SERVICE_RESULT": "success",
+        "EXIT_CODE": exit_code,
+        "EXIT_STATUS": exit_status,
+    }
+    if not writable:
+        textfile_dir.rmdir()
+    result = run([*argv[:2], argv[2].replace(CHECK_LIB_PATH, str(CHECK_LIB))], env=env)
+    return result.returncode, textfile_dir
 
 
 @pytest.mark.parametrize(
-    ("service_result", "success"), [("success", "1"), ("exit-code", "0")]
+    ("exit_code", "exit_status", "success"),
+    [("exited", "0", "1"), ("exited", "1", "0"), ("killed", "TERM", "0")],
 )
 def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
-    tmp_path, service_result, success
+    tmp_path, exit_code, exit_status, success
 ):
     check = "etcd-restore-drill-list-only"
-    textfile_dir = _run_list_only_verdict(tmp_path, service_result)
+    code, textfile_dir = _run_list_only_verdict(tmp_path, exit_code, exit_status)
 
+    assert code == 0
     assert _value(textfile_dir, check, "homelab_check_success") == success
     assert _value(
         textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
     ) == str(EPOCH)
     # One weekly cadence plus a day.
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
+
+
+def test_a_list_only_verdict_that_cannot_be_written_fails_the_unit(tmp_path):
+    code, _ = _run_list_only_verdict(tmp_path, "exited", "0", writable=False)
+    assert code == 1
 
 
 def _run_seed(tmp_path, stamp=None):
