@@ -110,3 +110,8 @@ advisor.
   (`forgiving_round`), so the "N° cooler" message renders cleanly. Dashboard:
   `weather.forecast_home` card + an outdoor-AQI glance (US AQI/PM2.5/PM10/ozone) next to the
   indoor AirGradient card in `ui-lovelace.yaml`.
+- **The "Close the window" advice sounds through Do Not Disturb only in severe air.** The operator ruled
+  on 2026-12-23 that only severe air breaks through. `automation.bedroom_window_close_advisor` starts its
+  smoke advice at the smoke guard's caps (PM2.5 above 25 or PM10 above 50) and sends it as a normal
+  notification. It sets `pierce` only while `binary_sensor.outdoor_pm2_5_severe` is on, from PM2.5 105. It
+  reads that sensor and not its `_held` twin, which turns on 30 s after the reading that sends the advice.

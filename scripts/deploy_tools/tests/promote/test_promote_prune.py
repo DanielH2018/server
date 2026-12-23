@@ -207,6 +207,7 @@ def world(tmp_path):
     w = World(tmp_path)
     c0, _, c2, c3 = w.commits
     w.set_prod(c2)
+    del w.transport.tags["last-good"]  # the listing holds no version of it
     bundle = digest_of("c0-bundle")
     w.transport.manifests[bundle] = {"subject": {"digest": digest_of(c0)}}
     w.transport.versions = [

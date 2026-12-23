@@ -5,6 +5,8 @@
 # Usage: rootq stat PATH | sha256 PATH | matches PATH REPO_FILE   (tier 1, no content)
 #        rootq nft | ufw | sshd | crontab | cat PATH              (tier 2, redacted)
 #
+# A PATH that is not on the allowlist is refused with the paths that verb takes.
+#
 # The root script refuses any argument it does not accept, so nothing else is validated here.
 # `matches` is the exception: this shim hashes REPO_FILE as the caller and passes only the
 # hash, so root never opens a caller-named file. REPO_FILE must be relative, hold no `..`

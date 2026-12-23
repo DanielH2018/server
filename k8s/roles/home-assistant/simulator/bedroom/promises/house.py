@@ -12,6 +12,7 @@ from bedroom.promises.book import (
     away,
     believed,
     later,
+    morning_resets,
     rule,
     sensed,
     started,
@@ -111,7 +112,7 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
             *(at for at, _, _ in acts[index + 1 :]),
             *(a.start for a in away(trace)),
         ]
-        ends += [t for hour in (5, 9) for t in trace.at_clock(hour)]
+        ends += [*trace.at_clock(5), *morning_resets(trace)]
         ends += [a - 15 * MINUTE for a in alarms(trace)]
         ends += [s.start for s in trace.fault("offline:fan")]
         end = min(t for t in ends if t > act)

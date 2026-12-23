@@ -31,6 +31,9 @@ file entry's `activate:` field and a `ufw:` map (host_arms.py). A host package i
 enable links the packages install. A shared package installs no manifest, and lists no legacy
 entry, no enable link and no ufw rule.
 
+A component may also name the `checks:` its timers run (host_checks.py). The host package
+installs them as the list of what should report to Prometheus.
+
 A component may list `depends:`, `Depends` entries its package gains.
 A package spec may also list `maintainer_scripts`, each rendered from
 `hosts/lib/maintainer-scripts/<name>.j2` into the package's `scripts/`, outside `root/`, and
@@ -74,6 +77,7 @@ from renderer.renderer_lib.host_sources import (
     template_source,
 )
 from renderer.renderer_lib import host_compose
+from renderer.renderer_lib.host_checks import add_check_list, add_checks
 from renderer.renderer_lib.host_arms import ARM_KEYS, add_activation, add_arms, has_arms
 from renderer.renderer_lib.host_outputs import (
     SECRETS_COMPONENT,
@@ -138,6 +142,7 @@ def render_host(
     updater = None
     if (hosts_root / "packages" / UPDATER / "package.yml").is_file():
         updater = render_package(UPDATER, hosts_root, inventory, secrets_dir)
+    add_check_list(package)
     add_manifest(package, updater)
     return package
 
@@ -167,6 +172,7 @@ def render_package(
         (package.legacy, "lists no legacy entry; its host package does"),
         (package.links, "lists no enable link; its host package does"),
         (has_arms(package), "declares no ufw, libvirt, users or lines"),
+        (package.checks, "lists no check; its host package does"),
     ):
         if present:
             raise RenderRefused(f"{name}: a shared package {refusal}")
@@ -207,6 +213,7 @@ def _render(
             str(dep) for dep in unit.get("depends") or [] if dep not in package.depends
         )
         _render_unit(package, directory, unit, host, inventory, withheld, lib)
+        add_checks(package, directory, unit)
     _render_maintainer_scripts(
         package, spec.get("maintainer_scripts") or [], host, inventory, withheld, lib
     )

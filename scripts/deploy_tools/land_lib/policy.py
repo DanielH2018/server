@@ -55,8 +55,9 @@ from deploy_tools.land_lib.pr_json import (
     PrView,
     parse_file,
     parse_review,
+    touched_paths,
 )
-from lib.json_types import JsonObject, as_list, as_object_list
+from lib.json_types import JsonObject
 
 # GitHub's REST files endpoint returns at most 3000 files, so a PR at the cap may hide a path.
 FILE_CAP = 3000
@@ -140,10 +141,9 @@ def approval_hits(files: list[PrFile], prefixes: list[str]) -> list[str]:
     still needs approval.
     """
     hits: list[str] = []
-    for entry in files:
-        for name in (entry.get("filename"), entry.get("previous_filename")):
-            if name and name not in hits and listed(name, prefixes):
-                hits.append(name)
+    for name in touched_paths(files):
+        if name not in hits and listed(name, prefixes):
+            hits.append(name)
     return hits
 
 
@@ -309,12 +309,9 @@ def head_tree(ln: Landing, head: str) -> dict[str, str]:
     The primary checkout fetches the PR's pull ref first, because it holds only master. The
     tree is then read at the pinned `head` rather than at what the fetch returned, so a push
     since the checks began cannot change it. `ls-tree` has no truncation limit, which the REST
-    tree endpoint has. A failed fetch is not itself a refusal: a head fetched earlier still
-    reads.
+    tree endpoint has.
     """
-    ln.git(
-        "fetch", "-q", "--no-write-fetch-head", "origin", f"refs/pull/{ln.opts.pr}/head"
-    )
+    ln.fetch_branch(f"refs/pull/{ln.opts.pr}/head")
     listed = ln.git("ls-tree", "-r", "-z", "--full-tree", head)
     tree: dict[str, str] = {}
     if listed.returncode == 0:
@@ -363,30 +360,17 @@ def approval_problem(reviews: list[PrReview], approver: str, head: str) -> str:
     return ""
 
 
-def _refuse(ln: Landing, why: str) -> NoReturn:
-    ln.die(f"refused by the landing policy: {why}", 1)
+def _refuse(ln: Landing, why: str, cause: Cause | None = None) -> NoReturn:
+    ln.die(f"refused by the landing policy: {why}", 1, cause=cause)
 
 
 def _list[T](ln: Landing, what: str, parse: Callable[[JsonObject], T]) -> list[T]:
-    """Every entry of the PR's REST `what` listing (`files`, `reviews`), across all pages.
-
-    `parse` runs inside the read, so an entry of the wrong shape refuses the landing as
-    unparseable gh output rather than escaping as a traceback.
-    """
-    url = f"repos/{{owner}}/{{repo}}/pulls/{ln.opts.pr}/{what}"
-
-    def call() -> list[T]:
-        got = ln.tools.gh_json("api", "--paginate", "--slurp", url)
-        return [
-            parse(entry)
-            for page in as_list(got or [], f"gh api pulls/{what}")
-            for entry in as_object_list(page, f"gh api pulls/{what} page")
-        ]
-
+    """`Landing.listing`, or die refusing when it cannot be read."""
     try:
-        return ln.read(call, f"gh api pulls/{what}")
+        return ln.listing(what, parse)
     except gh_read.GhReadFailed as exc:
-        _refuse(ln, f"could not list the PR's {what}: {exc}")
+        why = f"could not list the PR's {what}: {exc}"
+        _refuse(ln, why, ln.rerun_cause(exc))
     except ValueError as exc:
         _refuse(ln, f"could not list the PR's {what}: unparseable gh output: {exc}")
 

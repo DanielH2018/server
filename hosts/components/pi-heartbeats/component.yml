@@ -63,3 +63,9 @@ enable:
   homelab-pi-watchdog-health.timer: timers.target
   homelab-pi-audit-health.timer: timers.target
   homelab-pi-journal-warnings.timer: timers.target
+checks:
+  pi-sd-health: {timer: homelab-pi-sd-health.timer, severity: critical}
+  pi-recovery-health: {timer: homelab-pi-recovery.timer}
+  pi-watchdog-health: {timer: homelab-pi-watchdog-health.timer, own_rule: PiWatchdogFailed}
+  pi-audit-health: {timer: homelab-pi-audit-health.timer, own_rule: PiAuditFailed}
+  pi-journal-warnings-health: {timer: homelab-pi-journal-warnings.timer}

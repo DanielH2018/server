@@ -30,6 +30,7 @@ def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     assert outcome.next_action(refused, "", 75) == outcome.Next.RERUN
     assert outcome.next_action(refused, "", 1) == outcome.Next.FIX_AND_RERUN
     assert outcome.next_action(refused, "landing-live", 75) == outcome.Next.FOLLOW_LAND
+    assert outcome.next_action(refused, "read-failed", 1) == outcome.Next.RERUN
     # Fan-out reads `next=done` as landed, and a closed PR landed nothing.
     assert outcome.next_action(refused, "pr-closed", 1) == outcome.Next.FIX_AND_RERUN
 

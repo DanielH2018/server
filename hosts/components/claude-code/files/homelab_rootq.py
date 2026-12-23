@@ -289,6 +289,13 @@ def check_path(
         raise Refused(
             "PATH must be absolute and use only letters, digits and . _ @ + : , = / -"
         )
+    if not listed(path, entries, prefix):
+        allowed = " ".join(f"{d}/{g}" for d, g in entries)
+        raise Refused(
+            f"{path} is not on the allowlist. Allowed: {allowed}\n"
+            "Plain stat may already work: a file's mode and owner need no root unless "
+            "its directory is closed."
+        )
     try:
         resolved = os.path.realpath(path, strict=True)
     except OSError:
@@ -297,8 +304,6 @@ def check_path(
         raise Refused(
             f"{path} resolves to {resolved}: no symlink, ., .., // or trailing /"
         )
-    if not listed(path, entries, prefix):
-        raise Refused(f"{path} is not on the allowlist; rootq --help names it")
     parent = os.path.dirname(path)
     while True:
         info = os.lstat(parent)

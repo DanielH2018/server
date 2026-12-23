@@ -18,3 +18,5 @@ files:
   - {src: units/homelab-pi-power-wake.timer, dst: /usr/lib/systemd/system/homelab-pi-power-wake.timer}
 enable:
   homelab-pi-power-wake.timer: timers.target
+checks:
+  pi-power-wake: {timer: homelab-pi-power-wake.timer, own_rule: PiPowerWakeFailed}

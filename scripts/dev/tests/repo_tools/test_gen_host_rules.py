@@ -165,3 +165,18 @@ def test_an_inventory_host_missing_from_the_host_table_is_flagged():
     assert g.untabled_hosts({"daniel-box": {}}, ("daniel-box", "daniel-new")) == [
         "daniel-new is an inventory host and observability_expected_hosts does not list it"
     ]
+
+
+def test_severities_render_one_copy_per_host_and_severity():
+    rule = _rule(
+        hosts="all",
+        severities=["critical", "warning"],
+        labels={"severity": "${severity}", "service": "${host}"},
+    )
+    assert [r["labels"] for r in g.expand([rule], FACTS)] == [
+        {"severity": severity, "service": host}
+        for host in ("a", "b")
+        for severity in ("critical", "warning")
+    ]
+    with pytest.raises(g.TableError, match="severity"):
+        g.expand([{**rule, "severities": None}], FACTS)

@@ -10,7 +10,7 @@ import pytest
 
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes
 from deploy_tools.land_lib import classify
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 
 
 def test_die_carries_the_message_on_both_streams(landing):
@@ -101,10 +101,24 @@ def test_fetch_branch_retries_a_failed_fetch(landing):
     assert [c for c in calls if c[0] == "sleep"] == [("sleep", (5,), {})]
 
 
+def test_a_fetch_that_keeps_failing_names_gits_message_on_one_line(landing):
+    ln, _ = landing()
+    said = "fatal: unable to access 'https://github.com/':\n  Could not resolve host\n"
+    ln.tools.git = lambda *a, **k: subprocess.CompletedProcess(a, 128, "", said)
+    with pytest.raises(Outcome) as exc:
+        ln.fetch_branch("refs/pull/999/head")
+    assert exc.value.error == (
+        "could not fetch origin/master in 3 attempts: fatal: unable to access "
+        "'https://github.com/': Could not resolve host"
+    )
+    assert exc.value.cause == Cause.READ_FAILED
+
+
 def test_a_fetch_that_fails_after_the_merge_names_the_merge(landing):
     ln, _ = landing(Fakes(fetch_rc=[1]))
     with pytest.raises(Outcome) as exc:
         classify.resolve(ln)
+    assert exc.value.cause is None, "a rerun would read as nothing merged"
     assert (exc.value.rc, exc.value.verdict) == (1, "refused")
     assert f"merged as {MERGE_SHA[:8]}, deploy not followed" in exc.value.detail
     assert "re-run land.sh --pr 999" in exc.value.detail

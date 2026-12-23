@@ -1,8 +1,8 @@
 """`Landing.view` retries a transient `gh` read failure before it refuses the landing.
 
 Four landings were refused from 2026-10-15 to 2026-10-17 on one GraphQL i/o timeout each. A
-timeout or a 5xx is retried, three attempts in all, with a 5s and then a 15s backoff. A 4xx is
-an answer, so the landing refuses on it at once.
+timeout, a 5xx or a dropped connection is retried, three attempts in all, with a 5s and then a
+15s backoff. A 4xx is an answer, so the landing refuses on it at once.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_view_retries.py
 """
@@ -12,7 +12,7 @@ import subprocess
 import pytest
 
 from deploy_tools.land_lib import merge, policy, stale_base
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 from deploy_tools.land_lib.pr_json import parse_file
 from lib import gh_rate_limit
 from lib.proc_testing import fake_bin, path_with
@@ -26,6 +26,12 @@ IO_TIMEOUT = subprocess.CalledProcessError(
 )
 # gh's own subprocess timeout in `lib.gh`, which `view` reports as "gh timed out".
 SUBPROCESS_TIMEOUT = subprocess.TimeoutExpired("gh", 60)
+RESET = subprocess.CalledProcessError(
+    1,
+    "gh",
+    stderr='Post "https://api.github.com/graphql": read tcp 10.0.0.2:51234->'
+    "140.82.112.6:443: read: connection reset by peer",
+)
 SERVER_ERROR = subprocess.CalledProcessError(1, "gh", stderr="HTTP 502: Bad Gateway")
 NOT_FOUND = subprocess.CalledProcessError(
     1, "gh", stderr="HTTP 404: Not Found (https://api.github.com/graphql)"
@@ -66,10 +72,10 @@ def _sleeps(calls: list) -> list:
 
 @pytest.mark.parametrize(
     "transient",
-    [IO_TIMEOUT, SUBPROCESS_TIMEOUT],
-    ids=["graphql-io-timeout", "gh-subprocess-timeout"],
+    [IO_TIMEOUT, SUBPROCESS_TIMEOUT, RESET],
+    ids=["graphql-io-timeout", "gh-subprocess-timeout", "connection-reset"],
 )
-def test_a_read_that_times_out_twice_then_answers_continues_the_landing(
+def test_a_read_that_goes_unanswered_twice_then_answers_continues_the_landing(
     landing, transient
 ):
     ln, _ = landing()
@@ -107,6 +113,29 @@ def test_a_read_that_hits_a_404_after_a_timeout_refuses_without_a_third_attempt(
     assert _sleeps(calls) == [5]
 
 
+@pytest.mark.parametrize(
+    ("answers", "cause"),
+    [([RESET] * 3, Cause.READ_FAILED), ([NOT_FOUND], None)],
+    ids=["three-resets", "a-404"],
+)
+def test_only_a_read_github_never_answered_ends_read_failed(landing, answers, cause):
+    ln, _ = landing()
+    _reads(ln, answers)
+    with pytest.raises(Outcome) as exc:
+        ln.view("headRefOid")
+    assert (exc.value.verdict, exc.value.cause) == ("refused", cause)
+
+
+def test_a_read_that_fails_after_the_landings_own_merge_carries_no_cause(landing):
+    ln, _ = landing()
+    ln.direct_merge_subject = "Land it"
+    assert merge._merge_directly(ln, "a" * 40, []) == ""
+    _reads(ln, [RESET] * 3)
+    with pytest.raises(Outcome) as exc:
+        ln.view("state,mergeable,headRefOid")
+    assert exc.value.cause is None, "refused with next=rerun reads as nothing merged"
+
+
 def test_a_5xx_is_retried_like_a_timeout(landing):
     ln, _ = landing()
     attempts = _reads(ln, [SERVER_ERROR, SERVER_ERROR, ANSWER])
@@ -126,11 +155,10 @@ def test_the_retries_back_off_5s_then_15s(landing):
 
 
 # The other read-only gh calls a landing can refuse on, each with an answer it accepts.
+_FILES = [[{"status": "modified", "filename": "docs/a.md"}]]
 _OTHER_READS = {
-    "policy-file-list": (
-        [[{"status": "modified", "filename": "docs/a.md"}]],
-        lambda ln: policy._list(ln, "files", parse_file),
-    ),
+    "policy-file-list": (_FILES, lambda ln: policy._list(ln, "files", parse_file)),
+    "stale-base-file-list": (_FILES, stale_base._pr_paths),
     "compare": (["docs/a.md"], lambda ln: stale_base.master_paths_since(ln, "a" * 40)),
     "repo-visibility": (
         {"visibility": "public"},
@@ -149,6 +177,17 @@ def test_the_other_read_only_gh_calls_retry_a_timeout_too(landing, answer, read)
         pytest.fail(f"the landing refused on a transient read: {exc.error}")
     assert len(attempts) == 3
     assert _sleeps(calls) == [5, 15]
+
+
+@pytest.mark.parametrize(
+    "read", [r for _, r in _OTHER_READS.values()], ids=_OTHER_READS
+)
+def test_the_other_read_only_gh_calls_end_read_failed_too(landing, read):
+    ln, _ = landing()
+    _reads(ln, [IO_TIMEOUT] * 3)
+    with pytest.raises(Outcome) as exc:
+        read(ln)
+    assert (exc.value.verdict, exc.value.cause) == ("refused", Cause.READ_FAILED)
 
 
 RATE_LIMITED = subprocess.CalledProcessError(
@@ -171,6 +210,7 @@ def test_a_read_still_rate_limited_after_its_waits_refuses(landing):
     with pytest.raises(Outcome) as exc:
         ln.view("headRefOid")
     assert "rate limit" in exc.value.error
+    assert exc.value.cause == Cause.READ_FAILED
     assert _sleeps(calls) == [gh_rate_limit.SECONDARY_WAIT_S] * gh_rate_limit.WAITS
 
 

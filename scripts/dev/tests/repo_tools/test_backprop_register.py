@@ -4,7 +4,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from _backprop_fakes import FakeFindings
 
+from dev import backprop
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Gap, Issue
 
@@ -66,8 +68,99 @@ def test_a_touch_hands_findings_the_gaps_detail_to_refresh_the_body():
     gap = replace(_gap(), detail="6 episodes since 2026-12-04")
     open_ = Issue(7, "FooDown fired often", "open", None)
     assert (
-        register.write(register.Action("touch", gap, open_), findings=fake)
+        register.write(register.Action("touch", gap, open_), findings=fake).line
         == "svc/FooDown: #7 touched"
     )
     assert sent["args"][:2] == ("touch", "7")
     assert sent["body"].startswith("6 episodes since 2026-12-04\n")
+
+
+def _filed(code, stdout="", stderr=""):
+    """A signal's runner that files one new gap through a `findings.py` that exits `code`."""
+
+    def fake(*args, repo=None):
+        return subprocess.CompletedProcess(args, code, stdout, stderr)
+
+    def runner(budget, now):
+        action = register.Action("open", _gap())
+        done = [register.write(action, findings=fake)]
+        return register.Outcome("alerts", [_gap()], [action], done=done)
+
+    return runner
+
+
+def _unread(budget, now):
+    raise register.Unread("findings.py history FooDown: HTTP 502")
+
+
+@pytest.mark.parametrize(
+    ("proc", "exit_code", "line"),
+    [
+        ((0, "#9 created  url\n"), 0, "svc/FooDown: #9 created  url"),
+        (
+            (1, "", "HTTP 403"),
+            1,
+            "svc/FooDown: open failed: HTTP 403",
+        ),
+        (
+            (3, "#9 refuted: closed on 2026-11-01; not reopened\n"),
+            0,
+            "svc/FooDown: open refused: #9 refuted: closed on 2026-11-01; not reopened",
+        ),
+    ],
+    ids=["written", "failed", "ruled-on"],
+)
+def test_a_run_exits_1_only_when_a_write_failed(
+    monkeypatch, capsys, proc, exit_code, line
+):
+    monkeypatch.setitem(backprop.SIGNALS, "alerts", (_filed(*proc), "gap(s)"))
+    assert backprop.main(["alerts", "--file-findings"]) == exit_code
+    assert capsys.readouterr().out.splitlines()[-1] == line
+
+
+def test_a_failed_write_outranks_an_unread_source_in_the_exit_code(monkeypatch):
+    for name in backprop.SIGNALS:
+        monkeypatch.setitem(backprop.SIGNALS, name, (_unread, "gap(s)"))
+    monkeypatch.setitem(
+        backprop.SIGNALS, "alerts", (_filed(1, "", "HTTP 403"), "gap(s)")
+    )
+    assert backprop.main(["all", "--file-findings"]) == 1
+
+
+def _named(name):
+    return replace(_gap(), name=name)
+
+
+def test_a_new_gap_is_filed_ahead_of_open_findings_ranked_above_it():
+    names = ("ADown", "BDown", "CDown")
+    findings = FakeFindings(
+        {n: [Issue(i, f"{n} fires", "open", None)] for i, n in enumerate(names, 1)}
+    )
+    gaps = [_named(n) for n in (*names, "NewDown")]
+    budget = register.Budget(writes=3, file=True)
+    out = register.settle("alerts", gaps, budget, findings)
+    assert findings.writes == [
+        ("open", "NewDown (svc) recurs"),
+        ("touch", "1"),
+        ("touch", "2"),
+    ]
+    head = register.report(out, "gap(s)").splitlines()[0]
+    assert head.endswith("; 1 past the write limit")
+
+
+def test_a_failed_lookup_stops_a_signal_before_it_writes():
+    findings = FakeFindings({"BDown": None})
+    budget = register.Budget(writes=3, file=True)
+    with pytest.raises(register.Unread):
+        register.settle("alerts", [_named("ADown"), _named("BDown")], budget, findings)
+    assert findings.writes == []
+
+
+def test_a_full_search_page_skips_a_gap_that_one_hit_fewer_opens():
+    page = [
+        Issue(n, "BarDown fired often", "fixed", "2026-11-01")
+        for n in range(register.SEARCH_LIMIT)
+    ]
+    cut_off = register.decide(_gap(), page)
+    assert cut_off.kind == "skip" and "cut off" in cut_off.reason
+    assert register.decide(_gap(), page[1:]).kind == "open"

@@ -418,9 +418,17 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
 - **Abort valves:** a failed post leaves the kept copies where they were, so the next run
   posts the same changes again rather than losing them
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_failed_post_is_retried_on_the_next_run`).
+  A chezmoi render that fails also fails the run and leaves the kept copies, so the next run
+  classifies the same changes. Only chezmoi's own answer that `main` has no such file counts as
+  one
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_failed_render_fails_the_run_and_the_next_run_classifies_the_deletion`).
   The first run on a host keeps a copy of every file and posts nothing
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_the_first_run_baselines_and_posts_nothing`).
-- **Evidence:** a `status=` line under `journalctl -t claude-guardrail-ack`, and
+- **Evidence:** the post names every unexplained file before the first diff, because Discord's
+  limit cuts the end, and `journalctl -t claude-guardrail-ack` holds one `unexplained:` line for
+  each
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_post_cut_at_discords_limit_still_names_every_file`).
+  The same tag holds a `status=` line for each run, and
   `claude-guardrail-ack.prom`, which `ClaudeGuardrailAckFailed` and
   `ClaudeGuardrailAckNotReporting` read. The auditd record of the same change names the
   writing process.

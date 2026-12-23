@@ -604,9 +604,10 @@ script through one `NOPASSWD` sudoers line, and its verbs come in two tiers:
   rule keywords, addresses, ports, paths and flag names. Every other value becomes a
   placeholder.
 
-Anything not listed is refused. `rootq --help` lists the verbs and the allowlist. The agent
-user has no sudo, so it runs `rootq-socket` with the same verbs, which asks a root helper
-through `/run/homelab-rootq.sock` (#6350).
+Anything not listed is refused. `rootq --help` lists the verbs, and a path that is not on the
+allowlist is refused with the paths that verb takes. The agent user has no sudo, so it runs
+`rootq-socket` with the same verbs, which asks a root helper through `/run/homelab-rootq.sock`
+(#6350).
 *The root inspector* below has the grant, its limits and how to
 take it back.
 
@@ -652,8 +653,9 @@ a need appears.
   because `sys_user` owns it and the caller already reads it. Each entry matches a file the
   caller cannot read without root: the netplan files are 0600, `/etc/ufw/user.rules`, `user6.rules` and the k3s
   units under `/etc/systemd/system` are 0640, and `/etc/cron.d` is 0700.
-- **rootq refuses every DENY path, for every verb.** It tests DENY before it resolves the
-  path, so a DENY path gets the same refusal whether it exists or not.
+- **rootq refuses every DENY path, for every verb.** It tests DENY first, then the allowlist,
+  and only then resolves the path. A DENY path therefore gets one answer whether it exists or
+  not, and so does an unlisted path.
   `/etc/rancher/k3s/manifests/` is denied as a whole, because it holds every staged role's
   `secret.yaml`.
 - **rootq cannot stat a file in the agent user's home**, which root does not own. The role therefore makes `~/.config/gh` and `~/.config/homelab-ui`
@@ -834,7 +836,9 @@ still reads the command the session typed.
 Auto mode takes no rewrite (#9004). Its classifier reviews the call before the hook runs and
 refuses any call whose input a hook then changed. So in auto mode a `uv-python` rewrite becomes a
 `deny` whose reason names the rewritten command. The retry sends that command, which `uv-python`
-leaves as it is.
+leaves as it is. In auto mode `uv-python` leaves a command alone, with no `deny`, when every
+program it would route is `python3 -c` or a here-document on stdin that imports only the standard
+library (`.claude/hooks/uv-python.py:_runs_on_the_host`).
 
 The rewrite rides in the same `hookSpecificOutput` as the verdict. Per the Claude Code 2.1.267
 bundle, a `deny` drops the `updatedInput` and the call keeps the text as typed, an `ask`

@@ -161,6 +161,17 @@ def test_a_snapshot_with_a_stale_pid_file_starts_and_answers_the_catalog() -> No
 
 @pytest.mark.image
 @pytest.mark.usefixtures("docker_available")
+@pytest.mark.parametrize("lost", ["global/pg_control", "PG_VERSION", "pg_wal"])
+def test_a_directory_that_lost_a_marker_is_checked_and_reads_bad(lost: str) -> None:
+    proc = _run_in_image(f"rm -r /drill/pgdata/{lost}")
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert lines[0].startswith("postgres bad pgdata: "), lines
+    assert lines[1:] == ["postgres_checked=1 postgres_bad=1"]
+
+
+@pytest.mark.image
+@pytest.mark.usefixtures("docker_available")
 def test_a_truncated_pg_control_fails_the_drill(tmp_path: Path) -> None:
     """The probe reports the directory bad, and the drill fed that log stamps no success."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory

@@ -107,7 +107,8 @@ class State:
         reset to 0 by each check on an `ok` result.
       n8n_streaks: Per-workflow consecutive-failure streaks (`checks.service.check_n8n`).
       b2_probe: The B2 gate's cache (`checks.b2.check_b2_reachable`).
-      b2_storage: The B2 storage-usage cache (`checks.b2.check_b2_storage`).
+      b2_storage: When the last completed B2 listing ran and its verdict, or None before the
+        first (`checks.b2.check_b2_storage`).
       r2_probe: The R2 usage cache (`checks.r2.check_r2_usage`).
       b2_lock_probe: The B2 Object Lock cache (`checks.b2.check_b2_object_lock`).
       r2_lock_probe: The R2 etcd lock canary cache (`checks.r2.check_r2_etcd_lock`).
@@ -130,9 +131,7 @@ class State:
             "ttl": 0.0,
         }
     )
-    b2_storage: StampedCache = field(
-        default_factory=lambda: {"ts": 0.0, "ok": False, "msg": "not yet probed"}
-    )
+    b2_storage: tuple[float, CheckResult] | None = None
     r2_probe: ProbeCache = field(default_factory=_never_probed)
     b2_lock_probe: ProbeCache = field(default_factory=_never_probed)
     r2_lock_probe: ProbeCache = field(default_factory=_never_probed)

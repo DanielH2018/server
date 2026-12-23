@@ -71,8 +71,9 @@ def park_line(result: Mapping[str, str], verdict_line: str = "") -> str:
     - one that never started, because another landing of the PR is live
       (`land_lib/pr_lock.py`, `next=follow:land`). That landing's verdict is the PR's, and the
       line quotes the command that waits on it;
-    - one a rule refused before its merge (`land_lib/slots.py`, `refused` with `next=rerun`),
-      which merged nothing;
+    - one refused before its merge for a reason a re-run clears (`refused` with
+      `next=rerun`: a landing rule of `land_lib/slots.py`, cause `master-moved` or cause
+      `read-failed`), which merged nothing;
     - one that merged and ended `deploy-failed` behind a `DEPLOY_HOLD` whose failed names are
       not this PR's services. A hold that names no failure, or a PR with no service, parks
       too, marked `unattributed` for the root coordinator.

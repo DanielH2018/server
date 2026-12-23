@@ -169,9 +169,11 @@ VERDICT_STATUS_CONTEXT = "homelab/promote-verdict"
 # registry's tags two or three times as often, so one 5xx among them would end a wait that
 # would have succeeded. A read in the wait that fails with a 5xx is tried
 # again, READ_RETRY_S apart, up to READ_ATTEMPTS reads in all. Any other failure, and a
-# missing or empty variable, still ends the run at once.
+# missing or empty variable, still ends the run at once. The exception is a 404 on one of
+# `prod` and `last-good` beside the other, which is read again up to ABSENT_REREADS times.
 READ_ATTEMPTS = 3
 READ_RETRY_S = 10
+ABSENT_REREADS = 3
 _SERVER_ERROR = re.compile(r"\bHTTP 5\d\d\b")
 
 # `<T> failed=<names>`, the one hold form the revert rule may pass. `settle` writes it.
@@ -592,8 +594,8 @@ class Settled:
     Attributes:
         stop: `(verdict, reason)` when the run ends here, else None.
         held: the revertible hold as `(commit, names)`, or None when DEPLOY_HOLD is `none`.
-        prod: `prod`'s digest, or None when the tag is absent.
-        last_good: `last-good`'s digest, or None when the tag is absent.
+        prod: `prod`'s digest, or None on a first run, when neither tag exists.
+        last_good: `last-good`'s digest, or None on a first run.
         hold: the DEPLOY_HOLD value read, which `tag` compares before it moves `prod`.
         in_flight: `prod`'s run is still verifying, and `supersedable` let T take it over.
         lost_settle: `(commit, digest)` of `prod` when the run that moved it ended without its
@@ -636,6 +638,41 @@ def _read[T](read: Callable[[], T], what: str, sleep: Callable[[float], None]) -
     return read()
 
 
+def _read_tags(
+    digest: Callable[[str], str | None],
+    not_found: Callable[[str], str],
+    sleep: Callable[[float], None],
+) -> tuple[str | None, str | None]:
+    """The digests `prod` and `last-good` name, both None on a first run and never just one.
+
+    One tag that reads absent beside the other is read again up to ABSENT_REREADS times,
+    READ_RETRY_S apart, because GHCR has answered 404 for a tag that exists.
+
+    Raises:
+        forge.ForgeError: a read failed (`_read`), or exactly one tag still reads absent
+            after its re-reads (`forge.require_first_run`).
+    """
+    found = {
+        tag: _read(functools.partial(digest, tag), tag, sleep)
+        for tag in (PROD_TAG, LAST_GOOD_TAG)
+    }
+    for reread in range(1, ABSENT_REREADS + 1):
+        absent = [tag for tag, named in found.items() if named is None]
+        if len(absent) != 1:
+            break
+        [tag] = absent
+        print(
+            f"promote.py: {tag} reads absent beside the other tag ({not_found(tag)}); "
+            f"reading it again in {READ_RETRY_S}s ({reread} of {ABSENT_REREADS})",
+            file=sys.stderr,
+        )
+        sleep(READ_RETRY_S)
+        found[tag] = _read(functools.partial(digest, tag), tag, sleep)
+    prod, last_good = found[PROD_TAG], found[LAST_GOOD_TAG]
+    forge.require_first_run(prod, last_good, not_found)
+    return prod, last_good
+
+
 # DECIDED: a hold without a reset (H1.1b) leaves `prod` on the failed T while `last-good` stays
 # behind, and that difference outlives the operator's clear of DEPLOY_HOLD. So `settle` tags
 # T's digest `held` when it leaves `prod` there, and a `prod` that names the `held` digest is
@@ -658,13 +695,14 @@ def wait_settled(
     Each poll re-reads the hold, so a `failed=` hold that a `settle` writes ends the wait. A
     `prod` that names the `held` tag's digest ends it too: a hold without a reset settled it.
     A read of the hold or a digest that fails with a 5xx is retried (`_read`) before it ends
-    the run, and so is the `superseding` digest read that `supersedable` makes.
+    the run, and so is the `superseding` digest read that `supersedable` makes. A 404 on one
+    of `prod` and `last-good` beside the other is retried too (`_read_tags`).
 
     Args:
         hold: DEPLOY_HOLD's value, or None when the variable is missing.
         digest: the digest a tag names, or None when the tag is absent.
         not_found: the trace of a tag's latest 404 (`forge.Registry.not_found`), which the
-            error for an absent `prod` names.
+            error for a tag absent beside the other names.
         sleep: waits the given seconds.
         clock: monotonic seconds.
         revert_rule: whether a `failed=` hold may be passed.
@@ -678,8 +716,8 @@ def wait_settled(
     Raises:
         Whatever `hold`, `digest` and `supersedable` raise, other than a 5xx they recover
         from within READ_ATTEMPTS reads.
-        forge.ForgeError: `prod` reads absent while `last-good` names a digest
-            (`forge.require_first_run`).
+        forge.ForgeError: exactly one of `prod` and `last-good` still reads absent after its
+            re-reads (`forge.require_first_run`).
     """
     started = clock()
     idle_since: float | None = None
@@ -693,10 +731,7 @@ def wait_settled(
         held = None if read.clear else revertible(value, revert_rule)
         if not read.clear and held is None:
             return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
-        prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
-        last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
-        if prod is None:
-            forge.require_first_run(last_good, not_found(PROD_TAG))
+        prod, last_good = _read_tags(digest, not_found, sleep)
         if last_good is None or prod is None or prod == last_good:
             return Settled(None, held, prod, last_good, value)
         if _read(lambda: digest(HELD_TAG), HELD_TAG, sleep) == prod:
