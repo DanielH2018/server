@@ -26,7 +26,6 @@ from functools import partial
 
 
 from dev.fanout_lib.brief import lands
-from dev.fanout_lib.land_result import reland_command
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.delta_confirm import split_confirmed
 from dev.fanout_lib.review.review_ci import (
@@ -40,6 +39,7 @@ from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
     PR_CI_RED,
     Landing,
+    left_reviewed,
     out_of_time,
 )
 from dev.fanout_lib.review.review_prompts import ci_fix_review_prompt
@@ -110,12 +110,7 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
                 return landing, held
     head = pr_head(pipe.run, record.pr, repo)
     if not lands(pipe.host, repo) and not server_lands(pipe, head):
-        why = (
-            f"the CI fix of {record.pr} passed its review at head {head[:8]}, and the "
-            f"pipeline did not land it: {record.land_hold}. Land it with "
-            f"`{reland_command(number)}`"
-        )
-        return landing, _needs_input(record.pr, why)
+        return landing, left_reviewed(record.pr, "CI fix", head, record.land_hold)
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     record.ci_resumed = True
