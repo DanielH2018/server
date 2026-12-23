@@ -30,6 +30,20 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{# Whether opening the window would help, as one spell: the state of
+   binary_sensor.bedroom_window_opening_would_help. A spell starts on a 'stale' or 'cool' verdict while
+   `can_open` (home, awake, window not open). It ends only on 'none', so leaving, sleeping or opening the
+   window keeps `held`. A missing reading keeps `held` too, because ventilation_advice reads one as 'none'. #}
+{%- macro open_window_spell(indoor_temp, outdoor_temp, outdoor_pm, outdoor_pm10, air_stale,
+                            can_open, held) -%}
+{%- if none in [indoor_temp, outdoor_temp, outdoor_pm, outdoor_pm10] | map('float', none) | list -%}
+{{ held }}
+{%- else -%}
+{%- set verdict = ventilation_advice(indoor_temp, outdoor_temp, 0, outdoor_pm, air_stale, outdoor_pm10) -%}
+{{ verdict != 'none' and (held or can_open) }}
+{%- endif -%}
+{%- endmacro -%}
+
 {# The outdoor pollutants over their caps, each with its reading ("PM2.5 80, PM10 120"), or '' when
    neither is over. An unavailable reading counts as clean. #}
 {%- macro outdoor_pm_over(outdoor_pm, outdoor_pm10, pm_safe=25, pm10_safe=50) -%}

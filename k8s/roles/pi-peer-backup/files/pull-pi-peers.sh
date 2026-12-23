@@ -1,7 +1,7 @@
 #!/bin/bash
-# Pull daniel-pi's wg-easy peer configs (wg0.conf/wg0.json — WireGuard private keys)
-# into the Longhorn-backed /data PVC, so an SD-card death on the Pi doesn't mean
-# re-enrolling every VPN client. The Longhorn 03:30 nightly carries the PVC to B2.
+# Pull daniel-pi's wg-easy state (wg-easy.db, v15's database of peers and settings, with
+# wg0.conf and v14's wg0.json — WireGuard private keys) into the Longhorn-backed /data PVC, so
+# an SD-card death on the Pi doesn't mean re-enrolling every VPN client. The Longhorn 03:30 nightly carries the PVC to B2.
 #
 # sudo rsync on the Pi (NOPASSWD sudo for the ubuntu user) is REQUIRED: the files are
 # root:root 0600/0640. StrictHostKeyChecking=yes against the known_hosts pin committed in
@@ -23,7 +23,8 @@
 # directory), HC_PING_URL (optional Healthchecks.io ping),
 # VERDICT_CONFIGMAP (optional; the ConfigMap the verdict is written to, empty for none),
 # and HOSTNAME (a pod name starting pi-peer-backup-deploy-gate- skips the ping and the
-# export). Reads the SSH identity at /ssh/id and writes to /data/peers.
+# export). Reads the SSH identity at /ssh/id and writes to PEERS_DIR (optional, default
+# /data/peers).
 set -uo pipefail
 
 for arg in "$@"; do
@@ -34,7 +35,7 @@ done
 
 : "${PI_SRC:?}"
 # Subdir, not /data: /data is root-owned, so rsync -a's final set-times on it EPERMs (exit 23).
-DEST=/data/peers
+DEST="${PEERS_DIR:-/data/peers}"
 
 # ssh refuses a group-readable identity file, so stage a private 0400 copy we own.
 install -m 0700 -d "$HOME/.ssh"
@@ -117,10 +118,16 @@ if [ "$RC" -ne 0 ]; then
   exit 1
 fi
 
+# wg-easy v15 keeps every peer in the database, so a copy without it restores no VPN client.
+if [ ! -s "$DEST/wg-easy.db" ]; then
+  push down "pulled but wg-easy.db is missing or empty in the backup copy"
+  exit 1
+fi
+
 # Floor: an empty source can rsync clean, with no --delete, leaving a stale copy; expect >=2 files.
 FILES=$(find "$DEST" -type f | wc -l | tr -d '[:space:]')
 if [ "${FILES:-0}" -lt 2 ]; then
-  push down "pulled but only ${FILES:-0} file(s) in /data (expected >=2: wg0.conf + wg0.json)"
+  push down "pulled but only ${FILES:-0} file(s) in /data (expected >=2: wg-easy.db + wg0.conf)"
   exit 1
 fi
 

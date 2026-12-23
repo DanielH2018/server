@@ -42,3 +42,17 @@ def test_abc_and_config_install_share_the_estate_uid_and_gid() -> None:
     [install] = [c for c in _pod()["initContainers"] if c["name"] == "config-install"]
     assert install["securityContext"]["runAsUser"] == estate["puid"]
     assert install["securityContext"]["runAsGroup"] == estate["pgid"]
+
+
+def test_root_s6_can_drop_to_abc_and_signal_it() -> None:
+    [container] = [c for c in _pod()["containers"] if c["name"] == ROLE]
+    capabilities = container["securityContext"]["capabilities"]
+    assert capabilities["drop"] == ["ALL"]
+    assert set(capabilities["add"]) == {
+        "CHOWN",
+        "SETUID",
+        "SETGID",
+        "FOWNER",
+        "DAC_OVERRIDE",
+        "KILL",
+    }

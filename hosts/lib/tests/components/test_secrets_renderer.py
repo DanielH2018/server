@@ -17,7 +17,7 @@ from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.environment import RenderError
-from secrets_mgmt.host_secrets import tree_keys
+from secrets_mgmt.consumers import tree_keys
 
 SCRIPT = REPO / "hosts" / "lib" / "homelab-secrets"
 REAL_COMPONENT = REPO / "hosts" / "components" / "secrets-unit"

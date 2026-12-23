@@ -7,6 +7,12 @@ kopia setup), and every credential needed to reach it is
 in SOPS — which remains DR-closed (age host keys backed up out-of-band +
 an off-box recovery recipient), so the capability survives a total loss.
 
+**If daniel-server survives, do not start here.** Its disk holds a copy of the volumes, usually
+newer than the backup, and some volumes have no backup at all. Follow
+[daniel-box is dead, daniel-server survives](break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives):
+restore the etcd snapshot, rejoin daniel-server, read its replicas, and come back to this page
+only for a volume with no usable copy there.
+
 To restore one claim, or one file, on a cluster that is otherwise healthy, use *Restoring one
 claim on a healthy cluster* instead of the total-loss procedure.
 
@@ -67,11 +73,13 @@ decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypt
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.
 Close that leg by keeping the complete kit in ONE off-site place: the age key plus a repo
 bundle refreshed whenever the key backup is (or after a `secrets.yml` change), with the
-`claude` issue register exported beside it:
+`claude` issue register and Claude's memory notes beside it. Run the block on daniel-box, which
+holds the notes:
 
 ```bash
 git bundle create "homelab-$(date +%F).bundle" --all
 uv run python scripts/dev/findings.py export --out "homelab-register-$(date +%F).json"
+(umask 077 && tar -czf "homelab-memory-$(date +%F).tar.gz" "$HOME"/.claude/projects/*/memory)
 uv run python scripts/secrets_mgmt/recovery_kit.py record   # then commit secrets/recovery_kit.yml
 # recover: git clone homelab-YYYY-MM-DD.bundle server
 #   then, operator-only: sops -d needs the age key beside it, and prints every secret
@@ -98,6 +106,17 @@ its body, comments, labels and closing PRs. It reads the register in `created:` 
 because gh's label-filtered list stops at 1000 issues; a slice that reaches the cap is split
 in half, and a single day at the cap fails the export rather than writing a short file. It
 takes about a minute per 1000 issues.
+
+Claude's memory notes exist only on the lab's hosts, so the kit carries the `memory` folder of
+every project under `~/.claude/projects`. The `umask` makes the archive readable by its owner
+only. The archive belongs in the kit only: the notes are private, so never commit it or attach it
+to an issue, and delete the local file once the kit holds it. To put the notes back on a rebuilt
+daniel-box, run this as `ubuntu`, before the first Claude session there writes notes of its own.
+It overwrites a note of the same name:
+
+```bash
+tar -C / -xzf homelab-memory-YYYY-MM-DD.tar.gz
+```
 
 ## The external dead-man's switch
 
@@ -263,10 +282,13 @@ the per-volume map and each exclusion's rationale:
 
    - **Gate 3 refuses on every original volume.** Each PVC comes back bound to its original
      Longhorn `Volume` CR, which has no `fromBackup`. The script reports such a volume as
-     `bound to its original volume`, not as `provisioned empty`. A volume that is healthy
-     kept its replicas and needs no restore. A faulted one has lost its data: delete it in
-     the Longhorn UI, then restore the backup under the same name so the snapshot's PV binds
-     to it.
+     `bound to its original volume`, not as `provisioned empty`. A volume that is `healthy` or
+     `degraded` kept a replica and needs no restore. **A `faulted` one has not necessarily lost
+     its data.** While daniel-server is off or has not rejoined, every volume whose surviving
+     copy is there reads `faulted`. Delete a faulted volume only when daniel-server is up and
+     holds no usable copy of it, by *Does daniel-server hold a usable copy?* below. Then
+     delete it in the Longhorn UI, and restore the backup under the same name so the snapshot's
+     PV binds to it.
    - **Gate 2 can pass without a sync.** The snapshot's `BackupVolume` CRs satisfy it, and
      they list the backups that existed when the snapshot was taken. Force Backup → Sync
      anyway, so a backup pruned since then is not offered for a restore.
@@ -279,6 +301,69 @@ the per-volume map and each exclusion's rationale:
 6. **Verify**: `uv run python scripts/diagnostics/probe.py targets` and `health <svc>` for the
    restored tier; `probe.py ha verify-automations` for HA; `probe.py monitors` stops listing
    firing alerts as services come up.
+
+## Does daniel-server hold a usable copy?
+
+Answer this for each `faulted` volume before you delete it, because the delete also removes the
+copy on daniel-server's disk. The commands in steps 1 to 3 are read-only. Nobody has run this
+check after a real loss of daniel-box, so when a step is unclear, keep the volume.
+
+1. Confirm that daniel-server is back. READY must read `True`. Until it does, no answer below
+   counts, and no volume may be deleted:
+
+    ```bash
+    kubectl -n longhorn-system get nodes.longhorn.io daniel-server
+    ```
+
+1. List the volume's copies on daniel-server:
+
+    ```bash
+    kubectl -n longhorn-system get replicas.longhorn.io \
+      -l longhornvolume=<vol>,longhornnode=daniel-server \
+      -o custom-columns=REPLICA:.metadata.name,LAST_HEALTHY:.spec.lastHealthyAt,FAILED:.spec.failedAt,DIR:.spec.dataDirectoryName
+    ```
+
+    - **A row with a time under LAST_HEALTHY is a copy to keep.** A time under FAILED does not
+      mean that the data is gone. A cold start fails every replica of every attached volume, and
+      Longhorn then salvages them (*After a whole-cluster cold start*, below). Give the automatic
+      salvage time to run. If the volume stays `faulted`, use *Salvage* on it in the Longhorn UI
+      (**operator-only**).
+    - **A row with no time under LAST_HEALTHY** is a replica that never finished building. It is
+      not a usable copy.
+    - **When FAILED is older than the volume's newest backup**, the backup holds newer data than
+      the copy. Prefer the backup, and keep the copy until the restore is checked.
+
+1. Look for a copy that no Replica object names. Longhorn may have built it after the snapshot was
+   taken. It lists such a directory as an Orphan:
+
+    ```bash
+    kubectl -n longhorn-system get orphans.longhorn.io -o json \
+      | jq -r '.items[] | select(.spec.nodeID == "daniel-server") | [.metadata.name, (.spec.parameters | tostring)] | @tsv' \
+      | grep <vol>
+    ```
+
+    A match is a copy to keep, so delete neither the Orphan nor the volume. Deleting an Orphan
+    deletes its directory. Longhorn documents how to
+    [export a volume from one replica directory](https://longhorn.io/docs/1.13.0/advanced-resources/data-recovery/export-from-replica/).
+
+1. Confirm the answer on the disk (**operator-only**, on daniel-server). A usable copy has a
+   directory named as DIR shows, with a `volume-head-*.img` file in it. No directory for the
+   volume means that daniel-server holds no copy:
+
+    ```bash
+    sudo ls -l /var/lib/longhorn/replicas/ | grep <vol>
+    ```
+
+**Only when daniel-server is Ready and these steps find no usable copy** may you delete the volume
+and restore its backup.
+
+To list the claims whose volume has no backup, run this read. Many of them can be rebuilt, by
+*What is and isn't in the backupstore*. For the others, the copy on daniel-server is the only one:
+
+```bash
+kubectl -n longhorn-system get volumes.longhorn.io -o json \
+  | jq -r '.items[] | select((.status.lastBackupAt // "") == "") | .status.kubernetesStatus.pvcName' | sort
+```
 
 ## Restoring one claim on a healthy cluster
 
@@ -872,7 +957,6 @@ coverage window passes instead of skipping it. Check 8 also pages at once when t
 list is non-empty and no candidate has a seen entry, because that means the drill's state did
 not persist.
 
-What is still not covered: each night proves one volume, so at any moment the fleet-wide claim is
 What is still not covered: each night proves one volume, so at any moment the fleet-wide claim is
 "every volume restored within the last cycle," not "every volume restores right now." A full-cluster restore is also still rationed: at 16 MiB blocks
 (set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until

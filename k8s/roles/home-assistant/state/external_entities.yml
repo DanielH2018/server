@@ -8,8 +8,6 @@ entities:
   - automation.bedroom_bedtime_prompt
   - automation.bedroom_co2_calibration_reminder
   - automation.bedroom_color_tracking
-  - automation.bedroom_display_go_ambient_when_dark_or_sleeping
-  - automation.bedroom_display_keep_dashboard_up
   - automation.bedroom_fallback_wake_no_watch_alarm
   - automation.bedroom_fan_manual_override_detect
   - automation.bedroom_fan_startup_reconcile
@@ -69,7 +67,6 @@ entities:
   - light.0x001788010ff47ed0
   - light.0x001788010ff4ac53
   - light.bedroom_lights
-  - media_player.bedroom_display
   - notify.pixel_9_pro
   - notify.pixel_watch_3
   - number.0x001788010ff46108_effect_speed
