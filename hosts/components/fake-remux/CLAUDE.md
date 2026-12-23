@@ -52,9 +52,10 @@ what is specific to the host timers: the schedule, the lock, and the contract be
   `mkv-attachment-repair`) to node_exporter's textfile directory, with max-ages derived from
   each cron's own cadence (`fake_remux_*_max_age_hours` — a grace shorter than the gap flaps,
   one much longer clears the DOWN it exists to make sticky) and a deadline of two health periods
-  plus 300 s rendered from `fake_remux_health_cron_minute`. The rules in
-  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them,
-  and a `status=` syslog line per state file carries the message.
+  plus 300 s rendered from `fake_remux_health_cron_minute`. The `MkvAttachmentRepair*` rules in
+  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read the repair's verdict. A
+  failed scan or reconcile pages nobody: it shows only in its state file and in the `status=`
+  syslog line that carries each message.
 - **Next-run review:** before widening scope (a looser detection threshold, a higher cap,
   a second library root), read `outcomes.jsonl` and the Discord log for what the previous
   runs actually replaced and what they got wrong.
