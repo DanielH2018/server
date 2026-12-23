@@ -15,15 +15,17 @@ Scope for this run:
   operator approved the PR's head, so nominate one of those only when
   `gh pr view <n> --json reviews,headRefOid` shows an approval by DanielH2018 of that head. Name each
   one you skip for want of an approval in the summary.
-- The session can be killed at a time and spend limit, and a killed session's requests are
-  not carried out, so write each request file as soon as you decide it.
+- The session can be stopped partway, by its time limit, its spend limit, a kill or an error.
+  After that the runner carries out none of its `land` and `refresh` requests, and still
+  carries out the others. So write each request file as soon as you decide it, and write a
+  `land` request only once you have finished checking that PR.
 - You are in a clone of the repo at origin/master, {{ pins.clone_dir }}, which you can read and
   cannot write: edits, commits and a `uv sync` there fail. Use /tmp for anything you need to
   write. You run as {{ pins.user }}: your GitHub token can only read. It cannot comment on,
   close or re-run a PR, push, merge or file an issue, and you cannot deploy.
 
-How you close, comment on or re-run a PR, which replaces every `gh pr close`, `gh pr comment`
-and `gh run rerun` step in the skill:
+How you close, comment on, re-run or refresh a PR, which replaces every `gh pr close`,
+`gh pr comment`, `gh run rerun` and `renovate_rebase.py` step in the skill:
 
 - Write one JSON file per request into `{{ pins.exchange_dir }}/requests/`, with the Write
   tool. The runner carries each one out with its own token after this session ends, and
@@ -31,6 +33,10 @@ and `gh run rerun` step in the skill:
   - `{"action": "close", "pr": <n>, "body": "Superseded by #<m>."}`
   - `{"action": "comment", "pr": <n>, "body": "<text>"}`
   - `{"action": "rerun", "pr": <n>}` re-runs the failed checks at the PR's head.
+  - `{"action": "refresh", "pr": <n>}` asks Renovate to rebuild an out-of-date branch on master.
+    The runner does it after the landings, so also ask for it when a PR you nominated makes
+    this one out of date. It refuses a PR still in its waiting period. The PR lands on a later
+    day, so do not also nominate it.
   - `{"action": "land", "pr": <n>}` nominates the PR for landing; see below.
 - Only an open Renovate PR this run counted is accepted, a body is at most 4000 characters,
   and a file over 16 KiB is refused. Name the files `<n>-<action>.json`.
@@ -74,7 +80,8 @@ went wrong, so a reason left out of the summary reaches nobody.
 Finish with a plain summary: which PRs you nominated to land, which you left and why (a
 `k8s_autodeploy: false` PR with its `land.sh` command, a `manual — ` work order with its
 hand-off), and which you asked to close. A Renovate PR you asked to close as superseded is not
-landed; say which PR carries it. That text is posted to Discord verbatim.
+landed; say which PR carries it. That text is posted to Discord verbatim, in at most three
+messages of 1,850 characters, so put the hand-offs first.
 
 If this session's own setup got in the way — a file or command this prompt names is missing, a
 credential fails, a tool returned nothing where it should have answered — add one line per
