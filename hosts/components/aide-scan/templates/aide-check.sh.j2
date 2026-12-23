@@ -34,7 +34,8 @@
 #   The files package triggers regenerate, such as the initrd and the module index, are listed in
 #   DERIVED. Each is explained only by a dpkg.log entry since the baseline for a package that
 #   writes that kind of file (a kernel package for the initrd, a GRUB or kernel package for
-#   grub.cfg, the package that owns the source for a .pyc). The top-level usr-merge links
+#   grub.cfg, the package that owns the source for a .pyc), and pages whatever the log holds
+#   when a user other than root owns it or can write it. The top-level usr-merge links
 #   (/bin and the rest) are judged on their target alone. A package-owned symlink must still
 #   resolve to a package file, with three exceptions: a `homelab-*` package's link (outside
 #   PERSIST) at a tmpfs output its secrets manifest declares, pointing at that output in
@@ -53,8 +54,10 @@
 # - The login, privilege, startup and code-loading files in PERSIST, owned or not: sudoers, sshd,
 #   PAM, cron, the user and group databases, the loader and module config, shell startup files,
 #   apt hooks, sources and keys, udev rules, systemd units and drop-ins, rc.local, init scripts,
-#   MOTD scripts, /usr/local/sbin and every authorized_keys. The units the k3s installer and
+#   MOTD scripts, /usr/local/sbin and every authorized_keys. A removed one pages too, except a
+#   copy dpkg or ucf left beside it (LEFTOVER). The units the k3s installer and
 #   snapd write are listed in ROLE_WRITTEN and are judged only when a package owns them.
+#   /etc itself is in PERSIST for its owner and permissions.
 #   snapd's udev rules are explained only beside a new revision of their snap, and only while
 #   every key in them only matches, sets ENV or jumps (SNAPD_UDEV). A change to passwd, group,
 #   shadow or gshadow is explained only when every line that differs from the copy the baseline
@@ -64,8 +67,8 @@
 #   1, and nothing else changed, on an account the arm's record in applied.json lists as expired.
 # - An added or changed /usr/local/bin entry named like a command a package installs, because
 #   root's PATH reaches /usr/local/bin first. The roles' own scripts there have no such twin.
-# - Any of the above, or any package-owned /etc path, whose owner, group or permissions changed,
-#   since a package digest cannot see that. Outside PERSIST, an install or upgrade of a package
+# - Any of the above, or any package-owned /etc path, whose owner, group, permissions, ACL or
+#   file capabilities changed, since a package digest cannot see that. Outside PERSIST, an install or upgrade of a package
 #   that owns it in the window explains it, but a homelab package's only under /etc, because
 #   those upgrade several times a day. Its content is then judged as for any other change.
 # A symlink is explained when it resolves to a package-owned path (alternatives, systemd enable
@@ -132,7 +135,7 @@ ORIGINALS=/var/lib/homelab-aide-originals
 # The second group is where an unpackaged unit, apt source or key, MOTD script or PATH-first
 # binary would take effect; the files the roles write there are ROLE_WRITTEN's, and
 # /usr/local/bin is judged by name below.
-PERSIST='^/(etc/(sudoers$|sudoers\.d/|ssh/|pam\.d/|pam\.conf$|security/|ld\.so\.preload$|ld\.so\.conf$|ld\.so\.conf\.d/|crontab$|cron\.[a-z]+/|passwd$|shadow$|group$|gshadow$|environment$|profile$|profile\.d/|bash\.bashrc$|apt/apt\.conf\.d/|udev/rules\.d/|modprobe\.d/|modules-load\.d/|modules$|systemd/system/|apt/(sources\.list\.d/|trusted\.gpg\.d/|keyrings/)|update-motd\.d/|rc\.local$|init\.d/)|usr/local/sbin/|var/spool/cron/|root/\.(bashrc|profile|bash_profile)$|root/\.ssh/authorized_keys|home/[^/]+/\.ssh/authorized_keys|var/lib/[^/]+/\.ssh/authorized_keys)'
+PERSIST='^/(etc$|etc/(sudoers$|sudoers\.d/|ssh/|pam\.d/|pam\.conf$|security/|ld\.so\.preload$|ld\.so\.conf$|ld\.so\.conf\.d/|crontab$|cron\.[a-z]+/|passwd$|shadow$|group$|gshadow$|environment$|profile$|profile\.d/|bash\.bashrc$|apt/apt\.conf\.d/|udev/rules\.d/|modprobe\.d/|modules-load\.d/|modules$|systemd/system/|apt/(apt\.conf$|sources\.list$|sources\.list\.d/|trusted\.gpg\.d/|keyrings/)|update-motd\.d/|rc\.local$|init\.d/)|usr/local/sbin/|var/spool/cron/|root/\.(bashrc|profile|bash_profile)$|root/\.ssh/authorized_keys|home/[^/]+/\.ssh/authorized_keys|var/lib/[^/]+/\.ssh/authorized_keys)'
 SYSTEM='^/(usr|bin|sbin|lib|lib32|lib64|libx32|boot)(/|$)'
 # Unpackaged files under PERSIST that this repo's own tooling writes, so a deploy does not page.
 # Each is passed over only while no package owns it. A symlink to one (a `systemctl enable` link)
@@ -140,6 +143,9 @@ SYSTEM='^/(usr|bin|sbin|lib|lib32|lib64|libx32|boot)(/|$)'
 # packages install their own units under /usr/lib/systemd/system, which a package owns.
 # hosts/tests/host_checks/test_aide_check_role_written.py holds the installer names to this list.
 ROLE_WRITTEN='^/etc/systemd/system/(k3s(-agent)?\.service(\.env)?|snap-[a-z0-9-]+-[0-9]+\.mount)$'
+# The names dpkg and ucf give the other version of a conffile. Every reader of a PERSIST directory
+# skips them, so removing one changes nothing.
+LEFTOVER='\.(dpkg|ucf)-(dist|new|old)$'
 # DECIDED: snapd's generated udev rules are not ROLE_WRITTEN (#7929). A udev rule runs as root
 # on device events, so the name alone explains nothing. One is explained only while no package
 # owns it, it is a regular file, the same report adds a mount unit for a new revision of that
@@ -306,8 +312,10 @@ report_entries() {
 }
 
 # Prints "kind<TAB>type<TAB>pug<TAB>scope<TAB>path" for each report entry in a paged tree.
-# p, u and g are columns 5-7 of the summary; an added entry's summary is the file type then all
-# `+`, a removed one's all `-`.
+# pug reads `pug` for a changed owner, group or permissions, columns 5-7 of the summary, else
+# `acl` for a changed ACL or file capabilities, columns 14 and 18, else `-`. AIDE prints a space
+# in column 18 for a file without capabilities, so any mark but a space, `.` or `:` is a change.
+# An added entry's summary is the file type then all `+`, a removed one's all `-`.
 paged_entries() {
   report_entries \
     | PERSIST="$PERSIST" SYSTEM="$SYSTEM" DERIVED="$DERIVED" LOCAL_BIN="$LOCAL_BIN" awk -F '\t' '
@@ -320,7 +328,7 @@ paged_entries() {
       else if (path ~ ENVIRON["SYSTEM"]) scope = (path ~ ENVIRON["DERIVED"]) ? "derived" : "system"
       else if (path ~ /^\/etc\//) scope = "etc"
       else next
-      pug = (kind == "changed" && substr(s, 5, 3) ~ /[pug]/) ? "pug" : "-"
+      pug = (kind != "changed") ? "-" : (substr(s, 5, 3) ~ /[pug]/) ? "pug" : ((substr(s, 14, 1) substr(s, 18, 1)) ~ /[^ .:]/) ? "acl" : "-"
       print kind "\t" substr(s, 1, 1) "\t" pug "\t" scope "\t" path
     }'
 }
@@ -493,20 +501,31 @@ line_edit_paths() {
     "$FS_ROOT$HOST_MANIFEST" 2>/dev/null
 }
 
+# Whether the uid $2 owns $1 and its mode lets neither its group nor every user write it. A path
+# that is gone passes, since there is nothing left to write.
+written_by_root_only() {
+  local uid mode
+  [[ -e "$1" ]] || return 0
+  read -r uid mode < <(stat -c '%u %a' -- "$1") && [[ "$uid" == "$2" ]] && ((!(8#$mode & 8#022)))
+}
+
 # Prints "path (reason)" for each paged entry no package explains. Reads the files as they are
 # now: AIDE has just hashed them, and a change in between is next week's report.
 unexplained_entries() {
-  local kind type pug scope path digest target dangling rule unblocked replayed block_paths line_paths
+  local kind type pug scope path digest target dangling rule unblocked replayed loose block_paths line_paths root_uid
+  root_uid=$(stat -c %u "$FS_ROOT/usr") || return 1
   block_paths=" $(jq -r '.lines.edits[] | select(.block != null) | .path' "$FS_ROOT$HOST_MANIFEST" 2>/dev/null | tr '\n' ' ') "
   line_paths=" $(line_edit_paths | tr '\n' ' ') "
   paged_entries | while IFS=$'\t' read -r kind type pug scope path; do
-    digest=- target=- dangling=- rule=- unblocked=- replayed=-
+    digest=- target=- dangling=- rule=- unblocked=- replayed=- loose=-
     if [[ "$kind" != removed ]]; then
       if [[ -L "$FS_ROOT$path" ]]; then
         # -m, not -f: a link into a directory that is missing still has a target to judge, and
         # "-" would read as "not a link". A link that cannot be resolved at all is "?".
         target=$(readlink -m -- "$FS_ROOT$path") && target=${target#"$FS_ROOT"} || target="?"
         [[ "$target" == "?" || -e "$FS_ROOT$target" ]] || dangling=dangling
+      elif [[ "$scope" == derived ]] && ! written_by_root_only "$FS_ROOT$path" "$root_uid"; then
+        loose=loose
       elif [[ -f "$FS_ROOT$path" ]]; then
         digest=$(md5sum <"$FS_ROOT$path" | awk '{ print $1 }') || digest=-
         if [[ "$path" =~ $SNAPD_UDEV ]]; then
@@ -525,7 +544,7 @@ unexplained_entries() {
         fi
       fi
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$type" "$pug" "$scope" "$path" "$digest" "$target" "$dangling" "$rule" "$unblocked" "$replayed"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$type" "$pug" "$scope" "$path" "$digest" "$target" "$dangling" "$rule" "$unblocked" "$replayed" "$loose"
   done | SNAPS_REVISED="$(snaps_revised)" SNAPD_UDEV="$SNAPD_UDEV" \
     ROLE_WRITTEN="$ROLE_WRITTEN" USRMERGE="$USRMERGE" BOOT_LINKS="$BOOT_LINKS" \
     BOOT_LINK_TARGET="$BOOT_LINK_TARGET" BOOT_ENV="$BOOT_ENV" DERIVED_KERNEL="$DERIVED_KERNEL" \
@@ -533,7 +552,11 @@ unexplained_entries() {
     DERIVED_PYCACHE="$DERIVED_PYCACHE" PKGS_KERNEL="$PKGS_KERNEL" PKGS_GRUB="$PKGS_GRUB" \
     PKGS_EFI="$PKGS_EFI" PKGS_FIRMWARE="$PKGS_FIRMWARE" PKGS_PYTHON="$PKGS_PYTHON" \
     SECRET_LINKS=" $(secret_links) " GENERATED_LINKS="$GENERATED_LINKS" SYSTEM="$SYSTEM" \
-    ACCOUNT_FILES="$ACCOUNT_FILES" awk -F '\t' '
+    ACCOUNT_FILES="$ACCOUNT_FILES" LEFTOVER="$LEFTOVER" SNAPD_MOUNT="$SNAPD_MOUNT" awk -F '\t' '
+    # snapd removes the enable link of an old revision with its mount unit.
+    function snap_mount_link(p) {
+      return sub(/^\/etc\/systemd\/system\/[^\/]+\.(wants|requires)\//, "/etc/systemd/system/", p) && p ~ ENVIRON["SNAPD_MOUNT"]
+    }
     # dpkg records merged-/usr paths under either name, so compare both without the /usr.
     function norm(p) { return p ~ /^\/usr\/(bin|sbin|lib|lib32|lib64|libx32)\// ? substr(p, 5) : p }
     function touched_any(re,    k) { for (k in touched) if (k ~ re) return 1; return 0 }
@@ -616,13 +639,20 @@ unexplained_entries() {
       }
       # A file the roles write, while no package owns it, is not judged.
       else if (!(p in owned) && path ~ ENVIRON["ROLE_WRITTEN"]) { }
-      else if (scope == "derived" && !(p in owned)) why = derived_why(kind, type, path, $7)
-      # An unpackaged /etc file pages on nothing, its mode included.
+      # $12 is set only for a derived path that exists and is not a link.
+      else if (scope == "derived" && !(p in owned)) {
+        why = derived_why(kind, type, path, $7)
+        if (why == "" && $12 == "loose") why = "regenerated by package triggers, but a user other than root owns it or can write it"
+      }
+      # An unpackaged /etc file outside PERSIST pages on nothing, its mode included.
       # An owner installed or upgraded in the window explains the mode; the content is still judged.
       # Never in PERSIST, and a homelab package only under /etc: it upgrades several times a day.
-      else if ($3 == "pug" && !(scope != "persist" && owner_ran(p, upgraded) && (scope == "etc" || !owner_matches(p, "^homelab-"))) && (scope != "etc" || (p in owned))) why = "owner, group or permissions changed"
+      else if ($3 != "-" && !(scope != "persist" && owner_ran(p, upgraded) && (scope == "etc" || !owner_matches(p, "^homelab-"))) && (scope != "etc" || (p in owned))) why = ($3 == "pug") ? "owner, group or permissions changed" : "ACL or file capabilities changed"
       else if (type == "d") next
-      else if (kind == "removed") { if (p in owned) why = "removed, but a package still owns it" }
+      else if (kind == "removed") {
+        if (p in owned) why = "removed, but a package still owns it"
+        else if (scope == "persist" && path !~ ENVIRON["LEFTOVER"] && !snap_mount_link(path)) why = "a login, privilege or startup file no package owns is gone"
+      }
       # $10 is the digest with the lines arm block removed, set only for a path a block edit names.
       # $11 is aide-originals judge, set only for a path the arm makes line edits to alone.
       else if (d != "") {

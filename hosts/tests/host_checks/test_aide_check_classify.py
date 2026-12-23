@@ -11,11 +11,16 @@ Run: uv run pytest hosts/tests/host_checks/test_aide_check_classify.py
 import pytest
 from _aide_check_run import (
     ADDED,
+    CHANGED_ACL,
+    CHANGED_CAPS,
     CHANGED_CONTENT,
     CHANGED_MODE,
     CLEAN_REPORT,
+    DIR_CHANGED_MODE,
+    GAINED_CAPS_LETTER,
     LINK_ADDED,
     LINK_CHANGED,
+    LINK_REMOVED,
     REMOVED,
     _report,
     _run_check,
@@ -44,6 +49,15 @@ EXPLAINED = {
         f"{CHANGED_MODE}: /etc/homelab/deployed.env"
     ),
     "a file an upgrade dropped": f"{REMOVED}: /usr/bin/old-tool",
+    "the package's copy of a conffile that ucf left beside it": (
+        f"{REMOVED}: /etc/ssh/sshd_config.ucf-dist"
+    ),
+    "the enable link of a snap revision snapd removed": (
+        f"{LINK_REMOVED}: /etc/systemd/system/snapd.mounts.target.wants/snap-snapd-27738.mount"
+    ),
+    "an ACL change on an unpackaged /etc file": (
+        f"{CHANGED_ACL}: /etc/homelab/deployed.env"
+    ),
     "an unpackaged /etc file Ansible wrote": f"{ADDED}: /etc/homelab/deployed.env",
     "a file in a home directory": f"{CHANGED_CONTENT}: /home/ubuntu/.zsh_history",
     "a script under /usr/local": f"{ADDED}: /usr/local/bin/helper.sh",
@@ -98,6 +112,10 @@ REGENERATED = {
         f"{CHANGED_CONTENT}: /usr/lib/python3/dist-packages/toolpkg/__pycache__/mod.cpython-312.pyc",
         ("python3.12-minimal",),
     ),
+    "a mode change on a compiled module that only root can write": (
+        f"{CHANGED_MODE}: /usr/lib/python3/dist-packages/toolpkg/__pycache__/mod.cpython-312.pyc",
+        ("tool",),
+    ),
     "a trigger cache after any package run": (
         f"{CHANGED_CONTENT}: /usr/share/mime/mime.cache",
         ("tool",),
@@ -112,6 +130,9 @@ NOT_EXPLAINED = (
     "baseline that explains it"
 )
 UNPACKAGED_STARTUP = "no package owns this login, privilege or startup file"
+GONE = "a login, privilege or startup file no package owns is gone"
+ACCESS = "ACL or file capabilities changed"
+PYC = "/usr/lib/python3/dist-packages/toolpkg/__pycache__/mod.cpython-312.pyc"
 SHADOWS = "named like a packaged command, so root runs it first"
 # (entry, the `_run_check` setup before the run, the reason the journal and the tile give).
 FLAGGED = {
@@ -164,6 +185,41 @@ FLAGGED = {
         f"{CHANGED_MODE}: /etc/sudoers.d/extra",
         {},
         "owner, group or permissions changed",
+    ),
+    "a package binary that gained file capabilities": (
+        f"{CHANGED_CAPS}: /usr/bin/tool",
+        {},
+        ACCESS,
+    ),
+    "a package binary whose file capabilities changed": (
+        f"{GAINED_CAPS_LETTER}: /usr/bin/tool",
+        {},
+        ACCESS,
+    ),
+    "a package binary whose ACL changed": (
+        f"{CHANGED_ACL}: /usr/bin/tool",
+        {},
+        ACCESS,
+    ),
+    "a mode change on /etc itself in a week its package upgraded": (
+        f"{DIR_CHANGED_MODE}: /etc",
+        {"packages_upgraded": ("tool", "homelab-host")},
+        "owner, group or permissions changed",
+    ),
+    "an edited apt source list": (
+        f"{CHANGED_CONTENT}: /etc/apt/sources.list",
+        {"rewrite": {"/etc/apt/sources.list": "deb http://example.test ./\n"}},
+        UNPACKAGED_STARTUP,
+    ),
+    "a removed PAM file no package owns": (
+        f"{REMOVED}: /etc/pam.d/common-auth",
+        {},
+        GONE,
+    ),
+    "a removed enable link": (
+        f"{LINK_REMOVED}: /etc/systemd/system/timers.target.wants/tool.timer",
+        {},
+        GONE,
     ),
     "a package symlink replaced by a file": (
         f"{CHANGED_CONTENT}: /usr/bin/tool-link",
@@ -369,6 +425,40 @@ def test_a_difference_no_package_explains_is_flagged(tmp_path, entry, setup, rea
     assert (tmp_path / "aide-db" / "aide.db").read_text() == "last week\n", (
         "a DOWN must keep the baseline, so the change stays in every report until accepted"
     )
+
+
+@pytest.mark.parametrize("mode", [0o646, 0o664])
+def test_a_regenerated_file_others_can_write_is_flagged_whatever_packages_ran(
+    tmp_path, mode
+):
+    _, pushed, _, _ = _run_check(
+        tmp_path,
+        _report(f"{CHANGED_MODE}: {PYC}"),
+        rc=4,
+        packages_upgraded=("tool",),
+        chmod={PYC: mode},
+    )
+    assert pushed[0] == "down", pushed
+    assert "a user other than root owns it or can write it" in pushed[1], pushed[1]
+
+
+# Every file on the fake host is the test user's, so the stub names another owner for one.
+OTHER_OWNER_STAT = """\
+#!/bin/sh
+case "$*" in *mod.cpython-312.pyc) echo '4242 644'; exit 0 ;; esac
+exec /usr/bin/stat "$@"
+"""
+
+
+def test_a_regenerated_file_another_user_owns_is_flagged(tmp_path):
+    _, pushed, _, _ = _run_check(
+        tmp_path,
+        _report(f"{CHANGED_MODE}: {PYC}"),
+        rc=4,
+        stubs={"stat": OTHER_OWNER_STAT},
+    )
+    assert pushed[0] == "down", pushed
+    assert "a user other than root owns it or can write it" in pushed[1], pushed[1]
 
 
 FAILING_JOIN_AWK = """\

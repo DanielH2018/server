@@ -47,6 +47,13 @@ ADDED, REMOVED = "f++++++++++++++++++", "f------------------"
 CHANGED_CONTENT = "f =.... mc..H.. .  "
 # A permission change prints `p` in column 5.
 CHANGED_MODE = "f =.p.. mc..H.. .  "
+# AIDE 0.19.2 prints an ACL change as `A` in column 14, and a space in column 18 when neither side
+# has file capabilities. Any other mark there is a change.
+CHANGED_ACL = "f =.... .c...A. .  "
+CHANGED_CAPS = "f =.... .c..... .+ "
+GAINED_CAPS_LETTER = "f =.... .c..... .C "
+DIR_CHANGED_MODE = "d =.p.. .c.. .. .  "
+LINK_REMOVED = "l------------------"
 LINK_ADDED = "l++++++++++++++++++"
 LINK_CHANGED = "l =.... mc.. .. .  "
 # A regular file replaced by a link: its type, so its permissions, changed.
@@ -139,6 +146,7 @@ def _run_check(
     rewrite: dict[str, str] | None = None,
     relink: dict[str, str] | None = None,
     unreadable: tuple[str, ...] = (),
+    chmod: dict[str, int] | None = None,
     packages_ran: tuple[str, ...] = ("tool",),
     packages_ran_before: tuple[str, ...] = (),
     packages_upgraded: tuple[str, ...] = (),
@@ -158,7 +166,7 @@ def _run_check(
     writes aide.db.new as `--update` does; `baseline` says whether aide.db exists beforehand.
     `rewrite` replaces a path on the fake host with a regular file holding the given content, and
     `relink` with a symlink to the given target, before the run. `unreadable` sets each named
-    path to mode 000. `dpkg_ran` dates dpkg's status
+    path to mode 000, and `chmod` each path to the given mode. `dpkg_ran` dates dpkg's status
     log after the baseline, one `configure` line per `packages_ran` entry, as a package run does,
     and `packages_ran_before` writes the same lines a month before it, in the rotated log.
     `packages_upgraded` adds an `upgrade` line after the baseline for each package it names.
@@ -199,8 +207,8 @@ def _run_check(
         (fs / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
         (fs / path.lstrip("/")).unlink(missing_ok=True)
         (fs / path.lstrip("/")).write_text(content)
-    for path in unreadable:
-        (fs / path.lstrip("/")).chmod(0)
+    for path, mode in ({path: 0 for path in unreadable} | (chmod or {})).items():
+        (fs / path.lstrip("/")).chmod(mode)
     for path, target in (relink or {}).items():
         (fs / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
         (fs / path.lstrip("/")).unlink(missing_ok=True)
