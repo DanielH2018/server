@@ -50,6 +50,8 @@ class ServiceConfig:
     MAINTAINERR_ERROR_SELECTOR: str
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
+    DOTFILES_MAC_TEST_MAX_WAIT_S: float
+    DOTFILES_CI_UNREADABLE_CONSECUTIVE: int
     CHECK_EXPORTER_PORT: int
     WEEKLY_REBOOT_MINUTE: int
     WEEKLY_REBOOT_HOUR: int
@@ -156,6 +158,8 @@ def service_config(
         # still serves with no series, and DeployPipelineExporterAbsent pages.
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),
         DEPLOY_PIPELINE_PORT=_int("DEPLOY_PIPELINE_PORT"),
+        DOTFILES_MAC_TEST_MAX_WAIT_S=_num("DOTFILES_MAC_TEST_MAX_WAIT_S"),
+        DOTFILES_CI_UNREADABLE_CONSECUTIVE=_int("DOTFILES_CI_UNREADABLE_CONSECUTIVE"),
         CHECK_EXPORTER_PORT=_int("CHECK_EXPORTER_PORT"),
         # Weekday 0 = Sunday, in UTC; the exporter derives homelab_deploy_reboot_window_active from
         # these.
