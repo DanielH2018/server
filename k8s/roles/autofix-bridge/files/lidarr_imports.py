@@ -24,7 +24,7 @@ Tests: uv run pytest k8s/roles/autofix-bridge/tests/test_lidarr_imports.py
 
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import lidarr_backlog
 import lidarr_stalls
@@ -215,32 +215,29 @@ def failed_imports(page: object) -> list[FailedImport]:
     Raises:
         ValueError: The answer is not a full page.
     """
-    downloads: dict[str, list[dict]] = {}
+    found: dict[str, FailedImport] = {}
+    refused = set()
     for r in lidarr_backlog.full_records(page, "queue"):
-        if r.get("downloadId"):
-            downloads.setdefault(r["downloadId"].lower(), []).append(r)
-    return [
-        FailedImport(
-            records[0]["id"],
-            records[0]["downloadId"],
-            tuple(dict.fromkeys(r["albumId"] for r in records)),
-            records[0]["title"],
-        )
-        for records in downloads.values()
-        if all(map(_failed_to_match, records))
-    ]
-
-
-def _failed_to_match(record: dict) -> bool:
-    """Whether one queue record names an album and failed to import on match failures alone."""
-    messages = [
-        m for s in record.get("statusMessages") or [] for m in s.get("messages") or []
-    ]
-    return (
-        record.get("trackedDownloadState") == FAILED_STATE
-        and record.get("albumId") is not None
-        and is_match_failure(messages)
-    )
+        if not r.get("downloadId"):
+            continue
+        download = r["downloadId"].lower()
+        messages = [
+            m for s in r.get("statusMessages") or [] for m in s.get("messages") or []
+        ]
+        if (
+            r.get("trackedDownloadState") != FAILED_STATE
+            or r.get("albumId") is None
+            or not is_match_failure(messages)
+        ):
+            refused.add(download)
+        elif download in found:
+            item = found[download]
+            found[download] = replace(item, album_ids=(*item.album_ids, r["albumId"]))
+        else:
+            found[download] = FailedImport(
+                r["id"], r["downloadId"], (r["albumId"],), r["title"]
+            )
+    return [item for download, item in found.items() if download not in refused]
 
 
 def scan(request: Request, lidarr: tuple[str, str]) -> list[FailedImport]:
