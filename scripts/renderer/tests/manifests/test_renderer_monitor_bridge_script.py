@@ -37,23 +37,6 @@ ANNOTATION_CAP = 262144
 ANNOTATION_BUDGET = ANNOTATION_CAP // 2
 
 
-def _modules() -> dict[str, str]:
-    """Each shipped module's ConfigMap key, mapped to its source file's text."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    roots = [
-        (ROLE / "files", defaults["monitor_bridge_modules"]),
-        (SCRIPTS, defaults["monitor_bridge_script_modules"]),
-    ]
-    return {
-        module.replace("/", "_"): (root / module).read_text()
-        for root, modules in roots
-        for module in modules
-    }
-
-
 def _files(out) -> dict[str, str]:
     return {
         p.name: p.read_text() for p in sorted((out / "cluster" / TAG).glob("*.yaml"))
@@ -123,8 +106,11 @@ def test_each_module_ships_in_its_own_config_map_byte_for_byte(rendered):
         assert config_map["kind"] == "ConfigMap"
         assert len(config_map["data"]) == 1, config_map["metadata"]["name"]
         shipped.update(config_map["data"])
-    assert shipped == _modules()
-    assert "deploy_tools_forge_state.py" in shipped
+    for key, path in {
+        "checks_b2.py": ROLE / "files/checks/b2.py",
+        "deploy_tools_forge_state.py": SCRIPTS / "deploy_tools/forge_state.py",
+    }.items():
+        assert shipped[key] == path.read_text()
 
 
 def test_the_projected_volume_names_exactly_the_rendered_config_maps(rendered):
@@ -135,7 +121,6 @@ def test_the_projected_volume_names_exactly_the_rendered_config_maps(rendered):
     assert template is not None
     mounted = {name for kind, name in pod_references(template) if kind == "ConfigMap"}
     held = {cm["metadata"]["name"] for cm in _config_maps(files)}
-    assert len(held) == len(_modules())
     assert mounted == held
     assert "monitor-bridge-script-checks-b2" in held
 

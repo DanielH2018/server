@@ -28,20 +28,20 @@ source is reached by in-cluster Service name.
 credential reaches the pod only after `cluster_vars.py write`
 (`scripts/secrets_mgmt/cluster_vars.py:write`, operator-only).
 
-## Adding a module means adding its path to `monitor_bridge_modules`, or the pod dies at import on its next roll
+## To add a module, import it; the render ships what `cli.py` imports
 
-Add the path in `defaults/main.yml`.
-Each entry renders as its own ConfigMap, and a module missing from the list kills the pod at
-import on its next roll; `tests/services/monitor_bridge/test_monitor_bridge_modules.py` catches that.
-A stdlib-only module the pod shares with `scripts/` stays there and goes in
-`monitor_bridge_script_modules`, which ships it at its path under `scripts/`: promote's names
-come from `scripts/deploy_tools/forge_state.py` that way, never from a copy here.
+`k8s/roles/monitor-bridge/builder.py:script_configmaps` renders each module `cli.py` reaches as
+its own ConfigMap. An import that would not ship fails the render.
+A stdlib-only module the pod shares with `scripts/` stays there and ships at its path under
+`scripts/`: promote's names come from `scripts/deploy_tools/forge_state.py` that way, never from
+a copy here. Every edit to such a module rolls the bridge, so do not import one that changes
+often, such as `scripts/lib/exit_codes.py`.
 
 ## A shared test helper goes under `tests/`, never beside `cli.py`; the smoke test is operator-only
 
 Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
 Every `.py` in `files/` is
-production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_modules`. Smoke test
+production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_module_names`. Smoke test
 one pass with
 `sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --once`
 (**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up
@@ -162,8 +162,7 @@ arguments). `check_table.py` imports only `bridge.types` and the `checks.*` bodi
 fields but `fn` are literals, because `scripts/renderer/template_filters/py_table.py` parses the table
 without running it.
 
-The internals page says why it is one ConfigMap per module and which module stays off the
-`monitor_bridge_modules` list.
+The internals page says why it is one ConfigMap per module.
 
 ## Configuration is a parameter, not a module global
 
