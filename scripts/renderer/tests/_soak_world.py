@@ -160,6 +160,10 @@ class World:
         self.forbidden = set()
         # Each path's queued errors, raised one per read before the path answers.
         self.api_errors = {}
+        # Each query prefix's queued errors, raised one per matching query before it answers.
+        self.query_errors = {}
+        # Each PromQL query made, beside the time it was made.
+        self.queries = []
         self.unmapped = set()
         # Each workload rule's series, as (kind, namespace, workload) mapped to its service.
         self.workload_services = {}
@@ -221,6 +225,10 @@ class World:
         return out
 
     def query(self, promql, at):
+        self.queries.append((promql, self.now))
+        for prefix, errors in self.query_errors.items():
+            if promql.startswith(prefix) and errors:
+                raise errors.pop(0)
         if promql in WORKLOAD_RULES:
             kind, label = WORKLOAD_RULES[promql]
             return [
@@ -324,11 +332,20 @@ def run(world, tmp_path, wait_seconds=600):
 
 
 class _Answers(http.server.BaseHTTPRequestHandler):
-    """Answers with the status the path names, or drops the connection at `/reset`."""
+    """Answers with the status the path names and no body.
+
+    `/reset` drops the connection, and `/cut` sends less than its `Content-Length`.
+    """
 
     def do_GET(self):
         if self.path.startswith("/reset/"):
             self.close_connection = True
+            return
+        if self.path.startswith("/cut/"):
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b'{"data":')
             return
         self.send_response(int(self.path.split("/")[1]))
         self.send_header("Content-Length", "0")
@@ -339,7 +356,7 @@ class _Answers(http.server.BaseHTTPRequestHandler):
 
 
 def answered(tmp_path, answer: str) -> Exception:
-    """The error `live_reads` raises when a real server answers `answer`, or `reset`."""
+    """The error `live_reads` raises when a real server answers `answer`: a status, `reset` or `cut`."""
     server = http.server.HTTPServer(("127.0.0.1", 0), _Answers)
     threading.Thread(target=server.handle_request, daemon=True).start()
     token = tmp_path / "token"
