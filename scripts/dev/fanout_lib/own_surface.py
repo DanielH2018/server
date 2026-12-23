@@ -132,13 +132,30 @@ def pr_problems(
     pyproject_ok: Callable[[str], bool] = never,
     review_ask: str = "",
 ) -> str:
-    """Why batch `batch`'s PR may not land unattended, or "" when it may. First reason wins.
+    """Why batch `batch`'s PR may not land unattended, or "" when it may.
+
+    A PR that waits on the operator says so first, with any other reason after it, because
+    every other reason reads as one a coordinator may land past. A body that could not be read
+    asks nothing, so another reason replaces it.
 
     `pr` is the PR as `gh pr view --json` reads `PR_FIELDS`. `pyproject_ok` answers
     `testpaths_only` for the PR's head; the default holds every PR that touches
     `pyproject.toml`. `review_ask` is the review record's `operator_ask`; it and the body go
     to `operator_hold.hold`.
     """
+    body = pr.get("body")
+    waits = operator_hold.hold(body if isinstance(body, str) else None, review_ask)
+    other = _rule_hold(pr, batch, pyproject_ok)
+    if not other:
+        return waits
+    if waits in ("", operator_hold.UNREAD):
+        return other
+    # In brackets, because `operator_waits.reason_of` matches the cap's wording at the end.
+    return f"{waits} (also held: {other})"
+
+
+def _rule_hold(pr: dict, batch: str, pyproject_ok: Callable[[str], bool]) -> str:
+    """Why the PR's branch, author or files hold it, or "" when none does. First reason wins."""
     if pr.get("isCrossRepository") or pr.get("baseRefName") != BASE:
         return f"the PR does not target {BASE} from this repo"
     agent = branch_prefix(str(pr.get("headRefName") or ""))
@@ -155,5 +172,4 @@ def pr_problems(
     own = [f for f in files if holds(f, lambda: pyproject_ok(head))]
     if own:
         return f"it changes the lander's own surface: {', '.join(own[:3])}"
-    body = pr.get("body")
-    return operator_hold.hold(body if isinstance(body, str) else None, review_ask)
+    return ""

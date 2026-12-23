@@ -217,7 +217,9 @@ from you. `place status` names the ones that do.
   *Who lands a daniel-server batch's PR*).
 - **A PR the lander's rule held** reads `needs-input: the server lander will not land #N`
   in `place status`, with the next step and the lander's ruling. An operator step goes
-  under `asks:`. Every other such PR is yours to land, by the step the line names: one held
+  under `asks:`, and you land that PR only after the operator rules. Its ruling can end
+  `(also held: <reason>)`, which never makes the PR yours before then
+  (`scripts/dev/fanout_lib/own_surface.py:pr_problems`). Every other such PR is yours to land, by the step the line names: one held
   for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
   ready, one whose head moved since the review, one whose CI gate did
   not pass, and one whose review did not complete. `done (awaiting the server lander:

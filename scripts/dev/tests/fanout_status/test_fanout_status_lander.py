@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from diagnostics.probe_lib import lander as probe_lander
-from dev.fanout_lib import autoland, operator_waits, wait_probe
+from dev.fanout_lib import autoland, operator_waits, own_surface, wait_probe
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.manifest import Batch, Manifest, save
@@ -133,6 +133,29 @@ def test_a_pr_the_lander_holds_for_a_person_reads_as_the_coordinators(tmp_path):
     assert (
         f"needs input: {HELD}. Its ruling: it changes the lander's own" in row["line"]
     )
+
+
+@pytest.mark.parametrize(
+    ("pr", "other"),
+    [
+        (SURFACE, "it changes the lander's own surface"),
+        (
+            {"files": [{"path": f"docs/{n}.md"} for n in range(own_surface.FILE_CAP)]},
+            "it changes 100 files, at the listing cap",
+        ),
+    ],
+    ids=["the-landers-own-surface", "the-listing-cap"],
+)
+def test_a_question_for_the_operator_is_shown_before_any_other_hold(
+    tmp_path, pr, other
+):
+    ask = "Should the read-only root go to bazarr first?"
+    row, tier = _collect(_pass(tmp_path, record={"operator_ask": ask}, pr=pr))
+    line = row["line"]
+    assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
+    assert f"will not land #1500; {NEXT_STEP['operator-step']}" in line
+    assert -1 < line.find(ask) < line.find(other)
+    assert "land it with" not in line
 
 
 def test_a_ruling_the_lander_clears_itself_still_reads_as_awaiting(tmp_path):

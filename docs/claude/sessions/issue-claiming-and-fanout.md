@@ -1215,7 +1215,10 @@ It holds a PR in four cases:
 On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
-with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+with that reason. When another rule holds the PR too, such as the own-surface rule, the operator
+reason comes first and the other follows it as `(also held: <reason>)`
+(`scripts/dev/fanout_lib/own_surface.py:pr_problems`). The sub-coordinator puts either one under
+`asks:`, not under failures.
 
 The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
 stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
