@@ -47,6 +47,7 @@ RUN_CASES_GATE = "needs.host_packages_build.outputs.run-cases == 'true'"
 CASES_VERDICT = re.compile(
     r'cases=\$\(uv run python scripts/validate/host_packages\.py cases-changed "\$base" \\\n'
     r'\s+"\$RUNNER_TEMP/base-tree" --inputs "\$CASE_INPUTS"\)\n'
+    r'if \[ "\$EVENT" = push \] && \[ -z "\$GREEN_BASE" \]; then cases=true; fi\n'
     r'echo "cases=\$cases" >> "\$GITHUB_OUTPUT"'
 )
 

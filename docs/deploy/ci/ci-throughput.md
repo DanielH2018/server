@@ -130,8 +130,17 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
   A landing batch's run records its members the same way. Its selection comes from the
   diff of every member stacked on master, so it holds each module any one member can
   affect.
-- **An unproven push selects against the newest green ancestor.** Master moved under the
-  pull request, so no run tested the pushed tree. The `prove` job names a base,
+- **A recorded tree proves a push only on a good parent.** A selection leaves out whatever its
+  own base broke, so a tree recorded on a red parent proves nothing. The parent is good when
+  its `prek` gate passed, or when its gate has not failed and the parent is itself proven by
+  this rule (`scripts/dev/tested_tree.py:push_is_proven`). The second arm keeps a landing batch
+  cheap: its members reach master within a minute of each other, so a member's parent is often
+  still running. A push on a red parent, or on an unfinished parent with no record, runs CI
+  again
+  (`scripts/dev/tests/ci/test_tested_tree.py::test_main_names_the_base_and_the_reason_for_an_unproven_push`).
+- **An unproven push selects against the newest green ancestor.** Either master moved under
+  the pull request, so no run tested the pushed tree, or the parent is not good. The `prove`
+  job names a base,
   `scripts/dev/tested_tree.py:green_base`: the newest first-parent ancestor whose `prek`
   gate passed. The legs select the modules the diff from that base can affect. The base is
   not always the parent. A selection against a parent whose run is red would leave out
@@ -305,7 +314,11 @@ readings pool pull request runs.
 
 **`host_packages_build` owns the answer to whether a case has anything to run.** Its
 `run-cases` output is true on a `workflow_dispatch` run, and when the render reports `changed`
-or `cases`. The eight cases legs and `k3s_download` skip at job level on it.
+or `cases`. The eight cases legs and `k3s_download` skip at job level on it. On a push, the
+render compares the head with the same green ancestor the `pytest` legs select against, so a
+package that a red parent broke still shows as a change. That ancestor can be several commits
+back, and the upgrade cases then start from an older package version. A push with no green
+ancestor in reach reports `cases` whatever differs.
 `host_tools_arm64` skips when `arm64-tools` is not true, and a dispatch runs it whatever was
 built.
 
@@ -629,8 +642,8 @@ rule in `scripts/deploy_tools/land_lib/` stays where it is, and so does every ch
 pull-request run makes, because the one run is still a pull-request run.
 
 The queue is never what makes a merge correct. When master moves between a PR's run and its
-merge, the trees differ, nothing is proven, and master's run repeats every job but `pytest`,
-whose legs run a selection against the newest green ancestor.
+merge, the trees differ, nothing is proven, and master's run repeats every job. Its `pytest`
+legs and its host package cases run against the newest green ancestor.
 
 **D9, ruled by the operator on 2026-11-14: every landing forms a batch, and sessions and the
 fan-out open their PRs as drafts.** B3 saves runs only for a draft whose head has had no CI

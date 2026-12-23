@@ -127,9 +127,14 @@ jobs:
   # still stops the sweep, through `!cancelled()`. `proven` cannot be trusted from a cancelled
   # or failed job, because the job set it and then did not succeed.
   #
+  # A push is proven when its tree is recorded and its parent's gate is green, or has not failed
+  # and the parent is itself proven. A tree recorded on a red parent proves nothing: the PR run
+  # chose its tests from the diff against that parent (`tested_tree.py:push_is_proven`).
+  #
   # A normal run takes 6-10s. A hang delays the sweep by the whole timeout, so it is short.
-  # An unproven push also reads up to eleven pages for its green base. A walk that outlasts
-  # the timeout cancels the job, which leaves no base and runs the sweep in full.
+  # The walk back to a green ancestor reads one page for the listing, one per ancestor, and two
+  # more per unfinished ancestor it checks for a record, for at most ten ancestors. A walk that
+  # outlasts the timeout cancels the job, which leaves no base and runs the sweep in full.
   prove:
     name: prove the pushed tree was tested
     if: >-
@@ -140,13 +145,14 @@ jobs:
       && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 2
-    # `checks: read` is for the green-base walk, which reads each ancestor's check-runs.
+    # `checks: read` is for the walk back to a green ancestor, which reads check-runs.
     permissions:
       checks: read
       contents: read
       pull-requests: read
       statuses: read
-    # `base` is the newest ancestor whose gate passed; the `pytest` legs select against it.
+    # `base` is the newest ancestor whose gate passed; the `pytest` legs select against it, and
+    # `host_packages_build` renders its base side there.
     outputs:
       proven: ${{ steps.prove.outputs.proven }}
       base: ${{ steps.prove.outputs.base }}
@@ -603,8 +609,8 @@ jobs:
   # pull request for not being selected, and fail later. The net for that module is the
   # nightly sweep in pytest-sweep.yml, which runs every module and reports a red run as an
   # issue. A selected pull-request run records its tested tree, so the push run of that tree
-  # skips. The push run of a tree no pull-request run tested selects too, against the newest
-  # ancestor whose gate passed, so a red or unfinished parent's change stays in its diff.
+  # skips when its parent is green or itself proven. Any other push run selects too, against the
+  # newest ancestor whose gate passed, so a red or unfinished parent's change stays in its diff.
   # What no run can reach is a test outside `testpaths`, which
   # test_testpaths_covers_every_test_file guards.
   #
@@ -1105,10 +1111,13 @@ jobs:
   # host slices filter `gh run view` on that prefix. The build job's `name:` therefore does not
   # start with `host_packages`.
   #
-  # The merge base is HEAD's first parent on every event but a dispatch. On a pull request HEAD
-  # is the merge ref, whose first parent is the base branch tip; on a push it is the previous
-  # master commit. A dispatched branch diffs against its merge base with master, and a dispatch
-  # builds and lints even when nothing differs, as every job here treats a dispatch as a sweep.
+  # The merge base depends on the event. On a pull request HEAD is the merge ref, and the base is
+  # its first parent, the base branch tip. On a push the base is the `prove` job's `base`, the
+  # newest ancestor whose gate passed. The previous master commit would not do: when it is red,
+  # what it broke is outside the diff, and the cases would skip. A push with no such ancestor
+  # renders the previous commit as its base and runs the cases whatever differs. A dispatched
+  # branch diffs against its merge base with master, and a dispatch builds and lints even when
+  # nothing differs, as every job here treats a dispatch as a sweep.
   #
   # nfpm is fetched and checked against its pinned sha256 on every run, ahead of the diff. A
   # Renovate PR that bumps the pin changes no render, so with the fetch behind the diff gate a
@@ -1155,9 +1164,10 @@ jobs:
       # Each side renders with the renderer in its own tree, so a renderer change that alters a
       # render shows as a diff. The base tree is a worktree at the merge base.
       #
-      # `cases=true` when the PR changes an input of the container cases (steps 4 and 5) that
-      # changes no render. `host_packages.py cases-changed` decides it: a path CASE_INPUTS
-      # names, an edit to a host package job, or a differing render of the cases' fixture.
+      # `cases=true` on a push with no green base, and when the diff changes an input of the
+      # container cases (steps 4 and 5) that changes no render. `host_packages.py cases-changed`
+      # decides the second: a path CASE_INPUTS names, an edit to a host package job, or a
+      # differing render of the cases' fixture.
       # CASE_INPUTS is the one list of the cases' own inputs: the test image's build context
       # and fixture specs, and the cases' own code.
       # tests/repo/ci_workflows/test_host_package_case_inputs_census.py holds it to every `validate`
@@ -1171,6 +1181,7 @@ jobs:
         id: render
         env:
           EVENT: ${{ github.event_name }}  # via env, never interpolated into the shell
+          GREEN_BASE: ${{ needs.prove.outputs.base }}
           CASE_INPUTS: |
             hosts/_example/vars.yml
             docs/deploy/host-packages.md
@@ -1203,6 +1214,8 @@ jobs:
           set -euo pipefail
           if [ "$EVENT" = workflow_dispatch ]; then
             base=$(git merge-base origin/master HEAD)
+          elif [ "$EVENT" = push ] && [ -n "$GREEN_BASE" ]; then
+            base=$GREEN_BASE
           else
             base=$(git rev-parse HEAD^1)
           fi
@@ -1226,6 +1239,7 @@ jobs:
           fi
           cases=$(uv run python scripts/validate/host_packages.py cases-changed "$base" \
             "$RUNNER_TEMP/base-tree" --inputs "$CASE_INPUTS")
+          if [ "$EVENT" = push ] && [ -z "$GREEN_BASE" ]; then cases=true; fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
 
       # The two scans read the head render's package roots alone, so they sit here, after
