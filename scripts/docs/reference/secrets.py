@@ -38,6 +38,8 @@ REGISTRY = SECRETS / "secret_rotation.yml"
 # What each tier means for an operator. The registry stores the tier name only.
 TIER_NOTES = {
     "assisted": "needs a human to mint the new value in the app, then `sops set` it",
+    "internal": "no reminder: no provider issued it, and nothing accepts it from the internet "
+    "without Authelia. Rotate it when it leaks",
     "external": "lives in a third-party system; rotate there first",
     "external-90d": "lives in a third-party system and expires after 90 days; rotate there "
     "first",
@@ -97,7 +99,15 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         by_tier.setdefault(row["tier"], []).append(row)
 
     # pinned first: it is the tier where following the generic procedure causes damage.
-    order = ["pinned", "assisted", "external", "external-90d", "auto", "ignore"]
+    order = [
+        "pinned",
+        "assisted",
+        "external",
+        "external-90d",
+        "internal",
+        "auto",
+        "ignore",
+    ]
     tiers = [t for t in order if t in by_tier] + sorted(
         t for t in by_tier if t not in order
     )
