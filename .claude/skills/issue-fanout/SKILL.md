@@ -368,11 +368,14 @@ its `timeout_ms`. The source is
 `scripts/dev/findings_lib/new_issue_probe.py`, run as `findings.py new-issues`. It only
 reports; nothing is claimed until the orchestrator runs `claim`.
 
-A batch that stops on any state but `done` also pages Discord once, as
+A batch that stops without finishing also pages Discord once, as
 `fanout-alert@<unit>:<state>`, whether or not an orchestrator is watching. The page
 comes from the unit's own `ExecStopPost=`, `scripts/dev/fanout_lib/notify.py`, which logs
-its decision to the batch's `.fanout/notify.log`. A batch stopped with `place stop` pages
-nothing.
+its decision to the batch's `.fanout/notify.log`. The states that page are in
+`scripts/dev/fanout_lib/notify.py:PAGED_STATES`. A `needs-input` batch of this repo with an
+open PR pages later: the `FanoutBatchNeedsInput` alert fires once it has stood for 3 hours, so
+finish it before then. A batch that ends `operator ruling asked` still pages at once. A batch
+stopped with `place stop` pages nothing.
 
 To recover a run-id lost to compaction or a resumed session, run `fanout.py place runs
 --orchestrator <branch>`. It lists every run manifest on the host with its batches, hosts,

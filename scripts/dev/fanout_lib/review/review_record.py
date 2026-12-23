@@ -3,7 +3,6 @@
 Split from `review.py`, which runs the phases. `review.py` re-exports every name here.
 """
 
-import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -15,6 +14,7 @@ from pathlib import Path as _Path
 from dev.fanout_lib.brief import ISSUES_HEADING
 from dev.fanout_lib.sizing import DEFAULT, REVIEWER, Rung
 from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.record_store import saved_records
 from dev.fanout_lib.status import BLOCKER
 
 # DECIDED: a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium (ADR-0051)
@@ -241,17 +241,8 @@ class Reviewed(NamedTuple):
 
 def last_review(state_dir: _Path, batch: str) -> Reviewed:
     """The head and ask of the newest record of `batch` under `state_dir` naming a head."""
-    saved = re.compile(rf"{re.escape(batch)}-\d{{8}}T\d{{6}}Z\.json")
-    if not state_dir.is_dir():
-        return Reviewed()
-    for path in sorted(state_dir.iterdir(), reverse=True):
-        if not saved.fullmatch(path.name):
-            continue
-        try:
-            record = json.loads(path.read_text())
-        except OSError, ValueError:
-            continue
-        if isinstance(record, dict) and record.get("head"):
+    for _, record in saved_records(state_dir, batch):
+        if record.get("head"):
             return Reviewed(str(record["head"]), str(record.get("operator_ask") or ""))
     return Reviewed()
 
