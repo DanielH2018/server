@@ -4,6 +4,11 @@
   as its new one. This reloads the page when the operator returns to a tab whose last load
   is older than one calendar refetch (5 min).
 
+  It also refreshes every widget each 5 minutes. Most widgets, and the weather, fetch again
+  only when the window fires `focus`, so the script fires one. `reloadOnReturn` ignores that
+  event, or each refresh would reload the page. Homepage's own config check runs on it too, so
+  an open tab reloads after a Homepage restart.
+
   It also opens a link on its `<name>.local.<domain>` host while the browser is on the LAN. One
   answer from Jellyfin's /health decides for every link, because every `.local.` host is the
   same Traefik VIP. Jellyfin is the probe because it answers with no login and allows a
@@ -17,16 +22,24 @@
 #}
 (function () {
   var STALE_AFTER_MS = 5 * 60 * 1000;
+  var REFRESH_EVERY_MS = 5 * 60 * 1000;
 
   function reloadOnReturn(doc, win, now) {
     var loadedAt = now();
-    function onReturn() {
+    function onReturn(event) {
+      if (!event.isTrusted) return;
       if (doc.visibilityState === "visible" && now() - loadedAt >= STALE_AFTER_MS) {
         win.location.reload();
       }
     }
     doc.addEventListener("visibilitychange", onReturn);
     win.addEventListener("focus", onReturn);
+  }
+
+  function refreshWidgets(win) {
+    win.setInterval(function () {
+      win.dispatchEvent(new Event("focus"));
+    }, REFRESH_EVERY_MS);
   }
 
   var LAN_PROBE = "{{ services | homepage_href('jellyfin', domain, '/health', lan=true) }}";
@@ -83,10 +96,12 @@
     module.exports = {
       reloadOnReturn: reloadOnReturn,
       STALE_AFTER_MS: STALE_AFTER_MS,
+      refreshWidgets: refreshWidgets,
       preferLan: preferLan,
     };
   } else {
     reloadOnReturn(document, window, Date.now);
+    refreshWidgets(window);
     preferLan(document, window.fetch.bind(window));
   }
 })();

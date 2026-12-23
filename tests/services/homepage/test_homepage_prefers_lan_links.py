@@ -9,21 +9,15 @@ Run: uv run pytest tests/services/homepage/test_homepage_prefers_lan_links.py
 """
 
 import json
-import shutil
-import subprocess
 
 import pytest
 
-from _homepage_config import config_files, domain, tiles
+from _custom_js import needs_node, run_custom_js
+from _homepage_config import domain, tiles
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node is not installed"
-)
+pytestmark = needs_node
 
 _HARNESS = """
-const fs = require("fs");
-const m = { exports: {} };
-new Function("module", fs.readFileSync(0, "utf8"))(m);
 const [href, steps] = JSON.parse(process.argv[1]);
 const handlers = {};
 const doc = {
@@ -54,17 +48,7 @@ const fetch = () => {
 
 def _hrefs(href: str, *steps: str) -> list[str]:
     """The link's href after each step: the probe ends `lan`, `error`, `down` or `pending`."""
-    result = subprocess.run(
-        ["node", "-e", _HARNESS, "--", json.dumps([href, steps])],
-        input=config_files()["custom.js"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    if result.returncode != 0:
-        pytest.fail(f"node failed: {result.stderr.strip()[:800]}")
-    return json.loads(result.stdout)
+    return run_custom_js(_HARNESS, json.dumps([href, steps]))
 
 
 def test_a_link_takes_the_lan_name_and_keeps_its_path():
