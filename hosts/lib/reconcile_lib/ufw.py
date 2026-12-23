@@ -32,8 +32,9 @@ and the run succeeds, so that a revert still updates the host.
  4. Only after 1 to 3 succeeded: delete each legacy rule that no declaration shares, once the
     rule that replaces it is present. A legacy rule is named by its exact spec and comment.
  5. Delete the `homelab:` rules no longer declared, under a floor: none when the declared set is
-    empty, never a `homelab:keep:` rule, never more than MAX_DELETES in one run. A rule the
-    floor keeps is drift.
+    empty, never a `homelab:keep:` rule, never more than MAX_DELETES in one run. A rule is
+    declared by its spec and its label together, so a new spec under an id retires the old one.
+    A rule the floor keeps is drift, and the log names it.
  6. Enable ufw only when it reads `Status: inactive`, steps 1 to 3 succeeded, and the keep rules
     named in REQUIRED_KEEP are declared and present. Then check the relations again on the
     active ruleset. A failed enable, or a relation violated after it, is a fault.
@@ -48,7 +49,7 @@ When nothing declares ufw, and no earlier run did, the arm runs no ufw command a
 
 import re
 
-from reconcile_lib.common import ERR, run, log
+from reconcile_lib.common import ERR, WARNING, log, run
 
 PREFIX = "homelab:"
 KEEP_PREFIX = "homelab:keep:"
@@ -208,7 +209,8 @@ def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | Non
     current = added()
     if current is None:
         return False, record, 0
-    present = [c for _, c in current]
+    declared = {(r["spec"], label(r)) for r in rules}
+    present = [c for spec, c in current if (spec, c) in declared]
     missing = [r["id"] for r in rules if (r["spec"], label(r)) not in current]
     for rule_id in missing:
         log(f"rule {rule_id} is not present with its label after the add", ERR)
@@ -246,17 +248,20 @@ def remove_legacy(rules: list[dict], legacy: list[dict], current: list) -> bool:
 
 def remove_undeclared(rules: list[dict], current: list) -> tuple[int, bool]:
     """Step 5. Return the rules the floor kept, and whether every delete succeeded."""
-    declared = {label(r) for r in rules}
+    declared = {(r["spec"], label(r)) for r in rules}
     stale = [
         (spec, comment)
         for spec, comment in current
-        if comment.startswith(PREFIX) and comment not in declared
+        if comment.startswith(PREFIX) and (spec, comment) not in declared
     ]
     deletable = (
         [] if not rules else [s for s in stale if not s[1].startswith(KEEP_PREFIX)]
     )
     deleted = deletable[:MAX_DELETES]
     ok = all([delete(spec, comment) for spec, comment in deleted])
+    for spec, comment in stale:
+        if (spec, comment) not in deleted:
+            log(f"left an undeclared rule in place: {spec} ({comment})", WARNING)
     return len(stale) - len(deleted), ok
 
 
