@@ -31,7 +31,8 @@
 # once with `get` and writes each stamp with a merge `patch`. Keys: `last-success`,
 # `candidates`, `excluded_oversize` and `excluded_nopvc`; `attempts.<pvc>`,
 # `retries.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the epoch the drill
-# passed at; `sqlite.<pvc>` holds `<epoch> checked=<n> bad=<n>`, the last SQLite check's result.
+# passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the databases of each
+# kind on that last pass.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -374,10 +375,17 @@ done
 # is the one thing this check exists to tell apart. Creating the pod, waiting for it to reach a
 # terminal phase, and then reading its logs makes both the result and any failure legible.
 #
+# The probe reads every regular file to its end, and any read or listing error ends it non-zero, so
+# the pod goes Failed: a file it cannot read is a failed restore, never a skipped one. The file and
+# byte counts come from that same read.
+#
 # A block snapshot taken mid-write can restore cleanly and still hold a corrupt SQLite database,
 # so the probe also runs `PRAGMA integrity_check` on every file that starts with the SQLite
 # header, found by header rather than by a per-app path for the same reason the counts are
-# generic. It opens each database read-only first. A read-only open refuses a hot `-journal` and
+# generic. A non-empty file with a `-wal`, `-shm` or `-journal` file beside it is checked whatever
+# its header holds, because a database that lost its first page has no header. A `.db` name selects
+# nothing: healthy volumes hold `.db` files that are not SQLite.
+# It opens each database read-only first. A read-only open refuses a hot `-journal` and
 # a `-wal` with no `-shm`, both normal in a crash-consistent snapshot, and `immutable=1` would
 # skip the WAL and check stale pages. For those it copies the database and its sidecars into the
 # pod's emptyDir and opens the copy read-write, which replays them the way the app does at
@@ -390,15 +398,22 @@ from urllib.parse import quote
 
 MAGIC = b"SQLite format 3\x00"
 SIDECARS = ("-wal", "-shm", "-journal")
+CHUNK = 1 << 20
 root, scratch = sys.argv[1], sys.argv[2]
 
 
-def is_sqlite(path):
-    try:
-        with open(path, "rb") as f:
-            return f.read(16) == MAGIC
-    except OSError:
-        return False
+def fail_walk(error):
+    raise error
+
+
+def read_through(path):
+    with open(path, "rb") as f:
+        chunk = f.read(CHUNK)
+        header, size = chunk[:16], len(chunk)
+        while chunk:
+            chunk = f.read(CHUNK)
+            size += len(chunk)
+    return header, size
 
 
 def integrity(uri):
@@ -431,12 +446,19 @@ def check(path):
         shutil.rmtree(copy_dir, ignore_errors=True)
 
 
-checked = bad = 0
-for dirpath, dirnames, filenames in os.walk(root):
+files = total = checked = bad = 0
+for dirpath, dirnames, filenames in os.walk(root, onerror=fail_walk):
     dirnames.sort()
+    names = set(filenames)
     for name in sorted(filenames):
         path = os.path.join(dirpath, name)
-        if not stat.S_ISREG(os.lstat(path).st_mode) or not is_sqlite(path):
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            continue
+        header, size = read_through(path)
+        files += 1
+        total += size
+        has_sidecar = any(name + suffix in names for suffix in SIDECARS)
+        if header != MAGIC and not (size and has_sidecar):
             continue
         result = check(path)
         checked += 1
@@ -446,20 +468,21 @@ for dirpath, dirnames, filenames in os.walk(root):
         else:
             bad += 1
             print("sqlite bad " + rel + ": " + result)
+print("files=%d bytes=%d" % (files, total))
 print("sqlite_checked=%d sqlite_bad=%d" % (checked, bad))
 PY
 )
 # The Postgres dir is copied and chowned, then single-user mode replays the WAL; `postmaster.pid` is
-# dropped as its PID can name a live process.
+# dropped as its PID can name a live process. Either marker finds a directory, so one that lost
+# `pg_control` or `pg_wal` is started and reads as bad.
 PG_CHECK=$(cat <<'PG'
 root=$1 scratch=$2
 copy=$scratch/pg
 list=$scratch/pg-clusters
 checked=0 bad=0
-find "$root" -path '*/global/pg_control' -type f | sort >"$list"
-while IFS= read -r control; do
-  data=${control%/global/pg_control}
-  [ -f "$data/PG_VERSION" ] || continue
+find "$root" \( -type f -path '*/global/pg_control' -o -type d -name pg_wal \) \
+  | sed -e 's:/global/pg_control$::' -e 's:/pg_wal$::' | sort -u >"$list"
+while IFS= read -r data; do
   rel=${data#"$root"}
   rel=${rel#/}
   checked=$((checked + 1))
@@ -484,15 +507,12 @@ rm -f "$list"
 echo "postgres_checked=$checked postgres_bad=$bad"
 PG
 )
-# shellcheck disable=SC2016 # the probe pod's sh expands these, not this script
-PROBE_SH='echo files=$(find /drill -type f | wc -l) bytes=$(find /drill -type f -exec cat {} + | wc -c); python3 -c "$SQLITE_CHECK" /drill /scratch'
 OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k8s_python_image }}" \
-  --arg claim "$DRILL" --arg sh "$PROBE_SH" --arg py "$SQLITE_CHECK" \
+  --arg claim "$DRILL" --arg py "$SQLITE_CHECK" \
   --arg scratch_limit "{{ k3s_longhorn_restore_drill_max_actual_bytes }}" \
   --arg pg_image "{{ k8s_postgres_image }}" --arg pg "$PG_CHECK" \
   '{spec: {restartPolicy: "Never", automountServiceAccountToken: false,
-    containers: [{name: $name, image: $image, command: ["sh", "-c", $sh],
-      env: [{name: "SQLITE_CHECK", value: $py}],
+    containers: [{name: $name, image: $image, command: ["python3", "-c", $py, "/drill", "/scratch"],
       volumeMounts: [{name: "d", mountPath: "/drill", readOnly: true},
                      {name: "scratch", mountPath: "/scratch"}]},
                  {name: "postgres", image: $pg_image,
@@ -526,8 +546,8 @@ PROBE=$($KUBECTL -n "$PVC_NS" logs "${DRILL}-probe" --all-containers=true 2>&1)
 [[ "$PHASE" == "Succeeded" ]] || fail "probe pod ${PHASE}: ${PROBE:-<no logs>}"
 [[ -n "$PROBE" ]] || fail "probe pod produced no output — the volume state is unknown, not empty"
 
-FILES=$(sed -n 's/.*files=\([0-9]\{1,\}\).*/\1/p' <<<"$PROBE" | head -1)
-BYTES=$(sed -n 's/.*bytes=\([0-9]\{1,\}\).*/\1/p' <<<"$PROBE" | head -1)
+FILES=$(sed -n 's/^files=\([0-9]\{1,\}\) bytes=[0-9]\{1,\}$/\1/p' <<<"$PROBE" | head -1)
+BYTES=$(sed -n 's/^files=[0-9]\{1,\} bytes=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | head -1)
 
 # Waives the content assertions for DECLARED empty volumes only; the restore, mount and probe output
 # must still pass.
@@ -570,17 +590,34 @@ SQLITE_CHECKED=$(sed -n 's/^sqlite_checked=\([0-9]\{1,\}\) sqlite_bad=[0-9]\{1,\
 SQLITE_BAD=$(sed -n 's/^sqlite_checked=[0-9]\{1,\} sqlite_bad=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | tail -1)
 [[ -n "$SQLITE_CHECKED" && -n "$SQLITE_BAD" ]] \
   || fail "the SQLite integrity check on the restored ${PVC} reported no result: ${PROBE}"
-SQLITE_RESULT="$(date +%s) checked=${SQLITE_CHECKED} bad=${SQLITE_BAD}"
-if (( SQLITE_BAD > 0 )); then
-  stamp_set "sqlite.${PVC}" "$SQLITE_RESULT" \
-    || echo "longhorn-restore-drill: cannot record the SQLite result for ${PVC} in ${STATE_CM}" >&2
-  fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
-fi
 
 PG_CHECKED=$(sed -n 's/^postgres_checked=\([0-9]\{1,\}\) postgres_bad=[0-9]\{1,\}$/\1/p' <<<"$PROBE" | tail -1)
 PG_BAD=$(sed -n 's/^postgres_checked=[0-9]\{1,\} postgres_bad=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | tail -1)
 [[ -n "$PG_CHECKED" && -n "$PG_BAD" ]] \
   || fail "the Postgres check on the restored ${PVC} reported no result: ${PROBE}"
+
+# A database that is missing, or that lost its header and has no sidecar, shows only as a lower
+# count. The stamps are written only on a pass, so the last PASSED turn is what this compares with:
+# a failed turn's count would fail a later healthy turn, or pass the next night's retry.
+WORKSPACES="{{ k3s_longhorn_restore_drill_workspace_pvcs | join(' ') }}"
+FEWER="" DROPPED=""
+compare_count() {
+  local kind="$1" count="$2" last
+  last=$(stamp_get "${kind}.${PVC}" | sed -n 's/^[0-9]\{1,\} checked=\([0-9]\{1,\}\).*/\1/p')
+  [[ -n "$last" ]] && (( count < last )) || return 0
+  FEWER+="${FEWER:+, }${kind} ${last} -> ${count}"
+  DROPPED+="${DROPPED:+,}\"${kind}.${PVC}\":null"
+}
+if [[ " ${WORKSPACES} " != *" ${PVC} "* ]]; then
+  compare_count sqlite "$SQLITE_CHECKED"
+  compare_count postgres "$PG_CHECKED"
+fi
+[[ -z "$FEWER" ]] \
+  || fail "restored volume for ${PVC} holds fewer databases than on its last passed turn (${FEWER}). If the service dropped a database on purpose, remove the stamp key: sudo k3s kubectl -n ${STATE_NS} patch configmap ${STATE_CM} --type merge -p '{\"data\":{${DROPPED}}}'. The probe found: ${PROBE}"
+
+(( SQLITE_BAD == 0 )) \
+  || fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
+
 (( PG_BAD == 0 )) \
   || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start and answer a catalog query: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
 
@@ -593,12 +630,14 @@ PG_BAD=$(sed -n 's/^postgres_checked=[0-9]\{1,\} postgres_bad=\([0-9]\{1,\}\)$/\
 # a hand run proves just as well.
 PASSED_AT=$(date +%s)
 if [[ -z "$OPERATOR_PIN" ]]; then
-  stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" "sqlite.${PVC}" "$SQLITE_RESULT" \
+  stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" \
+    "sqlite.${PVC}" "${PASSED_AT} checked=${SQLITE_CHECKED}" "postgres.${PVC}" "${PASSED_AT} checked=${PG_CHECKED}" \
     || fail "cannot record the pass for ${PVC} in ${STATE_CM}"
 else
   # The per-volume record check 8 reads; the global stamp no longer shows that every volume
   # restored.
-  stamp_set "success.${PVC}" "$PASSED_AT" "sqlite.${PVC}" "$SQLITE_RESULT" \
+  stamp_set "success.${PVC}" "$PASSED_AT" \
+    "sqlite.${PVC}" "${PASSED_AT} checked=${SQLITE_CHECKED}" "postgres.${PVC}" "${PASSED_AT} checked=${PG_CHECKED}" \
     || fail "cannot record the pass for ${PVC} in ${STATE_CM}"
 fi
 NOTE=""
