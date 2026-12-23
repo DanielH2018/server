@@ -118,11 +118,9 @@ def test_daemonset_alias_matcher_flags_kubectl_args_but_not_manifest_kind_fields
 def test_no_kubectl_invocation_spells_the_daemonset_kind_by_alias() -> None:
     """One spelling of the kind, across every file under k8s/roles/ (`_kubectl_consumer_paths`).
 
-    `manifests_rollout_kind` and two other consumers match the literal 'daemonset', so a
-    kubectl invocation using 'ds', 'daemonsets', or any casing of 'DaemonSet' is a working
-    command that reads as a sanctioned spelling — and copying it into a parameterized role
-    gives a green deploy with the stabilisation gate reading a Deployment's jsonpath off a
-    DaemonSet.
+    kubectl accepts 'ds', 'daemonsets' and any casing of 'DaemonSet', so nothing else fails on
+    an alias. The one spelling is 'daemonset', which `health_kubectl.py:WORKLOAD_KINDS` also
+    passes to kubectl, so a search for it finds every invocation.
     """
     offenders = []
     for path in _kubectl_consumer_paths():
