@@ -10,9 +10,9 @@ run, after the review and its fix round.
 WHERE THE RUN COMES FROM. A batch that lands its PR lands it as a draft (`land_draft`):
 `land.sh` marks it ready, or a landing batch tests it with other drafts, so no run is spent
 before the landing (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
-batch's red run. Every daniel-box batch lands, and a daniel-server batch lands when
-`server_lands` passes it. A daniel-server batch the server lander's PR rule holds stays a
-draft with no run, and the server lander leaves it for a person, whose `land.sh` marks it ready
+batch's red run. A daniel-box batch lands unless the pipeline holds it, and a daniel-server
+batch lands when `server_lands` passes it too. A batch held for a person
+(`Record.person_lands`) stays a draft with no run, and that person's `land.sh` marks it ready
 at its turn. A batch held for another reason waits for its PR's own run here (`ready_gate`,
 then `ci_gate`).
 

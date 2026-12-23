@@ -202,16 +202,18 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
     assert "token leaks" in record.read_text()
 
 
-def test_a_failed_review_is_said_on_the_pr_and_the_batch_still_lands(tmp_path):
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(is_error=True),
-    ]
+def test_a_failed_review_is_said_on_the_pr_and_holds_it_for_a_person(tmp_path):
+    reports = [_report(f"Opened {PR}"), _report(is_error=True)]
     pipeline, run = _pipeline(tmp_path, reports)
-    pipeline.run_all()
-    assert "did not complete" in run.comments[0]
-    assert [phase for _, _, phase in run.claude] == ["implement", "review"]
-    assert len(run.lands) == 2
+    run.draft = True
+    final = pipeline.run_all()
+    assert final["result"].startswith(
+        "needs input: the review did not complete (the review session failed (error)). "
+        "A person must review the diff at head aaa, then land it: land.sh --pr 4000 "
+    )
+    assert "the review did not complete" in run.comments[0]
+    # Marking the draft ready would start a CI run on a head no review read.
+    assert run.lands == [] and run.readied == []
 
 
 def test_the_landing_is_skipped_when_too_little_run_time_is_left(tmp_path):

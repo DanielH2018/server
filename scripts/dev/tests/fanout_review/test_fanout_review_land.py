@@ -92,6 +92,16 @@ def test_a_fix_that_was_never_pushed_is_not_landed(tmp_path):
     assert run.lands == [] and run.readied == [] and pipeline.record.person_lands
 
 
+def test_an_unpushed_fix_with_an_open_question_names_the_operator_step(tmp_path):
+    pipeline, run = _fixed_but_never_pushed(tmp_path)
+    pipeline.record.operator_ask = "Rule on the grant."
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: pass its operator step to the operator")
+    assert "Rule on the grant." in result
+    assert f"Push {tmp_path} to the PR's branch" in result
+    assert "land.sh" not in result and run.lands == []
+
+
 def test_another_repos_fix_that_was_never_pushed_is_not_done(tmp_path):
     other = Target("DanielH2018/dotfiles", "/home/ubuntu/dotfiles", "origin/main")
     pipeline, _ = _fixed_but_never_pushed(tmp_path, target=other)

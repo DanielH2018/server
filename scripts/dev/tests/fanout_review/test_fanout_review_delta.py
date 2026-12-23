@@ -61,6 +61,22 @@ def test_a_leftover_without_a_quote_or_a_file_at_the_fix_head_is_unverified(tmp_
     assert len(record["unverified"]) == 2
 
 
+def test_a_fix_whose_delta_review_failed_is_not_landed(tmp_path):
+    # Under the 0.8 hold bar, so the finding left unjudged does not hold the PR by itself.
+    found = _finding("off by one", severity="medium", confidence=0.7)
+    reports = [
+        _report(f"Opened {PR}"),
+        _report(structured={"summary": "", "findings": [found]}),
+        _report(f"Fixed. {PR}"),
+        _report(is_error=True),
+    ]
+    pipeline, run = _pipeline(tmp_path, reports)
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: the review did not complete (delta review: ")
+    assert "review the diff at head bbb" in result
+    assert run.lands == []
+
+
 def test_a_leftover_whose_line_moved_a_few_lines_is_still_confirmed(tmp_path):
     moved = _finding("still off by one", severity="medium", confidence=0.8)
     moved["line"] = 3 + 7

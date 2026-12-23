@@ -270,6 +270,9 @@ A fresh reviewer then reads only the issue text and the diff. A finding above th
 threshold resumes the agent for one fix round, and a finding above the stricter hold
 threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
 finding, and nothing lands it. A finding below both thresholds lands with the PR.
+A review or a delta review that does not complete holds the PR on either host: the batch ends
+`needs input: the review did not complete`, and the PR stays a draft with no CI until you
+have reviewed the diff and run `land.sh`.
 On either host, a PR body with a closing keyword that is not a `Closes #N` line resumes the
 agent once to rewrite it, and a body still carrying one ends the batch `needs input:`
 (`scripts/dev/fanout_lib/review/body_refs.py:stray_refs_hold`).

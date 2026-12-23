@@ -221,11 +221,15 @@ from you. `place status` names the ones that do.
   `(also held: <reason>)`, which never makes the PR yours before then
   (`scripts/dev/fanout_lib/operator_hold.py:first`). Every other such PR is yours to land, by the step the line names: one held
   for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
-  ready, one whose head moved since the review, one whose CI gate did
-  not pass, and one whose review did not complete. `done (awaiting the server lander:
+  ready, one whose head moved since the review, and one whose CI
+  gate did not pass. `done (awaiting the server lander:
   <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
   `needs-input: the server lander has not taken #N`, and the PR is yours.
-- **A batch ending `needs-input: operator ruling asked` waits on the operator, not on you.**
+- **A batch ending `needs-input: the review did not complete` is yours, on either host.** Its
+  PR is a draft with no CI. Review the diff at the head the line names, then run the
+  `land.sh` command it gives.
+- **A batch ending `needs-input: operator ruling asked` or `needs-input: pass its operator
+  step to the operator` waits on the operator, not on you.**
   Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
   Put it under `asks:` with the reason the line names, and land it only after the operator
   rules.

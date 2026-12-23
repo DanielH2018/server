@@ -12,7 +12,10 @@ THE PHASES, each one `claude -p` in the batch's worktree:
 2. review — a fresh session with the issue text and the diff only, never the implementer's
    transcript. Edit and Write are denied to it, and it returns findings as structured output.
    Before it, this repo's batch runs `base_check`, and the reviewer is told which of the PR's
-   new tests pass with its code changes taken out.
+   new tests pass with its code changes taken out. When this review or a delta review does
+   not complete, the batch ends `needs input:` on every host and lands nothing
+   (`Pipeline._unreviewed`). The PR stays a draft with no CI until a person has read the
+   diff and runs `land.sh`.
 3. fix — only when a finding passes `actionable`; `fix_round` runs it. It resumes the
    implementer session.
 4. delta review — a fresh reviewer reads the fix's commits inside the whole change. A finding
@@ -26,9 +29,11 @@ THE PHASES, each one `claude -p` in the batch's worktree:
 4b. pushed — for a batch that lands here, and for another repo's batch, the PR's head must be
    the head the last review read. A fix whose push was refused leaves the PR behind it, and
    that batch ends `needs input:` naming both heads. `server_lands` makes the same comparison
-   for this repo's batch on a host that does not land.
+   for this repo's batch on a host that does not land. While the PR waits on an operator
+   ruling, this line and the one for a failed review name that step and no `land.sh`
+   command.
 4c. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
-   waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
+   waits for its CI run. A PR held for a person (`Record.person_lands`) stays a draft, and
    that person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
    (`review_ci.land_draft`, which runs `land.sh` through `review_land`). A PR that waits on
@@ -83,6 +88,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from deploy_tools.land_lib.detach import batch_log_dir
+from dev.fanout_lib import operator_hold, operator_waits
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
@@ -93,7 +99,7 @@ from dev.fanout_lib.review.review_prompts import (
 from dev.fanout_lib.review.fix_round import fix_rounds
 from dev.fanout_lib.review.leftovers import file_leftovers
 from dev.fanout_lib.review.base_check import BaseCheck
-from dev.fanout_lib.review.body_refs import stray_refs_hold
+from dev.fanout_lib.review.body_refs import pr_body, stray_refs_hold
 from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
     awaits_ci,
@@ -197,8 +203,11 @@ class Pipeline(BatchRun):
         if self.record.actionable and self.session:
             last = fix_rounds(self, issues, base, head, last)
 
+        # First, because a failed delta review leaves findings nobody judged, and
+        # `held_for_findings` lets the ready gate spend a CI run.
         held = (
-            held_for_findings(self.record, self.state_dir)
+            self._unreviewed()
+            or held_for_findings(self.record, self.state_dir)
             or self._body_held()
             or self._unpushed()
         )
@@ -237,6 +246,16 @@ class Pipeline(BatchRun):
         self.record.land_hold = why
         return needs_input(self.record, why)
 
+    def _unreviewed(self) -> dict | None:
+        """A `needs input:` report when a review of the PR did not complete."""
+        record = self.record
+        if not record.review_error:
+            return None
+        return self._left_to_a_person(
+            f"the review did not complete ({record.review_error})",
+            f"A person must review the diff at head {record.head[:8]}",
+        )
+
     def _unpushed(self) -> dict | None:
         """A `needs input:` report when the PR's head is not the head the last review read."""
         # `server_lands` compares the two heads for these batches.
@@ -247,14 +266,37 @@ class Pipeline(BatchRun):
         if head == reviewed:
             return None
         at = f"is at {head[:8]}" if head else "could not be read"
-        record.land_hold = f"the PR's head {at}, and the review read {reviewed[:8]}"
-        why = f"{record.land_hold}. Push {self.worktree} to the PR's branch"
-        if self.target.is_server:
-            # The ready gate would start CI on a head no review read.
-            record.person_lands = True
+        return self._left_to_a_person(
+            f"the PR's head {at}, and the review read {reviewed[:8]}",
+            f"Push {self.worktree} to the PR's branch",
+        )
+
+    def _left_to_a_person(self, why: str, step: str) -> dict:
+        """The `needs input:` report for a PR whose head no review vouches for.
+
+        An open operator question leads, and the report then names no landing command.
+
+        Args:
+            why: what keeps the pipeline from landing the PR.
+            step: the sentence, without its full stop, that says what comes before the landing.
+        """
+        record = self.record
+        asks = operator_hold.hold(pr_body(self), record.operator_ask)
+        hold = record.land_hold = operator_hold.first(asks, why)
+        # The ready gate would start CI on a head no review read.
+        record.person_lands = self.target.is_server
+        if operator_waits.reason_of(hold) == "operator-step":
+            # The hold comes last, because `status_view.one_line` cuts what follows the question.
+            text = (
+                "pass its operator step to the operator before anyone lands it. "
+                f"{step}. The hold: {hold}"
+            )
+        elif self.target.is_server:
             number = record.pr.rstrip("/").rsplit("/", 1)[-1]
-            return needs_input(record, f"{why}, then land it: {reland_command(number)}")
-        return needs_input(record, f"{why} before you land it")
+            text = f"{hold}. {step}, then land it: {reland_command(number)}"
+        else:
+            text = f"{hold}. {step} before you land it"
+        return needs_input(record, text)
 
     def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
         if operator or not lands_it:

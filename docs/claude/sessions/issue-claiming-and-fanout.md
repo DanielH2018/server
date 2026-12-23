@@ -1227,6 +1227,13 @@ stays at an older head, and the batch ends `needs input:` naming both heads and 
 push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
 the same way. On daniel-server `server_lands` makes that comparison.
 
+The pipeline lands no PR whose first review or delta review did not complete, on either host
+(`scripts/dev/fanout_lib/review/review.py:Pipeline._unreviewed`). The batch ends `needs input:
+the review did not complete`, naming the head to review and the `land.sh` command that comes
+after it, and the PR stays a draft with no CI. While the PR waits on an operator ruling, this
+line and the unpushed one open `pass its operator step to the operator` and name no `land.sh`
+command.
+
 | Server batch outcome | Who acts |
 |---|---|
 | A review batch whose PR passes the rule | The batch, through its own `land.sh`. A park reaches the sub-coordinator as it does for a daniel-box batch. |
@@ -1234,7 +1241,7 @@ the same way. On daniel-server `server_lands` makes that comparison.
 | A PR the lander rules ineligible for a reason it clears itself (a draft) | Nobody yet. `place status` reads `done (awaiting the server lander: <ruling>)`, for 30 minutes at most. |
 | A PR whose head moved since the review | The sub-coordinator. It reads the commits pushed since the review, then lands the PR with `land.sh`. |
 | A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
-| A PR whose review did not complete | The sub-coordinator. It reviews the diff, then lands the PR with `land.sh`. |
+| A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
 | A PR that awaited the lander for 30 minutes with no landing started | The sub-coordinator. `place status` reads `needs-input: the server lander has not taken #N in 30 minutes`; it runs `probe.py lander`, then lands the PR with `land.sh`. |
 | A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
 | A `--no-review` batch that qualifies for the server lander | The server lander. The sub-coordinator never lands it. |

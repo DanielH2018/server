@@ -8,6 +8,9 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_ci_resume.
 """
 
 import json
+import subprocess
+
+import pytest
 
 from _review_fakes import PR, _finding, _pipeline, _report
 from dev.fanout_lib import review_unit
@@ -61,6 +64,26 @@ def test_a_confident_finding_on_the_fix_holds_the_pr(tmp_path):
     assert final["result"].startswith(
         "needs input: the review left a confident medium-or-worse finding after "
         "the CI fix, so the PR was not landed: Test skipped"
+    )
+    assert not _landings(run)
+
+
+@pytest.mark.parametrize("side", ["before", "after"])
+def test_a_ci_fix_whose_pr_head_cannot_be_read_is_not_landed(tmp_path, side):
+    """With either head missing, the reviewer has no range that holds the fix."""
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    inner = pipeline.run
+
+    def unanswered(argv, stdin):
+        fixed = "ci-fix" in _phases(run)
+        if argv[-2:] == ["--json", "headRefOid"] and fixed == (side == "after"):
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        return inner(argv, stdin)
+
+    pipeline.run = unanswered
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"].startswith(
+        f"needs input: the PR's head could not be read {side} the CI fix"
     )
     assert not _landings(run)
 

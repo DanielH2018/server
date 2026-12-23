@@ -256,8 +256,6 @@ def issues_section(brief: str) -> str:
 def comment_body(record: Record) -> str:
     """The PR comment: the public trail of the review, its counts and its costs."""
     lines = ["## Fan-out review", ""]
-    if record.review_error:
-        lines += [f"The review did not complete: {record.review_error}.", ""]
     if record.ci_gate:
         lines.append(f"CI gate: {record.ci_gate}.")
     if record.land_hold:

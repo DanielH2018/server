@@ -15,7 +15,9 @@ The in-pipeline resume (`review_ci.ci_gate`) skips one because the next CI run j
 fix. Here the batch has ended and nobody watches the fix land, and a fix that makes a check
 pass by weakening a test is green in CI. A fresh reviewer reads the fix as the
 `review-ci-fix` phase, told that CI judges the failed checks, and a confident finding of
-medium severity or worse holds the PR, as one left after the fix round does.
+medium severity or worse holds the PR, as one left after the fix round does. A PR head
+that cannot be read on either side of the fix holds it too, because the range to review is
+then unknown.
 
 THE BOUND. One resume, and only with `LAND_MARGIN_S` of run time left, checked before the
 resume and again before the re-land. A second `pr-ci-red` ends `needs input:` with the
@@ -104,7 +106,14 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
         before = pr_head(pipe.run, record.pr, repo)
         ci_fix(pipe, landing.line, failures)
         after = pr_head(pipe.run, record.pr, repo)
-        if after and after != before:
+        if not (before and after):
+            side = "after" if before else "before"
+            why = (
+                f"the PR's head could not be read {side} the CI fix, so no review read the "
+                "fix and the PR was not landed again"
+            )
+            return landing, _needs_input(record.pr, why)
+        if after != before:
             held = _review(pipe, landing.line, checks, before, after)
             if held:
                 return landing, held

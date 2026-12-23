@@ -12,6 +12,7 @@ import subprocess
 import pytest
 
 from _review_fakes import PR, _finding, _pipeline, _report
+from dev.fanout_lib import operator_waits
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, RUNTIME_MAX_S
 from dev.fanout_lib.review.review_ci import (
     CI_RECHECK_S,
@@ -376,6 +377,19 @@ def test_a_daniel_server_pr_on_the_landers_surface_stays_a_draft_with_no_ci(tmp_
     assert record["land_hold"] == hold and record["person_lands"] is True
     assert f"Not landed by the pipeline: {hold}." in run.comments[0]
     assert "It stays a draft" in run.comments[0]
+
+
+def test_a_daniel_server_pr_whose_review_failed_stays_a_draft_with_no_ci(tmp_path):
+    reports = [_report(f"Opened {PR}"), _report(is_error=True)]
+    pipeline, run, _ = _server_batch(tmp_path, reports, heads=("bbb",))
+    run.draft = True
+    run.pr_fields = LANDABLE
+    final = pipeline.run_all()
+    assert final["result"].startswith("needs input: the review did not complete (")
+    assert run.lands == [] and run.readied == [] and run.ci_calls == []
+    # The server lander's own words for this hold, so `place status` reads both alike.
+    hold = _record(tmp_path)["land_hold"]
+    assert operator_waits.reason_of(hold) == "review-incomplete"
 
 
 def test_a_ci_fix_that_reaches_the_landers_surface_is_left_for_a_person(tmp_path):
