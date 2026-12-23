@@ -71,10 +71,10 @@ def test_an_accepted_key_passes_and_is_sent_as_a_head():
     assert request.get_header("X-api-key") == "k3y"
 
 
-def test_a_rejected_key_fails_naming_the_bouncer_delete(capsys):
+def test_a_rejected_key_fails_naming_the_prune_to_wait_for(capsys):
     """A 403 is the LAPI holding another key's hash, and the failure names the fix."""
     assert precheck.main([], ENV, _opener(403, [])) == 1
-    assert "cscli bouncers delete k8straefik" in capsys.readouterr().err
+    assert "wait for the hourly bouncer prune" in capsys.readouterr().err
 
 
 def test_a_connect_with_no_answer_fails():

@@ -700,7 +700,10 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo -u homelab-signer gpgconf --homedir /var/lib/homelab-signer/gnupg --kill gpg-agent
     ```
 
-1. To restore etcd as well, do it now, while k3s is still stopped. A new disk holds no local
+1. To restore etcd as well, do it now, while k3s is still stopped. Always restore it when
+   daniel-server survives, because the snapshot names the volume copies on its disk
+   ([the break-glass scenario](../recovery/break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
+   has the order). A new disk holds no local
    snapshot, so the restore reads R2. `homelab-secrets` renders
    `/etc/rancher/k3s/etcd-s3.env` from the host's SOPS file, and the package links it there. Follow
    *Restoring* in [the etcd restore doc](../recovery/k3s-etcd-restore.md), which also reads the config the

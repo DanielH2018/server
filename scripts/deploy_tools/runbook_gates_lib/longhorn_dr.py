@@ -23,8 +23,10 @@ The gates, in the order the runbook gives them:
      carries Longhorn's `Volume` CRs, so each PVC comes back bound to its ORIGINAL volume, with
      no `fromBackup`. The gate tells that volume apart by name: it is the `BackupVolume`'s
      `spec.volumeName`, where a deploy would have provisioned a new `pvc-<uid>`. That volume's
-     data survives only if its replicas did, and a restore under its name needs it gone first.
-     No drill has run this path (`docs/recovery/longhorn-disaster-recovery.md`, step 4).
+     data survives if one of its replicas did, on daniel-server's disk for one. A restore under
+     its name needs it gone first, and the delete takes that copy too, so the runbook's *Does
+     daniel-server hold a usable copy?* comes before it. No drill has run this path
+     (`docs/recovery/longhorn-disaster-recovery.md`, step 4).
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`. The B2
 transaction cap is not scriptable from here: a cap denial surfaces as `cannot find volume.cfg
@@ -144,7 +146,8 @@ def provisioned_empty(
             found.append(
                 f"{pvc[0]}/{pvc[1]} is bound to its original volume {original}, "
                 f"never lost or brought back as an object by an etcd restore — a healthy one "
-                f"needs no restore; delete a faulted one before restoring {backup_volume}"
+                f"needs no restore; delete a faulted one, to restore {backup_volume}, only when "
+                f"daniel-server is up and holds no usable copy ({RUNBOOK})"
             )
             continue
         found.append(

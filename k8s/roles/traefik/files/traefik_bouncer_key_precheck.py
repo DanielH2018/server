@@ -2,10 +2,12 @@
 
 Flux runs it from `k8s/roles/traefik/builder.py:precheck` as `traefik-precheck`, which
 `traefik` depends on.
-A key rotation that skips `cscli bouncers delete k8straefik` leaves the LAPI holding
-the old key's hash, and the new pod's startupProbe then fails on AppSec's 401. traefik rolls
-`Recreate`, so that failure is an edge outage. A failed precheck holds `traefik` instead, and
-the old pod keeps serving.
+The engine registers a new key only when no bouncer row is named exactly `k8straefik`, and the
+hourly bouncer prune removes that row within two hours of an engine start. A rotation that lands
+while the row exists leaves the LAPI holding the old key's hash, and the new pod's startupProbe
+then fails on AppSec's 401. traefik rolls `Recreate`, so that failure is an edge outage. A failed
+precheck holds `traefik` instead, and the old pod keeps serving. Deleting the row is no repair:
+`cscli bouncers delete k8straefik` also deletes the serving pod's own row.
 
 DECIDED: the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. In CrowdSec
 v1.8.1, `authPlain` in `pkg/apiserver/middlewares/v1/api_key.go` answers a HEAD by looking the
@@ -51,8 +53,9 @@ def check(env: Mapping[str, str], opener: Callable = open_url) -> str:
     if status == 403:
         raise Rejected(
             "the LAPI rejects the bouncer key (403). It still holds another key's hash for "
-            "k8straefik: run `cscli bouncers delete k8straefik` in the crowdsec pod and "
-            "restart it, so the entrypoint re-adds the bouncer from BOUNCER_KEY_k8straefik"
+            "k8straefik: wait for the hourly bouncer prune to remove the row named exactly "
+            "k8straefik, then promote again. Do not delete the row: that also deletes the "
+            "serving Traefik pod's row, and every route answers 403"
         )
     raise Rejected(f"the LAPI answered {status}, not 200, to the bouncer key check")
 

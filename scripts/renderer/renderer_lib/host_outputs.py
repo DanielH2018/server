@@ -42,7 +42,7 @@ A package that lists the `secrets-unit` component also gets `/usr/lib/homelab/se
 per-host ciphertext, the value file of each key it names that has one (`lib.secret_store`) and
 `secrets_inputs_sha256` in its manifest. A package with an output or a
 credential and no `secrets-unit` component fails the render, and so does an output whose dependent
-the package marks `windowed`. `scripts/secrets_mgmt/host_secrets.py:tree_keys` reads `credentials`
+the package marks `windowed`. `scripts/secrets_mgmt/consumers.py:tree_keys` reads `credentials`
 and each output's `keys` from the same specs, so the two agree on the names.
 """
 
