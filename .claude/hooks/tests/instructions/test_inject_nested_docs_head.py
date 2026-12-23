@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Tests for inject-nested-docs' head form: a doc over the payload budget.
 
-Split from test_inject_nested_docs.py, which reached the 500-line module cap, rather than
-grown in place. It reuses that module's fixture repo, so a doc here is written over the
+It reuses the fixture repo of test_inject_nested_docs.py, so a doc here is written over the
 fixture's small role doc to push it over the budget.
 
 Run: uv run pytest .claude/hooks/tests/instructions/test_inject_nested_docs_head.py

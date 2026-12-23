@@ -153,7 +153,7 @@ def pr_create_args(words: list[str]) -> list[str] | None:
     A wrapper, an assignment or a path before `gh` does not hide it.
     """
     import _claude_guard  # puts the dotfiles package on sys.path
-    from claude_guard.gitargv import unwrap  # ty: ignore[import-not-found]
+    from claude_guard.gitargv import unwrap
 
     found = unwrap(words, "gh")
     if found is None:

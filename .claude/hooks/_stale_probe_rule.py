@@ -23,9 +23,6 @@ under `k8s/`, `estate/` or `scripts/`. Three cases stay clean:
 
 `land.sh` runs the probe through `subprocess`, so its gate never reaches this hook. It gates
 from the primary or from a snapshot of the commit it deployed (`health_verdict._gated_tree`).
-
-It lives beside `block-footguns.py` rather than in it to keep that file under the module
-length cap.
 """
 
 import os
