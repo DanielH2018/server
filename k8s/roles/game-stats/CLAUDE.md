@@ -51,7 +51,8 @@ netpol-baseline Loki policy and the claim.
 - **It runs while the valheim server does.** The Deployment renders no `replicas:`;
   deploy.local's Games panel starts and stops the exporter with its server, from the
   `game_servers` registry in `estate/vars.yml` (ADR-0033). The claim stays, so the totals
-  survive a stopped window and miss only what the server did not log. The scrape job renders
+  survive a stopped window and miss only what the server did not log, or logged more than
+  `BACKFILL_DAYS` before the start. The scrape job renders
   either way, and its `ScrapeTargetDown` rule mutes while kube-state-metrics reads 0 replicas,
   because a Service with no endpoint reads `up == 0`.
 - **Reads:** `{container="valheim"}` from `loki-homelab`. **Dashboard:**

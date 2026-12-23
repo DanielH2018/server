@@ -41,7 +41,8 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Sonarr runs the v5 beta, and sonarr-verify sends Maintainerr's Sonarr reads, not its
   writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
   revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
-  writes, so after each Sonarr bump read them again before a collection deletes. A source read of Maintainerr
+  writes, so after each Sonarr or Maintainerr bump read them again before a collection deletes.
+  The last read covers no later version of either. That source read of Maintainerr
   `v3.33.0` and Sonarr `v5.0.0.3041` on 2026-12-04 found every call binding to a V3 handler
   that v5 still ships:
   - `PUT series/` sends the whole series with no id in the path. `[RestPutById]` routes
@@ -72,10 +73,14 @@ repo-root `CLAUDE.md` for shared conventions.
   YAML exports, and nothing applies them: re-import by hand after a rebuild. Movies matches
   Radarr items added more than 180 days ago without the `janitorr-keep` tag while free disk is
   under 220 GB. Shows matches Sonarr items added more than 240 days ago without that tag while
-  free disk is under 229 GB. Both collections hold the action *Do nothing* with a 240-day hold.
-  The export carries no action, so switching either one to a delete action is a database change
-  this record does not show. The `janitorr-keep` tag is then the only protection, and the
-  library has no backup and no recycle bin.
+  free disk is under 229 GB.
+- **The rules can delete titles once free disk is under a rule's limit.** The library has no
+  backup and no recycle bin, and the `janitorr-keep` tag protects only a title that carries it.
+- **`BEFORE` with a number of days means added more than that many days ago.** `AFTER` means a
+  date that many days in the future, so an added-date rule that uses it matches nothing.
+- **The export carries neither a collection's action nor its hold.** Read both in the UI. The
+  *Collection handler summary* log line counts the collections it skipped as *Do Nothing*, so 0
+  there means no active collection is held off that way.
 
 ## Editing
 
