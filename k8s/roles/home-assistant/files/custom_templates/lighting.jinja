@@ -31,17 +31,74 @@
 {{ ((now_s - past | max) / 60) if past else -1 }}
 {%- endmacro -%}
 
+{# Whether a stamp was made since the running wake's anchor. Both stamps that a wake leaves,
+   input_datetime.bedroom_wake_released and bedroom_wake_hand_level, expire this way at the next wake.
+   stamp_ts and now_ts are epoch seconds. #}
+{%- macro stamped_this_wake(elapsed_min, stamp_ts, now_ts) -%}
+{{ stamp_ts | float(0) >= now_ts | float - elapsed_min | float * 60 }}
+{%- endmacro -%}
+
+{# Whether the wake light is running: inside the window, and nobody has stopped it with a dimmer level. #}
+{%- macro wake_running(elapsed_min, released_ts, now_ts) -%}
+{{ in_wake_window(elapsed_min) | bool and not stamped_this_wake(elapsed_min, released_ts, now_ts) | bool }}
+{%- endmacro -%}
+
+{# Whether the ramp may send its frame. A brighter level that a person set during this wake (hand_ts)
+   holds until the ramp passes it. Without that stamp a brighter reading is a bulb whose reply was lost,
+   and skipping frames over it would stall the ramp. The 2 points absorb 8-bit rounding.
+   light_pct is what the lights show, 0 while off. For 10 s after a hand-set level, as long as
+   Zigbee2MQTT waits for a bulb's reply, that can still be the old level, so no frame is due. #}
+{%- macro wake_frame_due(elapsed_min, released_ts, hand_ts, now_ts, light_pct) -%}
+{{ wake_running(elapsed_min, released_ts, now_ts) | bool
+   and (not stamped_this_wake(elapsed_min, hand_ts, now_ts) | bool
+        or now_ts | float - hand_ts | float > 10
+           and light_pct | float(0) <= wake_brightness(elapsed_min) | int + 2) }}
+{%- endmacro -%}
+
+{# Whether a level a person asks for is dimmer than the wake light. It is compared with the ramp a
+   minute ago, because the lights show the last frame and not this second's level. It must also be
+   below what the lights show: a step up from a bulb that missed frames is not a dim. #}
+{%- macro dims_the_wake(elapsed_min, level_pct, light_pct) -%}
+{%- set level = level_pct | float -%}
+{%- set shown = light_pct | float(0) -%}
+{{ in_wake_window(elapsed_min) | bool
+   and level < wake_brightness(elapsed_min | float - 1) | int and (level < shown or shown == 0) }}
+{%- endmacro -%}
+
+{# The level in percent that a light.turn_on's data asks for, or '' when it names none. A step counts
+   from light_pct and can pass 0 or 100. #}
+{%- macro asked_level(data, light_pct) -%}
+{%- if data.brightness_pct is defined -%}
+{{ data.brightness_pct | float }}
+{%- elif data.brightness is defined -%}
+{{ data.brightness | float / 2.55 }}
+{%- elif data.brightness_step_pct is defined -%}
+{{ light_pct | float(0) + data.brightness_step_pct | float }}
+{%- elif data.brightness_step is defined -%}
+{{ light_pct | float(0) + data.brightness_step | float / 2.55 }}
+{%- endif -%}
+{%- endmacro -%}
+
+{# Whether the lights go off in a room left during the wake: from 30 min after the window, once the
+   FP300 has read empty for 5 min. The FP300 loses a sleeper who dozes on, so the wait is long. It is a
+   span and not one tick, so an HA restart only delays it. empty_s is -1 while the FP300 does not read
+   empty. Keep the 90 equal to wake_release_due's end. #}
+{%- macro wake_absence_due(elapsed_min, empty_s) -%}
+{{ 75 <= elapsed_min | float(-1) < 90 and empty_s | float(-1) >= 300 }}
+{%- endmacro -%}
+
 {# Whether this tick hands the room back to Adaptive Lighting: [45, 90) minutes since the wake anchor,
    and no release yet for that wake. released_ts is input_datetime.bedroom_wake_released, now_ts is
    now(), both epoch seconds. The window is 45 min long, not a single tick, so an HA restart or a
    gated-off minute at the window end only delays the release. The stamp makes it happen once, so a
-   level set by hand or by a script later in the window stays. may_light (someone is home and
+   level set by hand or by a script later in the window stays. A dimmer level set by hand during the
+   ramp makes the stamp early, so that wake never takes it back. may_light (someone is home and
    manual-off is off) gates a lit room only. A dark room holds nothing to hand back, so its release
    is due whatever may_light says; waiting would take back the lights' next turn-on. Keep the 45
    lower bound equal to in_wake_window's end. #}
 {%- macro wake_release_due(elapsed_min, released_ts, now_ts, may_light, lights_off) -%}
 {%- set e = elapsed_min | float(-1) -%}
-{{ 45 <= e < 90 and released_ts | float(0) < now_ts | float - e * 60
+{{ 45 <= e < 90 and not stamped_this_wake(e, released_ts, now_ts) | bool
    and (may_light | bool or lights_off | bool) }}
 {%- endmacro -%}
 
@@ -118,6 +175,37 @@
 {{ [(base * factor) | round(0) | int, 5] | max }}
 {%- endmacro -%}
 
+{# Whether the lights give more than the 3% nightlight, or Adaptive Lighting's 1% sleep level. brightness
+   is 0-255. The bulbs report a fade's end state, so a bedtime fade reads as the nightlight at once. #}
+{%- macro brighter_than_nightlight(brightness) -%}
+{{ brightness | float(0) > 13 }}
+{%- endmacro -%}
+
+{# Whether the 3% nightlight is left over from the night at 09:00. Not a dim level set by
+   hand, whose color is seldom the scene's `xy`, and not a nightlight chosen after today's wake. A wake
+   starts at 02:45 at the earliest, so since_wake_s is under 7 h after any of today's. #}
+{%- macro nightlight_left_on(color_mode, brightness, since_wake_s) -%}
+{{ color_mode == 'xy' and not brighter_than_nightlight(brightness) | bool and since_wake_s | float > 7 * 3600 }}
+{%- endmacro -%}
+
+{# The daylight to give natural_brightness. The FP300 reads the bulbs' own light while they are on, and
+   for about 100 s after they go off, so a room lit that way counts as dark. The nightlight adds less
+   than 1 lx. changed_s is seconds since the lights last turned on or off. #}
+{%- macro ambient_lux(light_on, brightness, changed_s, illuminance) -%}
+{%- set lit = light_on | bool and brighter_than_nightlight(brightness) | bool -%}
+{%- set just_off = not (light_on | bool) and changed_s | float < 120 -%}
+{{ 0 if lit or just_off else illuminance | float(0) }}
+{%- endmacro -%}
+
+{# Whether the lights are lit, when HA says they are. A bulb whose reply to "off" was lost still reads
+   on, but the FP300 reads under 1 lx, which a room lit above 10% never gives. settled_s is seconds
+   since the lights last changed: the FP300 lags them, and bedroom_lights_off_retry resends for 2 min.
+   An FP300 with no reading leaves HA's word standing. #}
+{%- macro lights_lit(light_on, brightness, settled_s, illuminance) -%}
+{{ light_on | bool and not (settled_s | float > 180 and brightness | float(0) > 26
+                            and illuminance | float(99) < 1) }}
+{%- endmacro -%}
+
 {# Natural-lighting exception selector. Given sleep_mode + the hour + whether we're in the wake
    window, decide WHICH exception bedroom_apply_natural applies: the night-time dim `nightlight`
    (sleep mode OR 00:00-05:00) which YIELDS to the wake window, the morning `wake` ramp, or the
@@ -138,16 +226,17 @@ default
 {%- endmacro -%}
 
 {# Mediator gate policy. Given the action's `reason` + the live flags, decide what the bedroom
-   lights should do. Only `presence` is gated here (it is the one AUTO caller whose SOLE action is
-   the light, so its conditions live in one tested place); `natural`/`wake`/`off` are pass-through
-   (their caller keeps its own gate, which also guards its non-light side effects). Bools arrive as
+   lights should do. `presence` is gated here (it is the one AUTO caller whose SOLE action is
+   the light, so its conditions live in one tested place), and `wake` yields to a level set by hand
+   (wake_frame_due); `natural`/`off` are pass-through (their caller keeps its own gate, which also
+   guards its non-light side effects). Bools arrive as
    real booleans from is_state() in the caller; `| bool` coerces defensively (and for the test
    harness). Returns: natural | wake | off | noop. #}
-{%- macro light_decision(reason, manual_off, sleep_mode, person_home, presence, lux_allowed, light_on) -%}
+{%- macro light_decision(reason, manual_off, sleep_mode, person_home, presence, lux_allowed, light_on, wake_due) -%}
 {%- if reason == 'presence' -%}
 {{ 'natural' if (not (manual_off | bool) and not (sleep_mode | bool) and (person_home | bool)
    and (presence | bool) and (lux_allowed | bool) and not (light_on | bool)) else 'noop' }}
-{%- elif reason in ['natural', 'wake', 'off'] -%}
+{%- elif reason in ['natural', 'off'] or (reason == 'wake' and wake_due | bool) -%}
 {{ reason }}
 {%- else -%}
 noop

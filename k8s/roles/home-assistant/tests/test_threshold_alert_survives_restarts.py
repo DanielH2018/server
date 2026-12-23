@@ -154,3 +154,16 @@ def test_every_hold_outlasts_the_startup_before_triggers_arm():
         sensor = held[f"{threshold}_held"]
         assert seconds(sensor["delay_on"]) > STARTUP_SECONDS
         assert seconds(sensor["delay_off"]) > STARTUP_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("brightness", "pulses"),
+    [pytest.param(8, 0, id="nightlight"), pytest.param(90, 1, id="lit")],
+)
+def test_an_air_alert_flashes_only_a_room_lit_above_the_nightlight(brightness, pulses):
+    row = Row("binary_sensor.bedroom_co2_high")
+    row.home.set("light.bedroom_lights", "on", {"brightness": brightness})
+    row.read(row.bad)
+    services = [service for service, _ in row.home.calls]
+    assert services.count("script.bedroom_alert_pulse") == pulses
+    assert row.alerts() == 1

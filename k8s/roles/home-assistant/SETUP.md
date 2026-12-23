@@ -97,8 +97,8 @@ thresholds and curves is §9 below.
 
 ## 6. Scripts and automations
 
-The suite ships 16 scripts (`files/scripts/*.yaml`) and 35 automations
-(`files/automations/*.yaml`), one topic per file. What each one does is documented at its point
+The suite ships its scripts in `files/scripts/*.yaml` and its automations in
+`files/automations/*.yaml`, one topic per file. What each one does is documented at its point
 of use:
 
 - **`docs/lighting-and-presence.md`** — presence, Adaptive Lighting, the Tap Dial, the lux gate,
@@ -122,7 +122,7 @@ of use:
 
 | Control | Press / Rotate | Hold |
 |---------|----------------|------|
-| **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan) |
+| **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan; resumes a stopped wake light) |
 | **Button 2 — Sleep** | Bedtime routine (30-min fade to nightlight if the lights are on) | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) |
 | **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual) |
 | **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; closes the light-dial window) | open or close the **light-dial window** (5 min: the dial then steps the lights ±12%) |
@@ -130,7 +130,8 @@ of use:
 
 **Phone / watch:**
 - **Bedtime mode** (watch) → runs the bedtime routine.
-- **Next alarm** (watch) → drives the morning wake ramp.
+- **Next alarm** (watch) → drives the morning wake ramp. Dimming the lights by hand stops it for that
+  morning, and a brighter level holds until the ramp passes it.
 - **Do Not Disturb** (watch) → routine alerts go silent; critical ones pierce (if you set the
   channel override).
 - **Notification buttons** — Boost fan (air quality), Turn back on (away), Start now (bedtime).
@@ -159,6 +160,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
 | Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |
+| How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
 | Bedtime prompt time (wind-down: alarm − 9h, or 20:00 on a night with no wind-down of its own) | `sensor.bedroom_winddown_start` (`templates.yaml`) and `fallback_prompt_due` (`custom_templates/lighting.jinja`), consumed by `bedroom_bedtime_prompt` |

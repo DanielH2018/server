@@ -257,6 +257,11 @@ def test_a_day_that_breaks_the_promise_is_flagged(name: str) -> None:
 
 # The other ways to break a promise that makes more than one claim.
 BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
+    "a room left during the wake stays lit past the half hour after it": (
+        "an_empty_room_goes_dark",
+        [*IN_BED, ALARM, light("07:29", 98), person("07:10", "house")]
+        + [light("08:05", 0)],
+    ),
     "the light is already bright when the alarm rings": (
         "the_wake_light_reaches_full",
         [*WATCHED, light("06:45", 60), ALARM, light("07:29", 98)],

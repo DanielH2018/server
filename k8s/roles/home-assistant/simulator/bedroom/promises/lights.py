@@ -26,7 +26,7 @@ NIGHTLIGHT = 5.0  # percent
 
 @rule("bedroom_absence_off's description; docs/lighting-and-presence.md")
 def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
-    """No light stays on for more than ten minutes in a room nobody is in."""
+    """No light stays on for more than ten minutes in an empty room, or 30 after a wake window."""
     lit = trace.level().spans(lambda level: level > LIT, trace.start)
     empty = trace.place().spans(lambda place: place != "room", trace.start)
     # The FP300 holding presence for the running fan or the dog is accepted: docs/
@@ -35,7 +35,9 @@ def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
         trace.fault("presence-sticks", "offline:fp300", "zigbee"), 8 * MINUTE
     )
     excused += later(trace.down(), 8 * MINUTE)
-    excused += wakes(trace)
+    # bedroom_wake_ramp puts an empty room out 30 minutes after the window, on its next minute tick. The
+    # ten minutes below are the end of that wait.
+    excused += later(wakes(trace), 21 * MINUTE)
     # Asked for while the FP300 saw nobody, so nobody leaves the room to start the timer.
     seen = sensed(trace)
     unseen = [at for at in lamp_acts(trace) if not any(at in s for s in seen)]

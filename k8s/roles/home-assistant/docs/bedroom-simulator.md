@@ -55,7 +55,7 @@ Write a function in `lights.py`, `alerts.py` or `house.py` under `bedroom/promis
 ```python
 @rule("docs/lighting-and-presence.md, Absence")
 def an_empty_room_goes_dark(trace: Trace) -> Iterator[Finding]:
-    """No light stays on for more than ten minutes in a room nobody is in."""
+    """No light stays on for more than ten minutes in an empty room, or 30 after a wake window."""
 ```
 
 1. Name the source in `@rule(...)`: the doc line or the automation's description that makes the promise.
