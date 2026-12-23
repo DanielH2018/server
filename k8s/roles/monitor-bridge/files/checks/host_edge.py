@@ -6,9 +6,9 @@ through the `src` argument (`bridge.sources.Sources`), which a test replaces wit
 The verdict it from-imports from verdicts.host is patched on THIS module, where it is bound. Rule
 and enforcement: bridge/config.py's header.
 
-The Pi's resource pressure and published-port arm are rules, not checks: the `hosts` rules
-(`PiLoadHigh`, `PiMemoryLow`, `PiDiskFull`, `PiFilesystemReadOnly`, `PiMetricsMissing`) and
-`PiPortDead` page them through Alertmanager.
+The Pi's resource pressure is a set of rules, not checks: the `hosts` rules (`PiLoadHigh`,
+`PiMemoryLow`, `PiDiskFull`, `PiFilesystemReadOnly`, `PiMetricsMissing`) page it through
+Alertmanager.
 """
 
 from bridge.config import Config

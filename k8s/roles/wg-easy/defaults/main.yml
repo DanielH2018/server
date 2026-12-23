@@ -14,7 +14,7 @@ wg_easy_k8s_image: ghcr.io/wg-easy/wg-easy:15@sha256:071f79a639e9361123a5e577331
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Platform: the primary remote-access path in (the router forwards 51820/udp and the edge's
 # 80/443 to this host). A failed deploy could cut the main path available to fix a broken
-# cluster remotely. The Pi's wg-easy on 51822/udp is the only other way in.
+# cluster remotely. The Pi's own VPN on 51822/udp is the only other way in.
 # It ALSO matches the migrating-state shape independently: Recreate + a real ReadWriteOnce
 # Longhorn PVC holding the server keypair and every client config — a bad image swap can
 # migrate that volume before the gate observes a fault, same class as sonarr/prowlarr. Either

@@ -20,9 +20,8 @@ DHCP reservation corrected.
 - **51820/udp to daniel-box.** The cluster's wg-easy (`k8s/roles/wg-easy/`) listens there.
   It is the endpoint a client is given by default. Without the forward a client away from
   home reaches nothing over that tunnel.
-- **51822/udp to daniel-pi.** The Pi's wg-easy
-  (`hosts/components/pi-compose/services/wg-easy/compose.yaml.j2`) listens there. It is the
-  backup way in when the cluster's endpoint is down. The operator confirmed this forward on
+- **51822/udp to daniel-pi.** The Pi's own WireGuard (`hosts/components/pi-wireguard/`)
+  listens there. It is the backup way in when the cluster's endpoint is down. The operator confirmed this forward on
   2026-12-16. That is the operator's statement, not a test from outside the LAN.
   Without the forward, a cluster outage leaves no remote way in.
 - **2456-2457/udp to daniel-box.** Valheim's game and Steam query ports. The forward targets
@@ -53,7 +52,7 @@ The zone holds these records and settings:
 - **The DNS-only `valheim.<domain>` and `wireguard.<domain>` A records.**
   `cloudflare-ddns-direct` keeps both on the home WAN address, and creates either one that is
   missing. Both are DNS-only because Cloudflare's proxy carries no UDP. Every client config of
-  both wg-easy instances names `wireguard.<domain>` as the endpoint. Cloudflare refuses an A
+  both VPN servers names `wireguard.<domain>` as the endpoint. Cloudflare refuses an A
   record beside a CNAME of the same name, so a hand-made CNAME at either name stops its
   update. On 2026-12-17 `wireguard.<domain>` was a DNS-only CNAME to the apex. The operator
   deletes that CNAME in the console once the updater that names `wireguard.<domain>` is

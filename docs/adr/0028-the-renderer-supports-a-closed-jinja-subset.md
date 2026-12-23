@@ -72,7 +72,6 @@ outlive H7.
 | `min` | Jinja | See the spec case. |
 | `netpol_caller_fences` | `scripts/renderer/template_filters/` | See the spec case. |
 | `netpol_callers` | `scripts/renderer/template_filters/` | See the spec case. |
-| `published_ports` | `scripts/renderer/template_filters/` | See the spec case. |
 | `reject` | Jinja | See the spec case. |
 | `replace` | Jinja | See the spec case. |
 | `reverse` | Jinja | See the spec case. |

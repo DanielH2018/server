@@ -126,10 +126,6 @@ route:
           routes:
             {{ paging_routes(pi_mutes, pace=pi_pace) | indent(12) }}
         {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
-    # wg-easy runs on daniel-pi, so its probe flaps with the host.
-    - matchers: ['alertname="ExtraProbeFailed"', 'service="wg-easy"']
-      routes:
-        {{ paging_routes(pace=pi_pace) | indent(8) }}
     # An edge or DNS fault fails many probes at once, so one message lists every service.
     - matchers: ['alertname="IngressProbeFailed"']
       group_by: [alertname]
@@ -177,11 +173,6 @@ inhibit_rules:
   # No `equal` list: one target, and the source's absent() arm carries only `job`.
   - source_matchers: ['alertname="AutofixBridgeDown"']
     target_matchers: ['alertname="ScrapeTargetDown"', 'job="autofix-bridge"']
-  # No `equal` list: PiHostDown carries the exporter's `instance` and PiPortDead the port's, and
-  # the estate has one Pi.
-  # wg-easy's ExtraProbeFailed is not held, because it pages beside the ping.
-  - source_matchers: ['alertname="PiHostDown"']
-    target_matchers: ['alertname="PiPortDead"']
   # A failing triage poll pages once through the unit's hook; a stopped timer fails no unit, so
   # ClaudeTriagePollNotReporting still pages.
   # `equal` names `origin` alone, because the source's `check` is `systemd-units`.
@@ -202,8 +193,6 @@ inhibit_rules:
     equal: [job, instance]
   - source_matchers: ['alertname="AutofixBridgeDown"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="autofix-bridge"']
-  - source_matchers: ['alertname="PiHostDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="PiPortDead"']
   - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"', 'paged_by="homelab-alert"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ClaudeTriagePollNotReporting"']
     equal: [origin]
