@@ -78,7 +78,6 @@ loop, so its authority is written here to keep a later edit from widening it.
   `rbac.yaml` and `configmap.yaml`. The ConfigMap carries the script and every module it
   imports (`scripts/renderer/builders/payload.py:role_scripts`), among them
   `k8s/roles/longhorn-seed/files/seed_backup.py`.
-- **The label names are a contract.** The script restates the group-label prefix, the shard
-  prefix and the B2 target name, because the Job image carries no `lib/`.
-  `k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_the_names_are_the_ones_the_backup_readers_use`
-  holds them equal to `scripts/lib/longhorn_lib/longhorn_backups.py`.
+- **The label names are a contract.** The script imports the group-label prefix, the shard
+  prefix and the B2 target name from `scripts/lib/longhorn_lib/longhorn_backups.py`, which the
+  backup readers use too. An edit to that module therefore reruns this role's gate Job.

@@ -21,10 +21,6 @@ from dataclasses import dataclass, field
 from collections.abc import Mapping
 from typing import Protocol
 
-
-from lib import host_modules
-import host_lib
-
 from lib.longhorn_lib.longhorn_objects import (
     LonghornSnapshot,
     LonghornVolume,
@@ -295,20 +291,17 @@ def resolve_kubeconfig(
 def parse_rfc3339_epoch(stamp: str) -> float | None:
     """Seconds since the epoch for a Kubernetes timestamp, or None if unparseable.
 
-    Delegates the actual parsing to host_lib.rfc3339_to_epoch, shared with
-    longhorn_backup_health_logic.py (2026-09-04 review finding #7): the two copies had already
-    diverged, with only the backup-health one tolerant of fractional seconds, so the same
-    Longhorn `snapshotCreatedAt` parsed in one module and returned None in the other.
+    Delegates the actual parsing to `longhorn_backups.rfc3339_to_epoch`.
 
     Bash's fallback on a failed parse was `|| echo 0`, so CREATED_EPOCH==0 was its sentinel for
     "unparseable" -- indistinguishable, in bash, from a real 1970-01-01 timestamp, which no
     Longhorn object legitimately carries. Matched here, on top of the shared parser: an epoch
-    that comes back exactly 0 is treated as unparseable too, not as "very old". host_lib's
+    that comes back exactly 0 is treated as unparseable too, not as "very old". The shared
     parser deliberately does not bake this in, since not every caller wants it.
     """
     if not isinstance(stamp, str) or not stamp:
         return None
-    epoch = host_lib.rfc3339_to_epoch(stamp)
+    epoch = longhorn_backups.rfc3339_to_epoch(stamp)
     return None if epoch == 0 else epoch
 
 

@@ -13,18 +13,8 @@ stdlib only, every input injected, no cluster needed to test it.
 import datetime as _dt
 import re
 
-# Resolves via longhorn_backup_health.py's own sys.path.insert, as the sibling logic modules do.
-# host_lib.py sits beside `lib/`, which holds this package, not inside it.
-import sys as _sys
-from pathlib import Path as _Path
-
-# In the checkout, `hosts/lib` holds host_lib.py. On a host it sits beside the reader, whose
-# directory is already on sys.path, so this insert names a directory that does not exist there.
-_sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
-
-from host_lib import rfc3339_to_epoch
-
 from . import longhorn_backups as backups
+from .longhorn_backups import rfc3339_to_epoch
 
 # One line of `kubectl logs --prefix`: `[pod/<pod>/<container>] time="..." level=warning
 # msg="Cannot create job for <vol> volume in state <state>" ...`. The container is named for the

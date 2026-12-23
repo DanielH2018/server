@@ -2,8 +2,9 @@
 
 import json
 
+from lib.repo_paths import JOB_FILES, SCRIPTS
 from renderer.builders import workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-reconcile"
@@ -21,8 +22,8 @@ def _metadata(ctx: Context) -> Manifest:
     return {"name": NAME, "namespace": ctx["k8s_longhorn_namespace"]}
 
 
-def configmap(ctx: Context) -> Manifest:
-    """The job's inputs: each claim's tier, the script and the API client.
+def _code(ctx: Context) -> dict[str, str]:
+    """The job's inputs: each claim's tier, the script and what it imports.
 
     `tiers.json` holds the three tier lists this role's defaults derive from `services`. The
     script reads `r2` for a Volume's `spec.backupTargetName`, and `weekly` and `nobackup`
@@ -33,14 +34,19 @@ def configmap(ctx: Context) -> Manifest:
         "weekly": ctx["k3s_longhorn_weekly_volumes"],
         "nobackup": ctx["k3s_longhorn_nobackup_volumes"],
     }
+    roots = (JOB_FILES, SCRIPTS)
+    return {
+        "tiers.json": json.dumps(tiers, sort_keys=True),
+        **role_scripts(ctx, "files/longhorn_reconcile.py", roots=roots),
+    }
+
+
+def configmap(ctx: Context) -> Manifest:
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": _metadata(ctx),
-        "data": {
-            "tiers.json": json.dumps(tiers, sort_keys=True),
-            **role_scripts(ctx, "files/longhorn_reconcile.py"),
-        },
+        "data": {flat_key(path): text for path, text in _code(ctx).items()},
     }
 
 
@@ -132,7 +138,10 @@ def cronjob(ctx: Context) -> Manifest:
                             "volumes": [
                                 {
                                     "name": "longhorn-reconcile-code",
-                                    "configMap": {"name": NAME},
+                                    "configMap": {
+                                        "name": NAME,
+                                        "items": key_items(_code(ctx)),
+                                    },
                                 }
                             ],
                         },

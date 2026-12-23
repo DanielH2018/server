@@ -3,7 +3,7 @@
 The example tests beside this one hold fleets of two to four backups. These draw larger ones,
 with mixed UTC offsets, fractional seconds, garbage stamps and ties on the creation time. The
 oracle reads the drawn records, never the parser under test: each stamp carries the epoch it
-was built from, truncated to whole seconds as `host_lib.rfc3339_to_epoch` truncates it. The
+was built from, truncated to whole seconds as `longhorn_backups.rfc3339_to_epoch` truncates it. The
 property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_properties.py
