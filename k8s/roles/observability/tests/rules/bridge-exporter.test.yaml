@@ -158,7 +158,7 @@ tests:
               description: >-
                 If the DOWN line says the test failed, open that commit's CI run in DanielH2018/dotfiles and
                 fix main. If it says the test has not run, read the runs of its mac-retry.yml, which asks
-                for it hourly.
+                for it again.
                 The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
       - eval_time: 1m
         alertname: UptimeRobotMonitorMissing
@@ -1187,7 +1187,7 @@ tests:
               description: >-
                 If the DOWN line says the test failed, open that commit's CI run in DanielH2018/dotfiles and
                 fix main. If it says the test has not run, read the runs of its mac-retry.yml, which asks
-                for it hourly.
+                for it again.
                 The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
       - eval_time: 1m
         alertname: UptimeRobotMonitorMissing

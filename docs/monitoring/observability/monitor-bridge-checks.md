@@ -288,7 +288,7 @@ checks each gate suppresses.
   or expected list disables it, and it stays up.)
 - **`dotfiles_mac_test`** (`checks/dotfiles_mac.py`: a dotfiles change lands without its Mac
   test when GitHub has no Mac for it, and that repo's `mac-retry.yml` asks for the test on main
-  every hour afterwards. Down when the test failed on main, or when the oldest landing without
+  afterwards. Down when the test failed on main, or when the oldest landing without
   one is older than `DOTFILES_MAC_TEST_MAX_WAIT_S` (a day). Both name every landing since the
   last pass. It reads main's CI runs from the newest back to that pass with
   `DEPLOY_PIPELINE_GITHUB_TOKEN`. A failed read holds for
