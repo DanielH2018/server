@@ -40,3 +40,5 @@ files:
   - {src: files/rkhunter-aide-owns-accounts.conf, dst: /etc/rkhunter.d/homelab-aide-owns-accounts.conf}
 enable:
   homelab-aide-check.timer: timers.target
+checks:
+  aide-check: {timer: homelab-aide-check.timer}

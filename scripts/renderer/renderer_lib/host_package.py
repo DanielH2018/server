@@ -53,6 +53,7 @@ class Package:
         libvirt: The networks and nwfilters the package declares, each with the path of its XML.
         users: The system users the package declares, each with its fixed uid.
         lines: The line and block edits the package declares in files dpkg does not overwrite.
+        checks: Each check the package expects to report, mapped to its entry (`host_checks.py`).
     """
 
     name: str
@@ -78,6 +79,7 @@ class Package:
     )
     users: list[dict] = field(default_factory=list)
     lines: list[dict] = field(default_factory=list)
+    checks: dict[str, dict] = field(default_factory=dict)
 
     def installed_paths(self) -> list[str]:
         """Every path the package installs: its files and the path of each pinned tool."""

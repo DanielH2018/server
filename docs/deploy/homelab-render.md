@@ -1088,6 +1088,10 @@ several packages ship, byte for byte. `NAME` is a plain name, and the file must 
 `hosts/lib/` through any symlink. It is the one source outside the component that an entry may
 name.
 
+A component may name the `checks:` its timers run. The host package installs them as the list of
+what should report to Prometheus (`docs/monitoring/alerting/alert-plane-rules.md`, *The installed
+check list*).
+
 A package spec may also list `maintainer_scripts`: any of `preinst`, `postinst` and `prerm`.
 Each renders from `hosts/lib/maintainer-scripts/<name>.j2` with the package's context plus
 `package_units`, the unit files the package installs directly under
