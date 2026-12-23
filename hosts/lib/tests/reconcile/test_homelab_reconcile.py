@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 import pytest
-from _reconcile_host import V1, Node
+from _reconcile_host import UNIT_DIR, V1, Node
 
 V2 = "0.101+gbbbbbbbbbbbb"
 
@@ -62,6 +62,63 @@ def test_a_loaded_homelab_unit_whose_file_has_gone_is_stopped(node):
 
     assert result.returncode == 0, result.stderr
     assert node.actions() == [["stop", "homelab-stray.service"]]
+
+
+def test_a_dropped_template_is_not_stopped_and_later_runs_succeed(node):
+    node.unit("homelab-rootq@.service")
+    settled(node)
+    node.drop("homelab-rootq@.service")
+
+    for _ in range(2):
+        result = node.run()
+
+        assert result.returncode == 0, result.stderr
+        assert node.actions() == []
+        assert "homelab-rootq@.service" not in node.applied()["units"]
+
+
+def test_a_dropped_foreign_unit_whose_file_has_gone_is_stopped_and_not_restarted(node):
+    node.unit("deploy-ui.service", active="active")
+    settled(node)
+    node.drop("deploy-ui.service")
+    node.state["units"]["deploy-ui.service"]["load"] = "not-found"
+    # A host this fault already holds has the unit in its restart queue.
+    node.queue("deploy-ui.service")
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert node.actions() == [["stop", "deploy-ui.service"]]
+    assert "deploy-ui.service" not in node.applied()["units"]
+    assert node.pending() == []
+
+
+def test_a_foreign_unit_whose_stop_fails_is_stopped_again_by_the_next_run(node):
+    node.unit("deploy-ui.service", active="active")
+    settled(node)
+    node.drop("deploy-ui.service")
+    node.state["units"]["deploy-ui.service"]["load"] = "not-found"
+    node.state["fail"].append("stop deploy-ui.service")
+    node.queue("deploy-ui.service")
+
+    for _ in range(2):
+        result = node.run()
+
+        assert result.returncode == 1
+        assert node.actions() == [["stop", "deploy-ui.service"]]
+
+
+def test_a_foreign_unit_that_lost_only_its_dropin_is_restarted_and_not_stopped(node):
+    node.unit("fail2ban.service", active="active")
+    node.write_dropin("fail2ban.service", "[Service]\nEnvironment=A=1\n")
+    settled(node)
+    del node.manifest["units"]["fail2ban.service"]
+    (node.root / UNIT_DIR / "fail2ban.service.d/50-homelab.conf").unlink()
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert node.actions() == [["restart", "fail2ban.service"]]
 
 
 def test_a_timer_whose_link_was_dropped_is_stopped_and_its_service_is_not(node):

@@ -7,15 +7,15 @@
 # to the journal under the tag docs-refresh. Running it by hand publishes a PR for real.
 # It works in its own worktree of the checkout under the deploy user's home and writes the site
 # to docs_host_site_dir. It writes its verdict to docs-refresh.prom, which DocsRefreshFailed and
-# DocsRefreshNotReporting read. Exit 1 means the test suite was red.
+# DocsRefreshNotReporting read. Exit 1 means the verdict could not be written.
 #
 # IT NEVER TOUCHES THE PRIMARY CHECKOUT. Every step runs in $TREE, a locked, detached worktree
 # that prepare_tree checks out at the primary checkout's HEAD and cleans of every untracked and
-# ignored file, so the generators and the suite read exactly the tracked tree CI reads. The
+# ignored file, so the generators and the commit hooks read exactly the tracked tree CI reads. The
 # primary checkout keeps ignored debris that CI never sees: a deleted role's __pycache__ keeps
 # its directory alive, and a renamed tree's leftovers stay at the root. Every walker that lists
-# a directory then reads a role or a root entry that is not in git, and the suite failed on this
-# host alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
+# a directory then reads a role or a root entry that is not in git, and fails on this host
+# alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
 # a failed commit: nothing this script leaves behind parks homelab-checkout-sync, and the next
 # run's prepare_tree discards it.
 #
@@ -41,9 +41,10 @@
 #
 # A PR satisfies the ruleset (the check runs on the PR), and the landing publish_pr.py starts
 # merges it once CI is green, so the cron stays unattended. When every landing slot is busy no
-# landing starts, and the next run's unlanded check merges the green PR instead. Nobody reviews
-# the PR, which is acceptable because every byte it commits was produced by a generator whose
-# output is itself tested.
+# landing starts, and the next run's unlanded check merges the green PR instead. This script runs
+# no tests: CI judges the PR, and a red one stays open until the next run's unlanded check reports
+# it down. Nobody reviews the PR, which is acceptable because every byte it commits was produced
+# by a generator whose output is itself tested.
 #
 # ONE UNLANDED BRANCH AT A TIME. After publishing one this script resets the tree back to
 # the commit it started from, so the next run regenerates the same diff and would publish a duplicate. It asks
@@ -154,34 +155,18 @@ reachout_down() { # msg
   alert "${REACHOUT_NOTE}$1"
 }
 
+# The journal splits a record at each newline, so a command's output goes into a message as one
+# line. Capped from the front, because the reason comes last.
+# Not bash's `${MSG: -400}`: a negative offset larger than the string returns the EMPTY string.
+one_line() { tr '\n' ' ' | tail -c 400; }
+
 # Filter before the tail: prek keeps running after a failure, so a plain tail ends `...Passed`.
 # The fallback is load-bearing: a failure matching no token would give an EMPTY alert.
 say_failure() {
   local detail
-  detail="$(grep -E -A2 'Failed|^- hook id:|files were modified by this hook' "$2" 2>/dev/null \
-    | tr '\n' ' ' | tail -c 400)"
-  [ -n "$detail" ] || detail="$(tr '\n' ' ' < "$2" | tail -c 400)"
+  detail="$(grep -E -A2 'Failed|^- hook id:|files were modified by this hook' "$2" 2>/dev/null | one_line)"
+  [ -n "$detail" ] || detail="$(one_line < "$2")"
   alert "$1: $detail"
-}
-
-# Reads only the `short test summary info` block: the plain tail may be a traceback naming no test.
-# Count first, since the cap keeps the head; prints nothing when the block is missing (a `timeout`
-# kill).
-suite_summary() {
-  awk '
-    /^=+ short test summary info =+$/ { in_block = 1; next }
-    in_block && /^=+ .* in [0-9.]+s/ { gsub(/^=+ | =+$/, ""); count = $0; in_block = 0; next }
-    in_block && /^(FAILED|ERROR) / { sub(/ - .*$/, ""); ids = ids "; " $0 }
-    END { out = count ids; sub(/^; /, "", out); printf "%s", out }
-  ' "$1" 2>/dev/null
-}
-
-# Capped at 600 so the prefix and count survive the journal's line limit.
-say_suite_failure() {
-  local summary
-  summary="$(suite_summary "$2")"
-  [ -n "$summary" ] || summary="$(tr '\n' ' ' < "$2" | tail -c 400)"
-  alert "$1: $(printf '%s' "$summary" | head -c 600)"
 }
 
 # on_exit removes $LOG and Loki has no stream here, so without this copy a failure's cause is lost.
@@ -235,6 +220,7 @@ cd "$TREE" || { alert "docs-refresh: $TREE missing"; exit 1; }
 UNLANDED="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py unlanded \
   --prefix "$PR_BRANCH_PREFIX" 2>&1)"
 UNLANDED_RC=$?
+UNLANDED="$(printf '%s' "$UNLANDED" | one_line)"
 [ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && log "docs-refresh: $UNLANDED"
 if [ "$UNLANDED_RC" -ne 0 ]; then
   # 2 (waiting on CI) is benign; 1 (origin unreadable), 3 (no PR) and 4 (failed check, or a
@@ -292,8 +278,7 @@ if git diff --cached --quiet; then
 fi
 
 # Commit-stage hooks run. This commit has no live-but-uncommitted state to strand: if a hook
-# rejects it, nothing has been deployed and the right outcome is a clean abort. None of them
-# runs the suite, so this script runs it itself below.
+# rejects it, nothing has been deployed and the right outcome is a clean abort.
 #
 # A hook that can fail on GENERATED content wedges this cron permanently -- it would abort,
 # alert and exit 1 on every run until someone fixed the generator. Vale is scoped to exclude
@@ -303,19 +288,6 @@ fi
 # No second `trap ... EXIT` here: on_exit above already removes this file, and a second trap on
 # the same signal would REPLACE that one.
 LOG="$(mktemp)"
-
-# After `git add`: the shard census reads `git ls-files` and guards read the regenerated pages off
-# disk.
-# Before the commit, because no prek hook runs the suite and this cron must not publish pages it
-# rejects.
-timeout 900 "$UV" run --frozen python -m pytest >"$LOG" 2>&1
-SUITE_RC=$?
-if [ "$SUITE_RC" -ne 0 ]; then
-  keep_failure_log "$LOG"
-  keep_tree_evidence
-  say_suite_failure "docs-refresh: the test suite failed (pytest exit ${SUITE_RC}); nothing published, full log ${FAILURE_LOG}" "$LOG"
-  exit 1
-fi
 
 # NOT `if ! git commit`: inside that branch `$?` is the negation's status, which is always 0.
 # Git's own code separates a rejected hook (1) from a signing or ref failure.
@@ -335,10 +307,7 @@ PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish 
   --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, reproducible by scripts/docs/build_docs.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
   2>&1)"
 PUB_RC=$?
-# 2>&1 also captures uv's resolver chatter, and the journal splits a record at each newline:
-# flatten and cap.
-# Not bash's `${PUB_MSG: -400}`: a negative offset larger than the string returns the EMPTY string.
-PUB_MSG="$(printf '%s' "$PUB_MSG" | tr '\n' ' ' | tail -c 400)"
+PUB_MSG="$(printf '%s' "$PUB_MSG" | one_line)"
 # Exit 1 and exit 2 are reported the same way, deliberately: the next prepare_tree discards the
 # tree, and the unlanded arm above catches an orphaned branch on the next run.
 if [ "$PUB_RC" -ne 0 ]; then

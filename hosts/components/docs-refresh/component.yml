@@ -7,7 +7,7 @@
 # owns a path under /home. systemd-tmpfiles-setup.service also applies it at boot, so a rebuilt
 # daniel-box has the directory before the pod starts.
 depends:
-  # The JS-driving test modules in the suite this cron runs call `node -e`, and skip without it.
+  # The JS-driving test modules sessions run on daniel-box call `node -e`, and skip without it.
   - nodejs
 files:
   - {src: templates/docs-refresh.sh.j2, dst: /usr/lib/homelab/docs-refresh, mode: "0755"}
