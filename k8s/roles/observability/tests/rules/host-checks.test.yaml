@@ -927,6 +927,41 @@ tests:
                 `journalctl -k -g eno1` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
 
+  # The same fault on daniel-server's enp88s0. daniel-box's gateway answers, so its copy is quiet.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="wired-gateway", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x2 0x10'
+      - series: 'node_network_carrier{device="enp88s0", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x12'
+      - series: 'node_network_up{device="enp88s0", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x12'
+      - series: 'homelab_check_success{check="wired-gateway", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WiredGatewayUnreachable
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: WiredGatewayUnreachable
+        exp_alerts:
+          - exp_labels:
+              check: wired-gateway
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              severity: critical
+              service: daniel-server
+            exp_annotations:
+              summary: >-
+                daniel-server: the gateway does not answer over the wired link enp88s0, which still
+                has carrier.
+              description: >-
+                The gateway has not answered a ping over enp88s0 for 3 minutes while the link
+                keeps carrier, and the wired route still wins, so daniel-server is offline. Read
+                `journalctl -k -g enp88s0` on daniel-server.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
+
   # The cable to daniel-box's eno1 is pulled, so the gateway check fails beside carrier 0, and
   # daniel-server's enp88s0 is set administratively down, so it serves no carrier series and
   # only node_network_up reads 0. WiredLinkDown owns both pages, and WiredGatewayUnreachable

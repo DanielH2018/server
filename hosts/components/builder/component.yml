@@ -13,8 +13,8 @@ users:
 defaults:
   builder_repo_port: 8791
   builder_github_repo: DanielH2018/server
-  # The pinned ClusterIP; no loopback entry, since nothing serves Prometheus on daniel-box's
-  # loopback.
+  # The pinned ClusterIP; no loopback entry, since the ClusterIP answers whichever node runs
+  # Prometheus.
   builder_prom_urls:
     - http://10.43.39.218:9090
 depends:

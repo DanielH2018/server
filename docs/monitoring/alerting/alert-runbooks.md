@@ -62,8 +62,10 @@ log rule reaches anyone.
 ### `CAdvisorCoverageShortfall`
 
 The per-pod cAdvisor vector behind the restart, OOM or CPU rule (the `arm` label) holds fewer
-than 20 pods, where the estate holds about 70 to 100. The restart, OOM and CPU rules read green
-while it lasts, so a crash loop, an OOM kill or CPU throttling goes unreported.
+than 20 pods, where the estate holds about 70 to 100. The restart and CPU rules read green
+while it lasts, so a crash loop or CPU throttling goes unreported. A thin OOM vector hides only a
+kill that the container survives. `ContainerOOMKilled` reads a kill that ends the container from
+kube-state-metrics.
 
 - An empty vector is the healthy answer for an offender filter, so a thin vector says that the
   `kubernetes-cadvisor` job or a selector is broken, not that the cluster is quiet.
@@ -500,8 +502,8 @@ fallback never engages.
 - If both nodes fire at once, the gateway itself is down, not either node's link.
 - The verdict reaches Prometheus only while Prometheus can scrape the node. If the outage cuts
   the scrape path, the node's `up` reads 0 instead, and `ScrapeTargetDown` pages after its own
-  10 minutes. Alertmanager can run on the node that lost its gateway, in which case the page
-  arrives after the link recovers.
+  10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
+  after the link recovers.
 
 ### `WiredGatewayCheckNotReporting`
 
@@ -900,10 +902,12 @@ the primary raises FSD. `k8s/roles/nut/CLAUDE.md` has the shutdown chain.
 
 ### `UPSOnBattery`
 
-NUT reports `ups.status` OB for 10 minutes: mains power is gone and the UPS carries the load.
+NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carries the load.
 
 - Check the mains supply. The summary carries the charge and the runtime left.
-- At `battery.runtime.low` the UPS raises FSD, and both nodes shut down.
+- Two triggers raise FSD, and both nodes shut down at the first: `nut_onbatt_shutdown_delay`
+  (`k8s/roles/nut/defaults/main.yml`) of 300 seconds on battery, and `battery.runtime.low`.
+  Prometheus and Alertmanager go down with the nodes, so no later page arrives.
 
 ### `UPSBatteryLow`
 
@@ -1064,6 +1068,37 @@ control plane stops.
 
 - Compact etcd and run `etcdctl defrag` on daniel-box, or raise `--etcd-arg=quota-backend-bytes`.
 - `docs/recovery/k3s-etcd-restore.md` holds the restore procedure if the control plane is already down.
+
+## Nodes
+
+### `K8sNodeNotReady`
+
+Kubernetes has not read daniel-server as Ready for 2 minutes. The node is off, hung or cut off
+from daniel-box. Every service on it stops. The Node column of the
+[services page](../../reference/services.md) says which are pinned there and which can move.
+
+- Check daniel-server's power and console first.
+- On daniel-box, `kubectl describe node daniel-server` gives the time and reason of the last
+  change under *Conditions*. `Unknown` means the kubelet stopped reporting. `False` means it
+  reports a fault of its own.
+- `kubectl get pods -A -o wide --field-selector spec.nodeName=daniel-server` lists what was
+  running there.
+- If the node cannot come back soon, follow *Scenario: daniel-server is dead, daniel-box
+  survives* in `docs/recovery/break-glass.md`. A pod with a Longhorn volume does not move on its
+  own.
+- Expect other alerts beside this one. Nothing holds them back, because an inhibit could hide a
+  second fault.
+
+The weekly reboot takes the node down on purpose. Alertmanager's `weekly-reboot` mute holds this
+page through that window, as it does for every paging alert.
+
+The rule cannot report every loss:
+
+- It cannot report daniel-box. Prometheus, Alertmanager and kube-state-metrics are pinned there, so
+  that they outlive daniel-server. The `alertmanager-watchdog` check on Healthchecks.io pages
+  instead, and it names no server.
+- It works poorly after a sudden power loss to the house. Both nodes go off together, and
+  Prometheus needs minutes to recover its storage once power is back.
 
 ## Pods
 

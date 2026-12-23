@@ -326,6 +326,20 @@ def test_a_disconnect_after_a_restart_of_this_service_still_resolves(tmp_path):
     assert revived.players["Bob"]["total_playtime"] == 100.0
 
 
+def test_heartbeat_evidence_survives_a_restart_of_this_service(tmp_path):
+    db = str(tmp_path / "s.db")
+    with stats.Store(db) as store:
+        st = stats.StatsState()
+        _connected(st, "111", "Bob", 100.0)
+        st.apply("heartbeat", 1, 10_900.0)
+        store.save(st, 1)
+
+    with stats.Store(db) as store:
+        revived = store.load_state()
+    revived.apply("restart", None, 11_000.0)
+    assert revived.players["Bob"]["total_playtime"] == 10_800.0
+
+
 def test_main_requires_the_metrics_port_from_the_deployment():
     """The port is the containers_list metrics item's, passed in by the Deployment."""
     env = {k: v for k, v in os.environ.items() if k not in ("METRICS_PORT", "DB_PATH")}

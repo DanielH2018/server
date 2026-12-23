@@ -189,6 +189,7 @@ ci_required_contexts:
 # Keep small (anonymous quota is 60/hour). A non-positive-integer value stops both readers.
 ci_ancestor_walk_max: 10
 
-# Physical location, feeds the homepage weather widget.
-lat: 38.89
-long: -77.08
+# The centre of Chicago, for the homepage weather widget. This repo is public, so never a more
+# precise point.
+lat: 41.88
+long: -87.63

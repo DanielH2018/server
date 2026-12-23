@@ -315,7 +315,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "max by (instance) (node_hwmon_in_lcrit_alarm_volts{instance=~\"$instance\"})",
+          "expr": "max by (instance) (node_hwmon_in_lcrit_alarm_volts{instance=~\"$instance\"}) > bool 0",
           "instant": false,
           "legendFormat": "{{instance}}",
           "range": true,

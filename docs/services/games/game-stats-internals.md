@@ -41,6 +41,8 @@ for `Load world: `, a line this server never logs, so a missed disconnect left t
 online for three weeks. A reconciling close ends each session at the later of the player's
 last event and the last heartbeat whose count covered every open session. Another player's
 presence never extends a stale session, so the time it sat stale is not counted as playtime.
+That heartbeat's time is saved as the player's `last_seen`, so a restart of the exporter
+during play keeps the hours the heartbeat covered.
 
 Three consequences, each of which is a trap:
 
@@ -78,8 +80,10 @@ Two things exist to make a mismatch visible rather than silent:
 
 ## Notable
 
-- **No seed and no backfill.** The totals started at zero. `BACKFILL_DAYS=28` is a ceiling that keeps the first
-  query under Loki's `max_query_length`, not an expectation of finding anything.
+- **No seed.** The totals started at zero.
+- **`BACKFILL_DAYS=28` bounds every start, not only a first run.** Loki refuses a query longer
+  than its `max_query_length` of 721 hours. The exporter starts from the later of its stored
+  cursor and 28 days ago, so after a longer stop it skips the lines older than that.
 - Heartbeat lines are parsed for the gauge but kept **out** of the SQLite audit table —
   one every 10 minutes would dwarf the events worth reading.
 

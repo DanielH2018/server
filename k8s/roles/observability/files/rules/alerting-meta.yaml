@@ -43,9 +43,9 @@ groups:
             At least one rule in {{ $labels.rule_group }} failed an evaluation in the last 10
             minutes, so its output is missing or stale. The Prometheus log names the rule and
             the error.
-      # The size cap deletes the oldest blocks, so a cardinality jump shortens the look-back with
-      # no other signal. Routine block deletion moves it between 20 and 23 days, clear of the
-      # threshold.
+      # Past its size cap Prometheus deletes the oldest blocks, so a cardinality jump shortens the
+      # look-back with no other signal. While the 30-day time cap binds instead, routine block
+      # deletion moves it between 30 and 33 days, clear of the threshold.
       # `escalate: "false"` because a fix cannot clear it within 48 hours: the look-back regains at
       # most one day per day, and a rebuilt volume starts at zero.
       - alert: PrometheusLookbackShort

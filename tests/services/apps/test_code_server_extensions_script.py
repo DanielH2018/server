@@ -1,4 +1,4 @@
-"""code-server's extensions.sh installs only the VSIX versions the config volume lacks.
+"""code-server's extensions.sh installs only missing VSIX versions and clears replaced ones.
 
 Each test runs the real script against a fake `code-server` CLI that lists a fixed set of
 installed extensions, logs each call, and refuses a reinstall of a listed version the way the
@@ -38,14 +38,16 @@ def _run(
     )
     vsix_dir = tmp_path / "vsix"
     vsix_dir.mkdir()
+    (tmp_path / "extensions").mkdir(exist_ok=True)
     for name in vsix:
         (vsix_dir / f"{name}.vsix").write_bytes(b"")
     done = run(
         ["bash", str(SCRIPT)],
         env={
-            "PATH": "/usr/bin:/bin",
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
             "CODE_SERVER": str(cli),
             "VSIX_DIR": str(vsix_dir),
+            "EXTENSIONS_DIR": str(tmp_path / "extensions"),
         },
     )
     installs = [
@@ -84,3 +86,31 @@ def test_a_failed_install_fails_the_step(tmp_path: Path) -> None:
     )
     assert code == 1
     assert sorted(installs) == ["broken.ext@1.0.0", "ms-python.python@2026.4.0"]
+
+
+def test_a_leftover_vsctmp_folder_is_deleted_and_an_extension_stays(
+    tmp_path: Path,
+) -> None:
+    extensions = tmp_path / "extensions"
+    for name in ("ms-python.python-2026.2.0.6705d5eb.vsctmp", "ui.installed-1.0.0"):
+        (extensions / name).mkdir(parents=True)
+        (extensions / name / "package.json").write_text("{}")
+    code, _ = _run(tmp_path, vsix=[], installed=[])
+    assert code == 0
+    assert [p.name for p in extensions.iterdir()] == ["ui.installed-1.0.0"]
+    assert (extensions / "ui.installed-1.0.0" / "package.json").exists()
+
+
+def test_the_folders_owner_is_applied_after_the_installs_and_may_fail(
+    tmp_path: Path,
+) -> None:
+    write_exec(
+        tmp_path / "chown",
+        f'#!/bin/bash\necho "chown $*" >> "{tmp_path}/calls.log"\nexit 1\n',
+    )
+    code, installs = _run(tmp_path, vsix=["ms-python.python@2026.4.0"], installed=[])
+    assert (code, installs) == (0, ["ms-python.python@2026.4.0"])
+    extensions = tmp_path / "extensions"
+    assert (tmp_path / "calls.log").read_text().splitlines()[-1] == (
+        f"chown -R --reference={extensions} -- {extensions}"
+    )

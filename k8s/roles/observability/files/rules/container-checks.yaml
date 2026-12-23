@@ -1,7 +1,7 @@
-# The cAdvisor arms of the `restarts`, `oom` and `cpu` checks. Plain YAML, never Jinja:
-# builder.py:prometheus_rules carries this file verbatim.
+# The `restarts`, `oom` and `cpu` checks, from cAdvisor and, for `oom`, kube-state-metrics too.
+# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
-# THE SELECTOR. Every query selects `container!="", container!="POD"`.
+# THE SELECTOR. Every cAdvisor query selects `container!="", container!="POD"`.
 # DECIDED: cAdvisor metrics are never pinned to an `origin`. `origin` is applied by exactly one
 # relabel rule, on the `node` job (observability/templates/config/prometheus.yml.j2); the
 # kubernetes-cadvisor job has none. PromQL does not match an absent label, so an origin-pinned
@@ -57,23 +57,32 @@ groups:
             {{ $labels.pod }} had {{ $value | printf "%.0f" }} container starts in the last 15
             minutes. Read `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}` for the last state.
       # Resolves one hour after the kill, so read the notification for the evidence.
+      # cAdvisor's counter belongs to one container id, so it sees only a kill the container
+      # survives, such as a child process. The kube-state-metrics arm sees a kill that ends the
+      # container. kube-state-metrics keeps only the latest termination, so a later restart for
+      # another reason clears the alert early.
+      # pint rule/set promql/series ignore/label-value reason
       - alert: ContainerOOMKilled
         expr: |
           (
-              (
-                sum by (namespace, pod) (
-                  increase(container_oom_events_total{container!="", container!="POD"}[1h])
-                ) > 0
+              count by (namespace, pod) (
+                increase(container_oom_events_total{container!="", container!="POD"}[1h]) > 0
+                or
+                (time() - kube_pod_container_status_last_terminated_timestamp < 3600
+                 and on(namespace, pod, container)
+                 kube_pod_container_status_last_terminated_reason{reason="OOMKilled"})
               )
             * on(namespace, pod) group_left(service)
               homelab:pod_service:info
           )
           or
           label_replace(
-              (
-                sum by (namespace, pod) (
-                  increase(container_oom_events_total{container!="", container!="POD"}[1h])
-                ) > 0
+              count by (namespace, pod) (
+                increase(container_oom_events_total{container!="", container!="POD"}[1h]) > 0
+                or
+                (time() - kube_pod_container_status_last_terminated_timestamp < 3600
+                 and on(namespace, pod, container)
+                 kube_pod_container_status_last_terminated_reason{reason="OOMKilled"})
               )
             unless on(namespace, pod)
               homelab:pod_service:info,
@@ -178,8 +187,8 @@ groups:
             observability: cAdvisor covers {{ $value | printf "%.0f" }} pods for the {{ $labels.arm
             }} check, under the floor of 20.
           description: >-
-            The {{ $labels.arm }} check reads a per-pod cAdvisor vector that holds
-            {{ $value | printf "%.0f" }} pods where the estate holds about 70 to 100. The
-            kubernetes-cadvisor job or a selector is broken, so the restart, OOM and CPU rules
-            read green. Read the kubernetes-cadvisor targets on Prometheus.
+            The {{ $labels.arm }} check reads a cAdvisor vector that holds
+            {{ $value | printf "%.0f" }} pods, not the usual 70 to 100. The kubernetes-cadvisor job
+            or a selector is broken, so the restart and CPU rules read green and the OOM rule misses
+            a kill its container survives. Read that job's targets.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall

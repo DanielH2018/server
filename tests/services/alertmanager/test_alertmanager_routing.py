@@ -112,7 +112,7 @@ ROUTED = [
     ("log-pipeline.yaml", 6, set()),
     (
         "other-setup-checks.yaml",
-        19,
+        15,
         {
             "EtcdRestoreDrillFailed",
             "EtcdRestoreDrillNotReporting",
@@ -174,6 +174,13 @@ def deploy_pipeline_set(alert: str) -> dict[str, str]:
     are the whole set, and a changed `severity` or `service` moves it to another route.
     """
     [rule] = [r for r in rules_of(DEPLOY_PIPELINE_RULES.name) if r["alert"] == alert]
+    return {"alertname": alert, **rule["labels"]}
+
+
+def k8s_workloads_set(alert: str) -> dict[str, str]:
+    """The labels `alert` reaches Alertmanager with, for a k8s-workloads rule with a literal
+    `service`."""
+    [rule] = [r for r in rules_of("k8s-workloads.yaml") if r.get("alert") == alert]
     return {"alertname": alert, **rule["labels"]}
 
 
@@ -239,6 +246,8 @@ PAGING = {
         },
         ["discord", "email"],
     ),
+    # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
+    "node-not-ready": (k8s_workloads_set("K8sNodeNotReady"), CRITICAL_RECEIVERS),
     "ingress-probes-missing": (ingress_set("IngressProbesMissing"), ["discord"]),
     "ingress-probe-failed": (ingress_set("IngressProbeFailed"), ["discord"]),
     "ingress-probe-failed-critical": (

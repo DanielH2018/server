@@ -196,6 +196,8 @@ The list leaves these checks out:
 - `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
 - The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
   knows them, and a missing file is legitimate. The scan's severity follows its exit status.
+- `fake-remux-scan` and `fake-remux-replace`: a failure of either pages nobody, so neither has a
+  per-check rule to compare with.
 - `iscsi-sessions`, `ghcr-mirror-pull` and `dockerhub-mirror-pull`: sidecars of the `node-exporter`
   role write them, so no host package ships their producer.
 
@@ -293,7 +295,7 @@ sets equal.
 temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
 checks. Its Pi pressure rules replace the Prometheus half
 of `pi_pressure`. `HostClockUnsynchronised` ports no bridge check: it pages
-a host whose kernel reports its clock as not synchronized, or more than 0.5s off, for 15 minutes.
+a host whose kernel reports its clock as not synchronized for 15 minutes.
 The generator renders each host its own copy, as for `host-checks`.
 
 ## blackbox-ingress

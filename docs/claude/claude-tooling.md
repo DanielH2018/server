@@ -62,7 +62,7 @@ has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
   (`probe_lib/usage.py`). The first counts each service's requests over the whole retention
-  window, which it measures and prints, about 22 days. It sums the service's LAN, public and API IngressRoutes, and shows
+  window, which it measures and prints. It sums the service's LAN, public and API IngressRoutes, and shows
   the `-monitoring` routes in their own column, outside the total. A service whose total is
   0 can still have a busy monitoring route, so read both columns before calling it unused.
   Traefik creates a route's series only on its first request, so the verb lists the live
@@ -123,8 +123,9 @@ Reads firing-alert history from Prometheus' `ALERTS` over `--days`, one row per 
 episode. One `query_range` returns a sample for every step an alert fired. A series' samples
 within two steps of each other are one episode, and `--gap-min` pins that gap by hand. The step
 is 60 seconds and widens past about a week to stay under Prometheus' per-series point cap.
-Prometheus' size cap holds less than its configured 30 days, so a window past what it holds
-returns nothing older, and the command warns on stderr with the oldest sample's age.
+Prometheus keeps 30 days, and less once its size cap binds or its volume is rebuilt. A window
+past what it holds returns nothing older, and the command warns on stderr with the oldest
+sample's age.
 
 **Every episode row carries both ends, in UTC**, so a row compares directly against
 `journalctl --utc` output. Shadow alerts are listed and marked `shadow`, because Alertmanager
@@ -733,7 +734,9 @@ run, it holds the rule files to the conventions `promtool` does not check: each 
 in `observability_rule_groups`, a literal `severity`, a `service` that is literal, taken
 from M2's workload-service join with its `unmapped` fallback, or taken from one scrape job
 whose every target sets it, one `Watchdog` at most,
-no `${`, a test case firing every alert, and a zero-series case per rule file.
+no `${`, a test case that asserts each rule's own `service` and `severity` or those of a
+same-named rule that differs from it only in service and job, and a zero-series case per rule
+file.
 `scripts/validate/alert_conventions.py` lists each rule in its docstring.
 
 The hook runs the tool calls in parallel, one per CPU. It splits each rule-test file into

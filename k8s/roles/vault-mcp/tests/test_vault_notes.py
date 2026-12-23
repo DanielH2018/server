@@ -418,6 +418,21 @@ def test_move_note_relinks_a_link_the_new_name_would_capture(tmp_path):
     )
 
 
+def test_a_table_link_with_an_escaped_pipe_is_a_backlink_and_is_relinked(tmp_path):
+    vault = _vault_of(
+        tmp_path,
+        {
+            "Plan.md": "plan\n",
+            "Table.md": "| Doc |\n| --- |\n| [[Plan\\|the plan]] |\n",
+        },
+    )
+    assert [b["path"] for b in vault.backlinks("Plan.md")] == ["Table.md"]
+    assert vault.move_note("Plan.md", "Old Plan.md")["relinked"] == ["Table.md"]
+    assert (tmp_path / "Table.md").read_text() == (
+        "| Doc |\n| --- |\n| [[Old Plan\\|the plan]] |\n"
+    )
+
+
 def test_move_note_refuses_to_overwrite_a_note(vault):
     before = (vault.root / "Projects/Alpha.md").read_text()
     with pytest.raises(WriteRefused, match="already exists"):
