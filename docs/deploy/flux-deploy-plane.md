@@ -2112,6 +2112,9 @@ A flux-owned service retires through its own render, in this order:
    `snapshot-<tag>` or `prepull-<tag>`.
    A tag retired before #7485 left these objects behind under `Orphan`, and the operator
    deletes them by hand (**operator-only**).
+1. **Remove the service's router forward (operator-only).** When the service had its own forward
+   from the internet, the operator deletes it in the router's settings. The same change removes
+   the entry from the list in `docs/edge/external-dependencies.md`, *Router*.
 1. **Delete the claim by hand (operator-only).** Prune never deletes a claim labelled
    `kustomize.toolkit.fluxcd.io/prune: disabled`, so the claim and its Longhorn volume
    outlive the retirement. Once the retiring PR is on master, and only when the data is no

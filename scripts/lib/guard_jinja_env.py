@@ -139,7 +139,6 @@ def repo_filters() -> dict[str, FunctionType]:
         authelia_access.authelia_service_rules,
         entry_fields.entry_names,
         entry_fields.lan_hostnames,
-        entry_fields.published_ports,
         grafana_dashboards.grafana_deploy_annotated,
         homepage_tiles.homepage_href,
         homepage_tiles.homepage_widget_url,

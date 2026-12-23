@@ -24,6 +24,9 @@ container lacks, so a stub unit and an empty main.cf stand in.
 H7.58 adds one. The package's wireguard.conf restarts systemd-modules-load.service, which the image
 masks so that no case loads a module into the runner's kernel. A stub unit replaces the mask.
 
+The package enables homelab-wireguard.service, and the case's stand-in key is no WireGuard key, so
+a drop-in swaps `wg-quick` for `true`.
+
 The Pi's log forwarder loads its AppArmor profile through securityfs, which systemd does not mount
 in a container, so the seed mounts it.
 """
@@ -37,6 +40,7 @@ SSHD = "/usr/sbin/sshd"
 UFW_STOCK = "net/ipv4/conf/default/log_martians=0\\nnet/ipv4/conf/all/log_martians=0\\n"
 AUDITD_STUB = "[Service]\\nType=oneshot\\nRemainAfterExit=yes\\nExecStart=/bin/true\\n"
 EXPORTER_DROPIN = "[Service]\\nExecStart=\\nExecStart=/bin/sleep infinity\\n"
+WIREGUARD_DROPIN = "[Service]\\nExecStart=\\nExecStart=/bin/true\\nExecStop=\\n"
 MODULES_UNIT = "/etc/systemd/system/systemd-modules-load.service"
 UFW_STUB = "/usr/local/sbin/ufw"
 IPTABLES_STUB = "/usr/local/sbin/iptables"
@@ -116,6 +120,11 @@ def seed_pi_host(c: Container) -> None:
     c.ok("mkdir -p /etc/systemd/system/node_exporter.service.d")
     c.ok(
         f"printf '{EXPORTER_DROPIN}' > /etc/systemd/system/node_exporter.service.d/10-test.conf"
+    )
+    c.ok("mkdir -p /etc/systemd/system/homelab-wireguard.service.d")
+    c.ok(
+        f"printf '{WIREGUARD_DROPIN}'"
+        " > /etc/systemd/system/homelab-wireguard.service.d/10-test.conf"
     )
     c.ok(f"printf '{AUDITD_STUB}' > /etc/systemd/system/postfix.service")
     c.ok(f"rm -f {MODULES_UNIT} && printf '{AUDITD_STUB}' > {MODULES_UNIT}")

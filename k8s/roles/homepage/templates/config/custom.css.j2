@@ -467,22 +467,25 @@ ul.services-list:has(> #my-calendar) {
   z-index: 30;
 }
 
-/* THE CALENDAR SHOWS ONE WEEK: the selected day's row of the month grid.
+/* THE CALENDAR SHOWS TWO WEEKS: the picked day's row of the month grid and the row after it.
  *
  * The month view lays its 42 day buttons out in one wrapping flex row, seven to a line, with no
- * element per week. The selected day is the one button without `calendar-day-hover`, so each
- * rule below finds which week holds it and hides the other 35 buttons. Clicking another day
- * moves the strip to that day's week, and the list below shows that day's events. The month
- * arrows show a month holding no selected day, which keeps its first week.
+ * element per week. Only the picked day carries the class `bg-black/10`. Do not match on
+ * `calendar-day-hover`: the button that lacks it is today, whichever day is picked. Each rule
+ * below finds which week holds the picked day and hides every button outside its two rows.
+ * Clicking a day in the second row moves the strip on by a week. A day picked in the grid's
+ * sixth row has no row after it, so the strip shows that row alone.
+ *
+ * Homepage draws January 2027 from the 3rd, so picking the 1st or 2nd leaves no picked day in
+ * the grid, and the first rule keeps its first two weeks.
  */
-#my-calendar div.flex-wrap.pb-1:not(:has(> button.h-9:not(.calendar-day-hover))) > button.h-9:nth-child(n+8) {
+#my-calendar div.flex-wrap.pb-1:not(:has(> button.h-9[class~="bg-black/10"])) > button.h-9:nth-child(n+15) {
   display: none;
 }
 {% for week in range(6) %}
 {% set first = week * 7 + 1 %}
-{% set last = week * 7 + 7 %}
-#my-calendar div.flex-wrap.pb-1:has(> button.h-9:not(.calendar-day-hover):nth-child(n+{{ first }}):nth-child(-n+{{ last }}))
-  > button.h-9:not(:nth-child(n+{{ first }}):nth-child(-n+{{ last }})) {
+#my-calendar div.flex-wrap.pb-1:has(> button.h-9[class~="bg-black/10"]:nth-child(n+{{ first }}):nth-child(-n+{{ first + 6 }}))
+  > button.h-9:not(:nth-child(n+{{ first }}):nth-child(-n+{{ first + 13 }})) {
   display: none;
 }
 {% endfor %}

@@ -17,7 +17,6 @@ ones firing now.
 import argparse
 import json
 import math
-import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -47,10 +46,6 @@ MIN_STEP_S = 60
 # Two missed steps split an episode, so one skipped rule evaluation does not.
 _GAP_STEPS = 2
 
-# A Pi job is one whose static target names the Pi, including `blackbox-pi-ports`.
-_JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
-_PI_PORTS_MARKER = "hosts['daniel-pi']"
-
 
 class Episode(TypedDict):
     alertname: str
@@ -76,18 +71,6 @@ def range_url(base: str, days: float, now: float, query: str = QUERY) -> str:
         "step": f"{step_seconds(days)}s",
     }
     return f"{base}/api/v1/query_range?" + urlencode(params)
-
-
-def pi_alert_jobs(text: str) -> set[str]:
-    """The scrape jobs in prometheus.yml.j2 `text` whose targets are on daniel-pi."""
-    jobs, pending = set(pi_plane.declared_pi_job_names(text)), None
-    for line in text.splitlines():
-        m = _JOB_NAME_RE.match(line)
-        if m:
-            pending = m.group(1)
-        elif _PI_PORTS_MARKER in line and "targets:" in line and pending:
-            jobs.add(pending)
-    return jobs
 
 
 def keep_series(
@@ -274,7 +257,13 @@ def run_alerts(
         print(f"ALERTS history unread: {detail}", file=_sys.stderr)
         return PROBE_UNREADABLE
     pi_jobs = (
-        pi_alert_jobs(pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()) if ns.pi else None
+        set(
+            pi_plane.declared_pi_job_names(
+                pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
+            )
+        )
+        if ns.pi
+        else None
     )
     payload = as_object(data.get("data") or {}, "ALERTS data")
     result = [
@@ -312,8 +301,8 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         parser,
         "--pi",
         "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
-        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets and "
-        "blackbox-pi-ports), or `service=daniel-pi`",
+        "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets), or "
+        "`service=daniel-pi`",
     )
     parser.add_argument(
         "--gap-min",

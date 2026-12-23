@@ -13,18 +13,6 @@ def entry_names(containers_list: Sequence[Mapping[str, Any]] | None) -> list[str
     return [entry["name"] for entry in containers_list or []]
 
 
-def published_ports(containers_list: Sequence[Mapping[str, Any]] | None) -> list[str]:
-    """`<name>:<port>` for each entry that sets `port`, in list order.
-
-    A `port: null` counts as set and renders `None`, as the Jinja loop this replaced did.
-    """
-    return [
-        f"{entry['name']}:{entry['port']}"
-        for entry in containers_list or []
-        if "port" in entry
-    ]
-
-
 def lan_hostnames(containers_list: Sequence[Mapping[str, Any]] | None) -> list[str]:
     """The names an entry's routes answer on, in list order: `hostname`, then `extra_hostnames`.
 

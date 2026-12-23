@@ -63,7 +63,6 @@ def routed_alerts() -> list[str]:
 @pytest.mark.parametrize(
     "monitor, service, profile",
     [
-        ("ExtraProbeFailed", "wg-easy", "none"),
         ("ExtraProbeFailed", "zigbee2mqtt", "triage"),
         ("ScrapeTargetDown", "daniel-pi", "none"),
         ("ScrapeTargetDown", "loki-homelab", "triage"),

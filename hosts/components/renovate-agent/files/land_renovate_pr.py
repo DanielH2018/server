@@ -38,10 +38,13 @@ Started as `renovate-agent-land@<pr-number>.service`, never by hand. Reads the P
 the environment RENOVATE_AGENT_REPO (default DanielH2018/server) and RENOVATE_AGENT_REPO_DIR
 (default /home/ubuntu/server). Writes the outcome to
 /var/lib/renovate-agent-land/<pr-number>.verdict.
+A refusal before any merge writes a line that starts with `REFUSED: `, which tells the runner
+that it may land the next PR. Two refusals count: the lander's own, and a land.sh `refused` on
+a PR GitHub reports unmerged. A land.sh crash also prints `refused`, but its traceback keeps
+land.sh's own line and exit 1.
 Exit codes: land.sh's own on a landing, 64 for an argument that is not a PR number, 3 for a
-refusal before any merge: the lander's own, or a land.sh `refused` on a PR GitHub reports
-unmerged. A land.sh crash also prints `refused`, but its traceback keeps land.sh's exit 1. The unit lists 3 in `SuccessExitStatus=`, so a refusal leaves it inactive rather than
-failed and `SystemdUnitsFailed` pages only for a landing that went wrong.
+refusal before any merge. The unit lists 3 in `SuccessExitStatus=`, so a refusal leaves it
+inactive rather than failed and `SystemdUnitsFailed` pages only for a landing that went wrong.
 """
 
 import json
@@ -53,7 +56,7 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
-from agent_toolbox import REFUSED_EXIT, TOOLS, AgentTools, log
+from agent_toolbox import REFUSED, TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write
 from renovate_floor import (
@@ -82,6 +85,8 @@ DENYLIST_ARGV = (
     "--denylist",
 )
 RESULTS_DIR = "/var/lib/renovate-agent-land"
+# The exit code of a refusal before any merge, which the unit counts as a success.
+REFUSED_EXIT = 3
 # A refusal is one line of a Discord digest, which holds 2000 characters.
 REASONS_SHOWN = 3
 # gh returns at most 100 changed files, so a PR at the cap may hide a denied path past it.
@@ -275,7 +280,7 @@ def main(
 
     def refuse(reason: str) -> int:
         log(f"PR #{number} refused: {reason}")
-        atomic_write(result, f"REFUSED: {reason}\n")
+        atomic_write(result, f"{REFUSED}{reason}\n")
         return REFUSED_EXIT
 
     rc, out = tools.run(list(DENYLIST_ARGV), cwd=repo_dir)
@@ -339,9 +344,8 @@ def main(
         and unmerged(tools, repo, number)
     ):
         log(f"PR #{number} refused by land.sh before any merge")
-        if approval:
-            reason = why_approval(approval)
-            atomic_write(result, f"{verdict} Needs approval: {reason}\n")
+        why = f" Needs approval: {why_approval(approval)}" if approval else ""
+        atomic_write(result, f"{REFUSED}{verdict}{why}\n")
         return REFUSED_EXIT
     return rc
 

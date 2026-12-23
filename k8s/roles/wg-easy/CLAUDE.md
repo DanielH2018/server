@@ -2,20 +2,9 @@
 
 WireGuard VPN with the wg-easy admin UI, running on daniel-box. This is the **server-side**
 instance: the endpoint a client is given by default, and the path back in when something else
-is broken. `hosts/components/pi-compose/services/wg-easy/compose.yaml.j2` documents a different instance: the Pi's
-**Docker** wg-easy. The router forwards both
-instances' UDP ports, and the Pi's is the backup way in
+is broken. daniel-pi runs the backup way in, a second VPN with no web page
+(`hosts/components/pi-wireguard/`). The router forwards both UDP ports
 (`docs/edge/external-dependencies.md`).
-
-**Do not read the two as one service.** They differ in platform, edge and UDP port:
-
-| | this role (k3s) | the Pi's `pi-compose` wg-easy (Docker) |
-|---|---|---|
-| Host | daniel-box | daniel-pi |
-| Version | v15 | v15 |
-| Admin auth | app's own SQLite, set via setup wizard | the same, in its own database |
-| Edge | `wg-easy.<domain>`, https, Authelia | LAN IP only, no Authelia |
-| WireGuard UDP | 51820 | 51822 |
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

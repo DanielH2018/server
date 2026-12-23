@@ -28,7 +28,7 @@ work already executed.
 |------|------|-------|
 | `daniel-box` | k3s server (control plane) | Runs almost every workload. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
 | `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. **Docker uninstalled 2026-08-14** — it hosts no Compose services. |
-| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup wg-easy. Never on the tunnel. That wg-easy + a small utility stack (autoheal and its docker-proxy-lifecycle). The only remaining Docker host. |
+| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. A small utility stack (autoheal and its docker-proxy-lifecycle) makes it the only remaining Docker host. |
 
 ## Repository layout
 
@@ -94,7 +94,7 @@ flowchart TD
     monitoring --- longhorn
 
     subgraph pi["daniel-pi — Docker, LAN-only"]
-      wg[wg-easy] --- autoheal[autoheal · log forwarder]
+      wg[backup WireGuard] --- autoheal[autoheal · log forwarder]
     end
 ```
 

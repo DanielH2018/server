@@ -1,35 +1,36 @@
 #!/usr/bin/env bash
-# Compares the rendered WireGuard config with a running VPN. Prints `match` or `differ` for each
-# field and never a value, and exits 1 when a field differs. Run it as root on daniel-pi.
-#
-# Usage: pi-wireguard-check [<prefix>...]
-#   pi-wireguard-check                       the host's own wg0
-#   pi-wireguard-check docker exec wg-easy   wg0 inside the container
+# Compares the backup VPN's config with the running wg0. Prints `match` or `differ` for each field
+# and never a value, and writes the verdict to pi-wireguard.prom in node_exporter's textfile
+# directory. homelab-pi-wireguard-check.timer runs it every 5 minutes. By hand, run it as root.
 set -uo pipefail
 export LC_ALL=C
 conf=${WG_CONF:-/etc/wireguard/wg0.conf}
-[ -r "$conf" ] || { echo "cannot read $conf: run this as root" >&2; exit 2; }
+# shellcheck source=/dev/null
+source "${CHECK_LIB:-/usr/lib/homelab/homelab-check-lib.sh}" || exit 1
 
-rc=0
+ok=1
 compare() {
   if [ -n "$2" ] && [ "$2" = "$3" ]; then
     echo "$1: match"
   else
     echo "$1: differ"
-    rc=1
+    ok=0
   fi
 }
 field() { sed -n "s/^$1 = //p" "$conf"; }
 
-compare "public key" "$(field PrivateKey | wg pubkey)" "$("$@" wg show wg0 public-key)"
-compare "port" "$(field ListenPort)" "$("$@" wg show wg0 listen-port)"
-compare "address" "$(field Address)" "$("$@" ip -o -4 address show dev wg0 | awk '{ print $4 }')"
-compare "MTU" "$(field MTU)" "$("$@" ip -o link show dev wg0 | sed -n 's/.* mtu \([0-9]*\) .*/\1/p')"
+compare "public key" "$(field PrivateKey | wg pubkey)" "$(wg show wg0 public-key)"
+compare "port" "$(field ListenPort)" "$(wg show wg0 listen-port)"
+compare "address" "$(field Address)" "$(ip -o -4 address show dev wg0 | awk '{ print $4 }')"
+compare "MTU" "$(field MTU)" "$(ip -o link show dev wg0 | sed -n 's/.* mtu \([0-9]*\) .*/\1/p')"
 compare "devices" \
   "$(awk -F ' = ' '
     /^\[Peer\]/ { psk = "(none)" }
     $1 == "PublicKey" { key = $2 }
     $1 == "PresharedKey" { psk = $2 }
     $1 == "AllowedIPs" { gsub(/, */, " ", $2); print key, psk, $2 }' "$conf" | sort)" \
-  "$(join <("$@" wg show wg0 preshared-keys | sort) <("$@" wg show wg0 allowed-ips | sort))"
-exit "$rc"
+  "$(join <(wg show wg0 preshared-keys | sort) <(wg show wg0 allowed-ips | sort))"
+
+# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
+DEADLINE_S=900
+write_check_textfile pi-wireguard "$ok" "$(date +%s)" "$DEADLINE_S" || echo "textfile write failed" >&2

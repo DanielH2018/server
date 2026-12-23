@@ -540,6 +540,8 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   each Renovate tick that
   merged, closed or left PRs open or did not finish, and every run with a denial
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_drill_weeks_records_render_the_summary`).
+  A Renovate tick whose open PRs could not be read after it is listed with what it landed
+  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_tick_whose_open_prs_could_not_be_read_is_listed`).
   A quiet week still posts its count lines
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_quiet_week_still_posts_its_count_lines`).
   A last section lists each harness problem a session reported: triage's `harness_problems`

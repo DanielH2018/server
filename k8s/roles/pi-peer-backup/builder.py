@@ -166,7 +166,7 @@ def secret(ctx: Context) -> Manifest:
     """The Pi's host key pin and the healthchecks ping URL.
 
     The pin is committed, so the manifest renders from git alone. After a host key change,
-    which the script reports as "host key differs from the committed pin", re-pin by step 9
+    which the script reports as "host key differs from the committed pin", re-pin by step 8
     of docs/recovery/break-glass.md.
     """
     pi = ctx["hosts"]["daniel-pi"]
