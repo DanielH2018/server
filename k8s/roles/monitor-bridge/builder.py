@@ -1,12 +1,10 @@
 """monitor-bridge's manifests: one ConfigMap per module, the Deployment and the scrape Service."""
 
-from pathlib import Path
-
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.role_files import repo_file_path
+from lib.repo_paths import SCRIPTS
 from renderer.builders import edge, workload
-from renderer.builders.payload import public_payload, role_file
+from renderer.builders.payload import flat_key, key_items, public_payload, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 from renderer.template_filters.service_tier import tier_priority_class
@@ -34,18 +32,16 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def _modules(ctx: Context) -> list[str]:
-    """Each module the pod runs, as its path under /app: the role's own, then `scripts/`'s."""
-    return [*ctx["monitor_bridge_modules"], *ctx["monitor_bridge_script_modules"]]
+def _modules(ctx: Context) -> dict[str, str]:
+    """`cli.py` and each module it imports, by its path under /app.
+
+    A module of `scripts/` keeps its path there, so the pod imports it by a checkout's name.
+    """
+    return role_scripts(ctx, "files/cli.py", roots=(SCRIPTS,))
 
 
 def _configmap_name(module: str) -> str:
     return "monitor-bridge-script-" + module[:-3].replace("/", "-").replace("_", "-")
-
-
-def _key(module: str) -> str:
-    """The module's ConfigMap key, which is flat because a key cannot contain `/`."""
-    return module.replace("/", "_")
 
 
 def script_configmaps(ctx: Context) -> list[Manifest]:
@@ -63,17 +59,8 @@ def script_configmaps(ctx: Context) -> list[Manifest]:
     because a Python file holds at most 1,000 lines. The renderer test holds every one under
     half the cap.
 
-    Each key holds its source file's text, ending in one newline. The text is never
-    rendered, so the PromQL braces in the modules reach the pod as written. A
-    `monitor_bridge_script_modules` entry is read from `scripts/`, and ships the same way.
+    The text is never rendered, so the PromQL braces in the modules reach the pod as written.
     """
-    role_dir = Path(ctx["role_path"])
-
-    def source(module: str) -> str:
-        if module in ctx["monitor_bridge_modules"]:
-            return role_file(ctx, f"files/{module}")
-        return repo_file_path(role_dir, f"scripts/{module}").read_text().rstrip()
-
     return [
         {
             "apiVersion": "v1",
@@ -82,9 +69,9 @@ def script_configmaps(ctx: Context) -> list[Manifest]:
                 "name": _configmap_name(module),
                 "namespace": ctx["k8s_namespace"],
             },
-            "data": {_key(module): source(module) + "\n"},
+            "data": {flat_key(module): text},
         }
-        for module in _modules(ctx)
+        for module, text in _modules(ctx).items()
     ]
 
 
@@ -148,7 +135,7 @@ def deployment(ctx: Context, checks_port: int) -> Manifest:
                     {
                         "configMap": {
                             "name": _configmap_name(module),
-                            "items": [{"key": _key(module), "path": module}],
+                            "items": key_items([module]),
                         }
                     }
                     for module in _modules(ctx)
