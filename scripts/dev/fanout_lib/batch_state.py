@@ -73,3 +73,7 @@ def tier(state: BatchState) -> int:
             return FANOUT_PLACE_UNREAD
         case _:
             assert_never(state)
+
+
+# The key a resumed unit sets in its report when it ran no phase and no landing.
+RAN_NOTHING = "ran_nothing"

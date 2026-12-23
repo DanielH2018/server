@@ -221,14 +221,23 @@ from you. `place status` names the ones that do.
   `(also held: <reason>)`, which never makes the PR yours before then
   (`scripts/dev/fanout_lib/operator_hold.py:first`). Every other such PR is yours to land, by the step the line names: one held
   for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
-  ready, one whose head moved since the review, one whose CI gate did
-  not pass, and one whose review did not complete. `done (awaiting the server lander:
+  ready, one whose head moved since the review, and one whose CI
+  gate did not pass. `done (awaiting the server lander:
   <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
   `needs-input: the server lander has not taken #N`, and the PR is yours.
-- **A batch ending `needs-input: operator ruling asked` waits on the operator, not on you.**
+- **A batch ending `needs-input: the review did not complete` is yours, on either host.** Its
+  PR is a draft with no CI. Push the worktree first when the line says to, review the diff
+  at the head it names, then run the `land.sh` command it gives. If you find a defect, do
+  not land the PR. Post the defect on the issue, `place abandon` the batch, and relaunch the
+  same issues, which continues the open PR and reviews it again (issue-fanout, *A relaunch
+  finishes an open PR on the batch's branch*). `place resume` runs nothing for such a PR until your
+  `land.sh` has run.
+- **A batch ending `needs-input: operator ruling asked` or `needs-input: pass its operator
+  step to the operator` waits on the operator, not on you.**
   Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
   Put it under `asks:` with the reason the line names, and land it only after the operator
-  rules.
+  rules. When the line also names a push or a review of the diff, do that before you land
+  it.
 - **Re-land each `parked` PR.** Run `cc-wait landing-clear`, then the `land.sh` command the
   park line names. A park line that opens `another landing has it` is the exception: run
   the `cc-wait land` command it quotes and read that landing's verdict. A park line ending

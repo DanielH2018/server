@@ -8,6 +8,8 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_delta.py
 
 import json
 
+import pytest
+
 from _review_fakes import PR, _finding, _pipeline, _report
 
 
@@ -59,6 +61,30 @@ def test_a_leftover_without_a_quote_or_a_file_at_the_fix_head_is_unverified(tmp_
     record = _record(tmp_path)
     assert record["remaining"] == []
     assert len(record["unverified"]) == 2
+
+
+@pytest.mark.parametrize(
+    "confidence", [0.7, 0.9], ids=["under-the-hold-bar", "over-the-hold-bar"]
+)
+def test_a_fix_whose_delta_review_failed_is_left_a_draft_for_a_person(
+    tmp_path, confidence
+):
+    """Over the bar the unjudged finding holds the PR too, and that hold would start its CI."""
+    found = _finding("off by one", severity="medium", confidence=confidence)
+    reports = [
+        _report(f"Opened {PR}"),
+        _report(structured={"summary": "", "findings": [found]}),
+        _report(f"Fixed. {PR}"),
+        _report(is_error=True),
+    ]
+    pipeline, run = _pipeline(tmp_path, reports)
+    run.draft = True
+    # A run would register at once, so a pipeline that marked the draft ready would go on.
+    run.ci_runs = [[1], [1, 2]]
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: the review did not complete (delta review: ")
+    assert "review the diff at head bbb" in result
+    assert run.lands == [] and run.readied == []
 
 
 def test_a_leftover_whose_line_moved_a_few_lines_is_still_confirmed(tmp_path):
