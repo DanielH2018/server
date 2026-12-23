@@ -236,7 +236,7 @@ def test_the_probe_only_reads():
         assert args[0] == "get"
 
 
-def test_one_failed_read_is_unreadable_not_a_stranded_vip(monkeypatch):
+def test_one_failed_read_is_unreadable_not_a_stranded_vip():
     """An EndpointSlice read that failed would leave every VIP without an endpoint."""
     answers: dict[str, JsonObject | None] = {
         "svc": {"items": [_svc("pihole")]},
@@ -245,8 +245,9 @@ def test_one_failed_read_is_unreadable_not_a_stranded_vip(monkeypatch):
         "nodes": {"items": [_node("daniel-box")]},
         "deployments,statefulsets": {"items": []},
     }
-    monkeypatch.setattr(
-        ph, "kubectl_json", lambda cluster, _get, kind, *_: answers[kind]
-    )
+
+    def read(cluster, _get, kind, *_):
+        return answers[kind]
+
     with pytest.raises(observability.Unreadable, match="get endpointslices"):
-        ph.run_vip_placement(argparse.Namespace())
+        ph.run_vip_placement(argparse.Namespace(), read=read)

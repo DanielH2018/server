@@ -6,6 +6,7 @@ that, and the WebSocket codec and trace parser are what `ha why` / `ha trace` ar
 """
 
 import argparse
+import json
 import os
 import subprocess
 
@@ -366,28 +367,25 @@ def test_a_restored_entity_has_no_provider_and_an_unavailable_one_does():
     assert ha.provided_entity_ids(states) == {"sensor.battery_flat"}
 
 
-def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(
-    monkeypatch, tmp_path, capsys
-):
-    snapshot = tmp_path / "external_entities.yml"
-    snapshot.write_text("entities:\n  - sensor.a\n  - sensor.b\n  - sensor.c\n")
-    monkeypatch.setattr(ha, "EXTERNAL_ENTITIES_YAML", str(snapshot))
-    monkeypatch.setattr(ha, "ha_token", lambda: "token")
-    monkeypatch.setattr(
-        ha,
-        "ha_states",
-        lambda token: [
-            {"entity_id": "sensor.a", **DOWN},
-            {"entity_id": "sensor.b", **GONE},
-        ],
-    )
+def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, capsys):
+    with open(ha.EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
+        down, removed, missing, *others = sorted(ha.snapshot_entity_ids(f.read()))
+    states = [{"entity_id": e, "state": "on", "attributes": {}} for e in others]
+    states += [{"entity_id": down, **DOWN}, {"entity_id": removed, **GONE}]
+
+    def run(argv, **_):
+        reply = "token\n" if argv[0] == "sops" else json.dumps(states)
+        return subprocess.CompletedProcess(argv, 0, reply, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
     ns = argparse.Namespace(ha_cmd="verify-entities", dry_run=False)
     assert ha.run_ha(ns) == 1
-    head, *rest = capsys.readouterr().out.splitlines()
-    assert head.endswith("1 absent, 1 restored")
-    absent, restored = "\n".join(rest).split("Restored, ")
-    assert "sensor.c" in absent and "sensor.b" not in absent
-    assert "sensor.b" in restored and "do not refresh" in restored
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].endswith("1 absent, 1 restored")
+    assert f"  {down}\n" not in out
+    absent, restored = out.split("Restored, ")
+    assert f"  {missing}\n" in absent and f"  {removed}\n" not in absent
+    assert f"  {removed}\n" in restored and "do not refresh" in restored
 
 
 def test_verify_entities_snapshot_path_exists():

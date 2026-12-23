@@ -20,7 +20,7 @@ not.
 """
 
 import argparse
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import TypedDict
 
@@ -250,8 +250,12 @@ def vip_placement_args() -> list[list[str]]:
     ]
 
 
-def run_vip_placement(ns: argparse.Namespace) -> int:
+def run_vip_placement(
+    ns: argparse.Namespace, read: Callable[..., JsonObject | None] = kubectl_json
+) -> int:
     """Assert every ETP=Local VIP is backed on the node that announces it.
+
+    `read` replaces `kubectl_json`, for a test.
 
     Raises:
         observability.Unreadable: one of the five reads failed.
@@ -264,7 +268,7 @@ def run_vip_placement(ns: argparse.Namespace) -> int:
         return 0
 
     def items(args: list[str]) -> list[JsonObject]:
-        data = kubectl_json(cluster, *args)
+        data = read(cluster, *args)
         if data is None:
             raise observability.Unreadable(f"kubectl {' '.join(args)} failed")
         return as_object_list(data.get("items"), "kubectl items")

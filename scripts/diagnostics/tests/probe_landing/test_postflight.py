@@ -18,6 +18,11 @@ from diagnostics import postflight
 from lib import observability
 
 
+def resolve_services(monkeypatch, resolve):
+    """Answer every ClusterIP lookup with `resolve(name, cluster)`."""
+    monkeypatch.setattr(postflight.health_docker, "resolve_service_ip", resolve)
+
+
 @pytest.fixture(autouse=True)
 def stub_host(monkeypatch):
     """Every workload resolves, and every secret decrypts to a placeholder.
@@ -28,9 +33,8 @@ def stub_host(monkeypatch):
     """
     resolved = []
     monkeypatch.setattr(socket, "gethostname", lambda: "daniel-box")
-    monkeypatch.setattr(
-        postflight.health_docker,
-        "resolve_service_ip",
+    resolve_services(
+        monkeypatch,
         lambda name, cluster: (resolved.append((name, cluster)), "10.0.0.1")[1],
     )
     monkeypatch.setattr(postflight, "secret", lambda name: (f"<{name}>", ""))
@@ -264,7 +268,7 @@ def test_only_a_service_that_does_not_exist_skips(monkeypatch, answer, raised):
     def refuse(name, cluster):
         raise observability.Unreadable(f"kubectl get service {name} failed: {answer}")
 
-    monkeypatch.setattr(postflight.health_docker, "resolve_service_ip", refuse)
+    resolve_services(monkeypatch, refuse)
     with pytest.raises(raised, match="kubectl get service sonarr failed"):
         postflight.service_ip("sonarr")
 

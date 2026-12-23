@@ -29,16 +29,17 @@ passes an `all()`.
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
 
+import functools
 import json
 import re
 from pathlib import Path
 
 from _helpers import K8S_ROLES
+from _k8s_render import rendered_role_docs
 from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
 
 DASHBOARDS = K8S_ROLES / "observability" / "files" / "dashboards"
-DATASOURCES = K8S_ROLES / "observability/templates/config/grafana-datasources.yaml.j2"
 SECURITY = DASHBOARDS / "Security"
 
 # The homelab-syslog Loki. Correct for the Deploys annotation, wrong for a Claude Code log panel.
@@ -476,11 +477,16 @@ def test_a_tile_that_can_never_go_green_is_flagged(tmp_path):
 STEP_WINDOW = re.compile(r"\[\$(?:__interval|\{__interval\})\]")
 
 
+@functools.cache
 def scrape_interval_s() -> float:
     """The Prometheus data source's `timeInterval`, in seconds."""
-    doc: dict = as_object(
-        yaml_fast.safe_load(DATASOURCES.read_text()), DATASOURCES.name
-    )
+    [text] = [
+        doc["data"]["datasources.yaml"]
+        for _role, _template, doc in rendered_role_docs("observability")
+        if doc.get("kind") == "ConfigMap"
+        and doc["metadata"]["name"] == "grafana-provisioning"
+    ]
+    doc: dict = as_object(yaml_fast.safe_load(text), "datasources.yaml")
     [interval] = [
         source["jsonData"]["timeInterval"]
         for source in doc["datasources"]
