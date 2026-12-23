@@ -233,6 +233,15 @@ def test_auto_mode_a_bare_pytest_is_denied_naming_uv_run(sandbox, monkeypatch, c
     assert out["permissionDecisionReason"].endswith(": uv run pytest --version")
 
 
+def test_auto_mode_a_standard_library_snippet_is_not_denied(
+    sandbox, monkeypatch, capsys
+):
+    out = dispatch_auto("python3 -c 'import json'", sandbox, monkeypatch, capsys)
+    assert out is None or (
+        "updatedInput" not in out and out.get("permissionDecision") != "deny"
+    )
+
+
 def test_auto_mode_keeps_the_cd_into_the_cwd_in_the_named_command(
     sandbox, monkeypatch, capsys
 ):
