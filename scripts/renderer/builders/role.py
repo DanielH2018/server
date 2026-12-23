@@ -41,7 +41,7 @@ from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
 from renderer.builders.isolation import BuilderError, Shipped, run_builder
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
 from renderer.template_filters.role_label import label_documents
@@ -82,13 +82,13 @@ def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
 
 def _manifests(role_dir: Path, ctx: Context) -> tuple[Shipped, Shipped]:
     """What `manifests` and `deferred` ship, the second empty for a role that defers none."""
-    own = run_builder(role_dir, ctx, secret_keys(), ENTRY)
+    own = run_builder(role_dir, ctx, secret_store.names(), ENTRY)
     empty = sorted(name for name, documents in own.built.items() if not documents)
     if empty:
         raise ValueError(f"`{ENTRY}` writes {empty} with no document")
     if not builder_defines(role_dir, DEFERRED_ENTRY):
         return own, Shipped({}, {})
-    later = run_builder(role_dir, ctx, secret_keys(), DEFERRED_ENTRY)
+    later = run_builder(role_dir, ctx, secret_store.names(), DEFERRED_ENTRY)
     if not later.built:
         raise ValueError(f"`{DEFERRED_ENTRY}` returns no file")
     twice = sorted(later.built.keys() & own.built.keys())
@@ -215,7 +215,9 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
     if not builder_defines(role_dir, entry):
         return {}
     try:
-        return texts(run_builder(role_dir, ctx, secret_keys(), entry).built, None)
+        return texts(
+            run_builder(role_dir, ctx, secret_store.names(), entry).built, None
+        )
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE} `{entry}`: {_failure(exc)}") from exc
 

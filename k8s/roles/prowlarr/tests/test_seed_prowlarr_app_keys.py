@@ -19,10 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 import seed_prowlarr_app_keys as seed
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, REPO, SECRETS
+from lib.repo_paths import BUILDER_FILE, REPO
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -226,9 +227,8 @@ def _render_tree_copy(
         text = builder.read_text()
         assert 'ctx["prowlarr_k8s_log_level"]' in text
         builder.write_text(text.replace('ctx["prowlarr_k8s_log_level"]', '"trace"'))
-    (tree / "secrets").mkdir()
+    copy_digest_inputs(tree)
     source = tree / "secrets" / "cluster-vars.source"
-    shutil.copy(SECRETS / "cluster-vars.source", source)
     if rotate:
         lines = source.read_text().splitlines()
         (row,) = [n for n, line in enumerate(lines) if line.startswith(f"{rotate} ")]

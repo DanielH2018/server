@@ -1356,7 +1356,8 @@ One thing sits in the position of needing a hand:
   is fresh when `cluster-vars.source` records the key's new ciphertext. A host's copy is
   fresh when the PR changed that key in `secrets/hosts/<host>.sops.yaml` and the merge
   commit still holds the PR's copy. Another PR's sync changes the ciphertext too, but it can
-  carry the old value. A key with a copy in
+  carry the old value. A key with its own file under `secrets/values/` has no copy to go
+  stale, and the landing does not read its move there as a rotation. A key with a copy in
   `stale_copies.OUTSIDE_THE_TREE`, such as Bazarr's API keys, is always named, and so is a
   key no file reads. A rotation that refreshed every copy ends `settled`. Without a readable range the
   landing names no key and ends `needs-manual-apply`. Run

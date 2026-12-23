@@ -284,8 +284,7 @@ ignore_imports = [
   "deploy_tools.land_lib.host_tests -> dev.affected_lib.table",
   "deploy_tools.land_lib.host_tests -> dev.pytest_shard",
   "deploy_tools.land_lib.lane -> dev.findings_lib.milestone",
-  # The renderer parses the cluster-vars source with the check that owns its format.
-  "renderer.renderer_lib.restart -> secrets_mgmt.cluster_vars_check",
+  # A SOPS manifest's name and shape are the check's that owns them.
   "renderer.renderer_lib.sops_entries -> secrets_mgmt.cluster_vars_check",
   # The soak Job's timeout comes from promote's chain, read inside one function.
   "renderer.renderer_lib.soak -> deploy_tools.chained_timeout",

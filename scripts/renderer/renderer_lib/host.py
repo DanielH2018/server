@@ -39,7 +39,7 @@ named in `nfpm.yaml`'s `scripts:` (H3, *Package rules*).
 Host mode renders no secret, except in two kinds of file (H4, *Secret-bearing files*): a
 spec's declared `outputs:` and its `compose: true` files render a secret reference as `${<key>}`
 with C1's escape, through `host_outputs.py`. Everywhere else no substitution step follows, so
-the context withholds every top-level key of `secrets/secrets.yml`, and resolves under the
+the context withholds every secret's name (`lib.secret_store.names`), and resolves under the
 strict undefined class, so an inventory value that reads a secret is dropped too. A template
 that reads either fails the render, and the error names the secret key. A `${` in such a
 template is shell, and renders byte for byte.
@@ -55,10 +55,11 @@ from pathlib import Path, PurePosixPath
 
 import jinja2
 
+from lib import secret_store
 from lib.container_entry import ContainerEntryError
 from lib.estate import REPO_INVENTORY, Inventory
 from lib.render_context import UnresolvedVarsError, render_context
-from lib.render_guard import StrictChainableUndefined, load_yaml
+from lib.render_guard import StrictChainableUndefined
 from lib.repo_paths import REPO, SECRETS as SECRETS_DIR
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.environment import RenderError, render_file
@@ -102,7 +103,6 @@ from renderer.renderer_lib.host_manifest import (
 )
 
 HOSTS = REPO / "hosts"
-SECRETS = SECRETS_DIR / "secrets.yml"
 # The per-host ciphertext a package that ships `secrets-unit` carries (H4, *Which ciphertext*).
 HOST_SOPS = SECRETS_DIR / "hosts"
 
@@ -115,16 +115,11 @@ _PLAIN_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _UNDEFINED = re.compile(r"'([^']+)' is undefined")
 
 
-def secret_names(secrets: Path = SECRETS) -> frozenset[str]:
-    """Every top-level key name of the ciphertext file."""
-    return frozenset(str(key) for key in load_yaml(secrets) if key != "sops")
-
-
 def render_host(
     host: str,
     hosts_root: Path = HOSTS,
     inventory: Inventory = REPO_INVENTORY,
-    secrets: Path = SECRETS,
+    secrets_dir: Path = SECRETS_DIR,
     sops_dir: Path = HOST_SOPS,
 ) -> Package:
     """`hosts/<host>/package.yml` rendered with `host`'s inventory layers.
@@ -136,12 +131,12 @@ def render_host(
     spec = hosts_root / _plain_name(host, "host") / "package.yml"
     package = Package(name=f"homelab-{host}", directory=f"hosts/{host}")
     package.depends.extend(HOST_DEPENDS)
-    withheld = secret_names(secrets)
+    withheld = frozenset(secret_store.names(secrets_dir))
     _render(package, spec, host, hosts_root, inventory, withheld)
     finish(package, host, sops_dir)
     updater = None
     if (hosts_root / "packages" / UPDATER / "package.yml").is_file():
-        updater = render_package(UPDATER, hosts_root, inventory, secrets)
+        updater = render_package(UPDATER, hosts_root, inventory, secrets_dir)
     add_manifest(package, updater)
     return package
 
@@ -150,7 +145,7 @@ def render_package(
     name: str,
     hosts_root: Path = HOSTS,
     inventory: Inventory = REPO_INVENTORY,
-    secrets: Path = SECRETS,
+    secrets_dir: Path = SECRETS_DIR,
 ) -> Package:
     """`hosts/packages/<name>/package.yml`, rendered with the shared vars files and no host.
 
@@ -160,7 +155,8 @@ def render_package(
     """
     spec = hosts_root / "packages" / _plain_name(name, "package") / "package.yml"
     package = Package(name=name, directory=f"packages/{name}")
-    _render(package, spec, None, hosts_root, inventory, secret_names(secrets))
+    withheld = frozenset(secret_store.names(secrets_dir))
+    _render(package, spec, None, hosts_root, inventory, withheld)
     finish(package, None, HOST_SOPS)
     for dst in package.files:
         if any(dst == tool_path(tool) for tool in package.tools):

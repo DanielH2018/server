@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lib.role_files import repo_file_path, role_file_path
 from renderer.builders.role import Context, Manifest
-from renderer.builders.secret import SecretRef, unwrap
+from renderer.builders.secret_ref import SecretRef, unwrap
 from renderer.renderer_lib.environment import render_file, renderer_env
 
 

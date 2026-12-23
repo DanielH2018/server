@@ -7,6 +7,10 @@ a key only the cluster and the hosts hold. R2's multi-line keys travel as SOPS m
 `secrets/cluster-manifests/` instead. `secrets/cluster-vars.source` records, per key,
 the digest of its ciphertext in `secrets.yml`, so CI can prove the files fresh without a key.
 
+A secret with its own file, `secrets/values/<name>.sops.env` (`lib.secret_store`), has no copy
+here. The bundle ships that file to Flux, so `write` drops any copy of it, and `check` reports
+one that is still there.
+
 Two modes:
 
   write  — OPERATOR-ONLY, because it decrypts. It decrypts `secrets.yml` and the existing
@@ -47,12 +51,13 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 
 import yaml
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.git import git
@@ -69,8 +74,6 @@ from secrets_mgmt.cluster_vars_check import (
     Tree,
     check_tree,
     ciphertext_problems,
-    ciphertexts,
-    digest,
     is_dotenv,
     source_text,
 )
@@ -124,7 +127,6 @@ def fleet_expected(tags: list[str] | None = None) -> Expected:
     Raises:
         RenderError: A template fails to render.
     """
-    from renderer.renderer_lib.context import secret_keys
     from renderer.renderer_lib.cluster import select_tags
     from renderer.renderer_lib.placeholders import (
         Sentinels,
@@ -135,7 +137,7 @@ def fleet_expected(tags: list[str] | None = None) -> Expected:
     )
     from renderer.renderer_lib.sops_entries import SOPS_MANIFEST_KEYS
 
-    keys = secret_keys()
+    keys = secret_store.names()
     render = render_placeholders(select_tags(tags), keys)
     referenced = frozenset().union(*render.key_sets.values()) - SOPS_MANIFEST_KEYS
     sentinels = Sentinels(keys)
@@ -446,6 +448,16 @@ def write(
     except SopsFailed as exc:
         print(f"cluster_vars write: {exc}. Nothing was written.", file=sys.stderr)
         return FAILED
+    # A key with its own file has no copy here: the bundle ships that file to Flux.
+    own = secret_store.value_names(tree.secrets_dir)
+    if twice := sorted(own & values.keys()):
+        print(
+            f"cluster_vars write: {', '.join(twice)}: in secrets.yml and in "
+            f"{secret_store.VALUES_PATH}. Nothing was written.",
+            file=sys.stderr,
+        )
+        return FAILED
+    expected = replace(expected, keys=expected.keys - own)
     refusals = value_refusals(values, expected)
     live, warnings, misplaced = current or {}, [], []
     flux_problems = placement_problems(values, expected)
@@ -485,15 +497,15 @@ def write(
     stale = [p for p in tree.manifest_files() if p not in manifests]
     for path in stale:
         path.unlink()
-    held = ciphertexts(tree.secrets.read_text())
+    held = secret_store.parse(tree.secrets.read_text())
     # DECIDED: `.source` digests the ciphertext, so `check` proves freshness without a key, and
     # a plaintext-neutral `sops rotate` of secrets.yml rolls every pod and re-runs every verify
     # Job. The operator kept the full roll over a keyed plaintext hash; the runbook is
     # docs/deploy/secret-rotation.md, "Changing secrets.yml's recipients".
-    lines = {key: SourceLine(digest(held[key])) for key in desired}
+    lines = {key: SourceLine(secret_store.digest(held[key])) for key in desired}
     for entry in expected.manifests:
         for key in entry.keys:
-            lines[key] = SourceLine(digest(held[key]), entry.name)
+            lines[key] = SourceLine(secret_store.digest(held[key]), entry.name)
     text = source_text(lines)
     if not tree.source.is_file() or tree.source.read_text() != text:
         tree.source.write_text(text)

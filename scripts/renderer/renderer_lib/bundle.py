@@ -26,8 +26,9 @@ A placeholder render with `--role` writes, for each tag it names:
   path reaches it, and it lands under `_unclassified`.
 
 `SHARED_KINDS` names every Kustomization that belongs to no deploy tag. D3.3a adds the first,
-`cluster-vars`. Its directory holds a copy of the cluster file and a `secretGenerator` that
-makes the Secret `homelab-cluster-vars`, and its Kustomization decrypts the copy with the
+`cluster-vars`. Its directory holds a copy of the cluster file, a copy of each secret's own
+file that a substituting directory names, and a `secretGenerator` that makes the Secret
+`homelab-cluster-vars` from them all. Its Kustomization decrypts the copies with the
 cluster's own key (`cluster_vars_files`). Each member needs a rule in `FOOTPRINT_RULES` that
 names the tags its files count for. A deploy tag may not take the root's name, a member's
 name, a name in `RESERVED_NAMES` or a per-tag kind's suffix (`reserved_tags`).
@@ -60,6 +61,7 @@ from renderer.renderer_lib.manifest_yaml import dump, dump_all
 from lib.k8s_roles import RoleDefaults, role_defaults
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import TAG_KINDS, TagKind, Timeout, split_kind
+from lib.secret_store import SUFFIX as SECRET_FILE_SUFFIX
 from renderer.renderer_lib.bundle_readme import BUNDLE_README, README
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE, namespace_documents
 from renderer.renderer_lib.suspension import refuse_suspend_false, suspends_tag
@@ -271,25 +273,32 @@ def cluster_vars_kustomization(timeout: str) -> dict:
     return tag_kustomization(CLUSTER_VARS, False, timeout, decrypts=True)
 
 
-def cluster_vars_files(dotenv: str, timeout: str) -> dict[str, str]:
-    """The `cluster-vars` kind's files, by bundle path, around a copy of the cluster file.
+def cluster_vars_files(
+    dotenv: str, timeout: str, value_files: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """The `cluster-vars` kind's files, by bundle path, around copies of the SOPS dotenvs.
 
     Args:
         dotenv: The cluster file's text, copied byte for byte. It is SOPS ciphertext, and
             the publish job asserts so with `cluster_vars.py check --ciphertext-only`.
         timeout: The `timeout` every Kustomization in the bundle sets.
+        value_files: Each secret's own file the cluster reads, by name. Each is copied and
+            listed in the generator's `envs`, which kustomize-controller decrypts one by one.
     """
+    own = sorted((value_files or {}).items())
+    copies = {CLUSTER_VARS_FILE: dotenv}
+    copies |= {f"{name}{SECRET_FILE_SUFFIX}": text for name, text in own}
     generator = {
         "apiVersion": "kustomize.config.k8s.io/v1beta1",
         "kind": "Kustomization",
         "namespace": FLUX_NAMESPACE,
         "generatorOptions": {"disableNameSuffixHash": True},
-        "secretGenerator": [{"name": CLUSTER_VARS_SECRET, "envs": [CLUSTER_VARS_FILE]}],
+        "secretGenerator": [{"name": CLUSTER_VARS_SECRET, "envs": list(copies)}],
     }
     directory = f"{CLUSTER_DIR}/{CLUSTER_VARS}"
     return {
         f"{FLUX_DIR}/{CLUSTER_VARS}.yaml": dump(cluster_vars_kustomization(timeout)),
-        f"{directory}/{CLUSTER_VARS_FILE}": dotenv,
+        **{f"{directory}/{name}": text for name, text in copies.items()},
         f"{directory}/{KUSTOMIZATION}": dump(generator),
     }
 
@@ -511,6 +520,7 @@ def bundle_files(
     ordering: Ordering = NO_ORDERING,
     roles: Path = K8S_ROLES,
     revision: str | None = None,
+    value_files: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """The files a bundle holds beside its tags' `cluster/` directories, by bundle path.
 
@@ -533,6 +543,8 @@ def bundle_files(
             `digests.json` records, and its per-role fields (`role_defaults`).
         revision: R's commit SHA, which the soak Job judges. None renders the soak at
             `soak.NORMALISED_REVISION`, for a bundle nobody publishes.
+        value_files: Each secret that has its own file, mapped to that file's text. The
+            `cluster-vars` kind copies the ones a directory's key set names.
 
     Raises:
         ValueError: The edges form a cycle, a tag's `k8s_autodeploy_snapshot_pvcs` is not a
@@ -571,7 +583,12 @@ def bundle_files(
     # SHARED_KINDS makes every bundle_files caller render soak (test_scripts_import_direction).
     from renderer.renderer_lib.soak import soak_pair
 
-    shared = cluster_vars_files(cluster_vars, timeout)
+    referenced = frozenset().union(*(key_sets.get(d, ()) for d in directories))
+    shared = cluster_vars_files(
+        cluster_vars,
+        timeout,
+        {k: v for k, v in (value_files or {}).items() if k in referenced},
+    )
     shared |= homelab_namespace_files(timeout)
     flux = {p: t for p, t in shared.items() if p.startswith(f"{FLUX_DIR}/")}
     cluster = {

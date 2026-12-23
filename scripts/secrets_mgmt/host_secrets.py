@@ -4,7 +4,9 @@
 Slice H4 ships one SOPS file per host inside the host's package. The host decrypts it with
 its own age key, so no host except the ones that run Ansible ever holds a key for
 `secrets.yml` (ADR-0022). Each file holds only the keys that host's rendered tree names, and
-every value in it is a copy of the one in `secrets.yml`. `secrets.yml` stays the only source.
+every value in it is a copy of the one in `secrets.yml`. A key with its own file,
+`secrets/values/<name>.sops.env` (`lib.secret_store`), has no copy: the host package ships that
+file, and `sync` leaves the key out. A host whose every key has its own file needs no host file.
 
   check — keep each copy in step. It decrypts nothing and needs no key, so it runs in the
           pytest job. It fails when:
@@ -40,7 +42,7 @@ from pathlib import Path
 
 import yaml
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.repo_paths import REPO
@@ -140,8 +142,13 @@ def _descends(tools: RotationTools, ancestor: str, commit: str) -> bool:
     return True
 
 
-def _freshness_problems(files: dict[str, Path], tools: RotationTools) -> list[str]:
-    """Why a host file's copy of a key is older than `secrets.yml`'s value, or unknowable."""
+def _freshness_problems(
+    files: dict[str, Path], tools: RotationTools, own: frozenset[str]
+) -> list[str]:
+    """Why a host file's copy of a key is older than `secrets.yml`'s value, or unknowable.
+
+    A key in `own` has its own file, so it has no value in `secrets.yml` to be a copy of.
+    """
     if tools.git("rev-parse", "--is-shallow-repository").strip() == "true":
         return [
             "the clone is shallow, so the walk would date every key at one commit and pass "
@@ -152,7 +159,7 @@ def _freshness_problems(files: dict[str, Path], tools: RotationTools) -> list[st
     for host, path in files.items():
         rel = f"{HOSTS_GIT_DIR}/{host}{SUFFIX}"
         copies = ciphertext_rotation_commits(tools, rel)
-        for key in sorted(k for k in _load(path) if k != "sops"):
+        for key in sorted(k for k in _load(path) if k != "sops" and k not in own):
             if key not in source:
                 out.append(f"{rel}: {key} has no commit in {SECRETS_GIT_PATH}")
             elif key not in copies:
@@ -172,14 +179,15 @@ def check(root: Path, tools: RotationTools) -> list[str]:
             `--is-ancestor` gives.
     """
     files = host_files(root)
+    own = secret_store.value_names(root / "secrets")
     problems = []
     for host in sorted(set(files) | set(tree_hosts(root))):
         named = tree_keys(root, host)
         if host not in files:
-            if named:
+            if named - own:
                 problems.append(
                     f"{HOSTS_GIT_DIR}/{host}{SUFFIX} is missing, and hosts/{host}/ names "
-                    f"{len(named)} key(s) (run sync)"
+                    f"{len(named - own)} key(s) (run sync)"
                 )
             continue
         if not (root / "hosts" / host / "package.yml").is_file():
@@ -187,10 +195,15 @@ def check(root: Path, tools: RotationTools) -> list[str]:
                 f"{HOSTS_GIT_DIR}/{host}{SUFFIX}: hosts/{host}/package.yml does not exist"
             )
         carried = {k for k in _load(files[host]) if k != "sops"}
-        problems += _key_problems(host, carried, named)
+        problems += [
+            f"{HOSTS_GIT_DIR}/{host}{SUFFIX}: {key} has its own file under "
+            f"{secret_store.VALUES_PATH} (run sync)"
+            for key in sorted(carried & own)
+        ]
+        problems += _key_problems(host, carried - own, named - own)
         problems += _plaintext_problems(host, files[host])
     if files:
-        problems += _freshness_problems(files, tools)
+        problems += _freshness_problems(files, tools, own)
     return problems
 
 
@@ -203,8 +216,8 @@ def sync(root: Path, host: str, run: Run = subprocess.run) -> int:
     if not _HOST.fullmatch(host):
         print(f"sync: {host!r} is not a plain host name", file=sys.stderr)
         return FAILED
-    named = sorted(tree_keys(root, host))
-    if not named:
+    keys = tree_keys(root, host)
+    if not keys:
         print(
             f"sync: hosts/{host}/ names no secret key, so there is nothing to copy",
             file=sys.stderr,
@@ -212,6 +225,11 @@ def sync(root: Path, host: str, run: Run = subprocess.run) -> int:
         return FAILED
     tree = Tree(root)
     target = root / HOSTS_GIT_DIR / f"{host}{SUFFIX}"
+    named = sorted(keys - secret_store.value_names(tree.secrets_dir))
+    if not named:
+        target.unlink(missing_ok=True)
+        print(f"sync: every key hosts/{host}/ names has its own file, so no host file")
+        return OK
     try:
         values = decrypt(tree, tree.secrets, run)
         missing = [k for k in named if k not in values]

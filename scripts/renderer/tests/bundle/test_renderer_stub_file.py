@@ -8,13 +8,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_object
 from renderer import shadow_diff
-from renderer.template_filters.secret_stubs import (
-    homelab_secret_stub,
-    homelab_stub_keys,
-)
+from renderer.template_filters.secret_stubs import homelab_secret_stub
 
 
 def test_stubs_writes_the_same_file_twice_for_one_tree(tmp_path):
@@ -32,10 +29,9 @@ def unexpected_entries(stub_file: Path) -> dict[str, object]:
     value `<missing>`.
     """
     loaded: dict = as_object(yaml_fast.safe_load(stub_file.read_text()), "stubs.yml")
-    keys = homelab_stub_keys(
-        as_object(yaml_fast.safe_load(shadow_diff.SECRETS.read_text()), "secrets.yml")
-    )
-    expected: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
+    expected: dict[str, object] = {
+        key: homelab_secret_stub(key) for key in secret_store.names()
+    }
     expected[shadow_diff.SENTINEL] = True
     extra: dict[str, object] = {
         k: v for k, v in loaded.items() if expected.get(k, object()) != v
@@ -65,11 +61,11 @@ def test_a_stub_writer_that_adds_a_non_secret_key_is_flagged(tmp_path):
 def test_stub_vars_over_a_secrets_file_without_clashes_is_clean(tmp_path):
     secrets = tmp_path / "secrets.yml"
     secrets.write_text("email: ENC[x]\nsops:\n  version: 3\n")
-    assert shadow_diff.stub_vars(secrets)["email"] == "stub-email"
+    assert shadow_diff.stub_vars(tmp_path)["email"] == "stub-email"
 
 
 def test_stub_vars_over_a_secret_key_named_like_the_sentinel_is_flagged(tmp_path):
     secrets = tmp_path / "secrets.yml"
     secrets.write_text("email: ENC[x]\nhomelab_secret_stubs: ENC[x]\n")
     with pytest.raises(ValueError, match="homelab_secret_stubs"):
-        shadow_diff.stub_vars(secrets)
+        shadow_diff.stub_vars(tmp_path)

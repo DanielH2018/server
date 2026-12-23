@@ -11,10 +11,11 @@ Both are pure reads: nothing here decrypts, writes or shells out.
 import os
 import re
 from functools import lru_cache
+from pathlib import Path
 
 
 from secrets_mgmt.rotation_tools import REPO
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_list, as_object
 from lib.k8s_lookups import k8s_lookup_map
 
@@ -174,13 +175,24 @@ FLUX_PATH = (
 )
 
 
+# A secret with its own file. Backticked for the reason `consumer_commands` gives.
+VALUE_FILE_PATH = (
+    "`uv run python scripts/secrets_mgmt/secret.py set %s` writes the new value into its own "
+    "file, which every reader takes: commit it, and the PR lands with "
+    "`./scripts/deploy_tools/land.sh`"
+)
+
+
 def consumer_commands(name: str, repo: str = REPO) -> list[str]:
     """The exact commands that make a rotated `name` take effect everywhere.
 
     Host packages are listed with the SOPS file they carry, and each k8s consumer with the Flux
-    path, `FLUX_PATH`.
+    path, `FLUX_PATH`. A secret with its own file has no copy, so one command rewrites the
+    file that the bundle and the host packages ship.
     """
     consumers = tree_consumers(name, repo=repo)
+    if consumers and name in secret_store.value_names(Path(repo) / "secrets"):
+        return [VALUE_FILE_PATH % name]
     k8s_roles = sorted(r for r, plane in consumers.items() if plane == K8S_PLANE)
     host_packages = sorted(r for r, plane in consumers.items() if plane == HOST_PLANE)
     # BACKTICKS ARE LOAD-BEARING: `reference/scripts.py` classifies a script as scheduled when a

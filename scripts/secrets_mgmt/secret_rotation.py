@@ -51,6 +51,7 @@ import datetime as dt
 from collections.abc import Sequence
 
 
+from lib import secret_store
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import SECRET_ROTATION_BAD_ARGS
 from secrets_mgmt.consumers import HOST_PLANE, consumer_commands, tree_consumers
@@ -96,11 +97,12 @@ def cmd_consumers(args: argparse.Namespace) -> int:
         )
         return 0
     print("%s — %d consuming role(s):" % (args.name, len(consumers)))
+    own_file = args.name in secret_store.value_names()
     for role in sorted(consumers):
         plane = consumers[role]
         note = (
             "   [host package — operator-only host_secrets.py sync]"
-            if plane == HOST_PLANE
+            if plane == HOST_PLANE and not own_file
             else ""
         )
         print("  %-22s %s%s" % (role, plane, note))

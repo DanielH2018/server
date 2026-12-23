@@ -20,11 +20,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import jinja2
 import pytest
 
+from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SCRIPTS, SECRETS
+from lib.repo_paths import BUILDER_FILE, SCRIPTS
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -187,9 +188,8 @@ def _render_tree_copy(tree, stubs, app: str, rotate: bool) -> list[dict]:
     for role in (app, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
     (tree / "scripts").symlink_to(SCRIPTS)
-    (tree / "secrets").mkdir()
+    copy_digest_inputs(tree)
     source = tree / "secrets" / "cluster-vars.source"
-    shutil.copy(SECRETS / "cluster-vars.source", source)
     if rotate:
         lines = source.read_text().splitlines()
         (row,) = [

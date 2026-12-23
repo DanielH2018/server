@@ -30,6 +30,7 @@ hits = [
     p for p in pathlib.Path().rglob("*")
     if p.is_file() and ("LEAK" in p.read_text() or "ghp_" in p.read_text())
     and not (p.parent.as_posix() == "{SOPS_DIR}" and p.name.endswith(".sops.yaml"))
+    and not (p.parent.as_posix() == "{SOPS_DIR}/values" and p.name.endswith(".sops.env"))
 ]
 sys.exit(1 if hits else 0)
 """
@@ -144,14 +145,18 @@ def test_the_proof_passes_a_binary_that_honours_the_allowlist_path(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("exit_code", "where"),
-    [(0, "etc/x.conf"), (1, f"{SOPS_DIR}/x.sops.yaml")],
+    ("exit_code", "wrong"),
+    [
+        (0, ["etc/x.conf"]),
+        (1, [f"{SOPS_DIR}/x.sops.yaml", f"{SOPS_DIR}/values/x.sops.env"]),
+    ],
 )
 def test_the_proof_flags_a_binary_that_ignores_the_path_rule(
-    tmp_path, exit_code, where
+    tmp_path, exit_code, wrong
 ):
-    """A binary that flags nothing, or flags the ciphertext path too, fails the proof."""
+    """A binary that flags nothing, or flags the ciphertext paths too, fails the proof."""
     stub = tmp_path / "leakscan"
     proc_testing.write_exec(stub, f"#!/bin/sh\nexit {exit_code}\n")
     problems = package_roots.prove(stub, REPO / ".gitleaks.toml")
-    assert len(problems) == 1 and where in problems[0]
+    assert len(problems) == len(wrong)
+    assert all(where in line for where, line in zip(wrong, problems, strict=True))

@@ -87,6 +87,8 @@ on:
       - "scripts/lib/render_guard.py"
       - "scripts/lib/repo_paths.py"
       - "scripts/lib/role_files.py"
+      - "scripts/lib/role_paths.py"
+      - "scripts/lib/secret_store.py"
       - "scripts/lib/tag_kinds.py"
       - "scripts/lib/yaml_fast.py"
       - "scripts/renderer/homelab_render.py"

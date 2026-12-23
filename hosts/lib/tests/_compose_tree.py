@@ -192,7 +192,7 @@ class ComposeTree:
             "daniel-pi",
             self.root,
             inventory=self.inventory(),
-            secrets=self.secrets,
+            secrets_dir=self.secrets.parent,
             sops_dir=self.sops_dir,
         )
 

@@ -34,7 +34,7 @@ from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.solo_only import solo_only_reasons
 from lib.inventory_lists import LANDING_HOST
 from lib.cli_help import error, warn
-from lib.role_paths import CLUSTER_VARS_PREFIX, SECRETS_FILE
+from lib.role_paths import CLUSTER_VARS_PREFIX, SECRETS_FILE, VALUES_PATH
 
 # `fanout.py place` normally runs here over `bash -c`, never ssh, so the ssh budget does not apply;
 # moving the orchestrator makes this name the wrong host.
@@ -388,10 +388,13 @@ def refuse_shared_files(
 def excusable(path: str) -> bool:
     """Whether `--allow-shared-file` may excuse a cross-run collision on `path`.
 
-    Never the SOPS file or a cluster-vars file. Each is one encrypted document, so two
-    branches that both edit it conflict on every line and neither rebases over the other.
+    Never the SOPS file, a cluster-vars file or a secret's own file. Each is one encrypted
+    document, so two branches that both edit it conflict on every line and neither rebases
+    over the other.
     """
-    return path != SECRETS_FILE and not path.startswith(CLUSTER_VARS_PREFIX)
+    return path != SECRETS_FILE and not path.startswith(
+        (CLUSTER_VARS_PREFIX, VALUES_PATH)
+    )
 
 
 def operator_key_homes(

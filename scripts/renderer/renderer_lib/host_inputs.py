@@ -20,8 +20,10 @@ HOST_INPUTS = (
     # They decide the environment `uv run` renders in.
     "pyproject.toml",
     "uv.lock",
-    # Host mode removes its key names (`host.secret_names`).
+    # Host mode removes the secrets' names (`lib.secret_store.names`), and a package ships the
+    # ciphertext of the ones it reads.
     "secrets/secrets.yml",
+    "secrets/values/",
     "secrets/hosts/",
     # The drill script daniel-server's hypervisor component ships (`host_sources.SHARED_FILES`).
     "scripts/backup/etcd_restore_drill.sh",

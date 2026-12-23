@@ -14,6 +14,9 @@ _ROLE_PATH = re.compile(r"^k8s/roles/([^/]+)/(?:([^/]+)/)?")
 
 SECRETS_FILE = "secrets/secrets.yml"
 CLUSTER_VARS_PREFIX = "secrets/cluster-vars."
+# Where a secret with its own file sits. `lib.secret_store` reads the files and needs a YAML
+# parser, which a caller that runs outside the venv does not have.
+VALUES_PATH = "secrets/values/"
 
 
 class RolePath(NamedTuple):

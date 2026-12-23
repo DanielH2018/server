@@ -51,7 +51,7 @@ from renderer.deletion_drill import (
     bundle,
     production_root,
 )
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.cluster import flux_job_image, render_tag
 from renderer.renderer_lib.namespace import namespace_documents
 from renderer.renderer_lib.placeholders import placeholder_vars
@@ -154,7 +154,7 @@ def kind_config() -> dict:
 
 
 def _stubs() -> dict:
-    return placeholder_vars(secret_keys())
+    return placeholder_vars(secret_store.names())
 
 
 def zot_files(*, node_pin: bool = True) -> dict[str, str]:

@@ -13,6 +13,7 @@ import json
 import pytest
 import yaml
 
+from lib import secret_store
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
@@ -78,7 +79,7 @@ def rendered(tmp_path_factory):
     cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     source_file = tmp / "cluster-vars.source"
     source_file.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
+        "".join(f"{key} {'d' * 64}\n" for key in secret_store.names())
     )
     assert _render(tmp / "out", source_file, cluster_file) == RENDER_OK
     files = _files(tmp / "out")
