@@ -46,14 +46,11 @@ zot_k8s_sync_max_retries: 100
 # DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
 # registry-gc's offline prune of three registry:3 stores. (ADR-0048)
 # A `keep-` tag is never removed; the tagger owns those tags.
-# Tag names outside the newest count are removed whatever their age.
-zot_k8s_keep_tags: 3
-# The count for the built images under `k8s_ghcr_pull_host`, which run by content tag, so a
-# WAN-outage pull needs the tag name itself. The renderer names each repository's newest build, so a named tag goes only after this
-# many newer builds of it were pulled through zot.
-zot_k8s_keep_built_tags: 10
-# Untagged manifests outside the newest count are removed once older than the delay.
-zot_k8s_keep_untagged: 10
+# How many versions of each image zot keeps beside the held ones. The count bounds the tag names,
+# whatever their age, and the untagged manifests, which go only once older than the delay. A
+# pull by digest is stored untagged, and a multi-arch version stores two manifests: its index and
+# the node platform's child.
+zot_k8s_keep_versions: 4
 # Longer than any gap between tagger runs, so a digest synced just before a run is never
 # removed before that run tags it.
 zot_k8s_retention_delay: 24h
