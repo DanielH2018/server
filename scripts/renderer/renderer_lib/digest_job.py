@@ -10,8 +10,7 @@ These name a ConfigMap and a Job by a digest of what they are handed. A digest o
 holds a secret differs between the two builds of `renderer.builders.isolation.run_builder`,
 so the render refuses a role that hands one.
 
-The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
-every such Job runs.
+Every such Job runs `k8s_python_image`.
 """
 
 import copy
@@ -132,7 +131,7 @@ def script_container(
     """The container that runs `python3 <script_dir>/<script>` from the `script` volume.
 
     Args:
-        ctx: The render context, which carries `flux_job_image`.
+        ctx: The render context.
         name: The container's name.
         script_dir: Where the `script` volume, the script's ConfigMap, mounts.
         script: The script's file name in that ConfigMap.
@@ -142,7 +141,7 @@ def script_container(
     """
     return {
         "name": name,
-        "image": ctx["flux_job_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"{script_dir}/{script}"],
         "env": [*env, {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],

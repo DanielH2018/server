@@ -149,7 +149,7 @@ def providers_check_secret(ctx: Context) -> Manifest:
 def providers_check_cronjob(ctx: Context) -> Manifest:
     container = {
         "name": CHECK,
-        "image": ctx["bazarr_k8s_providers_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/providers_check.py"],
         "env": [

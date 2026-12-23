@@ -1,7 +1,4 @@
 ---
-# The cluster home of autofix-bridge's containerized *arr remediation loop.
-autofix_bridge_k8s_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Observability: the auto-remediation twin of monitor-bridge — a broken deploy silently stops
 # fixing *arr queue issues with no page of its own (AutofixBridgeStale is a slower

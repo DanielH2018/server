@@ -1,6 +1,6 @@
 ---
-# Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
-# Renovate automerges a bump of the python image below.
+# Auto-deploy stance. It gates no apply, because Flux applies the tag, and no automerge, because
+# the role pins no image: a bump of the shared `k8s_python_image` waits for a person.
 # DECIDED: `true`, as longhorn-reconcile's CronJob does. The image carries a stdlib script and
 # no state, and each revision runs both reapers once as gate Jobs, which fail the revision on a
 # list or a delete that errors. Contradict this with a measured interpreter break.
@@ -19,8 +19,7 @@ k8s_autodeploy_reason: "CronJobs gated on every revision by gate Jobs, which pro
 # Each namespace gets a Role in the builder's rbac.yaml. The add-on sweep runs as its own
 # CronJob and ServiceAccount in kube-system; the builder's DECIDED note says why.
 # DECIDED: both reapers live in this one role, apart from dri-device-plugin. Together they reap
-# every namespace that runs a ReplicaSet, which is not a device-plugin concern, and moving the
-# script, both CronJobs and the python pin together adds no second image pin. Rationale in
+# every namespace that runs a ReplicaSet, which is not a device-plugin concern. Rationale in
 # this role's CLAUDE.md.
 failed_pod_reaper_job_namespaces: [kube-system, longhorn-system]
 # The other namespaces that run ReplicaSets, where `failed-pod-reaper-addons` deletes
@@ -29,7 +28,6 @@ failed_pod_reaper_job_namespaces: [kube-system, longhorn-system]
 # tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py fails a namespace with a
 # rendered Deployment that no list names.
 failed_pod_reaper_tombstone_namespaces: [flux-system, metallb-system, observability, system-upgrade]
-failed_pod_reaper_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 failed_pod_reaper_schedule: "*/15 * * * *"
 # One list and a delete or two take seconds; `open_url` retries a refused connect for 60s.
 failed_pod_reaper_deadline_seconds: 120

@@ -13,7 +13,7 @@ and the *Mode* bullet below says why.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-restore-drill` gates the
   rollout
 - **Images:** `alpine/k8s` (`longhorn_restore_drill_runner_image`), `python`
-  (`k3s_longhorn_restore_drill_image`)
+  (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `${DRILL}` (no declared tier (runtime claim named by a shell variable))
 <!-- /generated_from -->

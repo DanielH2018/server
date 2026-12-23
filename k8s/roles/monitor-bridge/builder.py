@@ -83,7 +83,7 @@ def deployment(ctx: Context, checks_port: int) -> Manifest:
     (credentials,) = (s for s in ctx["render_secrets"] if s["name"] == CREDENTIALS)
     container = {
         "name": NAME,
-        "image": ctx["monitor_bridge_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/cli.py"],
         "ports": [

@@ -15,6 +15,7 @@ import pytest
 import flux_job_verify
 import jellyfin_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
@@ -147,11 +148,7 @@ def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(
     ]
     assert media == [("/data", "media", True)]
     assert pod["automountServiceAccountToken"] is False
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_the_cap_job_carries_the_cap_as_longhorn_stores_it(flipped):

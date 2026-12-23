@@ -235,7 +235,7 @@ def jobs_sidecar(ctx: Context) -> Manifest:
     jobs_port = metrics_port(ctx["services"], "crowdsec-jobs")
     return {
         "name": "crowdsec-jobs",
-        "image": ctx["crowdsec_k8s_jobs_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/jobs/crowdsec_jobs.py"],
         "ports": [{"name": "jobs-metrics", "containerPort": jobs_port}],
