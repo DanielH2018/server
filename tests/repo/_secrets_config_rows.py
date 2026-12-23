@@ -1,6 +1,7 @@
-"""Census rows over the secrets configs: `.gitleaks.toml`, `secrets/.sops.yaml`, `.gitattributes`.
+"""Census rows over the secrets configs, and over the written commands that open a secret.
 
-`test_census_rows_roles.py` runs them. A row parses its file in its offence, and its red half
+The configs are `.gitleaks.toml`, `secrets/.sops.yaml` and `.gitattributes`.
+`test_census_rows_roles.py` runs the rows. A row parses its file in its offence, and its red half
 is a small document that breaks the one property the row holds.
 """
 
@@ -10,11 +11,13 @@ from fnmatch import fnmatch
 
 import yaml
 from _row_table import Census, Subject, tracked
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_object
+from lib.repo_paths import REPO
 
 GITATTRIBUTES = ".gitattributes"
 GITLEAKS = ".gitleaks.toml"
+_RUNBOOK = "docs/recovery/break-glass.md"
 _ANCHORED = (r"^secrets/secrets\.yml$", r"^secrets/cluster-vars\.sops\.env$")
 _HOST_FILE = "secrets/hosts/daniel-server.sops.yaml"
 _PACKAGE_DIR = "usr/lib/homelab/secrets"
@@ -58,6 +61,25 @@ def _decrypts_a_value_file(subject: Subject) -> list[str]:
         for line in subject.text.splitlines()
         if "diff=sops" in line.split()[1:]
         and any(fnmatch(tail, line.split()[0].lstrip("/")) for tail in tails)
+    ]
+
+
+def _named_secrets(subject: Subject) -> list[tuple[str, str]]:
+    """Each `(secret, file)` a one-line command names."""
+    return [
+        (name[1], path[0])
+        for line in subject.text.splitlines()
+        if (name := re.search(r"""'\["([a-z0-9_]+)"\]'""", line))
+        and (path := re.search(r"secrets/[\w./-]+\.(yml|yaml|env)", line))
+    ]
+
+
+def _opens_another_file(subject: Subject) -> list[str]:
+    held = secret_store.names()
+    return [
+        f"{path} does not hold {name}"
+        for name, path in _named_secrets(subject)
+        if name not in held or REPO / path != secret_store.file_of(name)
     ]
 
 
@@ -287,6 +309,30 @@ SECRETS_CONFIG_ROWS = (
         green=(Subject(GITATTRIBUTES, "* text=auto\nsecrets/secrets.yml diff=sops\n"),),
         must_find=frozenset({GITATTRIBUTES}),
         count=lambda subject: subject.text.count("diff=sops"),
+    ),
+    Census(
+        name="a-written-command-opens-the-file-that-holds-its-secret",
+        reason=(
+            "A runbook command such as `sops -d --extract '[\"<name>\"]' <file>` names one secret "
+            "and one file. `secret.py move` and a retirement both change where a secret is, and "
+            "the command then fails for the operator in the middle of a recovery."
+        ),
+        files=lambda: tracked("*.md", "*.py", "*.sh", ":!docs/archive", ":!*/tests/*"),
+        offence=_opens_another_file,
+        red=(
+            Subject(
+                _RUNBOOK, "sops -d --extract '[\"no_such\"]' secrets/secrets.yml\n"
+            ),
+            Subject(
+                _RUNBOOK, "sops set secrets/hosts/x.yaml '[\"longhorn_b2_endpoint\"]'\n"
+            ),
+        ),
+        green=(
+            Subject(_RUNBOOK),
+            Subject(_RUNBOOK, "sops set '[\"$KEY\"]' secrets/x\n"),
+        ),
+        must_find=frozenset({_RUNBOOK}),
+        count=lambda subject: len(_named_secrets(subject)),
     ),
     Census(
         name="sops-creation-rules-match-no-yaml-file-outside-secrets",
