@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the SessionStart hook's behind-master warning (`master_moved_problems`).
 
-These tests share one subject and one seam (`git`), and the module-length ratchet says
-split rather than list.
+These tests share one subject and one seam (`git`).
 
 Run: uv run pytest .claude/hooks
 """

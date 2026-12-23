@@ -257,13 +257,11 @@ before deciding what is due. Examples:
   - The CrowdSec LAPI holds `crowdsec_k8s_bouncer_api_key` and `crowdsec_k8s_agent_password`
     in its registrations. The CrowdSec bullet below gives the deletes that let them
     re-register.
-  - Two stores hold copies that the tree cannot list, so the operator listed them on
-    2026-11-20. No MCP client held `homelab_mcp_token`: neither account on daniel-box or
-    daniel-server registered homelab-mcp in its `~/.claude.json`, and neither did the
-    operator's PC or work laptop. A client that registers homelab-mcp holds a copy there,
-    and the key gets its `OUTSIDE_THE_TREE` row in that change. n8n holds no copy of a SOPS
-    key: its Google Calendar and Gmail credentials are OAuth2 grants. A credential added to
-    n8n that copies a SOPS key gets a row in the same way.
+  - Each MCP client registered with homelab-mcp holds `homelab_mcp_token` in its own Claude
+    configuration. The operator's desktop is one. After rotating it, set the new token on each
+    client.
+  - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
+    grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token` (H6.3b): the token of the cluster's read-only ServiceAccount
   (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
   `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and

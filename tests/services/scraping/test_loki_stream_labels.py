@@ -220,7 +220,7 @@ def test_an_owner_value_nothing_emits_is_flagged():
 def test_the_consumer_census_finds_its_named_members():
     consumers = _consumers()
     for name in (
-        "b2_spend.py SPEND_LOGQL",
+        "monitor_checks.py STREAK_LOGQL",
         "observability_deploy_annotation_expr",
         "observability_flux_deploy_annotation_expr",
         "homelab-logs.yaml LokiPodLogsSilent",
@@ -383,6 +383,7 @@ _RULE_CONTAINERS = {
     "configarr": ("configarr", "cronjob.yaml"),
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
     "karakeep": ("karakeep", "deployment.yaml"),
+    "loki": ("loki-homelab", "deployment.yaml"),
 }
 
 
@@ -424,9 +425,16 @@ def test_loki_rules_select_declared_containers_is_clean():
 
 def test_workload_log_errors_gives_soularr_its_own_threshold():
     expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
-    generic, soularr = expr.split(" or ")
-    assert 'container!="soularr"' in generic and generic.rstrip().endswith("> 20")
+    generic, _, soularr = expr.split(" or ")
+    assert 'container!~"soularr|loki"' in generic and generic.rstrip().endswith("> 20")
     assert 'container="soularr"' in soularr and soularr.rstrip().endswith("> 60")
+
+
+def test_workload_log_errors_skips_the_queries_loki_logs():
+    expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
+    _, loki, _ = expr.split(" or ")
+    assert 'container="loki"' in loki and "!= `query=`" in loki
+    assert loki.rstrip().endswith("> 20")
 
 
 def test_a_loki_rule_on_an_undeclared_container_is_flagged():

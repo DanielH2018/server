@@ -2,7 +2,7 @@
 """Longhorn backup-plane heartbeat — the cluster-reading half of longhorn-backup-health.sh.
 
 Reads the cluster through the read-only ServiceAccount kubeconfig, the restore drill's stamp
-ConfigMap among it, the journals of the B2 deletion accounting and budget listing, and k3s's config drop-in. Then prints one tab-separated line, `up<TAB>msg` or `down<TAB>msg`, for the
+ConfigMap among it, the journal of the B2 Object Lock sweep, and k3s's config drop-in. Then prints one tab-separated line, `up<TAB>msg` or `down<TAB>msg`, for the
 wrapper to write as its check textfile, which a Prometheus rule reads. It never exits nonzero on a bad verdict: a DOWN is data to
 report, not a crash. This file does the I/O,
 longhorn_backup_health_logic.py holds every threshold and decides up-or-down, and the split is
@@ -19,8 +19,7 @@ templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every 
 calls it. It refuses to start unless the shim exported all of them: LONGHORN_BACKUP_NAMESPACE,
 LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS and
 LONGHORN_DAILY_BACKUP_BUDGET thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
-LONGHORN_B2_DELETIONS_CRON_*, LONGHORN_B2_BUDGET_CRON_* and LONGHORN_B2_RETENTION_CRON_* (timer file, expected flag, fired
-stamp), LONGHORN_ETCD_DROP_IN, LONGHORN_JOURNALCTL, LONGHORN_JOURNAL_TIMEOUT_S and LONGHORN_CRON_EVIDENCE_WINDOW_HOURS.
+LONGHORN_B2_RETENTION_CRON_* (timer file, expected flag, fired stamp), LONGHORN_ETCD_DROP_IN, LONGHORN_JOURNALCTL, LONGHORN_JOURNAL_TIMEOUT_S and LONGHORN_CRON_EVIDENCE_WINDOW_HOURS.
 
 It takes no arm flag and no schedule from the shim. Each backup target's arm state comes from the
 cluster: a blank `spec.backupTargetURL` is a disarmed target. The daily and weekly run
@@ -89,9 +88,9 @@ def _require_int_env(name: str) -> int:
 def _require_bool_env(name: str) -> bool:
     """Parses a Jinja `{{ var | bool }}` render, which Python's str() spells "True"/"False".
 
-    Refuses anything it doesn't recognize rather than defaulting to False. The two
-    LONGHORN_*_CRON_EXPECTED flags route through this, and False means a cron is not expected,
-    so its absence goes unreported. A typo'd or truncated export (a template change that renders
+    Refuses anything it doesn't recognize rather than defaulting to False.
+    LONGHORN_B2_RETENTION_CRON_EXPECTED routes through this, and False means the timer is not
+    expected, so its absence goes unreported. A typo'd or truncated export (a template change that renders
     `Tru` instead of `True`, say) would fold silently into False here, the same wrong-default
     direction `_require_env` above exists to close for a missing var entirely.
     """
@@ -123,18 +122,6 @@ DRILL_COVERAGE_SLACK_DAYS = _require_int_env(
 CRON_EVIDENCE_WINDOW_HOURS = _require_int_env("LONGHORN_CRON_EVIDENCE_WINDOW_HOURS")
 # Shim-exported: a value only the shim knows must not sit here as a default a wrong export would
 # shadow.
-B2_DELETIONS_CRON = cron_evidence.cron_state(
-    "b2-deletions",
-    _require_env("LONGHORN_B2_DELETIONS_CRON_FILE"),
-    _require_bool_env("LONGHORN_B2_DELETIONS_CRON_EXPECTED"),
-    _require_env("LONGHORN_B2_DELETIONS_CRON_FIRED_STAMP"),
-)
-B2_BUDGET_CRON = cron_evidence.cron_state(
-    "b2-budget",
-    _require_env("LONGHORN_B2_BUDGET_CRON_FILE"),
-    _require_bool_env("LONGHORN_B2_BUDGET_CRON_EXPECTED"),
-    _require_env("LONGHORN_B2_BUDGET_CRON_FIRED_STAMP"),
-)
 B2_RETENTION_CRON = cron_evidence.cron_state(
     "b2-retention",
     _require_env("LONGHORN_B2_RETENTION_CRON_FILE"),
@@ -227,9 +214,8 @@ def _fetch_targets(problems: list[tuple[int, str]]) -> dict[str, dict] | None:
 
     DECIDED: a failed list, or a list that lacks a target, is a rank-1 problem and never a
     disarm. A blank URL is the one deliberate disarm, and it can only be read off an object that
-    came back. This departs from `lib.longhorn_cluster.backup_target_url`, which returns "" for
-    a failed read as well: that reader declines to classify, and this one is the deadman for
-    the backup plane (failure class 3). ADR-0007, *Consequences*, has the monitor's side.
+    came back, because this reader is the deadman for the backup plane (failure class 3).
+    ADR-0007, *Consequences*, has the monitor's side.
     """
     items = _fetch_items(
         problems, "backup target list", "get", "backuptargets.longhorn.io", "-o", "json"
@@ -588,10 +574,11 @@ def main(now: float | None = None) -> int:
             (4, "could not read the trim CronJob — a trim failure has no reader")
         )
     classes.close("trim")
-    for cron in (B2_DELETIONS_CRON, B2_BUDGET_CRON, B2_RETENTION_CRON):
-        problems.extend(
-            cron_evidence.check_cron(journal, CRON_EVIDENCE_WINDOW_HOURS, cron, now_s)
+    problems.extend(
+        cron_evidence.check_cron(
+            journal, CRON_EVIDENCE_WINDOW_HOURS, B2_RETENTION_CRON, now_s
         )
+    )
     classes.close("b2-timers")
 
     if backup_list is not None and pod_log is not None:

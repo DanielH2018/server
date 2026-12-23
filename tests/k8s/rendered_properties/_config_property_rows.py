@@ -1,7 +1,7 @@
 """Rendered-manifest property rows whose subject is config a ConfigMap, an arg or a hostPath carries.
 
-`test_rendered_properties.py` runs these rows beside its own. A row lives here only to keep that
-file under the test-module length cap; the rules for what makes a row are in its docstring.
+`test_rendered_properties.py` runs these rows beside its own. The rules for what makes a row are in
+its docstring.
 """
 
 import re

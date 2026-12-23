@@ -1037,7 +1037,7 @@ before you count on them:
 - **B2, even without a lock.** The bucket's lifecycle rule, `daysFromHidingToDeleting: 7`,
   keeps every hidden version for 7 days after its hide. A delete through Longhorn or the S3
   API writes hide markers, so the data stays recoverable for those 7 days. A delete that
-  names each version, as `b2_drain.py` does, removes every unlocked version at once.
+  names each version removes every unlocked version at once.
 - **A deleted B2 bucket.** B2 refuses to delete a bucket that holds any file, and a locked
   version cannot be deleted without `bypassGovernance`. A bucket that is gone therefore held
   no locked version, and nothing in B2 survives it.

@@ -3,6 +3,8 @@
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
+# DECIDED: keep this server although sessions on daniel-box use probe.py and kubectl instead
+# (operator ruling, 2026-12-22). Claude on the operator's desktop is registered with it.
 NAME = "homelab-mcp"
 SECRET = "homelab-mcp-secrets"
 SOURCE_ROOT = "/srv/homelab-src"

@@ -2,8 +2,7 @@
 """Tests for the Longhorn backup-tier half of scripts/docs/catalog_lib/catalog_backup.py.
 
 Fixture-driven like test_service_catalog.py (the synthetic repo is `_catalog_fixtures`),
-with one deliberate exception at the end that reads the real roles. Split out of
-test_service_catalog.py when the StorageClass axis took it past the module-length cap.
+with one deliberate exception at the end that reads the real roles.
 Run: uv run pytest scripts/docs/tests/test_catalog_backup.py
 """
 

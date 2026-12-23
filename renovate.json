@@ -626,7 +626,7 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. matchFileNames is the denylist spelled as paths, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py asserts the two are equal. registry-gc's defaults copy the registry role's pins (#5827), and k8s/vars.yml holds `crowdsec_k8s_image` (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
+      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it for `crowdsec_k8s_image` (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -641,11 +641,10 @@
         "k8s/roles/authelia/defaults/main.yml",
         "k8s/roles/autofix-bridge/defaults/main.yml",
         "k8s/roles/blackbox-exporter/defaults/main.yml",
-        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/cloudflare-ddns/defaults/main.yml",
         "k8s/roles/cluster-base/defaults/main.yml",
-        "k8s/roles/coredns/defaults/main.yml",
         "k8s/roles/code-server/defaults/main.yml",
+        "k8s/roles/coredns/defaults/main.yml",
         "k8s/roles/crowdsec/defaults/main.yml",
         "k8s/roles/deploy-ui/defaults/main.yml",
         "k8s/roles/dri-device-plugin/defaults/main.yml",
@@ -666,6 +665,7 @@
         "k8s/roles/mosquitto/defaults/main.yml",
         "k8s/roles/n8n/defaults/main.yml",
         "k8s/roles/nut/defaults/main.yml",
+        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/qbittorrent/defaults/main.yml",
         "k8s/roles/scrutiny/defaults/main.yml",
@@ -694,7 +694,7 @@
       "automerge": false
     },
     {
-      "description": "The denylist marker for a denied role's BASE image (#2117). The rule above never sees a `FROM` pin in a role's templates/Dockerfile*.j2, and those PRs lacked the title marker the unattended renovate_agent reads (#1939). tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py asserts the file list.",
+      "description": "The denylist marker for a denied role's BASE image (#2117). The rule above never sees a `FROM` pin in a role's templates/Dockerfile*.j2, and those PRs lacked the title marker the unattended renovate_agent reads (#1939). scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand.",
       "matchManagers": [
         "dockerfile"
       ],

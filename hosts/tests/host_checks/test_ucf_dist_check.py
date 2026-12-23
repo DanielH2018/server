@@ -92,9 +92,9 @@ def test_a_dist_copy_younger_than_a_day_is_not_pending(tmp_path):
     assert (code, series["homelab_check_success"]) == (0, "1")
 
 
-def test_an_unreadable_etc_writes_success_0_and_fails_the_unit(tmp_path):
+def test_an_unreadable_etc_writes_success_0(tmp_path):
     code, _, series = _run(tmp_path)
-    assert (code, series["homelab_check_success"]) == (1, "0")
+    assert (code, series["homelab_check_success"]) == (0, "0")
 
 
 def test_every_host_arms_an_hourly_timer_that_runs_three_times_per_deadline():

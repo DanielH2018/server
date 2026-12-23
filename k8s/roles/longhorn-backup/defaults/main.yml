@@ -55,10 +55,8 @@ k3s_longhorn_backup_prefix: longhorn
 #
 # The storm is failure-driven — a failed sync returns before LastSyncedAt is set, so the gate
 # never closes and every watch event re-lists — but it only starts once the cap is already
-# gone. Keeping spend under the cap is therefore the whole defence, and the worst weekday shard
-# projects at ~1,524 Class C against 2,500. `probe.py b2-budget` recomputes that projection from
-# the live bucket; run it after adding a volume, because the cost grows with stored blocks and
-# nothing else will announce the drift.
+# gone. Keeping spend under the cap is therefore the whole defence. The cost grows with stored
+# blocks, so read the Backblaze console's Caps & Alerts page after adding a volume.
 #
 # DO NOT RE-ARM ON A TIMER, and do not re-arm without draining the over-retention backlog
 # first — that ordering, not the clock, is what makes a re-arm hold.

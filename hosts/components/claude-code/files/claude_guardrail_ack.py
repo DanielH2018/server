@@ -22,9 +22,9 @@ first run keeps a copy of every file and posts nothing. Python bytecode and pyte
 hooks directory are skipped, because the interpreter and pytest rewrite them.
 
 Usage: claude_guardrail_ack.py CONFIG
-Exit 0 = the run read every path and delivered or spooled its post; 1 = it did not. Each run logs
-one `status=<up|down>` line under the claude-guardrail-ack tag and writes
-claude-guardrail-ack.prom to TEXTFILE_DIR.
+Exit 0 = the verdict was written, up or down; 1 = it could not be. Up means
+the run read every path and delivered or spooled its post. Each run logs one `status=<up|down>`
+line under the claude-guardrail-ack tag and writes claude-guardrail-ack.prom to TEXTFILE_DIR.
 """
 
 import difflib
@@ -469,7 +469,9 @@ def main(argv: list[str]) -> int:
         deadline_s=config["deadline_s"],
         started=started,
     )
-    return 0 if ok else 1
+    # A DOWN is the verdict, not this unit's failure: a failed unit also pages
+    # SystemdUnitsFailed. A verdict that cannot be written raises.
+    return 0
 
 
 if __name__ == "__main__":

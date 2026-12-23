@@ -29,7 +29,9 @@ HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 # or no decision, never a silent "nothing here".
 try:
     import _claude_guard
-    from claude_guard.segment import parse as _parse  # ty: ignore[import-not-found]  # on sys.path once _claude_guard runs
+
+    # On sys.path once _claude_guard runs.
+    from claude_guard.segment import parse as _parse
 
     _PARSE_UNAVAILABLE = ""
 except ImportError as _exc:
@@ -324,7 +326,7 @@ def git_invocation(argv: list[str]) -> GitInvocation | None:
         ImportError: the `claude_guard` package is not deployed on this host.
     """
     import _claude_guard
-    from claude_guard.gitargv import invocation  # ty: ignore[import-not-found]  # on sys.path once _claude_guard runs
+    from claude_guard.gitargv import invocation  # on sys.path once _claude_guard runs
 
     return invocation(argv)
 

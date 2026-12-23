@@ -310,7 +310,7 @@ def test_no_failed_unit_writes_no_unit_series(tmp_path):
 
 def test_a_systemctl_that_cannot_list_writes_success_0(tmp_path):
     code, _, series = _run(tmp_path, "Failed to connect to bus", rc=1)
-    assert (code, series["homelab_check_success"]) == (1, "0")
+    assert (code, series["homelab_check_success"]) == (0, "0")
 
 
 @pytest.mark.parametrize("host", HOSTS)

@@ -244,9 +244,6 @@ def kubeconfig_unset(subject: Subject) -> list[str]:
 
 
 _DOCS_REFRESH = "hosts/components/docs-refresh/units/homelab-docs-refresh.service.j2"
-_B2_BUDGET = (
-    "hosts/components/k3s-host-checks/units/homelab-b2-budget-listing.service.j2"
-)
 _CLAUDE_RC = "hosts/components/claude-code/templates/claude-rc.service.j2"
 _LANDER = "hosts/components/claude-code/templates/claude-land@.service.j2"
 _SERVER_LANDER = (
@@ -268,8 +265,7 @@ _LOKI_WITNESS = (
 def _stripped(rel: str) -> Subject:
     """The unit at `rel` with its `KUBECONFIG` assignment removed, kept at its own path."""
     text = (REPO / rel).read_text()
-    text = re.sub(r"^Environment=KUBECONFIG=.*\n", "", text, flags=re.M)
-    return Subject(rel, re.sub(r" KUBECONFIG=(?:\{\{.*?\}\}|[^\s{])*", "", text))
+    return Subject(rel, re.sub(r"^Environment=KUBECONFIG=.*\n", "", text, flags=re.M))
 
 
 def _stripped_as(rel: str, user_line: str) -> Subject:
@@ -293,25 +289,22 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
     offence=kubeconfig_unset,
     red=(
         _stripped(_DOCS_REFRESH),
-        _stripped(_B2_BUDGET),
         _stripped(_CLAUDE_RC),
         # fanout.py imports its subcommand by name, and autoland runs `Path` parts naming land.sh.
         _stripped(_SERVER_LANDER),
         _stripped(_LANDER),
     ),
     green=(
-        Subject(_B2_BUDGET),
+        Subject(_DOCS_REFRESH),
         Subject("hosts/components/claude-code/templates/claude-memory-sync.service.j2"),
         # A unit running as root reads k3s.yaml itself, and so does one with no User= line.
-        _stripped_as(_B2_BUDGET, "User=root\n"),
-        _stripped_as(_B2_BUDGET, ""),
+        _stripped_as(_DOCS_REFRESH, "User=root\n"),
+        _stripped_as(_DOCS_REFRESH, ""),
     ),
     min_matches=60,
     must_find=frozenset(
         {
             _DOCS_REFRESH,
-            _B2_BUDGET,
-            "hosts/components/k3s-host-checks/units/homelab-b2-deletion-accounting.service.j2",
             _CLAUDE_RC,
             "hosts/components/claude-code/templates/claude-bg-resume.service.j2",
             "hosts/components/claude-code/templates/claude-triage@.service.j2",

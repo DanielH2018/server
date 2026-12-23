@@ -45,6 +45,14 @@
    and (may_light | bool or lights_off | bool) }}
 {%- endmacro -%}
 
+{# Whether the 20:00 bedtime prompt fires. winddown_ts is sensor.bedroom_winddown_start in epoch
+   seconds, or none without an alarm. The prompt stays quiet only when tonight's own wind-down is still
+   ahead. That one is at most 6 h after 20:00, and can fall past midnight (a 09:30 alarm gives 00:30),
+   so a calendar-date test would prompt twice. A later night's is at least 22 h ahead. #}
+{%- macro fallback_prompt_due(winddown_ts, now_ts) -%}
+{{ not 0 <= winddown_ts | float(0) - now_ts | float < 12 * 3600 }}
+{%- endmacro -%}
+
 {# Wake-ramp brightness %: a long gentle dawn that STAYS DIM through the alarm and the ~20 min after,
    then climbs steeply to FULL brightness in the last stretch so the hand-off to Adaptive Lighting at
    window end is still seamless (no sudden jump to AL's daytime target). Three segments: 1% at window start (e=0) -> a low mid at the alarm (e=15)

@@ -221,13 +221,13 @@
   action:
     - service: script.bedroom_bedtime
 
-# Bedtime prompt: at wind-down time (alarm − 9h, or the 20:00 fallback on no-alarm nights — see
+# Bedtime prompt: at wind-down time (alarm − 9h, or 20:00 on a night with no wind-down of its own — see
 # sensor.bedroom_winddown_start), if you're in the bedroom and haven't started bedtime, send a nudge
 # with a "Start now" button (-> BEDROOM_START_BEDTIME -> script.bedroom_bedtime). Gated on present +
 # not already in sleep mode + home, so it only nudges when you're around and haven't gone to bed.
 - id: bedroom_bedtime_prompt
   alias: Bedroom bedtime prompt
-  description: At wind-down time (alarm − 9h, or 20:00 fallback on no-alarm nights), if present and not yet in sleep mode, prompt to start the bedtime routine.
+  description: At wind-down time (alarm − 9h, or 20:00 on a night with no wind-down of its own), if present and not yet in sleep mode, prompt to start the bedtime routine.
   mode: single
   trigger:
     - platform: time
@@ -246,13 +246,11 @@
     - condition: state
       entity_id: person.daniel
       state: "home"
-    # The 20:00 fallback fires when no live dynamic prompt exists tonight (winddown unavailable or
-    # already past).
     - condition: template
       value_template: >-
+        {% from 'lighting.jinja' import fallback_prompt_due %}
         {{ trigger.id == 'dynamic'
-           or states('sensor.bedroom_winddown_start') in ['unknown', 'unavailable']
-           or as_datetime(states('sensor.bedroom_winddown_start')) < now() }}
+           or fallback_prompt_due(as_timestamp(states('sensor.bedroom_winddown_start'), none), as_timestamp(now())) | bool }}
   action:
     - service: script.bedroom_notify
       data:

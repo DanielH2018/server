@@ -1,13 +1,17 @@
-"""Invariant: `script.bedroom_bedtime` fades only lights that are already on.
+"""Bedtime: the routine fades only lights that are already on, and the 20:00 prompt fires on every
+night that has no wind-down of its own still ahead.
 
 The watch's Bedtime mode usually fires after the Tap Dial has turned the room off. An
 unconditional `scene.turn_on` of `scene.bedroom_nightlight` turns the group ON, so the bedtime
 routine relit a dark bedroom to amber 3% on most nights.
 """
 
+from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 import yaml
+from fake_home import FakeHome, automation
 
 SCRIPTS = (
     Path(__file__).resolve().parent.parent / "files" / "scripts" / "wake-and-sleep.yaml"
@@ -46,3 +50,23 @@ def test_a_dark_room_does_not_pause_adaptive_lighting():
     assert pause not in [step.get("service") for step in sequence]
     (fade,) = [step for step in sequence if "bedroom_nightlight" in str(step)]
     assert [step["service"] for step in fade["then"]] == [pause, "scene.turn_on"]
+
+
+PROMPT = automation("wake-and-sleep.yaml", "bedroom_bedtime_prompt")
+FRIDAY_20 = datetime(2026, 11, 13, 20, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("winddown", "prompted"),
+    [
+        pytest.param("unavailable", True, id="no alarm"),
+        pytest.param("2026-11-13T18:30:00+00:00", True, id="wind-down passed"),
+        pytest.param("2026-11-13T22:00:00+00:00", False, id="07:00 alarm tomorrow"),
+        pytest.param("2026-11-14T00:30:00+00:00", False, id="09:30 alarm tomorrow"),
+        pytest.param("2026-11-15T22:00:00+00:00", True, id="07:00 alarm on Monday"),
+    ],
+)
+def test_the_fallback_prompts_unless_tonights_winddown_is_ahead(winddown, prompted):
+    home = FakeHome(FRIDAY_20)
+    home.states["sensor.bedroom_winddown_start"] = winddown
+    assert home.run_automation(PROMPT, id="fallback") is prompted

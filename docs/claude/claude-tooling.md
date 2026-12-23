@@ -55,18 +55,11 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 parser accepts equal the registry's names, and that every `probe_lib` module with a
 `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `b2-spend`, `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `uptime-robot`
+### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `uptime-robot`
 
-Seven subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Six subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
-- **`b2-spend [--since 24h]`** sums the Class B spend per volume out of Longhorn's own "changed
-  blocks" log lines, because B2 has no usage API (`probe_lib/b2_ledger.py`). It reads Loki
-  only and spends nothing on B2. The model covers backups only, so it is a lower bound on the
-  console's figure. It joins each volume to its `spec.backupTargetName` and charges only the
-  B2-target volumes to the "Class B measured" figure; the R2-target ones print as their own
-  excluded subtotal, because R2's caps are monthly and vast. A volume whose target does not
-  resolve counts against B2 — a failed join must not read as a quiet day during a cap incident.
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
   (`probe_lib/usage.py`). The first counts each service's requests over the whole retention
   window, which it measures and prints, about 22 days. It sums the service's LAN, public and API IngressRoutes, and shows

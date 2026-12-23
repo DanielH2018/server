@@ -1,6 +1,6 @@
 ---
-# The B2 bucket Longhorn's `default` BackupTarget writes to, which `probe.py b2-longhorn` and
-# `b2-budget` list. A bucket name grants nothing without the key pair, and the BackupTarget CR
+# The B2 bucket Longhorn's `default` BackupTarget writes to, which `probe.py b2-longhorn`
+# lists. A bucket name grants nothing without the key pair, and the BackupTarget CR
 # already shows it to the read-only ServiceAccount, so the probe reads it here with no age key.
 # The BackupTarget renders it as a literal, so this is the only copy.
 # DECIDED: not named `longhorn_b2_bucket`. Every `secrets.yml` key's stub overrides inventory in
