@@ -17,8 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -342,11 +342,7 @@ def test_the_flipped_job_reads_sonarrs_service_with_sonarrs_key(flipped, stubs):
     assert _job(flipped)["spec"]["template"]["metadata"]["labels"] == {
         "app": "sonarr-verify"
     }
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def _secret_refs(job: dict) -> set[tuple[str, str]]:

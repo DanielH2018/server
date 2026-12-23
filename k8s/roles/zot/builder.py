@@ -342,7 +342,7 @@ def _tagger(ctx: Context) -> list[Manifest]:
     }
     container = {
         "name": TAGGER,
-        "image": ctx["zot_k8s_tagger_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/jobs/zot_tagger.py"],
         "env": [
