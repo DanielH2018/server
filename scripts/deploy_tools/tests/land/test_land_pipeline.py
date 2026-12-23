@@ -38,6 +38,17 @@ def test_the_annotation_is_written_on_a_verdict(land_run):
     )
 
 
+def test_an_ending_that_needs_only_a_re_run_reaches_the_result_line(land_run):
+    reset = subprocess.CalledProcessError(1, ["gh"], stderr="connection reset by peer")
+    pr = {"state": "OPEN", "title": "t", "body": ""}
+    fakes = Fakes(repo=reset, gh_views={"state,title,body,reviewDecision": pr})
+    rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
+    assert rc == 1
+    assert "LAND-RESULT: verdict=refused cause=read-failed exit=1 " in out
+    assert " next=rerun" in out
+    assert "verdict=refused cause=read-failed exit=1" in logline
+
+
 def test_the_result_line_sits_just_above_the_verdict(land_run):
     """A reader takes the verdict and cause from one machine line, not the prose."""
     _, out, _, _, _ = land_run([], Fakes(await_ci=[(75, "no verdict")]))

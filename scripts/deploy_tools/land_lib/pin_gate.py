@@ -109,11 +109,7 @@ def _who(ln: Landing) -> str:
 def _merge_base(ln: Landing, head: str) -> str:
     """Fetch the PR's head and master, then their merge base, or die."""
     pr = ln.opts.pr
-    fetched = ln.git(
-        "fetch", "-q", "--no-write-fetch-head", "origin", f"refs/pull/{pr}/head", BRANCH
-    )
-    if fetched.returncode != 0:
-        ln.die(f"could not fetch PR #{pr}'s head and {BRANCH} for the pin gate", 1)
+    ln.fetch_branch(f"refs/pull/{pr}/head")
     base = ln.git("merge-base", f"origin/{BRANCH}", head)
     if base.returncode != 0 or not base.stdout.strip():
         ln.die(
@@ -271,8 +267,7 @@ def recheck_before_merge(ln: Landing, pins: list[str]) -> None:
     """
     if not pins:
         return
-    if ln.git("fetch", "-q", "origin", BRANCH).returncode != 0:
-        ln.die(f"could not fetch {BRANCH} to re-check the land rule — not merging", 1)
+    ln.fetch_branch()
     land_rule(ln, pins)
 
 
