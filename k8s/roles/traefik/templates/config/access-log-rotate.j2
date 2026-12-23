@@ -3,6 +3,8 @@ LOG=/var/log/traefik/access.log
 MAX_BYTES=$(( {{ traefik_k8s_access_log_rotate_mb }} * 1024 * 1024 ))
 KEEP={{ traefik_k8s_access_log_keep }}
 ROTATE_DISABLED=0
+TAIL_PID=
+SLEEP_PID=
 
 log() { echo "access-log-rotate: $*"; }
 
@@ -41,10 +43,23 @@ rotate() {
   fi
 }
 
+# PID 1 ignores a SIGTERM it does not trap. BusyBox tail polls once a second, so the sleep lets
+# it ship the lines already in the file.
+stop() {
+  sleep 1
+  # Unquoted, so a PID that is not set yet drops out.
+  kill $TAIL_PID $SLEEP_PID 2>/dev/null || true
+  exit 0
+}
+trap stop TERM INT
+
 start_tail
 
 while true; do
-  sleep 60
+  # A signal interrupts `wait`, but a trap waits for a foreground command to end.
+  sleep 60 &
+  SLEEP_PID=$!
+  wait "$SLEEP_PID"
   if ! kill -0 "$TAIL_PID" 2>/dev/null; then
     log "tail exited, restarting"
     start_tail
