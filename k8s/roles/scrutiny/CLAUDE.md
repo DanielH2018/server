@@ -69,8 +69,19 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
   cannot move the tag itself. A tag move stays a deliberate, supervised change: its PR is
   reviewed and merged by hand, and `promote` applies it.
 - The collector runs on its own cron (`scrutiny_k8s_collector_cron`, daily at
-  midnight), pinned because monitor-bridge's SMART-freshness check has a fixed window
-  and must not depend on the image's own default schedule.
+  midnight UTC), pinned because monitor-bridge's SMART-freshness check has a fixed window
+  and must not depend on the image's own default schedule. The container's `TZ` is `UTC`, not
+  the homelab's timezone, so that two consecutive readings span one UTC day. The "Disk data
+  written per day" panel on the Homelab history board subtracts them.
+- **A rollout that moves the collector's run time can skip a day's reading.** When the new
+  time has already passed that UTC day and the old one has not yet come, no run happens until
+  the next day. SMART freshness then pages after 26 hours, and the warehouse never gets that
+  day's row. To avoid the gap, land the change after the old run time and before the next new
+  one. If it landed inside the gap, the operator runs
+  `/opt/scrutiny/bin/scrutiny-collector-metrics run` once in each `scrutiny-collector` pod
+  before the UTC day ends.
+  `COLLECTOR_RUN_STARTUP` is not the fix: it takes a reading at every restart, and the
+  day's last reading is the one the warehouse keeps.
 - **InfluxDB and the web run on a read-only root**, each with a `/tmp` emptyDir. InfluxDB's
   first-run setup writes `/tmp/config.json`, and the web's SQLite keeps its temp files there.
   Every other write lands on a claim or the `/etc/influxdb2` emptyDir.
