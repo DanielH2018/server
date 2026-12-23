@@ -266,8 +266,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   a builder's source reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
-  The files are unlabelled. `ctx` also carries `flux_job_image`, `flux_job_connect`,
-  `flux_job_kube`, `flux_job_parse` and `flux_job_verify`.
+  The files are unlabelled. `ctx` also carries `flux_job_image`.
   `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
   function, so the publish census allows `<tag>-verify` without a render.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.

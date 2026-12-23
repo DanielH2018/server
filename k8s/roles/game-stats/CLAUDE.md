@@ -38,9 +38,9 @@ netpol-baseline Loki policy and the claim.
   from GHCR (`k8s/vars.yml:k8s_ghcr_pull_host`), and `k8s/roles/ical-proxy/` is the live
   proof.
 - **The builder writes the script ConfigMap**:
-  `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and `stats_lib.py`
-  with `role_file`. The scripts are Jinja-hostile, since Prometheus exposition carries
-  `{…}`, and `role_file` reads a file's text without rendering it.
+  `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and what it imports
+  with `role_scripts`. The scripts are Jinja-hostile, since Prometheus exposition carries
+  `{…}`, and `role_scripts` reads a file's text without rendering it.
 - **A script edit rolls the pod with no annotation of the role's own.** The edit changes the
   render, and the renderer's restart checksum hashes the ConfigMap the pod
   mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).

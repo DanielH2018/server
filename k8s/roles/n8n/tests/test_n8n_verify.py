@@ -23,7 +23,6 @@ import flux_job_verify
 import n8n_verify
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
@@ -264,15 +263,3 @@ def test_a_policy_only_change_renames_the_job(stubs, tmp_path):
         for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]
-
-
-def test_the_builder_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a read of another role's file.
-
-    A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
-    changes, and `land.sh`'s cross-role scan reads the builder too. The verify script is the
-    builder's one file read.
-    """
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    assert source.count("role_file(") == 1
-    assert cross_role_files(source) == []

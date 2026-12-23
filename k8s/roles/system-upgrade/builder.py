@@ -4,7 +4,7 @@ The controller and the Plan CRD are vendored files under `files/upstream/`, whic
 renderer attaches to the tag as they are.
 """
 
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
     NOBODY,
@@ -66,12 +66,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     configmap = script_configmap(
         NAMESPACE,
         "system-upgrade-verify",
-        {
-            script: role_file(ctx, f"files/{script}", rstrip=False),
-            "flux_job_connect.py": ctx["flux_job_connect"],
-            "flux_job_kube.py": ctx["flux_job_kube"],
-            "flux_job_verify.py": ctx["flux_job_verify"],
-        },
+        role_scripts(ctx, f"files/{script}"),
     )
     docs = [configmap]
     for node in ctx["system_upgrade_nodes"] or []:
