@@ -110,7 +110,8 @@ advisor.
   indoor AirGradient card in `ui-lovelace.yaml`.
 - **The "Open a window?" advice is sent once per spell of stale air** (operator, 2026-12-23). The
   automation's one trigger is `binary_sensor.bedroom_window_opening_would_help` (`files/templates.yaml`)
-  going from off to on, and the macro `open_window_spell` decides that sensor's state.
+  going from off to on, and the macro `open_window_spell` decides that sensor's state. The trigger also
+  takes `unknown`, which a sensor with no saved state reads for its first 90 minutes.
   - **A spell starts** when `ventilation_advice` returns `stale` or `cool`, the operator is home, sleep
     mode is off and the window does not read open. All of that must hold for 5 minutes (`delay_on`).
     A spell that starts while the operator is out or asleep sends once they are back or up.

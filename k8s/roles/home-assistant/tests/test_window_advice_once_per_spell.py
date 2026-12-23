@@ -19,7 +19,7 @@ def _mild_outside(home: HomeSim) -> None:
 
 
 @pytest.fixture
-def home() -> HomeSim:
+def new_home() -> HomeSim:
     home = HomeSim(
         {
             CO2: "600",
@@ -41,8 +41,14 @@ def home() -> HomeSim:
         ),
     )
     _mild_outside(home)
-    home.advance(2 * HOUR)
     return home
+
+
+@pytest.fixture
+def home(new_home: HomeSim) -> HomeSim:
+    """A house whose sensors have all settled on `off`."""
+    new_home.advance(2 * HOUR)
+    return new_home
 
 
 def _titles(home: HomeSim) -> list[str]:
@@ -123,6 +129,12 @@ def test_a_restart_during_a_spell_sends_nothing(home):
     home.set(CO2, "1200")
     home.advance(HOUR)
     assert _titles(home) == [STALE]
+
+
+def test_a_spell_right_after_the_first_start_sends_one_message(new_home):
+    _go_stale(new_home)
+    _outdoor_updates(new_home)
+    assert _titles(new_home) == [STALE]
 
 
 def test_an_unavailable_outdoor_reading_does_not_end_the_spell(home):

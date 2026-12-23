@@ -239,7 +239,8 @@
     # conditions: here they would swallow the only trigger of a spell that starts while out or asleep.
     - platform: state
       entity_id: binary_sensor.bedroom_window_opening_would_help
-      from: "off"
+      # A sensor with no saved state reads unknown until its first `delay_off` runs out.
+      from: ["off", unknown]
       to: "on"
   action:
     # Evaluate the macro once; single-line {% from %}{{ }} keeps verdict exactly
