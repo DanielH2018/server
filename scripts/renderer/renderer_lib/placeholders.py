@@ -307,7 +307,7 @@ class Sentinels:
         """Passes 2 and 3 on plain text: C1's escape, then each sentinel as `${key}`.
 
         A `$` followed by `$`, by `{` or by a sentinel becomes `$$`. Host mode calls this on
-        a declared output and a compose file (H4, *Secret-bearing files*), which are no YAML
+        a declared output and a compose file (host_outputs.py), which are no YAML
         stream and have no Flux opt-out.
         """
         return self._sentinel.sub(

@@ -2,14 +2,9 @@
 
 The sidecar is one shared builder shape (`scripts/renderer/builders/servarr.py:exportarr`)
 called from each Deployment, which is what keeps them from drifting. What a shared shape cannot pin is
-everything AROUND the invocation — the Service port, the Secret, the image pin, the scrape
-job — and every one of those is per-role and silently omissible: leave one out and that *arr
-alone goes unmonitored while the other two prove the pattern works.
-
-The image pin is deliberately duplicated three times rather than shared from group_vars.
-Renovate's k8s-images manager matches `k8s/roles/*/defaults` and `_image:` keys only, so a
-shared var one directory up is invisible to it — the escape `crowdsec_k8s_image` made, recorded
-in renovate.json. Duplication that a test keeps in lockstep beats a single copy nothing tracks.
+everything AROUND the invocation — the Service port, the Secret, the scrape job — and every one
+of those is per-role and silently omissible: leave one out and that *arr alone goes unmonitored
+while the other two prove the pattern works.
 
 WHAT THIS FILE DELIBERATELY DOES NOT ASSERT. The sidecars carry a livenessProbe and no
 readinessProbe, and both rules live in `tests/k8s/workloads/test_readiness_coverage.py` alone: each
@@ -17,8 +12,6 @@ sidecar is a row in its `_NO_READINESS` record and a member of `_LIVENESS_REQUIR
 either here as well would split one rule's rationale across two files. Do not add it here; add a
 row there.
 """
-
-import re
 
 from _helpers import REPO
 from _k8s_render import rendered_docs
@@ -33,15 +26,13 @@ def _docs():
     return list(rendered_docs())
 
 
-def _sidecars() -> dict[str, dict]:
-    """{role: the rendered exportarr sidecar container} for the three *arr Deployments.
+def _sidecar_args() -> dict[str, list[str]]:
+    """{role: the args of its rendered exportarr sidecar} for the *arr Deployments.
 
-    Every guard below that reads one field off the sidecar goes through here, so the
-    non-vacuity check is written once: a renamed container or a render that dropped a role
-    leaves the dict short, and each caller asserts `set(...) == set(ARRS)` against it. A loop
-    that `continue`s past everything asserts over nothing.
+    A renamed container or a render that dropped a role leaves the dict short, so a caller
+    asserts `set(...) == set(ARRS)` first.
     """
-    found: dict[str, dict] = {}
+    found: dict[str, list[str]] = {}
     for role, name, doc in _docs():
         if doc.get("kind") != "Deployment" or role not in ARRS:
             continue
@@ -49,18 +40,8 @@ def _sidecars() -> dict[str, dict]:
             continue
         for container in doc["spec"]["template"]["spec"]["containers"]:
             if container.get("name") == "exportarr":
-                found[role] = container
+                found[role] = container["args"]
     return found
-
-
-def _census(found: dict) -> None:
-    """Refuse a short census. Every caller reads a field off `_sidecars()`, so a role missing
-    from the dict means that role rendered no `exportarr` container at all — never that the
-    field is absent from one."""
-    assert set(found) == set(ARRS), (
-        f"rendered no exportarr sidecar for {sorted(set(ARRS) - set(found))} — the guard "
-        "below would pass vacuously"
-    )
 
 
 def test_every_arr_runs_an_exportarr_sidecar():
@@ -169,49 +150,6 @@ def test_every_arr_renders_its_exportarr_secret():
         and doc["metadata"]["name"].endswith("-exportarr")
     }
     assert found == {f"{a}-exportarr" for a in ARRS}
-
-
-def test_the_image_pins_stay_in_lockstep():
-    """Three copies, one version. Renovate groups them; this catches a hand-edit that does not.
-
-    Drift here is quiet: the three exporters keep working at different versions until one
-    upstream release changes a metric name, and then one dashboard panel goes blank.
-
-    Read off the RENDERED container rather than regexed out of each role's defaults.
-    The pin reaches the pod as an ARGUMENT — `exportarr(ctx, app, image, ...)` in
-    `scripts/renderer/builders/servarr.py`, passed by each role's builder — and every
-    role renders in its OWN defaults context. So a call naming another role's variable
-    ships `image: STUB` while all three text pins still read identical and agree. Measured on
-    this tree: crossing radarr's argument to `sonarr_k8s_exportarr_image` renders
-    `{'radarr': 'STUB', ...}` here and leaves the defaults regex clean.
-    """
-    # fact: k8s/roles/radarr/CLAUDE.md#At a glance
-    # fact: k8s/roles/sonarr/CLAUDE.md#Notable
-    images = {role: c["image"] for role, c in _sidecars().items()}
-    _census(images)
-    assert len(set(images.values())) == 1, f"exportarr pins have drifted: {images}"
-
-
-def test_each_pin_is_a_variable_renovate_can_see():
-    """Where the pin LIVES is the requirement here, so this half stays a source check.
-
-    A pin inlined into the builder's call renders an identical manifest and is offered no updates,
-    because Renovate's k8s-images manager matches an `_image:` key and nothing else. A pin hoisted
-    into group_vars is still offered updates, but it loses automerge and the retired deployer's
-    rollback. No render assertion can
-    see either, because the manifest is the same every way.
-    """
-    for arr in ARRS:
-        text = (REPO / f"k8s/roles/{arr}/defaults/main.yml").read_text()
-        assert re.search(rf"^{arr}_k8s_exportarr_image:\s*\S+", text, re.M), (
-            f"{arr} has no {arr}_k8s_exportarr_image pin in its own defaults, so Renovate will "
-            "never offer it an update"
-        )
-
-
-def _sidecar_args() -> dict[str, list[str]]:
-    """{role: the exportarr sidecar's rendered args} for the three *arr Deployments."""
-    return {role: c["args"] for role, c in _sidecars().items()}
 
 
 def test_only_sonarr_enables_the_additional_metrics_collector():

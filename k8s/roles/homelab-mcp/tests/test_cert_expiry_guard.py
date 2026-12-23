@@ -14,6 +14,7 @@ Run: uv run pytest k8s/roles/homelab-mcp/tests/test_cert_expiry_guard.py
 """
 
 import importlib
+import re
 import socket
 import sys
 import types
@@ -162,3 +163,21 @@ def test_claude_cost_sums_api_request_events_in_the_observability_loki(
     }
     assert "| event_name=`api_request` | unwrap cost_usd [7d]" in app._CLAUDE_COST_7D
     assert {"cost_usd_estimated_7d", "cost_by_model_usd_7d"} <= usage.keys()
+
+
+@pytest.mark.parametrize("service", ["claude-code", "claude-code-desktop"])
+def test_every_claude_loki_read_selects_the_cli_and_the_desktop_app(
+    app, monkeypatch, service
+):
+    monkeypatch.setattr(app, "CLAUDE_LOKI", "http://claude-loki:3100")
+    app.claude_code_usage()
+    app.claude_code_events()
+    queries = [
+        parse_qs(urlsplit(url).query)["query"][0]
+        for url in app.obs_api.seen
+        if url.startswith(app.CLAUDE_LOKI)
+    ]
+    assert len(queries) == 3
+    for query in queries:
+        selector = re.search(r'service_name=~?"([^"]+)"', query)
+        assert selector and re.fullmatch(selector[1], service), query

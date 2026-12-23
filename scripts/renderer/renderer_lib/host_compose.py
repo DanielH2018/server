@@ -27,8 +27,9 @@ the project needs. `host_secrets.py` reads that list statically from `component.
 A file entry marked `inputs_sha256: true` renders after every other file, with
 `compose_inputs_sha256` in its context: the sha256 over each regular file the package installs
 under `/usr/lib/homelab/compose/`, plus `INPUT_EXTRAS` when the package ships them. Any change to
-the project therefore changes that file's bytes, and reconcile's restart set sees it (H4, *The
-restart contract*). Such a file installs outside the compose directory, so it is not among
+the project therefore changes that file's bytes, and reconcile's restart set sees it
+(docs/deploy/host-packages.md, *The restart contract*). Such a file installs
+outside the compose directory, so it is not among
 its own inputs. Its context also holds `compose_external_networks`, the sorted names of every
 network a service's compose file declares `external: true`, so the unit can create each one the
 project needs and no other (H7.26).

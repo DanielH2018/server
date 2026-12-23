@@ -12,7 +12,6 @@ import subprocess
 import pytest
 
 import flux_soak
-import host_lib
 from lib.repo_paths import REPO as _REPO
 from _soak_world import (
     ARTIFACT,
@@ -120,16 +119,6 @@ def test_adr_0020_records_the_result_a_failed_or_errored_soak_prints(
     doc = (_REPO / _ADR).read_text()
     assert re.search(rf"\bresult={results.pop()}\b", doc), (
         f"{_ADR} still records a failed soak as drawing no deploy marker"
-    )
-
-
-def test_the_soak_line_is_host_libs_deploy_event():
-    """The pod cannot import host_lib, so its copy of the line is held to the shared one."""
-    assert flux_soak.deploy_line(R, "flux", "ok") == host_lib.deploy_event(
-        "flux", R[:8], source="flux"
-    )
-    assert flux_soak.deploy_line(R, "a,b", "fail", 12.7) == host_lib.deploy_event(
-        "a,b", R[:8], "fail", duration_s=12.7, source="flux"
     )
 
 

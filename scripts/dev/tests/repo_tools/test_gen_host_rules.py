@@ -91,7 +91,7 @@ def test_a_new_host_raises_the_coverage_floors(facts):
     copies = _copies(g.render("hosts", facts={**facts, NEW_HOST: new}))
     [disk] = copies["HostCoverageShortfall"]
     [temperature] = copies["HostTemperatureCoverageShortfall"]
-    assert disk["expr"].count("or vector(0)) < 3,") == 5
+    assert disk["expr"].count("or vector(0)) < 3,") == 4
     assert "or vector(0)) < 4," in temperature["expr"]
 
 

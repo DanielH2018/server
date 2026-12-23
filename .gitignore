@@ -10,7 +10,7 @@
 /docs/superpowers/
 !/scripts
 !/evals
-# Host packages, rendered by `homelab-render host` (docs/archive/host/h3-pi-pilot.md).
+# Host packages, rendered by `homelab-render host` (docs/deploy/homelab-render.md).
 !/hosts
 !prek.toml
 !/.shellcheckrc
@@ -74,6 +74,10 @@ id_ed25519
 # kept the merged fanout-4428 tree out of `fanout.py place clean`, where it went on counting
 # against its host's batch cap (#4461). A draft is never repo content.
 .claude/scratch/
+
+# The affected-tests and runner-weights tables, fetched by scripts/lib/suite_tables.py. They are
+# rebuilt nightly and stored as a workflow artifact, never committed.
+/scripts/dev/suite_tables/
 
 # Ephemeral per-session git worktrees (.claude/worktrees/<name>). Session state, not repo
 # content — and each is itself a git repo, so committing one adds a gitlink nothing can clone.

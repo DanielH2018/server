@@ -4,7 +4,6 @@
 
 # Pinned, Renovate-tracked.
 observability_k8s_collector_image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
-observability_k8s_loki_image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
 observability_k8s_prometheus_image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
 # scripts/validate/alert_tools.sh reads this tag, as it reads the Prometheus one above, to
 # provision amtool for the validate-alert-rules hook, so the Alertmanager this role runs and the

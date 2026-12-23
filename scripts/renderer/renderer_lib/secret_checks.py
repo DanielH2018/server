@@ -77,8 +77,7 @@ PLACEHOLDER_ANYWHERE = frozenset({"email"})
 # keeps the placeholder out of every other document: `${r2_bucket}` in a ConfigMap still fails.
 # B2's bucket is plaintext inventory (`k3s_longhorn_b2_bucket`), so it needs no member.
 # DECIDED: a pair and not a member of `PLACEHOLDER_ANYWHERE`, so the exemption cannot widen to
-# another kind. H1.7b adds it (the H1 plan's *The backup plane and its levers*, R2's Open
-# question 10).
+# another kind.
 PLACEHOLDER_KIND_EXEMPT = frozenset({("r2_bucket", "BackupTarget")})
 
 # A case-insensitive fragment of the sentinel `HOMELAB_SECRET__K__END`. A transform that only

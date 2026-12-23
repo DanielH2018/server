@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 import longhorn_seed as ls
 import pytest
 from _seed_world import BASE, World, backup, target, volume
-from lib.longhorn_lib import longhorn_backups
 
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
 NEW = volume("pvc-0001", "homelab/jupyterlab-work", "weekly-backup-d3")
@@ -172,10 +171,3 @@ def test_a_refused_create_fails_the_run():
     world = World([NEW])
     world.fail[("POST", f"{BASE}/snapshots")] = 403
     assert run(world) == 1
-
-
-def test_the_names_are_the_ones_the_backup_readers_use():
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#How the tag is built: its own Flux tag, one builder, and a shared seed module
-    assert ls.LABEL_PREFIX == longhorn_backups.GROUP_LABEL_PREFIX
-    assert ls.WEEKLY_SHARD_PREFIX == longhorn_backups.WEEKLY_SHARD_PREFIX
-    assert ls.B2_TARGET == longhorn_backups.B2_TARGET

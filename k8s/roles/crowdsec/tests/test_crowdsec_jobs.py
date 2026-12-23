@@ -245,9 +245,7 @@ def test_the_sidecar_runs_the_scheduler_from_the_configmap_with_the_tools_the_mo
     assert sidecar["command"] == ["python3", "/jobs/crowdsec_jobs.py"]
     volumes = {v["name"]: v for v in pod["volumes"]}
     mounts = _mounts(sidecar)
-    assert [
-        s["configMap"]["name"] for s in volumes[mounts["/jobs"]]["projected"]["sources"]
-    ] == ["crowdsec-jobs", "crowdsec-jobs-lib"]
+    assert volumes[mounts["/jobs"]]["configMap"]["name"] == "crowdsec-jobs"
     # The paths each module runs its binaries from are the copies the initContainers make.
     copies = {
         c["command"][-1]: _mounts(c)["/tools"]
@@ -365,7 +363,7 @@ def test_the_sidecar_pages_a_lookup_older_than_three_cronjob_periods(pod, cronjo
 
 
 def test_the_discovery_imports_from_the_files_its_cronjob_mounts(cronjob, tmp_path):
-    """The CronJob mounts two keys of the crowdsec-jobs ConfigMap; the module needs no other."""
+    """The CronJob mounts some keys of the crowdsec-jobs ConfigMap; the module needs no other."""
     data = jobs_configmaps()["crowdsec-jobs"]
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     [volume] = pod["volumes"]

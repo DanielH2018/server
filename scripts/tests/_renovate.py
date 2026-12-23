@@ -200,6 +200,19 @@ def last_pin_per_image(entries: list[PinEntry]) -> dict[str, PinEntry]:
     return {entry.image: entry for entry in entries}
 
 
+def _names_match(patterns: list[str], name: str) -> bool:
+    """Whether a rule's name patterns select `name`; a `!` pattern excludes what it matches."""
+
+    def hit(pattern: str) -> bool:
+        if pattern.startswith("/") and pattern.endswith("/"):
+            return re.search(pattern[1:-1], name) is not None
+        return pattern == name
+
+    wanted = [p for p in patterns if not p.startswith("!")]
+    excluded = [p[1:] for p in patterns if p.startswith("!")]
+    return (not wanted or any(map(hit, wanted))) and not any(map(hit, excluded))
+
+
 def _resolve_setting(
     field: str,
     dep_name: str,
@@ -233,13 +246,7 @@ def _resolve_setting(
         if "matchDatasources" in rule and datasource not in rule["matchDatasources"]:
             continue
         if any(
-            key in rule
-            and not any(
-                re.search(n[1:-1], dep_name)
-                if n.startswith("/") and n.endswith("/")
-                else n == dep_name
-                for n in rule[key]
-            )
+            key in rule and not _names_match(rule[key], dep_name)
             for key in ("matchPackageNames", "matchDepNames")
         ):
             continue

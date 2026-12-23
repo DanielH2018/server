@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lib.git import git
+from lib.repo_paths import CRON_STAGED
 
 _TOKEN = re.compile(r"[A-Za-z0-9_./-]*[A-Za-z_][A-Za-z0-9_./-]*")
 # A version or a number: `v0.33.0-rootless`, `3.14-alpine`, `2026.10.0-ls253`, `10.0.0.240`.
@@ -17,8 +18,9 @@ _TOKEN = re.compile(r"[A-Za-z0-9_./-]*[A-Za-z_][A-Za-z0-9_./-]*")
 # must not arrive red over documentation.
 _VERSIONISH = re.compile(r"v?\d")
 _EDGE = re.compile(r"^(?:\./|[-/])+")
-# Markdown is the prose under test, not the tree it describes.
-_CODE = (".", ":!*.md")
+# Markdown is the prose under test, not the tree it describes. A line a generator wrote never
+# defined a name, so removing it says nothing about a name leaving the code.
+_CODE = (".", ":!*.md", *(f":!{path}" for path in CRON_STAGED))
 
 
 def identifiers(text: str) -> set[str]:

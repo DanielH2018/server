@@ -55,7 +55,7 @@ from deploy_tools.land_lib.serial_lock import LOCK_DIR, TURN_DIR_ENV
 from deploy_tools.land_lib.tools import ci_passed as read_ci
 from dev import pytest_shard
 from dev.affected_lib import table as affected_table
-from lib import flock
+from lib import flock, suite_tables
 from lib.cli_help import answer_help
 from lib.git import git as _git
 
@@ -75,7 +75,6 @@ HOSTED_WAIT_S = 3 * 3600
 CI_ENV = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "TZ": "UTC"}
 # `lib.git.git` drops every GIT_* variable, so the merge commit's identity goes on its argv.
 _IDENTITY = ("-c", "user.name=host-tests", "-c", "user.email=host-tests@localhost")
-_TABLE = "scripts/dev/affected_tests.json"
 
 Git = Callable[..., subprocess.CompletedProcess[str]]
 Pytest = Callable[[Path, Sequence[str]], subprocess.CompletedProcess[str]]
@@ -174,10 +173,16 @@ def run_pytest(
     return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
-def select(checkout: Path) -> affected_table.Selection:
-    """The modules CI's pull-request legs select for the merge at `checkout`'s HEAD."""
+def select(
+    checkout: Path, fetch: Callable[[Path], str] = suite_tables.fetch
+) -> affected_table.Selection:
+    """The modules CI's pull-request legs select for the merge at `checkout`'s HEAD.
+
+    The checkout is new, so it holds no affected-tests table until this fetches the stored one.
+    """
+    print(fetch(checkout))
     return affected_table.select_since(
-        affected_table.load(checkout / _TABLE),
+        affected_table.load(suite_tables.affected_path(checkout)),
         "HEAD^1",
         pytest_shard.census(checkout),
         checkout,

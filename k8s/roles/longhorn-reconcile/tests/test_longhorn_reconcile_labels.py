@@ -43,7 +43,7 @@ def _groups(labels):
 
 # The issue's reproduction: a no-backup claim whose volume holds only a stale shard label.
 STALE_SHARD = (
-    {lr.label(lr.shard_group(3)): lr.ENABLED},
+    {lr.group_label(lr.weekly_shard_group(3)): lr.ENABLED},
     "ns/c",
     {"r2": set(), "weekly": {}, "nobackup": {"ns/c"}},
     set(),
@@ -56,7 +56,10 @@ UNLABELLED_WEEKLY = ({}, "ns/a", WEEKLY_TIERS, set(), False)
 UNLABELLED_WEEKLY_TRIM = ({}, "ns/a", WEEKLY_TIERS, set(), True)
 # A weekly claim whose volume is in both `default` and `no-backup`.
 WEEKLY_IN_DEFAULT_AND_NO_BACKUP = (
-    dict.fromkeys((lr.label(lr.DEFAULT), lr.label(lr.NO_BACKUP)), lr.ENABLED),
+    dict.fromkeys(
+        (lr.group_label(lr.DEFAULT_GROUP), lr.group_label(lr.NO_BACKUP_GROUP)),
+        lr.ENABLED,
+    ),
     "ns/a",
     WEEKLY_TIERS,
     set(),
@@ -66,14 +69,20 @@ WEEKLY_IN_DEFAULT_AND_NO_BACKUP = (
 
 UNLISTED_TIERS = {"r2": set(), "weekly": {}, "nobackup": set()}
 UNLISTED_IN_DEFAULT_AND_NO_BACKUP = (
-    dict.fromkeys((lr.label(lr.DEFAULT), lr.label(lr.NO_BACKUP)), lr.ENABLED),
+    dict.fromkeys(
+        (lr.group_label(lr.DEFAULT_GROUP), lr.group_label(lr.NO_BACKUP_GROUP)),
+        lr.ENABLED,
+    ),
     "ns/d",
     UNLISTED_TIERS,
     set(),
     False,
 )
 UNLISTED_IN_SHARD_AND_NO_BACKUP = (
-    dict.fromkeys((lr.label(lr.shard_group(3)), lr.label(lr.NO_BACKUP)), lr.ENABLED),
+    dict.fromkeys(
+        (lr.group_label(lr.weekly_shard_group(3)), lr.group_label(lr.NO_BACKUP_GROUP)),
+        lr.ENABLED,
+    ),
     "ns/d",
     UNLISTED_TIERS,
     set(),
@@ -109,7 +118,7 @@ def test_a_no_backup_claim_in_any_backup_group_ends_in_no_backup_alone(world):
         "nobackup": tiers["nobackup"] | {claim},
     }
     after = lr.desired_labels(labels, claim, tiers, class_claims, trim)
-    assert _groups(after) == {lr.label(lr.NO_BACKUP)}
+    assert _groups(after) == {lr.group_label(lr.NO_BACKUP_GROUP)}
 
 
 @given(worlds())
@@ -124,10 +133,10 @@ def test_a_weekly_claim_not_in_no_backup_alone_ends_in_its_shard_alone(world):
         "weekly": {**tiers["weekly"], claim: shard},
         "nobackup": tiers["nobackup"] - {claim},
     }
-    if _groups(labels) == {lr.label(lr.NO_BACKUP)}:
+    if _groups(labels) == {lr.group_label(lr.NO_BACKUP_GROUP)}:
         return
     after = lr.desired_labels(labels, claim, tiers, class_claims, trim)
-    assert _groups(after) == {lr.label(lr.shard_group(shard))}
+    assert _groups(after) == {lr.group_label(lr.weekly_shard_group(shard))}
 
 
 @given(worlds())

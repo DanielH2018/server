@@ -181,9 +181,7 @@ def deployment(ctx: Context) -> Manifest:
                     **workload.node_affinity_preference("daniel-server"),
                     "containers": [
                         container,
-                        servarr.exportarr(
-                            ctx, "prowlarr", ctx["prowlarr_k8s_exportarr_image"]
-                        ),
+                        servarr.exportarr(ctx, "prowlarr"),
                     ],
                     "volumes": [
                         {
@@ -352,7 +350,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
     }
     container = {
         "name": "seed",
-        "image": ctx["prowlarr_k8s_app_keys_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"/seed/{script}"],
         "env": [

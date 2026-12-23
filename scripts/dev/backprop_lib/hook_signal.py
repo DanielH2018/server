@@ -21,6 +21,7 @@ from pathlib import Path
 
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Outcome
+from lib.obs_api import CLAUDE_CODE_STREAM
 
 OTELQ = Path.home() / ".local" / "bin" / "otelq"
 WINDOW_DAYS = 7
@@ -29,7 +30,7 @@ ERROR_BUDGET = 5
 SCOPE = "claude-hooks"
 DOTFILES = "DanielH2018/dotfiles"
 WHAT = "hook matcher(s) erroring past their weekly budget, last 7d"
-_RUNS = 'sum by (hook_name) (count_over_time({{service_name="claude-code"}} | event_name="hook_execution_complete"{filter} [{days}d]))'
+_HOOK_RUNS = f'{CLAUDE_CODE_STREAM} | event_name="hook_execution_complete"'
 _ERRORS = ' | num_non_blocking_error!="0"'
 
 
@@ -57,8 +58,7 @@ def find_gaps(runs: dict[str, int], errors: dict[str, int], now: float) -> list[
             f"The matcher's hooks are registered in chezmoi's `settings.base.json` and in the "
             f"server repo's `.claude/settings.json`. To see each failing run, run `otelq logs "
             f"--stream --since {WINDOW_DAYS}d --limit 200 "
-            f'\'{{service_name="claude-code"}} | event_name="hook_execution_complete" | '
-            f'hook_name="{hook}"{_ERRORS}\'`.'
+            f"'{_HOOK_RUNS} | hook_name=\"{hook}\"{_ERRORS}'`."
         )
         gaps.append(
             Gap(
@@ -79,10 +79,18 @@ def find_gaps(runs: dict[str, int], errors: dict[str, int], now: float) -> list[
     return gaps
 
 
+def runs_query(error_only: bool) -> str:
+    """The LogQL count of the window's hook runs per `hook_name`, or of its erroring runs."""
+    runs = _HOOK_RUNS + (_ERRORS if error_only else "")
+    return f"sum by (hook_name) (count_over_time({runs} [{WINDOW_DAYS}d]))"
+
+
 def _counts(error_only: bool) -> dict[str, int]:
-    query = _RUNS.format(filter=_ERRORS if error_only else "", days=WINDOW_DAYS)
     proc = subprocess.run(
-        [str(OTELQ), "logs", query], capture_output=True, text=True, check=False
+        [str(OTELQ), "logs", runs_query(error_only)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if proc.returncode != 0:
         raise Unreadable(f"otelq: {proc.stderr.strip()[-200:]}")

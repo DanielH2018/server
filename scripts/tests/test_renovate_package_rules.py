@@ -33,6 +33,7 @@ from _renovate_rule_rows import (
     k8s_image,
     moved,
     resolve,
+    shared_image,
 )
 
 AUTOHEAL = Dep(
@@ -77,17 +78,16 @@ VERSION_PINS = [
     k8s_image("ghcr.io/alam00000/bentopdf", "bento-pdf", tag="."),
 ]
 # LinuxServer tag shapes the shared LinuxServer rule rejects, each with its own versioning rule.
-WIREGUARD = "lscr.io/linuxserver/wireguard"
-WIREGUARD_PINS = [
-    k8s_image(WIREGUARD, role, tag="-r") for role in ("qbittorrent", "slskd")
-]
+WIREGUARD = shared_image("lscr.io/linuxserver/wireguard", tag="-r")
 SPLIT_LSIO_RULES = {
     QBITTORRENT: "LinuxServer tags qBittorrent",
-    WIREGUARD_PINS[0]: "LinuxServer tags WireGuard",
+    WIREGUARD: "LinuxServer tags WireGuard",
 }
 OPTIONAL = "timestamp-optional"
 INFLUXDB = k8s_image("influxdb", "scrutiny")
-POSTGRES = k8s_image("postgres", "airflow", tag="19.0-alpine3.24")
+POSTGRES = shared_image("postgres", tag="19.0-alpine3.24")
+EXPORTARR = shared_image("ghcr.io/onedr0p/exportarr")
+ALPINE = shared_image("alpine")
 
 # The branches that chased master, with the update type each carried.
 CHASED = [
@@ -236,6 +236,11 @@ IMAGE_ROWS = [
     Row("influxdb-minor-automerge", INFLUXDB, "minor", "automerge", False),
     Row("postgres-major-enabled", POSTGRES, "major", "enabled", False),
     Row("postgres-minor-enabled", POSTGRES, "minor", "enabled", None),
+    *(
+        Row(f"shared-{d.name}-{u}-automerge", d, u, "automerge", automerge)
+        for d, automerge in ((EXPORTARR, True), (ALPINE, False))
+        for u in ("digest", "minor")
+    ),
 ]
 
 # The dotfiles commit is pinned in CI's pytest-tools action and in pyproject's uv source.
@@ -328,7 +333,7 @@ def versioning_pattern(dep: Dep) -> re.Pattern[str]:
 
 @pytest.mark.parametrize(
     "dep",
-    [QBITTORRENT, *WIREGUARD_PINS, *LSIO_VERSION_PINS],
+    [QBITTORRENT, WIREGUARD, *LSIO_VERSION_PINS],
     ids=lambda d: f"{d.name}@{d.file}",
 )
 def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
@@ -346,10 +351,10 @@ def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
         (QBITTORRENT, "5.3.1_v1.2.20-ls492", True),
         (QBITTORRENT, "5.3.1-ls10", False),
         (QBITTORRENT, "5.3.1.2-ls10", False),
-        (WIREGUARD_PINS[0], "1.0.20260223-r0-ls132", True),
-        (WIREGUARD_PINS[0], "1.0.20260301-r1-ls1", True),
-        (WIREGUARD_PINS[0], "1.0.20260223-ls10", False),
-        (WIREGUARD_PINS[0], "1.0.20260223.1-ls10", False),
+        (WIREGUARD, "1.0.20260223-r0-ls132", True),
+        (WIREGUARD, "1.0.20260301-r1-ls1", True),
+        (WIREGUARD, "1.0.20260223-ls10", False),
+        (WIREGUARD, "1.0.20260223.1-ls10", False),
     ],
 )
 def test_split_linuxserver_versioning_reads_only_release_tags(

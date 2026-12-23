@@ -68,8 +68,10 @@ Usage::
     uv run python scripts/docs/gen_role_glance.py --fix    # write, exit 1 if any was stale
 """
 
+import ast
 import textwrap
 from collections.abc import Callable
+from functools import cache
 import re
 
 from pathlib import Path
@@ -88,10 +90,11 @@ from docs.catalog_lib.route_facts import NO_PAGE
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
-from lib.repo_paths import REPO, has_builder
+from lib.repo_paths import REPO, builder_files, has_builder
 
 SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
+SHARED_BUILDERS = REPO / "scripts" / "renderer" / "builders"
 # `generated_from:` is the literal the repo's other generated content carries; a reader
 # who greps for it finds every generated region at once. The marker names what moves the
 # block.
@@ -133,29 +136,48 @@ def image_repository(ref: str) -> str:
     return ref
 
 
-def image_vars(
-    role: str, defaults: dict[str, Any], group_vars: dict[str, Any]
-) -> list[tuple[str, str]]:
-    """`(var, ref)` for every `*_image` the role pins, in the role's defaults then group_vars.
+@cache
+def shared_builder_images() -> dict[str, set[str]]:
+    """Each shared builder function, as `module.function`, and the `*_image` keys it reads.
 
-    A pin hoisted to group_vars keeps the role's name as its prefix (`crowdsec_k8s_image`
-    lives in all.yml because traefik's and authelia's sidecars read it too), which is how the
-    hoisted one is found without a hand-kept list.
+    A function's keys include those of the functions of its own module that it names.
     """
-    prefix = role.replace("-", "_") + "_"
-    found = [
+    reads = {}
+    for path in sorted(SHARED_BUILDERS.glob("*.py")):
+        words = {
+            node.name: set(re.findall(r"\w+", ast.unparse(node)))
+            for node in ast.parse(path.read_text()).body
+            if isinstance(node, ast.FunctionDef)
+        }
+        for name in words:
+            called, new = set(), {name}
+            while new:
+                called |= new
+                new = {w for f in new for w in words[f]} & words.keys() - called
+            keys = {w for f in called for w in words[f] if w.endswith("_image")}
+            reads[f"{path.stem}.{name}"] = keys
+    return reads
+
+
+def image_vars(
+    role_dir: Path, defaults: dict[str, Any], group_vars: dict[str, Any]
+) -> list[tuple[str, str]]:
+    """`(var, ref)` for every `*_image` the role runs, in the role's defaults then group_vars.
+
+    A group_vars pin counts when the role's own builder, a template of it or a shared builder
+    function it calls names the variable.
+    """
+    files = [*builder_files(role_dir), *sorted(role_dir.glob("templates/**/*.j2"))]
+    source = "\n".join(p.read_text() for p in files)
+    named = set(re.findall(r"\w+_image\b", source))
+    for function in set(re.findall(r"\b\w+\.\w+(?=\()", source)):
+        named |= shared_builder_images().get(function, set())
+    return [
         (str(k), str(v))
-        for k, v in defaults.items()
-        if str(k).endswith("_image") and isinstance(v, str)
+        for layer, names in ((defaults, defaults.keys()), (group_vars, named))
+        for k, v in layer.items()
+        if k in names and str(k).endswith("_image") and isinstance(v, str)
     ]
-    found += [
-        (str(k), str(v))
-        for k, v in group_vars.items()
-        if str(k).startswith(prefix)
-        and str(k).endswith("_image")
-        and isinstance(v, str)
-    ]
-    return found
 
 
 def built_images(defaults: dict[str, Any]) -> list[str]:
@@ -190,7 +212,7 @@ def glance_lines(
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [
         f"`{image_repository(ref)}` (`{var}`)"
-        for var, ref in image_vars(name, defaults, group_vars)
+        for var, ref in image_vars(role_dir, defaults, group_vars)
     ]
     if images:
         label = "Image" if len(images) == 1 else "Images"

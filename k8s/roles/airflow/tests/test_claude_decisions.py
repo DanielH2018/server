@@ -138,6 +138,18 @@ class FakeLoki:
         return io.BytesIO(json.dumps(body).encode())
 
 
+@pytest.mark.parametrize("service", ["claude-code", "claude-code-desktop"])
+def test_every_query_selects_the_cli_and_the_desktop_app(service):
+    for query in (
+        cd.DECISION_COUNTS,
+        cd.RESULT_COUNTS,
+        cd.USER_SESSIONS,
+        cd.events_query(["s"]),
+    ):
+        selector = re.search(r'service_name=~"([^"]+)"', query)
+        assert selector and re.fullmatch(selector[1], service), query
+
+
 def test_a_full_page_is_halved_and_fetched_again():
     hour_ns = 3600 * 10**9
     loki = FakeLoki(lambda s, e: cd.PAGE_LIMIT if e - s >= hour_ns else 10)

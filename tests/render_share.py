@@ -297,11 +297,11 @@ def is_consumer(path: Path) -> bool:
 
 def fleet_build() -> tuple[list, Callable[[], object]]:
     """The key and compute of the shared fleet render: every render target, every secret key."""
-    from renderer.renderer_lib.context import secret_keys
+    from lib import secret_store
     from renderer.renderer_lib.cluster import select_tags
     from renderer.renderer_lib.placeholders import render_placeholders
 
-    tags, keys = list(select_tags(None)), list(secret_keys())
+    tags, keys = list(select_tags(None)), list(secret_store.names())
     return _fleet_key(tags, keys), lambda: render_placeholders(tags, keys)
 
 

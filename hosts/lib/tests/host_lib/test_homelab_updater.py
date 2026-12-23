@@ -1,6 +1,6 @@
 """`hosts/lib/homelab-updater`'s verdicts, holds and `--clear-hold` levers, against stubs.
 
-Each case is one of H3's *Verification* updater cases, as a pair: the run the design asks for,
+Each case is a pair: the run the design asks for,
 and the same run with the stub answering the other way. `_updater_host.py` is the fake host,
 and `test_homelab_updater_fetch.py` holds the fetch, install and textfile cases.
 

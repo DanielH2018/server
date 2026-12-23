@@ -579,7 +579,7 @@ from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. E
 kind cluster, with fixture tags and a stand-in for the restores. It creates `sops-age` after step 6
 rather than at step 4, to show that the closure cannot decrypt without it.
 
-**Before step 1**, H1's steps 1 to 3 have run: k3s is installed, `cluster-base` is applied under
+**Before step 1**, three things are in place: k3s is installed, `cluster-base` is applied under
 `kustomize-controller`'s field manager, and the read-only token exists.
 
 ```bash
@@ -739,7 +739,7 @@ root and the `flux_sync_suspend` key set to `true`.
 
 ### Why the root is withheld, not suspended
 
-H1's order applied the root suspended and resumed it after the restores. Here the root comes
+The root comes
 from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
 suspended sync render, and it never renders `suspend: false` (D5.1b). A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and
@@ -1120,9 +1120,7 @@ line, and `prod` is reported equal to `last-good` only when both digests were re
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so a reset of
 `prod` after a failed bump would re-apply the older version over upgraded objects. A k8s role
 whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. Three rules in
-`scripts/deploy_tools/promote_lib/forward_only.py` follow from it. The plan is
-`docs/archive/host/h1-cluster-config-to-flux.md`, *Forward-only tags and the
-promote rule*.
+`scripts/deploy_tools/promote_lib/forward_only.py` follow from it.
 
 - **A hold without a reset.** `decide` names, in its `no_reset` output, each forward-only tag
   whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of
@@ -1789,8 +1787,8 @@ the apply, because a Job's pod template is immutable. The census in
 - **Connections.** A Python script in a ConfigMap the Job mounts opens every connection
   through `open_url` in `scripts/renderer/job_files/flux_job_connect.py`, shipped
   byte-identical beside it. A script imports only the modules in the census's
-  `ALLOWED_IMPORTS`, none of which can connect, and builds its request with the helper's
-  `Request`. It reads from the helper only the names in its `__all__`, reaches `urllib` only
+  `ALLOWED_IMPORTS`, none of which can connect, and the modules shipped beside it, which the
+  census reads too. It builds its request with the helper's `Request`. It reads from the helper only the names in its `__all__`, reaches `urllib` only
   through `urllib.error` or `urllib.parse`, and never touches `sys.modules`, so it cannot walk
   through an allowed module to `urllib.request` or `socket`. It uses neither the helper module
   nor `urllib` as a value, and reads no double-underscore name such as `__globals__`. The helper retries a refused or timed-out connect for 60
@@ -1799,12 +1797,11 @@ the apply, because a Job's pod template is immutable. The census in
 - **Fences.** A Job's pod is a caller like any other, so each fenced Service it dials needs a peer
   that admits the Job's labels. Land the peer before the Job. No test checks this.
 - **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
-  client, shipped byte-identical beside a script as the helper is. The
+  client. The
   `pod-scripts-share-one-kube-client` row (`tests/repo/_kube_client_row.py`) fails a pod script
   that reads the ServiceAccount token without it.
 - **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
-  parses it through `scripts/renderer/job_files/flux_job_parse.py`, shipped byte-identical
-  beside it as the helper is. `parse_prom_result` raises on a `"data": null`, so a malformed
+  parses it through `scripts/renderer/job_files/flux_job_parse.py`. `parse_prom_result` raises on a `"data": null`, so a malformed
   answer never reads as an empty one. `parse_prom_vector` also types an instant query's
   samples. `EndpointState` keeps an absent `ready` apart from an explicit `true`, so each
   script states which of the two it counts as ready.

@@ -37,7 +37,7 @@ def test_resolve_vars_expands_a_string_inside_a_dict():
 
 
 def test_resolve_vars_expands_through_a_list_of_dicts():
-    """The shape autofix_bridge_modules uses — the nesting is two levels, not one."""
+    """An expression inside a list of mappings: the nesting is two levels, not one."""
     resolved = resolve_vars(
         {"mods": [{"name": "a.py", "src": "{{ root }}/a.py"}]}, {"root": "/srv"}
     )

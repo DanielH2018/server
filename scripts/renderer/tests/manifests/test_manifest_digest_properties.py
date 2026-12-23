@@ -16,7 +16,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from lib.repo_paths import SHARED_TPL
-from renderer.builders.secret import SecretRef
+from renderer.builders.secret_ref import SecretRef
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.environment import renderer_env
 

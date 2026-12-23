@@ -9,14 +9,12 @@ import copy
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.role_files import cluster_vars_source_path
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest_job import digest_job
+from renderer.renderer_lib.digest_job import digest_job, secret_lines
 
 METRICS_PORT = 9707
 WEBHOOK_KEY = "arr_discord_webhook_url"
@@ -28,7 +26,6 @@ def deployment(
     ctx: Context,
     app: str,
     *,
-    exportarr_image: str,
     rollout_timeout: str,
     log_level: str,
     log_rotate: str,
@@ -59,7 +56,6 @@ def deployment(
         app: `sonarr`, `radarr` or `lidarr`. The object's name, both labels, the container,
             the config volume, the `<APP>__*` env keys, the exportarr subcommand and
             the built image's name derive from it.
-        exportarr_image: The sidecar's pin, from the role's own defaults too.
         rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
         log_level: The app's log level. Upstream's default is debug.
@@ -205,7 +201,7 @@ def deployment(
                     **init,
                     "containers": [
                         container,
-                        exportarr(ctx, app, exportarr_image, additional_metrics),
+                        exportarr(ctx, app, additional_metrics),
                     ],
                     "volumes": volumes,
                 },
@@ -266,9 +262,7 @@ def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:
     return {"name": f"{app.upper()}__SERVER__ALLOWEDHOSTS", "value": ",".join(hosts)}
 
 
-def exportarr(
-    ctx: Context, app: str, image: str, additional_metrics: bool = False
-) -> Manifest:
+def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manifest:
     """The exportarr metrics sidecar of `app`, which reads the app over `localhost`.
 
     It shares the pod's network namespace, so it needs no entry in the app's caller fence,
@@ -279,7 +273,6 @@ def exportarr(
     Args:
         ctx: The role's render context. The app's port is its entry's.
         app: The exportarr subcommand, which selects the API dialect.
-        image: The pin, from the role's own defaults, where Renovate reads it.
         additional_metrics: Pass `--enable-additional-metrics`. Only sonarr's episode
             collector sits behind it, publishing `sonarr_episode_monitored_total`,
             `_unmonitored_total` and `_quality_total` at two more API calls per series per
@@ -287,7 +280,7 @@ def exportarr(
     """
     return {
         "name": "exportarr",
-        "image": image,
+        "image": ctx["k8s_exportarr_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": [app, *(["--enable-additional-metrics"] if additional_metrics else [])],
         "ports": [{"name": "metrics", "containerPort": METRICS_PORT}],
@@ -325,7 +318,7 @@ def exportarr(
 
 
 def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
-    """The first 8 hex digits of the sha256 of `keys`' lines in `cluster-vars.source`.
+    """The first 8 hex digits of the sha256 of `keys`' digest lines (`secret_lines`).
 
     The lines hold each key's ciphertext, so the digest moves when a key rotates and no
     value enters the hash. A Job that embeds it reruns on a rotation that changes nothing
@@ -336,15 +329,12 @@ def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
         keys: The SOPS keys, whose lines are joined by newlines in this order.
 
     Raises:
-        ValueError: `cluster-vars.source` holds no line for one of `keys`.
+        ValueError: No digest line names one of `keys`.
     """
-    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text().splitlines()
-    lines = []
-    for key in keys:
-        found = [line for line in source if line.split()[:1] == [key]]
-        if not found:
-            raise ValueError(f"cluster-vars.source holds no {key}")
-        lines += found
+    held = secret_lines(ctx)
+    if missing := [key for key in keys if key not in held]:
+        raise ValueError(f"no digest line names {missing[0]}")
+    lines = [held[key] for key in keys]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
 
 

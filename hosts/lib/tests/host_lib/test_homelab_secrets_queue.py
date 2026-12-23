@@ -1,6 +1,6 @@
 """`hosts/lib/homelab-secrets` step 5: the HMAC baseline, `pending.json` and its lock.
 
-Each case is one of H4's *Verification* cases for the restart queue. Where a rule has a way to
+Each case covers the restart queue. Where a rule has a way to
 break it, the case is a pair: the run the design asks for, and a run with the state removed or
 damaged that must behave the other way. The tree and the stub `sops` come from _secrets_host.py.
 

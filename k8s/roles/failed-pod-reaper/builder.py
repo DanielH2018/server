@@ -79,7 +79,7 @@ def reaper(
     """
     container = {
         "name": name,
-        "image": ctx["failed_pod_reaper_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/jobs/failed_pod_reaper.py"],
         "env": [

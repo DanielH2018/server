@@ -10,8 +10,8 @@ into `media/music`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=slskd` gates the rollout
 - **Images:** `slskd/slskd` (`slskd_k8s_image`), `ghcr.io/mrusse/soularr`
-  (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`slskd_k8s_wireguard_image`),
-  `python` (`slskd_k8s_track_fetch_image`)
+  (`slskd_k8s_soularr_image`), `python` (`k8s_python_image`), `lscr.io/linuxserver/wireguard`
+  (`k8s_wireguard_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `slskd-config` (no backup (StorageClass longhorn-nobackup)), `media-data` (not
   Longhorn (media-local))

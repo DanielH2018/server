@@ -168,7 +168,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "longhorn_volume_actual_size_bytes, top 10 of 43 tracked volumes. Legend is the PVC name (the volume label is the PV's UUID and not legible on its own).",
+      "description": "longhorn_volume_actual_size_bytes, the top 10 volumes. Legend is the PVC name (the volume label is the PV's UUID and not legible on its own).",
       "fieldConfig": {
         "defaults": {
           "unit": "bytes"
@@ -479,7 +479,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "count(longhorn_volume_last_backup_at > 0) of 43 tracked volumes. The B2 backup target is currently disarmed, so the other volumes reading 0 is a deliberate condition, not a failure — this panel is scoped to volumes that have ever completed a backup rather than showing a raw 29-zero 'stale backup' alarm.",
+      "description": "Volumes that have ever completed a backup, which is the daily and weekly tiers together. A volume in Longhorn's no-backup job group is not counted, so this is lower than the volume count by design.",
       "fieldConfig": {
         "defaults": {
           "color": {

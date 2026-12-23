@@ -57,9 +57,9 @@ def test_the_ci_split_balances_test_seconds_and_prebuilds_together():
     """The Verify-by's leg gap, projected: the legs holding the census files carried 64 runner
     seconds more prebuild than the split projected, which is the 14-17s gap CI measured."""
     files = pytest_shard.census()
-    packed = pytest_shard.packing_seconds(files, pytest_shard.load_runner_weights())
+    weights = dict.fromkeys(files, 1.0)
     loads = [
-        _projected(pytest_shard.shard_files(i, CI_SHARDS, files), packed)
+        _projected(pytest_shard.shard_files(i, CI_SHARDS, files, weights), weights)
         for i in range(1, CI_SHARDS + 1)
     ]
     assert max(loads) - min(loads) < RESOLVABLE_SPREAD_SECONDS, loads

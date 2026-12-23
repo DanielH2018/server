@@ -75,6 +75,9 @@
         # does not exit sleep mode.
         - conditions: "{{ act == 'button_2_press_release' }}"
           sequence:
+            - service: script.bedroom_wake_hand_level
+              data:
+                level: 3
             - service: script.bedroom_bedtime
         - conditions: "{{ act == 'button_2_hold_release' }}"
           sequence:
@@ -84,6 +87,9 @@
                   target:
                     entity_id: light.bedroom_lights
               else:
+                - service: script.bedroom_wake_hand_level
+                  data:
+                    level: 3
                 - service: scene.turn_on
                   target:
                     entity_id: scene.bedroom_nightlight
@@ -151,6 +157,9 @@
                 light_step_pct: 12
             - if: "{{ is_state('timer.bedroom_light_dial', 'active') }}"
               then:
+                - service: script.bedroom_wake_hand_level
+                  data:
+                    level: "{{ state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55 + light_step_pct * step }}"
                 # From off, a bare brightness step lights an unchosen colour and leaves the colour
                 # tracker stale, so bedroom_color_track reads it as manual and parks.
                 - if: "{{ step > 0 and is_state('light.bedroom_lights', 'off') }}"
@@ -220,13 +229,17 @@
 # 90 for: 30s`.
 - id: bedroom_presence_blip
   alias: Bedroom presence blip too bright
-  description: Soft acknowledgement flash when presence is detected on arrival but the lux gate blocks auto-on.
+  description: Soft acknowledgement flash when presence is detected on arrival but the lux gate blocks auto-on; never in sleep mode.
   mode: single
   trigger:
     - platform: state
       entity_id: binary_sensor.aqara_fp300_presence
       to: "on"
   condition:
+    # The FP300 loses a still sleeper, and finding them again reads as an arrival.
+    - condition: state
+      entity_id: input_boolean.bedroom_sleep_mode
+      state: "off"
     # Didn't deliberately kill the lights.
     - condition: state
       entity_id: input_boolean.bedroom_manual_off
@@ -251,9 +264,10 @@
     - service: script.bedroom_blip
 
 # Not during the wake ramp: the FP300 drops a motionless sleeper, so a 5-min 'empty' is false.
+# bedroom_wake_ramp turns off the lights of a room left during the ramp, 30 min after it.
 - id: bedroom_absence_off
   alias: Bedroom absence off
-  description: Turn off the bedroom lights after the room has been empty for 5 minutes, except during the morning wake ramp (the FP300 can drop a motionless sleeper).
+  description: Turn off the bedroom lights after the room has been empty for 5 minutes, except during the morning wake ramp (the FP300 can drop a motionless sleeper); bedroom_wake_ramp covers a room left during the ramp.
   mode: single
   trigger:
     - platform: state
@@ -303,6 +317,37 @@
         - service: input_boolean.turn_off
           target:
             entity_id: input_boolean.bedroom_manual_off
+
+# Triggers on the service call, not the lights: a level whose reply is lost never shows in HA, and
+# neither does its user_id. It runs before the lights change.
+- id: bedroom_wake_hand_level_detect
+  alias: Bedroom wake hand level detect
+  description: A light level set by voice, a scene or the dashboard during the wake ramp wins over it; a dimmer one stops the wake light for that morning.
+  mode: queued
+  max: 10
+  trigger:
+    - platform: event
+      event_type: call_service
+      event_data:
+        domain: light
+        service: turn_on
+  condition:
+    - condition: template
+      value_template: >-
+        {% set ids = trigger.event.data.service_data.entity_id | default([]) %}
+        {{ trigger.event.context.user_id is not none
+           and 'light.bedroom_lights' in ([ids] if ids is string else ids | list) }}
+  action:
+    - variables:
+        level: >-
+          {% from 'lighting.jinja' import asked_level %}
+          {{ asked_level(trigger.event.data.service_data, state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55) }}
+    # A bare "on" and a color change name no level.
+    - condition: template
+      value_template: "{{ level != '' }}"
+    - service: script.bedroom_wake_hand_level
+      data:
+        level: "{{ level }}"
 
 # Color only, so no lux feedback loop; 'auto' = live color within ~150K of the expected_color_temp.
 - id: bedroom_color_track

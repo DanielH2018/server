@@ -10,7 +10,8 @@ and the bedtime/wake routines that drive them.
   brightness ±12%.
   - **B1 (Power):** a press smart-toggles — on runs `bedroom_apply_natural` ungated; off turns the
     lights off and sets manual-off. A hold resets to auto: it clears overrides and re-syncs
-    lux-gated via `bedroom_apply_natural_gated` plus the fan.
+    lux-gated via `bedroom_apply_natural_gated` plus the fan. Both resume a wake light that a
+    hand-set level had stopped.
   - **B2 (Sleep):** a press runs `script.bedroom_bedtime` (a 30-min fade when the lights are on;
     sleep mode alone when they are off). A hold toggles sleep — in sleep mode with the lights on,
     it turns the lights off (stays in sleep mode, fan quiet); otherwise it calls
@@ -30,9 +31,9 @@ and the bedtime/wake routines that drive them.
   and runs holds roughly 3×; the release events are mutually exclusive, exactly one per gesture.
 
   The LIGHT button (B1) calls `script.bedroom_exit_sleep` first, clearing `sleep_mode` and AL
-  sleep mode. Using the normal lights releases the night state — the daytime sleep-exit the
-  morning reset otherwise owns — closing the "very red" trap where a stuck `sleep_mode` made B1's
-  `apply_natural` serve the amber nightlight. B2 is the Sleep button and deliberately does NOT
+  sleep mode. Inside the wake window it also resumes a stopped wake light. Using the normal lights
+  releases the night state — the daytime sleep-exit the morning reset otherwise owns — closing the
+  "very red" trap where a stuck `sleep_mode` made B1's `apply_natural` serve the amber nightlight. B2 is the Sleep button and deliberately does NOT
   exit sleep — that's the point of it.
 
   The FAN button (B4) is **fan-only**: it clears the `sleep_mode` flag (un-caps `apply_fan` from
@@ -98,7 +99,8 @@ and the bedtime/wake routines that drive them.
 - **Too-bright arrival blip (since 2026-06-19).** `automation.bedroom_presence_blip_too_bright` is a
   sibling of `bedroom_presence_on`: same arrival edge (`binary_sensor.aqara_fp300_presence` -> on),
   but the lux gate is **inverted** (`binary_sensor.bedroom_auto_light_allowed` == off) plus
-  `manual_off` off, `person home`, and lights off. When you walk in but it's too bright to
+  `manual_off` off, `bedroom_sleep_mode` off, `person home`, and lights off. Sleep mode is there because
+  the FP300 loses a still sleeper, and finding them again reads as an arrival. When you walk in but it's too bright to
   auto-light, it calls `script.bedroom_blip` (off -> 15% warm 2700K ~1s -> off) so you get an
   acknowledgement instead of silence. `bedroom_blip` is the inverse of `bedroom_alert_pulse` — it
   needs NO `scene.create` snapshot because it only runs with the lights already off, so a plain
@@ -196,12 +198,16 @@ and the bedtime/wake routines that drive them.
     and the resend carries none.
   - **`bedroom_color_track` does not write while the FP300 reads `off`,** so a bulb that is still
     falsely `on` after the last retry is not relit in an empty room.
+  - **An arrival still lights the room.** When the reply stays lost past the retries, the group reads
+    `on` in a dark room. The `lights_lit` macro does not believe an `on` above 10% that has not changed
+    for 3 min while the FP300 reads under 1 lx.
 - **Light/fan mediator — single guarded writer (Phase 2, since 2026-06-22).** AUTO/programmatic
   writes of `light.bedroom_lights` go through `script.bedroom_lights_set(reason)` and of
   `fan.tower_fan` through `script.bedroom_fan_set(reason)`. The light gate is the tested
   `light_decision(reason, …)` macro in `lighting.jinja`: `presence` is GATED (manual_off/sleep/home/
-  presence/lux/light-off — the conditions that used to live on `bedroom_presence_on`); `natural`/
-  `wake`/`off` are pass-through (the caller pre-gates). The mediator DELEGATES to the existing
+  presence/lux/light-off — the conditions that used to live on `bedroom_presence_on`); `wake` yields to a
+  level set by hand (*A level set by hand wins over the wake light* below); `natural`/`off` are
+  pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
   `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
   `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
@@ -248,7 +254,8 @@ and the bedtime/wake routines that drive them.
   `script.bedroom_apply_natural` sets the bedroom group to what it would be with no manual
   intervention RIGHT NOW: an ordered `choose:` of time-based **exceptions** (brightness overrides
   on AL's natural color) with **AL color + ambient-fill brightness (`natural_brightness(hour,
-  illuminance)` macro) as `default:`**. AL is a color source at turn-on; the per-minute
+  illuminance)` macro) as `default:`**. The `ambient_lux` macro gives it 0 lx while the lights are above
+  the nightlight and for 2 min after they go off, because the FP300 then reads the lamps and not the day. AL is a color source at turn-on; the per-minute
   `automation.bedroom_color_tracking` (id `bedroom_color_track`) slow-drifts color toward AL every
   5 min while in auto so brightness sticks but color follows the sun (see item 5b in the brief).
   The FIRST exception is the night-time dim nightlight (`scene.bedroom_nightlight`) when
@@ -411,7 +418,8 @@ and the bedtime/wake routines that drive them.
   still running and the lights were still on when it fired, so the
   bedtime nightlight would otherwise hold the room at amber 3% all day (#2509). The night counts as
   running while `bedroom_sleep_mode` or AL's sleep switch is on: a Tap Dial B4 tap clears only the
-  first. It reads the states
+  first. It also counts while the lights show the nightlight itself and no wake has started since
+  (`nightlight_left_on`), because an arrival between 00:00 and 05:00 gets the nightlight without either. It reads the states
   in a `variables:` step BEFORE `script.bedroom_clear_overrides`, because that script is what turns
   both off. Any other morning leaves the lights alone, so a scene set after a real wake is
   never clobbered. **The wake ramp is gated on the GEOFENCE
@@ -433,16 +441,41 @@ and the bedtime/wake routines that drive them.
   - **A later alarm the same morning does not pause the ramp.** The operator ruled on 2026-12-22 that
     the first ramp finishes, whatever the watch's next alarm says.
   - **An alarm inside a running ramp belongs to that wake.** `bedroom_morning_reset` still clears the
-    overrides at that alarm, so lights turned off mid-ramp come back, at the running ramp's level.
+    overrides at that alarm, so lights turned off mid-ramp come back, at the running ramp's level. A
+    level set by hand stays, dimmer or brighter.
   - **An alarm after the ramp starts its own ramp,** from 1%.
 - **Fallback wake.** `bedroom_fallback_wake` starts a wake at 05:00 on a weekday when the watch has no
   alarm dated today. It stamps `input_datetime.bedroom_last_wake`, clears the overnight overrides and
   applies the first frame. It starts whatever `input_boolean.bedroom_manual_off` holds and clears it,
   the same way the alarm reset does: a night that ended with manual-off on otherwise got no wake at
   all (#8381). The ramp itself honours manual-off, so a Tap Dial "off" mid-ramp stops it.
+- **A level set by hand wins over the wake light.** The operator ruled on 2026-12-23 that a dimmer
+  level stops the wake light for that morning, as "off" does, and that a brighter one holds until the
+  ramp passes it. The watch's alarm is not affected.
+  - **What counts as a hand.** `bedroom_wake_hand_level_detect` hears each `light.turn_on` of the group
+    that carries a `user_id`: voice, the dashboard, a scene. The Tap Dial's writes carry none, so its
+    light dial, B2 press and B2 hold call `script.bedroom_wake_hand_level` themselves. A new control
+    that writes a level from an automation has to call it too.
+  - **A lost Zigbee reply cannot stop the ramp.** The script records what the person asked for
+    (`dims_the_wake`), never what the bulbs read. A bulb that reads too bright holds a frame back only
+    in a wake where a person set a level (`wake_frame_due`).
+  - **Where it is recorded.** A dimmer level stamps `input_datetime.bedroom_wake_released`, so that wake
+    sends no more frames and no release. Any level stamps `input_datetime.bedroom_wake_hand_level`. The
+    next wake is later than both stamps, so nothing has to clear them.
+  - **Dimmed to nothing is "off".** A light dial turned down to 0% in the wake window sets manual-off.
+  - **To get the wake light back,** press or hold button 1.
+- **A room left during the wake goes dark 30 min after it.** `bedroom_absence_off` fires once, 5 min
+  after the FP300 reads empty, and the wake window blocks it. So `bedroom_wake_ramp` turns the lights
+  off from 30 min after the window, once the FP300 has read empty for 5 min (`wake_absence_due`). The
+  operator chose 30 min on 2026-12-23, because the FP300 can lose someone who dozes on. It acts once:
+  lights that such a person asks for afterwards stay on. The check reads the saved wake anchor. A restart
+  inside the 30 min, or across their end, therefore does not lose it.
+  `bedroom_absence_off` still applies once the window ends, and it can come first. Its 5 min start when
+  the FP300 begins to read empty, so a person who leaves in the ramp's last 5 min, or later, gets a dark
+  room 5 min after that reading. So does an empty room when Home Assistant restarts after the ramp.
 - **Each wake goes back to Adaptive Lighting once.** At the end of the ramp, `bedroom_wake_ramp`
-  releases AL's manual control and stamps
-  `input_datetime.bedroom_wake_released`. The `wake_release_due` macro compares that stamp with the
+  releases AL's manual control, stamps `input_datetime.bedroom_wake_released` and saves the stamp to
+  disk, because a kill would otherwise bring the old one back and release the lights twice. The `wake_release_due` macro compares that stamp with the
   wake anchor, so a light dimmed by hand after the release keeps its level. A tick missed at the
   ramp's end is made up until 45 min after it. Lit lights wait for that while manual-off is on or
   nobody is home. Lights that are off are stamped as released at once, so lights turned back on

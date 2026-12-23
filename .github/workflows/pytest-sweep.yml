@@ -1,9 +1,13 @@
 name: pytest-sweep
 
 # Runs every test module on master's head once a day, with no selection. ci.yml's pytest legs
-# run a pull request's selection from `scripts/dev/affected_tests.json`, and a row there can
-# be older than a dependency its module gained since. This run is the one that finds such a
-# module without being told where to look (`docs/deploy/ci/ci-throughput.md`).
+# run a pull request's selection from the affected-tests table, and a row there can be older
+# than a dependency its module gained since. This run is the one that finds such a module
+# without being told where to look (`docs/deploy/ci/ci-throughput.md`).
+#
+# The `tables` job rebuilds that table and the runner-seconds table the legs are packed on, and
+# uploads both as one artifact, which `scripts/lib/suite_tables.py` fetches. A dispatch on a
+# branch uploads them too, and no reader takes them: it reads only what a master run stored.
 #
 # It then runs the tests marked `image`, which addopts deselects from the suite and image-leg.yml
 # runs only on a pull request whose diff matches its `paths:`. They run `docker run`, so the
@@ -19,9 +23,9 @@ name: pytest-sweep
 # red sweep under that name would hold every landing behind a SHA whose own run was green.
 # ENFORCED by the pytest-sweep-* rows of tests/repo/census_rows/test_census_rows_workflows.py.
 #
-# The run reaches the operator through two GitHub issues, one for the tests and one for the
-# checks, which `scripts/dev/scheduled_report.py` opens on a red or cancelled job and closes on
-# the next green one.
+# The run reaches the operator through three GitHub issues, one each for the tests, the checks
+# and the tables, which `scripts/dev/scheduled_report.py` opens on a red or cancelled job and
+# closes on the next green one.
 #
 # It is its own workflow for the reasons renovate-config-canary.yml gives: a `schedule:` on
 # ci.yml would run every job and the gate, in the head SHA's concurrency group.
@@ -148,17 +152,84 @@ jobs:
             exit 1
           fi
 
+  # Its own job, so a red test or a suite that hits its time limit still leaves fresh tables.
+  # `record` runs every module alone under `strace`, which took 2,449s at four jobs here, and a
+  # module that fails or skips gets no row and runs on every pull request.
+  tables:
+    name: test tables (nightly sweep)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90 # about twice a recording and the setup before it
+    permissions:
+      contents: read
+      actions: read # lists and downloads the tables and CI's leg logs
+    env:
+      UV_NO_GROUP: lint
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # several tests read git history and worktree state
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: $/.github/actions/pytest-tools
+      # Unpacked rather than installed, as pytest-tools does with its apt packages: no `sudo`.
+      - name: Unpack strace where PATH finds it
+        run: |
+          set -euo pipefail
+          debs=$(mktemp -d)
+          lists="$RUNNER_TEMP/strace-lists"
+          private=(-o "Dir::State::Lists=$lists/lists" -o "Dir::Cache=$lists/cache" -o Debug::NoLocking=1)
+          download() { (cd "$debs" && apt-get "$@" download strace); }
+          download || {
+            mkdir -p "$lists/lists/partial" "$lists/cache/archives/partial"
+            apt-get -q "${private[@]}" update && download "${private[@]}"
+          }
+          dpkg-deb -x "$debs"/strace_*.deb "$debs/root"
+          install -m 0755 "$debs/root/usr/bin/strace" "$HOME/.local/bin/strace"
+          strace -V | head -n 1
+
+      # The recorder's one end-to-end test runs only here: it skips without `strace`, and under
+      # `record`, which is itself a tracer. A broken trace would give short rows.
+      - name: Check the recorder against a real trace
+        id: traced
+        run: uv run python -m pytest -n0 -p no:cacheprovider scripts/dev/tests/ci/test_affected_record_traced.py
+
+      # The weights are merged into the stored ones: most CI runs measure only a selection.
+      - name: Fetch the stored tables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run python scripts/dev/pytest_shard.py --fetch
+      - name: Refresh the runner weights from CI's logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run python scripts/dev/pytest_shard.py --refresh-runner 3
+
+      # A failed refresh still records and stores, with the weights already there.
+      - name: Record every test module
+        id: record
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/dev/affected_tests.py record --jobs 4
+
+      - name: Store the tables
+        if: ${{ !cancelled() && steps.traced.outcome == 'success' && steps.record.outcome == 'success' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pytest-suite-tables
+          path: scripts/dev/suite_tables/
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+
   # `issues: write` sits on this job alone, which runs one script and no test.
   report:
     name: report the sweep
-    needs: [sweep, checks]
+    needs: [sweep, checks, tables]
     if: ${{ always() && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
-      actions: read  # the scheduled-run reads of the stopped-schedule watch
+      actions: read  # the scheduled-run and artifact reads of the watch
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -188,6 +259,16 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW-checks" \
+            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
+      - name: Open, update or close the test-tables issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.tables.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW-tables" \
             --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
       # always(), so a failed report above never skips the watch, and a failed watch fails no report.
       - name: Open or close each stopped-schedule issue

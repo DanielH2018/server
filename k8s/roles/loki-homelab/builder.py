@@ -89,7 +89,7 @@ def deployment(ctx: Context) -> Manifest:
     ready = {"path": "/ready", "port": 3100}
     container = {
         "name": "loki",
-        "image": ctx["loki_homelab_k8s_image"],
+        "image": ctx["k8s_loki_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": ["-config.file=/etc/loki/loki.yaml"],
         "securityContext": workload.hardened_security_context(non_root=True),

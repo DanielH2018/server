@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The container case for the Pi's held Docker engine.
 
-H7's *Verification* names the proof: a dummy `docker-ce` at version A is installed and held, the
+The proof: a dummy `docker-ce` at version A is installed and held, the
 real homelab-daniel-pi pins docker-ce to version B, and after a homelab-updater run docker-ce is
 still at A and `homelab_docker_engine_pending` reads 1. The package declares no engine Depends,
 so the updater never asks apt to move the engine, and the hold is apt's to keep.

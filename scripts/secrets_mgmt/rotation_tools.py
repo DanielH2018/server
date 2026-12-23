@@ -20,15 +20,14 @@ from zoneinfo import ZoneInfo
 import yaml
 
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.git import git
-from lib.json_types import as_object
 from secrets_mgmt.secrets_lib.registry_model import (
     Registry,
     dump_registry,
     parse_registry,
 )
-from secrets_mgmt.sops_io import REPO, SECRETS_FILE
+from secrets_mgmt.sops_io import REPO
 
 REGISTRY_FILE = os.path.join(REPO, "secrets", "secret_rotation.yml")
 
@@ -46,13 +45,6 @@ def today() -> dt.date:
     shell happens to carry.
     """
     return dt.datetime.now(tz=ZoneInfo("America/Chicago")).date()
-
-
-def sops_names(path: str = SECRETS_FILE) -> list[str]:
-    """Top-level secret keys from the (encrypted) store — values stay encrypted."""
-    with open(path) as fh:
-        data = as_object(yaml_fast.safe_load(fh) or {}, path)
-    return sorted(k for k in data if k != "sops")
 
 
 def load_registry(path: str | os.PathLike = REGISTRY_FILE) -> Registry:
@@ -113,5 +105,5 @@ class RotationTools:
     today: Callable[[], dt.date] = today
     load_registry: Callable[..., Registry] = load_registry
     save_registry: Callable[..., None] = save_registry
-    sops_names: Callable[..., list[str]] = sops_names
+    sops_names: Callable[..., list[str]] = secret_store.names
     tier_days: Mapping[str, int | None] = DEFAULT_TIER_DAYS

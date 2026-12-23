@@ -129,7 +129,9 @@ row to show it. Some lint rules therefore read the prose itself.
 - `vanished-identifier` (error) runs only under `lint --changed-since <ref>`, which is what
   the `facts-lint-changed` hook passes. It takes the identifier-shaped tokens on the lines the
   branch removed from non-Markdown files: six or more characters holding `_`, `.`, `/` or `-`,
-  and not a version or a number. It keeps the ones that no tracked non-Markdown file holds and
+  and not a version or a number. A removed line in a path the docs-refresh cron stages
+  (`scripts/lib/repo_paths.py:CRON_STAGED`) does not count.
+  It keeps the tokens that no tracked non-Markdown file holds and
   no tracked path ends with. Any section that still names one in backticks is a finding,
   whether or not the branch edited that section. The branch runs from the merge base with
   `<ref>` to the working tree, so a commit that fixes its own sentence stays silent. Versions

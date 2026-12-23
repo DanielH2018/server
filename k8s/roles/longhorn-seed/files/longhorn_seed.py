@@ -56,6 +56,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from flux_job_kube import Kube
+from lib.longhorn_lib.longhorn_backups import (
+    B2_TARGET,
+    GROUP_LABEL_PREFIX,
+    WEEKLY_SHARD_PREFIX,
+    rfc3339_to_epoch,
+)
 from seed_backup import (
     LONGHORN_NAMESPACE,
     backup_manifest,
@@ -68,10 +74,6 @@ API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 LONGHORN = f"/apis/longhorn.io/v1beta2/namespaces/{LONGHORN_NAMESPACE}"
 
-# Contract with the cluster, held equal to longhorn_backups.py by tests/test_longhorn_seed.py.
-LABEL_PREFIX = "recurring-job-group.longhorn.io/"
-WEEKLY_SHARD_PREFIX = "weekly-backup-d"
-B2_TARGET = "default"
 SEED_PREFIX = "seed-"
 
 # One seed per run bounds the run to one Snapshot wait, inside the gate Kustomization's timeout.
@@ -113,9 +115,9 @@ class Volume:
             name=str(metadata.get("name") or ""),
             claim=f"{kubernetes.get('namespace') or ''}/{kubernetes.get('pvcName') or ''}",
             groups=frozenset(
-                key.removeprefix(LABEL_PREFIX)
+                key.removeprefix(GROUP_LABEL_PREFIX)
                 for key, value in labels.items()
-                if key.startswith(LABEL_PREFIX) and value == "enabled"
+                if key.startswith(GROUP_LABEL_PREFIX) and value == "enabled"
             ),
             target=str((item.get("spec") or {}).get("backupTargetName") or B2_TARGET),
         )
@@ -149,21 +151,9 @@ class BackupCR:
         return cls(
             name=str(metadata.get("name") or ""),
             volumes=frozenset(str(n) for n in names if n),
-            created_s=_epoch(metadata.get("creationTimestamp")),
+            created_s=rfc3339_to_epoch(str(metadata.get("creationTimestamp") or "")),
             failed=status.get("state") == "Error",
         )
-
-
-def _epoch(stamp: object) -> float | None:
-    if not isinstance(stamp, str):
-        return None
-    try:
-        parsed = datetime.datetime.fromisoformat(stamp)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return None
-    return parsed.timestamp()
 
 
 def ready(snapshot: Mapping) -> bool:

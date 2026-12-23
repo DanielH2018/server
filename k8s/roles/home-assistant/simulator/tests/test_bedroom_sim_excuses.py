@@ -1,0 +1,156 @@
+"""What the bedroom simulator's promises leave out: behaviour that is accepted, and days that prove nothing."""
+
+from collections.abc import Callable
+from datetime import datetime
+
+import pytest
+from _bedroom_journal import (
+    Row,
+    act,
+    clock,
+    day,
+    fan,
+    fault,
+    light,
+    person,
+    push,
+    reads,
+    restart,
+)
+from bedroom.day import ZONE
+from bedroom.room import NEXT_ALARM, PRESENCE, TRACKER
+from bedroom.rules import judge
+from test_bedroom_sim_rules import ALARM, DAYS, HOT, IN_BED, IN_THE_ROOM, WATCHED
+
+# A behaviour the operator accepted, or a day that proves nothing, is no breach.
+EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
+    "the FP300 is held by the running fan": lambda: (
+        "an_empty_room_goes_dark",
+        [
+            *DAYS["an_empty_room_goes_dark"][0],
+            fault("11:00", "presence-sticks", "23:59"),
+        ],
+    ),
+    "a room left during the wake goes dark half an hour after it": lambda: (
+        "an_empty_room_goes_dark",
+        [*IN_BED, ALARM, light("07:29", 98), person("07:10", "house")]
+        + [light("08:01", 0)],
+    ),
+    "the wake light passes a brighter level the person set": lambda: (
+        "a_hand_set_level_is_kept",
+        [*IN_BED, light("07:05", 7), ALARM, act("07:05:30", "voice", 20)]
+        + [light("07:05:31", 20), light("07:22", 26)],
+    ),
+    "a second alarm rings while the first one's ramp runs": lambda: (
+        "the_wake_light_reaches_full",
+        [
+            *DAYS["the_wake_light_reaches_full"][0],
+            light("07:20", 60),
+            light("07:29", 98),
+            ("07:25", "alarm", {"at": clock("07:25")}),
+        ],
+    ),
+    "the person wakes in a dark room and stays in bed": lambda: (
+        "a_dark_room_lights_for_a_person",
+        [*IN_BED, reads("00:01", PRESENCE, "on"), person("08:00", "room")],
+    ),
+    "the person sets the light from outside the room": lambda: (
+        "a_hand_set_level_is_kept",
+        [
+            person("10:00", "house"),
+            act("10:05", "voice", 20),
+            light("10:05:02", 20),
+            light("10:12", 0),
+        ],
+    ),
+    "the person lights the empty room by voice": lambda: (
+        "an_empty_room_goes_dark",
+        [person("10:00", "house"), act("10:05", "voice", 40), light("10:05:01", 40)],
+    ),
+    "the FP300 misses the person who asks for light and then leaves": lambda: (
+        "an_empty_room_goes_dark",
+        [
+            person("10:00", "room"),
+            act("10:05", "voice", 40),
+            light("10:05:01", 40),
+            person("10:30", "house"),
+        ],
+    ),
+    "the person starts the fan from outside the house": lambda: (
+        "a_hand_set_fan_is_kept",
+        [
+            reads("10:00", TRACKER, "not_home"),
+            act("10:05", "fan_app", 100),
+            fan("10:05", 9),
+            fan("10:30", 0),
+        ],
+    ),
+    "a late alarm puts the wind-down after midnight": lambda: (
+        "the_bedtime_prompt_comes",
+        [
+            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 9, 30, tzinfo=ZONE)),
+            *DAYS["the_bedtime_prompt_comes"][0],
+        ],
+    ),
+    "a second wake opens while the lights are still at full": lambda: (
+        "a_wake_starts_gently",
+        [
+            *DAYS["a_wake_starts_gently"][0],
+            light("06:30", 100),
+            ("06:45", "bulb", {"command": {"state": "ON", "brightness": 255}}),
+        ],
+    ),
+    "the person turns the dial right after a voice level": lambda: (
+        "a_hand_set_level_is_kept",
+        [
+            *IN_THE_ROOM,
+            act("10:05", "voice", 20),
+            act("10:05:06", "dial", "dial_rotate_right_step"),
+            light("10:05:07", 32),
+        ],
+    ),
+    "Adaptive Lighting takes over a hand-set level when the ramp ends": lambda: (
+        "a_hand_set_level_is_kept",
+        [
+            *WATCHED,
+            ALARM,
+            person("07:05", "room"),
+            act("07:20", "voice", 80),
+            light("07:20:02", 80),
+            light("07:30:01", 60),
+        ],
+    ),
+    "the dial turns the lights while the fan stands still": lambda: (
+        "a_hand_set_fan_is_kept",
+        [act("10:00", "dial", "dial_rotate_left_step"), fan("11:00", 4)],
+    ),
+    "the person dims the wake light": lambda: (
+        "the_wake_light_reaches_full",
+        [*DAYS["the_wake_light_reaches_full"][0], act("07:05", "voice", "off")],
+    ),
+    "Home Assistant went down while the person was leaving": lambda: (
+        "leaving_home_turns_things_off",
+        [*DAYS["leaving_home_turns_things_off"][0], *restart("11:05", "11:06")],
+    ),
+    "an unclean restart forgets an alert it sent": lambda: (
+        "an_alert_comes_once",
+        [
+            *DAYS["an_alert_comes_once"][0],
+            ("10:10", "ha", {"state": "killed"}),
+            push("10:12", HOT, "Bedroom temp is 95"),
+        ],
+    ),
+    "the phone has no internet": lambda: (
+        "a_crossed_limit_always_alerts",
+        [
+            *DAYS["a_crossed_limit_always_alerts"][0],
+            fault("09:00", "offline:internet", "23:59"),
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("why", EXCUSED)
+def test_an_accepted_behaviour_is_clean(why: str) -> None:
+    name, rows = EXCUSED[why]()
+    assert judge(day(*rows), name) == []

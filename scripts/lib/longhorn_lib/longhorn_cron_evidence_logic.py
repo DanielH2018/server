@@ -6,8 +6,7 @@ read injected, no cluster needed to test it.
 Check 9 reads what each job SAID. Check 10 reads whether it ran at all. They are
 separate arms because silence and a bad verdict are different faults with different fixes.
 
-- The **filesystem trim** is Longhorn's `trim` RecurringJob (H2.2c of
-  docs/archive/host/h2-shrink-host-plane.md). Its arm reads the CronJob Longhorn
+- The **filesystem trim** is Longhorn's `trim` RecurringJob. Its arm reads the CronJob Longhorn
   creates for it, that CronJob's newest Job, and the Job's pod log. The pod log is the evidence,
   because longhorn-manager logs a per-volume failure and can still finish the Job as succeeded.
 - The **B2 Object Lock sweep** is a host timer. Its arm reads its journal tag (`b2-retention`),
@@ -23,19 +22,19 @@ import re
 from collections.abc import Callable
 from typing import NamedTuple
 
-# Resolves via longhorn_backup_health.py's own sys.path.insert, exactly as the sibling logic
-# module's does: host_lib.py sits beside `lib/`, which holds this package, not inside it.
+# Resolves via longhorn_backup_health.py's own sys.path.insert: host_lib.py sits beside `lib/`,
+# which holds this package, not inside it.
 import sys as _sys
 from pathlib import Path as _Path
 
-# In the checkout, `hosts/lib` holds host_lib.py and `scripts/lib` holds this package. On a
-# host both sit under the reader's directory, which is already on sys.path, so these inserts
-# name directories that do not exist there and change nothing.
+# DECIDED: a shared module keeps its own insert of `hosts/lib`. On a host the directory does
+# not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. (ADR-0039)
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
 
 import host_lib
-from host_lib import rfc3339_to_epoch
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
+
+from .longhorn_backups import rfc3339_to_epoch
 
 # ── the trim: Longhorn's `trim` RecurringJob ────────────────────────────────────────────────
 

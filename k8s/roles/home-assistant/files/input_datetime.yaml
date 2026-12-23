@@ -17,10 +17,18 @@ bedroom_last_wake:
   has_date: true
   has_time: true
   icon: mdi:weather-sunset-up
-# When the last wake's lights went back to Adaptive Lighting. Written by the release branch of
-# bedroom_wake_ramp, which skips a wake this stamp is later than.
+# When the last wake let go of the lights. Written by the release branch of bedroom_wake_ramp, and by
+# script.bedroom_wake_hand_level when a person dims the lights below the ramp. A wake this stamp is
+# later than sends no more frames and no release.
 bedroom_wake_released:
   name: Bedroom wake released
   has_date: true
   has_time: true
   icon: mdi:weather-sunny
+# When a person last set a light level during a wake. Written by script.bedroom_wake_hand_level. A level
+# brighter than the ramp holds only in a wake this stamp is later than.
+bedroom_wake_hand_level:
+  name: Bedroom wake hand level
+  has_date: true
+  has_time: true
+  icon: mdi:hand-back-right

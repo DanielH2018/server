@@ -30,21 +30,10 @@ rather than made byte-identical:
 import datetime as _dt
 import re
 
-# host_lib resolves via longhorn_backup_health.py's own sys.path.insert(0, <own dir>), which
-# runs before it imports this module. That directory holds host_lib.py and `lib/`, which holds
-# this package (/usr/lib/homelab/longhorn-backup-health/, k3s-host-checks).
-# In the checkout the insert below stands in for that copy.
-import sys as _sys
-from pathlib import Path as _Path
-
-# DECIDED: a shared module keeps its own insert of `hosts/lib`. On a host the directory does
-# not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. (ADR-0039)
-_sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
-
-import host_lib
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 
 from . import longhorn_backups
+from .longhorn_backups import rfc3339_to_epoch
 
 # 6h slack after a volume's first scheduled run before it is called uncovered. Hardcoded in the
 # original script too (`GRACE_SLACK_S=$(( 6 * 3600 ))`), not templated.
@@ -56,10 +45,6 @@ GRACE_SLACK_S = 6 * 3600
 NO_COPY_GRACE_S = 24 * 3600 + GRACE_SLACK_S
 
 _STAMP_RE = re.compile(r"[0-9]+")
-
-# Shared with scripts/backup/longhorn_reap_lib/logic.py in host_lib.py: the two had
-# already diverged, with only this module's copy tolerant of fractional seconds.
-rfc3339_to_epoch = host_lib.rfc3339_to_epoch
 
 
 def first_run_after(from_s: float, hhmm: str | None, dow: str) -> int:

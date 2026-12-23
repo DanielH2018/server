@@ -12,8 +12,8 @@ and the *Mode* bullet below says why.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-restore-drill` gates the
   rollout
-- **Images:** `alpine/k8s` (`longhorn_restore_drill_runner_image`), `python`
-  (`k3s_longhorn_restore_drill_image`)
+- **Images:** `python` (`k8s_python_image`), `alpine/k8s` (`k8s_kubectl_image`), `postgres`
+  (`k8s_postgres_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `${DRILL}` (no declared tier (runtime claim named by a shell variable))
 <!-- /generated_from -->
@@ -80,8 +80,8 @@ volume into a NEW volume, checks the data in a throwaway pod, and tears everythi
 - **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres directory must
   start**, or the run fails before the success stamps
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`).
-- **The `postgres` container runs `airflow_k8s_postgres_image`**, so an Airflow major
-  upgrade moves the drill.
+- **The `postgres` container runs `k8s_postgres_image`**, so the databases' major upgrade
+  moves the drill.
 
 ## Required evidence is the pod log; the runner image is BusyBox
 

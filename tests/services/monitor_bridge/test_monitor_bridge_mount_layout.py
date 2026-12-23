@@ -1,24 +1,16 @@
-"""The pod's `/app` — flat ConfigMap keys mounted back at nested paths — must import.
+"""Each pod that mounts modules at nested paths must import from its rendered ConfigMaps.
 
-monitor-bridge's modules are packages under files/ (`bridge/`, `checks/`, `verdicts/`), but a
-ConfigMap key cannot contain `/`, so each ships under a flat key (`checks_b2.py`) and the
-Deployment's `items:` puts it back at its path (`checks/b2.py`). pytest sees none of that: it
-imports from files/ on disk, where the packages already exist, so a wrong `items:` path or a
-key that never made it into `monitor_bridge_modules` is green here and `ModuleNotFoundError`
-in the pod, on the one workload that cannot page about its own failure.
+The modules are packages under files/ (`bridge/`, `checks/`, `verdicts/`), but a ConfigMap key
+cannot contain `/`, so each ships under a flat key (`checks_b2.py`) and the Deployment's
+`items:` puts it back at its path (`checks/b2.py`). pytest imports from files/ on disk, where
+the packages already exist, so a wrong `items:` path or a module the render leaves out is
+green there and `ModuleNotFoundError` in the pod, on the one workload that cannot page about
+its own failure.
 
-WHAT THIS PINS, exactly: the RENDERED `items:` list against `monitor_bridge_modules`, and that
-the result imports. The key half of the mapping is RE-DERIVED here (`m.replace("/", "_")`)
-rather than read back from the rendered ConfigMaps;
-`scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds those to the source
-files. `tests/services/monitor_bridge/test_monitor_bridge_modules.py` is what keeps the ship list
-itself honest against the tree.
-
-This lays out a directory exactly as the RENDERED Deployment's `items:` says the kubelet will,
-from the same source files the ConfigMaps embed, then imports the entrypoint (`cli`) from it in a
-fresh interpreter whose only sys.path entry is that directory. That is the pod's import graph,
-proven before the deploy. Both bridges are covered: autofix-bridge mounts the shared
-`bridge/common.py` the same way.
+This lays out a directory as the kubelet will and imports the entrypoint from it in a fresh
+interpreter whose only sys.path entry is that directory. It is the check on
+`lib.import_closure`, which chose the files, that does not go through `lib.import_closure`. The
+two Longhorn jobs mount `lib/` the same way.
 
 Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py
 """
@@ -26,74 +18,46 @@ Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_mount_layou
 import os
 import subprocess
 from lib.proc_testing import run
-from lib.render_guard import make_env
 import sys
 from pathlib import Path
 
 import pytest
 
-from _helpers import K8S_ROLES, load_yaml
-from lib.json_types import as_object
-from lib.repo_paths import SCRIPTS
-from _k8s_render import rendered_docs
-
-MONITOR_BRIDGE = K8S_ROLES / "monitor-bridge"
-AUTOFIX_BRIDGE = K8S_ROLES / "autofix-bridge"
+from _k8s_render import pod_spec, rendered_role_docs
 
 
-def _script_items(role: str, volume: str) -> list[tuple[str, str]]:
-    """(key, path) pairs the rendered Deployment mounts for `volume`.
+def _mounted(role: str, volume: str) -> dict[str, str]:
+    """Each file the role's rendered pod mounts for `volume`, by path, with its text.
 
-    monitor-bridge projects one ConfigMap per module into the volume, and autofix-bridge mounts
-    one ConfigMap, so this reads the items of either shape.
+    monitor-bridge projects one ConfigMap per module into the volume, and the others mount one
+    ConfigMap, so this reads the items of either shape.
     """
-    for r, _, doc in rendered_docs():
-        if r != role or doc.get("kind") != "Deployment":
-            continue
-        for vol in doc["spec"]["template"]["spec"]["volumes"]:
-            if vol["name"] != volume:
-                continue
-            if "projected" in vol:
-                maps = [s["configMap"] for s in vol["projected"]["sources"]]
-            else:
-                maps = [vol["configMap"]]
-            return [(i["key"], i["path"]) for cm in maps for i in cm["items"]]
-    raise AssertionError(f"{role}: no Deployment volume named {volume}")
-
-
-def _monitor_bridge_modules() -> list[tuple[Path, str]]:
-    """(root, path) for each shipped module: files/ for the role's own, scripts/ for the rest."""
-    defaults: dict = as_object(
-        load_yaml(MONITOR_BRIDGE / "defaults/main.yml"), "defaults/main.yml"
-    )
-    return [
-        (MONITOR_BRIDGE / "files", m) for m in defaults["monitor_bridge_modules"]
-    ] + [(SCRIPTS, m) for m in defaults["monitor_bridge_script_modules"]]
-
-
-def _monitor_bridge_sources() -> dict[str, Path]:
-    """Key -> source file, derived the way the role's builder derives it."""
-    return {m.replace("/", "_"): root / m for root, m in _monitor_bridge_modules()}
-
-
-def _autofix_bridge_sources() -> dict[str, Path]:
-    defaults: dict = as_object(
-        load_yaml(AUTOFIX_BRIDGE / "defaults/main.yml"), "defaults/main.yml"
-    )
-    modules = defaults["autofix_bridge_modules"]
-    return {
-        m["name"]: Path(
-            make_env().from_string(m["src"]).render(role_path=str(AUTOFIX_BRIDGE))
-        )
-        for m in modules
+    docs = [doc for _, _, doc in rendered_role_docs(role)]
+    data = {
+        doc["metadata"]["name"]: doc["data"]
+        for doc in docs
+        if doc.get("kind") == "ConfigMap"
     }
+    (found,) = [
+        vol
+        for doc in docs
+        if doc.get("kind") in ("Deployment", "CronJob")
+        for vol in pod_spec(doc)["volumes"]
+        if vol["name"] == volume
+    ]
+    maps = (
+        [s["configMap"] for s in found["projected"]["sources"]]
+        if "projected" in found
+        else [found["configMap"]]
+    )
+    return {i["path"]: data[cm["name"]][i["key"]] for cm in maps for i in cm["items"]}
 
 
-def _lay_out(app: Path, items, sources) -> None:
-    for key, path in items:
+def _lay_out(app: Path, files: dict[str, str]) -> None:
+    for path, text in files.items():
         target = app / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(sources[key].read_bytes())
+        target.write_text(text)
 
 
 def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
@@ -118,59 +82,35 @@ def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
     )
 
 
-def test_monitor_bridge_items_agree_with_the_ship_list():
-    """The two templates' derivations read one list; this pins that they still agree."""
-    items = _script_items("monitor-bridge", "monitor-bridge-script")
-    assert dict(items) == {m.replace("/", "_"): m for _, m in _monitor_bridge_modules()}
-    assert all("/" not in key for key, _ in items), (
-        "a ConfigMap key cannot contain a slash"
-    )
-    assert ("checks_b2.py", "checks/b2.py") in items, items
-
-
-def test_monitor_bridge_mount_layout_imports(tmp_path):
+@pytest.mark.parametrize(
+    ("role", "volume", "entrypoint"),
+    [
+        ("monitor-bridge", "monitor-bridge-script", "cli"),
+        ("autofix-bridge", "autofix-bridge-script", "autofix"),
+        ("longhorn-reconcile", "longhorn-reconcile-code", "longhorn_reconcile"),
+        ("longhorn-seed", "longhorn-seed-code", "longhorn_seed"),
+    ],
+)
+def test_the_mount_layout_imports(tmp_path, role, volume, entrypoint):
     app = tmp_path / "app"
-    _lay_out(
-        app,
-        _script_items("monitor-bridge", "monitor-bridge-script"),
-        _monitor_bridge_sources(),
-    )
-    proc = _import_from(app, "cli")
-    assert proc.returncode == 0, proc.stderr
-
-
-def test_autofix_bridge_mount_layout_imports(tmp_path):
-    app = tmp_path / "app"
-    _lay_out(
-        app,
-        _script_items("autofix-bridge", "autofix-bridge-script"),
-        _autofix_bridge_sources(),
-    )
-    proc = _import_from(app, "autofix")
+    _lay_out(app, _mounted(role, volume))
+    proc = _import_from(app, entrypoint)
     assert proc.returncode == 0, proc.stderr
 
 
 @pytest.mark.parametrize(
-    ("key", "error"),
+    ("path", "error"),
     [
-        ("bridge_config.py", "No module named 'bridge.config'"),
-        ("deploy_tools_forge_state.py", "cannot import name 'forge_state'"),
-        ("deploy_tools_promotion_window.py", "cannot import name 'promotion_window'"),
+        ("bridge/config.py", "No module named 'bridge.config'"),
+        ("deploy_tools/forge_state.py", "cannot import name 'forge_state'"),
     ],
 )
-def test_a_module_missing_from_the_mount_is_caught(tmp_path, key, error):
-    """Red-proof: the layout check fails when one shipped module never reaches /app.
-
-    The `deploy_tools_*` modules come from scripts/, not files/, so they are the case a ship
-    list of files/ alone would miss.
-    """
+def test_a_module_missing_from_the_mount_is_caught(tmp_path, path, error):
+    """Red-proof: the layout check fails when one shipped module never reaches /app."""
     app = tmp_path / "app"
-    items = [
-        (k, p)
-        for k, p in _script_items("monitor-bridge", "monitor-bridge-script")
-        if k != key
-    ]
-    _lay_out(app, items, _monitor_bridge_sources())
+    files = _mounted("monitor-bridge", "monitor-bridge-script")
+    del files[path]
+    _lay_out(app, files)
     proc = _import_from(app, "cli")
     assert proc.returncode != 0
     assert error in proc.stderr, proc.stderr

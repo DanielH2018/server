@@ -40,8 +40,6 @@ lidarr_k8s_mem_request: 128Mi
 lidarr_k8s_log_level: info
 lidarr_k8s_log_rotate: "10"
 
-lidarr_k8s_exportarr_image: ghcr.io/onedr0p/exportarr:v2.3.0@sha256:af535d94061cf97a52e1661945ffba78c03f9443eae7c0da1a80a5a4be56b520
-
 # The image's s6 init drops to PUID 1000 (lsio_env).
 lidarr_k8s_uid: 1000
 

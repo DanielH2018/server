@@ -749,7 +749,7 @@ conventions above do not apply to these files.
 
 `scripts/validate/alert_tools.sh` provisions `promtool` and `amtool` at the tags of the
 role's `observability_k8s_prometheus_image` and `observability_k8s_alertmanager_image` pins,
-`lokitool` at the tag of `loki-homelab`'s `loki_homelab_k8s_image` pin, and `pint` at the
+`lokitool` at the tag of the `k8s_loki_image` pin in `k8s/vars.yml`, and `pint` at the
 `pint_version` it pins itself, which a Renovate regex manager bumps. It installs them into `alert-tools/` under the git common dir (`git rev-parse
 --git-common-dir`). Every worktree of a clone shares that cache. The first run in a clone
 downloads about 180 MB, and a later worktree of the same clone downloads nothing. To run a
@@ -1150,8 +1150,9 @@ fails if a disable for it comes back without a reason written here.
 
 The events land in **observability's Loki** (`observability` namespace, Service `loki`), not in
 `loki-homelab`. `probe.py loki-query` asks `loki-homelab` by default, and a
-`{service_name="claude-code"}` query there returns a well-formed empty result that reads as "the
-OTEL stream is gone." A query whose selector is `service_name="claude-code"` routes to
-observability's Loki on its own, with a stderr line saying so. `--loki observability` asks that
+`{service_name=~"claude-code.*"}` query there returns a well-formed empty result that reads as "the
+OTEL stream is gone." The CLI and the SDK report as `claude-code` and the desktop app as
+`claude-code-desktop`, so that pattern matches both. A query whose `service_name` value starts
+with `claude-code` routes to observability's Loki on its own, with a stderr line saying so. `--loki observability` asks that
 store for any query, and an explicit `--loki homelab` with that selector is refused rather than
 answered empty. `otelq logs` only ever asks the observability store.

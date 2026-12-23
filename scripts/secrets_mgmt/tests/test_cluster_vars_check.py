@@ -15,6 +15,7 @@ import pytest
 from _cluster_vars_fixture import EXPECTED
 from render_share import sharing_placeholder_renders
 from renderer.renderer_lib import placeholders
+from lib import secret_store
 from secrets_mgmt.cluster_vars import fleet_expected, main
 from secrets_mgmt.cluster_vars_check import (
     SourceLine,
@@ -22,7 +23,6 @@ from secrets_mgmt.cluster_vars_check import (
     check_tree,
     ciphertext_problems,
     coverage_problems,
-    digest,
     file_recipients,
     hash_problems,
     mac_proxy_problems,
@@ -229,13 +229,13 @@ def test_a_cluster_file_missing_one_host_from_its_rule_is_flagged():
 
 
 def test_a_source_digest_matching_the_ciphertext_is_clean():
-    source = {"a": SourceLine(digest(ENC))}
+    source = {"a": SourceLine(secret_store.digest(ENC))}
     assert hash_problems(source, {"a": ENC}) == []
 
 
 def test_a_secret_changed_since_the_cluster_file_was_written_is_flagged():
     """The decisive assertion: a cluster key edited in secrets.yml without `write`."""
-    source = {"a": SourceLine(digest(ENC))}
+    source = {"a": SourceLine(secret_store.digest(ENC))}
     assert hash_problems(source, {"a": ENC_INT}) == [
         "a changed in secrets.yml since the cluster files were written"
     ]

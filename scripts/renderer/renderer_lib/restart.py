@@ -42,12 +42,12 @@ from pathlib import Path
 
 import yaml
 
+from lib import secret_store
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.documents import parse_documents
 from lib.repo_paths import K8S_ROLES, builder_constant
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import Sentinels, references
-from secrets_mgmt.cluster_vars_check import parse_source
 
 RESTART_ANNOTATION = "checksum/restart"
 # The kinds `kubectl rollout restart` acts on.
@@ -81,7 +81,7 @@ def opted_out(tag: str, roles: Path = K8S_ROLES) -> dict[str, str]:
 def outside_secrets(tag: str, roles: Path = K8S_ROLES) -> dict[str, list[str]]:
     """Each Secret another role renders that `tag`'s pods read, mapped to the keys it holds.
 
-    The keys are `secrets/secrets.yml` key names.
+    The keys are secret names.
 
     Raises:
         RenderError: `OUTSIDE_SECRETS` is no literal mapping, or an entry is not a non-empty
@@ -168,7 +168,7 @@ def sops_secrets(sops: Mapping[str, str | None], keys: Iterable[str]) -> dict[st
 
     Args:
         sops: Each entry's sentinel render, as `PlaceholderRender.sops_manifests` holds it.
-        keys: The key names of `secrets/secrets.yml`.
+        keys: Every secret name (`secret_store.names`).
     """
     sentinels = Sentinels(keys)
     found: dict[str, set] = {}
@@ -195,8 +195,8 @@ def restart_values(
     Args:
         tag: The deploy tag, named in a refusal.
         directories: The tag's placeholder-form directories, each file name to its text.
-        keys: The key names of `secrets/secrets.yml`.
-        source: Each key in `secrets/cluster-vars.source` mapped to its digest.
+        keys: Every secret name (`secret_store.names`).
+        source: `source_digests`.
         sops: The tag's `render_sops_manifests` entries mapped to their sentinel renders.
         outside: Each Secret another role renders mapped to its keys, as `outside_secrets`
             returns them.
@@ -350,12 +350,11 @@ def stamp(text: str, values: Mapping[str, str], where: str) -> str:
 
 
 def source_digests(source_file: Path) -> dict[str, str]:
-    """Each key `cluster-vars.source` records mapped to its digest; empty when it is absent.
+    """Each key `secret_store.digest_lines` holds for `source_file`, mapped to its digest.
 
     `restart_values` hashes these, so a rotated Secret value moves `checksum/restart`.
     """
-    if not source_file.exists():
-        return {}
     return {
-        key: line.digest for key, line in parse_source(source_file.read_text()).items()
+        key: line.split()[1]
+        for key, line in secret_store.digest_lines(source_file).items()
     }

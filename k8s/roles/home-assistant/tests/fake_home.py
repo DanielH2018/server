@@ -28,6 +28,12 @@ def automation(filename: str, automation_id: str) -> dict:
     return found
 
 
+def _percent(attributes: dict) -> float:
+    if "brightness_pct" in attributes:
+        return attributes["brightness_pct"]
+    return attributes.get("brightness", 0) / 2.55
+
+
 def _as_timestamp(value, default=None):
     if isinstance(value, datetime):
         return value.timestamp()
@@ -51,6 +57,7 @@ class FakeHome:
             "sensor.bedroom_wake_start": "unavailable",
             "sun.sun": "above_horizon",
             "input_datetime.bedroom_last_wake": "unknown",
+            "timer.bedroom_light_dial": "idle",
             "input_boolean.bedroom_manual_off": "off",
             "input_boolean.bedroom_sleep_mode": "off",
             "input_text.bedroom_al_paused_bulbs": "unknown",
@@ -64,9 +71,13 @@ class FakeHome:
         self.bulbs: dict[str, tuple[str, dict]] = {
             bulb: OFF for bulb in (RIGHT, LAMP, LEFT)
         }
+        self.changed = {
+            entity: now - timedelta(hours=1)
+            for entity in (GROUP, "binary_sensor.aqara_fp300_presence")
+        }
         self.calls: list[tuple[str, dict]] = []
         self.lost_replies: dict[str, int] = {}
-        self.on_light_command: Callable[[SimpleNamespace], None] = lambda event: None
+        self.on_light_command: Callable[[SimpleNamespace], object] = lambda event: None
         self.on_sleep: Callable[[], None] = lambda: None
         self.scripts: dict[str, dict] = {}
         for name in ("lighting.yaml", "wake-and-sleep.yaml"):
@@ -117,7 +128,21 @@ class FakeHome:
             self.states[data["entity_id"]] = str(data["value"])
         elif service == "input_datetime.set_datetime":
             when = datetime.fromisoformat(data["datetime"])
-            self.stamp(data["entity_id"], when.replace(tzinfo=timezone.utc))
+            ids = data["entity_id"]
+            for helper in [ids] if isinstance(ids, str) else ids:
+                self.stamp(helper, when.replace(tzinfo=timezone.utc))
+        elif service == "scene.turn_on":
+            self._show_scene(data["entity_id"])
+
+    def _show_scene(self, entity_id: str) -> None:
+        scenes = yaml.safe_load((FILES / "scenes.yaml").read_text())
+        (light,) = [
+            scene["entities"][GROUP]
+            for scene in scenes
+            if f"scene.{scene['id']}" == entity_id
+        ]
+        shown = {k: v for k, v in light.items() if k != "state"}
+        self.light_command("turn_on", {"entity_id": GROUP, **shown})
 
     def light_command(self, name: str, data: dict, user_id: str | None = None) -> None:
         """Send one light command; HA's group forwards its own to the three bulbs as a second call."""
@@ -136,26 +161,49 @@ class FakeHome:
         if GROUP in ids:
             self.light_command(name, {**data, "entity_id": list(self.bulbs)}, user_id)
             return
+        self.changed[GROUP] = self.now
         for bulb in ids:
+            shown = {k: v for k, v in data.items() if k != "entity_id"}
+            if "brightness_step_pct" in shown:
+                was = _percent(self.bulbs[bulb][1])
+                shown["brightness_pct"] = was + shown.pop("brightness_step_pct")
             if self.lost_replies.get(bulb):
                 self.lost_replies[bulb] -= 1
-            elif name == "turn_off":
+            elif name == "turn_off" or shown.get("brightness_pct", 1) < 0.5:
                 self.bulbs[bulb] = OFF
             else:
-                shown = {k: v for k, v in data.items() if k != "entity_id"}
-                self.bulbs[bulb] = ("on", {**self.bulbs[bulb][1], **shown})
+                kept = dict(self.bulbs[bulb][1])
+                if "brightness" in shown or "brightness_pct" in shown:
+                    kept.pop("brightness", None)
+                    kept.pop("brightness_pct", None)
+                self.bulbs[bulb] = ("on", {**kept, **shown})
+
+    def _state(self, entity_id: str) -> str:
+        if entity_id == GROUP:
+            return "on" if self.lit() else "off"
+        if entity_id in self.bulbs:
+            return self.bulbs[entity_id][0]
+        return self.states[entity_id]
 
     def context(self) -> dict:
-        def states(entity_id: str) -> str:
-            if entity_id == GROUP:
-                return "on" if self.lit() else "off"
-            if entity_id in self.bulbs:
-                return self.bulbs[entity_id][0]
-            return self.states[entity_id]
+        home = self
+
+        class States:
+            def __call__(self, entity_id: str) -> str:
+                return home._state(entity_id)
+
+            def __getitem__(self, entity_id: str) -> SimpleNamespace:
+                at = home.changed[entity_id]
+                return SimpleNamespace(last_changed=at, last_updated=at)
+
+        states = States()
 
         def state_attr(entity_id: str, name: str):
             if (entity_id, name) == (GROUP, "entity_id"):
                 return list(self.bulbs)
+            if entity_id == GROUP and name == "brightness" and self.lit():
+                shown = [_percent(self.bulbs[bulb][1]) for bulb in self.lit()]
+                return round(sum(shown) / len(shown) * 2.55)
             if entity_id == GROUP:
                 return self.bulbs[self.lit()[0]][1].get(name) if self.lit() else None
             return self.attributes.get((entity_id, name))

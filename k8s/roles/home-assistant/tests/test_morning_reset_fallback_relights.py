@@ -6,17 +6,19 @@ way to 09:00 — without it the bedtime nightlight (RGB amber at 3%) holds the b
 rest of the day, because colour tracking needs colour-temp mode, the presence branch is a noop
 while the light is on, and only the wake-ramp release clears Adaptive Lighting's manual_control.
 
-Its discriminator is `input_boolean.bedroom_sleep_mode` or Adaptive Lighting's sleep switch, both of
-which `script.bedroom_clear_overrides` turns off. HA evaluates a `variables:` step when it reaches it, so the capture has to sit BEFORE
-that call. Move it after and the branch still parses, still deploys, and can never fire again —
+Its discriminator is `input_boolean.bedroom_sleep_mode`, Adaptive Lighting's sleep switch, or the
+nightlight itself with no wake since. `script.bedroom_clear_overrides` turns the first two off. HA
+evaluates a `variables:` step when it reaches it, so the capture has to sit BEFORE that call. Move it after and the branch still parses, still deploys, and can never fire again —
 a regression with no error and no log line, visible only on a no-alarm morning. That ordering is
 what this file pins.
 """
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 import yaml
+from fake_home import FakeHome
 from jinja_harness import render_template
 
 AUTOMATIONS = (
@@ -26,6 +28,7 @@ AUTOMATIONS = (
     / "wake-and-sleep.yaml"
 )
 
+NINE = datetime(2026, 12, 19, 9, tzinfo=timezone.utc)
 CLEAR = "script.bedroom_clear_overrides"
 WRITER = "script.bedroom_lights_set"
 SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
@@ -86,5 +89,32 @@ def test_either_sleep_flag_counts_as_a_night(on, expected):
     rendered = render_template(
         captured["was_sleeping"],
         is_state=lambda entity_id, state: (entity_id in on) == (state == "on"),
+        state_attr=lambda entity_id, name: None,
+        now=lambda: NINE,
     )
     assert rendered == expected
+
+
+NIGHTLIGHT = {"color_mode": "xy", "brightness": 8}
+
+
+@pytest.mark.parametrize(
+    ("light", "last_wake_h", "level"),
+    [
+        pytest.param(NIGHTLIGHT, 24, 45, id="left on since an arrival before 05:00"),
+        pytest.param(NIGHTLIGHT, 3, 3, id="chosen after today's wake"),
+        pytest.param(
+            {"color_mode": "color_temp", "brightness": 10}, 24, 4, id="dimmed by hand"
+        ),
+        pytest.param({"color_mode": "xy", "brightness": 128}, 24, 50, id="a color"),
+    ],
+)
+def test_nine_o_clock_ends_only_a_nightlight_left_from_the_night(
+    light, last_wake_h, level
+):
+    home = FakeHome(NINE)
+    home.light(**light)
+    home.stamp("input_datetime.bedroom_last_wake", NINE - timedelta(hours=last_wake_h))
+    home.run_automation(_morning_reset(), id="fallback")
+    shown = home.context()["state_attr"]("light.bedroom_lights", "brightness")
+    assert round(shown / 2.55) == level

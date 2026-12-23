@@ -17,6 +17,7 @@ import pytest
 from _cluster_vars_fixture import EXPECTED, VALUES, make_sops_tree, plaintexts
 from lib.git_testing import commit, init_repo
 from secrets_mgmt.cluster_vars import main, value_refusals, write
+from lib import secret_store
 from secrets_mgmt.cluster_vars_check import (
     check_tree,
     dotenv_pairs,
@@ -84,6 +85,24 @@ def test_a_changed_value_moves_only_its_own_ciphertext(sops_tree):
     after = dotenv_pairs(tree.cluster_file.read_text())
     assert after["alpha_one"] != before["alpha_one"]
     assert after["beta_two"] == before["beta_two"]
+    assert check_tree(tree, EXPECTED, _no_base) == []
+
+
+def test_a_key_with_its_own_file_has_no_copy(sops_tree):
+    """`check` flags the copy a move left behind, and the next `write` drops it."""
+    tree = sops_tree.tree
+    assert write(tree, EXPECTED, run=sops_tree.run) == 0
+    held = {k: v for k, v in VALUES.items() if k != "alpha_one"}
+    sops_tree.set_secrets(held)
+    path = secret_store.value_file("alpha_one", tree.secrets_dir)
+    path.parent.mkdir()
+    path.write_text("alpha_one=ENC[x]\n")
+    assert (
+        "alpha_one has its own file under secrets/values/, and the cluster files "
+        "still hold it" in check_tree(tree, EXPECTED, _no_base)
+    )
+    assert write(tree, EXPECTED, run=sops_tree.run) == 0
+    assert "alpha_one" not in dotenv_pairs(tree.cluster_file.read_text())
     assert check_tree(tree, EXPECTED, _no_base) == []
 
 

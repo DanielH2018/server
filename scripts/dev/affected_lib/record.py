@@ -15,7 +15,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,10 +23,10 @@ from pathlib import Path
 
 
 from dev.affected_lib import pathspec, trace, traced_pytest
-from dev.affected_lib.table import Missing, Row, Table, parent_dirs, tracked_blobs
+from dev.affected_lib.table import Missing, Row, Table, parent_dirs
+from lib.facts.citations import tracked_files
 from lib.git import git
 
-# The docs-refresh cron's `timeout` is its `--budget` plus this.
 MODULE_TIMEOUT_SECONDS = 300
 _PYTEST_NO_TESTS_COLLECTED = 5
 # The import system asks for a compiled module under eight names in every package directory.
@@ -155,10 +154,8 @@ def refresh(
     queue: list[str],
     repo: Path,
     *,
-    budget_seconds: float | None = None,
     jobs: int = 4,
     record: Callable[[str, Path, frozenset[str], str], Row | str] = record_module,
-    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[list[str], dict[str, str]]:
     """Record the modules of `queue` into `table`, in order, `jobs` at a time.
 
@@ -167,26 +164,20 @@ def refresh(
 
     Args:
         table: The table to update in place.
-        queue: The modules to record, most urgent first.
+        queue: The modules to record.
         repo: The checkout to run in.
-        budget_seconds: Start no module after this many seconds; None records all of `queue`.
         jobs: How many modules to trace at once.
         record: Traces one module, as `record_module` does.
-        clock: Reads elapsed seconds.
 
     Returns:
         The modules recorded, and for each refused module the reason it has no row.
     """
-    blobs = tracked_blobs(repo)
-    tracked = frozenset(blobs)
+    tracked = tracked_files(repo)
     git_index = (
         git("rev-parse", "--absolute-git-dir", cwd=repo).stdout.strip() + "/index"
     )
-    deadline = None if budget_seconds is None else clock() + budget_seconds
 
-    def one(module: str) -> Row | str | None:
-        if deadline is not None and clock() >= deadline:
-            return None
+    def one(module: str) -> Row | str:
         return record(module, repo, tracked, git_index)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -194,9 +185,9 @@ def refresh(
     recorded, refused = [], {}
     for module, result in zip(queue, results, strict=True):
         if isinstance(result, Row):
-            table.put(module, result, blobs[module])
+            table.rows[module] = result
             recorded.append(module)
-        elif result is not None:
+        else:
             refused[module] = result
-            table.drop(module)
+            table.rows.pop(module, None)
     return recorded, refused
