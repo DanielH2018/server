@@ -96,7 +96,7 @@ def test_the_reconcile_returns_only_the_unlisted_volumes_to_default(monkeypatch)
 
     def groups(claim: str, classes=longhorn_class) -> set[str]:
         after = script.desired_labels(leaving, claim, tiers, classes)
-        return {k.removeprefix(script.LABEL_PREFIX) for k in after}
+        return {k.removeprefix(script.GROUP_LABEL_PREFIX) for k in after}
 
     assert groups("ns/plain") == {"default"}
     # The r2 list decides the target, not the group: keying the group on it would let a volume in no

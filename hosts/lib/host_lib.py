@@ -118,34 +118,6 @@ def parse_logfmt(line: str) -> dict[str, str]:
     }
 
 
-def deploy_event(
-    services: str,
-    sha: str,
-    result: str = "ok",
-    *,
-    duration_s: float | None = None,
-    source: str | None = None,
-) -> str:
-    """The `event=deploy` logfmt line Grafana draws as a deploy annotation.
-
-    `result` is `ok`, `fail` or `rollback`. A `result=ok` line carries no `duration_s`, so it
-    stays byte-identical to the line every emitter wrote before failures were recorded.
-    `observability_deploy_annotation_expr` reads these lines from syslog, and flux_soak.py
-    writes the same shape from a pod that cannot import this module.
-    """
-    fields: dict[str, object] = {
-        "event": "deploy",
-        "services": services,
-        "sha": sha,
-        "result": result,
-    }
-    if duration_s is not None:
-        fields["duration_s"] = int(duration_s)
-    if source is not None:
-        fields["source"] = source
-    return logfmt(fields)
-
-
 def log(
     msg: str,
     level: int | None = None,
@@ -258,39 +230,6 @@ def write_check_textfile(
         )
     ]
     write_textfile(path, "\n".join([*lines, *detail]) + "\n")
-
-
-_FRACTIONAL_SECONDS_RE = re.compile(r"\.\d+")
-
-
-def rfc3339_to_epoch(ts: str) -> float | None:
-    """Seconds since the epoch for an RFC3339 timestamp, or None if unparseable.
-
-    The single copy longhorn_backup_health_logic.py and longhorn_reap_lib/logic.py both call: two
-    copies would diverge on fractional seconds, so the same Longhorn `snapshotCreatedAt` would
-    parse in one module and return None in the other.
-
-    Mirrors `date -d "$ts" +%s 2>/dev/null` returning empty on failure — permissively, not
-    strictly: `.status.snapshotCreatedAt` is a plain string Longhorn writes itself with no format
-    guarantee, while `.metadata.creationTimestamp` is a Kubernetes metav1.Time (always
-    seconds-precision UTC with a trailing Z). `date -d` accepts fractional seconds and a numeric
-    UTC offset for either, so this must too, or a sub-second stamp reads as unparseable and pages
-    a false RED on every tick. Fractional digits are dropped (bash's `date -d` truncates them
-    too, and every caller here compares at whole-second resolution) before parsing. A stamp with
-    no UTC offset is unparseable, because `fromisoformat` reads a bare date as naive local time.
-
-    Callers that need bash's `|| echo 0` sentinel behaviour (an epoch of exactly 0 treated as
-    unparseable, since no real Longhorn object carries a 1970-01-01 timestamp) apply that on top
-    of this — it is not baked in here, because not every caller wants it.
-    """
-    if not ts:
-        return None
-    normalized = _FRACTIONAL_SECONDS_RE.sub("", ts)
-    try:
-        when = _dt.datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    return when.timestamp() if when.tzinfo else None
 
 
 def parse_env_file(path: str) -> dict[str, str]:

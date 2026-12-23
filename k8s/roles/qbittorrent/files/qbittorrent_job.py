@@ -14,14 +14,13 @@ slice D5). `QBT_JOB` picks the Job:
     - tunnel: qBittorrent's `last_external_address_v4`, the address peers and DHT nodes see,
       differs from this pod's own egress address. qBittorrent egresses through the tunnel
       and this pod through the node, so equal addresses mean traffic leaves in the clear.
-- `apply-prefs` sets `DESIRED`, the throughput preferences `apply_prefs.py` holds, and reads
-  them back. It writes only the keys that differ, so a second run writes nothing.
+- `apply-prefs` sets `desired_prefs.DESIRED`, the throughput preferences, and reads them
+  back. It writes only the keys that differ, so a second run writes nothing.
 
 The Job census (`scripts/renderer/tests/_job_census.py`) admits no `urllib.request` and no
 cookie jar, so this script connects only through `flux_job_connect` and carries the WebUI's
 session cookie by hand. That is why it does not import `apply_prefs.py`, which the hand run
-and the `qbittorrent-prefs-check` CronJob use. `DESIRED` is a copy, and
-`tests/test_qbittorrent_job.py` holds it equal to `apply_prefs.DESIRED`.
+and the `qbittorrent-prefs-check` CronJob use.
 
 Each Job logs in once and never retries the login, because every rejected login counts
 against qBittorrent's `web_ui_max_auth_fail_count` of 5. Only the first connection retries,
@@ -50,54 +49,8 @@ import urllib.error
 import urllib.parse
 from collections.abc import Callable, Mapping
 
+from desired_prefs import DESIRED
 from flux_job_connect import Request, open_url, refused
-
-# A copy of `apply_prefs.DESIRED`; that file carries the reason for each value.
-DESIRED: dict[str, bool | int | str] = {
-    "connection_speed": 100,
-    "max_connec": 1000,
-    "max_connec_per_torrent": 200,
-    "announce_to_all_trackers": True,
-    "hashing_threads": 2,
-    "memory_working_set_limit": 1024,
-    "checking_memory_use": 128,
-    "preallocate_all": True,
-    "enable_piece_extent_affinity": True,
-    "dont_count_slow_torrents": True,
-    "slow_torrent_dl_rate_threshold": 2,
-    "slow_torrent_ul_rate_threshold": 2,
-    "slow_torrent_inactive_timer": 60,
-    "max_active_downloads": 10,
-    "max_active_torrents": 50,
-    "excluded_file_names_enabled": True,
-    "excluded_file_names": "\n".join(
-        (
-            "*.exe",
-            "*.scr",
-            "*.com",
-            "*.pif",
-            "*.bat",
-            "*.cmd",
-            "*.msi",
-            "*.lnk",
-            "*.vbs",
-            "*.ps1",
-            "*.7z",
-            "*.zip",
-            "*.zipx",
-            "*.arj",
-            "*.iso",
-            "*.rar",
-            "*.r[0-9][0-9]",
-        )
-    ),
-    "max_ratio_enabled": True,
-    "max_ratio": 0,
-    "max_ratio_act": 0,
-    "max_active_uploads": 0,
-    "max_seeding_time_enabled": False,
-    "lsd": False,
-}
 
 # The socket timeout of each WebUI or egress request, in seconds, as `apply_prefs.py` uses.
 TIMEOUT = 15

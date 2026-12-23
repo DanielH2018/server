@@ -14,8 +14,7 @@ A verify Job that proves a fence holds runs two kinds of leg:
   It does not retry: its refusal is the pass.
 
 The role's script keeps its own targets and failure messages, which name what an open fence
-exposes. A Job that imports this file carries it beside its script as a byte-identical copy,
-as the Job census requires (`scripts/renderer/tests/_job_census.py`).
+exposes.
 
 Typical usage example:
 

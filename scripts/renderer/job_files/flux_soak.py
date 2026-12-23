@@ -50,6 +50,7 @@ from pathlib import Path
 
 from changed_set import ROOT, changed_set  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
 from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # pyright: ignore[reportMissingImports]
+from deploy_event import deploy_event
 from soak_pods import (
     UNMAPPED,
     WORKLOADS,
@@ -555,19 +556,6 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     return verdict
 
 
-def deploy_line(
-    revision: str, services: str, result: str, duration_s: float | None = None
-) -> str:
-    """The `event=deploy` line, in `host_lib.deploy_event`'s shape, which this pod cannot import.
-
-    `test_flux_soak.py` holds the two byte-identical.
-    """
-    line = f"event=deploy services={services} sha={revision[:8]} result={result}"
-    if duration_s is not None:
-        line += f" duration_s={int(duration_s)}"
-    return f"{line} source=flux"
-
-
 def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--revision", required=True)
@@ -592,7 +580,12 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
     except SoakError as err:
         print(f"soak: {err}", file=sys.stderr)
         args.termination_log.write_text(f"error: {err}\n")
-        print(deploy_line(inputs.revision, "flux", "fail", time.monotonic() - started))
+        took = time.monotonic() - started
+        print(
+            deploy_event(
+                "flux", inputs.revision, "fail", duration_s=took, source="flux"
+            )
+        )
         return 1
     if not verdict.failures:
         if verdict.judged:
@@ -602,16 +595,17 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
                 f"{verdict.window:.0f}s; pass"
             )
         # `observability_flux_deploy_annotation_expr` reads this line from Loki.
-        print(deploy_line(inputs.revision, "flux", "ok"), flush=True)
+        print(deploy_event("flux", inputs.revision, source="flux"), flush=True)
         return 0
     for service, why in verdict.failures:
         print(f"soak: {service}: {why}", file=sys.stderr)
     # The failure's annotation names the failed services.
-    duration = time.monotonic() - started
-    print(deploy_line(inputs.revision, ",".join(verdict.services()), "fail", duration))
-    args.termination_log.write_text(
-        f"failed-services: {','.join(verdict.services())}\n"
+    took = time.monotonic() - started
+    services = ",".join(verdict.services())
+    print(
+        deploy_event(services, inputs.revision, "fail", duration_s=took, source="flux")
     )
+    args.termination_log.write_text(f"failed-services: {services}\n")
     return 1
 
 
