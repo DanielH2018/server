@@ -1,8 +1,8 @@
 """The dotfiles repo's Mac test on main: did it fail, and has a landing gone too long without it?
 
 A dotfiles change lands without its Mac test when GitHub has no Mac to run it on, so main can
-hold changes no Mac has tested. The dotfiles repo's `mac-retry.yml` asks for the test again every
-hour, and nothing there reports the answer, or that the retries stopped. This does.
+hold changes no Mac has tested. The dotfiles repo's `mac-retry.yml` asks for the test again,
+and nothing there reports the answer, or that the retries stopped. This does.
 
 It walks main's CI runs from the newest back to the last one whose Mac test passed. main is
 linear, so that pass covers every older landing, and the landings after it are what a failure
