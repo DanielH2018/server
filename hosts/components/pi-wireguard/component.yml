@@ -34,6 +34,8 @@ files:
 enable:
   homelab-wireguard.service: multi-user.target
   homelab-pi-wireguard-check.timer: timers.target
+checks:
+  pi-wireguard: {timer: homelab-pi-wireguard-check.timer, own_rule: PiWireguardFailed}
 ufw:
   rules:
     - {id: wireguard, spec: "allow {{ pi_wireguard_port }}/udp"}

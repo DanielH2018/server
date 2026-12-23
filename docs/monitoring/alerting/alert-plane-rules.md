@@ -190,6 +190,7 @@ it by name
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
 - `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
 - `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
+- `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 
 The list leaves these checks out:
 
