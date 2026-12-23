@@ -23,7 +23,9 @@ Three modes:
                    change in `secrets/secret_rotation.yml`. A failure leaves every file as it
                    was. It prints names and readers only.
 
-A value that spans lines has no file of its own yet: a one-line dotenv cannot hold it.
+A value may span lines when only hosts read it. The dotenv holds each line break as
+`\\n`, and `homelab-secrets` gets the line breaks back from sops. The cluster's
+transport refuses such a value.
 
 Exit codes: 0 done or clean; 1 refused, failed, or a problem found; 64 a usage error.
 
@@ -136,14 +138,11 @@ def recipients(tree: Tree, found: Readers) -> set[str]:
 
 
 def transport_refusals(name: str, value: str) -> list[str]:
-    """Why a one-line SOPS dotenv cannot carry `value`, naming the secret alone."""
+    """Why a SOPS dotenv cannot carry `value` to any reader, naming the secret alone."""
     if not value:
         return [f"{name}: empty, and SOPS leaves an empty dotenv value unencrypted"]
-    if "\n" in value or "\r" in value:
-        return [
-            f"{name}: holds a line break, and a value of more than one line cannot have "
-            "its own file yet"
-        ]
+    if "\r" in value:
+        return [f"{name}: holds a carriage return"]
     if "\\n" in value:
         return [
             f"{name}: holds a backslash followed by `n`, which SOPS reads back from a "
@@ -219,6 +218,7 @@ def _encrypt(name: str, value: str, keys: set[str], run: Run) -> str:
     Raises:
         SopsFailed: sops exited non-zero, timed out or did not start.
     """
+    line = value.replace("\n", "\\n")
     # A scratch directory with no .sops.yaml above it, so `--age` alone chooses the keys.
     with tempfile.TemporaryDirectory() as scratch:
         try:
@@ -234,7 +234,7 @@ def _encrypt(name: str, value: str, keys: set[str], run: Run) -> str:
                     "dotenv",
                     "/dev/stdin",
                 ],
-                input=f"{name}={value}\n",
+                input=f"{name}={line}\n",
                 capture_output=True,
                 text=True,
                 check=True,

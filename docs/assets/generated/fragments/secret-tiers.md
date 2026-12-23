@@ -4,7 +4,7 @@
 | `assisted` | 365 d | 104 |
 | `external` | 365 d | 16 |
 | `external-90d` | 90 d | 1 |
-| `pinned` | 730 d | 3 |
+| `pinned` | 730 d | 5 |
 | `ignore` | — | 11 |
 
-135 secrets are registered.
+137 secrets are registered.

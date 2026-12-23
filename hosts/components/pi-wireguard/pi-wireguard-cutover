@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Moves the backup VPN from the wg-easy container to the host's own WireGuard, with a timed way
+# back. Run it as root on daniel-pi. A reboot also brings the container back.
+#
+# Usage: pi-wireguard-cutover start [<minutes>]   switch, and switch back after <minutes> (15)
+#        pi-wireguard-cutover keep                cancel the timed way back
+#        pi-wireguard-cutover rollback            switch back
+set -uo pipefail
+here=$(dirname "$(readlink -f "$0")")
+timer=homelab-wireguard-rollback
+# It runs `docker start wg-easy` every 5 minutes while the container is stopped.
+recovery=homelab-pi-recovery
+
+rollback() {
+  systemctl stop homelab-wireguard.service
+  docker start wg-easy
+  systemctl start "$recovery.timer"
+}
+
+case "${1:-}" in
+  start)
+    minutes=${2:-15}
+    echo "The new config against the running container:"
+    "$here/pi-wireguard-check" docker exec wg-easy || {
+      echo "NOT SWITCHED: the new config is not the running VPN's." >&2
+      exit 1
+    }
+    # Armed before anything stops, so a failure part way still ends with the container running.
+    systemd-run --collect --unit="$timer" --on-active="${minutes}min" \
+      --timer-property=AccuracySec=1s "$here/pi-wireguard-cutover" rollback || {
+      echo "NOT SWITCHED: the way back could not be set." >&2
+      exit 1
+    }
+    systemctl stop "$recovery.timer" "$recovery.service"
+    if docker stop wg-easy && systemctl start homelab-wireguard.service &&
+      echo "The new config against the host's own VPN:" && "$here/pi-wireguard-check"; then
+      echo "SWITCHED. The container comes back in $minutes minutes unless you run: $0 keep"
+    else
+      rollback
+      systemctl stop "$timer.timer"
+      echo "SWITCHED BACK: the new VPN did not start as expected." >&2
+      exit 1
+    fi
+    ;;
+  keep)
+    if systemctl stop "$timer.timer" && "$here/pi-wireguard-check"; then
+      echo "KEPT: the host's own VPN stays until the next reboot."
+    else
+      echo "NOT KEPT: the host's own VPN is not running. Run start again." >&2
+      exit 1
+    fi
+    ;;
+  rollback) rollback ;;
+  *)
+    awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0" >&2
+    exit 64
+    ;;
+esac
