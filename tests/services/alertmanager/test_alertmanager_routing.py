@@ -98,7 +98,7 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        39,
+        37,
         {
             "HostDiskFull",
             "UPSOnBattery",
