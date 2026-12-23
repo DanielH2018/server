@@ -67,8 +67,11 @@ change that cannot fetch a usable table runs every test
 (`scripts/dev/affected_lib/table.py:load`). The 2026-12-11 extension no longer holds: a module
 whose file is not the one its row was recorded from runs again, because a table that no commit
 carries can be older or newer than the base it is read against, and the file's blob is the
-check that works in both directions. The cost that extension removed is bounded by the nightly
-recording, which leaves at most about a day of edited modules.
+check that works in both directions. The cost that extension removed returns, bounded by the
+nightly recording to about a day of edited modules. Measured on 2026-12-23 against a table
+hours old, the rule added 38 to 48 modules to three merged changes that selected 192 to 255
+without it, about a quarter of them for this change's own test edits. Modified test modules on
+master have reached about 270 in one day, so a day-old table can cost far more.
 
 ## Consequences
 

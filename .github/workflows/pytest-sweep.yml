@@ -187,6 +187,12 @@ jobs:
           install -m 0755 "$debs/root/usr/bin/strace" "$HOME/.local/bin/strace"
           strace -V | head -n 1
 
+      # The recorder's one end-to-end test runs only here: it skips without `strace`, and under
+      # `record`, which is itself a tracer. A broken trace would give short rows.
+      - name: Check the recorder against a real trace
+        id: traced
+        run: uv run python -m pytest -n0 -p no:cacheprovider scripts/dev/tests/ci/test_affected_record_traced.py
+
       # The weights are merged into the stored ones: most CI runs measure only a selection.
       - name: Fetch the stored tables
         env:
@@ -204,7 +210,7 @@ jobs:
         run: uv run python scripts/dev/affected_tests.py record --jobs 4
 
       - name: Store the tables
-        if: ${{ !cancelled() && steps.record.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.traced.outcome == 'success' && steps.record.outcome == 'success' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: pytest-suite-tables

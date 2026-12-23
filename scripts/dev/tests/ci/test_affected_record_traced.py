@@ -4,7 +4,8 @@ The parser and the launcher are only worth anything against what the kernel repo
 test runs `strace` itself. It needs `strace` on the host, and it skips under
 `affected_tests.py record`: a process already under ptrace cannot start a tracer of its own.
 That skip leaves this module with no row, so the selection runs it on every pull request. It
-lives apart from `test_affected_record.py` so that module keeps its row.
+lives apart from `test_affected_record.py` so that module keeps its row. CI's runners have no
+`strace`, so the `tables` job of `.github/workflows/pytest-sweep.yml` runs it before recording.
 
 Run: uv run pytest scripts/dev/tests/ci/test_affected_record_traced.py
 """

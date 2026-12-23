@@ -42,6 +42,7 @@ SEED = 'seed=(--tools-cache "$RUNNER_TEMP/tools-cache")'
 
 PLAN_TABLES = "pytest-plan-tables"
 PLAN_HANDED_OVER = "needs.pytest_plan.outputs.tables != ''"
+TRACED_TEST = "scripts/dev/tests/ci/test_affected_record_traced.py"
 
 TAR_COMMAND = re.compile(r'host-packages-build\.tar" -C "\$RUNNER_TEMP" (.*)')
 
@@ -112,10 +113,12 @@ def _tables_problems(wf: Workflow) -> list[str]:
         return [*found, f"the tables job stores no {suite_tables.STORE_ARTIFACT}"]
     if uploads[0]["with"].get("path") != f"{suite_tables.TABLES_DIR}/":
         found.append("the tables job stores a directory no table is written to")
-    if f"steps.{records[0].get('id')}.outcome == 'success'" not in condition(
-        uploads[0]
-    ):
-        found.append("a failed recording is stored")
+    traced = [s for s in steps(job) if TRACED_TEST in runs(s)]
+    if len(traced) != 1:
+        return [*found, "the tables job does not check the recorder against a trace"]
+    for step, what in ((records[0], "recording"), (traced[0], "trace check")):
+        if f"steps.{step.get('id')}.outcome == 'success'" not in condition(uploads[0]):
+            found.append(f"a failed {what} is stored")
     return found
 
 
@@ -236,6 +239,9 @@ HANDOFF_ROWS = (
                 a_store_after_a_failed_recording=lambda wf: steps(jobs(wf)["tables"])[
                     -1
                 ].update({"if": "${{ !cancelled() }}"}),
+                a_job_that_skips_the_trace_check=lambda wf: _tables_step(TRACED_TEST)(
+                    wf
+                ).update(run="true"),
             ),
         )
     ),

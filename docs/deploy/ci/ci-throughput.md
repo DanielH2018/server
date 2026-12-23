@@ -150,7 +150,8 @@ on and `tests/xdist_width.py` sizes `-n auto` by.
 - **The writer.** The `tables` job of `.github/workflows/pytest-sweep.yml` runs once a day. It
   fetches the stored tables, merges the seconds of three green master runs into the weights
   (`pytest_shard.py --refresh-runner 3`), records every module, and uploads both as the Actions
-  artifact `pytest-suite-tables`, kept 90 days. The recording took 2,449s at four jobs for
+  artifact `pytest-suite-tables`, kept 90 days. It stores nothing unless the recorder's traced
+  test passed first. The recording took 2,449s at four jobs for
   1,687 of 1,697 modules on 2026-12-22. A recording that gives rows to under 90% of the census
   is not stored (`scripts/dev/affected_tests.py:MIN_ROW_SHARE`).
 - **The store.** An artifact, not an Actions cache, because a landing on daniel-box reads it
