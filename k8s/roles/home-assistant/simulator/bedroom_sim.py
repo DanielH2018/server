@@ -66,8 +66,8 @@ def main() -> None:
         return
     version = home_assistant_version(DOCKERFILE.read_text())
     command = ["uv", "run", "--no-project", "--quiet", "--python", PYTHON]
-    # pyproject.toml holds back a release younger than a week. This one the house already runs, so
-    # only it is exempt; everything it pulls in still waits.
+    # DECIDED: the simulator skips pyproject.toml's seven-day hold for `homeassistant` alone (operator,
+    # 2026-12-23), because the house already runs that release. Everything it pulls in still waits.
     command += ["--exclude-newer-package", "homeassistant=false"]
     command += [
         "--with",
