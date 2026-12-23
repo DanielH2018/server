@@ -105,7 +105,8 @@ class Scenario:
         turn_by: Who offers the wait the landing turn (`TurnBy`).
         pinned: Whether the landing policy pinned the first head.
         tested: Whether a landing batch tested the first head on master's tip.
-        batched_s: The seconds of the batch's run the wait counts.
+        batched_s: What `ln.batched_s` reads as the wait starts. It only caps the wait and
+            shows in the merge log: no ask for the turn returns it.
         interrupted: Whether a wait out of the turn came before this one.
         drafts: The drafts standing in the line behind a batch holder. Any at all runs the
             scenario over the repository model, and every field above but `turn_by`,

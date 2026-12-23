@@ -89,6 +89,36 @@ def test_a_bump_with_no_hold_and_none_in_flight_posts_the_status_then_merges(lan
     assert run == ("longhorn-upgrade",)
 
 
+@pytest.mark.parametrize(
+    ("fetch_rc", "merge_rc"),
+    [
+        pytest.param([1, 0], [0], id="the-gates-fetch"),
+        # The gate posts its status, GitHub refuses the merge once, and the recheck fetches.
+        pytest.param([0, 1, 0], [0, 1, 0], id="the-rechecks-fetch"),
+    ],
+)
+def test_a_pin_gate_fetch_that_fails_once_is_retried_and_the_pr_merges(
+    landing, fetch_rc, merge_rc
+):
+    open_ = {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": HEAD}
+    polls = [open_] * merge_rc.count(1) + _open_then_merged()[
+        "state,mergeable,headRefOid"
+    ]
+    ln, calls = landing(
+        Fakes(
+            gh_views={"state,mergeable,headRefOid": polls},
+            pins=BUMP,
+            fetch_rc=fetch_rc,
+            gh_merge_rc=merge_rc,
+        )
+    )
+    ln.direct_merge_subject = "Bump Longhorn to v1.13.0"
+    merge.await_merge(ln)
+    fetches = [c for c in calls if c[0] == "git" and c[1][0] == "fetch"]
+    assert len(fetches) == len(fetch_rc)
+    assert _gh_urls(calls)[-1] == MERGE_URL
+
+
 def test_a_metallb_bump_runs_the_metallb_gate_set(landing):
     pins = {
         BASE: {"k3s_metallb_version": "v0.15.2"},

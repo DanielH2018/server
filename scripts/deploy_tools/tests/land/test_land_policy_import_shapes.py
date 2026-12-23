@@ -264,6 +264,24 @@ def test_the_head_tree_is_read_at_the_pinned_head(landing, tmp_path):
     assert call[1][-1] == HEAD
 
 
+def test_a_head_the_first_fetch_missed_is_fetched_again_and_read(landing):
+    ln, _ = landing()
+    fetches = [128, 0]
+    held = []
+
+    def git(*args, **_kwargs):
+        if args[0] == "fetch":
+            rc = fetches.pop(0)
+            held.extend([] if rc else [HEAD])
+            return subprocess.CompletedProcess(args, rc, "", "")
+        rc = 0 if args[-1] in held else 128
+        row = f"{F} blob {CODE}\tdocs/x.md\0"
+        return subprocess.CompletedProcess(args, rc, "" if rc else row, "")
+
+    ln.tools.git = git
+    assert policy.head_tree(ln, HEAD) == {"docs/x.md": F}
+
+
 @pytest.mark.parametrize(
     ("tree", "rc"), [({}, 0), ({"docs/x.md": F}, 128)], ids=["empty", "failed"]
 )

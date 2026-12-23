@@ -1,7 +1,7 @@
 """The `tag` and `settle` jobs' shell, run as written under fake `flux`, `gh` and `docker`.
 
 Both jobs check out no repository code, so their rules live in the step text of
-`.github/workflows/promote.yml`: the `last-good` seed, the hold written before the reset, the
+`.github/workflows/promote.yml`: the hold written before the reset, the
 PROD_DIGEST write after every move of `prod`, and the dispatch of a run for a newer green
 commit, which `test_promote_dispatch.py` holds. Each test runs a step's own `run:` under bash,
 with the workflow's env functions loaded and fakes that append their argv to one log, then asserts the calls and their order.
@@ -354,7 +354,7 @@ def test_a_failed_stateful_hold_write_tags_nothing_and_leaves_no_post(tmp_path, 
     assert "stateful_hold=" not in _outputs(tmp_path)
 
 
-# tag: the seed and the move
+# tag: the move
 
 
 def _move(tmp_path, jobs, **env: str):
@@ -363,7 +363,6 @@ def _move(tmp_path, jobs, **env: str):
     defaults = {
         "TARGET": T,
         "DIGEST": DIGEST,
-        "SEED": "false",
         "PRIOR_DIGEST": RESET,
         "RESET_DIGEST": RESET,
         "FAKE_PROD_DIGEST": RESET,
@@ -373,30 +372,11 @@ def _move(tmp_path, jobs, **env: str):
     return result, calls, output.read_text() if output.exists() else ""
 
 
-def test_a_first_verified_run_seeds_last_good_before_prod_moves(tmp_path, jobs):
-    result, calls, output = _move(tmp_path, jobs, SEED="true")
-    assert result.returncode == 0, result.stderr
-    assert calls == [
-        f"flux tag artifact {REPO_URL}@{RESET} --tag last-good",
-        f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod",
-    ]
-    assert re.fullmatch(MOVED, output), output
-
-
-def test_a_run_with_last_good_present_moves_prod_alone(tmp_path, jobs):
+def test_a_promotion_moves_prod_alone(tmp_path, jobs):
     result, calls, output = _move(tmp_path, jobs)
     assert result.returncode == 0, result.stderr
     assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"]
     assert re.fullmatch(MOVED, output), output
-
-
-def test_a_failed_seed_moves_nothing_and_reports_no_move(tmp_path, jobs):
-    result, calls, output = _move(
-        tmp_path, jobs, SEED="true", FAKE_FLUX_FAIL="last-good"
-    )
-    assert result.returncode != 0
-    assert calls == [f"flux tag artifact {REPO_URL}@{RESET} --tag last-good"]
-    assert output == "", "verify and settle run only once prod has moved"
 
 
 def test_a_prod_another_run_moved_first_is_left_alone_and_nothing_is_verified(
@@ -408,11 +388,6 @@ def test_a_prod_another_run_moved_first_is_left_alone_and_nothing_is_verified(
     assert calls == []
     assert output == "", "verify and settle skip a run that moved nothing"
     assert "another run moved it first" in result.stdout
-
-
-def test_a_seed_run_whose_prod_moved_seeds_nothing(tmp_path, jobs):
-    result, calls, output = _move(tmp_path, jobs, SEED="true", FAKE_PROD_DIGEST=DIGEST)
-    assert (result.returncode, calls, output) == (0, [], "")
 
 
 def test_a_first_run_moves_prod_when_prod_is_still_absent(tmp_path, jobs):
