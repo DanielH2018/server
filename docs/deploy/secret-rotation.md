@@ -201,6 +201,8 @@ off-site recovery key. Such a secret is not in `secrets.yml` and has no copy:
 - A host package ships the file when the host's tree names the secret.
 
 `scripts/lib/secret_store.py` is the one reader of both places. A name in both is an error.
+`scripts/secrets_mgmt/git_dates.py` walks the history of `secrets.yml` alone, so the audit derives
+no rotation date for a secret with its own file.
 
 Write no such file by hand. `homelab-secrets` on a host decrypts only the host's own SOPS file
 until [PR 13078](https://github.com/DanielH2018/server/pull/13078) lands, and that PR brings
