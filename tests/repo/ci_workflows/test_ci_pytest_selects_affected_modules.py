@@ -69,13 +69,16 @@ def _run_step(tmp_path, step: dict, tool: str, event: str, passed: dict) -> str:
     return done.stdout
 
 
-def _arguments(tmp_path, event: str, green_base: str = "", planned: str = "") -> str:
+def _arguments(
+    tmp_path, event: str, green_base: str = "", planned: str = "", tables: str = ""
+) -> str:
     """What the select step hands `uv` on `event`."""
     step = next(s for s in _job()["steps"] if s.get("name") == SELECT)
     passed = {
         "${{ matrix.shard }}": "2",
         "${{ needs.prove.outputs.base }}": green_base,
         "${{ needs.pytest_plan.outputs.legs }}": planned,
+        "${{ needs.pytest_plan.outputs.tables }}": tables,
     }
     return _run_step(tmp_path, step, "uv", event, passed)
 
@@ -135,6 +138,16 @@ def test_a_push_with_no_base_and_a_dispatch_hand_the_split_no_base(
     assert "pytest_shard.py" in arguments and "--changed-since" not in arguments
 
 
+@pytest.mark.parametrize("tables", ["", "d" * 64], ids=["none", "handed-over"])
+def test_a_leg_checks_its_tables_against_the_digest_the_plan_published(
+    tmp_path, tables
+):
+    arguments = _arguments(tmp_path, "pull_request", tables=tables).split()
+
+    assert ("--tables" in arguments) == bool(tables)
+    assert not tables or arguments[arguments.index("--tables") + 1] == tables
+
+
 def test_the_matrix_starts_the_planned_legs_and_every_leg_without_a_plan():
     axis = " ".join(_job()["strategy"]["matrix"]["shard"].split())
 
@@ -184,11 +197,14 @@ def test_each_leg_hands_the_split_the_plan_that_started_it(tmp_path, planned, pa
     assert "--planned" not in tail[len(passed) :]
 
 
-def test_the_plan_job_publishes_the_plan_steps_legs():
+def test_the_plan_job_publishes_its_legs_and_the_tables_digest():
     workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
     plan = workflow["jobs"]["pytest_plan"]
 
-    assert plan["outputs"] == {"legs": "${{ steps.plan.outputs.legs }}"}
+    assert plan["outputs"] == {
+        "legs": "${{ steps.plan.outputs.legs }}",
+        "tables": "${{ steps.tables.outputs.tables }}",
+    }
 
 
 def test_every_step_after_the_selection_skips_on_an_empty_leg():

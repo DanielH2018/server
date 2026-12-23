@@ -16,7 +16,6 @@ from lib.facts.citations import tracked_files
 
 _ROLE_TEMPLATE = re.compile(r"k8s/roles/[a-z0-9-]+/templates/[A-Za-z0-9_./-]+\.j2")
 _TREES = ("k8s/", "hosts/", "scripts/")
-_DATA = ("scripts/dev/affected_tests.json",)
 
 TRACKED = tracked_files(REPO, _TREES)
 
@@ -24,12 +23,7 @@ TRACKED = tracked_files(REPO, _TREES)
 def is_scanned(rel: str) -> bool:
     """Whether `rel` is a code-tree file whose role-template paths are citations."""
     parts = rel.split("/")
-    return (
-        rel.startswith(_TREES)
-        and rel not in _DATA
-        and "tests" not in parts
-        and "fixtures" not in parts
-    )
+    return rel.startswith(_TREES) and "tests" not in parts and "fixtures" not in parts
 
 
 def dangling_template_paths(

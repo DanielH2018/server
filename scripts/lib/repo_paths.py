@@ -82,8 +82,6 @@ SHARED_TPL = K8S / "templates"  # shared Dockerfile fragments
 CRON_STAGED = (
     "docs/reference/",
     "docs/assets/generated/",
-    "scripts/dev/pytest_shard_runner_weights.json",
-    "scripts/dev/affected_tests.json",
 )
 
 # The SOPS files, their creation rules and the plaintext rotation register.

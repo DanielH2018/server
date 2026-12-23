@@ -41,8 +41,8 @@ and fewer leave the heaviest module waiting behind others. So:
 
 `workers = min(ceiling, ceil(total / max(heaviest, MIN_SECONDS_PER_WORKER)))`, at least 1.
 
-The seconds come from `scripts/dev/pytest_shard_runner_weights.json`, which the shard split
-keeps current from CI's own logs. The runner measures a median 1.8x the seconds in the tables
+The seconds come from the runner weights table, which `scripts/lib/suite_tables.py` keeps
+outside git and copies into a checkout only when something fetches it. The runner measures a median 1.8x the seconds in the tables
 above. A selection's total over its heaviest module does not move with that scale, so only
 `MIN_SECONDS_PER_WORKER` is stated in runner seconds.
 
@@ -59,11 +59,13 @@ a 4-core runner, so each keeps 4.
 being the answer. The user-level Claude Code settings set it to 4 for every session, fan-out
 batches included, so a batch's one-file run still drops to one worker and its guard set keeps 4.
 
-Three cases leave xdist's own choice alone, by returning None:
+A checkout with no readable table counts every module alike, so it takes one worker per
+selected module up to the ceiling.
+
+Two cases leave xdist's own choice alone, by returning None:
 
 - An argument names no file or directory this can see, such as a `--pyargs` module name.
 - An argument is the repository root, whose walk would reach `.venv`.
-- The weight table is missing or unreadable.
 
 xdist asks the width hook only for `auto`, so an explicit `-n <N>` never reaches it.
 `pytest_cmdline_main` bounds that case instead: it lowers xdist's `--maxprocesses` to the
@@ -107,7 +109,7 @@ class _WidthConfig(Protocol):
 # the floor at 2.0.
 MIN_SECONDS_PER_WORKER = 3.6
 
-WEIGHTS_TABLE = Path("scripts/dev/pytest_shard_runner_weights.json")
+WEIGHTS_TABLE = Path("scripts/dev/suite_tables/pytest_shard_runner_weights.json")
 
 
 def ceiling() -> int:
@@ -154,8 +156,13 @@ def load_weights(root: Path) -> dict[str, float] | None:
 def module_seconds(
     modules: list[Path], root: Path, weights: dict[str, float]
 ) -> list[float]:
-    """Each module's recorded seconds, keyed by its path under `root`; unrecorded get the mean."""
-    unrecorded = statistics.fmean(weights.values()) if weights else 0.0
+    """Each module's recorded seconds, keyed by its path under `root`; unrecorded get the mean.
+
+    With no weights every module is worth a worker.
+    """
+    unrecorded = (
+        statistics.fmean(weights.values()) if weights else MIN_SECONDS_PER_WORKER
+    )
     seconds = []
     for module in modules:
         try:
@@ -181,9 +188,9 @@ def pytest_xdist_auto_num_workers(config: _WidthConfig) -> int | None:
         return None
     root = config.rootpath
     modules = selected_modules(list(config.args), config.invocation_params.dir, root)
-    weights = load_weights(root)
-    if modules is None or weights is None:
+    if modules is None:
         return None
+    weights = load_weights(root) or {}
     return workers_for(module_seconds(modules, root, weights), ceiling())
 
 
