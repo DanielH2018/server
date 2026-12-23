@@ -305,6 +305,12 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
             reads("15:00", TRACKER, "home"),
         ],
     ),
+    "an old off silences the fan for the night": (
+        "the_fan_hums_through_the_night",
+        [fan("15:00", 2), act("18:00", "dial", "button_3_hold_release")]
+        + [fan("18:00", 0), state("18:00", FAN_MANUAL, "on")]
+        + [state("20:00", SLEEP_MODE, "off"), state("22:00", SLEEP_MODE, "on")],
+    ),
     "a device dies and nothing says so": (
         "a_dead_device_is_reported",
         DAYS["a_dead_device_is_reported"][0],

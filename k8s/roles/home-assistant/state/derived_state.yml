@@ -18,6 +18,10 @@ cells:
     domain: input_boolean
     entity: input_boolean.bedroom_fan_manual
     name: Bedroom fan manual override
+  bedroom_fan_off_at:
+    domain: input_text
+    entity: input_text.bedroom_fan_off_at
+    name: Bedroom fan off at
   bedroom_last_wake:
     domain: input_datetime
     entity: input_datetime.bedroom_last_wake
@@ -72,6 +76,7 @@ writes:
     - automation.bedroom_fan_startup_reconcile
     - automation.bedroom_tap_dial_control
     - script.bedroom_clear_overrides
+    - script.bedroom_fan_end_old_off
     - script.bedroom_fan_nudge
     - script.bedroom_fan_set
     - script.bedroom_run_scenario
@@ -114,6 +119,8 @@ writes:
     - script.bedroom_run_scenario
   input_text.bedroom_al_paused_bulbs:
     - automation.bedroom_keep_al_pause_across_restarts
+  input_text.bedroom_fan_off_at:
+    - script.bedroom_fan_stamp_off
   light.0x001788010ff46108:
     - automation.bedroom_bulb_rejoin_sync
   light.0x001788010ff47ed0:

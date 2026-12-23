@@ -145,6 +145,8 @@ bedroom_fan_nudge:
                 - service: fan.turn_off
                   target:
                     entity_id: fan.tower_fan
+              else:
+                - service: script.bedroom_fan_stamp_off
       default:
         - service: fan.turn_on
           target:
@@ -154,3 +156,35 @@ bedroom_fan_nudge:
             entity_id: fan.tower_fan
           data:
             percentage: "{{ send_pct }}"
+
+# A second "off" while the fan is already off changes no state, so the Tap Dial's B3 hold and
+# bedroom_fan_nudge call this themselves. bedroom_fan_off_stamp calls it for every other "off".
+bedroom_fan_stamp_off:
+  alias: "Bedroom — note when the fan was switched off"
+  description: Store the time if the fan is off, and clear it if the fan runs or its state is unknown.
+  mode: queued
+  sequence:
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.bedroom_fan_off_at
+      data:
+        value: "{{ now().isoformat() if is_state('fan.tower_fan', 'off') else '' }}"
+    # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
+    - service: homeassistant.save_persistent_states
+
+# Call this only as Sleep starts: later in the night it would end an "off" meant for that night.
+bedroom_fan_end_old_off:
+  alias: "Bedroom — end an old fan off as Sleep starts"
+  description: >-
+    Clear the manual fan override if the fan was switched off more than 30 min ago. A newer "off", one
+    of unknown age and a speed set by hand stay. The caller re-applies the fan.
+  mode: single
+  sequence:
+    - if: >-
+        {% from 'fan.jinja' import fan_off_is_old %}
+        {{ is_state('fan.tower_fan', 'off')
+           and fan_off_is_old(as_timestamp(states('input_text.bedroom_fan_off_at'), none), now().timestamp()) | bool }}
+      then:
+        - service: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.bedroom_fan_manual

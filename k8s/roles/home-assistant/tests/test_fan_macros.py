@@ -186,3 +186,17 @@ def test_fan_control_temperature_corrects_the_fp300_only_as_a_fallback(
     airgradient, fp300, expected
 ):
     assert render_macro(FAN, "fan_control_temperature", airgradient, fp300) == expected
+
+
+@pytest.mark.parametrize(
+    ("off_at", "old"),
+    [
+        (1000.0, False),
+        (999.0, True),
+        (1001.0, False),
+        (3000.0, False),
+        (None, False),
+    ],
+)
+def test_an_off_is_old_after_30_minutes_and_never_without_an_age(off_at, old):
+    assert render_macro(FAN, "fan_off_is_old", off_at, 2800.0) == str(old)

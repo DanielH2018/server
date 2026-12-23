@@ -17,11 +17,21 @@ from _bedroom_journal import (
     push,
     reads,
     restart,
+    state,
 )
 from bedroom.day import ZONE
 from bedroom.room import BULBS, NEXT_ALARM, PRESENCE, TRACKER
 from bedroom.rules import judge
-from test_bedroom_sim_rules import ALARM, DAYS, HOT, IN_BED, IN_THE_ROOM, WATCHED
+from test_bedroom_sim_rules import (
+    ALARM,
+    DAYS,
+    FAN_MANUAL,
+    HOT,
+    IN_BED,
+    IN_THE_ROOM,
+    SLEEP_MODE,
+    WATCHED,
+)
 
 # A behaviour the operator accepted, or a day that proves nothing, is no breach.
 EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
@@ -140,6 +150,28 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             act("10:05", "fan_app", 100),
             fan("10:05", 9),
             fan("10:30", 0),
+        ],
+    ),
+    "Sleep ends an old off on the fan": lambda: (
+        "a_hand_set_fan_is_kept",
+        [
+            fan("15:00", 2),
+            act("18:00", "dial", "button_3_hold_release"),
+            fan("18:00", 0),
+            state("20:00", SLEEP_MODE, "off"),
+            state("22:00", SLEEP_MODE, "on"),
+            fan("22:00:06", 2),
+        ],
+    ),
+    "a new off holds the fan still through the night": lambda: (
+        "the_fan_hums_through_the_night",
+        [
+            fan("15:00", 2),
+            state("20:00", SLEEP_MODE, "off"),
+            act("21:50", "dial", "button_3_hold_release"),
+            fan("21:50", 0),
+            state("21:50", FAN_MANUAL, "on"),
+            state("22:00", SLEEP_MODE, "on"),
         ],
     ),
     "a late alarm puts the wind-down after midnight": lambda: (

@@ -12,6 +12,7 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 | bedroom_al_paused_bulbs | `input_text.bedroom_al_paused_bulbs` | Bedroom AL paused bulbs |
 | bedroom_fan_expected_level | `input_number.bedroom_fan_expected_level` | Bedroom fan expected level |
 | bedroom_fan_manual | `input_boolean.bedroom_fan_manual` | Bedroom fan manual override |
+| bedroom_fan_off_at | `input_text.bedroom_fan_off_at` | Bedroom fan off at |
 | bedroom_last_wake | `input_datetime.bedroom_last_wake` | Bedroom last wake |
 | bedroom_light_dial | `timer.bedroom_light_dial` | Bedroom light-dial window |
 | bedroom_light_expected_color_temp | `input_number.bedroom_light_expected_color_temp` | Bedroom light expected color temp |

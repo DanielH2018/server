@@ -416,7 +416,8 @@ and the bedtime/wake routines that drive them.
   a cold room (curve wants 0 → floor holds), the indoor-temp curve modulates within `[floor, 5]` on a
   hot night, and a missing outdoor reading falls back to the winter band (quiet L2, the old behavior).
   Replaced the old flat L2 sleep cap 2026-07-13; TUNE the bands/floors/ceiling in `fan.jinja`. It does
-  NOT freeze the fan. `bedroom_morning_reset` unwinds both sleep_mode + AL sleep mode before its fan/
+  NOT freeze the fan. As Sleep starts, a hand "off" on the fan that is more than 30 minutes old ends, and
+  a newer one holds (`docs/climate-and-air.md`). `bedroom_morning_reset` unwinds both sleep_mode + AL sleep mode before its fan/
   light re-applies (later moves to the watch-alarm wake). The watch exposes
   `sensor.pixel_watch_3_next_alarm` (the real wake alarm) + `notify.mobile_app_pixel_watch_3`;
   no automation reads a phone sensor.

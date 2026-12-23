@@ -5,3 +5,9 @@ bedroom_al_paused_bulbs:
   name: Bedroom AL paused bulbs
   max: 255
   icon: mdi:brightness-auto
+# When a fan under the manual override was last switched off, as an ISO time; empty while it runs.
+# Written by script.bedroom_fan_stamp_off, read by script.bedroom_fan_end_old_off.
+# Not an input_datetime: one with no saved state reads midnight today, so a lost age would look old.
+bedroom_fan_off_at:
+  name: Bedroom fan off at
+  icon: mdi:fan-clock

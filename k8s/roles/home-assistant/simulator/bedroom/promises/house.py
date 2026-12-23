@@ -89,7 +89,7 @@ def only_a_hand_sets_the_fan_override(trace: Trace) -> Iterator[Finding]:
 
 @rule("docs/climate-and-air.md; bedroom_fan_startup_reconcile's description")
 def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
-    """A fan speed set by hand stays until the person, the morning or leaving home resets it."""
+    """A fan set by hand stays until the person, the morning, leaving home, or Sleep for an old "off"."""
     acts = [
         (at, name, args)
         for at, name, args in trace.acts()
@@ -114,6 +114,8 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
         ends += [*trace.at_clock(5), *morning_resets(trace)]
         ends += [a - 15 * MINUTE for a in alarms(trace)]
         ends += [s.start for s in trace.fault("offline:fan")]
+        if level == 0:
+            ends += [at for at in _sleep_starts(trace) if at - act > 30 * MINUTE]
         end = min(t for t in ends if t > act)
         # A kill can bring back an override up to 15 minutes old, and the reconcile rebuilds only a
         # speed more than one level from the automatic one.
@@ -129,13 +131,45 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
                 break
 
 
+def _sleep_starts(trace: Trace) -> list[float]:
+    """When Sleep began. Home Assistant going down in the night does not begin it again."""
+    rows = trace.state("input_boolean.bedroom_sleep_mode").changes()
+    return [at for at, old, new in rows if (old, new) == ("off", "on")]
+
+
+def _ended_offs(trace: Trace) -> list[Span]:
+    """From each Sleep that ends an "off" over 30 minutes old, until the person next sets the fan."""
+    acts = [
+        at
+        for at, name, args in trace.acts("dial", "fan_remote", "fan_app")
+        if name != "dial" or args[0].startswith(("dial_rotate", "button_3_hold"))
+    ]
+    # An "off" given while Home Assistant could not see the fan has no age, so it holds.
+    blind = [*later(trace.down(), 5 * MINUTE), *trace.fault("offline:fan")]
+    found = []
+    for start in _sleep_starts(trace):
+        switched = max(
+            (at for at, _, _ in trace.fan().changes() if at <= start),
+            default=trace.start,
+        )
+        asked = max([switched, *(at for at in acts if at <= start)])
+        seen = not any(switched in span for span in blind)
+        if trace.fan().at(start) == 0 and seen and start - asked > 31 * MINUTE:
+            end = min([trace.end, *(at for at in acts if at > start)])
+            found.append(Span(start, end))
+    return found
+
+
 @rule("docs/lighting-and-presence.md: the floor guarantees white noise")
 def the_fan_hums_through_the_night(trace: Trace) -> Iterator[Finding]:
-    """In sleep mode the fan runs at level 2 to 5, unless the person set it."""
+    """In sleep mode the fan runs at level 2 to 5, unless the person set it; Sleep ends an old "off"."""
     wrong = trace.fan().spans(lambda level: not 2 <= level <= 5, trace.start)
     asleep = believed(trace, "input_boolean.bedroom_sleep_mode", "on")
     excused = [
-        *believed(trace, "input_boolean.bedroom_fan_manual", "on"),
+        *without(
+            believed(trace, "input_boolean.bedroom_fan_manual", "on"),
+            _ended_offs(trace),
+        ),
         *away(trace),
         *later(trace.down(), 5 * MINUTE),
         *later(trace.fault("offline:fan"), 5 * MINUTE),

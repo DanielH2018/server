@@ -46,6 +46,15 @@ def seconds(clock: str) -> int:
     return hours * 3600 + minutes * 60 + secs
 
 
+def as_timestamp(value, default=None):
+    if isinstance(value, datetime):
+        return value.timestamp()
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except TypeError, ValueError:
+        return default
+
+
 def _render(value, scope: dict):
     """Render like HA does, which turns a rendered Python literal into its native type."""
     if isinstance(value, dict):
@@ -263,10 +272,17 @@ class HomeSim:
         self.advance(STARTUP_SECONDS)
         self._armed = True
 
-    def set(self, entity: str, state: str, attributes: dict | None = None) -> None:
+    def set(
+        self,
+        entity: str,
+        state: str,
+        attributes: dict | None = None,
+        user_id: str | None = None,
+    ) -> None:
         self._sources[entity] = state
         old = self._states.get(entity)
-        self._write(entity, state, attributes or (old.attributes if old else {}))
+        attributes = attributes or (old.attributes if old else {})
+        self._write(entity, state, attributes, user_id)
 
     def advance(self, by: float) -> None:
         end = self.now + timedelta(seconds=by)
@@ -302,6 +318,7 @@ class HomeSim:
             "state_attr": state_attr,
             "is_state_attr": lambda e, name, value: state_attr(e, name) == value,
             "now": lambda: self.now,
+            "as_timestamp": as_timestamp,
         }
 
     def call(self, service: str, data: dict) -> None:
@@ -312,10 +329,16 @@ class HomeSim:
             self.set(data["entity_id"], service.rpartition("_")[2])
         elif service == "fan.set_percentage":
             self._write(data["entity_id"], "on", {"percentage": data["percentage"]})
-        elif service == "input_number.set_value":
+        elif service in ("input_number.set_value", "input_text.set_value"):
             self.set(data["entity_id"], str(data["value"]))
 
-    def _write(self, entity: str, state: str, attributes: dict | None = None) -> None:
+    def _write(
+        self,
+        entity: str,
+        state: str,
+        attributes: dict | None = None,
+        user_id: str | None = None,
+    ) -> None:
         old = self._states.get(entity)
         attributes = attributes or {}
         if old and (old.state, old.attributes) == (state, attributes):
@@ -326,6 +349,7 @@ class HomeSim:
             state=state,
             attributes=attributes,
             last_changed=old.last_changed if old and same else self.now,
+            context=SimpleNamespace(user_id=user_id, parent_id=None),
         )
         if not self._started:
             return
