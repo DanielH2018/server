@@ -69,7 +69,7 @@ TERMINAL: dict[State, int] = {
 }
 
 _SUCCESS = frozenset({BatchState.DONE, BatchState.LANDED, BatchState.CLEANED})
-# A batch still working, or one whose host read timed out: neither has finished.
+# A batch still working, or one whose host was not read: neither has finished.
 _OPEN = frozenset({BatchState.RUNNING, BatchState.UNREAD})
 
 # (exit tier, the rows `status --json` printed) for one run id.
@@ -152,7 +152,7 @@ def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[Stat
     attention = [line for _batch, line in throttled] + [
         line for _batch, state, line in finished if state not in _SUCCESS
     ]
-    # By name, not `>=`: `status` exits 75 for a timed-out read, larger than 5.
+    # By name, not `>=`: `status` exits 75 for an unread host, larger than 5.
     worst = exit_tier(tiers)
     state = (
         State.FAILED
