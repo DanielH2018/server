@@ -360,7 +360,7 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "showUnfilled": true
       },
@@ -665,7 +665,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation.",
+      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named Value #A holds the events that carry no entrypoint.",
       "fieldConfig": {
         "defaults": {
           "decimals": 2,
@@ -688,7 +688,7 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "showUnfilled": true
       },

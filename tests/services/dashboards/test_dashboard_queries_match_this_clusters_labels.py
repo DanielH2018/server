@@ -248,11 +248,19 @@ EVENT_COST = "| event_name=`api_request` | unwrap cost_usd [$__range]"
 
 
 def cost_panels(board: Path) -> dict[str, bool]:
-    """Each panel titled for cost, mapped to whether it sums the range's api_request events."""
+    """Each panel titled for cost, mapped to whether it shows the range's whole cost.
+
+    It must sum the api_request events. An instant Loki query answers with one table, and a bar
+    gauge draws only that table's last row unless it shows all values.
+    """
     doc = json.loads(board.read_text())
     return {
         panel["title"]: panel.get("datasource", {}).get("uid") == "loki"
         and all(EVENT_COST in t.get("expr", "") for t in panel["targets"])
+        and (
+            panel.get("type") != "bargauge"
+            or panel["options"]["reduceOptions"].get("values", False)
+        )
         for panel in _panels(doc)
         if "cost" in panel.get("title", "").lower() and panel.get("targets")
     }
@@ -266,7 +274,7 @@ def test_every_claude_cost_panel_sums_api_request_events_is_clean():
     assert [title for title, sums_events in panels.items() if not sums_events] == []
 
 
-def test_a_cost_panel_summing_the_counter_is_flagged(tmp_path):
+def test_a_cost_panel_showing_part_of_the_cost_is_flagged(tmp_path):
     board = tmp_path / "counter.json"
     board.write_text(
         json.dumps(
@@ -278,12 +286,26 @@ def test_a_cost_panel_summing_the_counter_is_flagged(tmp_path):
                         "targets": [
                             {"expr": "sum by (node) (claude_code_cost_usage_USD_total)"}
                         ],
-                    }
+                    },
+                    {
+                        "title": "Cost by model (USD, estimated)",
+                        "type": "bargauge",
+                        "datasource": {"type": "loki", "uid": "loki"},
+                        "options": {"reduceOptions": {"values": False}},
+                        "targets": [
+                            {
+                                "expr": f"sum by (model) (sum_over_time({{}} {EVENT_COST}))"
+                            }
+                        ],
+                    },
                 ]
             }
         )
     )
-    assert cost_panels(board) == {"Cost by node (USD, estimated)": False}
+    assert cost_panels(board) == {
+        "Cost by node (USD, estimated)": False,
+        "Cost by model (USD, estimated)": False,
+    }
 
 
 def test_a_board_that_broke_each_rule_would_be_reported(tmp_path):
