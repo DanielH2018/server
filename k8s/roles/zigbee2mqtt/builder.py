@@ -53,7 +53,7 @@ def broker_wait_command(broker: str) -> str:
 
 
 def deployment(ctx: Context) -> Manifest:
-    init_image = ctx["zigbee2mqtt_k8s_init_image"]
+    init_image = ctx["k8s_alpine_image"]
     # Reinstalls the rendered configuration.yaml on every start; the rest of the data dir is
     # z2m's own.
     config_install = {

@@ -135,7 +135,6 @@ traefik_k8s_agent_mem_request: 128Mi
 # sizeLimit is a backstop: hitting it means the rotate sidecar has stopped working.
 traefik_k8s_access_log_size: 1Gi
 
-traefik_k8s_logrotate_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 traefik_k8s_logrotate_cpu_limit: "100m"
 traefik_k8s_logrotate_mem_limit: 64Mi
 traefik_k8s_logrotate_cpu_request: "10m"

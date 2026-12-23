@@ -125,7 +125,7 @@ def init_containers(ctx: Context) -> list[Manifest]:
         },
         {
             "name": "jobs-kubectl",
-            "image": ctx["crowdsec_k8s_jobs_kubectl_image"],
+            "image": ctx["k8s_kubectl_image"],
             "imagePullPolicy": "IfNotPresent",
             "command": ["cp", "/usr/bin/kubectl", "/tools/kubectl"],
             "securityContext": NOBODY,

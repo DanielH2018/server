@@ -72,7 +72,6 @@ def manifests(
     ctx: Context,
     name: str,
     *,
-    image: str,
     uid: int,
     superuser: str,
     secret: str,
@@ -96,7 +95,6 @@ def manifests(
     Args:
         ctx: The role's render context.
         name: The Deployment, the Service and the `app` label, and the prefix of each volume.
-        image: The postgres image pin.
         uid: The image's own `postgres` uid, which the pod runs as.
         superuser: The image's superuser, and the database it creates and probes.
         secret: The Secret every `secret_env` entry reads.
@@ -126,7 +124,12 @@ def manifests(
             init_scripts=init_scripts,
             restore_gated=True,
         )
-    current = build(name, image=image, claim=claim, init_scripts=init_scripts)
+    current = build(
+        name,
+        image=ctx["k8s_postgres_image"],
+        claim=claim,
+        init_scripts=init_scripts,
+    )
     if upgrade.phase == OFF:
         return current
     successor = build(

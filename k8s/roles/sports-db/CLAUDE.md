@@ -6,7 +6,7 @@ the milestone's plan and the decisions behind this store.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
-- **Image:** `postgres` (`sports_db_k8s_image`)
+- **Image:** `postgres` (`k8s_postgres_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `sports-db-data-19` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
@@ -70,8 +70,9 @@ the milestone's plan and the decisions behind this store.
   every step passes, and the next pod stays unready while that file exists
   (`tests/services/apps/test_postgres_upgrade.py::test_a_next_major_instance_is_unready_while_the_restore_marker_exists`).
 - **`cutover` keeps the old claim as the rollback point.** `sports-db` serves from the next
-  image and claim, and the old claim stays declared and unmounted. A later PR ends the move:
-  it moves the next image into `sports_db_k8s_image`, the next claim into `sports_db_k8s_claim`,
+  image and claim, and the old claim stays declared and unmounted. A later PR ends the move, for
+  this role and airflow together, because both run `k8s_postgres_image`:
+  it moves the next image into `k8s_postgres_image`, the next claim into `sports_db_k8s_claim`,
   sets the phase back to `off`, removes the old claim from `k8s/services.yml` and the next keys
   from the defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
   The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`, so the merge

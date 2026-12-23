@@ -451,8 +451,6 @@ PY
 )
 # The Postgres dir is copied and chowned, then single-user mode replays the WAL; `postmaster.pid` is
 # dropped as its PID can name a live process.
-# The image is the Airflow role's pin, so a major upgrade there moves the drill with it.
-{% set postgres_image = (lookup('file', role_file('defaults/main.yml', role='airflow')) | from_yaml).airflow_k8s_postgres_image %}
 PG_CHECK=$(cat <<'PG'
 root=$1 scratch=$2
 copy=$scratch/pg
@@ -491,7 +489,7 @@ PROBE_SH='echo files=$(find /drill -type f | wc -l) bytes=$(find /drill -type f 
 OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k8s_python_image }}" \
   --arg claim "$DRILL" --arg sh "$PROBE_SH" --arg py "$SQLITE_CHECK" \
   --arg scratch_limit "{{ k3s_longhorn_restore_drill_max_actual_bytes }}" \
-  --arg pg_image "{{ postgres_image }}" --arg pg "$PG_CHECK" \
+  --arg pg_image "{{ k8s_postgres_image }}" --arg pg "$PG_CHECK" \
   '{spec: {restartPolicy: "Never", automountServiceAccountToken: false,
     containers: [{name: $name, image: $image, command: ["sh", "-c", $sh],
       env: [{name: "SQLITE_CHECK", value: $py}],

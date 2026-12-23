@@ -14,8 +14,6 @@ k8s_autodeploy_reason: "state coupled outside the volume — the SLZB-06M coordi
 # applies. Declared regardless of k8s_autodeploy.
 k8s_autodeploy_snapshot_pvcs: [zigbee2mqtt-data]
 
-zigbee2mqtt_k8s_init_image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-
 zigbee2mqtt_k8s_cpu_limit: "500m"
 zigbee2mqtt_k8s_mem_limit: 256Mi
 zigbee2mqtt_k8s_cpu_request: "50m"

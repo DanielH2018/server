@@ -27,7 +27,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "postgres.yaml": postgres.manifests(
             ctx,
             NAME,
-            image=ctx["sports_db_k8s_image"],
             uid=ctx["sports_db_k8s_uid"],
             superuser="postgres",
             secret=NAME,

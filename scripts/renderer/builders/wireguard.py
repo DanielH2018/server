@@ -17,7 +17,6 @@ def sidecar(
     ctx: Context,
     app: str,
     *,
-    image: str,
     mod: str,
     secret_mount: str,
     location: str,
@@ -38,7 +37,6 @@ def sidecar(
         ctx: The role's render context.
         app: Names the pod's volumes the sidecar mounts: `<app>-config`, the config claim,
             and `<app>-mullvad`, the projected key and account Secrets.
-        image: The linuxserver.io wireguard image pin.
         mod: The Mullvad docker mod.
         secret_mount: Where the `<app>-mullvad` volume mounts. The mod reads `key` and
             `account` there.
@@ -54,7 +52,7 @@ def sidecar(
     """
     return {
         "name": "wireguard",
-        "image": image,
+        "image": ctx["k8s_wireguard_image"],
         "imagePullPolicy": "IfNotPresent",
         "restartPolicy": "Always",
         # The pod netns outlives the container, so a restart inherits the dead wg0, rules,
