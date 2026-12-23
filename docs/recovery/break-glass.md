@@ -173,7 +173,10 @@ the lab is down. *The offline vault export* below is the operator's export routi
    Sigstore is unreachable*), so a refresh covers that use too. Beside it the kit holds the
    **break-glass private key**, a password-protected cosign key whose public half the flux role
    commits (`flux_break_glass_public_key`). It is a second signing identity: it never enters
-   the repo, CI or a host, and its only use is the scenario below. The kit also holds image
+   the repo, CI or a host, and its only use is the scenario below. Beside the key it holds
+   `cosign-linux-amd64`, the program that signs with it. Download it by hand while GitHub answers,
+   at the `COSIGN_VERSION` that `.github/workflows/promote.yml` pins, and check it against that
+   file's `COSIGN_SHA256`. The kit also holds image
    archives for a rebuilt cluster that cannot reach GHCR or Docker Hub, refreshed with the
    bundle. It holds the three Flux controller images that
    `k8s/roles/flux/files/gotk-components.yaml` pins at `flux_version`, and zot's two images:
@@ -1381,10 +1384,18 @@ steps below on production.
    check, render from a surviving host checkout that holds that commit.
 1. Render with `homelab-render cluster` in placeholder mode, as the `render` job in
    `.github/workflows/promote.yml` does.
-1. Get `cosign`, which no package installs on daniel-box
-   ([#13125](https://github.com/DanielH2018/server/issues/13125)). The file is
-   `cosign-linux-amd64` at the `COSIGN_VERSION` that `.github/workflows/promote.yml` pins, and its
-   sha256 must equal that file's `COSIGN_SHA256`. Put it on `PATH` as `cosign` for this shell.
+1. On daniel-box, put the kit's `cosign-linux-amd64` (item 8) on `PATH` as `cosign`, because no
+   package installs it ([#13125](https://github.com/DanielH2018/server/issues/13125)). `flux` is
+   already there, as `/usr/bin/flux`. Use the same shell for the next step, and go on only when
+   `sha256sum` prints `OK`:
+
+   ```bash
+   cosign_dir="$(mktemp -d)"
+   install -m 0700 <kit-dir>/cosign-linux-amd64 "$cosign_dir/cosign"
+   echo "<COSIGN_SHA256 from .github/workflows/promote.yml>  $cosign_dir/cosign" | sha256sum -c --strict
+   export PATH="$cosign_dir:$PATH"
+   ```
+
 1. On daniel-box, push the rendered bundle to zot's loopback port with the pinned `flux`
    CLI, then sign the digest it prints with the kit's private half. Sigstore is unreachable by
    assumption, so the signature skips the transparency log.
