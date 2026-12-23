@@ -154,9 +154,8 @@ weekdays moves only the claims it names.
 > **Superseded 2026-08-20 — do not size a shard off the figure above.** The 16 MiB block migration
 > cut block count per volume roughly 8.6x (sonarr 200 → 23, prowlarr 216 → 25), and the cost basis
 > here is per block. The worst projected shard is now **~220 Class C against a 2,100 budget** (the
-> 2,500 cap less a 400 reserve), where d2 alone used to be 1,359. The live numbers are
-> `k3s_longhorn_daily_backup_budget` in `hosts/components/k3s-server/defaults/main.yml` and
-> `uv run python scripts/diagnostics/probe.py b2-budget`, which prices every shard against the current store.
+> 2,500 cap less a 400 reserve), where d2 alone used to be 1,359. The live tripwire is
+> `k3s_longhorn_daily_backup_budget` in `hosts/components/k3s-host-checks/defaults/main.yml`.
 > The reasoning below is still correct; only the magnitudes moved.
 
 ### Retention is per job, and only while that job still selects the volume
@@ -204,43 +203,11 @@ its blocks are gone — the first drain pass reported 1,676/1,676 deleted and st
 volumes over retention, caught only by re-listing afterwards. The operation reporting success is
 not evidence of the end state.
 
-**Run `uv run python scripts/diagnostics/probe.py b2-budget` after adding a volume or changing a shard.** It
-re-derives the projection from one listing of the live bucket (~10 Class C) and exits non-zero if
-a shard is over budget. The cost grows quietly with stored blocks rather than with anything a
-deploy touches, so the daily `b2-budget` timer runs the same projection. Checks 9 and 10 of
-backup health read its journal: an `OVER BUDGET:` line, or no `budget per day:` summary line
-inside 26h, turns the check DOWN.
-
-### What a deletion cost, after it happened
-
-`probe.py b2-deletions` charges each completed backup deletion to the B2 ledger. It reads the
-`Complete deleting backup` lines longhorn-manager writes (`backups.go:310`) out of Loki, filters
-them to the B2 BackupTarget, and prices each one at its volume's `1 + lv1 + lv2` block-tree walk.
-It reads Loki and the Kubernetes API only, so it spends nothing on B2 and is safe on a timer.
-
-Two timers run it (`hosts/components/k3s-host-checks/`): the accounting pass at 07:10, then
-the `b2-budget` listing at 07:20. **That order is the constraint.** A deletion can only be priced
-by a listing taken before it — afterwards the tree is smaller than the one the deletion walked —
-so each pass charges against the previous day's listing and the listing then refreshes for
-tomorrow. The recorded figure is therefore a floor, and it is a model rather than a measurement:
-the tree each deletion walked is gone.
-
-A deletion whose volume is absent from the snapshot is reported UNPRICED and the command exits 1.
-That is the one state to act on — the transactions were spent and no later run can recover the
-figure. It still gets a ledger line, at zero Class C with UNPRICED in the note, so the ledger
-records that the deletion happened rather than omitting it entirely. Both crons pipe their output
-through `logger`, so each run’s summary is searchable in Loki; cron discards the exit code.
-
-A completed `b2-deletions` run ends with one line of a fixed shape —
-`b2-deletions: charged N, skipped N, unpriced N`, or `b2-deletions: declined: <reason>` when the
-BackupTarget carries no URL. Check 10 of `longhorn-backup-health.sh` reads that line to tell a
-run that finished from one that died part-way, so a reword changes the check's regexes in the
-same edit (`docs/hosts/k3s-node-plane-crons-and-incidents.md`).
-
-Deletions against the `r2` BackupTarget are skipped. R2's caps are monthly and vast, and charging
-one against B2's 2,500/day Class C cap would inflate the ledger against a cap that does not
-govern it. The target name is read from the BackupTarget CRs rather than inferred from the region
-component of the target URL.
+**Backblaze's own caps and alerts report the spend, and nothing in this repo measures or
+predicts it** (operator ruling 2026-12-22). The cost grows quietly with stored blocks rather than
+with anything a deploy touches, so read the console's *Caps & Alerts* page after adding a volume
+or changing a shard. monitor-bridge's `b2_reachable` row goes DOWN once a transaction cap is
+spent.
 
 ## The storage cap is a second axis (2026-09-02)
 
@@ -730,8 +697,8 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     sudo k3s kubectl -n homelab delete pvc livesync-data-old
     ```
 
-The move is finished once `probe.py b2-spend` and the backup-health check show
-`livesync-data` on shard 0 and its first Sunday backup has completed.
+The move is finished once the first Sunday backup of `livesync-data` has completed and
+`probe.py b2-longhorn` shows data blocks for its volume.
 
 If the copy fails, the old volume is untouched under `livesync-data-old`. Every client still
 holds the vault, so LiveSync's "Rebuild everything" from one client is the last fallback.

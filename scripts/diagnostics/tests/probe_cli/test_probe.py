@@ -55,6 +55,21 @@ def test_scrutiny_url():
     )
 
 
+def test_parse_duration_seconds_accepts_the_documented_forms():
+    assert core.parse_duration_seconds("30m") == 1800
+    assert core.parse_duration_seconds("6h") == 21600
+    assert core.parse_duration_seconds("2d") == 172800
+    assert core.parse_duration_seconds("1w") == 604800
+
+
+def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
+    """A silently-ignored duration would query Loki's one-hour default and report an empty
+    window as 'nothing ran', which is the failure this flag exists to prevent."""
+    for bad in ("6", "h", "6y", "-2d", "", "6 h"):
+        with pytest.raises(SystemExit):
+            core.parse_duration_seconds(bad)
+
+
 def test_curl_argv():
     assert observability.curl_argv("http://x") == [
         "curl",

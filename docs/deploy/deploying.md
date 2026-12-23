@@ -149,23 +149,16 @@ which target holds them from the BackupVolume's `spec.backupTargetName`:
 kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 ```
 
-- On `default` (B2), drain the whole prefix through the B2 API with
-  `uv run python scripts/backup/prune_backups.py --volumes <pvc-name>`. A dry run
-  comes first, then the same command with `--apply`. The dry run lists the store
-  once and saves the listing to `/tmp/longhorn-b2-listing.json` on daniel-box. The apply reuses
-  that listing for up to 60 minutes and prints `listing: reused` with its age. After 60 minutes,
-  or for a different bucket, it prints `listing: fresh, because <reason>` and lists again. Add
-  `--fresh-listing` to force a fresh listing. The apply re-reads each volume's own
-  prefix after deleting it, so a version created since the dry run stops the drain with an
-  error, and a version already deleted is skipped as `already gone`. The apply removes the
-  saved listing once it has deleted anything, so a second apply needs a new dry run. Its
-  target sync drops the BackupVolume and Backup CRs.
-- On `r2`, `b2-drain` cannot reach the backups. Use
-  `scripts/backup/longhorn_reap.py backups --apply-deleted-volumes`, which deletes a
-  deleted volume's backups through Longhorn.
+1. Run `scripts/backup/longhorn_reap.py backups` as a dry run; its `--help` has both command
+   lines. It lists them under `orphaned (volume deleted)`, whichever target holds them.
+1. On `default` (B2), check the day's Class C use on the Backblaze console's *Caps & Alerts*
+   page. A deletion through Longhorn costs about 1.28 Class C per stored block.
+1. Run it again with `--apply-deleted-volumes`, which deletes them through Longhorn, at most
+   `--max-deletions` a run.
+1. Delete the BackupVolume by hand. It outlives its backups, and the reaper skips a backup that
+   carries no `RecurringJob` label.
 
-Either way, check `probe.py b2-spend` for the day's Class C headroom before the apply. The
-healthchecks-config retirement (#3499) left its B2 backups behind this way (#3519).
+The healthchecks-config retirement (#3499) left its B2 backups behind this way (#3519).
 
 ## The deploy queue page
 

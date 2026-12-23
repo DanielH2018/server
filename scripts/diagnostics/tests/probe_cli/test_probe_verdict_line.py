@@ -37,8 +37,6 @@ VERDICT_SUBCOMMANDS = (
     ("readonly-rbac",),
     ("alerts",),
     ("b2-longhorn",),
-    ("b2-budget",),
-    ("b2-deletions",),
     ("landing",),
     ("lander",),
     ("builder",),

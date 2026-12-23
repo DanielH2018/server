@@ -1,8 +1,8 @@
-"""`probe.py b2-longhorn` and `probe.py b2-budget`: what the estate holds, and what it costs.
+"""`probe.py b2-longhorn`: whether each volume's data blocks reached B2.
 
 Longhorn reports a backup `Completed` once its metadata is written, so "Completed" is not
-evidence the DATA reached B2. These cover the distinction the command exists to make, the
-credential-handling that keeps it safe to run, and the Class C budget projection.
+evidence the DATA reached B2. These cover the distinction the command exists to make and the
+credential-handling that keeps it safe to run.
 """
 
 import json
@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from diagnostics.probe_lib import b2_api, longhorn, longhorn_budget, longhorn_cluster
+from diagnostics.probe_lib import b2_api, longhorn
 from lib import b2 as b2_lib
 
 LSF = [
@@ -69,37 +69,6 @@ def test_b2_longhorn_lines_strips_the_prefix_and_pages():
     # The whole point: these lines survive the parser that the real command feeds them to.
     vols = b2_api.parse_longhorn_listing(lines)
     assert vols["pvc-x"]["blocks"] == 1 and vols["pvc-x"]["cfgs"] == 1
-
-
-def test_b2_longhorn_lines_reports_pages_plus_the_authorize_as_class_c():
-    """Each page is one b2_list_file_names and the authorize before them is billable too, so a
-    two-page listing costs three Class C — the number the ledger needs."""
-    pages = [
-        {
-            "files": [{"fileName": "longhorn/a", "contentLength": 1}],
-            "nextFileName": "b",
-        },
-        {"files": [{"fileName": "longhorn/b", "contentLength": 2}]},
-    ]
-    calls = []
-
-    def fake(*_args):
-        if not calls:
-            calls.append(1)
-            return {
-                "apiInfo": {
-                    "storageApi": {
-                        "apiUrl": "https://api",
-                        "allowed": {"buckets": [{"id": "bid", "name": "bucket"}]},
-                    }
-                },
-                "authorizationToken": "t",
-            }
-        return pages.pop(0)
-
-    stats = {}
-    b2_api.b2_longhorn_lines("k", "s", "bucket", _transport=fake, _stats=stats)
-    assert stats == {"class_c": 3, "pages": 2}
 
 
 def test_b2_longhorn_lines_exits_on_a_b2_error_rather_than_returning_a_partial_listing():
@@ -180,207 +149,25 @@ def test_format_longhorn_summary_treats_no_objects_as_failure():
     assert code == 1 and "no Longhorn backup objects" in text
 
 
-def test_parse_backup_budget_prices_a_prune_by_directories_not_blocks():
-    """A prune's cost is one ListObjects per block directory, so two blocks sharing a
-    second-level directory cost less than two that do not."""
-    vols = longhorn_budget.parse_backup_budget(LSF)
-    # pvc-authelia: blocks/ + 1a/ + (1a,2b) + (1a,2c) = 4
-    assert vols["pvc-authelia"]["prune"] == 4
-    assert vols["pvc-authelia"]["blocks"] == 2
-    assert vols["pvc-authelia"]["backups"] == 1
-    # volume.cfg is not a backup, so it must not inflate the retention count.
-    assert vols["pvc-bento"]["backups"] == 0
-    assert vols["pvc-bento"]["prune"] == 3
+def test_volume_backup_targets_reads_the_spec_field_and_survives_a_failed_read():
+    items = [
+        {"metadata": {"name": "pvc-b2"}, "spec": {"backupTargetName": "default"}},
+        {"metadata": {"name": "pvc-r2"}, "spec": {"backupTargetName": "r2"}},
+        {"metadata": {"name": "pvc-no-target"}, "spec": {}},
+    ]
 
+    def answer(returncode, stdout):
+        result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
+        return longhorn.volume_backup_targets(_run=lambda *_args: result)
 
-def test_format_backup_budget_flags_a_shard_over_the_daily_cap():
-    over = longhorn_budget.B2_CLASS_C_DAILY_CAP - longhorn_budget.B2_BUDGET_RESERVE + 1
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-big": {"prune": over, "blocks": 9000, "backups": 4}
+    assert answer(0, json.dumps({"items": items})) == {
+        "pvc-b2": "default",
+        "pvc-r2": "r2",
+        "pvc-no-target": "",
     }
-    text, code = longhorn_budget.format_backup_budget(
-        vols, {"pvc-big": "weekly-backup-d2"}
-    )
-    assert code == 1
-    assert "OVER BUDGET" in text and "weekly-backup-d2" in text
-
-
-def test_format_backup_budget_flags_a_b2_volume_left_on_the_daily_tier():
-    """A PVC provisioned from the longhorn StorageClass lands in `default` until a deploy
-    reconciles its label, which on B2 means a prune every night against a weekly budget."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-new": {"prune": 300, "blocks": 200, "backups": 4}
-    }
-    text, code = longhorn_budget.format_backup_budget(vols, {"pvc-new": "default"})
-    assert code == 1
-    assert "ON THE DAILY TIER AND ON B2" in text and "pvc-new" in text
-
-
-def test_a_daily_volume_whose_target_is_r2_is_stranded_on_b2_not_over_budget_is_clean():
-    """A volume backed up to B2 before its first reconcile moved it to R2 keeps that backup on
-    B2, but its nightly prune runs on R2, so B2 is charged nothing for it."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-vault": {"prune": 12, "blocks": 6, "backups": 1}
-    }
-    text, code = longhorn_budget.format_backup_budget(
-        vols, {"pvc-vault": "default"}, targets={"pvc-vault": "r2"}
-    )
-    assert code == 0, text
-    assert "OVER BUDGET" not in text
-    assert "1 stranded backup(s) left on B2" in text and "pvc-vault -> r2" in text
-
-
-@pytest.mark.parametrize("targets", [{}, {"pvc-new": ""}, {"pvc-new": "default"}])
-def test_a_daily_volume_with_no_named_off_b2_target_is_still_charged_is_flagged(
-    targets,
-):
-    """An unreadable or blank target proves nothing, so it must not turn the check green."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-new": {"prune": 300, "blocks": 200, "backups": 4}
-    }
-    text, code = longhorn_budget.format_backup_budget(
-        vols, {"pvc-new": "default"}, targets=targets
-    )
-    assert code == 1
-    assert "ON THE DAILY TIER AND ON B2" in text
-
-
-def test_stranded_counts_backups_the_current_tier_does_not_own():
-    """Stranded means "no job will ever prune this", not "past retain".
-
-    Longhorn's retain counts only a job's OWN backups, so a daily-era backup on a volume that
-    has since moved to a weekday shard is pruned by nothing, ever. Computing it as `max(0,
-    backups - retain)` under-reports the live cluster by 4.7x (7 against a true 33) on the
-    number an operator reads before deciding what to delete.
-    """
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-moved": {"prune": 10, "blocks": 100, "backups": 5}
-    }
-    owners = {"pvc-moved": {"daily-backup": 4, "weekly-backup-d2": 1}}
-    text, _ = longhorn_budget.format_backup_budget(
-        vols, {"pvc-moved": "weekly-backup-d2"}, owners=owners
-    )
-    assert "4 stranded backup(s)" in text, text
-
-
-def test_backups_the_current_tier_owns_are_not_stranded_even_past_retain():
-    """The owning job prunes them on its next run, so they are queued, not abandoned."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-busy": {"prune": 10, "blocks": 100, "backups": 5}
-    }
-    owners = {"pvc-busy": {"weekly-backup-d2": 5}}
-    text, _ = longhorn_budget.format_backup_budget(
-        vols, {"pvc-busy": "weekly-backup-d2"}, owners=owners
-    )
-    assert "stranded" not in text, text
-
-
-def test_stranded_falls_back_to_zero_without_ownership_data():
-    """No owners map means nothing is PROVEN stranded — never guess high and prompt a delete."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-x": {"prune": 10, "blocks": 100, "backups": 5}
-    }
-    text, _ = longhorn_budget.format_backup_budget(vols, {"pvc-x": "weekly-backup-d2"})
-    assert "stranded" not in text, text
-
-
-def test_format_backup_budget_reports_stranded_backups_not_pending_deletes():
-    """Stranded backups are abandoned, not queued.
-
-    Longhorn enforces retain only when the owning job runs against a volume still in its groups,
-    counting only its own backups — so a volume that moved tier keeps its old backups forever and
-    only the reaper clears them.
-
-    `backups - retain` is a different quantity: 11 backups against retain 4 would read as 7
-    stranded, when the answer depends entirely on who owns them. Here the d5 job owns 2, so the
-    other 9 are the strays.
-    """
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-a": {"prune": 100, "blocks": 50, "backups": 11}
-    }
-    owners = {"pvc-a": {"daily-backup": 9, "weekly-backup-d5": 2}}
-    text, code = longhorn_budget.format_backup_budget(
-        vols, {"pvc-a": "weekly-backup-d5"}, owners=owners
-    )
-    assert code == 0
-    assert "9 stranded backup(s)" in text and "reaper" in text
-
-
-def test_format_backup_budget_does_not_charge_a_day_for_an_unscheduled_volume():
-    """A volume with no recurring job never runs a backup and so never prunes — charging its
-    blocks to a shard would read as an over-budget day that cannot actually happen."""
-    vols: dict[str, longhorn_budget.VolumeBudget] = {
-        "pvc-idle": {"prune": 99999, "blocks": 9000, "backups": 3}
-    }
-    text, code = longhorn_budget.format_backup_budget(vols, {"pvc-idle": "no-backup"})
-    assert code == 0
-    assert "never pruned" in text and "pvc-idle" in text
-
-
-def _shard_run(labels):
-    result = subprocess.CompletedProcess(
-        [],
-        0,
-        stdout=json.dumps(
-            {"items": [{"metadata": {"name": "pvc-a", "labels": labels}}]}
-        ),
-        stderr="",
-    )
-    return lambda *args: result
-
-
-def test_volume_shard_labels_reads_the_recurring_job_group():
-    run = _shard_run({"recurring-job-group.longhorn.io/weekly-backup-d5": "enabled"})
-    assert longhorn_cluster.volume_shard_labels(_run=run) == {
-        "pvc-a": "weekly-backup-d5"
-    }
-
-
-def test_volume_shard_labels_reads_only_the_exact_label_group():
-    """A neighbouring label group must not be read as a shard membership.
-
-    The group is compared exactly. A `<group>/` prefix test would behave the same here, so
-    this pins which of the two the code performs.
-    """
-    run = _shard_run(
-        {
-            "recurring-job-group.longhorn.io.example.com/spoofed": "enabled",
-            "recurring-job-group.longhorn.io": "enabled",
-        }
-    )
-    assert longhorn_cluster.volume_shard_labels(_run=run) == {}
-
-
-def _target_run(returncode, stdout):
-    result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
-    return lambda *args: result
-
-
-def test_backup_target_url_reads_the_cr():
-    run = _target_run(
-        0, json.dumps({"spec": {"backupTargetURL": "s3://bucket@us-east-005/longhorn"}})
-    )
-    assert (
-        longhorn_cluster.backup_target_url(_run=run)
-        == "s3://bucket@us-east-005/longhorn"
-    )
-
-
-def test_backup_target_url_is_empty_when_disarmed_or_unreadable():
-    """A blank URL is what `k3s_longhorn_backup_armed: false` enforces, and a kubectl failure
-    must read the same way. The caller declines to classify on empty; returning anything else
-    would let R2's deletions be charged to B2's cap."""
-    assert (
-        longhorn_cluster.backup_target_url(
-            _run=_target_run(0, json.dumps({"spec": {}}))
-        )
-        == ""
-    )
-    assert longhorn_cluster.backup_target_url(_run=_target_run(1, "")) == ""
-    assert longhorn_cluster.backup_target_url(_run=_target_run(0, "not json")) == ""
-    assert longhorn_cluster.backup_target_url(_run=_target_run(0, "null")) == ""
-    blank = json.dumps({"spec": {"backupTargetURL": "  "}})
-    assert longhorn_cluster.backup_target_url(_run=_target_run(0, blank)) == ""
+    # A failed or unparseable read is {}, so format_longhorn_summary holds every volume to B2.
+    assert answer(1, "") == {}
+    assert answer(0, "not json") == {}
 
 
 def _inventory_bucket():
@@ -390,13 +177,13 @@ def _inventory_bucket():
     return shared_vars().get("k3s_longhorn_b2_bucket")
 
 
-def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
-    """Run `subcommand` up to its B2 bucket lookup, and return the bucket name it sent.
+def _bucket_b2_was_asked_for(monkeypatch, tmp_path):
+    """Run `b2-longhorn` up to its B2 bucket lookup, and return the bucket name it sent.
 
     A fake `sops` answers every key, the bucket included, so a run that still decrypts the
     bucket sends `bucket-from-sops`. B2 itself is faked at `urlopen`: the authorize names no
     bucket, so the run looks one up by name, and the lookup fails, which stops the run before
-    the ledger write and the cluster reads.
+    the cluster read.
     """
     import urllib.error
     import urllib.request
@@ -437,19 +224,17 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand):
         raise urllib.error.URLError("lookup stopped by the test")
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    ns = subcommands.build_parser().parse_args([subcommand])
-    run = {"b2-longhorn": longhorn.run_b2_longhorn, "b2-budget": longhorn.run_b2_budget}
+    ns = subcommands.build_parser().parse_args(["b2-longhorn"])
     with pytest.raises(observability.Unreadable, match="lookup stopped by the test"):
-        run[subcommand](ns)
+        longhorn.run_b2_longhorn(ns)
     assert len(asked) == 1
     return asked[0]
 
 
-@pytest.mark.parametrize("subcommand", ["b2-longhorn", "b2-budget"])
 def test_b2_listing_asks_for_the_bucket_named_in_inventory_not_the_sops_one(
-    monkeypatch, tmp_path, subcommand
+    monkeypatch, tmp_path
 ):
-    bucket = _bucket_b2_was_asked_for(monkeypatch, tmp_path, subcommand)
+    bucket = _bucket_b2_was_asked_for(monkeypatch, tmp_path)
     assert bucket != "bucket-from-sops"
     assert bucket == _inventory_bucket()
 
