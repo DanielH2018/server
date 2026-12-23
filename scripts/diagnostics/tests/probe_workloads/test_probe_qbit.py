@@ -19,6 +19,7 @@ from lib.proc_testing import fake_bin, path_with
 QBIT_IP = "10.43.0.80"
 QBIT_KEY = "qbt_keysentinel0000000000000000"
 PROXY_PASSWORD = "PROXY-PASSWORD-SENTINEL"
+PASSKEY = "tracker-sentinel-sentinel"
 HERE = socket.gethostname().split(".")[0]
 
 ROUTES = {
@@ -26,7 +27,16 @@ ROUTES = {
         "max_active_downloads": 5,
         "dont_count_slow_torrents": False,
         "proxy_password": PROXY_PASSWORD,
+        "web_ui_api_key": QBIT_KEY,
     },
+    "torrents/info": [
+        {
+            "tracker": f"https://tracker.example/{PASSKEY}/announce",
+            "magnet_uri": "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+            f"&tr=https%3A%2F%2Ftracker.example%2F{PASSKEY}%2Fannounce",
+        },
+        {"tracker": f"https://tracker.example/announce.php/{PASSKEY}"},
+    ],
 }
 
 FAKE_KUBECTL = """
@@ -108,11 +118,23 @@ def test_every_path_spelling_reaches_api_v2(path):
 
 
 @pytest.mark.usefixtures("fake_qbit")
-def test_preference_passwords_are_redacted(capsys):
+def test_preference_credentials_are_redacted(capsys):
     assert _run(["app/preferences", "--json"]) == 0
     prefs = json.loads(capsys.readouterr().out)
     assert prefs["proxy_password"] == qbit.core.REDACTED
+    assert prefs["web_ui_api_key"] == qbit.core.REDACTED
     assert prefs["max_active_downloads"] == 5
+
+
+@pytest.mark.usefixtures("fake_qbit")
+def test_a_tracker_passkey_is_redacted_and_the_rest_of_the_url_prints(capsys):
+    assert _run(["torrents/info", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert PASSKEY not in out
+    first, second = json.loads(out)
+    assert first["tracker"] == "https://tracker.example/<redacted>/announce"
+    assert "btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&" in first["magnet_uri"]
+    assert second["tracker"] == "https://tracker.example/announce.php/<redacted>"
 
 
 @pytest.mark.usefixtures("fake_qbit")
