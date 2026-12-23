@@ -1,8 +1,4 @@
-"""The no-pass-through-function census row: a function that only forwards its arguments.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The no-pass-through-function census row: a function that only forwards its arguments."""
 
 import ast
 import sys

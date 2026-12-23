@@ -1,4 +1,4 @@
-"""Properties of the wake ramp and the ambient-fill brightness in custom_templates/lighting.jinja.
+"""Properties of the wake ramp, the ambient fill and the bedtime prompt in custom_templates/lighting.jinja.
 
 Run: uv run pytest k8s/roles/home-assistant/tests/test_lighting_properties.py
 """
@@ -41,6 +41,18 @@ def test_ambient_fill_dims_as_the_room_brightens_and_stays_visible(hour, lux, mo
 NOON = 1_800_000_000.0
 
 
+@given(
+    alarm_min=st.integers(0, 24 * 60),
+    now_s=st.integers(0, 24 * 60 * 60),
+)
+def test_an_alarm_moves_the_anchor_only_once_it_rings_after_the_ramp(alarm_min, now_s):
+    """A wake stamped at NOON, with the watch's alarm `alarm_min` later."""
+    alarm, now = NOON + alarm_min * 60, NOON + now_s
+    anchor = alarm if alarm_min >= 45 and alarm <= now else NOON
+    elapsed = float(render_macro(LIGHT, "wake_elapsed", alarm, NOON, now))
+    assert elapsed == (now - anchor) / 60
+
+
 tick = st.tuples(st.booleans(), st.booleans())
 
 
@@ -64,3 +76,19 @@ def test_each_wake_is_released_at_the_first_tick_that_may_and_never_again(
                 released = float(int(now))
         eligible = [m for m in sorted(ran) if 45 <= m < 90 and any(ran[m])]
         assert releases == eligible[:1]
+
+
+@given(
+    nights_ahead=st.integers(0, 14),
+    alarm_min=st.integers(3 * 60, 11 * 60 - 1),
+    late_s=st.integers(0, 59),
+)
+def test_the_fallback_prompt_is_quiet_only_before_tonights_winddown(
+    nights_ahead, alarm_min, late_s
+):
+    """The 20:00 trigger runs `late_s` late. The alarm rings `alarm_min` past midnight."""
+    eight_pm = NOON
+    winddown = eight_pm + (4 * 60 + alarm_min - 9 * 60) * 60 + nights_ahead * 86400
+    now = eight_pm + late_s
+    due = render_macro(LIGHT, "fallback_prompt_due", winddown, now) == "True"
+    assert due is (nights_ahead > 0 or winddown < now)

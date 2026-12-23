@@ -15,8 +15,7 @@ A verify Job that proves a fence holds runs two kinds of leg:
 
 The role's script keeps its own targets and failure messages, which name what an open fence
 exposes. A Job that imports this file carries it beside its script as a byte-identical copy,
-as the Job census requires (`scripts/renderer/tests/_job_census.py`); `digest_job` adds it when
-its caller passes `verify_legs=true`.
+as the Job census requires (`scripts/renderer/tests/_job_census.py`).
 
 Typical usage example:
 

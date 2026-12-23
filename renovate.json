@@ -112,7 +112,6 @@
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/promote\\.yml$/",
         "/(^|/)\\.github/workflows/ci\\.yml$/",
-        "/(^|/)\\.github/workflows/bootstrap-drill\\.yml$/",
         "/(^|/)\\.github/workflows/flux-deletion-drill\\.yml$/"
       ],
       "matchStrings": [
@@ -627,7 +626,7 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. matchFileNames is the denylist spelled as paths, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py asserts the two are equal. registry-gc's defaults copy the registry role's pins (#5827), and k8s/vars.yml holds `crowdsec_k8s_image` (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
+      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it for `crowdsec_k8s_image` (#1936). POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -642,11 +641,10 @@
         "k8s/roles/authelia/defaults/main.yml",
         "k8s/roles/autofix-bridge/defaults/main.yml",
         "k8s/roles/blackbox-exporter/defaults/main.yml",
-        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/cloudflare-ddns/defaults/main.yml",
         "k8s/roles/cluster-base/defaults/main.yml",
-        "k8s/roles/coredns/defaults/main.yml",
         "k8s/roles/code-server/defaults/main.yml",
+        "k8s/roles/coredns/defaults/main.yml",
         "k8s/roles/crowdsec/defaults/main.yml",
         "k8s/roles/deploy-ui/defaults/main.yml",
         "k8s/roles/dri-device-plugin/defaults/main.yml",
@@ -667,6 +665,7 @@
         "k8s/roles/mosquitto/defaults/main.yml",
         "k8s/roles/n8n/defaults/main.yml",
         "k8s/roles/nut/defaults/main.yml",
+        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/qbittorrent/defaults/main.yml",
         "k8s/roles/scrutiny/defaults/main.yml",
@@ -695,7 +694,7 @@
       "automerge": false
     },
     {
-      "description": "The denylist marker for a denied role's BASE image (#2117). The rule above never sees a `FROM` pin in a role's templates/Dockerfile*.j2, and those PRs lacked the title marker the unattended renovate_agent reads (#1939). tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py asserts the file list.",
+      "description": "The denylist marker for a denied role's BASE image (#2117). The rule above never sees a `FROM` pin in a role's templates/Dockerfile*.j2, and those PRs lacked the title marker the unattended renovate_agent reads (#1939). scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand.",
       "matchManagers": [
         "dockerfile"
       ],
@@ -1062,7 +1061,7 @@
       "automerge": false
     },
     {
-      "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
+      "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1080,7 +1079,7 @@
       "automerge": false
     },
     {
-      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/recovery/upgrades/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
+      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/recovery/upgrades/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1333,7 +1332,7 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29, docs/archive/host/h5-pi-compose.md). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
+      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on. The wg-easy rule below takes automerge away from wg-easy.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1356,6 +1355,9 @@
       ],
       "matchFileNames": [
         "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
+      ],
+      "matchDepNames": [
+        "willfarrell/autoheal"
       ],
       "schedule": [
         "before 6am on the first day of the month"

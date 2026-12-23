@@ -37,7 +37,7 @@ conventions.
 - **Its snapshot and checks.** The `sonarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library
   reads. arr-notification's seed Job beside it declares the Discord notification
-  (*Notable*). The builder's two `role_file` reads of arr-notification are what make sonarr
+  (*Notable*). The builder's two reads of arr-notification's files are what make sonarr
   a caller of that role in `scripts/lib/k8s_role_callers.py:role_callers`.
 
 ## Notable

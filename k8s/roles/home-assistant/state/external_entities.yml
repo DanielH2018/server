@@ -22,7 +22,6 @@ entities:
   - automation.bedroom_presence_on
   - automation.bedroom_sensor_offline_alert
   - automation.bedroom_sleep_mode_fan_reapply
-  - automation.bedroom_suppress_al_self_on_at_startup
   - automation.bedroom_tap_dial_control
   - automation.bedroom_threshold_alert
   - automation.bedroom_unexpected_occupancy

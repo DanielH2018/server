@@ -273,8 +273,8 @@ class RoleDefaults:
 
     Attributes:
         prune: `flux_prune`; False renders `prune: false` on `<tag>` alone. A plumbing tag
-            sets it, so a render that drops an object leaves it serving (H1 *Plumbing tags
-            are never pruned*).
+            sets it, so a render that drops an object leaves it serving
+            (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*).
         suspend: `flux_suspend`; True renders `suspend: true` on every kind (C3
             *Suspension*, D5.1b), because a suspended role runs none of its Jobs either.
         timeout: `flux_timeout`, else the builder's `ROLLOUT_TIMEOUT`, rendered as `timeout`

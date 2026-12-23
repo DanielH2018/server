@@ -1,7 +1,6 @@
 """Reconcile's ufw arm, against a stub `ufw` that replays what ufw 0.36.2-6 does.
 
-The stub is `_reconcile_stub.py:ufw`. The clauses below are H7's *Red proofs for the checks this
-slice adds*, ufw arm. Each red fixture is a copy of reconcile with one rule removed
+The stub is `_reconcile_stub.py:ufw`. Each red fixture is a copy of reconcile with one rule removed
 (`_reconcile_arms.red`), and its scenario must fail against it. A run that ends `ok` is what
 homelab-updater accepts as reconciled, and a failed run is what it holds the host on
 (test_homelab_updater.py), so these tests read `applied()["result"]` and not the updater.

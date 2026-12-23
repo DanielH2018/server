@@ -160,7 +160,7 @@ and the bedtime/wake routines that drive them.
   `custom_components/adaptive_lighting/` (on the config PVC, not templated — like `dreo`). Install it
   via Marketplace BEFORE deploying, or HA logs "integration not found" and skips the block. The deploy's
   full restart loads a newly added custom component (a YAML "Quick Reload" does not).
-- **AL takes the lights only from a bare turn-on, a wake release or an HA restart.**
+- **AL takes the lights only from a bare turn-on or a wake release.**
   `adapt_only_on_bare_turn_on: true` makes a turn-on that names a brightness or a color keep it, and
   marks the bulbs manually controlled. AL then leaves them alone until they turn off or the wake
   ramp releases them. Without the option, AL replaces both values on every turn-on from off.
@@ -173,6 +173,29 @@ and the bedtime/wake routines that drive them.
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
+- **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
+  list in memory only, and adapts every lit bulb as it loads.
+  - **The record.** `input_text.bedroom_al_paused_bulbs` lists the bulbs AL is paused for. The
+    automation calls `homeassistant.save_persistent_states` after each change, because HA otherwise
+    saves helpers every 15 min and the pod never stops cleanly.
+  - **The load.** AL loads with `only_once: true`, so it adapts nothing by itself. The automation
+    waits up to 60 s for the bulbs to report, pauses AL for each recorded bulb that is not off, and
+    then sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
+    AL integration alone takes the same path.
+  - **What it does not restore.** The record does not say which of brightness and color was paused,
+    so a bulb that was paused for one comes back paused for both.
+- **A lost "off" is sent again (`bedroom_lights_off_retry`).** When a bulb's reply to "off" is lost,
+  Zigbee2MQTT publishes no state and HA keeps the bulb `on`, so the group stays `on` too.
+  - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
+    still reads `on`. It repeats every 10 s, for up to 2 min.
+  - **What starts it.** A `light.turn_off` call that names `light.bedroom_lights`. The mediator, the
+    blip, the Tap Dial, voice and the dashboard all send one, so a new caller needs no change. An
+    "off" sent to an area, or a `light.toggle`, does not start it.
+  - **What stops it.** Any `light.turn_on` of the group or of a bulb.
+  - **It sets manual-off for a person's lost "off".** `bedroom_manual_light_detect` needs a `user_id`,
+    and the resend carries none.
+  - **`bedroom_color_track` does not write while the FP300 reads `off`,** so a bulb that is still
+    falsely `on` after the last retry is not relit in an empty room.
 - **Light/fan mediator — single guarded writer (Phase 2, since 2026-06-22).** AUTO/programmatic
   writes of `light.bedroom_lights` go through `script.bedroom_lights_set(reason)` and of
   `fan.tower_fan` through `script.bedroom_fan_set(reason)`. The light gate is the tested
@@ -181,10 +204,10 @@ and the bedtime/wake routines that drive them.
   `wake`/`off` are pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
   `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
-  `off`→`fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
+  `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
   `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
-  `bedroom_bulb_rejoin_sync`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
+  `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
   `validate-ha-config` hook via `state/sanctioned_writers.yml` (module ∪ exemptions): a new automation
   that writes an actuator directly fails CI. **Add a writer = route it through the mediator, or
   declare it in `sanctioned_writers.yml`.** `reason: "off"` MUST stay quoted (unquoted `off` is YAML
@@ -252,8 +275,7 @@ and the bedtime/wake routines that drive them.
   ramp from the current point: its press runs `bedroom_apply_natural`, which hands the morning
   exception to `bedroom_apply_wake`, and that script recomputes the right frame for now(). Holding
   button 1 does the same through `bedroom_apply_natural_gated` unless the lux gate blocks it.
-  When no morning alarm is set the sensor is `unavailable` →
-  this exception is false and the default applies. `wake_transition` macro is gone — transition is
+  With no wake running this exception is false and the default applies. `wake_transition` macro is gone — transition is
   now always 60 s (one ramp step). **`bedroom_morning_reset` also calls this dispatcher** (single
   source of truth — no duplicated ramp math). Color temp ALWAYS comes from AL; exceptions override
   brightness only (except the wake exception, which uses fixed 2200K).
@@ -382,9 +404,8 @@ and the bedtime/wake routines that drive them.
   `files/templates.yaml`) = `sensor.pixel_watch_3_next_alarm − 15 min`, `availability:` gated to
   MORNING alarms only (local hour 03:00–11:00) so a nap/evening alarm never arms it. It anchors the
   real alarm's wake: `bedroom_morning_reset` time-triggers `at: sensor.bedroom_wake_start` (id
-  `alarm`), and `bedroom_apply_natural`'s morning exception and `bedroom_wake_ramp` read it. The
-  gates that must also count a fallback wake read `binary_sensor.bedroom_in_wake_window` instead
-  (see *The wake window counts either wake* below). `bedroom_morning_reset` also has a `09:00` `fallback` trigger that clears the
+  `alarm`). Everything else reads it together with the `input_datetime.bedroom_last_wake` stamp,
+  through `wake_elapsed` (see *One anchor drives every wake* below). `bedroom_morning_reset` also has a `09:00` `fallback` trigger that clears the
   overnight overrides (sleep mode, AL sleep, manual-off, fan-manual) on no-alarm days; only the
   `alarm` trigger runs the ramp. The fallback re-applies natural lighting in ONE case — the night was
   still running and the lights were still on when it fired, so the
@@ -402,35 +423,37 @@ and the bedtime/wake routines that drive them.
   reliable "you're here to be woken" signal and still won't ramp an empty bedroom while away (an FP300
   dog/false-positive can't trigger the wake either). **Uses the WATCH alarm** (`pixel_watch_3`), not the
   phone's (unreliable). Watch caveat moot now — set alarms anywhere; only morning ones wake.
-- **Fallback wake.** `bedroom_fallback_wake` acts only while `sensor.bedroom_wake_start` holds no
-  alarm for today, and it has two jobs. The first is to start a wake at 05:00 on a weekday with
-  no watch alarm. Its START branch stamps `input_datetime.bedroom_last_wake`, clears the
-  overnight overrides and applies the first frame. Per-minute ticks then drive the ramp from that
-  stamp. The second is to finish a real alarm's wake, on any day of the week. The watch moves
-  `next_alarm` to the next alarm within seconds of ringing, so `bedroom_wake_ramp` stops at about
-  3%. The RAMP and RELEASE branches carry on from the stamp `bedroom_morning_reset` wrote. The
-  Monday-Friday condition is therefore on START alone (#12957). An alarm moved to a later morning
-  time the same day still stalls the ramp, because `wake_start` keeps today's date. START runs whatever
-  `input_boolean.bedroom_manual_off` holds and clears it, the same way the alarm reset does: a
-  night that ended with manual-off on otherwise got no wake at all (#8381). The RAMP and RELEASE
-  branches still honour manual-off, so a Tap Dial "off" mid-ramp stops the ramp.
-- **Each wake goes back to Adaptive Lighting once.** At the end of the ramp, `bedroom_wake_ramp` or
-  `bedroom_fallback_wake` releases AL's manual control and stamps
+- **One anchor drives every wake.** The `wake_elapsed` macro picks the anchor from
+  `sensor.bedroom_wake_start` and the `input_datetime.bedroom_last_wake` stamp: the latest one that
+  is past. `bedroom_wake_ramp` drives the ramp from it, whether the alarm or the fallback started the
+  wake. The stamp is what carries most of an alarm's ramp, because the watch moves `next_alarm` to the
+  next alarm within seconds of ringing. `bedroom_wake_ramp` writes it on its first tick with someone
+  home, and clears the overnight overrides on that tick. An HA restart at the start of the wake
+  therefore does not lose the ramp, even when `bedroom_morning_reset` never ran.
+  - **A later alarm the same morning does not pause the ramp.** The operator ruled on 2026-12-22 that
+    the first ramp finishes, whatever the watch's next alarm says.
+  - **An alarm inside a running ramp belongs to that wake.** `bedroom_morning_reset` still clears the
+    overrides at that alarm, so lights turned off mid-ramp come back, at the running ramp's level.
+  - **An alarm after the ramp starts its own ramp,** from 1%.
+- **Fallback wake.** `bedroom_fallback_wake` starts a wake at 05:00 on a weekday when the watch has no
+  alarm dated today. It stamps `input_datetime.bedroom_last_wake`, clears the overnight overrides and
+  applies the first frame. It starts whatever `input_boolean.bedroom_manual_off` holds and clears it,
+  the same way the alarm reset does: a night that ended with manual-off on otherwise got no wake at
+  all (#8381). The ramp itself honours manual-off, so a Tap Dial "off" mid-ramp stops it.
+- **Each wake goes back to Adaptive Lighting once.** At the end of the ramp, `bedroom_wake_ramp`
+  releases AL's manual control and stamps
   `input_datetime.bedroom_wake_released`. The `wake_release_due` macro compares that stamp with the
   wake anchor, so a light dimmed by hand after the release keeps its level. A tick missed at the
   ramp's end is made up until 45 min after it. Lit lights wait for that while manual-off is on or
   nobody is home. Lights that are off are stamped as released at once, so lights turned back on
   later in the morning keep the level they were given.
 - **The wake window counts either wake.** `binary_sensor.bedroom_in_wake_window` is on for the
-  45 min after the most recent wake anchor at or before now: the alarm's `wake_start` or the
-  `last_wake` stamp. The `wake_elapsed` macro picks the anchor. `bedroom_auto_light_allowed`,
-  `bedroom_absence_off`, `bedroom_al_startup_suppress` and `bedroom_color_track` read the sensor,
+  45 min after the wake anchor. `bedroom_auto_light_allowed`,
+  `bedroom_absence_off` and `bedroom_color_track` read the sensor,
   so a fallback morning no longer lets absence-off cut the ramp (#8383).
   `bedroom_purifier_hold` calls `wake_elapsed` inline instead: the sensor turns on only at its
   minute refresh, and the alarm reset clears sleep mode at the alarm second, so reading it would
-  drop the hold for an instant. `bedroom_apply_natural` keeps reading `wake_start` alone, because
-  `bedroom_apply_wake` halts without it. The two per-minute ramp tickers also compute their own
-  elapsed.
+  drop the hold for an instant. `bedroom_apply_natural` calls it inline for the same reason.
 - **HISTORY — the wake ramp stopped reading sleep quality on 2026-08-16.** The short-night
   softening and the "you slept N h" note were removed: their only source, `sensor.pixel_9_pro_sleep_duration`, no
   longer exists on either device. The `wake_brightness` comment in `custom_templates/lighting.jinja`

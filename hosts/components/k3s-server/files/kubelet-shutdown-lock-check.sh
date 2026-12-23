@@ -5,7 +5,8 @@
 # homelab-kubelet-shutdown-lock.timer runs it every 5 minutes on a node whose kubelet runs a
 # graceful node shutdown. It writes check `kubelet-shutdown-lock` with success 1 when
 # `systemd-inhibit --list` names a `kubelet` lock on `shutdown` in `delay` mode, and 0 otherwise.
-# It exits non-zero only when systemd-inhibit cannot list the locks or the textfile write fails.
+# A systemd-inhibit that cannot list the locks writes 0. It exits non-zero only when the textfile
+# write fails.
 # Running it by hand is safe and does what the timer does.
 #
 # WHY. Without the lock, the node's next shutdown stops pods without draining them, and Longhorn's
@@ -33,9 +34,11 @@ DEADLINE_S=900
 
 if ! LOCKS=$(systemd-inhibit --list --no-legend --no-pager 2>&1); then
   echo "systemd-inhibit --list failed: ${LOCKS}"
-  write_check_textfile kubelet-shutdown-lock 0 "$(date +%s)" "$DEADLINE_S" \
-    || echo "textfile write failed" >&2
-  exit 1
+  write_check_textfile kubelet-shutdown-lock 0 "$(date +%s)" "$DEADLINE_S" || {
+    echo "textfile write failed" >&2
+    exit 1
+  }
+  exit 0
 fi
 
 # WHO can hold spaces, so the match anchors kubelet at the row's start and delay at its end.

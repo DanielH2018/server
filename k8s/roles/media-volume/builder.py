@@ -1,6 +1,6 @@
 """media-volume's StorageClass and the local PersistentVolume every media workload mounts."""
 
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -25,12 +25,10 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     The pod dials nothing and execs into nothing, so it needs no fence peer.
     """
     docs = ctx["manifests_documents"]
-    script = "media_volume_verify.py"
     job = digest_job(
         ctx,
         "media-volume-verify",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/media_volume_verify.py"),
         # A second attempt of a deterministic filesystem test tells nothing the first did not.
         # The claim binds only once this pod schedules, so a Pending pod hitting the deadline
         # means the PV's node pin is wrong, not the hardlink.
@@ -42,7 +40,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
                 "value": digest8(docs["pv.yaml"] + docs["storageclass.yaml"]),
             },
         ],
-        verify_legs=True,
         # Deliberately no fsGroup: the kubelet would chown the whole library on every mount.
         pod_security={
             "runAsNonRoot": True,

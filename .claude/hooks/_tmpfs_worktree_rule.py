@@ -14,9 +14,6 @@ The rule denies `git worktree add` when the new worktree's path lies on a tmpfs,
 host's mount table. It resolves the path against `-C` and the stage's directory, and it expands
 `~` and each `$NAME` the command assigned earlier or the hook's environment holds. A path that
 still starts with an unknown variable cannot be placed, so the rule lets it through.
-
-It lives beside `block-footguns.py` rather than in it to keep that file under the module
-length cap.
 """
 
 import itertools

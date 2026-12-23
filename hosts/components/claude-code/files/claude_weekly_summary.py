@@ -19,7 +19,8 @@ The posted week is recorded in the state directory, so a second run for the same
 nothing. A missing source reads as zero runs.
 
 Usage: claude_weekly_summary.py CONFIG
-Exit 0 = up, 1 = down. Each run logs one `status=<up|down>` line under the
+Exit 0 = the verdict was written, up or down; 1 = it could not be.
+Each run logs one `status=<up|down>` line under the
 claude-weekly-summary tag and writes claude-weekly-summary.prom to TEXTFILE_DIR.
 """
 
@@ -293,7 +294,9 @@ def main(argv: list[str]) -> int:
         deadline_s=config["deadline_s"],
         started=started,
     )
-    return 0 if ok else 1
+    # A DOWN is the verdict, not this unit's failure: a failed unit also pages
+    # SystemdUnitsFailed. A verdict that cannot be written raises.
+    return 0
 
 
 if __name__ == "__main__":

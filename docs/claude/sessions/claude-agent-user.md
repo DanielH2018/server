@@ -304,9 +304,8 @@ truth, with a reason beside each entry. It holds:
   The operator added it on 2026-12-21.
 - `k8s/roles/cluster-base/` and its path after the rename, `k8s/roles/cluster-base/`,
   the agent's read-only cluster RBAC. The operator added it
-  on 2026-10-16 (H1 Open question 7). Before H1, that RBAC applies only through
-  `k3s-bringup.yml`, which the operator runs by hand. Once Flux applies `cluster-base` on
-  merge, this entry holds a change under that directory for the operator. It does not cover a
+  on 2026-10-16. Flux applies `cluster-base` on
+  merge, so this entry holds a change under that directory for the operator. It does not cover a
   binding that another role renders. The `read-only-identity-is-bound-only-to-read-roles` row of
   `tests/k8s/rendered_properties/test_rendered_properties.py` covers those: it fails when any role binds the
   identity, or a `system:serviceaccounts` group that contains it, to a role outside the
@@ -443,7 +442,7 @@ hardening of the pod would drop the capability.
 | `HOME`, `PATH`, `KUBECONFIG`, `ExecStart`, `WorkingDirectory` through `sys_user` | `hosts/components/claude-code/templates/claude-rc.service.j2` |
 | `claude_code_login_uid` and `claude_code_login_uids`, which drive the login-slice caps | `hosts/components/claude-code/defaults/main.yml` |
 | `claude_code_memory_sync_dir` and the path-derived project key | `hosts/components/claude-code/defaults/main.yml` |
-| `artifacts_host_dir` and its bind mount | `k8s/roles/artifacts/defaults/main.yml` |
+| `artifacts_host_dir` and its bind mount | `estate/vars.yml` |
 | Hooks that hard-code `/home/ubuntu`, and `SUDO_ASKPASS` | the dotfiles repo's `~/.claude` sources |
 | `/home/ubuntu` literals in repo tooling | the non-test files `git grep -l /home/ubuntu -- '*.py' '*.sh' '*.j2'` lists outside `tests/` (8 on 2026-10-10) |
 | The SessionStart banner's other-session list | It reads `git worktree list`, so it shows only sessions in the same clone |
@@ -1097,7 +1096,7 @@ operator can log in as `claude`, so only the operator can run the checks that st
 
 | Capability | Why | Where it goes instead |
 |---|---|---|
-| The `probe.py` subcommands that read a credential from SOPS: `arr`, `qbit`, `ha`, `ha-state`, `b2-longhorn` and `b2-budget`, plus `postflight.py` and `ui_login.py` | `core.sops_extract` decrypts the credential, and the agent has no age key. The failure says so and exits 75. | The operator. `probe.py health` reads no SOPS value and works for the agent. The domain and the B2 bucket come from inventory, so `b2-longhorn --dry-run` and `b2-budget --dry-run` work for the agent too. |
+| The `probe.py` subcommands that read a credential from SOPS: `arr`, `qbit`, `ha`, `ha-state` and `b2-longhorn`, plus `postflight.py` and `ui_login.py` | `core.sops_extract` decrypts the credential, and the agent has no age key. The failure says so and exits 75. | The operator. `probe.py health` reads no SOPS value and works for the agent. The domain and the B2 bucket come from inventory, so `b2-longhorn --dry-run` works for the agent too. |
 | `sudo` | No sudo rights and no `SUDO_ASKPASS` helper | The operator, or a host package after a merge |
 | Adding or rotating a secret | `sops` needs the data key to write a value | The operator. Key names stay readable, because SOPS encrypts values only. |
 | ssh as `ubuntu` to the peers | That shell has sudo | The operator. The agent reaches daniel-server as its own `claude` agent user, for fan-out only ([The fan-out agent on daniel-server](#the-fan-out-agent-on-daniel-server)). The Pi has no agent login, because the one `probe.py` ssh path needs its `docker` group. |

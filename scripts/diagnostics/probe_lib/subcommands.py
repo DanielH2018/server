@@ -20,7 +20,6 @@ does not count it among the subcommand backends.
 from diagnostics.probe_lib import (
     alerts,
     arr,
-    b2_ledger,
     builder,
     claude_spend,
     curl_pipeline,
@@ -57,9 +56,6 @@ SUBCOMMANDS = (
     alerts.ALERTS,
     curl_pipeline.SCRUTINY,
     longhorn.B2_LONGHORN,
-    longhorn.B2_BUDGET,
-    b2_ledger.B2_SPEND,
-    b2_ledger.B2_DELETIONS,
     readonly_rbac.READONLY_RBAC,
     vip_placement.VIP_PLACEMENT,
     uptime_robot.UPTIME_ROBOT,

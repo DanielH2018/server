@@ -97,11 +97,10 @@ class StubUndefined(ChainableUndefined):
     def __iter__(self) -> Iterator[object]:  # {% for x in undefined %}
         return iter(())
 
-    # Unannotated: jinja2 types Undefined's operators `NoReturn`, so ty rejects any real return.
-    def __add__(self, other: object):  # noqa: ANN204 - {{ secret | indent(n) }}
+    def __add__(self, other: object) -> str:  # {{ secret | indent(n) }}
         return str(self) + str(other)
 
-    def __radd__(self, other: object):  # noqa: ANN204
+    def __radd__(self, other: object) -> str:
         return str(other) + str(self)
 
 

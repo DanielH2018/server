@@ -1,8 +1,4 @@
 ---
-# daniel-box's host package renders the same address into upsmon.conf; a change here changes
-# hosts/components/nut-secondary.
-nut_k8s_cluster_ip: 10.43.171.124
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # NOT probe-less — verified against builder.py, this Deployment DOES render
 # a readinessProbe (and a livenessProbe). The denylist comment block groups this role under

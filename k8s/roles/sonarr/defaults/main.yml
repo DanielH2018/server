@@ -74,9 +74,6 @@ sonarr_k8s_air_date_excluded_tags: []
 # TVDB air dates for anime are off by up to a week, so the rule would reject real anime releases.
 sonarr_k8s_air_date_excluded_series_types: [anime]
 
-# Named by fake-remux's config in hosts/components/fake-remux/defaults/main.yml; change both.
-sonarr_k8s_cluster_ip: 10.43.114.186
-
 render_secrets:
   # Sonarr's own API key: sonarr offers no scoped read-only key.
   - name: sonarr-exportarr

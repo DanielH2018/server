@@ -1,6 +1,6 @@
 """`hosts/lib/homelab-reconcile` against a stub `systemctl` and a stub dpkg lock.
 
-Each test is one of H3's *Verification* reconcile cases. A case that needs a previous state
+A case that needs a previous state
 runs reconcile once to write it, changes the package, and runs again. `_reconcile_host.py` is
 the fake host.
 

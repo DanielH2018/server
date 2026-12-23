@@ -49,7 +49,7 @@ source are recorded so the next reader can check whether the reason still holds.
 [uv](https://docs.astral.sh/uv/) manages the dev and test tooling from `pyproject.toml` and
 `uv.lock`. The project pins its dependencies and the pytest config. `[project]
 dependencies` holds only what the renderer imports at runtime, `pyyaml` and `jinja2`. The
-`lint` group holds the tools that only prek hooks and hand-run commands call: ruff, ty,
+`lint` group holds the tools that only prek hooks and hand-run commands call: ruff, `pyright`,
 `actionlint-py`, `zizmor` and `mkdocs-material`. The `dev` group holds everything else, which is
 the test deps. No group holds `ansible-core` since H7.56.
 `[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
@@ -162,13 +162,9 @@ mounts `scripts/deploy_tools/changed_set.py` beside `flux_soak.py`, and
 
 `pythonpath` in `pyproject.toml` is a pytest setting and nothing else reads it. It lists
 `scripts/` once and no subdirectory of it, so a bare sibling import that pytest resolved would
-fail in the cron or hook that runs it. ty resolves the same directories through
-`[tool.ty.environment] extra-paths`, which its docs describe as the knob for "first-party or
-third-party modules that are not installed into your project's Python environment in a
-conventional way" ([ty configuration][ty-config]);
-The `pyright` prek hook and Pylance in VS Code read `[tool.pyright] extraPaths`, which holds the
-same list as ty.
-`tests/repo/ci_workflows/test_ty_config_covers_the_repo.py` keeps the three lists aligned.
+fail in the cron or hook that runs it. The `pyright` prek hook and Pylance in VS Code resolve
+the same directories through `[tool.pyright] extraPaths`.
+`tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py` keeps the two lists aligned.
 
 ### Areas import downward, and share through `lib/`
 
@@ -267,7 +263,7 @@ branch is testable without `gh`, and `monitor-bridge/files/verdicts/` against `c
 
 **Structure gets a type.** A value that crosses a module boundary is a frozen dataclass or a
 `NamedTuple`, not a tuple or a dict of strings. A closed vocabulary (verdicts, causes, tick
-states) is a `StrEnum` or `Literal`, so `ty` catches a typo that a runtime frozenset only
+states) is a `StrEnum` or `Literal`, so `pyright` catches a typo that a runtime frozenset only
 catches when the branch runs. Reference: `land_lib/outcome.py` (`Verdict`, `CAUSES`),
 `land_lib/tools.py` (`CiVerdict`, the `Classifier` Protocols) and
 `monitor-bridge/files/bridge/types.py` (`Check`, `CheckResult`). Before the 2026-09-04 review the
@@ -315,41 +311,30 @@ with the repo's own target, `except A, B:` included.
 and its two companions, non-vacuity and a measured transport. They apply to every validator or
 guard in this tree.
 
-**Length and `monkeypatch` are ratcheted.** A module may be 450 code lines and a test
-module 400. A code line holds a token that is neither a comment nor part of a docstring,
-so blank lines, comments and docstrings are free and the cap never argues for deleting
-documentation. A test module may patch no first-party module at all — a
-patch on the standard library is not counted, because no seam here can remove one. A test
-module may hold no test whose body is a copy of another test's, in any module:
-`scripts/dev/duplicate_tests.py` defines a copy, and the remedy is one parametrized test or
-one census row. The files
-already past any of these limits are listed one per line in
-`tests/repo/module_length_allowlist.txt`,
-`tests/repo/monkeypatch_allowlist.txt` and
-`tests/repo/copied_tests_allowlist.txt`, with the number each stands at today, and
-`tests/repo/ratchets/test_module_length_ratchet.py` fails when one grows past its line, when a
-file over a cap has no line, when a file that has come back under its cap keeps one, and when
-a file has shrunk below its line without the line following it down — an entry records what
-the file is today, and the gap between the two would be regrowth headroom nothing reports. The
-rules themselves are in `tests/_ratchet.py`. The monkeypatch counter is
-`tests/_ratchet_patches.py`, whose docstring is where the counting heuristic's blind
-spots are written down.
+**A Python file holds at most 1,000 lines.** The limit is the same for a module and a test
+module, and no file is exempt. The `python-files-are-at-most-1000-lines` row of
+`tests/repo/census_rows/test_census_rows_python.py` enforces it. Split a file near the limit
+where each piece reads alone.
+
+**`monkeypatch` and copied tests are ratcheted.** A test module may patch no first-party
+module at all — a patch on the standard library is not counted, because no seam here can
+remove one. A test module may hold no test whose body is a copy of another test's, in any
+module: `scripts/dev/duplicate_tests.py` defines a copy, and the remedy is one parametrized
+test or one census row. The files already past either limit are listed one per line in
+`tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt`, with the
+number each stands at today. `tests/repo/ratchets/test_allowlist_ratchets.py` fails when a
+file grows past its line, when a file over a limit has no line, when a file whose count is 0
+keeps one, and when a file has shrunk below its line without the line following it down — an
+entry records what the file is today, and the gap between the two would be regrowth headroom
+nothing reports. The rules themselves are in `tests/_ratchet.py`. The monkeypatch counter is
+`tests/_ratchet_patches.py`, whose docstring is where the counting heuristic's blind spots are
+written down.
 
 It also diffs both lists against `origin/master`, so an entry only ever falls or is deleted
-and the lists shrink to nothing as the splits land. A path may be added to a list only when
-`origin/master` does not track the file — it is new, or renamed — or when the same commit
-changes the guard and leaves the file itself alone, since a widened rule finds files that
-were always over, and a file that was always over has the content it had on the base.
-
-**The length cap prompts a decision; it does not force a split** (#3661). Split a module
-where each piece reads alone. A split whose piece calls methods only its parent defines, or
-copies a literal it may not import, adds an interface and hides nothing. Such a module stays
-whole, and its length entry ends `# conjoined: <why>`. The ratchet accepts that entry as an
-addition. It accepts a rise only in a diff that rewrites the reason to name the new max, so
-growth restates the decision and the number it approves. A reason names one line count at
-most, the max it approves; the earlier raises are in the commit history, not on the line.
-The `# DECIDED:` marker at the top of `module_length_allowlist.txt` is the ruling.
-The monkeypatch list takes no reason, because a seam can always remove a patch.
+and the lists shrink to nothing. A path may be added to a list only when `origin/master` does
+not track the file — it is new, or renamed — or when the same commit changes the guard and
+leaves the file itself alone, since a widened rule finds files that were always over, and a
+file that was always over has the content it had on the base.
 
 That comparison
 skips, saying which reason, when `origin/master` is unreadable: a shallow CI checkout has no
@@ -373,9 +358,9 @@ erases it.
 - **A task file has no render, so the structural read is a parse.** Read `tasks/*.yml` through
   `yaml_fast` or `_helpers.walk_tasks`. Convert a regex over YAML or TOML text to a parse only
   where its claim survives the parse unchanged.
-- **The three ratchet lists are a different subject.** `tests/repo/module_length_allowlist.txt`,
-  `tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt` run on
-  one harness, `tests/_ratchet.py`, and none records a textual read.
+- **The two ratchet lists are a different subject.** `tests/repo/monkeypatch_allowlist.txt`
+  and `tests/repo/copied_tests_allowlist.txt` run on one harness, `tests/_ratchet.py`, and
+  neither records a textual read.
 
 ## Why the check rules exist
 
@@ -430,7 +415,6 @@ behind them.
 [pep723]: https://peps.python.org/pep-0723/
 [pytest-good]: https://docs.pytest.org/en/stable/explanation/goodpractices.html
 [pytest-path]: https://docs.pytest.org/en/stable/explanation/pythonpath.html
-[ty-config]: https://docs.astral.sh/ty/reference/configuration/
 [syspath]: https://docs.python.org/3/library/sys_path_init.html
 [main-doc]: https://docs.python.org/3/library/__main__.html
 [google]: https://google.github.io/styleguide/pyguide.html
@@ -440,6 +424,5 @@ behind them.
 - Python Packaging User Guide: [src layout vs flat layout][src-flat]
 - [PEP 420, implicit namespace packages][pep420] and [PEP 723, inline script metadata][pep723]
 - pytest: [good integration practices][pytest-good] and [pythonpath and import modes][pytest-path]
-- [ty configuration reference][ty-config]
 - Python docs: [`sys.path` initialization][syspath], [`__main__`][main-doc], [What's new in 3.14][py314]
 - [Google Python style guide][google], sections 2.2, 3.8 and 3.17

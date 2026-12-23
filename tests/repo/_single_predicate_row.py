@@ -1,7 +1,6 @@
 """The `a-single-predicate-check-is-a-row` census row: a one-predicate check is a row.
 
-`test_census_rows_suite.py` runs it with its own rows, from a module of its own so that file
-stays under its module-length cap.
+`test_census_rows_suite.py` runs it with its own rows.
 """
 
 import ast
@@ -274,8 +273,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"
         ),
-        "tests/repo/ci_workflows/test_ty_config_covers_the_repo.py": (
-            "a join of ty's include and extra-paths against pytest's pythonpath and "
+        "tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py": (
+            "a join of pyright's include and extraPaths against pytest's pythonpath and "
             "testpaths and every tracked Python file"
         ),
         "tests/services/alert_rules/test_alert_runbook_urls.py": (
@@ -316,9 +315,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of renovate.json's per-package rules against the expected-deps table, "
             "the role tree and the auto-deploy denylist"
         ),
-        "tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py": (
-            "a join of the read-only identity's keys across setup/k3s, cluster-base and "
-            "the k3s-server component"
+        "tests/repo/census_rows/test_shared_values_have_one_home.py": (
+            "a join of the values the shared vars, the k8s roles and the host files define"
         ),
         "tests/k8s/edge/test_netpol_probe_targets.py": (
             "a join of netpol-baseline's probe targets against the game servers and the "

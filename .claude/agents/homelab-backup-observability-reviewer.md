@@ -28,8 +28,9 @@ operator's time).
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
   The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
 - **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
-- **One alert plane: Prometheus rules → Alertmanager → Discord, email and HA mobile**
-  (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). The rules are git files
+- **One alert plane: Prometheus rules → Alertmanager → Discord, plus email for a critical**
+  (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). No alert goes through
+  Home Assistant, by the operator's ruling in that record. The rules are git files
   under `k8s/roles/observability/files/rules/`, plus LogQL rules on the `loki-homelab` ruler.
   A `Watchdog` rule always fires to Healthchecks.io, so an Alertmanager outage pages off-site.
   Every check pages through these rules, so a missing pager is a missing rule.
@@ -81,9 +82,9 @@ a `file:line`; the skeptic pass filters them.
 ## Rules
 - Make **no** changes — read-only investigation only. Recommend; don't edit or deploy.
 - Honor accepted designs (don't re-flag). Before you flag anything, read the
-  `## backup-observability` section of `.claude/skills/homelab-review/accepted-designs.md` and
-  the `### backup-observability` table under *Settled findings* in `docs/reference/backlog.md`
-  (grep for the heading rather than reading the whole page); both are generated or
-  shared, so this file carries no list of its own. **Also honor any
+  `## backup-observability` section of `.claude/skills/homelab-review/accepted-designs.md`, and
+  list your domain's settled findings with
+  `uv run python scripts/dev/findings.py history "label:accepted,refuted" "field.domain:backup-observability" --limit 200`.
+  This file carries no list of its own. **Also honor any
   "don't re-flag" items provided in your dispatch context.**
 - End with a one-line verdict: the single highest-value gap to close.

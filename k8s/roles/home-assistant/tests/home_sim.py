@@ -59,9 +59,10 @@ def _render(value, scope: dict):
         return text
 
 
-def _passes(condition, live: dict) -> bool:
+def passes(condition, live: dict) -> bool:
+    """Whether a condition, a template shorthand or a list of either is true."""
     if isinstance(condition, list):
-        return all(_passes(c, live) for c in condition)
+        return all(passes(c, live) for c in condition)
     if isinstance(condition, str):
         return bool(_render(condition, live))
     kind = condition["condition"]
@@ -82,28 +83,40 @@ def run_steps(steps: list, house: House, scope: dict) -> bool:
             for name, value in step["variables"].items():
                 scope[name] = _render(value, {**scope, **house.context()})
         elif "condition" in step:
-            if not _passes(step, live):
+            if not passes(step, live):
                 return False
         elif "delay" in step:
             house.delay(seconds(step["delay"]))
+        elif "wait_template" in step:
+            for _ in range(seconds(step["timeout"])):
+                if passes(step["wait_template"], {**scope, **house.context()}):
+                    break
+                house.delay(1)
         elif "repeat" in step and "for_each" in step["repeat"]:
             for item in _render(step["repeat"]["for_each"], live):
                 scope["repeat"] = SimpleNamespace(item=item)
                 run_steps(step["repeat"]["sequence"], house, scope)
         elif "repeat" in step:
+            loop = step["repeat"]
             for index in range(1, 100):
                 scope["repeat"] = SimpleNamespace(index=index)
-                run_steps(step["repeat"]["sequence"], house, scope)
-                if _render(step["repeat"]["until"], {**scope, **house.context()}):
+                if "while" in loop and not passes(
+                    loop["while"], {**scope, **house.context()}
+                ):
+                    break
+                run_steps(loop["sequence"], house, scope)
+                if "until" in loop and passes(
+                    loop["until"], {**scope, **house.context()}
+                ):
                     break
             else:
                 pytest.fail("the retry loop has no bound")
         elif "if" in step:
-            branch = "then" if _passes(step["if"], live) else "else"
+            branch = "then" if passes(step["if"], live) else "else"
             run_steps(step.get(branch, []), house, scope)
         elif "choose" in step:
             for option in step["choose"]:
-                if _passes(option["conditions"], live):
+                if passes(option["conditions"], live):
                     run_steps(option["sequence"], house, scope)
                     break
             else:
@@ -294,7 +307,7 @@ class HomeSim:
     def call(self, service: str, data: dict) -> None:
         self.calls.append((service, data))
         if service in self._scripts:
-            run_steps(self._scripts[service]["sequence"], self, {})
+            run_steps(self._scripts[service]["sequence"], self, dict(data))
         elif service.endswith((".turn_on", ".turn_off")):
             self.set(data["entity_id"], service.rpartition("_")[2])
         elif service == "fan.set_percentage":
@@ -377,7 +390,7 @@ class HomeSim:
                 def run(automation=automation, event=event) -> None:
                     scope = {"trigger": event}
                     live = {**scope, **self.context()}
-                    if _passes(automation.get("condition", []), live):
+                    if passes(automation.get("condition", []), live):
                         run_steps(automation["action"], self, scope)
 
                 if "for" in trigger:

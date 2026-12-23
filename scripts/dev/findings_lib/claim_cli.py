@@ -217,11 +217,7 @@ def cmd_release(args: argparse.Namespace, tools: FindingsTools) -> int:
         sys.stderr.write("release: give issue numbers or --all, not both or neither\n")
         return FINDINGS_BAD_ARGS
     if args.all:
-        pairs = [
-            (i.number, i)
-            for i in load_issues("open", tools)
-            if i.holder == args.worktree
-        ]
+        pairs = [(i.number, i) for i in load_issues(tools) if i.holder == args.worktree]
         if not pairs:
             print(f"release: `{args.worktree}` holds no open claims")
             return 0
@@ -259,7 +255,7 @@ def cmd_claims(args: argparse.Namespace, tools: FindingsTools) -> int:
         # `reap` refuses instead; a read can render, but must say staleness is a guess.
         sys.stderr.write("warning: worktree read failed; STALE below is unverified\n")
     states = claim_states(
-        load_issues("open", tools),
+        load_issues(tools),
         trees,
         dirty,
         merged,
@@ -314,7 +310,7 @@ def cmd_reap(args: argparse.Namespace, tools: FindingsTools) -> int:
         # Must not read a git failure as "every worktree is gone" and release everything.
         print("reap: could not read git; refusing to release anything", file=sys.stderr)
         return 1
-    issues = load_issues("open", tools)
+    issues = load_issues(tools)
     by_number = {i.number: i for i in issues}
     reaped = 0
     states = claim_states(

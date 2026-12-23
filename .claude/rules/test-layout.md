@@ -26,7 +26,7 @@ goes in the group for its subject. Four rules keep a group collectable:
 - A module keeps its basename when it moves, family prefix included.
 - A helper that several groups import (`_fanout_fakes.py`) stays at the suite's root with a
   `conftest.py`, because pytest prepends a conftest's directory to `sys.path`. The suite's root
-  is in `[tool.ty.environment] extra-paths`. A helper one group imports moves with it.
+  is in `[tool.pyright] extraPaths`. A helper one group imports moves with it.
 - A test module that imports another test module sits in the same group as it.
 - A group takes no name that a `pythonpath` root holds, such as `lib`, `bridge` or `checks`.
 
@@ -49,7 +49,7 @@ host packages and their components under `hosts/` goes in `hosts/tests/`. The sh
 **A one-selector, one-predicate check is a row, not a file.**
 
 - A property of the rendered k8s manifests goes in `tests/k8s/rendered_properties/test_rendered_properties.py`,
-  or in one of the `_*_property_rows.py` files beside it once that file nears the line cap.
+  or in the `_*_property_rows.py` file beside it that holds its subject.
   Extra reject and accept cases go in `more_red` and `more_green`.
 - A textual census of the tracked tree goes in a `Census` row of
   `tests/repo/census_rows/test_census_rows_python.py`, `test_census_rows_text.py`,

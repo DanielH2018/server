@@ -1,6 +1,6 @@
 """The soak Job: after revision R rolls out, fail on any restart or alert in the services R changed.
 
-The plan is `docs/archive/deploy/d5-bulk-move.md`, *The soak as a Job (D5.3)*.
+`docs/deploy/flux-deploy-plane.md`, *The soak Job*, is the operator's view.
 The Job runs in `flux-system`, once per promoted revision R, and its exit is the verdict that
 notification-controller posts as `flux/soak`. In order, it:
 
@@ -14,7 +14,7 @@ notification-controller posts as `flux/soak`. In order, it:
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
    script verifies none. An unverified, unread or malformed file widens the scope to the fleet;
 3. waits until every Kustomization in the set reads Ready with `lastAppliedOriginRevision`
-   naming R (D5 Open question 19), and fails naming each one still pending at the deadline.
+   naming R, and fails naming each one still pending at the deadline.
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
@@ -48,8 +48,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
-from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+from changed_set import ROOT, changed_set  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
+from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # pyright: ignore[reportMissingImports]
 from soak_pods import (
     UNMAPPED,
     WORKLOADS,
@@ -63,7 +63,7 @@ from soak_pods import (
 )
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
 from soak_stores import first_store, stored_after
-from tag_kinds import split_kind  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+from tag_kinds import split_kind  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
 FLUX_NAMESPACE = "flux-system"

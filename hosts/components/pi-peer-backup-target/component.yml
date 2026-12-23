@@ -22,12 +22,11 @@
 # equal. The anchor matches the key comment, so a rotated key replaces the line, not appends.
 #
 # The source directory is the wg-easy config directory under the Pi user's checkout. The CronJob's
-# PI_SRC reads k8s/roles/pi-peer-backup's copy, and the wrapper refuses any other path, so
-# tests/services/pi_peer_backup/test_pi_peer_backup_forced_command.py holds the two equal.
+# PI_SRC names the same one, and the wrapper refuses any other path.
 files:
   - {src: pi-peer-backup-shell.sh, dst: /usr/local/bin/pi-peer-backup-shell, mode: "0755"}
 lines:
   - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
-    line: 'from="{{ hosts["daniel-box"].server_ip }},{{ hosts["daniel-server"].server_ip }}",restrict,command="/usr/local/bin/pi-peer-backup-shell /home/{{ sys_user }}/server/containers/wg-easy/config/" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK63nnFWIHuAWTJKouRHt2mQWHcyGomXtRmStS5K4/IV pi-peer-backup-cronjob'
+    line: 'from="{{ hosts["daniel-box"].server_ip }},{{ hosts["daniel-server"].server_ip }}",restrict,command="/usr/local/bin/pi-peer-backup-shell {{ pi_peer_backup_src_dir }}" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK63nnFWIHuAWTJKouRHt2mQWHcyGomXtRmStS5K4/IV pi-peer-backup-cronjob'
     regexp: 'pi-peer-backup-cronjob'
     mode: "0600"

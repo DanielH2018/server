@@ -3,7 +3,7 @@
 # ClusterIP.
 # The nut NetworkPolicy already admits it: a cross-node host->pod packet arrives as the sending
 # node's flannel.1 address.
-nut_host_upsd_host: "{{ '127.0.0.1' if inventory_hostname == ups_host else nut_host_upsd_clusterip | default('') }}"
+nut_host_upsd_host: "{{ '127.0.0.1' if inventory_hostname == ups_host else nut_k8s_cluster_ip }}"
 
 # Nothing at install time proves the address reaches upsd, and nut-monitor can die later.
 # The k8s 'nut (upsd)' probe runs from a pod over Service DNS, not from this host's netns.

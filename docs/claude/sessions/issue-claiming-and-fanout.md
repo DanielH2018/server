@@ -92,10 +92,7 @@ issues (0.79s and one point for 113 issues, measured 2026-11-19). A failed read 
 command, because an issue missing its date reads as not deferred, and `next` would offer it.
 
 Issue search filters a field directly, as `field."not before":>2026-12-01`, which a dated
-label never allowed. The "Deferred, by date" table on the generated backlog page still lists
-every deferred issue soonest first, marked *withheld* or *date passed*:
-`scripts/docs/reference/backlog.py` reads the same `not_before`, so it never disagrees with
-`next`.
+label never allowed. `findings.py next --waiting` lists every deferred issue with its date.
 
 A date is the wrong tool for work that waits on another issue. A guessed date either expires
 before that work lands or holds the issue back after it has. On 2026-11-09, #7195 waited on
@@ -104,7 +101,7 @@ records GitHub's native "blocked by" relationship instead. `next` and `claim` re
 `blockedBy` field of the same `gh issue list` call that returns the labels, and withhold the
 issue while any blocker is open. An issue frees itself when its last blocker closes, so nobody
 clears the relationship. The issue page and the Project board show a "Blocked" badge from it,
-and the backlog page lists it in its blocked section. Work that waits on a set of
+and `findings.py next --waiting` lists it. Work that waits on a set of
 changes with no issue needs one filed first, because only an issue can block. A block and a
 date can apply together, as for work that waits on an issue and then on a retention period;
 `next` offers the issue once both have passed.

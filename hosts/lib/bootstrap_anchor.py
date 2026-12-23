@@ -12,6 +12,7 @@ Usage: bootstrap_anchor.py <clone> <sha> --repo OWNER/NAME
 Exit codes: 0 anchored; 1 refused, naming the half (`first-parent` or `ci`); 64 usage.
 """
 
+import os
 import argparse
 import json
 import subprocess
@@ -93,7 +94,7 @@ def judge(
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
-        self.exit(64, f"{self.prog}: error: {message}\n")
+        self.exit(os.EX_USAGE, f"{self.prog}: error: {message}\n")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:

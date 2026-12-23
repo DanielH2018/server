@@ -28,8 +28,7 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
 - **The host directories belong to daniel-box's package.** `/srv/media` and its `media/` and
   `torrents/` subdirectories are `tmpfiles.d` lines in
   `hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`, created at boot and by
-  `bootstrap-host.sh`. `hosts/daniel-box/package.yml` holds a copy of `media_volume_host_path`,
-  and `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` holds the copy equal to this role's default.
+  `bootstrap-host.sh`. The PV and the package both read `estate/vars.yml:media_volume_host_path`.
 - **Nothing backs the library up.** No task seeds it either.
 
 ## Notable

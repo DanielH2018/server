@@ -1,4 +1,4 @@
-"""`replace_partition` and `read_partition` against sqlite, which shares the DB-API semantics they rely on."""
+"""`load_day`, `check_day` and what they call, against sqlite, which shares the DB-API semantics they rely on."""
 
 import re
 import sqlite3
@@ -12,9 +12,9 @@ from dags.homelab_warehouse.warehouse import (
     check_day,
     ensure_schema,
     interval_day,
+    load_day,
     read_partition,
     record_check,
-    replace_partition,
     replace_partitions,
     replace_tables,
 )
@@ -49,8 +49,8 @@ def rows(conn) -> list[tuple]:
 
 
 def replace(conn, day, day_rows):
-    return replace_partition(
-        conn, "temps", "day", day, COLUMNS, day_rows, placeholder="?"
+    return replace_partitions(
+        conn, "day", day, [("temps", COLUMNS, day_rows)], placeholder="?"
     )
 
 
@@ -189,6 +189,49 @@ class WithoutPostgresOnly:
     def execute(self, sql, *params):
         if not sql.startswith(self.SKIPPED):
             self.cursor.execute(sql, *params)
+
+
+PROM_TABLES = {
+    "prom.cpu": ("day", "host", "max_c"),
+    "prom.fans": ("day", "rpm"),
+}
+PROM_DDL = (
+    "CREATE TABLE IF NOT EXISTS prom.cpu (day date, host text, max_c real)",
+    "CREATE TABLE IF NOT EXISTS prom.fans (day date, rpm integer)",
+)
+
+
+def test_a_load_creates_its_tables_and_a_rerun_replaces_the_day_in_each(conn):
+    conn.execute("ATTACH DATABASE ':memory:' AS prom")
+    connect = Borrowed(conn)
+
+    for max_c in (70.0, 71.5):
+        inserted = load_day(
+            connect,
+            NOV_17,
+            PROM_TABLES,
+            PROM_DDL,
+            {
+                "prom.fans": [(NOV_17, 900)],
+                "prom.cpu": [(NOV_17, "daniel-box", max_c)],
+            },
+            placeholder="?",
+        )
+
+    assert inserted == 2
+    assert conn.execute("SELECT * FROM prom.cpu").fetchall() == [
+        (NOV_17, "daniel-box", 71.5)
+    ]
+    assert conn.execute("SELECT * FROM prom.fans").fetchall() == [(NOV_17, 900)]
+
+
+def test_a_load_that_leaves_out_a_table_opens_no_connection(conn):
+    connect = Borrowed(conn)
+
+    with pytest.raises(KeyError, match=r"prom\.fans"):
+        load_day(connect, NOV_17, PROM_TABLES, PROM_DDL, {"prom.cpu": []})
+
+    assert connect.opened == 0
 
 
 def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(conn):

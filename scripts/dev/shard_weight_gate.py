@@ -7,10 +7,8 @@ far above what its module measured, and a heavy module whose recorded weight is 
 fails the run. This module holds the bounds and the three arms; `pytest_shard.main` reads the
 report, hands over the committed table and prints each complaint as an annotation.
 
-Split out of `pytest_shard.py` when the margin band took that module past the
-600-line cap. The runner-seconds table that `pytest_shard.py` packs the shards on lives here
-too, at the end, for the same reason, with the fetch of CI's pytest leg logs that both
-the table and `leg_spread` read.
+The runner-seconds table that `pytest_shard.py` packs the shards on lives here too, at the end,
+with the fetch of CI's pytest leg logs that both the table and `leg_spread` read.
 """
 
 import json

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Install, hold or upgrade the Pi's Docker engine to the versions docker-engine.pins names (H7.26;
-# docs/archive/host/h7-delete-ansible.md, *The Docker engine stays held*).
+# Install, hold or upgrade the Pi's Docker engine to the versions docker-engine.pins names
+# (docs/hosts/docker-engine-pins-and-runtime.md, *How the engine moves*).
 #
 # Usage:
 #   docker-engine apply     homelab-docker-engine.service's ExecStart
@@ -15,7 +15,7 @@
 #   - every package at its pin: confirm the hold and exit 0;
 #   - otherwise: mask homelab-updater.timer, wait out a running updater or reconcile, stop the
 #     `homelab` project, install the pinned versions over the hold, re-hold, start the daemon
-#     and recreate every container. The recreate gives docker-proxy the socket's new inode (#1961).
+#     and recreate every container. The recreate gives docker-proxy-lifecycle the new socket inode.
 #     The timer is unmasked last, and only when this run masked it, so a failed run leaves the
 #     Pi installing no package until the operator unmasks it.
 #

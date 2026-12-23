@@ -18,36 +18,32 @@ The exposure argument is settled elsewhere: UFW's INPUT is default-deny, and
 
 import re
 
-from _helpers import load_yaml
-from lib.json_types import as_object
-from lib.repo_paths import K3S_HOST_DNS
+from _k8s_render import rendered_k8s_text
 from _setup_render import rendered_component_text
+from lib.estate import host_vars, shared_vars
 
 _COREFILE = "host-corefile.j2"
-_PORT_VAR = "k3s_host_dns_metrics_port"
+_PORT_VAR = "k8s_node_dns_metrics_port"
 # The operand runs to the end of the line rather than to the first space, because a bracketed
 # IPv6 wildcard (`[::]:9253`) carries no space either.
 _PROMETHEUS = re.compile(r"^[ \t]*prometheus[ \t]+(.+?)[ \t]*$", re.M)
 
 
 def expected_port() -> int:
-    """The port the role's defaults publish, which the render must agree with.
+    """The port the shared vars name, which both renders must agree with.
 
-    Read from defaults rather than written as a literal: the assertion below is that the
+    Read from the vars rather than written as a literal: the assertion below is that the
     template INTERPOLATES the variable, and against a literal expectation a template that
     hardcoded the same number would pass.
     """
-    defaults: dict = as_object(
-        load_yaml(K3S_HOST_DNS / "defaults" / "main.yml"), "defaults/main.yml"
-    )
-    return defaults[_PORT_VAR]
+    return shared_vars()[_PORT_VAR]
 
 
 def metrics_bind_problem(corefile: str, port: int) -> str | None:
     """The failure message when the metrics listener is not on the wildcard, else None.
 
     Takes a RENDERED Corefile and the port it should carry. Reading the template's source
-    instead would check that the operand spells `{{ k3s_host_dns_metrics_port }}`, which says
+    instead would check that the operand spells `{{ k8s_node_dns_metrics_port }}`, which says
     nothing about what the host ends up listening on and matches nothing once the expression
     is spelled any other way.
     """
@@ -77,6 +73,11 @@ def test_the_live_corefile_binds_the_wildcard() -> None:
         rendered_component_text("k3s-host-dns", _COREFILE), expected_port()
     )
     assert problem is None, problem
+
+
+def test_prometheus_scrapes_the_port_the_forwarder_publishes() -> None:
+    target = f"{host_vars('daniel-box')['server_ip']}:{expected_port()}"
+    assert target in rendered_k8s_text("observability", "prometheus.yaml")
 
 
 def test_a_wildcard_bind_is_clean() -> None:

@@ -24,7 +24,7 @@ from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SCRIPTS, SECRETS
+from lib.repo_paths import BUILDER_FILE, SECRETS
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -97,9 +97,7 @@ def _caller(app: str) -> str:
 def test_the_apps_call_the_one_shared_seed_job():
     """One seed Job body, so a fix to one app's seed Job cannot miss another's."""
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    assert [
-        app for app in APPS if "servarr.notification_seed(" not in _caller(app)
-    ] == []
+    assert [app for app in APPS if "servarr.notification(" not in _caller(app)] == []
 
 
 @pytest.mark.parametrize("app", APPS)
@@ -181,14 +179,12 @@ def _verify_docs(rendered) -> list[dict]:
 def _render_tree_copy(tree, stubs, app: str, rotate: bool) -> list[dict]:
     """`<app>-verify` rendered from a copy of the two roles and of `cluster-vars.source`.
 
-    `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. `scripts/`
-    links to the tree's, for a builder that ships a renderer job file through `repo_file`, as
-    prowlarr's app-keys ConfigMap does. With `rotate`, the copy's `arr_discord_webhook_url`
-    digest is replaced first, as a rotation replaces it, and nothing else in the tree changes.
+    `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. With
+    `rotate`, the copy's `arr_discord_webhook_url` digest is replaced first, as a rotation
+    replaces it, and nothing else in the tree changes.
     """
     for role in (app, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
-    (tree / "scripts").symlink_to(SCRIPTS)
     (tree / "secrets").mkdir()
     source = tree / "secrets" / "cluster-vars.source"
     shutil.copy(SECRETS / "cluster-vars.source", source)

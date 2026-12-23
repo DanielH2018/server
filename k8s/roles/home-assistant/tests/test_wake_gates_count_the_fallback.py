@@ -9,7 +9,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
-from jinja_harness import render_template
+from fake_home import FakeHome
+from jinja_harness import render_macro, render_template
 
 FILES = Path(__file__).resolve().parent.parent / "files"
 WINDOW_SENSOR = "binary_sensor.bedroom_in_wake_window"
@@ -114,10 +115,6 @@ def test_the_other_gates_treat_the_window_as_a_wake():
             _window_gate(_automation("bedroom_absence_off")["condition"]),
             False,
         ),
-        "al_startup_suppress may turn AL's self-on off": (
-            _window_gate(_automation("bedroom_al_startup_suppress")["action"]),
-            False,
-        ),
         "color_track may drift the colour": (
             _window_gate(_automation("bedroom_color_track")["condition"]),
             False,
@@ -128,11 +125,9 @@ def test_the_other_gates_treat_the_window_as_a_wake():
         assert _gate_holds(source, "off") is not in_window, name
 
 
-def test_apply_natural_keeps_its_wake_start_only_read():
-    # bedroom_apply_wake halts without wake_start, so a fallback morning read as a wake would no-op
-    # every natural apply.
-    scripts = yaml.safe_load((FILES / "scripts" / "lighting.yaml").read_text())
-    steps = scripts["bedroom_apply_natural"]["sequence"]
-    exception = next(s for s in steps if "variables" in s)["variables"]["exception"]
-    assert "sensor.bedroom_wake_start" in exception
-    assert WINDOW_SENSOR not in exception
+def test_a_natural_apply_during_a_fallback_ramp_resumes_the_ramp():
+    home = FakeHome(NOW)
+    home.stamp("input_datetime.bedroom_last_wake", NOW - timedelta(minutes=20))
+    home.run_script("bedroom_apply_natural")
+    ramp_level = int(render_macro("lighting.jinja", "wake_brightness", 20))
+    assert home.levels() == [ramp_level] * 3

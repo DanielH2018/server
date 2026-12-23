@@ -1,6 +1,6 @@
 """The two scans of the `host_packages` job that read rendered package roots (H4.1c).
 
-H4's *Steps, as PRs* gives the job a `gitleaks dir` scan and a placeholder check, both over one
+The job runs a `gitleaks dir` scan and a placeholder check, both over one
 named set of package roots. A package root is the `root/` directory beside a rendered
 `nfpm.yaml`, the tree dpkg installs. Each member is found by the `name:` in its `nfpm.yaml`, so a
 renamed package fails the scan by name where a path glob would scan less and pass. A member

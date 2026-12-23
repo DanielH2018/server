@@ -35,8 +35,10 @@
 {% endfor %}
 {# The grouping routes nest a copy because Alertmanager groups per route and an alert stops at the
    first match.
-   A warning that holds by design carries escalate="false" and repeats daily. #}
-{% macro paging_routes(mute=["weekly-reboot"]) %}
+   A warning that holds by design carries escalate="false" and repeats daily.
+   `pace` holds the ordinary warnings of a flapping subject to one message per interval after
+   the first, and `warning_group_by` groups them. A critical takes neither. #}
+{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none) %}
 - matchers: ['severity="warning"', 'escalate="false"']
   receiver: discord
   repeat_interval: 24h
@@ -50,7 +52,16 @@
   mute_time_intervals: [{{ mute | join(", ") }}]
 - receiver: discord
   mute_time_intervals: [{{ mute | join(", ") }}]
+{%   if warning_group_by %}
+  group_by: [{{ warning_group_by | join(", ") }}]
+{%   endif %}
+{%   if pace %}
+  group_interval: {{ pace }}
+{%   endif %}
 {%- endmacro %}
+{# daniel-pi's alerts clear and fire again within minutes while it is short of memory. #}
+{% set pi_pace = "30m" %}
+{% set pi_mutes = ["weekly-reboot", "pi-kernel-upgrade"] %}
 global:
   resolve_timeout: 5m
   # Gmail on 465. Port 465 is implicit TLS, which Alertmanager picks from the port alone.
@@ -106,11 +117,24 @@ route:
       routes:
         {{ paging_routes() | indent(8) }}
     # daniel-pi's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
-    # the `pi-kernel-upgrade` mute.
+    # the `pi-kernel-upgrade` mute. One fault on it fires several of its warnings, so they share
+    # one message. PiHostDown keeps its own, so the first notice of a dead Pi never waits.
     - matchers: ['service="daniel-pi"']
       group_by: [alertname]
       routes:
-        {{ paging_routes(["weekly-reboot", "pi-kernel-upgrade"]) | indent(8) }}
+        - matchers: ['alertname="PiHostDown"']
+          routes:
+            {{ paging_routes(pi_mutes, pace=pi_pace) | indent(12) }}
+        {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
+    # wg-easy runs on daniel-pi, so its probe flaps with the host.
+    - matchers: ['alertname="ExtraProbeFailed"', 'service="wg-easy"']
+      routes:
+        {{ paging_routes(pace=pi_pace) | indent(8) }}
+    # An edge or DNS fault fails many probes at once, so one message lists every service.
+    - matchers: ['alertname="IngressProbeFailed"']
+      group_by: [alertname]
+      routes:
+        {{ paging_routes() | indent(8) }}
     # A host-plane rule carries its host as `service`, so grouping by alertname alone would send
     # one fault on every host as one message.
     - matchers: ['service=~"{{ observability_expected_hosts | list | sort | join('|') }}"']

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Sign and publish the host packages the builder staged, or re-sign the published tree.
 
-The signer half of the host-package pipeline. The design, step by step, is
-docs/archive/host/h3-pi-pilot.md, *The builder and the repository (daniel-box)*;
-the numbered comments below are its signer steps. `homelab-repo-sign.service` runs this as
+The signer half of the host-package pipeline. The design is hosts/components/builder/CLAUDE.md,
+*The signer and the publish*. `homelab-repo-sign.service` runs this as
 `homelab-signer` after every builder run that exits 0, through the builder unit's
 `OnSuccess=`. The unit sets `PrivateNetwork=yes`: nothing here reads the network.
 
@@ -77,7 +76,6 @@ STAGED = "/var/lib/homelab-builder/staged"
 SIGNER_DIR = "/var/lib/homelab-signer"
 PROM = "homelab_repo.prom"
 
-# *Shared names*, Repository.
 SUITE = "homelab"
 COMPONENT = "main"
 ARCHITECTURES = ("amd64", "arm64")

@@ -21,7 +21,7 @@ def jinja_env() -> NativeEnvironment:
     than text. The filters and tests are `lib.guard_jinja_env`'s set, the one the renderer
     registers, so an expression renders against the code a render runs.
     """
-    # The loader lets a template under test `{% import %}` a shared macro from k8s/templates/;
+    # The loader lets a template under test `{% include %}` a shared fragment from k8s/templates/;
     # without one Jinja raises `no loader for this environment specified`.
     env = NativeEnvironment(loader=FileSystemLoader(str(SHARED_TPL)))
     register_ansible_filters(env)
