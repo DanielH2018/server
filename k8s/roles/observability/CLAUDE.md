@@ -63,7 +63,8 @@ Add the job to one rule in `files/rules/scrape-targets.yaml` and to its flapping
 
 ## `HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
 
-A new host check still gets its own `Failed`/`NotReporting` pair
+A new host check still gets its own `Failed`/`NotReporting` pair, and a `checks:` entry in its
+component (`hosts/tests/host_checks/test_expected_checks.py`)
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`).
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
