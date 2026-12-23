@@ -219,7 +219,7 @@ from you. `place status` names the ones that do.
   in `place status`, with the next step and the lander's ruling. An operator step goes
   under `asks:`, and you land that PR only after the operator rules. Its ruling can end
   `(also held: <reason>)`, which never makes the PR yours before then
-  (`scripts/dev/fanout_lib/own_surface.py:pr_problems`). Every other such PR is yours to land, by the step the line names: one held
+  (`scripts/dev/fanout_lib/operator_hold.py:first`). Every other such PR is yours to land, by the step the line names: one held
   for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
   ready, one whose head moved since the review, one whose CI gate did
   not pass, and one whose review did not complete. `done (awaiting the server lander:
@@ -240,7 +240,9 @@ from you. `place status` names the ones that do.
   this session, then `cc-wait fanout <run-id>`. It restarts the batch's implementer to
   rebase, has a fresh reviewer read the resolution, and lands the PR. A PR the
   lander's rule holds ends `needs-input: the conflict resolution of <PR> passed its
-  review`: land it with the `land.sh` command that line names. A refusal
+  review`: land it with the `land.sh` command that line names. With a question for the
+  operator open, the line reads `needs-input: pass its operator step to the operator` and
+  names no command: put it under `asks:`. A refusal
   names its reason and the command that fits. Past
   `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes of one batch it names the
   conflicting files: put the PR under `asks:` (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A

@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING
 
 
+from dev.fanout_lib import operator_hold
 from dev.fanout_lib.batch_state import BatchState
 from lib.progress import count_line
 
@@ -17,12 +18,34 @@ if TYPE_CHECKING:
 
 # Counted, never listed, unless `--all` asks: nothing is left for the orchestrator to do.
 SETTLED = frozenset({BatchState.LANDED, BatchState.CLEANED})
+# What a long line keeps of a reviewer's question, and of the reason that also holds the PR.
+QUESTION_CHARS = 180
+ALSO_CHARS = 60
 
 
 def one_line(text: str, limit: int = 300) -> str:
+    """`text` on one line, cut at `limit`.
+
+    A reviewer's question that starts inside `limit` is shortened instead, so the line still
+    shows the other reason that holds the PR and the PR link the text ends on. Such a line can
+    pass `limit`.
+    """
     # Collapse whitespace before truncating, so a cut mid-line cannot put a newline in a one-line
     # status.
-    return " ".join(text.split())[:limit]
+    line = " ".join(text.split())
+    lead, asks, rest = line.partition(operator_hold.REVIEW)
+    if len(line) <= limit or not asks or len(lead) > limit:
+        return line[:limit]
+    rest, _, link = rest.rpartition(" ")
+    question, also, other = rest.partition(operator_hold.ALSO)
+    return (
+        f"{lead}{asks}{_clip(question, QUESTION_CHARS)}"
+        f"{also}{_clip(other, ALSO_CHARS)} {link}"
+    )
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else f"{text[:limit].rstrip()}…"
 
 
 def _without_final_text(row: dict) -> str:

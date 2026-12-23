@@ -134,9 +134,7 @@ def pr_problems(
 ) -> str:
     """Why batch `batch`'s PR may not land unattended, or "" when it may.
 
-    A PR that waits on the operator says so first, with any other reason after it, because
-    every other reason reads as one a coordinator may land past. A body that could not be read
-    asks nothing, so another reason replaces it.
+    A PR that waits on the operator says so first (`operator_hold.first`).
 
     `pr` is the PR as `gh pr view --json` reads `PR_FIELDS`. `pyproject_ok` answers
     `testpaths_only` for the PR's head; the default holds every PR that touches
@@ -145,13 +143,7 @@ def pr_problems(
     """
     body = pr.get("body")
     waits = operator_hold.hold(body if isinstance(body, str) else None, review_ask)
-    other = _rule_hold(pr, batch, pyproject_ok)
-    if not other:
-        return waits
-    if waits in ("", operator_hold.UNREAD):
-        return other
-    # In brackets, because `operator_waits.reason_of` matches the cap's wording at the end.
-    return f"{waits} (also held: {other})"
+    return operator_hold.first(waits, _rule_hold(pr, batch, pyproject_ok))
 
 
 def _rule_hold(pr: dict, batch: str, pyproject_ok: Callable[[str], bool]) -> str:

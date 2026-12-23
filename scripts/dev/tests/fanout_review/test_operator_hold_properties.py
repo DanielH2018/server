@@ -11,7 +11,7 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_operator_hold_properties
 from hypothesis import given
 from hypothesis import strategies as st
 
-from dev.fanout_lib import operator_hold, operator_waits, own_surface
+from dev.fanout_lib import autoland, operator_hold, operator_waits, own_surface
 
 SENTENCE = "Do not land this PR until the operator rules again."
 _LINES = st.lists(st.text(st.characters(codec="utf-8"), max_size=40), max_size=6)
@@ -51,3 +51,52 @@ def test_a_question_leads_whatever_else_holds_the_pr(ask, other):
     assert held.startswith(operator_hold.REVIEW + ask.strip())
     assert alone in held
     assert operator_waits.reason_of(held) == "operator-step"
+
+
+HEAD = "a" * 40
+_LANDABLE_RECORD = {
+    "batch": "1345",
+    "outcome": "pr",
+    "reviewed": True,
+    "review_error": "",
+    "remaining": 0,
+    "head": HEAD,
+    "ci_gate": "passed",
+}
+_LANDABLE_PR = {
+    "headRefName": "worktree-fanout-1345",
+    "headRefOid": HEAD,
+    "baseRefName": own_surface.BASE,
+    "author": {"login": own_surface.AUTHOR},
+    "body": "",
+    "files": [],
+    "isDraft": False,
+}
+_RECORD_CHANGES = st.fixed_dictionaries(
+    {},
+    optional={
+        "outcome": st.just("needs-input"),
+        "reviewed": st.just(False),
+        "review_error": st.just("timed out"),
+        "remaining": st.just(2),
+        "head": st.sampled_from(["", "b" * 40]),
+        "ci_gate": st.just("failed: pytest"),
+    },
+)
+_PR_CHANGES = st.fixed_dictionaries(
+    {},
+    optional={
+        "isDraft": st.just(True),
+        "files": st.just([{"path": ".github/workflows/ci.yml"}]),
+        "body": st.sampled_from([None, SENTENCE]),
+    },
+)
+
+
+@given(_RECORD_CHANGES, _PR_CHANGES, st.sampled_from(["", "Rule on the grant?"]))
+def test_a_pr_lands_only_when_nothing_at_all_holds_it(record, pr, ask):
+    rec = {**_LANDABLE_RECORD, **record, "operator_ask": ask}
+    why = autoland.problems(rec, {**_LANDABLE_PR, **pr})
+    assert (why == "") is (not record and not pr and not ask)
+    if ask and "outcome" not in record:
+        assert why.startswith(operator_hold.REVIEW + ask)
