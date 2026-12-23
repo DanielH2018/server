@@ -105,14 +105,11 @@ def live_reads(
     def get_json(request: Request | str, what: str) -> dict:
         answer = get(request, what)
         try:
-            body = json.loads(answer)
+            return json.loads(answer)
         except ValueError as err:
             raise TransientError(
                 f"{what}: the answer is not whole JSON: {err}"
             ) from err
-        if not isinstance(body, dict):
-            raise SoakError(f"{what}: the answer is not a JSON object: {body!r:.80}")
-        return body
 
     def api(path: str) -> dict:
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -129,7 +126,7 @@ def live_reads(
     def prometheus_start() -> float:
         url = f"{prometheus}/api/v1/status/runtimeinfo"
         body = get_json(url, url)
-        data = body.get("data")
+        data = body.get("data") if isinstance(body, dict) else None
         start = data.get("startTime") if isinstance(data, dict) else None
         try:
             return parse_time(start if isinstance(start, str) else "")

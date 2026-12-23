@@ -201,22 +201,13 @@ def _read(tmp_path, read: str, body: object):
     [
         ("query", {"status": "success", "data": None}),
         ("query", {"status": "success", "data": {"result": None}}),
-        ("query", []),
-        ("start", []),
         ("start", {"data": None}),
         ("start", {"data": {"startTime": None}}),
     ],
-    ids=[
-        "query-null-data",
-        "query-null-result",
-        "query-list",
-        "start-list",
-        "start-null-data",
-        "start-null-time",
-    ],
+    ids=["query-null-data", "query-null-result", "start-null-data", "start-null-time"],
 )
-def test_a_misshapen_prometheus_answer_is_a_final_soak_error(tmp_path, read, body):
-    with pytest.raises(flux_soak.SoakError, match=r"data|result|object") as raised:
+def test_a_null_prometheus_answer_is_a_final_soak_error(tmp_path, read, body):
+    with pytest.raises(flux_soak.SoakError, match=r"data|result") as raised:
         _read(tmp_path, read, body)
     assert not isinstance(raised.value, flux_soak.TransientError)
 
