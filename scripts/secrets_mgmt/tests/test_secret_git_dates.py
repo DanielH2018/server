@@ -1,7 +1,7 @@
 """Tests for the git-derived rotation dates in scripts/secrets_mgmt/git_dates.py.
 
-Every test drives a synthetic history through `RotationTools.git`, so nothing here reads the
-real repository or the encrypted store. The two halves that matter are the derivation itself
+Every test drives a synthetic history through `RotationTools.git`, or a scratch repository, so
+nothing here reads the real repository or the encrypted store. The two halves that matter are the derivation itself
 (a value changed, versus a file merely reordered) and `advance_last_rotated`'s advance-only
 rule, which is what stops the derivation ever CREATING an overdue secret.
 
@@ -10,10 +10,13 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_git_dates.py
 
 import datetime as dt
 import subprocess
+from dataclasses import replace
 
 import pytest
+import yaml
 
 from _rotation_fakes import Fakes, build_tools
+from lib.git_testing import git, init_repo, scrubbed_env
 from secrets_mgmt.git_dates import (
     advance_last_rotated,
     ciphertext_rotation_dates,
@@ -264,6 +267,74 @@ def test_a_revived_listed_departure_is_flagged():
     assert revived_departures(current, renamed_from=_RENAMED, retired=_RETIRED) == {
         "old_tok",
         "dead_tok",
+    }
+
+
+# A secret in its own file, read out of a scratch repository
+
+
+@pytest.fixture
+def moved_tools(tmp_path):
+    """Three commits: all in `secrets.yml`, then a move with three new files, then the changes."""
+    repo = init_repo(tmp_path / "repo")
+
+    def commit_on(day: str, store: dict[str, str], **own: str | None) -> None:
+        """`own` maps a name to its file's text, or to None to delete the file."""
+        values = repo / "secrets" / "values"
+        values.mkdir(parents=True, exist_ok=True)
+        (values.parent / "secrets.yml").write_text(yaml.safe_dump(store))
+        for name, text in own.items():
+            path = values / f"{name}.sops.env"
+            path.unlink() if text is None else path.write_text(f"{name}={text}\n")
+        git(repo, "add", "-A")
+        env = scrubbed_env(GIT_AUTHOR_DATE=f"{day}T12:00:00Z")
+        git(repo, "commit", "-q", "-m", day, "--no-gpg-sign", env=env)
+
+    commit_on("2026-01-01", {"stays": "ENC[s]", "moved": "ENC[m]", "rotated": "ENC[r]"})
+    commit_on(
+        "2026-03-01",
+        {"stays": "ENC[s]"},
+        moved="ENC[m2]",
+        rotated="ENC[r2]",
+        fresh="ENC[f]\nsops_reader=one",
+        dropped="ENC[d]",
+        kopia_b2_key_id="ENC[k]",
+    )
+    commit_on(
+        "2026-06-01",
+        {"stays": "ENC[s]"},
+        rotated="ENC[r3]",
+        fresh="ENC[f]\nsops_reader=two",
+        dropped=None,
+        kopia_b2_key_id=None,
+        longhorn_b2_key_id="ENC[k2]",
+    )
+    return replace(build_tools(Fakes())[0], git=lambda *args: git(repo, *args).stdout)
+
+
+def test_a_new_value_in_its_own_file_is_a_rotation(moved_tools):
+    dates = derived_rotation_dates(moved_tools)
+    assert dates["rotated"] == dt.date(2026, 6, 1)
+    assert dates["stays"] == dt.date(2026, 1, 1)
+
+
+def test_a_move_a_rename_and_a_new_reader_are_not_rotations(moved_tools):
+    """Each one writes the file again, and the credential is the same one."""
+    dates = derived_rotation_dates(moved_tools)
+    assert dates["moved"] == dt.date(2026, 1, 1)
+    assert "longhorn_b2_key_id" not in dates
+    assert dates["fresh"] == dt.date(2026, 3, 1)
+
+
+def test_historical_names_cover_a_deleted_file(moved_tools):
+    assert historical_names(moved_tools) == {
+        "stays",
+        "moved",
+        "rotated",
+        "fresh",
+        "dropped",
+        "kopia_b2_key_id",
+        "longhorn_b2_key_id",
     }
 
 

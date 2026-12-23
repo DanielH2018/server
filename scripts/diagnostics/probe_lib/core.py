@@ -19,15 +19,16 @@ import re
 import shlex
 import subprocess
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
 import sys as _sys
 
-from lib import estate, observability
+from lib import estate, observability, secret_store
 from lib.prom_duration import UNIT_SECONDS
 from lib.exit_codes import PROBE_USAGE_ERROR
-from lib.repo_paths import REPO
+from lib.repo_paths import SECRETS
 from lib.ssh import ssh_argv
 
 
@@ -106,14 +107,6 @@ def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]
             "means nothing. Re-run with --loki observability, or use `otelq logs '<logql>'`."
         )
     return requested, None
-
-
-# claude_ha_token lives in the SOPS-encrypted secrets file (repo-root relative).
-SECRETS_PATH = os.path.join(
-    REPO,
-    "secrets",
-    "secrets.yml",
-)
 
 
 def age_phrase(seconds: float) -> str:
@@ -262,13 +255,14 @@ def holds_age_key() -> bool:
     return os.path.isfile(os.path.join(config, "sops", "age", "keys.txt"))
 
 
-def sops_extract(key_name: str) -> str:
-    """Decrypt a single top-level key from the SOPS secrets file.
+def sops_extract(key_name: str, secrets_dir: Path = SECRETS) -> str:
+    """Decrypt one secret, from `secrets.yml` or from its own file.
 
     Requires an age key, which the operator holds and the `claude` agent user does not.
     """
+    path = secret_store.file_of(key_name, secrets_dir)
     out = subprocess.run(
-        ["sops", "-d", "--extract", f'["{key_name}"]', SECRETS_PATH],
+        ["sops", "-d", "--extract", f'["{key_name}"]', str(path)],
         capture_output=True,
         text=True,
     )
@@ -276,12 +270,12 @@ def sops_extract(key_name: str) -> str:
         if not holds_age_key():
             raise observability.Unreadable(
                 f"could not decrypt {key_name}: user {getpass.getuser()} holds no age key, "
-                f"so it cannot read {SECRETS_PATH}. Ask the operator to run this subcommand; "
+                f"so it cannot read {path}. Ask the operator to run this subcommand; "
                 "see docs/claude/sessions/claude-agent-user.md#what-the-claude-user-cannot-do. "
                 f"sops said: {out.stderr.strip()}"
             )
         raise observability.Unreadable(
-            f"could not decrypt {key_name} from {SECRETS_PATH}: {out.stderr.strip()}"
+            f"could not decrypt {key_name} from {path}: {out.stderr.strip()}"
         )
     return out.stdout.strip()
 

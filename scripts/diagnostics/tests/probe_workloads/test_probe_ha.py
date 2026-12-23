@@ -453,7 +453,7 @@ def test_ha_state_error_page_is_unreadable_with_or_without_json(
     page = "<html>502 Bad Gateway</html>"
 
     def run(argv, **_):
-        reply = "example.test\n" if core.SECRETS_PATH in argv else page
+        reply = "example.test\n" if "--extract" in argv else page
         return subprocess.CompletedProcess(argv, 0, reply, "")
 
     monkeypatch.setattr(subprocess, "run", run)
