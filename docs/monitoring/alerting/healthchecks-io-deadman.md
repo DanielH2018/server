@@ -245,8 +245,18 @@ these steps, and no new secret, because one project ping key covers every check.
    a late cron fire: the token comparison itself takes under a second.
 4. **Add the slug to the table, the fragment's cron variable and
    `monitor_bridge_healthchecks_expected` in the same PR**, as *The console drifts* below says.
-5. **Point the check at Discord**, the same webhook the rest of the homelab alerts to.
+5. **Turn on the project's email integration for the check**, as *How it reaches the operator*
+   below says.
 
+## How it reaches the operator
+
+Healthchecks.io alerts by **email only**, by operator decision on 2026-12-23. The mail leaves
+from Healthchecks.io's own servers, so it does not depend on Alertmanager, the cluster or the
+WAN link.
+
+The integration lives only in the console, and the read-only API key cannot list it, so no check
+here verifies it. The 2026-12-18 outage shows that it delivers: `alertmanager-watchdog` went down
+at 23:33:00 UTC, and its email arrived two seconds later.
 
 ## What it recorded on 2026-09-09
 
@@ -269,8 +279,8 @@ first `*/10` run after the link returned; the boot grace did not apply, the host
 up for five hours.
 
 What that record does not show is delivery. The read-only key cannot list a project's
-channels (`/api/v3/channels/` answers `401`), so whether the 14:20 flip reached Discord is
-readable only in the console or in the Discord channel itself. **The flip is the control**:
+channels (`/api/v3/channels/` answers `401`), so whether the 14:20 flip reached the operator
+is readable only in the console. **The flip is the control**:
 a control-plane host with no link is detected off-site within one grace, and the question
 the incident left open — "did anything external notice" — is answered yes, within 24 minutes.
 

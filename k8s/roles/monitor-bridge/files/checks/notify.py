@@ -31,10 +31,8 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
     security-ban delivery hop with no other backstop; GitOps/Renovate's carries the gitops-deploy
     rollback alert AND the renovate_notify digests (whose "alive" marker greens regardless of
     delivery); Arr's carries the *arr apps' own onHealthIssue alerts (direct POST from their
-    in-app Discord Connect, config only in the app DBs); Healthchecks' is the retired self-hosted
-    healthchecks app's check-down/up webhook. Whether the healthchecks.io account's
-    own integrations post to the same webhook is recorded nowhere, so it stays verified.
-    No other check reads any of them, so all five are verified together.
+    in-app Discord Connect, config only in the app DBs). No other check reads any
+    of them, so all four are verified together.
     """
     return [
         (label, url)
@@ -43,7 +41,6 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
             ("CrowdSec", cfg.DISCORD_CROWDSEC_WEBHOOK_URL),
             ("GitOps/Renovate", cfg.DISCORD_GITOPS_WEBHOOK_URL),
             ("Arr", cfg.DISCORD_ARR_WEBHOOK_URL),
-            ("Healthchecks", cfg.DISCORD_HEALTHCHECKS_WEBHOOK_URL),
         )
         if url
     ]
