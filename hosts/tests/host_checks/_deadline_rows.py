@@ -304,6 +304,8 @@ ROWS = (
             ("PiJournalWarnings", "pi-journal-warnings-health"),
         )
     ),
+    Row("pi-checks.yaml", "PiPowerWakeNotReporting", "pi-power-wake",
+        script(REPO / "hosts/components/pi-power-wake/files/pi-power-wake.sh"), ON_PI),
 )
 # fmt: on
 

@@ -404,7 +404,9 @@ as root on the held host, from a LAN session:
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the five heartbeats
   of `hosts/components/pi-heartbeats/`;
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
-  probe once a minute, as the same user as the heartbeats.
+  probe once a minute, as the same user as the heartbeats;
+- `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
+  coming back after an outage, and wakes the k3s nodes that the outage took down.
 
 To confirm the package owns the probe and its last run succeeded, run this read-only call:
 

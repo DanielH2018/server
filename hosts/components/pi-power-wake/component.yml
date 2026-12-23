@@ -1,0 +1,20 @@
+# The Pi wakes daniel-box and daniel-server once mains is back after a power-loss shutdown.
+#
+# The UPS chain powers both nodes off 300 s into an outage (k8s/roles/nut/CLAUDE.md), and nothing
+# powers them on again when mains returns before their UPS is empty. The Pi and the router are on
+# another UPS, so the Pi stays up and watches a device that has no battery.
+#
+# The script sources the homelab-check-lib.sh that pi-heartbeats ships in this package. It reads
+# no secret. The Pi learns the nodes' hardware addresses itself, and they never enter this repo.
+defaults:
+  # The bedroom Nest Hub Max, on a wall socket with no battery. Its lease is reserved
+  # (k8s/roles/home-assistant/docs/platform.md). A replacement device needs both: an address that
+  # never moves, and a socket that no UPS feeds.
+  pi_power_wake_signal_ip: 10.0.0.136
+files:
+  - {src: files/pi-power-wake.sh, dst: /usr/lib/homelab/pi-power-wake, mode: "0755"}
+  - {src: files/pi_wake_packet.py, dst: /usr/lib/homelab/pi-wake-packet, mode: "0755"}
+  - {src: units/homelab-pi-power-wake.service.j2, dst: /usr/lib/systemd/system/homelab-pi-power-wake.service}
+  - {src: units/homelab-pi-power-wake.timer, dst: /usr/lib/systemd/system/homelab-pi-power-wake.timer}
+enable:
+  homelab-pi-power-wake.timer: timers.target
