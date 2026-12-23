@@ -10,7 +10,8 @@ catch-up run on a later day still covers that week. It reads each source the con
 
 The post leads with one count line per source: runs, sessions spent, total cost and total
 denials. It then lists each triage run, with the restart it asked for and the verdict, each Renovate tick that merged, closed or left PRs open
-or did not finish, and every run with a permission denial. A week with no runs still posts its
+or did not finish, each one whose open PRs could not be read after it, with what it landed, and
+every run with a permission denial. A week with no runs still posts its
 count lines. A last section lists each harness problem a session reported: a missing file, a
 credential that failed, a tool that failed silently. Text a session or an alert wrote is defused
 of Discord mentions and clamped.
@@ -188,18 +189,23 @@ def read_renovate(path: str, start: float, end: float, tally: Tally) -> None:
             f"- {tally.name} {when}: {problem}"
             for problem in _harness_problems(record.get("harness_problems"))
         )
+        # `run_record` writes every measured PR field or none of them.
+        unmeasured = "turns" in record and "merged" not in record
+        measured = (
+            ("merged", "merged"),
+            ("closed", "closed"),
+            ("left_open", "left open"),
+        )
         moved = [
             f"{label} {_prs(record.get(key))}"
-            for key, label in (
-                ("merged", "merged"),
-                ("closed", "closed"),
-                ("left_open", "left open"),
-            )
+            for key, label in ((("landed", "landed"),) if unmeasured else measured)
             if _prs(record.get(key))
         ]
-        if not (moved or denials or result in ("failed", "crashed")):
+        if not (moved or denials or unmeasured or result in ("failed", "crashed")):
             continue
-        detail = "; ".join(moved) or defuse(record.get("reason") or "", SUMMARY_MAX)
+        if unmeasured or not moved:
+            moved.append(defuse(record.get("reason") or "", SUMMARY_MAX))
+        detail = "; ".join(moved)
         tally.items.append(
             defuse(f"- {when} {defuse(result, 20)}{_denials(denials)}: {detail}")
         )
