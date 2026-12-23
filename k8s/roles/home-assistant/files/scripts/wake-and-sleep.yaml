@@ -1,5 +1,5 @@
 ---
-# The wake ramp, its test preview, and the bedtime fade. Conventions: see README.md in this directory.
+# The wake ramp, its test preview, and the bedtime routine. Conventions: see README.md in this directory.
 
 # Wake frame: set the lights to the current sunrise-ramp brightness for NOW (warm 2200K), computed
 # from the wake anchor via the wake_brightness macro. bedroom_wake_ramp calls this every minute
@@ -40,14 +40,22 @@ bedroom_wake_hand_level:
   alias: "Bedroom — a person set a level during the wake light"
   description: >-
     Let a level that a person sets win over the wake ramp. One dimmer than the ramp stops the wake light
-    for that morning; a brighter one holds until the ramp passes it. No-op outside the wake window.
+    for that morning, and so does `stop` whatever the level; a brighter one holds until the ramp passes
+    it. Outside the wake window it only cancels the "off" that a Sleep tap left pending.
   mode: queued
   fields:
     level:
       description: The level asked for, in percent. Below 0.5 is off.
       required: true
       example: 10
+    stop:
+      description: Stop the wake light even if the ramp is no brighter than the level.
+      required: false
+      example: true
   sequence:
+    - service: script.turn_off
+      target:
+        entity_id: script.bedroom_lights_out
     - variables:
         elapsed: >-
           {% from 'lighting.jinja' import wake_elapsed %}
@@ -58,7 +66,8 @@ bedroom_wake_hand_level:
     - variables:
         dims: >-
           {% from 'lighting.jinja' import dims_the_wake %}
-          {{ dims_the_wake(elapsed, level, state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55) | bool }}
+          {{ stop | default(false)
+             or dims_the_wake(elapsed, level, state_attr('light.bedroom_lights', 'brightness') | float(0) / 2.55) | bool }}
     - choose:
         # Dimmed to nothing is "off", so it holds as button 1's does.
         - conditions: "{{ level | float < 0.5 }}"
@@ -100,29 +109,37 @@ bedroom_preview_wake:
           - delay: "00:00:06"
 
 # Bedtime / sleep routine: the single "going to sleep" action, shared by the bedroom_bedtime
-# automation (phone Bedtime mode) and the Tap Dial button-2 (Sleep) hold. Engages sleep mode (which floors the
-# fan at a seasonal L2-L4 with an L5 ceiling via bedroom_apply_fan — temperature-responsive, NOT frozen), flips
-# Adaptive Lighting into sleep mode (warm/dim), and, if the lights are on, fades them to the warm nightlight scene over 30 min. The morning reset
-# unwinds sleep mode + AL sleep mode. NOT gated on presence (sets the room up for sleep even if you're
+# automation (the watch's Bedtime mode), the bedtime prompt's button and the Tap Dial button-2 (Sleep)
+# tap. Engages sleep mode (which floors the fan at a seasonal L2-L4 with an L5 ceiling via
+# bedroom_apply_fan — temperature-responsive, NOT frozen), flips Adaptive Lighting into sleep mode
+# (warm/dim), and, if the lights are on, fades them to the warm nightlight scene: over 30 min, or for
+# the tap over 20 s and then off (bedroom_lights_out). The morning reset unwinds sleep mode + AL sleep
+# mode. NOT gated on presence (sets the room up for sleep even if you're
 # brushing teeth); the caller gates on person==home so it never runs while away.
 bedroom_bedtime:
   alias: "Bedroom — bedtime / sleep routine"
   description: >-
     Engage sleep mode (quiet fan cap), Adaptive Lighting sleep mode, and fade lights that are on to
-    the warm nightlight scene over 30 min; a dark room stays dark. Keeps the fan temperature-responsive but quiet; does not freeze it.
-  mode: single
+    the warm nightlight scene over 30 min, or with `lights_out` in 20 s and then to off; a dark room stays
+    dark. Keeps the fan temperature-responsive but quiet; does not freeze it.
+  # Not single: the last step waits about 6 s on the fan's cloud, and a tap then would be dropped.
+  mode: restart
   fields:
     fade:
       description: Nightlight fade duration in seconds (default 1800 = 30 min).
       required: false
       example: 1800
+    lights_out:
+      description: Fade over 20 s instead, and end with the lights off.
+      required: false
+      example: true
   sequence:
     - service: input_boolean.turn_on
       target:
         entity_id: input_boolean.bedroom_sleep_mode
-    # The ONLY brightness change: a smooth 30-min fade from the current level to amber 3%. The bulb
-    # ramps internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart mid-fade
-    # doesn't abort it. 30 min because a 15-min descent feels too fast.
+    # One fade from the current level to amber 3%. The bulb ramps internally (single Zigbee command,
+    # ZCL caps ~6553s), so an HA/Z2M restart mid-fade doesn't abort it. 30 min by default, because a
+    # 15-min descent feels too fast.
     # DECIDED: the bedtime scene does NOT arm input_number.bedroom_light_expected_color_temp.
     # scene.bedroom_nightlight sets rgb_color [255, 140, 40] (files/scenes.yaml), not a colour
     # temperature, so the bulb leaves color-temp mode entirely. bedroom_color_track
@@ -137,7 +154,9 @@ bedroom_bedtime:
     # The pause is in here too: it outlives the sleep switch below
     # (reset_manual_control_on_sleep_mode_change), so in a dark room it would keep AL from
     # lighting a bare turn-on at its sleep level.
-    - if: "{{ is_state('light.bedroom_lights', 'on') }}"
+    # The watch's Bedtime mode can also fire within a tap's 20 s, and a second fade would keep the
+    # lights on.
+    - if: "{{ is_state('light.bedroom_lights', 'on') and is_state('script.bedroom_lights_out', 'off') }}"
       then:
         - service: adaptive_lighting.set_manual_control
           data:
@@ -147,7 +166,13 @@ bedroom_bedtime:
           target:
             entity_id: scene.bedroom_nightlight
           data:
-            transition: "{{ fade | default(1800) | int }}"
+            transition: "{{ 20 if lights_out | default(false) else fade | default(1800) | int }}"
+        # Started, not called: a call would hold the Tap Dial's queue, and the next press, for 20 s.
+        - if: "{{ lights_out | default(false) }}"
+          then:
+            - service: script.turn_on
+              target:
+                entity_id: script.bedroom_lights_out
     - service: switch.turn_on
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom
@@ -155,3 +180,17 @@ bedroom_bedtime:
     - if: "{{ is_state('input_boolean.bedroom_fan_manual', 'off') }}"
       then:
         - service: script.bedroom_apply_fan
+
+# A person who chooses a light first turns this script off: bedroom_wake_hand_level and
+# bedroom_exit_sleep do it for the Tap Dial, bedroom_wake_hand_level_detect for voice, the app and scenes.
+# Not on any light.turn_on, because an alert flash and the repair of a rejoined bulb send one too.
+bedroom_lights_out:
+  alias: "Bedroom — lights out at the end of the short bedtime fade"
+  description: Turn the lights off in 20 s, unless a person chooses a light before that.
+  mode: single
+  sequence:
+    - delay: "00:00:20"
+    # The mediator sends a plain "off". One with a transition can bring the bulbs back at a dim level.
+    - service: script.bedroom_lights_set
+      data:
+        reason: "off"
