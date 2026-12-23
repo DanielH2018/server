@@ -372,6 +372,86 @@ def test_a_keep_rule_that_is_no_longer_declared_is_drift_and_is_never_deleted(no
     assert f"{drift(node)} 1" in metrics(node)
 
 
+WIDE_WEB = ("allow from 198.51.100.0/24 to any port 80 proto tcp", "homelab:web")
+NARROW_WEB = {**WEB, "spec": "allow from 198.51.100.5 to any port 80 proto tcp"}
+
+
+def changed_spec_replaces_the_rule(node: Node) -> None:
+    have(node, *((spec, LABELS[spec]) for spec in (LAN, "limit 22/tcp")), WIDE_WEB)
+    declare(node, LAN_SSH, SSH_LIMIT, NARROW_WEB)
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert [rule for rule in added(node) if rule[1] == "homelab:web"] == [
+        (NARROW_WEB["spec"], "homelab:web")
+    ]
+    assert f"{drift(node)} 0" in metrics(node)
+
+
+def test_a_new_spec_under_an_id_replaces_the_old_rule(node):
+    changed_spec_replaces_the_rule(node)
+
+
+def test_red_a_stale_check_that_reads_the_label_alone_is_caught(tmp_path):
+    red(
+        tmp_path,
+        changed_spec_replaces_the_rule,
+        ARM,
+        "(spec, comment) not in declared",
+        "comment not in {c for _, c in declared}",
+    )
+
+
+def test_the_old_rule_stays_when_its_replacement_could_not_be_added(node):
+    have(node, WIDE_WEB)
+    node.state["ufw"]["fail"] = [f"{NARROW_WEB['spec']} comment homelab:web"]
+    declare(node, NARROW_WEB)
+
+    result = node.run()
+
+    assert result.returncode == 1
+    assert added(node) == [WIDE_WEB]
+
+
+def test_two_ids_that_swap_specs_are_relabelled_and_nothing_is_deleted(node):
+    have(node, ("allow 80/tcp", "homelab:web"), ("allow 81/tcp", "homelab:api"))
+    declare(node, {**WEB, "spec": "allow 81/tcp"}, {**WEB, "id": "api"})
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert added(node) == [
+        ("allow 80/tcp", "homelab:api"),
+        ("allow 81/tcp", "homelab:web"),
+    ]
+
+
+def test_a_new_spec_for_a_keep_rule_leaves_the_old_rule_as_named_drift(node):
+    old = ("allow from 198.51.100.0/24 to any port 22 proto tcp", LABELS[LAN])
+    have(node, old, ("limit 22/tcp", LABELS["limit 22/tcp"]))
+    declare(node, LAN_SSH, SSH_LIMIT)
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    assert added(node)[:2] == [(LAN, LABELS[LAN]), old]
+    assert f"{drift(node)} 1" in metrics(node)
+    assert f"left an undeclared rule in place: {old[0]}" in result.stderr
+
+
+def test_the_order_check_reads_the_declared_rule_not_an_old_one_with_its_label(node):
+    deny = {**WEB, "id": "deny-web", "spec": "deny 80/tcp"}
+    have(node, WIDE_WEB, ("deny 80/tcp", "homelab:deny-web"))
+    declare(node, {**NARROW_WEB, "before": "deny-web"}, deny)
+
+    result = node.run()
+
+    assert result.returncode == 1
+    assert "ufw order: web must sort above deny-web" in result.stderr
+    assert WIDE_WEB in added(node)
+
+
 def revert_deletes_nothing(node: Node) -> None:
     have(node)
     declare(node, *RULES)
