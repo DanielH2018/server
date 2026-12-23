@@ -120,7 +120,7 @@ and all three were repaired in that pass.
   Grafana derives from the datasource's `timeInterval`. This killed panels on `traefik-custom`
   and all three CrowdSec boards.
 - **The right data in the wrong Loki.** Both Claude Code boards queried uid `bf4q19tuivta8e`
-  (`loki-homelab`), which has no `service_name="claude-code"` stream — the collector exports to
+  (`loki-homelab`), which has no `service_name=~"claude-code.*"` stream — the collector exports to
   `http://loki:3100`, uid `loki`. The deploy annotation on those boards reads `{job="syslog"}`
   and correctly stays on `loki-homelab`, so the two `uid` values coexist in one file on purpose.
 

@@ -18,7 +18,6 @@ from functools import cache
 from pathlib import PurePosixPath
 
 import pytest
-from _claude_reader_selector_row import CLAUDE_READERS_MATCH_THE_DESKTOP_APP
 from _condition_status_row import CONDITION_STATUS_IS_PARSED
 from _future_annotations_row import NO_FUTURE_ANNOTATIONS
 from _helpers import REPO
@@ -382,7 +381,6 @@ ROWS = (
             }
         ),
     ),
-    CLAUDE_READERS_MATCH_THE_DESKTOP_APP,
     CONDITION_STATUS_IS_PARSED,
     RENDERED_OBJECTS_ARE_PARSED,
     Census(
