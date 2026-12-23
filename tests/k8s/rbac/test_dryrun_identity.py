@@ -33,13 +33,14 @@ POLICY_CREATE_RULE = {
 }
 # Kinds the census must find, so a render that stops yielding them cannot pass vacuously. The
 # Jobs come only from the generated `-precheck`, `-verify` and `-prepull` tags, which a
-# per-role render leaves out.
+# per-role render leaves out. The CustomResourceDefinitions come only from vendored files.
 MUST_FIND = frozenset(
     {
         ("apps", "Deployment"),
         ("", "ConfigMap"),
         ("traefik.io", "IngressRoute"),
         ("batch", "Job"),
+        ("apiextensions.k8s.io", "CustomResourceDefinition"),
     }
 )
 

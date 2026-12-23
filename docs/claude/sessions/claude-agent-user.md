@@ -961,6 +961,10 @@ renders as its stub. It then runs `kubectl apply --server-side --dry-run=server`
   the wrong type still passes here. A wrong type on a `request` field fails. The commit hook
   and CI catch the `object` case offline instead: `scripts/validate/render_lib/k8s.py` checks
   each policy with `validate_lib/policy_cel_types.py` against the vendored core schemas.
+- **The script sends vendored objects without the role's patches.** It reads the files each
+  rendered `kustomization.yaml` lists under `resources`, which include a role's `upstream/`
+  files (`scripts/validate/cluster_dry_run.py:_resources`). A file under `patches/` holds a
+  partial object, so the script leaves it out. A mistake in a patch therefore passes here.
 - **The script skips Secrets, RBAC objects and every other admission object.** The count line
   names how many of each it skipped, so the dry run does not check them.
 - **An object in a namespace the branch adds fails with `NotFound`.** A dry-run Namespace is
