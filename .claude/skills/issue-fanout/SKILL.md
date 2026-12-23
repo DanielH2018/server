@@ -262,17 +262,17 @@ the batch's `.fanout/server`. The snapshot also supplies that batch's system pro
 `fanout-stop` hook.
 The agent stops at its PR on every host, and the pipeline decides what happens next. In
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
-either host a PR the pipeline lands stays a draft until its landing. A daniel-server PR the
-server lander's rule holds for a person also stays a draft with no CI, and that person's
-`land.sh` marks it ready at its turn. Any other PR the pipeline does not land is
+either host a PR the pipeline lands stays a draft until its landing. A PR held for a person
+also stays a draft with no CI, and that person's `land.sh` marks it ready at its turn. That
+is a daniel-server PR the server lander's rule holds, and on either host a PR whose review
+did not complete. Any other PR the pipeline does not land is
 marked ready after the review and its fix round, so CI runs once, on the reviewed head.
 A fresh reviewer then reads only the issue text and the diff. A finding above the fix
 threshold resumes the agent for one fix round, and a finding above the stricter hold
 threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
 finding, and nothing lands it. A finding below both thresholds lands with the PR.
 A review or a delta review that does not complete holds the PR on either host: the batch ends
-`needs input: the review did not complete`, and the PR stays a draft with no CI until you
-have reviewed the diff and run `land.sh`.
+`needs input: the review did not complete`, and you review the diff before you run `land.sh`.
 On either host, a PR body with a closing keyword that is not a `Closes #N` line resumes the
 agent once to rewrite it, and a body still carrying one ends the batch `needs input:`
 (`scripts/dev/fanout_lib/review/body_refs.py:stray_refs_hold`).
