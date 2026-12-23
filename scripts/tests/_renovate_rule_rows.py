@@ -133,6 +133,11 @@ def k8s_image(name: str, role: str, tag: str = "") -> Dep:
     return Dep(name, f"k8s/roles/{role}/defaults/main.yml", "docker", tag=tag)
 
 
+def shared_image(name: str, tag: str = "") -> Dep:
+    """The pin of an image several roles run."""
+    return Dep(name, "k8s/vars.yml", "docker", tag=tag)
+
+
 def k8s_base_image(name: str, role: str, tag: str | None = None) -> Dep:
     """The `FROM` pin of a role's built image, which the dockerfile manager extracts."""
     dockerfile = f"k8s/roles/{role}/templates/Dockerfile.j2"
@@ -207,7 +212,7 @@ CLUSTER_GATED = (
 PYTHON_CI = Dep("python", ".github/actions/setup/action.yml", "python-version")
 PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 PYTHON_PYENV = Dep("python", ".python-version", "docker", manager="pyenv")
-PYTHON_K8S = Dep("python", "k8s/vars.yml", "docker", tag="-alpine")
+PYTHON_K8S = shared_image("python", tag="-alpine")
 # The two full-version pins; every other site is major.minor, so it takes no patch.
 PYTHON_PATCH_SITES = [PYTHON_CI, PYTHON_ESTATE]
 PYTHON_SITES = [

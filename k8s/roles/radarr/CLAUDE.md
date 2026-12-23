@@ -9,16 +9,14 @@ when both paths share one mount.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/radarr` (built here), `ghcr.io/onedr0p/exportarr`
-  (`radarr_k8s_exportarr_image`)
+  (`k8s_exportarr_image`)
 - **Route:** `radarr.<domain>` · `radarr.local.<domain>`, Authelia one_factor
 - **Claims:** `radarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
 <!-- /generated_from -->
 
 - **The `-lsNN` linuxserver tag scheme** means a breaking bump can hide as a routine patch
-  bump. The `exportarr` metrics sidecar (`radarr_k8s_exportarr_image`) is pinned in lockstep with
-  sonarr and prowlarr — `tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep`
-  enforces it.
+  bump.
 - **Port:** 7878
 - **Persists:** `radarr-config` PVC (`longhorn`, ~30Mi) — `radarr.db` holds the library and
   absolute root-folder paths. Also mounts `media-data` (`radarr_k8s_media_claim`), shared RWX.

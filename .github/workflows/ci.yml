@@ -275,7 +275,7 @@ jobs:
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
             !.git/alert-tools/otelcol-contrib-*
-          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/roles/loki-homelab/defaults/main.yml') }}
+          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/vars.yml') }}
 
       - name: Provision promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'

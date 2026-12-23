@@ -239,7 +239,7 @@ def deployment(ctx: Context) -> Manifest:
     plugins = ctx["headlamp_k8s_plugins"]
     fetch = {
         "name": "fetch-plugins",
-        "image": ctx["headlamp_k8s_netpol_probe_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": [
             "sh",

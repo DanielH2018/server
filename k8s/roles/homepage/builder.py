@@ -116,7 +116,7 @@ def deployment(ctx: Context) -> Manifest:
     # writable emptyDir seeded from the Secret keeps the repo's files winning.
     seed_config = {
         "name": "seed-config",
-        "image": ctx["homepage_k8s_init_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-c", "cp -L /config-secret/* /config/"],
         "securityContext": workload.hardened_security_context(),

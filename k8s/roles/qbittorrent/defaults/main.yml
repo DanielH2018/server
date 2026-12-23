@@ -5,11 +5,6 @@ image_builder_builds:
   - image_builder_name: qbittorrent
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
-# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
-# title. A `:latest@sha256:` pin turns a major release into a bare digest bump. renovate.json
-# carries a versioning rule for this tag shape, and one for the Dockerfile's qBittorrent base.
-qbittorrent_k8s_wireguard_image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls134@sha256:8788ed1dbd7987b8bd2bf099bc0b5fe575d6ed3182001ffd9f8bd04b99911f0b
-
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.

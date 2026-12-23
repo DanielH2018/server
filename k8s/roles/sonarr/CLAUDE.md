@@ -10,7 +10,7 @@ conventions.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sonarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/sonarr` (built here), `ghcr.io/onedr0p/exportarr`
-  (`sonarr_k8s_exportarr_image`)
+  (`k8s_exportarr_image`)
 - **Route:** `sonarr.<domain>` · `sonarr.local.<domain>`, Authelia one_factor
 - **Claims:** `sonarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -45,10 +45,6 @@ conventions.
 - `sonarr_k8s_log_level: info` / `rotate: "10"` overrides upstream's debug-level default
   on purpose: Longhorn backs up allocated blocks, and a directory that rewrites 50MB of
   debug logs in a rolling window ships that churn forever.
-- The exportarr sidecar's image tag is pinned in this role's own `defaults/main.yml`
-  (a role default, which Renovate's k8s-images manager reads) and kept in lockstep
-  with radarr and prowlarr's copies by
-  `tests/services/scraping/test_exportarr_sidecars.py::test_the_image_pins_stay_in_lockstep`.
 - Sonarr is the only *arr whose sidecar gets `--enable-additional-metrics`
   (`additional_metrics=True` on `scripts/renderer/builders/servarr.py:exportarr`). The flag turns on the episode
   collector that publishes `sonarr_episode_monitored_total`, `_unmonitored_total` and

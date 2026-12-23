@@ -100,7 +100,6 @@ def deployment(ctx: Context) -> Manifest:
     sidecar = wireguard.sidecar(
         ctx,
         "qbittorrent",
-        image=ctx["qbittorrent_k8s_wireguard_image"],
         mod=ctx["qbittorrent_k8s_mullvad_mod"],
         secret_mount=ctx["qbittorrent_k8s_secret_mount"],
         location=ctx["qbittorrent_k8s_mullvad_location"],

@@ -9,7 +9,7 @@ the catalogue of what each DAG loads.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (built here), `ghcr.io/danielh2018/sports` (built
-  here), `postgres` (`airflow_k8s_postgres_image`)
+  here), `postgres` (`k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data-19` (daily -> R2)
 <!-- /generated_from -->
@@ -153,8 +153,9 @@ the catalogue of what each DAG loads.
   every step passes, and the next pod stays unready while that file exists
   (`tests/services/apps/test_postgres_upgrade.py::test_a_next_major_instance_is_unready_while_the_restore_marker_exists`).
 - **`cutover` keeps the old claim as the rollback point.** `airflow-postgres` serves from the next
-  image and claim, and the old claim stays declared and unmounted. A later PR ends the move:
-  it moves the next image into `airflow_k8s_postgres_image`, the next claim into
+  image and claim, and the old claim stays declared and unmounted. A later PR ends the move, for
+  this role and sports-db together, because both run `k8s_postgres_image`:
+  it moves the next image into `k8s_postgres_image`, the next claim into
   `airflow_k8s_postgres_claim`, sets the phase back to `off`, removes the old claim from
   `k8s/services.yml`, repoints `k8s_autodeploy_snapshot_pvcs` and removes the next keys from the
   defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
