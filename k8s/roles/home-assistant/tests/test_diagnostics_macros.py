@@ -6,18 +6,14 @@ from jinja_harness import render_macro
 DIAG = "diagnostics.jinja"
 
 
-DISMISS_LOGGER = (
-    "homeassistant.components.automation"
-    ".bedroom_display_go_ambient_when_dark_or_sleeping"
-)
+AWAY_LOGGER = "homeassistant.components.automation.bedroom_away"
 CAST_STEP_ERROR = (
-    "Bedroom display go ambient when dark or sleeping: Error executing script. Error for "
-    "call_service at pos 1: CastMediaPlayerEntity.turn_off Failed: Execution of quit app "
-    "timed out after 10.0 s."
+    "Bedroom away: Error executing script. Error for call_service at pos 1: "
+    "CastMediaPlayerEntity.turn_off Failed: Execution of quit app timed out after 10.0 s."
 )
 CAST_AUTOMATION_ERROR = (
-    "Error while executing automation automation.bedroom_display_go_ambient_when_dark_or_"
-    "sleeping: CastMediaPlayerEntity.turn_off Failed: Failed to execute quit app."
+    "Error while executing automation automation.bedroom_away: "
+    "CastMediaPlayerEntity.turn_off Failed: Failed to execute quit app."
 )
 
 
@@ -55,8 +51,8 @@ def test_error_in_scope_tolerates_missing_logger():
 
 
 def test_error_in_scope_excludes_a_cast_device_fault():
-    assert _scope("ERROR", DISMISS_LOGGER, CAST_STEP_ERROR) == "False"
-    assert _scope("ERROR", DISMISS_LOGGER, CAST_AUTOMATION_ERROR) == "False"
+    assert _scope("ERROR", AWAY_LOGGER, CAST_STEP_ERROR) == "False"
+    assert _scope("ERROR", AWAY_LOGGER, CAST_AUTOMATION_ERROR) == "False"
 
 
 def test_error_in_scope_keeps_our_own_failed_call():

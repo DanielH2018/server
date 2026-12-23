@@ -172,23 +172,19 @@ data volume (a Longhorn PVC backed up daily to R2, not git) — re-apply after a
 
 ---
 
-## 10. Google Nest Hub Max — voice control + dashboard casting
+## 10. Google Nest Hub Max — voice control
 
-Two **independent**, self-hosted (no Nabu Casa) integrations with a Nest Hub Max:
+**Voice control** ("Hey Google, turn on the bedroom lights") is self-hosted (no Nabu Casa). It
+uses HA's **manual `google_assistant`** integration → your own Google Cloud project pointed at
+HA's existing public HTTPS endpoint. Authelia is already off for HA, so no per-path bypass is
+needed.
 
-- **Voice control** ("Hey Google, turn on the bedroom lights") via HA's **manual
-  `google_assistant`** integration → your own Google Cloud project pointed at HA's existing
-  public HTTPS endpoint. Authelia is already off for HA, so no per-path bypass is needed.
-- **Dashboard casting** (show a Lovelace view on the Hub Max screen) via the local **`cast`**
-  integration. **Why `known_hosts`:** HA runs pod-networked in k3s, so it can't discover Cast
-  devices over mDNS — `known_hosts` names the Hub Max by IP and skips discovery entirely. Outbound
-  pod→LAN traffic works through the node's NAT, so **no host-networking change is needed.**
-
-### 10a. Prerequisite — give the Hub Max a fixed IP
-`cast` `known_hosts` needs a stable address. Reserve a DHCP lease for the Hub Max's MAC (home
-router, or — if Pi-hole serves DHCP — a `dhcp-host=<MAC>,<IP>` line in
-`k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`). Find the MAC in the Google Home app (device → Settings →
-Technical information) or the router's lease table. Record the IP for `known_hosts`.
+### 10a. The Hub Max keeps a fixed IP
+Voice control does not need it. `hosts/components/pi-power-wake` pings the Hub at `10.0.0.136` to
+learn that mains power is back, so its address never moves. Reserve a DHCP lease for the Hub Max's
+MAC (home router, or — if Pi-hole serves DHCP — a `dhcp-host=<MAC>,<IP>` line in
+`k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`). Find the MAC in the Google Home app
+(device → Settings → Technical information) or the router's lease table.
 
 ### 10b. Voice control — Google-side (one-time clickops; not captured by `deploy.yml`)
 Google's console UI shifts often — the HA docs are authoritative:
@@ -254,37 +250,10 @@ installs.
    "Hey Google, sync my devices". Expose another device later = one more `entity_config` entry with
    `expose: true`, redeploy, resync.
 
-### 10d. Dashboard casting — UI / `.storage` (the `cast` integration is NOT YAML)
-Modern HA **rejects** a YAML `cast:` block ("does not support YAML setup") — Cast is a config-entry
-integration. `external_url`/`internal_url` are already set (§10c step 2), so only the device list is
-left, and it's a one-time UI step:
-- **Settings → Devices & Services → + Add Integration → Google Cast.** HA is pod-networked (no
-  mDNS), so when prompted add the Hub by IP under **Known hosts = `10.0.0.136`** (or set it later via
-  the integration's **Configure**). The Hub must keep that reserved DHCP lease (§10a).
-- A `media_player.<hub>` entity then appears. Cast a view from **Developer Tools → Actions** with
-  `cast.show_lovelace_view` (target that media_player, `dashboard_path: lovelace`, `view_path: 0`);
-  optionally automate it.
-
-> **HA Cast caveat (self-hosted):** needs a publicly-trusted cert (we have the Cloudflare wildcard)
-> and the Hub Max to resolve + reach the `external_url`.
->
-> If casting misbehaves, do NOT start with DNS, the certificate or the WAF, and do not reach for
-> `internal_url`. All three were measured and refuted for the `_connect_hass failed` burst
-> (issue #2800). The burst is a pychromecast bug: its socket thread blocks 30s waiting for a
-> reply only it can read (issue #2845). `internal_url` is not a switch either: the cast integration calls `get_url(hass,
-> require_ssl=True, prefer_external=True)`, which takes `external_url` whenever it is https, so
-> reaching `internal_url` means removing the URL the companion app and the Cloudflare route use.
-> Start from
-> [`docs/platform.md`](docs/platform.md) — "The cast connect-back failure is episodic" — which
-> carries the measurement, the traceback that names the cause, the `frontend.js` query that is
-> the main usable signal, and why the `_connect_hass failed` query returns nothing whether or
-> not the fault is firing.
-
-### 10e. Verify
+### 10d. Verify
 - `uv run python scripts/home_assistant/validate_ha_config.py` passes; deploy with `ha-edit-automation` step 5 (gates on health).
 - `scripts/diagnostics/probe.py ha get error_log` shows no `google_assistant` setup errors (it loads with no
-  entities — it's cloud-fulfillment). After adding Cast in the UI,
-  `scripts/diagnostics/probe.py ha get states | grep media_player` shows the Hub.
+  entities — it's cloud-fulfillment).
 - Voice: "Hey Google, turn on the bedroom lights" toggles `light.bedroom_lights`.
 - A `Request for https://homegraph.googleapis.com/v1/devices:requestSync failed: 500` line about
   one second after `Starting Home Assistant` is expected on about half of the starts in a fresh pod.
@@ -297,4 +266,3 @@ left, and it's a one-time UI step:
 - The same line about 90 s after `Starting Home Assistant` means the resync failed too, so the
   cause is not start-up timing. Check the service account and the HomeGraph API in the Google
   Cloud console; that step is the operator's.
-- Cast: `cast.show_lovelace_view` puts the Bedroom dashboard on the Hub Max screen.

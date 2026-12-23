@@ -81,7 +81,7 @@ ROUTED = [
     ("gitops-checks.yaml", 4, set()),
     (
         "host-checks.yaml",
-        113,
+        114,
         {
             "ClaudeTranscriptScanFailed",
             "DiskHealthFailed",
@@ -513,7 +513,6 @@ def test_loki_sets_name_every_m5_rule():
         "CloudflareDdnsDirectUpdateSilent",
         "CloudflareDdnsProxiedUpdateSilent",
         "CloudflareDdnsUpdateFailing",
-        "HomeAssistantCastHeartbeatStorm",
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",
         "KarakeepTaggingFailing",

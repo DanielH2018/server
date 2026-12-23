@@ -830,7 +830,11 @@ master, which claude-guard refuses in a batch. `land.sh` updates a stale base it
 (`scripts/deploy_tools/land_lib/stale_base.py:update_branch`). The batch keeps
 its review phase and its landing. The branch name comes from the batch id, so relaunch the
 abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
-claims. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
+claims. A refused claim drops its issue and renames the batch, and the PR is still on the
+branch of the batch that was asked for. `launch` therefore asks about that branch too, and
+refuses the renamed batch while a PR is open there
+(`scripts/dev/fanout_lib/launch.py:refuse_to_orphan`). With no open PR, the drop and the rename
+stand. When the dropped issue is closed for good, someone must land or close the PR. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
 
 The PR's `Closes #N` would make `findings.py claim` refuse the relaunch's issues, so `launch`
 claims with `--continues <batch branch>` (`scripts/dev/fanout_lib/claims.py:claim_batch`).
@@ -839,6 +843,18 @@ closes the issue still refuses the claim (`scripts/dev/findings_lib/plans.py:pla
 That makes a relaunch the path for a scope change after the PR is open: post the change on
 the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
 comments, and the batch's review phase reads what the relaunch pushes.
+
+### What a batch's commits skip on daniel-server
+
+While its implementer writes code, a review batch of this repo on daniel-server skips the
+`static-ratchet-tests*` hooks at each commit. The pipeline passes their ids to prek in `SKIP`
+(`scripts/dev/fanout_lib/review/batch_run.py:BatchRun._batch_hooks`). On one day, 40 batches spent
+313 minutes on 81 commits, and `scripts/dev/repo_guards.py` ran the same tests again before each
+PR. With the skip, that run is the first one, so a failure shows up a few minutes later.
+
+Every other hook stays on. The review and fix phases, a daniel-box batch, a `--no-review` batch
+and another repo's batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
+the ids from `prek.toml`, so a new sibling hook is skipped too, and `repo_guards.py` runs its tests.
 
 ### A batch's landing log
 
@@ -895,6 +911,23 @@ a hold*). Clearing the hold stays the operator's decision.
 `place status`, `place runs` and `cc-wait fanout` count a `parked` batch and list it with its
 reason, as a batch that needs attention (exit tier 1). The unit's stop does not page for it
 (`fanout_lib/notify.py:PAGED_STATES`).
+
+**A `needs-input` batch with an open PR pages after 3 hours, not when it stops.** In the month to
+2026-12-23, 184 of these pages were sent, and the session that owned the batch had finished 156
+of the batches within 3 hours. `scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
+for one, and the `FanoutBatchNeedsInput` alert reads its age from
+`homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each server lander pass
+writes. The delay costs 3 hours when the owning session has died.
+
+These still page when the unit stops:
+
+- `failed`, `no-pr`, `no-verdict` and `no-report`;
+- a `needs-input` batch with no open PR, or of another repo;
+- a batch that ends `operator ruling asked`, because the operator must act on it;
+- a `needs-input` batch the server lander does not count, because no alert would follow: a
+  `--no-review` batch, which writes no record, and an agent user's batch, whose records the
+  lander does not read (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
+- a batch whose PR GitHub could not be asked about.
 
 A daniel-server batch that stops at its PR is landed by the server lander, whose logs are on
 daniel-box in `~/.local/state/fanout-server-lander/logs`. `status` reads the newest
@@ -1183,6 +1216,11 @@ On daniel-box the batch ends `needs input: operator ruling asked, so the pipelin
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
 with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+
+The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
+stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
+push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
+the same way. On daniel-server `server_lands` makes that comparison.
 
 | Server batch outcome | Who acts |
 |---|---|

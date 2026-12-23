@@ -39,6 +39,7 @@ No subcommand writes a secret's value: a rotation is the runbook in docs/deploy/
 Tiers (and default rotation cadence):
   assisted 365d  app-issued / coupled (app password, API key, OIDC secret) — needs an
                  app-side step; the audit reminds, rotation is a documented runbook
+  internal —     app-issued, and nothing accepts it from the internet without Authelia
   external 365d  provider-managed (Cloudflare/Discord/Mullvad/SMTP/LLM keys) — mint in
                  the provider console; audit-only
   pinned   730d  MUST NOT be naively swapped (authelia storage encryption key) — needs a
@@ -74,6 +75,7 @@ from secrets_mgmt.rotation_tools import REGISTRY_FILE, RotationTools
 # secret_registry.py, which may not import this file.
 TIER_DAYS = {
     "assisted": 365,
+    "internal": None,
     "external": 365,
     "external-90d": 90,
     "pinned": 730,

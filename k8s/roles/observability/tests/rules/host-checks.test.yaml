@@ -2923,6 +2923,39 @@ tests:
                 row is missing. As the user after the `@`, run `journalctl --user -u
                 otel-savings-rollup.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
+  # A batch that ended needs-input at 0 with an open PR: quiet at 2h, firing at 3h. A wait for
+  # another reason never fires it.
+  - interval: 1h
+    input_series:
+      - series: 'homelab_awaiting_operator_oldest_seconds{reason="needs-input", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0+3600x3 0'
+      - series: 'homelab_awaiting_operator_oldest_seconds{reason="lander-surface", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '90000x4'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: FanoutBatchNeedsInput
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: FanoutBatchNeedsInput
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              reason: needs-input
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: a fan-out batch has needed input for 3 hours.'
+              description: >-
+                The oldest fan-out batch that ended needs-input with an open PR has waited 3h 0m
+                0s, so the session that owns it may be gone. The entries in
+                ~/.local/state/fanout-server-lander/operator-waits.json with reason needs-input and
+                no until name the PRs. Finish or close each one.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#fanoutbatchneedsinput
+      - eval_time: 4h
+        alertname: FanoutBatchNeedsInput
+        exp_alerts: []
   # The triage poller's count of newest runs in a row without a diagnosis: two stays quiet, the
   # third fires, and the first run that finds a cause clears it.
   - interval: 1m

@@ -12,8 +12,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from dev.fanout_lib.brief import lands
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, SYSTEM_PROMPT_FILE
 from dev.fanout_lib.prompt_tool import prompt_tool_args
+from dev.fanout_lib.record_store import STATE_DIR
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
@@ -34,6 +36,7 @@ from dev.fanout_lib.review.review_prompts import (
 from dev.fanout_lib.review.review_record import Phase, Record
 from dev.fanout_lib.sizing import REVIEWER
 from dev.fanout_lib.target import Target
+from lib.static_test_hooks import static_test_hooks
 
 # The checkout this module was loaded from; both the worktree and the snapshot are trees the
 # implementer can write.
@@ -42,7 +45,8 @@ HEADLESS_PROMPT_FILE = SOURCE_ROOT / SYSTEM_PROMPT_FILE
 # The worktree's own copy of `fanout-stop.py` stands down while this file exists, so one Stop spends
 # the block cap once. `.claude/hooks/fanout-stop.py` mirrors the path.
 OWN_COPY = Path(".fanout") / "stop-hook"
-STATE_DIR = Path.home() / ".local" / "state" / "fanout-review"
+# prek reads it as a comma-separated list of exact hook ids to skip.
+PREK_SKIP_ENV = "SKIP"
 
 # One process boundary for claude, git and gh: argv and stdin in, the finished process out.
 
@@ -132,6 +136,14 @@ class BatchRun:
         )
         # A held phase loads no `.claude/rules/`, so it gets their text.
         self.rules = read_rules(SOURCE_ROOT) if target.is_server else {}
+        # DECIDED: only a daniel-server implementer skips the static tests at commit (operator,
+        # 2026-12-23). `repo_guards.py` runs them once before the PR, and a failure shows up
+        # there a few minutes later. Every other phase, host and repo keeps the hooks.
+        self.commit_skips = (
+            tuple(static_test_hooks(SOURCE_ROOT))
+            if target.is_server and not lands(host, target.repo)
+            else ()
+        )
         # The merge base the review starts from; it fixes the range that selects the rules.
         self.range_base = ""
         self.hook_root = state_dir / f"{batch}-stop-hook"
@@ -196,11 +208,13 @@ class BatchRun:
         The hooks are `hook_settings.batch_hook_settings`'s: the Stop hook, and another
         repo's push guard. `launch.claude_args` names them inside a tree the agent can write,
         so a later phase would run whatever the agent left there. It runs on the placing
-        host, which knows the wrong core count.
+        host, which knows the wrong core count. `commit_skips` goes in as prek's `SKIP`.
         """
         hooks = batch_hook_settings(str(self.hook_root), self.target)
-        settings = json.dumps(with_batch_env(hooks))
-        return ["claude", "--settings", settings]
+        settings = with_batch_env(hooks)
+        if self.commit_skips:
+            settings["env"][PREK_SKIP_ENV] = ",".join(self.commit_skips)
+        return ["claude", "--settings", json.dumps(settings)]
 
     def _held_settings(self) -> list[str]:
         """The prefix a phase after the implementer runs `claude` with.

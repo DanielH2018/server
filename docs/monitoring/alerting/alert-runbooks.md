@@ -829,6 +829,25 @@ fan-out server lander has not completed a clean run.
   homelab-claude-fanout-server-lander` on daniel-box.
 - If `claude_code_fanout_server_lander_enabled` is false on purpose, delete this rule.
 
+### `FanoutBatchNeedsInput`
+
+A fan-out batch of this repo ended `needs-input` with an open PR and has stood that way for 3
+hours. The session that started the batch is told when it stops and usually finishes it, so that
+session may be gone. A batch that needs input and has no such PR pages through `fanout-alert@`
+when it stops, not here (`scripts/dev/fanout_lib/notify.py:gauge_counts`).
+
+- To find the PR, read `~/.local/state/fanout-server-lander/operator-waits.json` on daniel-box as
+  `ubuntu`. An entry with `"reason": "needs-input"` and no `until` is a batch that still waits.
+- To see why the batch stopped, read its line in `fanout.py place status <run-id>`. `fanout.py
+  place runs` lists the run ids.
+- Finish the batch: land the PR, resume it with `fanout.py place resume`, or close the PR and run
+  `fanout.py place abandon`. The alert clears at the next lander pass after the PR merges or
+  closes, within 10 minutes.
+- A batch that waits for an operator ruling paged when it stopped, and this alert fires for it
+  too when the ruling takes longer than 3 hours.
+- The lander reads the records of the last 48 hours, so the alert clears after 48 hours even
+  when the PR is still open.
+
 ### `AptAutoremoveNotReporting`
 
 No `apt-autoremove` verdict newer than 612000 seconds reached Prometheus, so nothing confirms

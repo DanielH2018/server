@@ -93,7 +93,6 @@ render_secrets:
       DISCORD_CROWDSEC_WEBHOOK_URL: crowdsec_discord_webhook_url
       DISCORD_GITOPS_WEBHOOK_URL: discord_alert_webhook
       DISCORD_ARR_WEBHOOK_URL: arr_discord_webhook_url
-      DISCORD_HEALTHCHECKS_WEBHOOK_URL: healthchecks_discord_webhook_url
       SMTP_USER: email
       SMTP_PASSWORD: smtp_notify_app_password
       CF_ACCOUNT_ID: r2_account_id

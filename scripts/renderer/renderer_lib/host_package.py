@@ -26,6 +26,17 @@ MAINTAINER_SCRIPTS = {
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path")
 
 
+@dataclass(frozen=True)
+class Check:
+    """One entry of a component's `checks:` map (`host_checks.py` has each key's meaning)."""
+
+    timer: str
+    severity: str = "warning"
+    own_rule: str | None = None
+    on_calendar: str | None = None
+    deadline_s: int | None = None
+
+
 @dataclass
 class Package:
     """One rendered package: its name, its C1 directory, and every file it installs.
@@ -79,7 +90,7 @@ class Package:
     )
     users: list[dict] = field(default_factory=list)
     lines: list[dict] = field(default_factory=list)
-    checks: dict[str, dict] = field(default_factory=dict)
+    checks: dict[str, Check] = field(default_factory=dict)
 
     def installed_paths(self) -> list[str]:
         """Every path the package installs: its files and the path of each pinned tool."""

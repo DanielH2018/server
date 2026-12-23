@@ -330,11 +330,9 @@ and the bedtime/wake routines that drive them.
   **The number is a first cut and the sample is thin** — 23 h, one weather pattern, and only one
   lights-off night sample. Expect to retune it once the sensor has a few days of recorder history;
   re-run the same lights-off filter rather than eyeballing the raw distribution.
-- **Two FP300 consumers were deliberately left alone**, because they are on the FP300's scale and
-  resyncing them to 90 would be wrong. `natural_brightness` (lighting.jinja) dims the auto-on brightness
-  across `lux / 75` — moving it to the T1 needs its 0.8 slope recalculated, a separate change. The Hub
-  cast/dismiss automations (`bedroom_display_show` / `bedroom_display_dismiss`) trigger at FP300 60 and
-  50 — a different feature with its own thresholds.
+- **One FP300 consumer was deliberately left alone**, because it is on the FP300's scale and
+  resyncing it to 90 would be wrong. `natural_brightness` (lighting.jinja) dims the auto-on brightness
+  across `lux / 75` — moving it to the T1 needs its 0.8 slope recalculated, a separate change.
 - **`auto_light_allowed` takes a `dark_fallback` argument (added with the swap).** The T1 reports only on
   change, so it parks at `unknown` after an HA restart or a Z2M rename. The macro's old
   `| float(9999)` treated that as "bright" and shut the gate, which on the FP300 was harmless (it stays

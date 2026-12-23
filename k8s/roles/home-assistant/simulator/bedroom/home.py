@@ -45,7 +45,6 @@ LEFT_OUT = {
     "recorder": "needs a database",
     "rest": "needs the internet; the room supplies the outdoor readings",
     "sensor": "the UPS energy integral; no automation reads it",
-    "shell_command": "the Hub's quit command is a stand-in",
     "stream": "cameras",
     "usage_prediction": "needs the recorder",
     "webhook": "needs the web server",

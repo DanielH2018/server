@@ -34,16 +34,16 @@ def scrutiny_freshness(
         if dev.get("archived"):
             continue
         n += 1
-        name = dev.get("device_name") or wwn
+        name = device_label(wwn, dev)
         cdate = (entry.get("smart") or {}).get("collector_date")
         if not cdate:
             stale.append("%s (no SMART data)" % name)
-            members.append("%s stale" % device_label(wwn, dev))
+            members.append("%s stale" % name)
             continue
         age_h = (now - datetime.fromisoformat(cdate)).total_seconds() / 3600
         if age_h > max_age_h:
             stale.append("%s (last report %.1fh ago)" % (name, age_h))
-            members.append("%s stale" % device_label(wwn, dev))
+            members.append("%s stale" % name)
     if not n:
         return CheckResult(
             False, "scrutiny reports no devices (collector never ran?)", ["no devices"]
@@ -79,16 +79,16 @@ def scrutiny_health(summary: dict | None, temp_max: float = 0) -> tuple[bool, st
         dev = entry.get("device") or {}
         if dev.get("archived"):
             continue
-        name = dev.get("device_name") or wwn
+        name = device_label(wwn, dev)
         status = dev.get("device_status")
         if status not in (0, None):
             failing.append("%s (%s)" % (name, _scrutiny_status_desc(status)))
-            members.append("%s failing" % device_label(wwn, dev))
+            members.append("%s failing" % name)
         if temp_max:
             temp = (entry.get("smart") or {}).get("temp")
             if temp is not None and temp > temp_max:
                 hot.append("%s (%g°C > %g°C)" % (name, temp, temp_max))
-                members.append("%s hot" % device_label(wwn, dev))
+                members.append("%s hot" % name)
     problems = failing + hot
     if problems:
         return CheckResult(False, "SMART health: " + ", ".join(problems), members)
