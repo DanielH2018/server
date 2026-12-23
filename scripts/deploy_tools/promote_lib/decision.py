@@ -31,9 +31,8 @@ class Decision:
         reason: why, for every verdict but `promote`.
         prior: `prod`'s commit before the move, empty on the first run.
         prior_digest: `prod`'s digest before the move, empty on the first run.
-        reset_digest: what a failed verification resets `prod` to: `last-good`'s digest,
-            or `prod`'s when `seed` tags it `last-good` first. Empty on the first run.
-        seed: `last-good` is absent, so the `tag` job tags `prod`'s digest with it first.
+        reset_digest: what a failed verification resets `prod` to: `last-good`'s digest.
+            Empty on the first run.
         clears_hold: the revert rule chose T, so a good verdict sets DEPLOY_HOLD to `none`.
         no_reset: the forward-only tags T changes against `last-good`. When any is named, a
             failed verification writes DEPLOY_HOLD as T's SHA alone and leaves `prod` on T.
@@ -66,7 +65,6 @@ class Decision:
     prior: str = ""
     prior_digest: str = ""
     reset_digest: str = ""
-    seed: bool = False
     clears_hold: bool = False
     no_reset: tuple[str, ...] = ()
     stateful: tuple[str, ...] = ()
@@ -139,7 +137,6 @@ def _promotion(
         reads.now,
     ):
         return Decision("deferred", reason=f"{target} is {why}")
-    seed = last_good is None and prod_digest is not None
     base_bundle = prod_bundle
     if last_good is not None and last_good != prod_digest:
         base_bundle = last_good_bundle or _pull(reads, last_good, "last-good's bundle")
@@ -176,8 +173,7 @@ def _promotion(
         digest=digest,
         prior=prod or "",
         prior_digest=prod_digest or "",
-        reset_digest=last_good or prod_digest or "",
-        seed=seed,
+        reset_digest=last_good or "",
         clears_hold=held is not None,
         no_reset=tuple(sorted(no_reset)),
         stateful=tuple(record["stateful"]),
@@ -206,8 +202,8 @@ def _lost_settle(reads: Reads, settled: verify.Settled) -> Decision:
             _pull(reads, last_good, "last-good's bundle") if last_good else None
         )
         flagged = reads.forward_only(commit)
-        if last_good and (lower := reads.last_good_commit()):
-            flagged |= reads.forward_only(lower)
+        if last_good:
+            flagged |= reads.forward_only(reads.last_good_commit())
         prod_digests = verify.bundle_digests(prod_bundle)
         base = verify.bundle_digests(base_bundle) if base_bundle is not None else None
         record = stateful.record(prod_bundle, prod_digests, base, digest)

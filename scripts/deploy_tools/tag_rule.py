@@ -17,7 +17,8 @@ Its reference is the bundle at `prod`, never a re-render of the parent commit: `
 on promotion, so a refusal persists until the tag returns or its role directory goes, and a
 later unrelated commit still fails. A failed pull fails the publish. A `prod` the registry does
 not hold is the first run, as for `decide`, and the reference is then empty, unless `last-good`
-exists: that `prod` read is a failed pull (`forge.require_first_run`).
+exists: that `prod` read is a failed pull (`forge.require_first_run`). `last-good` is read
+only then, so a 404 on it beside a present `prod`, which ends `decide`, blocks no publish.
 `render_diff_gates.py`'s arm 6 is the early warning on a pull request, with the base render as
 its reference.
 docs/deploy/flux-deploy-plane.md, *The tag rule*, is the operator's view.
@@ -136,7 +137,7 @@ def check_publish(
         files = registry.bundle(PROD_TAG)
         if files is None:
             forge.require_first_run(
-                registry.digest(LAST_GOOD_TAG), registry.not_found(PROD_TAG)
+                None, registry.digest(LAST_GOOD_TAG), registry.not_found
             )
         reference = files or {}
         volumes = persistent_volume_tags(

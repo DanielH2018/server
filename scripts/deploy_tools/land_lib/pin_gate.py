@@ -160,8 +160,9 @@ def land_rule(ln: Landing, pins: list[str]) -> None:
             f"could not read `{LAST_GOOD_TAG}`'s commit, so PR #{pr} waits: {exc}", 1
         )
     # DECIDED: an absent `last-good` refuses rather than falling back to `prod` or to "no
-    # range". `promote` seeds the tag on its first run, so its absence means the promotion
-    # plane is not running yet, and a bump merged then has nothing that would hold it.
+    # range". A first run's `settle` tags it and no run deletes it, so its absence means that
+    # no promotion has verified yet or that GHCR's 404 is false. A bump merged then has no
+    # verified commit to be judged against or reset to.
     if last_good is None:
         ln.die(
             f"`{LAST_GOOD_TAG}` does not exist, so whether a bump of "
