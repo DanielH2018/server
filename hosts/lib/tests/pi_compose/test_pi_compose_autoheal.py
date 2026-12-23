@@ -125,6 +125,11 @@ def test_a_slow_restart_ends_before_autoheal_or_its_proxy_gives_up(autoheal):
     assert SLOWEST_RESTART_S < timeout < PROXY_TIMEOUT_S
 
 
+def test_a_slow_name_lookup_does_not_end_the_poll(autoheal):
+    """The host's own options give a lookup 2s, and a failed lookup ends autoheal's script."""
+    assert set(autoheal["dns_opt"]) == {"timeout:30", "attempts:6"}
+
+
 def lifecycle_problems(services: dict[str, dict]) -> list[str]:
     """Each service that breaks the rule that autoheal alone reaches the write-capable proxy."""
     pair = {"autoheal", "docker-proxy-lifecycle"}
