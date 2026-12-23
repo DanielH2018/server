@@ -65,8 +65,9 @@ from secrets_mgmt.cluster_vars_check import (
     file_recipients,
     rule_recipients,
 )
+from secrets_mgmt.consumers import tree_hosts, tree_keys
 from secrets_mgmt.git_dates import advance_last_rotated, ciphertext_rotation_dates
-from secrets_mgmt.host_secrets import host_files, tree_hosts, tree_keys
+from secrets_mgmt.host_secrets import host_files
 from secrets_mgmt.rotation_tools import RotationTools
 
 Render = Callable[[], Expected]

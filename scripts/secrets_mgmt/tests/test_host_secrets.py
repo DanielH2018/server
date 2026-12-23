@@ -20,6 +20,7 @@ from lib.git_testing import commit, git, init_repo
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from secrets_mgmt import host_secrets as hs
+from secrets_mgmt.consumers import tree_keys
 from secrets_mgmt.git_dates import (
     RENAMED_FROM,
     ciphertext_rotation_commits,
@@ -260,8 +261,8 @@ def test_tree_keys_reads_credentials_and_output_keys_from_package_and_components
     (tmp_path / "hosts" / "components" / "c" / "component.yml").write_text(
         yaml.safe_dump({"outputs": [{"template": "t", "keys": ["b", "c"]}]})
     )
-    assert hs.tree_keys(tmp_path, "h") == {"a", "b", "c"}
-    assert hs.tree_keys(tmp_path, "nobody") == frozenset()
+    assert tree_keys(tmp_path, "h") == {"a", "b", "c"}
+    assert tree_keys(tmp_path, "nobody") == frozenset()
 
 
 def test_main_check_exits_one_on_a_stale_copy_and_zero_on_a_clean_one(repo, capsys):

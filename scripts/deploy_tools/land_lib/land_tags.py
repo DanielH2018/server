@@ -40,7 +40,6 @@ from lib.repo_paths import REPO
 from lib.role_paths import SECRETS_FILE, tag_for
 from lib.yaml_fast import UnparsableYaml, parse_yaml
 from secrets_mgmt.consumers import tree_consumers
-from secrets_mgmt.host_secrets import tree_hosts, tree_keys
 from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
 
 # A rotated secret's value lives in no role's template, so changed-path matching has nothing to
@@ -88,8 +87,8 @@ def unread_additions(
 ) -> set[str]:
     """The keys in `names` that the store lacks at `old` and no file reads at `deployed`.
 
-    A reader counts as `stale_copies.unapplied_keys` counts one: a consumer in `deployed`'s
-    `k8s/` or `hosts/`, or a host package that names the key. A key in `OUTSIDE_THE_TREE`
+    A reader counts as `stale_copies.unapplied_keys` counts one: a consumer
+    (`consumers.tree_consumers`) in `deployed`'s `k8s/` or `hosts/`. A key in `OUTSIDE_THE_TREE`
     has a holder outside the tree, so it is never returned.
 
     Raises:
@@ -100,15 +99,8 @@ def unread_additions(
     if not added:
         return set()
     with tempfile.TemporaryDirectory(prefix="land-tags-readers-") as tree:
-        root = Path(tree)
-        extract(deployed, root, ("k8s", "hosts"), repo=repo)
-        hosts = tree_hosts(root)
-        return {
-            name
-            for name in added
-            if not tree_consumers(name, tree)
-            and not any(name in tree_keys(root, host) for host in hosts)
-        }
+        extract(deployed, Path(tree), ("k8s", "hosts"), repo=repo)
+        return {name for name in added if not tree_consumers(name, tree)}
 
 
 def plane_note(

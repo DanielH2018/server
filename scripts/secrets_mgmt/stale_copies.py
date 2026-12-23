@@ -6,8 +6,8 @@ Nothing here decrypts: a rotated key is one whose ciphertext differs between two
 key with its own file (`lib.secret_store`) has no copy to refresh, and moving a key into its
 file is no rotation, though the move writes a new ciphertext.
 
-Its own module rather than part of `consumers.py`, because it reads the host files through
-`host_secrets`, and the registry audit's prek hook lists `consumers.py`'s import closure.
+Its own module rather than part of `consumers.py`, because the registry audit's prek hook loads
+`consumers.py`, and this module imports `cluster_vars_check` as well.
 """
 
 import tempfile
@@ -22,7 +22,6 @@ from lib.git import extract, git
 
 from secrets_mgmt.cluster_vars_check import parse_source
 from secrets_mgmt.consumers import HOST_PLANE, K8S_PLANE, tree_consumers
-from secrets_mgmt.host_secrets import tree_hosts, tree_keys
 from secrets_mgmt.rotation_tools import REPO
 
 # A rotation of one of these keys always owes a hand step.
@@ -48,7 +47,7 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
 )
 
 _CLUSTER_SOURCE = "secrets/cluster-vars.source"
-_READER_TREES = ("k8s", "hosts")  # what `tree_consumers` and `_host_readers` walk
+_READER_TREES = ("k8s", "hosts")  # what `tree_consumers` walks
 
 
 def _text_at(repo: str, ref: str, path: str) -> str | None:
@@ -86,16 +85,6 @@ def _as_moved(
     return out
 
 
-def _host_readers(name: str, repo: str) -> set[str]:
-    """The hosts whose package carries `name`: its tree names it, or a component file does."""
-    root = _Path(repo)
-    named = {host for host in tree_hosts(root) if name in tree_keys(root, host)}
-    census = {
-        r for r, plane in tree_consumers(name, repo).items() if plane == HOST_PLANE
-    }
-    return named | census
-
-
 def unapplied_keys(
     old: str, new: str, repo: str = REPO, *, deployed: str | None = None
 ) -> dict[str, str]:
@@ -106,9 +95,11 @@ def unapplied_keys(
     Every copy and every reader is read there, because a PR that merged in between can add
     or remove a reader, or overwrite a copy, that the PR's head does not hold.
 
-    A changed key is applied when every copy the tree holds is fresh at `deployed`. A k8s
-    reader's copy is fresh when `cluster-vars.source` records the digest of the key's
-    ciphertext, because `promote` then applies the cluster file. A host's copy is fresh when
+    A changed key is applied when every copy the tree holds is fresh at `deployed`. The
+    cluster file's copy is fresh when `cluster-vars.source` records the digest of the key's
+    ciphertext, because `promote` then applies the cluster file. A key with no line there has
+    no cluster copy: a role can name it in a comment alone, and CI's `cluster_vars.py check`
+    refuses a render that references a key the cluster files lack. A host's copy is fresh when
     the PR's range changed the key's ciphertext in `secrets/hosts/<host>.sops.yaml` and
     `deployed` still holds the PR's ciphertext, because the landing waits on that host's
     package. Another PR's sync changes the ciphertext too, but it can carry the old value. A
@@ -138,32 +129,23 @@ def unapplied_keys(
     changed = sorted(k for k, value in after.items() if before.get(k) != value)
     with tempfile.TemporaryDirectory(prefix="stale-copies-") as tree:
         extract(deployed, _Path(tree), _READER_TREES, repo=repo)
-        readers = {
-            name: (
-                K8S_PLANE in tree_consumers(name, tree).values(),
-                _host_readers(name, tree),
-            )
-            for name in changed
-        }
+        readers = {name: tree_consumers(name, tree) for name in changed}
     out = {}
     for name in changed:
         why = []
         if name in OUTSIDE_THE_TREE:
             why.append(f"no deploy reaches its copy in {OUTSIDE_THE_TREE[name]}")
-        k8s, hosts = readers[name]
-        if not (k8s or hosts or why):
+        if not (readers[name] or why):
             why.append(
                 "no file in the tree reads it, so whatever holds it is outside it"
             )
         line = recorded.get(name)
         value = landed.get(name, after[name])
         copied = name not in own
-        if (
-            k8s
-            and copied
-            and (line is None or line.digest != secret_store.digest(value))
-        ):
+        k8s = K8S_PLANE in readers[name].values()
+        if k8s and copied and line and line.digest != secret_store.digest(value):
             why.append("the cluster file's copy is stale (`cluster_vars.py write`)")
+        hosts = [r for r, plane in readers[name].items() if plane == HOST_PLANE]
         for host in sorted(hosts if copied else ()):
             path = f"secrets/hosts/{host}.sops.yaml"
             ours = _ciphertexts_at(repo, new, path).get(name)

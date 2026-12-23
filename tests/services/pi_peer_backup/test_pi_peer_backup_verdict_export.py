@@ -3,8 +3,8 @@
 M6 batch B7: the CronJob's verdict leaves the pod as annotations on one ConfigMap, which
 kube-state-metrics exports. The image has no kubectl, so the script sends one merge PATCH with
 curl. The whole script runs here with stubs on `PATH`: `curl` records each call and answers the
-PATCH with a chosen status, `rsync` and `find` stand in for the pull, and the ServiceAccount
-mount is a directory in `tmp_path`.
+PATCH with a chosen status, `rsync` stands in for the pull, and the pulled files and the
+ServiceAccount mount are directories in `tmp_path`.
 
 Run: uv run pytest tests/services/pi_peer_backup/test_pi_peer_backup_verdict_export.py
 """
@@ -36,7 +36,6 @@ else
 fi
 """
 RSYNC_OK = "#!/bin/sh\nexit 0\n"
-FIND_TWO_FILES = "#!/bin/sh\nprintf 'a\\nb\\n'\n"
 
 
 def _run(
@@ -52,12 +51,15 @@ def _run(
     (sa / "token").write_text("tok-abc")
     (sa / "namespace").write_text("homelab")
     (sa / "ca.crt").write_text("ca")
+    peers = tmp_path / "peers"
+    peers.mkdir(exist_ok=True)
+    for name in ("wg0.conf", "wg-easy.db"):
+        (peers / name).write_text(name)
     log, body = tmp_path / "curl.log", tmp_path / "patch.body"
     stubs = fake_bin(
         tmp_path / "bin",
         curl=CURL,
         rsync=rsync,
-        find=FIND_TWO_FILES,
         ssh="#!/bin/sh\nexit 0\n",
     )
     env = dict(os.environ)
@@ -67,6 +69,7 @@ def _run(
         "HOME": str(tmp_path / "home"),
         "HOSTNAME": hostname,
         "PI_SRC": "ubuntu@192.0.2.1:/src/",
+        "PEERS_DIR": str(peers),
         "SERVICEACCOUNT_DIR": str(sa),
         "CURL_LOG": str(log),
         "PATCH_BODY": str(body),

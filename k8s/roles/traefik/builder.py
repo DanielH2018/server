@@ -66,8 +66,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     """`traefik-precheck`: refuse a bouncer key the CrowdSec LAPI rejects, before Traefik rolls.
 
-    A rotation that skips `cscli bouncers delete k8straefik` leaves the LAPI holding the old
-    key's hash. The new pod's startupProbe catches that through AppSec's 401, but traefik rolls
+    A rotation that lands while a bouncer row is named exactly `k8straefik` leaves the LAPI
+    holding the old key's hash, until the hourly bouncer prune removes the row. The new pod's startupProbe catches that through AppSec's 401, but traefik rolls
     `Recreate`, so by then no old pod serves. `traefik` depends on `traefik-precheck`, which
     copies traefik's edges, `crowdsec` among them. So the Job runs once the LAPI is Ready, and
     while it fails, Flux holds `traefik` and the old pod keeps serving.

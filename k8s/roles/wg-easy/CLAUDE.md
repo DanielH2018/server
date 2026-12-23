@@ -3,18 +3,18 @@
 WireGuard VPN with the wg-easy admin UI, running on daniel-box. This is the **server-side**
 instance: the endpoint a client is given by default, and the path back in when something else
 is broken. `hosts/components/pi-compose/services/wg-easy/compose.yaml.j2` documents a different instance: the Pi's
-**Docker** wg-easy, on an older version with a different auth model. The router forwards both
+**Docker** wg-easy. The router forwards both
 instances' UDP ports, and the Pi's is the backup way in
 (`docs/edge/external-dependencies.md`).
 
-**Do not read the two as one service.** They differ in platform, version, auth and UDP port:
+**Do not read the two as one service.** They differ in platform, edge and UDP port:
 
 | | this role (k3s) | the Pi's `pi-compose` wg-easy (Docker) |
 |---|---|---|
 | Host | daniel-box | daniel-pi |
-| Version | v15 | v14 |
-| Admin auth | app's own SQLite, set via setup wizard | `PASSWORD_HASH` — and on the Pi, **unset** |
-| Edge | `wg-easy.<domain>`, https, Authelia | LAN IP only, unauthenticated |
+| Version | v15 | v15 |
+| Admin auth | app's own SQLite, set via setup wizard | the same, in its own database |
+| Edge | `wg-easy.<domain>`, https, Authelia | LAN IP only, no Authelia |
 | WireGuard UDP | 51820 | 51822 |
 
 ## At a glance
