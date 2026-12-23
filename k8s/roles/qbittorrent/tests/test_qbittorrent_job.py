@@ -17,7 +17,6 @@ from urllib.parse import parse_qs
 
 import pytest
 
-import apply_prefs
 import qbittorrent_job
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -218,11 +217,6 @@ def test_an_ignored_write_fails_the_apply(webui, capsys):
     webui.ignored = {"hashing_threads"}
     assert qbittorrent_job.main([], _env(webui, job="apply-prefs")) == 1
     assert "NOT APPLIED: hashing_threads" in capsys.readouterr().err
-
-
-def test_the_job_applies_the_preferences_apply_prefs_holds():
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
-    assert qbittorrent_job.DESIRED == apply_prefs.DESIRED
 
 
 @pytest.fixture(scope="module")

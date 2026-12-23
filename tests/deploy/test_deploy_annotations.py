@@ -22,6 +22,7 @@ from _helpers import REPO, load_defaults
 from _k8s_render import rendered_texts
 from lib import yaml_fast
 from lib.json_types import as_object
+from renderer.job_files.deploy_event import deploy_event
 
 _REPO = REPO
 _ROLE = _REPO / "k8s/roles/observability"
@@ -45,9 +46,7 @@ def test_the_query_matches_what_the_emitters_actually_log():
     literals = re.findall(r'\|=\s*"([^"]+)"', expr)
     assert literals, f"the expr must carry a line filter to match on: {expr}"
 
-    import host_lib
-
-    line = host_lib.deploy_event("sonarr", "abcd1234")
+    line = deploy_event("sonarr", "abcd1234", source="promote")
     for literal in literals:
         assert literal in line, (
             f"deploy_event never writes {literal!r}, which the annotation query filters "
@@ -55,7 +54,7 @@ def test_the_query_matches_what_the_emitters_actually_log():
         )
     for emitter in _EMITTERS:
         assert "deploy_event(" in emitter.read_text(), (
-            f"{emitter.name} no longer builds its line with host_lib.deploy_event"
+            f"{emitter.name} no longer builds its line with deploy_event"
         )
 
 
@@ -77,10 +76,8 @@ def test_the_expr_parses_the_fields_the_annotation_renders():
         "textFormat reads a parsed label, so the expr needs `| logfmt`"
     )
 
-    import host_lib
-
     key = field.group(1)
-    assert f" {key}=sonarr " in host_lib.deploy_event("sonarr", "abcd1234"), (
+    assert f" {key}=sonarr " in deploy_event("sonarr", "abcd1234", source="promote"), (
         f"deploy_event does not emit a `{key}=` field, so the annotation text would be "
         f"blank on every marker"
     )

@@ -1,4 +1,4 @@
-"""Each bridge pod's `/app`, laid out from the rendered ConfigMaps and `items:`, must import.
+"""Each pod that mounts modules at nested paths must import from its rendered ConfigMaps.
 
 The modules are packages under files/ (`bridge/`, `checks/`, `verdicts/`), but a ConfigMap key
 cannot contain `/`, so each ships under a flat key (`checks_b2.py`) and the Deployment's
@@ -9,7 +9,8 @@ its own failure.
 
 This lays out a directory as the kubelet will and imports the entrypoint from it in a fresh
 interpreter whose only sys.path entry is that directory. It is the check on
-`lib.import_closure`, which chose the files, that does not go through `lib.import_closure`.
+`lib.import_closure`, which chose the files, that does not go through `lib.import_closure`. The
+two Longhorn jobs mount `lib/` the same way.
 
 Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py
 """
@@ -22,14 +23,14 @@ from pathlib import Path
 
 import pytest
 
-from _k8s_render import rendered_role_docs
+from _k8s_render import pod_spec, rendered_role_docs
 
 
 def _mounted(role: str, volume: str) -> dict[str, str]:
-    """Each file the rendered Deployment mounts for `volume`, by path, with its text.
+    """Each file the role's rendered pod mounts for `volume`, by path, with its text.
 
-    monitor-bridge projects one ConfigMap per module into the volume, and autofix-bridge mounts
-    one ConfigMap, so this reads the items of either shape.
+    monitor-bridge projects one ConfigMap per module into the volume, and the others mount one
+    ConfigMap, so this reads the items of either shape.
     """
     docs = [doc for _, _, doc in rendered_role_docs(role)]
     data = {
@@ -40,8 +41,8 @@ def _mounted(role: str, volume: str) -> dict[str, str]:
     (found,) = [
         vol
         for doc in docs
-        if doc.get("kind") == "Deployment"
-        for vol in doc["spec"]["template"]["spec"]["volumes"]
+        if doc.get("kind") in ("Deployment", "CronJob")
+        for vol in pod_spec(doc)["volumes"]
         if vol["name"] == volume
     ]
     maps = (
@@ -86,6 +87,8 @@ def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
     [
         ("monitor-bridge", "monitor-bridge-script", "cli"),
         ("autofix-bridge", "autofix-bridge-script", "autofix"),
+        ("longhorn-reconcile", "longhorn-reconcile-code", "longhorn_reconcile"),
+        ("longhorn-seed", "longhorn-seed-code", "longhorn_seed"),
     ],
 )
 def test_the_mount_layout_imports(tmp_path, role, volume, entrypoint):

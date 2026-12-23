@@ -12,6 +12,7 @@ from email.message import Message
 import urllib.error
 
 import apply_prefs
+import desired_prefs
 import pytest
 
 
@@ -72,7 +73,7 @@ def test_excluded_file_names_skip_fakes_and_keep_real_releases(
 ) -> None:
     # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
     assert apply_prefs.DESIRED["excluded_file_names_enabled"] is True
-    patterns = apply_prefs.EXCLUDED_FILE_NAMES
+    patterns = desired_prefs.EXCLUDED_FILE_NAMES
     matched = any(fnmatch.fnmatchcase(filename.lower(), p.lower()) for p in patterns)
     assert matched is excluded
 

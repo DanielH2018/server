@@ -50,13 +50,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import crowdsec_jobs
+from home_ips_discover import WAN_UNREACHABLE
 
 ALLOWLIST = "home-ips"
 NAMESPACE = "homelab"
 CSCLI = "/tools/cscli"
 KUBECTL = "/tools/kubectl"
-# Must match home_ips_discover.WAN_UNREACHABLE; tests/test_home_allowlist.py holds them equal.
-WAN_UNREACHABLE = "WAN unreachable"
 
 
 def network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:

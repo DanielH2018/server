@@ -1,7 +1,8 @@
 """longhorn-seed's manifests: the hourly job, its code and its identity."""
 
+from lib.repo_paths import JOB_FILES, SCRIPTS
 from renderer.builders import workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-seed"
@@ -19,13 +20,17 @@ def _metadata(ctx: Context) -> Manifest:
     return {"name": NAME, "namespace": ctx["k8s_longhorn_namespace"]}
 
 
+def _code(ctx: Context) -> dict[str, str]:
+    """The script, the CRs it shares with the operator's seed, the API client and the backup names."""
+    return role_scripts(ctx, "files/longhorn_seed.py", roots=(JOB_FILES, SCRIPTS))
+
+
 def configmap(ctx: Context) -> Manifest:
-    """The job's code: the script, the CRs it shares with the operator's seed, and the API client."""
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": _metadata(ctx),
-        "data": role_scripts(ctx, "files/longhorn_seed.py"),
+        "data": {flat_key(path): text for path, text in _code(ctx).items()},
     }
 
 
@@ -108,7 +113,10 @@ def cronjob(ctx: Context) -> Manifest:
                             "volumes": [
                                 {
                                     "name": "longhorn-seed-code",
-                                    "configMap": {"name": NAME},
+                                    "configMap": {
+                                        "name": NAME,
+                                        "items": key_items(_code(ctx)),
+                                    },
                                 }
                             ],
                         },
