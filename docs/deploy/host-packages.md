@@ -219,6 +219,12 @@ So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp
 appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
 names a spec a declaration shares never deletes it, because that rule is the adopted one.
 
+**To change a rule, edit its `spec` and keep its `id`.** The arm adds the new rule first, and it
+deletes the old one only after `ufw show added` lists every declared rule in the right order. A
+`keep` rule is the exception, so that no edit can cut off SSH. The arm adds the new rule beside the
+old one, counts the old one as drift and names it in the journal. Delete the old one at the host's
+console with `sudo ufw delete <spec>` (**operator-only**).
+
 Reconcile enables UFW only when `ufw status` reads `Status: inactive`, and only once the keep
 rules `ssh-limit` and `lan-ssh` are declared and present. A rebuilt host is the case it exists
 for. The live hosts are active, so there the step does nothing.
