@@ -90,6 +90,6 @@ def test_every_enabled_timer_that_writes_a_check_is_listed(host):
         in built.files
         and WRITES.search(producer_text(built, timer))
     }
-    declared = {entry["timer"] for entry in built.checks.values()}
+    declared = {check.timer for check in built.checks.values()}
     assert declared
     assert declared == writers - LEFT_OUT

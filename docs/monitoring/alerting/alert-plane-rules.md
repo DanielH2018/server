@@ -164,7 +164,9 @@ that is gone is noticed. It also carries the deadline, so a check that loses its
 A component names its checks under `checks:`, each with the timer that runs it, its severity when
 that is `critical`, and `own_rule` when another alert judges its verdict.
 `scripts/renderer/renderer_lib/host_checks.py` reads the deadline from the script or unit the timer
-starts, and lists a check only where the package enables the timer.
+starts, and lists a check only where the package enables the timer. An entry can also own the
+schedule and the deadline (`on_calendar`, `deadline_s`), which the component's timer and script
+then read; `hosts/components/loki-route-witness/component.yml` does.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 
