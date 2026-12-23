@@ -118,7 +118,7 @@ that reports rather than actuates.
   coalescing `ups_power` tag. Routes through `bedroom_notify`. The on-battery message says when the
   servers shut down, not how long the battery lasts: NUT powers both nodes off after
   `nut_onbatt_shutdown_delay` (`k8s/roles/nut/defaults/main.yml`), well before the battery is empty.
-  The message holds a copy of that number, and `tests/test_power_cut_message.py` fails when the two
+  The message holds a copy of that number, and `tests/test_lux_gate_sync.py` fails when the two
   differ.
 - **UPS energy for the Energy dashboard (since 2026-06-21).** The NUT integration exposes `ups.load`
   as a **percentage only** — the Energy dashboard needs energy (kWh). Two-hop chain: `sensor.ups_power`
