@@ -2,7 +2,7 @@ mediaType: MOVIES
 rules:
   - "0":
       - firstValue: Radarr.addDate
-        action: AFTER
+        action: BEFORE
         customValue:
           type: custom_days
           value: "180"
