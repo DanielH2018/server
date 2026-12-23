@@ -283,6 +283,9 @@ enable:
   homelab-kubepods-memory-low.path: paths.target
   homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
   homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
+checks:
+  kubelet-shutdown-lock: {timer: homelab-kubelet-shutdown-lock.timer, own_rule: KubeletShutdownLockMissing}
+  wired-gateway: {timer: homelab-wired-gateway.timer, own_rule: WiredGatewayUnreachable}
 legacy:
   # Emptying a link is the way back from the pin or fallback: the next package drops the file and
   # this retires any left copy.

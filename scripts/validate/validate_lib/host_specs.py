@@ -22,6 +22,7 @@ from types import MappingProxyType
 
 from lib import yaml_fast
 from renderer.renderer_lib.cluster import RenderRefused
+from renderer.renderer_lib.host_sources import check_defaults
 from renderer.renderer_lib.host_spec import ComponentFile, PackageFile, load_spec
 
 
@@ -45,7 +46,8 @@ class ComponentSpec:
     Attributes:
         name: The component's directory name.
         borrows: The component named by `component:`, whose templates this one renders.
-        defaults: Its `defaults:` map, read-only because the load is cached.
+        defaults: Its `defaults:` map and its `checks:` under that name, read-only because the
+            load is cached.
         output_keys: Every secret key its `outputs:` entries declare.
         text: The file as written, for a reader of its comments.
     """
@@ -115,7 +117,7 @@ def load_component(path: Path) -> ComponentSpec:
     return ComponentSpec(
         name=path.parent.name,
         borrows=borrows,
-        defaults=MappingProxyType(defaults),
+        defaults=MappingProxyType({**defaults, **check_defaults(raw)}),
         output_keys=frozenset(
             key
             for output in outputs

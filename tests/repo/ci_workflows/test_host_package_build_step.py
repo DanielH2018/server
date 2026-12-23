@@ -1,8 +1,9 @@
-"""ci.yml's `host_packages_build` build step and the hand-off it uploads.
+"""ci.yml's `host_packages_build` render step, its build step and the hand-off it uploads.
 
 The build step's shell runs here against a scratch render and a stub `nfpm`, so each test reads
 what a real run would do: every package of both sides packs at once, and a failing spec on
-either side fails the step with every log printed.
+either side fails the step with every log printed. The render step's shell runs in a repository
+of three commits with a stub `uv`, to read which commit it takes as the base.
 
 Run: uv run pytest tests/repo/ci_workflows/test_host_package_build_step.py
 """
@@ -12,11 +13,12 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from lib import yaml_fast
-from lib.git_testing import git, git_out, scrubbed_env
+from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
 from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
+RENDER_STEP = "Render every host package at the head and at the merge base"
 BUILD_STEP = "Build both renders with the pinned nfpm"
 UPLOAD_STEP = "Upload the hand-off for the cases legs"
 # Sorted first in each side, so a failure here is followed by a spec that succeeds.
@@ -29,6 +31,58 @@ def _step(name: str) -> dict:
     steps = workflow["jobs"]["host_packages_build"]["steps"]
     (step,) = [step for step in steps if step.get("name") == name]
     return step
+
+
+# `cases-changed` finds no changed input, so only the step itself can turn the cases on.
+UV_NO_CHANGE = """case "$*" in
+  *" cases-changed "*) echo false ;;
+  *" diff "*) echo changed=false ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(
+    ("event", "green_base", "base", "cases"),
+    [
+        ("push", "grandparent", "grandparent", "false"),
+        ("push", None, "parent", "true"),
+        ("pull_request", None, "parent", "false"),
+    ],
+    ids=["push-with-a-green-base", "push-with-none", "pull-request"],
+)
+def test_a_push_renders_its_green_base_and_runs_the_cases_when_it_has_none(
+    tmp_path: Path, event: str, green_base: str | None, base: str, cases: str
+) -> None:
+    repo = init_repo(tmp_path / "repo")
+    commits = {
+        name: commit(repo, name, **{"a.txt": name})
+        for name in ("grandparent", "parent", "head")
+    }
+    temp = tmp_path / "runner"
+    temp.mkdir()
+    output = tmp_path / "output"
+    result = run(
+        ["bash", "-c", _step(RENDER_STEP)["run"]],
+        cwd=repo,
+        env=scrubbed_env(
+            EVENT=event,
+            GREEN_BASE=commits[green_base] if green_base else "",
+            CASE_INPUTS="",
+            RUNNER_TEMP=str(temp),
+            GITHUB_OUTPUT=str(output),
+            GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
+        ),
+        stub_bin=fake_bin(tmp_path / "bin", uv=UV_NO_CHANGE),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    written = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert written["base"] == commits[base]
+    assert written["cases"] == cases
+    assert git_out(temp / "base-tree", "rev-parse", "HEAD") == commits[base]
+
+
+def test_the_render_step_reads_the_base_the_prove_job_named() -> None:
+    assert _step(RENDER_STEP)["env"]["GREEN_BASE"] == "${{ needs.prove.outputs.base }}"
 
 
 def _build(

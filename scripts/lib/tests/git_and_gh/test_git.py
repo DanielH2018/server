@@ -206,6 +206,46 @@ def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_pa
     assert found == sorted(tmp_path / rel for rel in kept)
 
 
+@pytest.mark.parametrize(
+    ("globs", "kept"),
+    [
+        (("k8s/roles/**/templates/*.j2",), ["k8s/roles/a/templates/x.j2"]),
+        (
+            ("k8s/roles/**/templates/*.j2", "k8s/vars/**/*.j2"),
+            ["k8s/roles/a/templates/x.j2", "k8s/vars/c/y.j2"],
+        ),
+    ],
+    ids=["one-root", "two-roots"],
+)
+def test_a_skipped_directory_below_a_literal_one_leaves_the_other_files(
+    tmp_path, globs, kept
+):
+    _init_repo(tmp_path)
+    for rel in (
+        "k8s/roles/a/templates/x.j2",
+        "k8s/roles/archive/b/templates/x.j2",
+        "k8s/roles/a/archive/templates/x.j2",
+        "k8s/vars/c/y.j2",
+        "k8s/vars/archive/y.j2",
+        "k8s/vars/c/archive/y.j2",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("t\n")
+        git("add", rel, cwd=tmp_path)
+    found = tracked_matching(tmp_path, *globs, skip_dirs=("archive",))
+    assert found == [tmp_path / rel for rel in kept]
+
+
+def test_a_skipped_name_in_the_globs_own_directory_leaves_nothing(tmp_path):
+    _init_repo(tmp_path)
+    rel = "roles/tests/fixtures/x.py"
+    (tmp_path / rel).parent.mkdir(parents=True)
+    (tmp_path / rel).write_text("t\n")
+    git("add", rel, cwd=tmp_path)
+    assert tracked_matching(tmp_path, "roles/tests/**/*.py") == [tmp_path / rel]
+    assert tracked_matching(tmp_path, "roles/tests/**/*.py", skip_dirs=("tests",)) == []
+
+
 def test_tracked_matching_with_no_glob_does_not_read_the_index(tmp_path):
     """An empty pathspec lists every path, which the table records as a whole-index read."""
     assert tracked_matching(tmp_path / "not-a-checkout") == []
@@ -215,7 +255,7 @@ def test_a_skipped_directory_reaches_the_table_as_an_exclude():
     repo = "/repo"
     argv = ("git", *lib_git._ls_files_args(["k8s/**/*.py"], ["tests"]))
     specs = pathspec.listed_by([Start(argv, repo)], repo)
-    assert specs == {pathspec.Spec("k8s/**.py", ("*/tests/*", "tests/*"))}
+    assert specs == {pathspec.Spec("k8s/**.py", ("k8s/*/tests/*", "k8s/tests/*"))}
     (spec,) = specs
     assert spec.matches("k8s/roles/a/x.py")
     assert not spec.matches("k8s/roles/vault-mcp/tests/test_x.py")

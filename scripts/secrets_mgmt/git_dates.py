@@ -60,6 +60,12 @@ RENAMED_FROM: dict[str, str] = {
 # values.
 RETIRED: frozenset[str] = frozenset(
     {
+        # The Pi's Alloy container signed in to Loki with it; the log forwarder needs no password.
+        "alloy_pi_http_password",
+        # The weekly eval sweep read it. A hand run of evals/cases/ takes a key made for that run.
+        "anthropic_api_key",
+        # Healthchecks.io alerts by email, and nothing posts to that Discord channel.
+        "healthchecks_discord_webhook_url",
         # Ansible's privilege escalation read it; nothing did once the Ansible tree was deleted.
         "become_password",
         # code-server's sudo password: no_new_privs and the read-only root left it inert.

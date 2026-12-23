@@ -97,6 +97,36 @@ def wakes(trace: Trace) -> list[Span]:
     return [Span(s, s + 45 * MINUTE + 5) for s in sorted(starts)]
 
 
+def morning_resets(trace: Trace) -> list[float]:
+    """Each moment that ends a night without a wake: 09:00, or a later alarm cancelled after that."""
+    found = [at for at in trace.at_clock(9) if not _wake_due_or_running(trace, at)]
+    for at, old, _ in trace.reading(NEXT_ALARM, "unavailable").changes():
+        cancelled = old != "unavailable" and _wake_due(_epoch(old), trace, at)
+        if (
+            at >= trace.start
+            and trace.clock(at).hour >= 9
+            and cancelled
+            and not _wake_due_or_running(trace, at)
+        ):
+            found.append(at)
+    return sorted(found)
+
+
+def _wake_due(alarm: float, trace: Trace, moment: float) -> bool:
+    """Whether that alarm's wake starts within two hours of `moment`."""
+    morning = 3 <= trace.clock(alarm).hour < 11
+    return morning and 0 <= alarm - 15 * MINUTE - moment <= 2 * HOUR
+
+
+def _wake_due_or_running(trace: Trace, moment: float) -> bool:
+    ahead = alarm_ahead(trace, moment)
+    if ahead and _wake_due(ahead, trace, moment):
+        return True
+    # Not `wakes`: an alarm inside another's ramp does not move the stamp the ramp runs from.
+    starts = [a - 15 * MINUTE for a in first_alarms(trace)] + fallback_wakes(trace)
+    return any(0 <= moment - start < 45 * MINUTE for start in starts)
+
+
 def sensed(trace: Trace) -> list[Span]:
     """When the FP300 reported someone and could say so."""
     seen = trace.reading(PRESENCE, "off").spans(lambda v: v == "on", trace.start)

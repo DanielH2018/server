@@ -9,8 +9,9 @@ import gzip
 import io
 import re
 import tarfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
+from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools.forge_transport import (
     ForgeError,
     Response,
@@ -29,25 +30,35 @@ from deploy_tools.forge_state import (
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-def require_first_run(last_good: str | None, not_found: str) -> None:
-    """Accept a `prod` that reads absent only on a first run, which has no `last-good` either.
+def require_first_run(
+    prod: str | None, last_good: str | None, not_found: Callable[[str], str]
+) -> None:
+    """Accept an absent `prod` or `last-good` only on a first run, which has neither.
 
-    No run deletes `prod` once a run has tagged it, and GHCR has answered 404 for a `prod`
-    that exists, so a `prod` that reads absent while `last-good` names a digest is a failed
-    read, never a first run.
+    No run deletes either tag once a run has written it, and GHCR has answered 404 for a tag
+    that exists, so one tag that reads absent beside the other is a failed read, never a first
+    run. The one state that holds `prod` alone is a first run whose `settle` has not tagged
+    `last-good`, and nothing may promote over that either.
 
     Args:
-        last_good: `last-good`'s digest, or None when that tag is absent too.
-        not_found: the trace of `prod`'s 404, as `Registry.not_found` gives it. The error
-            names it so GitHub can trace the answer.
+        prod: the digest or commit `prod` names, or None when that tag reads absent.
+        last_good: the digest `last-good` names, or None when that tag reads absent.
+        not_found: the trace of a tag's latest 404 (`Registry.not_found`). The error names
+            the absent tag's, so GitHub can trace the answer.
 
     Raises:
-        ForgeError: `last_good` names a digest.
+        ForgeError: exactly one of the two tags is absent.
     """
-    if last_good is not None:
+    if prod is None and last_good is not None:
         raise ForgeError(
-            f"prod reads absent while last-good names {last_good}; no run deletes prod, "
-            f"so GHCR's 404 ({not_found}) is a failed read"
+            f"{PROD_TAG} reads absent while {LAST_GOOD_TAG} names {last_good}; no run "
+            f"deletes {PROD_TAG}, so GHCR's 404 ({not_found(PROD_TAG)}) is a failed read"
+        )
+    if last_good is None and prod is not None:
+        raise ForgeError(
+            f"{LAST_GOOD_TAG} reads absent while {PROD_TAG} names {prod}; either GHCR's "
+            f"404 ({not_found(LAST_GOOD_TAG)}) is a failed read, or the first run has not "
+            f"tagged {LAST_GOOD_TAG} yet"
         )
 
 

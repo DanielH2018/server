@@ -14,7 +14,7 @@ Nothing applies it by hand.
 ## 1. What it does (at a glance)
 
 - **Lighting** follows room presence (Aqara FP300) with an Adaptive-Lighting sun curve, a gentle
-  morning wake ramp tied to your real alarm, and a tap-on dim nightlight (Button 2) for night trips.
+  morning wake ramp tied to your real alarm, and a dim nightlight (hold Button 2) for night trips.
   Once you're in sleep mode the room stays dark on its own — presence won't auto-light you until
   morning.
 - **The fan** (DREO tower) tracks temperature on a smooth curve, with quieter caps at night / in
@@ -123,13 +123,13 @@ of use:
 | Control | Press / Rotate | Hold |
 |---------|----------------|------|
 | **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan; resumes a stopped wake light) |
-| **Button 2 — Sleep** | Bedtime routine (30-min fade to nightlight if the lights are on) | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) |
+| **Button 2 — Sleep** | Bedtime routine: lights that are on fade and go off in about 20 s; it also stops the wake light | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) |
 | **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual) |
 | **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; closes the light-dial window) | open or close the **light-dial window** (5 min: the dial then steps the lights ±12%) |
 | **Dial** | fan ±1 level (sets fan-manual; max fan is L9); in the light-dial window, brightness ±12% (from off, a right turn lights the natural colour at 12%) | — |
 
 **Phone / watch:**
-- **Bedtime mode** (watch) → runs the bedtime routine.
+- **Bedtime mode** (watch) → runs the bedtime routine with a 30-min fade to the nightlight.
 - **Next alarm** (watch) → drives the morning wake ramp. Dimming the lights by hand stops it for that
   morning, and a brighter level holds until the ramp passes it.
 - **Do Not Disturb** (watch) → routine alerts go silent; critical ones pierce (if you set the

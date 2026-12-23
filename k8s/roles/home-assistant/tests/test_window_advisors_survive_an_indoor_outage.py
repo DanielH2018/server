@@ -1,6 +1,7 @@
 """Both bedroom window advisors render their variables step while the AirGradient is down, so
 the close advisor still delivers the smoke and rain advice its macro keeps for that case. Each
-message names the pollutant that is over its limit, with that pollutant's reading."""
+message names the pollutant that is over its limit, with that pollutant's reading. The smoke
+advice sounds through Do Not Disturb only in severe air."""
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fake_home import FakeHome, automation
+from home_sim import HomeSim
 from jinja_harness import render_template
 
 AUTOMATIONS = (
@@ -83,6 +85,7 @@ def _message(automation_id: str, **readings: str) -> str:
         "binary_sensor.window_sensor_contact": "off",
         "binary_sensor.bedroom_co2_high": "off",
         "binary_sensor.bedroom_voc_high": "off",
+        "binary_sensor.outdoor_pm2_5_severe": "off",
         "sensor.bedroom_airgradient_one_temperature": "72",
         "sensor.bedroom_airgradient_one_pm2_5": "3",
         "sensor.bedroom_airgradient_one_carbon_dioxide": "600",
@@ -132,3 +135,36 @@ def test_the_close_message_names_what_went_over_its_cap(readings, named):
         "bedroom_window_close_advisor", window_sensor_contact="on", **readings
     )
     assert named in message
+
+
+@pytest.mark.parametrize(
+    ("pm2_5", "pm10", "importance"),
+    [
+        pytest.param("30", "10", "low", id="moderate"),
+        pytest.param("5", "60", "low", id="coarse dust"),
+        pytest.param("120", "10", "high", id="severe"),
+    ],
+)
+def test_the_smoke_advice_sounds_through_sleep_only_in_severe_air(
+    pm2_5, pm10, importance
+):
+    home = HomeSim(
+        {
+            **CLEAN,
+            INDOOR_TEMP: "72",
+            WEATHER: "cloudy",
+            "person.daniel": "home",
+            "binary_sensor.window_sensor_contact": "on",
+            "input_boolean.bedroom_sleep_mode": "on",
+        },
+        automations=("bedroom_window_close_advisor",),
+        sensors=(),
+        scripts=("bedroom_notify",),
+    )
+    home.set("sensor.outdoor_pm10", pm10)
+    home.set("sensor.outdoor_pm2_5", pm2_5)
+    sent = [
+        d for service, d in home.calls if service == "notify.mobile_app_pixel_9_pro"
+    ]
+    assert sent[-1]["title"] == "🪟 Close the window"
+    assert sent[-1]["data"]["importance"] == importance

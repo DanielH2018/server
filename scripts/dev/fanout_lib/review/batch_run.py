@@ -15,6 +15,7 @@ from pathlib import Path
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, SYSTEM_PROMPT_FILE
 from dev.fanout_lib.prompt_tool import prompt_tool_args
+from dev.fanout_lib.record_store import STATE_DIR
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
@@ -46,7 +47,6 @@ HEADLESS_PROMPT_FILE = SOURCE_ROOT / SYSTEM_PROMPT_FILE
 OWN_COPY = Path(".fanout") / "stop-hook"
 # prek reads it as a comma-separated list of exact hook ids to skip.
 PREK_SKIP_ENV = "SKIP"
-STATE_DIR = Path.home() / ".local" / "state" / "fanout-review"
 
 # One process boundary for claude, git and gh: argv and stdin in, the finished process out.
 

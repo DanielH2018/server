@@ -400,13 +400,19 @@ class World:
         revision: str | None = None,
         files: dict[str, bytes] | None = None,
     ) -> None:
-        """Point `prod` at `sha`, annotated with `revision` when given, holding `files`."""
+        """Point `prod` at `sha`, annotated with `revision` when given, holding `files`.
+
+        `last-good` is pointed at `sha` too when no test has set it, because the two exist
+        together from the first settled promotion on.
+        """
         self.transport.tags["prod"] = digest_of(sha)
         value = f"master@sha1:{sha}" if revision is None else revision
         annotations = {forge_state.REVISION_ANNOTATION: value} if value else {}
         self.transport.manifests["prod"] = {"annotations": annotations}
         if files is not None or digest_of(sha) not in self.transport.manifests:
             self.store(digest_of(sha), files)
+        if "last-good" not in self.transport.tags:
+            self.set_last_good(sha)
 
     def set_last_good(self, sha: str) -> None:
         """Point `last-good` at `sha-<sha>`'s digest, its manifest annotated with `sha`."""

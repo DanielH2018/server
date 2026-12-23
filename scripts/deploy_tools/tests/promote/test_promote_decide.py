@@ -28,7 +28,6 @@ NOTHING_MOVES = {
     "prior": "",
     "prior_digest": "",
     "reset_digest": "",
-    "seed": "false",
     "clears_hold": "false",
     "no_reset": "",
     "stateful": "",

@@ -833,8 +833,7 @@ move changes nothing in the cluster but the commit Flux reports. The workflow ha
    `DEPLOY_HOLD`, set to the target's SHA when the target fails the forward-only gate
    (*Forward-only tags*).
 1. `tag` checks out no repository code. On the verdict `promote` it moves `prod` to
-   `sha-<target>` and writes that digest to the repository variable `PROD_DIGEST`. When
-   `last-good` does not exist yet, it first tags `prod`'s old digest `last-good`.
+   `sha-<target>` and writes that digest to the repository variable `PROD_DIGEST`.
 1. `verify` runs `promote.py verify <target>` with `contents: read` and `statuses: read`, and
    prints `good` or `failed` (*Verification*).
 1. `settle` checks out no repository code. It moves `last-good` on `good`, and otherwise
@@ -986,8 +985,24 @@ notification-controller posts on T:
 A failed write fails the job after the move. Slice D2.6d's deploy-pipeline exporter compares
 the variable with `prod`'s live digest and pages on a mismatch.
 
-**The first verified run seeds `last-good`.** When the tag is absent, `tag` points it at
-`prod`'s digest before it moves `prod`, so a failed verification has somewhere to reset to.
+**Both `prod` and `last-good` exist, or neither does.** A registry with neither tag is the
+first run, which promotes the newest eligible commit. Only a `good` verdict writes
+`last-good`. `decide` therefore never takes `prod`'s digest for a verified one: that version
+may still be in verification, and a later failure would reset to it.
+
+A first run on an empty registry has two costs:
+
+- From its move of `prod` until its `settle` tags `last-good`, every other `decide` reads
+  `prod` alone and ends as `error`. Each commit such a run would have promoted waits for the
+  next run.
+- A first run that fails its verification has no `last-good` to reset to, so `settle` writes
+  the hold and leaves `prod` where it is. Once the hold is cleared, every `decide` ends as
+  `error`. After a second read confirms that the tag is absent, the operator tags the
+  digest they accept as good (**operator-only**):
+
+  ```bash
+  flux tag artifact oci://ghcr.io/danielh2018/homelab-manifests@<digest> --tag last-good
+  ```
 
 **A verification in flight blocks the next one.** Two checks enforce it:
 
@@ -996,9 +1011,14 @@ the variable with `prod`'s live digest and pages on a mismatch.
   `decide` waits, re-reading `DEPLOY_HOLD` each 30 seconds, and gives up as `current` after
   350 minutes (*The cap*). A read of `DEPLOY_HOLD` or of a tag's digest, `superseding`
   included, that answers with a 5xx is tried again 10 seconds later, three reads in all,
-  before it ends the run as `error` (#6269, #6499). Any other read failure ends it at once.
-  A `prod` that reads absent while `last-good` exists is such a failure, in the wait and in
-  `decide`'s read of `prod`'s commit. Only a registry with neither tag is the first run.
+  before it ends the run as `error` (#6269, #6499). One of `prod` and `last-good` that
+  reads absent beside the other is read again up to three more times, 10 seconds apart,
+  because GHCR has answered 404 for a tag that exists. A tag still absent after those reads
+  ends the run as `error`, with the 404's `x-github-request-id` and `Date`. Any other read
+  failure ends the wait at once. After the wait, `decide` reads the commits the tags name,
+  and there a 404 on either ends the run at once. The commit such a run would have promoted
+  waits for the next merge, a manual dispatch or the weekly schedule, and `PromotionStalled`
+  pages after two hours.
 - `tag` moves `prod` only while it still names the digest `decide` read. Two runs can decide on
   the same `prod` when the second run's `promote` job runs while the first run's `tag` waits
   on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
@@ -1727,8 +1747,9 @@ tag returns or its role directory goes. The first line refuses a tag that
 leaves the bundle while its role stays (*A Flux-owned service stays Flux-owned*). To retire a service, remove its entry and its role in
 one PR (*Retiring a flux-owned service*). A registry with no `prod` is the first run, and only
 the `flux` line applies. A `prod` that reads absent while `last-good` exists is a failed pull,
-which refuses the publish. Arm 6 of the render-diff gates runs the same rule on a pull request
-against the base render, so a PR usually fails before it merges.
+which refuses the publish. The rule reads `last-good` only when `prod` reads absent, so a 404 on
+`last-good` alone blocks no publish. Arm 6 of the render-diff gates runs the same rule on a pull
+request against the base render, so a PR usually fails before it merges.
 
 ### The publish gates
 

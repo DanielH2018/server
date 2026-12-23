@@ -80,6 +80,13 @@ volume into a NEW volume, checks the data in a throwaway pod, and tears everythi
 - **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres directory must
   start**, or the run fails before the success stamps
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`).
+- **A file the probe cannot read fails the run**
+  (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_file_the_probe_cannot_read_ends_it_red`).
+- **A volume with fewer databases than its `sqlite.<pvc>` or `postgres.<pvc>` stamp fails the run
+  and keeps the stamp**
+  (`tests/longhorn/test_longhorn_restore_drill_database_count.py::test_a_volume_with_one_database_fewer_fails_and_keeps_its_stamps`).
+  The operator removes the key after a deliberate drop. `k3s_longhorn_restore_drill_workspace_pvcs`
+  names the exempt volumes.
 - **The `postgres` container runs `k8s_postgres_image`**, so the databases' major upgrade
   moves the drill.
 

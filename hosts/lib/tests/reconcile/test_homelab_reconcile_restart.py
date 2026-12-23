@@ -441,7 +441,7 @@ def test_the_pis_real_manifest_runs_the_secrets_step_once_for_its_credentials(
     ):
         live_unit(node, unit)
     node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares
-    (node.root / "var/lib/node-exporter-textfile").mkdir(parents=True)
+    (node.root / "var/lib/node-exporter-textfile").mkdir(parents=True, exist_ok=True)
     for edit in package.lines:
         target = node.root / edit["path"].lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
