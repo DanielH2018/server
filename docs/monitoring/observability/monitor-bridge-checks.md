@@ -438,10 +438,9 @@ checks each gate suppresses.
   means would leave a single-endpoint outage reported by nothing. The one wrong case is an
   HTTP-level failure coinciding with a WAN outage, reported as a skip; both alerts would have
   fired for one root cause anyway.
-  `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set, as `pi_pressure` did
-  when it gained the Prometheus gate (#2004): the two sets must stay disjoint so a graced check
-  reaches the evaluation path every cycle, and the gate covers the post-boot transient the grace
-  covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
+  `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set: the two sets must
+  stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
+  the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **all four** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which CrowdSec posts
   ban alerts to *directly*, not via Alertmanager; `discord_alert_webhook`, which delivers the
