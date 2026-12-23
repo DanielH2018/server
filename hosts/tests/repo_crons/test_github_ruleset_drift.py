@@ -227,6 +227,35 @@ def test_inactive_enforcement_is_flagged(tmp_path, enforcement):
     assert enforcement in msg
 
 
+@pytest.mark.parametrize(
+    ("override", "covers"),
+    [
+        (
+            {"conditions": {"ref_name": {"include": ["refs/heads/x"], "exclude": []}}},
+            "[branch refs/heads/x]",
+        ),
+        (
+            {
+                "conditions": {
+                    "ref_name": {
+                        "include": ["refs/heads/master"],
+                        "exclude": ["refs/heads/master"],
+                    }
+                }
+            },
+            "[!refs/heads/master branch refs/heads/master]",
+        ),
+        ({"target": "tag"}, "[refs/heads/master tag]"),
+        ({"conditions": None}, "[branch]"),
+    ],
+    ids=["another branch", "master excluded", "tags", "no conditions"],
+)
+def test_a_ci_gate_that_covers_other_refs_is_flagged(tmp_path, override, covers):
+    rc, status, msg = run(tmp_path, curl_body=ruleset_body(DECLARED, **override))
+    assert (rc, status) == (1, "down")
+    assert f"ruleset 20912512 covers {covers}, declared" in msg
+
+
 def test_a_missing_renovate_exclusion_is_flagged(tmp_path):
     """The rejecting half of the branch-ruleset arm: merge gate clean, exclusion absent -> down.
 
@@ -358,6 +387,7 @@ def _defaults():
 def test_the_fence_ruleset_fixture_matches_the_role_defaults(tmp_path):
     defaults = _defaults()
     assert defaults["github_ruleset_bypass_actors"] == []
+    assert defaults["github_ruleset_include"] == ["refs/heads/master"]
     assert defaults["github_ruleset_required_approvals"] == 0
     assert defaults["github_fence_ruleset_id"] == FENCE_RULESET_ID
     assert defaults["github_fence_ruleset_exclude"] == FENCE_EXCLUDE

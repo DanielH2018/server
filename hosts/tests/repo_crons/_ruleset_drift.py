@@ -60,13 +60,14 @@ def ruleset_body(
     bypass_actors=(),
     approvals: int | None = 0,
     pins=None,
+    **overrides,
 ):
     """A ruleset payload in the shape the live endpoint returns to an admin token.
 
     `bypass_actors=None` is the anonymous shape, where GitHub returns null for the list.
     `approvals=None` leaves out the pull_request rule. `pins` maps a context to the app it is
     pinned to, and `None` leaves it unpinned, as GitHub returns it; every other context is pinned
-    to GitHub Actions.
+    to GitHub Actions. `overrides` replaces top-level keys.
     """
     rules = [
         {"type": "deletion"},
@@ -96,9 +97,14 @@ def ruleset_body(
     return json.dumps(
         {
             "id": 20912512,
+            "target": "branch",
+            "conditions": {
+                "ref_name": {"include": ["refs/heads/master"], "exclude": []}
+            },
             "enforcement": enforcement,
             "bypass_actors": None if bypass_actors is None else list(bypass_actors),
             "rules": rules,
+            **overrides,
         }
     )
 
