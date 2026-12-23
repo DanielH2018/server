@@ -10,10 +10,12 @@ rebuilds the site, and publishes the diff through a PR that a detached landing m
   cron's own worktree, `/var/lib/homelab/docs-refresh.d/tree`, so the primary checkout is
   never written.
 - **Mode:** degrade, never abort. A failing generator sets `GENERATORS_OK=0`, publishes what
-  succeeded and reports DOWN. A red test suite stops the run, which then publishes
+  succeeded and reports DOWN. A commit hook that fails stops the run, which then publishes
   nothing and reports DOWN. The unit fails only when no verdict could be written. The timer's
   enable link arms it, and dropping the link from a package version, or reverting this
   component, stops the timer on the install that drops it.
+- **Tests:** the run starts none. CI tests the PR, and a PR that CI turns red stays unlanded, so
+  the next run reports DOWN and names it (`scripts/deploy_tools/publish_pr.py:unlanded`).
 - **Abort valves:** the unlanded-branch guard, the only one. A previous run's PR that
   conflicts with master does not hold it: every byte is regenerated, so the guard closes the PR
   and deletes its branch, and the run goes on
