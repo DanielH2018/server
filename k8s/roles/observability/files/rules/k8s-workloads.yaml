@@ -344,6 +344,28 @@ groups:
           description: >-
             kube-state-metrics is not collecting nodes, so K8sExtendedResourceMissing cannot see the
             GPU resource. The bridge read this as INERT; this rule pages it.
+      # The nodes kube-state-metrics reports, unless daniel-server is among them and ready. That
+      # covers Unknown, False and a vanished series under one label set, so a change from one to
+      # another never restarts the hold. A dead kube-state-metrics leaves the count empty, which
+      # is K8sNodeAllocatableMissing's page.
+      # DECIDED: no Alertmanager inhibit takes this alert as its source. Holding daniel-server's
+      # other alerts back could hide a second fault.
+      - alert: K8sNodeNotReady
+        expr: |
+          count(kube_node_status_condition{condition="Ready", status="true"})
+          unless on ()
+            (kube_node_status_condition{condition="Ready", status="true", node="daniel-server"} == 1)
+        for: 2m
+        labels:
+          severity: critical
+          service: daniel-server
+        annotations:
+          summary: 'daniel-server: the node is down or cut off from the cluster.'
+          description: >-
+            Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops:
+            https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check
+            the host's power and console first.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
       # A literal `family` label keeps each arm under `or`. kube_statefulset_labels is left out: no
       # StatefulSet exists, so its absent() would fire forever.
       - alert: K8sStateSeriesMissing

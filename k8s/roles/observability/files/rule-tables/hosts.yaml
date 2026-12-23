@@ -41,8 +41,8 @@
 #
 # `for:` IS N x 300s for a bridge streak of N cycles: host coverage (3) is 15m,
 # temperature coverage (5) is 25m, temperature (12) is 1h, and the UPS and
-# Claude cgroup streaks (2) are 10m. The disk, memory, undervoltage and Pi pressure thresholds
-# had no streak, so they have no `for:`. The numeric literals are the retired bridge env keys' values. A ported
+# Claude cgroup streaks (2) are 10m, bar UPSOnBattery, whose own marker sets its hold. The disk,
+# memory, undervoltage and Pi pressure thresholds had no streak, so they have no `for:`. The numeric literals are the retired bridge env keys' values. A ported
 # threshold's `DECIDED:` marker on its rule is what a retune is reviewed against.
 #
 # DROPPED ON PURPOSE. The Pi's published-port arm is `PiPortDead` in extra-probes.yaml.
@@ -403,44 +403,39 @@ groups:
             hosts, and {{ $value | printf "%.0f" }} answer. The rest are unmonitored, not cool. Read the
             node scrape targets on Prometheus.
       # Clock skew breaks TOTP logins, ACME, etcd and Loki ingestion, and none of those failures
-      # names the clock. The kernel's NTP state, from node-exporter's timex collector: the
-      # `unsynchronised` arm is a sync_status of 0, the `offset` arm an offset past 0.5s either
-      # way. No bridge check preceded these, so `for: 15m` is the host rules' common hold, not a
-      # ported streak. A host with no timex series is the `clock` arm of HostMetricsMissing or
-      # PiMetricsMissing.
+      # names the clock. The kernel's NTP state, from node-exporter's timex collector. No bridge
+      # check preceded it, so `for: 15m` is the host rules' common hold, not a ported streak. A
+      # host with no timex series is the `clock` arm of HostMetricsMissing or PiMetricsMissing.
+      # node_timex_offset_seconds cannot stand in for the clock's error: it is the correction
+      # still to apply, and the kernel limits it to 0.5s (MAXPHASE).
       - alert: HostClockUnsynchronised
         hosts: all
         per_host:
           daniel-pi:
             annotations:
               description: >-
-                The kernel on {{ $labels.origin }} reports its clock unsynchronised or more than
-                0.5s off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi
-                has no RTC, so a boot without network starts it at a stale time. Read
-                `timedatectl timesync-status` on the host.
+                The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks
+                TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot
+                without network starts it at a stale time. Read `timedatectl timesync-status` on the
+                host.
         expr: |
-          label_replace(
-            max by (origin, job, instance) (node_timex_sync_status{job="${job}", origin="${host}"}) == 0,
-            "arm", "unsynchronised", "", "")
-          or
-          label_replace(
-            max by (origin, job, instance) (abs(node_timex_offset_seconds{job="${job}", origin="${host}"})) > 0.5,
-            "arm", "offset", "", "")
+          max by (origin, job, instance) (node_timex_sync_status{job="${job}", origin="${host}"}) == 0
         for: 15m
         labels:
           severity: warning
           service: ${host}
         annotations:
-          summary: '{{ $labels.origin }}: the clock is not in sync ({{ $labels.arm }}).'
+          summary: '{{ $labels.origin }}: the clock is not in sync.'
           description: >-
-            The kernel on {{ $labels.origin }} reports its clock unsynchronised or more than 0.5s
-            off, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read
-            `timedatectl timesync-status` on the host.
-      # No `for:`: UNDERVOLTAGE_CONSECUTIVE is 1 and the firmware latched the bit.
+            The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks TOTP
+            logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on
+            the host.
+      # No `for:`: UNDERVOLTAGE_CONSECUTIVE is 1 and the firmware latched the bit. node_exporter
+      # scales the alarm file from millivolts to volts, so a set bit reads 0.001.
       - alert: PiUndervoltage
         hosts: [daniel-pi]
         expr: |
-          node_hwmon_in_lcrit_alarm_volts{origin="${host}"} > 0.5
+          node_hwmon_in_lcrit_alarm_volts{origin="${host}"} > 0
         labels:
           severity: warning
           service: ${host}
@@ -584,17 +579,19 @@ groups:
             hwmon collector on the host.
       # The bridge's check_ups, mains-loss arm. It is judged first and alone: while it is red the
       # charge, runtime and replace-battery rules below stay silent through `unless`, because they
-      # read the runway and a runway arm adds nothing to an outage. `for: 10m` is the bridge's
-      # 2-cycle streak x 300s. One UPS, so `max by (job, instance)` equals the bridge's bare max.
+      # read the runway and a runway arm adds nothing to an outage. One UPS, so
+      # `max by (job, instance)` equals the bridge's bare max.
       # DECIDED: every UPS arm reads nut-exporter alone. The Home Assistant re-export of the same
       # UPS read the same upsd, so it covered only nut-exporter dying while upsd lived, which
       # `ScrapeTargetDown{job="nut"}` already pages. Units are nut's own: charge in percent,
       # runtime in seconds.
-      # DECIDED: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
+      # DECIDED: `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (300s on
+      # battery) powers off both nodes, and Prometheus and Alertmanager with them.
+      # tests/services/alert_rules/test_ups_on_battery_hold.py holds the hold under that delay.
       - alert: UPSOnBattery
         expr: |
           max by (job, instance) (network_ups_tools_ups_status{flag="OB"}) > 0.5
-        for: 10m
+        for: 1m
         labels:
           severity: critical
           service: nut-exporter
@@ -605,7 +602,7 @@ groups:
             "max(network_ups_tools_battery_runtime)" }}, about {{ . | first | value |
             humanizeDuration }} of runtime left{{ end }}.
           description: >-
-            NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying
+            NUT reports ups.status OB for 1 minute: mains power is gone and the UPS is carrying
             the load. Read the UPS on the NUT host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
       # Charge under UPS_CHARGE_MIN_PCT (50), strict as the bridge's `<`.

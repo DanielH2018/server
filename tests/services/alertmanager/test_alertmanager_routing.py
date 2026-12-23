@@ -177,6 +177,13 @@ def deploy_pipeline_set(alert: str) -> dict[str, str]:
     return {"alertname": alert, **rule["labels"]}
 
 
+def k8s_workloads_set(alert: str) -> dict[str, str]:
+    """The labels `alert` reaches Alertmanager with, for a k8s-workloads rule with a literal
+    `service`."""
+    [rule] = [r for r in rules_of("k8s-workloads.yaml") if r.get("alert") == alert]
+    return {"alertname": alert, **rule["labels"]}
+
+
 def rules_of(name: str) -> list[dict]:
     doc: dict = as_object(yaml_fast.safe_load((RULES_DIR / name).read_text()), name)
     [group] = doc["groups"]
@@ -239,6 +246,8 @@ PAGING = {
         },
         ["discord", "email"],
     ),
+    # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
+    "node-not-ready": (k8s_workloads_set("K8sNodeNotReady"), CRITICAL_RECEIVERS),
     "ingress-probes-missing": (ingress_set("IngressProbesMissing"), ["discord"]),
     "ingress-probe-failed": (ingress_set("IngressProbeFailed"), ["discord"]),
     "ingress-probe-failed-critical": (

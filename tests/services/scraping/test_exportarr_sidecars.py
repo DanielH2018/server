@@ -283,7 +283,8 @@ def test_a_job_list_without_the_exportarr_entry_is_flagged():
 def test_every_arr_pages_on_its_failing_notifications():
     """Each app's own health notifications post through its Connect rows, so each app needs the
     rule that pages when those rows fail. The rule is per app because exportarr's targets carry
-    no `service`, so a new sidecar without its rule would fail silently."""
+    no `service`, so a new sidecar without its rule would fail silently. The job is asserted
+    here because the rule-shape check numbers job values, so it passes a mistyped one."""
     rules = REPO / "k8s/roles/observability/files/rules/arr-apps.yaml"
     parsed: dict = as_object(yaml_fast.safe_load(rules.read_text()), "arr-apps.yaml")
     [group] = parsed["groups"]
@@ -296,3 +297,4 @@ def test_every_arr_pages_on_its_failing_notifications():
     for app, expr in paged.items():
         assert f"{app}_system_health_issues{{" in expr, (app, expr)
         assert 'source="NotificationStatusCheck"' in expr, (app, expr)
+        assert 'job="exportarr"' in expr, (app, expr)

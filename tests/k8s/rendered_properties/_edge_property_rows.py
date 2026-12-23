@@ -136,7 +136,21 @@ def _home_critical_workloads(role: str, tpl: str, doc: dict):
         yield doc["metadata"]["name"], pod_spec(doc)
 
 
-def _vip_node_offence(role: str, pod: dict) -> str | None:
+# The path K8sNodeNotReady takes from the node's state to the page.
+_ALERT_PATH = frozenset({"prometheus", "alertmanager", "kube-state-metrics"})
+
+
+def _alert_path_workloads(role: str, tpl: str, doc: dict):
+    name = doc["metadata"].get("name")
+    if (
+        role == "observability"
+        and doc.get("kind") == "Deployment"
+        and name in _ALERT_PATH
+    ):
+        yield name, pod_spec(doc)
+
+
+def _primary_node_offence(role: str, pod: dict) -> str | None:
     pinned = (pod.get("nodeSelector") or {}).get("kubernetes.io/hostname")
     if pinned == _primary_node():
         return None
@@ -325,6 +339,22 @@ EDGE_PROPERTIES = (
         must_find=_TRAEFIK_MUST_FIND,
     ),
     Property(
+        name="alert-path-pinned-to-the-primary-node",
+        reason=(
+            "K8sNodeNotReady says that daniel-server is off, and kube-state-metrics, Prometheus "
+            "and Alertmanager carry it. A pod with a Longhorn volume stays on a dead node until "
+            "an operator force-deletes it, so one of them on daniel-server silences the alert."
+        ),
+        select=_alert_path_workloads,
+        offence=_primary_node_offence,
+        red=("observability", {"affinity": {"nodeAffinity": {}}}),
+        green=(
+            "observability",
+            {"nodeSelector": {"kubernetes.io/hostname": "daniel-box"}},
+        ),
+        must_find=_ALERT_PATH,
+    ),
+    Property(
         name="home-critical-workloads-pinned-to-the-vip-node",
         reason=(
             "Traefik, pihole and mosquitto run on the node that announces their MetalLB VIPs, "
@@ -336,7 +366,7 @@ EDGE_PROPERTIES = (
             "trade-off."
         ),
         select=_home_critical_workloads,
-        offence=_vip_node_offence,
+        offence=_primary_node_offence,
         red=("home-assistant", {"affinity": {"nodeAffinity": {}}}),
         green=(
             "home-assistant",
