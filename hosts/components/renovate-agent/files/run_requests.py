@@ -14,7 +14,7 @@ A `land` request nominates a PR; the session never lands one. After the other
 requests, the runner starts `renovate-agent-land@<n>` for each nomination in file order, one at
 a time, and grades how each ended. It goes on after `settled`, `nothing-to-deploy` or a refusal
 before any merge, the lander's own or land.sh's, and starts no further landing after anything
-else. The lander's exit code marks that refusal, never its verdict's wording. It drops a
+else. The lander marks that refusal by starting its verdict line with `REFUSED: `. It drops a
 nomination past the run's landing cap, one for a PR the run closed, and any once the run's
 deadline has passed.
 
@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import REFUSED_EXIT, AgentTools
+from agent_toolbox import REFUSED, AgentTools
 from host_lib import UnitEnd, read_regular, start_unit
 
 REQUESTS_DIR = "requests"
@@ -138,17 +138,19 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
 
     `success` and `exit-code` mean the lander finished and wrote its file; any other systemd
     `Result`, or a file still reading `PENDING`, means it was stopped before it wrote an outcome.
-    A refusal merged nothing exactly when the lander exited `REFUSED_EXIT`: land.sh prints
-    `VERDICT: refused` for a PR that did merge too.
+    A refusal merged nothing exactly when the lander started its line with `REFUSED`: land.sh
+    prints `VERDICT: refused` for a PR that did merge too. The exit status cannot say it. The
+    unit counts a refusal as a success, so systemd unloads it, and a later `systemctl show`
+    reports status 0.
     """
-    line = verdict.strip().splitlines()[-1] if verdict.strip() else ""
+    line = verdict.strip().rsplit("\n", 1)[-1]
     if end.result not in ("success", "exit-code"):
         return LandGrade(
             False,
             False,
             f"systemd stopped the lander (Result={end.result or 'unknown'})",
         )
-    if end.status == REFUSED_EXIT:
+    if line.startswith(REFUSED):
         return LandGrade(False, True, line)
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]

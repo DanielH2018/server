@@ -16,7 +16,6 @@ import pytest
 import renovate_agent
 import renovate_session
 import run_requests
-from agent_toolbox import REFUSED_EXIT
 
 REPO = "o/r"
 CENSUS = {71, 80, 81, 82}
@@ -25,12 +24,15 @@ SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
 
 
 class _Gh:
-    """Answers gh and systemctl; a lander start writes `verdicts[pr]` and ends with `results[pr]`."""
+    """Answers gh and systemctl; a lander start writes `verdicts[pr]` and ends with `results[pr]`.
 
-    def __init__(self, rc=0, verdicts=None, results=None, statuses=None):
+    A unit that ended in `success` shows status 0 whatever it exited with, as systemd does once
+    it has unloaded the unit.
+    """
+
+    def __init__(self, rc=0, verdicts=None, results=None):
         self.calls, self.rc = [], rc
         self.verdicts, self.results = verdicts or {}, results or {}
-        self.statuses = statuses or {}
         self.written: dict[str, str] = {}
 
     def read(self, path):
@@ -51,7 +53,8 @@ class _Gh:
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             pr = int(argv[-1].split("@")[1].split(".")[0])
-            result, status = self.results.get(pr, "success"), self.statuses.get(pr, 0)
+            result = self.results.get(pr, "success")
+            status = 0 if result == "success" else 1
             return 0, f"Result={result}\nExecMainStatus={status}\n"
         if argv[:3] == ["gh", "pr", "view"]:
             return 0, json.dumps({"headRefOid": "c" * 40})
@@ -182,40 +185,36 @@ def test_a_leftover_requests_directory_is_set_aside_unread(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "verdict, status",
+    "verdict",
     [
-        ("VERDICT: nothing-to-deploy (PR #71 touched no service)", 0),
-        ("REFUSED: PR #71 changes estate/", REFUSED_EXIT),
-        ("VERDICT: refused (PR #71 — it needs the operator's approval)", REFUSED_EXIT),
+        "VERDICT: nothing-to-deploy (PR #71 touched no service)",
+        "REFUSED: PR #71 changes estate/",
+        "REFUSED: VERDICT: refused (PR #71 — it needs the operator's approval)",
     ],
 )
-def test_the_next_nomination_lands_after_one_that_ends_well(tmp_path, verdict, status):
+def test_the_next_nomination_lands_after_one_that_ends_well(tmp_path, verdict):
     requests, _ = _run(tmp_path)
-    gh = _lander(tmp_path, verdicts={71: verdict}, statuses={71: status})
+    gh = _lander(tmp_path, verdicts={71: verdict})
     _nominate(requests, 71, 80)
     _carry(tmp_path, requests, gh)
     assert gh.landed() == [71, 80]
 
 
 @pytest.mark.parametrize(
-    "verdict, result, status",
+    "verdict, result",
     [
-        ("VERDICT: unhealthy (PR #71, health gate red)", "exit-code", 1),
+        ("VERDICT: unhealthy (PR #71, health gate red)", "exit-code"),
         (
             "VERDICT: refused (PR #71 is merged, and this landing graded nothing)",
             "exit-code",
-            1,
         ),
-        (SETTLED, "timeout", 0),
+        (SETTLED, "timeout"),
+        ("PENDING", "exit-code"),
     ],
 )
-def test_a_landing_that_does_not_end_well_stops_the_rest(
-    tmp_path, verdict, result, status
-):
+def test_a_landing_that_does_not_end_well_stops_the_rest(tmp_path, verdict, result):
     requests, _ = _run(tmp_path)
-    gh = _lander(
-        tmp_path, verdicts={71: verdict}, results={71: result}, statuses={71: status}
-    )
+    gh = _lander(tmp_path, verdicts={71: verdict}, results={71: result})
     _nominate(requests, 71, 80)
     outcomes = _carry(tmp_path, requests, gh)
     assert gh.landed() == [71]
