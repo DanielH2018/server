@@ -1188,6 +1188,11 @@ land the PR: <reason>`, and `land_hold` in its record names the reason. On danie
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
 with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
 
+The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
+stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
+push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
+the same way. On daniel-server `server_lands` makes that comparison.
+
 | Server batch outcome | Who acts |
 |---|---|
 | A review batch whose PR passes the rule | The batch, through its own `land.sh`. A park reaches the sub-coordinator as it does for a daniel-box batch. |

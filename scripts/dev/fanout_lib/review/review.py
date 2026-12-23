@@ -23,7 +23,11 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    `Closes #N` line, which `land.sh` refuses. One that has one resumes the implementer once, as
    the `body-fix` phase, to rewrite it. A body still carrying one when read again ends the batch
    `needs input:`, and nothing lands it.
-4b. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
+4b. pushed — for a batch that lands here, and for another repo's batch, the PR's head must be
+   the head the last review read. A fix whose push was refused leaves the PR behind it, and
+   that batch ends `needs input:` naming both heads. `server_lands` makes the same comparison
+   for this repo's batch on a host that does not land.
+4c. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
    waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
    that person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
@@ -96,10 +100,11 @@ from dev.fanout_lib.review.review_ci import (
     ci_gate,
     needs_input,
     operator_held,
+    pr_head,
     ready_gate,
     server_lands,
 )
-from dev.fanout_lib.land_result import last_verdict
+from dev.fanout_lib.land_result import last_verdict, reland_command
 from dev.fanout_lib.review.ci_resume import repair
 from dev.fanout_lib.review.conflict_resume import land_resolving, resolve
 from dev.fanout_lib.review.review_land import (
@@ -192,7 +197,11 @@ class Pipeline(BatchRun):
         if self.record.actionable and self.session:
             last = fix_rounds(self, issues, base, head, last)
 
-        held = held_for_findings(self.record, self.state_dir) or self._body_held()
+        held = (
+            held_for_findings(self.record, self.state_dir)
+            or self._body_held()
+            or self._unpushed()
+        )
         # A PR this pipeline or a person lands stays a draft, since `land.sh` gives it its one CI
         # run. Any other is marked ready, since a draft gets no CI.
         lands_it = held is None and (
@@ -227,6 +236,25 @@ class Pipeline(BatchRun):
             return None
         self.record.land_hold = why
         return needs_input(self.record, why)
+
+    def _unpushed(self) -> dict | None:
+        """A `needs input:` report when the PR's head is not the head the last review read."""
+        # `server_lands` compares the two heads for these batches.
+        if awaits_ci(self.host, self.target):
+            return None
+        record = self.record
+        reviewed, head = record.head, pr_head(self.run, record.pr, self.target.repo)
+        if head == reviewed:
+            return None
+        at = f"is at {head[:8]}" if head else "could not be read"
+        record.land_hold = f"the PR's head {at}, and the review read {reviewed[:8]}"
+        why = f"{record.land_hold}. Push {self.worktree} to the PR's branch"
+        if self.target.is_server:
+            # The ready gate would start CI on a head no review read.
+            record.person_lands = True
+            number = record.pr.rstrip("/").rsplit("/", 1)[-1]
+            return needs_input(record, f"{why}, then land it: {reland_command(number)}")
+        return needs_input(record, f"{why} before you land it")
 
     def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
         if operator or not lands_it:

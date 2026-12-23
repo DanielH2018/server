@@ -11,13 +11,14 @@ import subprocess
 
 import pytest
 
-from _review_fakes import PR, _pipeline, _report
+from _review_fakes import PR, _finding, _pipeline, _report
 from deploy_tools.land_lib.detach import batch_log_dir
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib import pr_lock
 from deploy_tools.land_lib.outcome import VERDICTS, Cause, Outcome
 from deploy_tools.promote_lib.wait import hold_owner
 from dev.fanout_lib.land_result import FINISHED_VERDICTS
+from dev.fanout_lib.target import Target
 from dev.fanout_lib.review.review_land import (
     _fresh_checkout,
     MERGE_CONFLICT,
@@ -68,6 +69,50 @@ def test_a_settled_landing_ends_the_batch_without_resuming_the_implementer(tmp_p
     assert [phase for _, _, phase in run.claude] == ["implement", "review"]
     (record,) = (tmp_path / "state").glob("1345-*.json")
     assert json.loads(record.read_text())["verdict"] == "VERDICT: settled (deployed)"
+
+
+def _fixed_but_never_pushed(tmp_path, **kwargs):
+    """A fix round and a clean second review, with the PR still at the first head."""
+    clean = _report(structured={"summary": "", "findings": []})
+    found = _report(structured={"summary": "", "findings": [_finding("off by one")]})
+    reports = [_report(f"Opened {PR}"), found, _report(f"Fixed. {PR}"), clean]
+    pipeline, run = _pipeline(tmp_path, reports, **kwargs)
+    run.fix_round_pushed = False
+    run.draft = True
+    return pipeline, run
+
+
+def test_a_fix_that_was_never_pushed_is_not_landed(tmp_path):
+    pipeline, run = _fixed_but_never_pushed(tmp_path)
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: ")
+    assert "aaa" in result and "bbb" in result and str(tmp_path) in result
+    assert "land.sh --pr 4000" in result
+    # Marking the draft ready would start CI on the head no review read.
+    assert run.lands == [] and run.readied == [] and pipeline.record.person_lands
+
+
+def test_another_repos_fix_that_was_never_pushed_is_not_done(tmp_path):
+    other = Target("DanielH2018/dotfiles", "/home/ubuntu/dotfiles", "origin/main")
+    pipeline, _ = _fixed_but_never_pushed(tmp_path, target=other)
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: ")
+    assert "aaa" in result and "bbb" in result and str(tmp_path) in result
+    assert "land.sh" not in result
+
+
+def test_a_pr_whose_head_cannot_be_read_is_not_landed(tmp_path):
+    pipeline, run = _pipeline(tmp_path, _clean_review())
+    inner = pipeline.run
+
+    def unanswered(argv, stdin):
+        if argv[-2:] == ["--json", "headRefOid"]:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        return inner(argv, stdin)
+
+    pipeline.run = unanswered
+    assert "the PR's head could not be read" in pipeline.run_all()["result"]
+    assert run.lands == []
 
 
 def test_a_draft_is_landed_as_a_draft_with_no_ci_wait_before_it(tmp_path):
