@@ -72,7 +72,8 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   once Prometheus holds those eight days, so the DAG backfills about two weeks, not three.
 - **`claude_decisions_rollup`** loads `claude.decision_daily` and `claude.tool_result_daily`
   from observability's Loki, which its task pods reach through netpol-baseline's
-  `loki-callers`. LogQL metric queries give exact counts; each `user_*` decision is
+  `loki-callers`. The CLI and the SDK report as `claude-code` and the desktop app as
+  `claude-code-desktop`, and every query selects both. LogQL metric queries give exact counts; each `user_*` decision is
   classified from its session's raw events as `prompted`, `machine`, `remembered` or
   `unresolved`, and a `config` or `hook` decision is a `rule` or `hook`. The load refuses a
   day where the classified decisions do not add up to the counts, and halves any raw page
