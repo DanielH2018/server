@@ -1,6 +1,6 @@
 """The k3s restart window overlaps no schedule that reads the cluster, derived from the schedules.
 
-H6 (*Verification*, *Window*). The window runs from its `OnCalendar` start to the start plus the
+The window runs from its `OnCalendar` start to the start plus the
 timer's `AccuracySec` plus the service's `TimeoutStartSec`. Every other fire is widened by its own
 accuracy. The sources are each timer a host package ships, and every CronJob and Longhorn
 RecurringJob schedule under

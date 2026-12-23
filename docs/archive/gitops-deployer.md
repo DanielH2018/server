@@ -760,8 +760,8 @@ To clear it once diagnosed, run `uv run python scripts/deploy_tools/gitops_state
   clone, state dir and lock. Only daniel-box has one.
   - **By design, the Pi's services are NOT deployed by this tick.** The Pi has
     `has_gitops: false`, and its Compose services ship in its `homelab-daniel-pi` package,
-    which the Pi installs itself. `docs/archive/host/h5-pi-compose.md` is the
-    plan that moved them there, and `land.sh` waits for the Pi to apply a merge that changes
+    which the Pi installs itself. Slice H5 of the
+    target-architecture migration moved them there, and `land.sh` waits for the Pi to apply a merge that changes
     its package.
 
 ### The `owed` ledger
