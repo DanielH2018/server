@@ -172,11 +172,11 @@ pythonpath = [
   "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
   "hosts/components/claude-code/files",
-  # The same for the renovate-agent, renovate-notify, fake-remux, hypervisor and
+  # The same for the renovate-agent, renovate-notify, mkv-attachment-repair, hypervisor and
   # worktree-holders components.
   "hosts/components/renovate-agent/files",
   "hosts/components/renovate-notify/files",
-  "hosts/components/fake-remux/files",
+  "hosts/components/mkv-attachment-repair/files",
   "hosts/components/hypervisor/files",
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
@@ -593,7 +593,7 @@ extraPaths = [
   "k8s/roles/slskd/files",
   "k8s/roles/freshrss/files",
   "scripts/renderer/job_files",
-  "hosts/components/fake-remux/files",
+  "hosts/components/mkv-attachment-repair/files",
   "k8s/roles/ical-proxy/files",
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/vault-mcp/files",

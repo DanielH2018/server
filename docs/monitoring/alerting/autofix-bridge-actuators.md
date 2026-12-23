@@ -1,10 +1,9 @@
-# autofix-bridge actuators — how each plane works, and what it refuses to do
+# autofix-bridge actuators — how each one works, and what it refuses to do
 
-`k8s/roles/autofix-bridge/CLAUDE.md` is the role doc, and it keeps the contract: the
-two planes stay separate, each is reversible by one env flip, and nothing deletes before a
-replacement is verified genuine. This page is the working-out — each actuator's mechanics, the
-valve that was retired and why, and the commands for running either cron by hand. A session
-reads it when it edits an actuator (#2989).
+`k8s/roles/autofix-bridge/CLAUDE.md` is the role doc, and it keeps the contract: what the
+sidecar may change, and the one env flip that returns it to report-only. This page is the
+working-out — each actuator's mechanics, the valve that was retired and why, and the jobs that
+retired with no successor. A session reads it when it edits an actuator (#2989).
 
 ## The sidecar's blast-radius valves
 
@@ -147,97 +146,15 @@ releases of the album, or one missing track. The download then sits in the queue
 - **Its report.** One Discord line per action, naming the release and the counts behind it.
 - **Turning it off.** An empty `LIDARR_API_KEY` turns it off, and `DRY_RUN` covers it.
 
-## The host plane, and the prune that has no successor
+## The two host-plane jobs that have no successor
 
-The two fake-remux timers run on daniel-box from `hosts/components/fake-remux`, whose `CLAUDE.md` owns their schedule, lock and contract. The disk-autoprune cron retired on 2026-08-14 with no successor: nothing prunes disk on the cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation, deliberately.
-
-## fake-remux scan: what counts as fake
-
-`fake_remux.py scan`, whose shell is `hosts/components/fake-remux/files/fake_remux_lib/fake_remux_scan.py`
-and whose pure core is `fake_remux_logic.py` beside it, deployed to
-`/usr/lib/homelab/fake-remux/`, daily at `04:45`, configured from
-`/etc/autofix-fake-remux/config.env` (0600). It is ffprobe-backed detection of files whose
-quality claims a **Remux** but whose video stream is a re-encode, by either of two tells:
-
-- **Long GOP.** A real remux keyframes about every 1-2s, so anything past `GOP_MAX_S`=5 is a
-  re-encode.
-- **A consumer re-encoder ENCODER tag** — `x264`, `x265`, `*_qsv`, `*_nvenc`, `Lavc`,
-  handbrake and the like. This is the cheap metadata-only tell.
-
-This **supersedes** the codec heuristic that lived in the sidecar until 2026-07-17: it is
-definitive and independent of codec, resolution and size, so it catches an AVC remux that is
-really an AVC re-encode and needs no 2160p exclusion.
-
-It runs the host's `ffprobe` directly, because daniel-box runs no Docker. `HOST_DATA_ROOT` maps
-Sonarr's `/data` view to the host path. A probe
-glitch, a missing binary or a wrong path SKIPS the file rather than flagging it, which is
-fail-safe: the scan seeds a ledger the live reconciler acts on, so a false positive costs a
-real file. The scan never deletes or re-searches itself — each newly found fake is seeded
-into the ledger (`/var/lib/autofix-fake-remux/replacements.json`) for the reconciler.
-`MAX_PER_SCAN`=5 is the blast valve, so a whole-library match acts on none and alerts. The
-pure core is unit-tested in `test_fake_remux_logic.py`.
-
-## fake-remux reconcile: search first, delete last
-
-`fake_remux.py replace`, whose shell is `files/fake_remux_lib/fake_remux_replace.py` and whose pure
-core is `fake_remux_replace_logic.py` beside it, every 20 minutes,
-same config.env. It reads the ledger the scan seeded, interactive-searches Sonarr for a clean
-replacement, grabs it, waits for the download, ffprobes it the same way the scan does, and
-only deletes the fake and lets Sonarr import **once the replacement is verified genuine**.
-
-Each ledger record is in one `State`, and
-`hosts/components/fake-remux/files/fake_remux_lib/fake_remux_ledger.py:TRANSITIONS` lists the
-moves between them. `move` refuses any other, and a reconcile over a ledger that holds an unknown
-state fails before it calls Sonarr, so the state file pages.
-
-`autofix_fake_remux_policy` renders `/etc/autofix-fake-remux/policy.json`, which picks the
-candidate: denied and preferred release groups, preferred indexers, a depreferenced but not
-banned codec list, and a size band.
-
-The delete goes through Sonarr's episode-file DELETE API, so whether the fake lands in the OS
-trash or is removed outright is Sonarr's own Media Management → Recycling Bin setting, not
-something this policy controls.
-
-`FAKE_REMUX_REPLACE_MODE` is the gate: `off` detects only, `shadow` logs intended grabs to
-`outcomes.jsonl` with zero Sonarr mutations, and `live` grabs, deletes and imports.
-**daniel-box runs `live`** (`autofix_fake_remux_replace_mode` in `hosts/daniel-box/vars.yml`),
-so it deletes and re-grabs for real. The template default is `shadow`, but the inventory
-override to `live` is the intended setting, confirmed by the operator — do not "restore" it to
-shadow. Ledger and outcome state live under `/var/lib/autofix-fake-remux/`.
-
-## Host-cron wiring
-
-The state dir `/var/lib/autofix-fake-remux` is created `sys_user`-owned. Both crons import the
-shared `hosts/lib/host_lib.py` and run via `uv run --no-project --python <pin>`, the `host_python_version` pin in
-`estate/vars.yml`. monitor-bridge no longer reads these state files, so no
-deploy order applies between `autofix-bridge` and `monitor-bridge`: `fake-remux-health` reads
-the state files itself and writes three textfile verdicts. The `other-setup-checks` rules read
-only `mkv-attachment-repair`.
-
-## Running either cron by hand
-
-The two fake-remux crons live in `hosts/components/fake-remux/files/`; the paths below are
-relative to that role.
-
-Scan, live but report-only:
-
-```bash
-SONARR_API_KEY=… ARR_DISCORD_WEBHOOK_URL= STATE_FILE=/tmp/x.json \
-  PYTHONPATH=hosts/lib \
-  /usr/bin/uv run --no-project --python 3.15.3 files/fake_remux.py scan
-```
-
-Reconcile, in shadow so it has no side effects:
-
-```bash
-FAKE_REMUX_REPLACE_MODE=shadow SONARR_API_KEY=… LEDGER_FILE=/tmp/l.json \
-  REPLACE_STATE_FILE=/tmp/rs.json OUTCOMES_FILE=/tmp/o.jsonl \
-  PYTHONPATH=hosts/lib \
-  /usr/bin/uv run --no-project --python 3.15.3 files/fake_remux.py replace
-```
-
-Unit tests: `uv run pytest k8s/roles/autofix-bridge/tests` for the sidecar, and `uv run
-pytest hosts/components/fake-remux/tests` for the fake-remux logic suites.
+- **Disk autoprune** retired on 2026-08-14. Nothing prunes disk on the cluster nodes, so
+  monitor-bridge's Root Disk pager is alerting without remediation, deliberately.
+- **The fake-remux scan and replacement jobs** retired on 2026-12-23, by operator ruling on
+  #13141. They looked for files labelled Remux whose video was a re-encode and replaced them
+  through Sonarr. They had replaced nothing since 2026-08-08, and three weeks of nightly scans
+  flagged no file. Configarr still rejects the release groups behind the original problem
+  (`Fake/Mislabeled Remux Groups`). A mislabelled file from any other group raises no warning.
 
 ## The survey that decided what this role does NOT fix
 
@@ -246,12 +163,3 @@ additive one. prowlarr indexers, b2, recyclarr and targets were each evaluated a
 they self-heal through backoff, or autoheal and watchtower already cover the restarts and
 images, or they need a human. recyclarr itself was retired 2026-07-17 and replaced by
 configarr. Do not re-propose these.
-
-## Tunables
-
-`autofix_fake_remux_gop_max_s` and `autofix_fake_remux_max_per_scan` bound detection. No
-inventory file sets them, so the `default(5)` in
-`hosts/components/fake-remux/templates/fake-remux.config.env.j2` applies to both.
-`autofix_fake_remux_replace_mode` (off/shadow/live) gates the reconciler, and
-`hosts/daniel-box/vars.yml` sets it. `autofix_fake_remux_policy`, also in that
-host_vars file, is the git-tracked selection-policy dict rendered to `policy.json`.
