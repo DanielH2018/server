@@ -12,16 +12,22 @@ failures.
 """
 
 import json
-from collections.abc import Mapping
+import textwrap
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from host_lib import clamp_discord
 
 # Output before the result object is warning or progress text, so the parse scans rather than loads.
 _RESULT_TYPE = "result"
 
-# host_lib.discord_post caps the message at 1900 characters; this leaves room for the delta lines.
-_SUMMARY_CHARS = 900
-_DIGEST_CHARS = 1850
+# Under host_lib.DISCORD_MAX by the length of the note a delayed post carries.
+_MESSAGE_CHARS = 1850
+# With the measured message, as many as one flush of the unsent-message queue posts.
+_SUMMARY_MESSAGES = 3
+_QUOTE = "> "
+
+CENSUS_UNREAD = "the open PRs could not be read after the run"
 
 
 @dataclass(frozen=True)
@@ -202,7 +208,9 @@ def run_record(
     or labels a PR moves nothing out of the open set, so `touched` — the left-open PRs whose
     `updatedAt` moved during the run — is the only field that records it, and a Renovate
     rebase mid-session moves `updatedAt` as well. `landed` is the PRs the run's own lander
-    landed, where `merged` also counts one that anybody else merged during the run.
+    landed, where `merged` also counts one that anybody else merged during the run. When the
+    open PRs could not be read after the run, `moved` is None: the PR fields are absent,
+    `reason` holds `CENSUS_UNREAD`, and `landed` still names what the run landed.
     """
     rec: dict = {"ts": ts, "result": result, "reason": reason}
     if moved is not None:
@@ -273,7 +281,7 @@ def harness_problems(summary: str) -> list[str]:
     ]
 
 
-def _nums(numbers: tuple[int, ...]) -> str:
+def _nums(numbers: Iterable[int]) -> str:
     return ", ".join(f"#{n}" for n in numbers)
 
 
@@ -281,29 +289,41 @@ def render_skip(gate: Gate, host: str) -> str:
     return f"renovate-agent: skipped on {host} — {gate.reason}."
 
 
-def render_digest(
-    outcome: Outcome,
-    moved: Delta,
-    host: str,
-    log_path: str,
-    unlanded: list[str] | None = None,
-) -> str:
-    """The Discord digest, headlined by the measured delta.
+def _summary_messages(summary: str) -> list[str]:
+    """`summary` as quoted Discord messages split between lines, at most `_SUMMARY_MESSAGES`.
 
-    The first line answers "did anything move", because that is the question a reader of a
-    daily automation post is actually asking.
+    Only a line longer than a message is split itself. The last message ends in the truncation
+    marker when the summary did not fit. A zero-width space after each `@` stops the text from
+    pinging anybody.
     """
-    if not outcome.ok:
-        head = f"🚨 renovate-agent FAILED on {host} — {outcome.error}"
-    elif moved.resolved:
-        head = f"✅ renovate-agent resolved {_nums(moved.resolved)} on {host}"
-    elif moved.closed or moved.unread:
-        # Nothing merged, so nothing landed.
-        head = f"⚠️ renovate-agent ran on {host} and merged no Renovate PR"
-    else:
-        head = f"⚠️ renovate-agent ran on {host} and no Renovate PR changed state"
+    text = summary.strip()
+    if not text:
+        return []
+    messages: list[str] = []
+    for line in text.replace("@", "@\u200b").split("\n"):
+        pieces = textwrap.wrap(
+            line,
+            _MESSAGE_CHARS - len(_QUOTE),
+            expand_tabs=False,
+            replace_whitespace=False,
+            drop_whitespace=False,
+            break_on_hyphens=False,
+        )
+        for quoted in (_QUOTE + piece for piece in pieces or [""]):
+            if messages and len(messages[-1]) + 1 + len(quoted) <= _MESSAGE_CHARS:
+                messages[-1] += "\n" + quoted
+            else:
+                messages.append(quoted)
+    whole, last = messages[: _SUMMARY_MESSAGES - 1], messages[_SUMMARY_MESSAGES - 1 :]
+    if last:
+        # Any two neighbours are over the limit together, so a fourth message always gets cut.
+        whole.append(clamp_discord("\n".join(last), _MESSAGE_CHARS))
+    return whole
 
-    lines = [head]
+
+def _delta_lines(moved: Delta) -> list[str]:
+    """One digest line for each kind of move `moved` holds, the landed PRs aside."""
+    lines = []
     if moved.closed:
         lines.append(
             f"closed without merging (superseded or dropped): {_nums(moved.closed)}"
@@ -321,18 +341,46 @@ def render_digest(
         )
     if moved.opened:
         lines.append("opened during the run: " + _nums(moved.opened))
+    return lines
+
+
+def render_digest(
+    outcome: Outcome,
+    moved: Delta | None,
+    host: str,
+    log_path: str,
+    unlanded: Iterable[str] = (),
+    landed: Iterable[int] = (),
+) -> list[str]:
+    """The Discord digest as messages to post in order: what was measured, then the summary.
+
+    The first line answers "did anything move", because that is the question a reader of a
+    daily automation post is actually asking. `moved` is None when the open PRs could not be
+    read after the run, and the digest then names `landed`, the PRs the run landed itself.
+    """
+    if not outcome.ok:
+        head = f"🚨 renovate-agent FAILED on {host} — {outcome.error}"
+    elif moved is None:
+        head = f"⚠️ renovate-agent ran on {host}, and what moved is unknown"
+    elif moved.resolved:
+        head = f"✅ renovate-agent resolved {_nums(moved.resolved)} on {host}"
+    elif moved.closed or moved.unread:
+        # Nothing merged, so nothing landed.
+        head = f"⚠️ renovate-agent ran on {host} and merged no Renovate PR"
+    else:
+        head = f"⚠️ renovate-agent ran on {host} and no Renovate PR changed state"
+
+    lines = [head]
+    if moved is None:
+        lines.append(f"{CENSUS_UNREAD}, which landed {_nums(landed) or 'nothing'}")
+    else:
+        lines += _delta_lines(moved)
     if unlanded:
         lines.append("nominated, not landed: " + "; ".join(unlanded))
     if outcome.denials:
         # A denial is the failure the design rests on not happening: refused writes read green while
         # doing nothing.
         lines.append("permission denials: " + ", ".join(sorted(set(outcome.denials))))
-    tail = [f"{outcome.turns} turns, ${outcome.cost_usd:.2f} — transcript: {log_path}"]
-    if outcome.summary:
-        # Every line around the summary keeps its full text; only the summary gives way.
-        room = _DIGEST_CHARS - len("\n".join(lines + tail)) - len("\n> ")
-        quoted = outcome.summary.strip().replace("\n", "\n> ")
-        cut = quoted[: max(0, min(_SUMMARY_CHARS, room))]
-        if cut:
-            lines.append("> " + cut)
-    return "\n".join(lines + tail)
+    tail = f"\n{outcome.turns} turns, ${outcome.cost_usd:.2f} — transcript: {log_path}"
+    measured = clamp_discord("\n".join(lines), _MESSAGE_CHARS - len(tail)) + tail
+    return [measured, *_summary_messages(outcome.summary)]

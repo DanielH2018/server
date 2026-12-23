@@ -251,11 +251,36 @@ def test_no_landing_starts_after_the_runs_deadline(tmp_path):
 
 
 class _Tick:
-    """Every process one tick reaches: #71 is open until its landing merges it."""
+    """Every process one tick reaches: #71 is open until its landing merges it.
 
-    def __init__(self, state, output):
+    With `census_lost`, the listing of open PRs fails once #71 has merged.
+    """
+
+    def __init__(self, tmp_path, output, census_lost=False):
         self.merged, self.posts = False, []
-        self.state, self.output = state, output
+        self.state, self.output = tmp_path / "exchange", output
+        self.ctl, self.census_lost = tmp_path / "state", census_lost
+        self.config = tmp_path / "config.env"
+        self.config.write_text(
+            f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={self.state}\nSESSION_USER=agent\n"
+            f"STATE_DIR={self.ctl}\n"
+        )
+
+    def main(self):
+        tools = renovate_agent.AgentTools(
+            run=self.run,
+            read_file=self.read,
+            discord_post=self.discord_post,
+            flush_discord_spool=lambda *a, **k: True,
+        )
+        return renovate_agent.main(tools, str(self.config))
+
+    def record(self):
+        (line,) = (self.ctl / renovate_agent.RUNS_FILE).read_text().splitlines()
+        return json.loads(line)
+
+    def gauge(self):
+        return (self.ctl / renovate_agent.UNLANDED_FILE).read_text().split()[-1]
 
     def read(self, path):
         if path.endswith("/71.verdict"):
@@ -264,6 +289,8 @@ class _Tick:
 
     def run(self, argv, cwd=None, timeout=120, stdin_text=None):
         if argv[:3] == ["gh", "pr", "list"]:
+            if self.merged and self.census_lost:
+                return 1, "HTTP 403: API rate limit exceeded"
             prs = (
                 []
                 if self.merged
@@ -291,15 +318,6 @@ class _Tick:
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             return 0, "Result=success\nExecMainStatus=0\n"
-        if "list" in argv and "--porcelain" in argv:
-            return (
-                0,
-                f"worktree {argv[2]}/.claude/worktrees/renovate-auto\nHEAD abc\n\n",
-            )
-        if "rev-list" in argv:
-            return 0, "0\n"
-        if "rev-parse" in argv:
-            return 0, "0123abcd\n"
         return 0, ""
 
     def discord_post(self, webhook, text, ua, log=None, spool_dir=None):
@@ -307,34 +325,30 @@ class _Tick:
         return True
 
 
+NOMINATED = json.dumps(
+    {"type": "result", "subtype": "success", "result": "Nominated #71."}
+)
+
+
 def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     """The after-census runs after the landings, so the headline counts what they merged."""
-    (tmp_path / ".claude" / "worktrees" / "renovate-auto").mkdir(parents=True)
-    exchange = tmp_path / "exchange"
-    result = json.dumps(
-        {"type": "result", "subtype": "success", "result": "Nominated #71."}
-    )
-    prompt = tmp_path / "prompt.txt"
-    prompt.write_text("/renovate-prs\n")
-    cfg = tmp_path / "config.env"
-    cfg.write_text(
-        f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={exchange}\nSESSION_USER=agent\n"
-        f"STATE_DIR={tmp_path}/state\nCLAUDE_BIN={tmp_path}/claude\n"
-    )
-    tick = _Tick(exchange, result)
-    tools = renovate_agent.AgentTools(
-        run=tick.run,
-        read_file=tick.read,
-        discord_post=tick.discord_post,
-        flush_discord_spool=lambda *a, **k: True,
-    )
-    assert renovate_agent.main(tools, str(cfg)) == 0
-    [digest] = tick.posts
-    assert digest.startswith("✅ renovate-agent resolved #71"), digest
-    (record,) = (tmp_path / "state" / renovate_agent.RUNS_FILE).read_text().splitlines()
-    assert json.loads(record)["landed"] == [71]
-    gauge = (tmp_path / "state" / renovate_agent.UNLANDED_FILE).read_text()
-    assert gauge.endswith("homelab_renovate_agent_unlanded_sessions 0\n")
+    tick = _Tick(tmp_path, NOMINATED)
+    assert tick.main() == 0
+    measured, summary = tick.posts
+    assert measured.startswith("✅ renovate-agent resolved #71"), measured
+    assert summary == "> Nominated #71."
+    assert tick.record()["landed"] == [71]
+    assert tick.gauge() == "0"
+
+
+def test_a_failed_read_after_the_landings_keeps_the_report(tmp_path):
+    tick = _Tick(tmp_path, NOMINATED, census_lost=True)
+    assert tick.main() == 0
+    assert "could not be read after the run, which landed #71" in tick.posts[0]
+    record = tick.record()
+    assert (record["result"], record["landed"]) == ("ran", [71])
+    assert "could not be read" in record["reason"] and "merged" not in record
+    assert tick.gauge() == "0"
 
 
 def test_the_journal_line_for_a_request_carries_no_session_text(tmp_path):

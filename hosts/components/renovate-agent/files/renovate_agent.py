@@ -31,6 +31,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
 from agent_logic import (
+    CENSUS_UNREAD,
+    Delta,
     OpenPR,
     decide,
     delta,
@@ -160,6 +162,24 @@ def pr_states(
     return states
 
 
+def measured_delta(
+    repo: str, before: list[OpenPR], tools: AgentTools | None = None
+) -> Delta | None:
+    """What moved since `before`, or None when the open PRs cannot be read again.
+
+    The run has landed what it landed by then, so a failed read is logged rather than raised: a
+    crash would lose the digest, the run record and the gauge. There is no retry, because a
+    short one does not outlast a rate limit.
+    """
+    try:
+        after = open_prs(repo, tools)
+        gone = sorted({p.number for p in before} - {p.number for p in after})
+        return delta(before, after, pr_states(repo, gone, tools))
+    except (RuntimeError, ValueError) as exc:
+        log(f"{CENSUS_UNREAD}: {exc}")
+        return None
+
+
 def session_output(out: str) -> str:
     """What the session printed, from the exchange's `out/` directory, read as untrusted.
 
@@ -280,28 +300,24 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     shutil.rmtree(out, ignore_errors=True)
     shutil.rmtree(requests_dir, ignore_errors=True)
 
-    after = open_prs(cfg["REPO"], tools)
-    gone = sorted({p.number for p in before} - {p.number for p in after})
-    moved = delta(before, after, pr_states(cfg["REPO"], gone, tools))
-    log(
-        f"resolved={moved.resolved} closed={moved.closed} unread={moved.unread} touched="
-        f"{moved.touched} remaining={moved.remaining} "
-        f"ok={outcome.ok}"
-    )
-    tools.discord_post(
-        webhook,
-        render_digest(outcome, moved, host, transcript or log_path, landings(requests)),
-        USER_AGENT,
-        log=log,
-        spool_dir=spool,
-    )
+    landed = [r.pr for r in requests if r.action == "land" and r.done]
+    moved = measured_delta(cfg["REPO"], before, tools)
+    if moved is not None:
+        log(
+            f"resolved={moved.resolved} closed={moved.closed} unread={moved.unread} touched="
+            f"{moved.touched} remaining={moved.remaining} "
+            f"ok={outcome.ok}"
+        )
+    for message in render_digest(
+        outcome, moved, host, transcript or log_path, landings(requests), landed
+    ):
+        tools.discord_post(webhook, message, USER_AGENT, log=log, spool_dir=spool)
 
     now = int(time.time())
     result = "ran" if outcome.ok else "failed"
-    landed = [r.pr for r in requests if r.action == "land" and r.done]
-    record_run(
-        state_dir, run_record(now, result, outcome.error, moved, outcome, landed)
-    )
+    unread = CENSUS_UNREAD if moved is None else ""
+    reason = "; ".join(filter(None, (outcome.error, unread)))
+    record_run(state_dir, run_record(now, result, reason, moved, outcome, landed))
     atomic_write(
         os.path.join(state_dir, UNLANDED_FILE),
         unlanded_textfile(
