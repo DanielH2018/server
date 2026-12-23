@@ -3,8 +3,9 @@
 `flux_soak.py` judges R through a `Reads`, which a test replaces with fixtures, and the Job
 builds the live one with `live_reads`. Every connection goes through
 `flux_job_connect.open_url`, and the API server's CA reaches `urlopen` through `SSL_CERT_FILE`,
-which the Job sets. A read raises `TransientError` for a 5xx, a dropped connection or
-a timeout, which `flux_soak` retries until its wait deadline, and `SoakError` for any other failure.
+which the Job sets. A read raises `TransientError` for a 429, a 5xx, a dropped or cut-off
+answer, a timeout or a temporary DNS failure, which `flux_soak` retries until a deadline, and
+`SoakError` for any other failure.
 
 Run: imported only, by `flux_soak.py`, which the soak Job's ConfigMap carries it beside.
 """
@@ -23,6 +24,8 @@ from flux_job_parse import parse_prom_result
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+# `socket.EAI_AGAIN` on Linux, a resolver's "Try again". The Job census refuses that import.
+EAI_AGAIN = -3
 
 
 class SoakError(Exception):
@@ -34,18 +37,20 @@ class TransientError(SoakError):
 
 
 def transient(err: OSError) -> bool:
-    """Whether `err` is a 5xx answer, a refused, reset or aborted connection, or a timeout.
+    """Whether `err` is a 429, a 5xx, a dropped connection, a timeout or a DNS "Try again".
 
-    A k3s upgrade restarts the API server under the soak, which then answers 503 or drops
-    the connection for a few seconds, and a loaded API server times a read out. A server
-    that stays unreadable still fails the soak at its deadline. A 4xx is a real refusal and
-    stays fatal.
+    A k3s upgrade restarts the API server and CoreDNS under the soak. The API server then
+    answers 503 or 429 or drops the connection for a few seconds, and a name lookup fails
+    until CoreDNS is back. A loaded API server times a read out. A server that stays
+    unreadable still fails the soak at its deadline. Any other 4xx is a real refusal and
+    stays fatal, as does a name that does not resolve.
     """
     if isinstance(err, urllib.error.HTTPError):
-        return err.code >= 500
-    if isinstance(err, urllib.error.URLError):
-        return isinstance(err.reason, ConnectionError | TimeoutError)
-    return isinstance(err, ConnectionError | TimeoutError)
+        return err.code == 429 or err.code >= 500
+    reason = err.reason if isinstance(err, urllib.error.URLError) else err
+    return isinstance(reason, ConnectionError | TimeoutError) or (
+        isinstance(reason, OSError) and reason.errno == EAI_AGAIN
+    )
 
 
 def parse_time(text: str) -> float:
@@ -92,14 +97,30 @@ def live_reads(
         except OSError as err:
             error = TransientError if transient(err) else SoakError
             raise error(f"{what}: {err}") from err
+        except Exception as err:
+            # A body cut off before its Content-Length raises `http.client.IncompleteRead`,
+            # which is no OSError. The Job census refuses the import that would name it.
+            raise TransientError(f"{what}: {err!r}") from err
+
+    def get_json(request: Request | str, what: str) -> dict:
+        answer = get(request, what)
+        try:
+            body = json.loads(answer)
+        except ValueError as err:
+            raise TransientError(
+                f"{what}: the answer is not whole JSON: {err}"
+            ) from err
+        if not isinstance(body, dict):
+            raise SoakError(f"{what}: the answer is not a JSON object: {body!r:.80}")
+        return body
 
     def api(path: str) -> dict:
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-        return json.loads(get(Request(API + path, headers=headers), path))
+        return get_json(Request(API + path, headers=headers), path)
 
     def query(promql: str, at: float | None) -> list:
         params = {"query": promql} | ({} if at is None else {"time": f"{at:.3f}"})
-        body = json.loads(get(f"{prometheus}/api/v1/query?{urlencode(params)}", promql))
+        body = get_json(f"{prometheus}/api/v1/query?{urlencode(params)}", promql)
         try:
             return parse_prom_result(body)
         except ValueError as err:
@@ -107,8 +128,8 @@ def live_reads(
 
     def prometheus_start() -> float:
         url = f"{prometheus}/api/v1/status/runtimeinfo"
-        body = json.loads(get(url, url))
-        data = body.get("data") if isinstance(body, dict) else None
+        body = get_json(url, url)
+        data = body.get("data")
         start = data.get("startTime") if isinstance(data, dict) else None
         try:
             return parse_time(start if isinstance(start, str) else "")

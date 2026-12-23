@@ -153,9 +153,18 @@ class _Runtimeinfo(http.server.BaseHTTPRequestHandler):
 
 
 @pytest.mark.parametrize(
-    ("answer", "is_transient"), [("503", True), ("reset", True), ("403", False)]
+    ("answer", "is_transient"),
+    [
+        ("503", True),
+        ("429", True),
+        ("reset", True),
+        ("cut", True),
+        ("200", True),
+        ("403", False),
+    ],
+    ids=["503", "429", "reset", "cut-off", "empty-body", "403"],
 )
-def test_only_a_5xx_or_a_dropped_connection_reads_as_transient(
+def test_only_an_answer_a_later_read_may_better_reads_as_transient(
     tmp_path, answer, is_transient
 ):
     error = answered(tmp_path, answer)
@@ -192,14 +201,24 @@ def _read(tmp_path, read: str, body: object):
     [
         ("query", {"status": "success", "data": None}),
         ("query", {"status": "success", "data": {"result": None}}),
+        ("query", []),
+        ("start", []),
         ("start", {"data": None}),
         ("start", {"data": {"startTime": None}}),
     ],
-    ids=["query-null-data", "query-null-result", "start-null-data", "start-null-time"],
+    ids=[
+        "query-null-data",
+        "query-null-result",
+        "query-list",
+        "start-list",
+        "start-null-data",
+        "start-null-time",
+    ],
 )
-def test_a_null_prometheus_answer_is_a_soak_error(tmp_path, read, body):
-    with pytest.raises(flux_soak.SoakError, match=r"data|result"):
+def test_a_misshapen_prometheus_answer_is_a_final_soak_error(tmp_path, read, body):
+    with pytest.raises(flux_soak.SoakError, match=r"data|result|object") as raised:
         _read(tmp_path, read, body)
+    assert not isinstance(raised.value, flux_soak.TransientError)
 
 
 def test_a_query_answer_without_a_result_reads_as_no_series(tmp_path):
