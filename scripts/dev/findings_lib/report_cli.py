@@ -139,9 +139,11 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
         # A `Closes #<n>` merge leaves the claim on the issue; reopening brings it back live,
         # blocking `claim` and withholding it from `next`. Released as its own comment so the body
         # never carries two claim trailers (see the DECIDED marker in `issue_model.claim_of`).
-        plans += plan_release_held(
+        # Before the reopen: a rerun on an open issue releases nothing.
+        release = plan_release_held(
             existing, when=now_iso(), reason="reopened after a re-observation"
         )
+        plans = [*plans[:-1], *release, plans[-1]]
     if blockers:
         plans += plan_add_blockers(existing.number, blockers)
     if args.no_vetted_remediation and "no-vetted-remediation" not in existing.labels:

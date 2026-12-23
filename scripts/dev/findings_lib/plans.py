@@ -566,7 +566,9 @@ def plan_open(
     Returns:
         A ``(outcome, exit_code, plans)`` tuple: outcome is one of ``created``, ``touched``,
         ``reopened``, ``refuted`` or ``accepted``; exit_code is 3 for the last two, which
-        are the terminal closes nothing reopens; plans is the gh argv list to run.
+        are the terminal closes nothing reopens; plans is the gh argv list to run. A
+        ``reopened`` plan ends with the reopen, and whatever a rerun on an open issue would
+        skip goes before it.
     """
     if existing is None:
         full_body = body
@@ -607,15 +609,16 @@ def plan_open(
         if edit:
             note += " The body carries its detail."
         refile = [] if edit else _plan_refile(existing, body, source)
+        # Reopen last: a rerun on an open issue only touches it, so a failed note would be lost.
         return (
             "reopened",
             0,
             [
                 *edit,
-                ["issue", "reopen", n],
                 ["issue", "comment", n, "--body", note],
                 *refile,
                 *relabel,
+                ["issue", "reopen", n],
             ],
         )
     return (

@@ -190,6 +190,27 @@ def test_a_held_fix_is_commented_on_ahead_of_a_touch():
     assert writes == [("comment", "7")]
 
 
+def test_new_findings_and_regressions_are_filed_ahead_of_a_held_fix_comment():
+    findings = FakeFindings(
+        {
+            "BarDown": [Issue(9, "BarDown (svc) fires", "open", None)],
+            "BazDown": [Issue(8, "BazDown (svc) fires", "fixed", "2026-11-20")],
+            register.SOURCE: [_own()],
+        }
+    )
+    episodes = [
+        e for name in ("BarDown", "BazDown", "NewDown") for e in _cleared(name, 5)
+    ]
+    budget = register.Budget(writes=4, file=True)
+    alert_signal.settle_episodes(episodes, STEP, budget, NOW, findings)
+    suffix = register.TITLE_SUFFIXES["alerts"]
+    assert sorted(findings.writes[:2]) == [
+        ("open", f"BazDown (svc){suffix}"),
+        ("open", f"NewDown (svc){suffix}"),
+    ]
+    assert findings.writes[2:] == [("comment", "7"), ("touch", "9")]
+
+
 def test_a_full_search_for_the_tools_own_findings_is_noted():
     human = Issue(8, "BazDown fired often", "fixed", "2026-11-20")
     out, writes = _settle([human] * register.SEARCH_LIMIT, 1)
