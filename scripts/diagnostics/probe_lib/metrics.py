@@ -156,6 +156,27 @@ def format_loki(data: JsonObject) -> str:
     return core.redact_log_secrets("\n".join(line for _, line in rows))
 
 
+def limit_warning(data: JsonObject, limit: int) -> str | None:
+    """The one-line warning for a log query that returned `limit` lines, else None.
+
+    Loki stops at the limit and says nothing. A metric query is never cut this way, so only a
+    `streams` result can warn.
+    """
+    found = as_object(data.get("data") or {}, "data")
+    if found.get("resultType") != "streams":
+        return None
+    lines = sum(
+        len(as_list(as_object(stream, "stream").get("values") or [], "values"))
+        for stream in as_list(found.get("result") or [], "result")
+    )
+    if lines < limit:
+        return None
+    return (
+        f"warning: returned {lines} lines, the --limit, and these are the newest; the window "
+        "may hold more. Raise --limit, narrow the query, or read further back with --until"
+    )
+
+
 def run_query(
     ns: argparse.Namespace, client: observability.Client = observability.CLIENT
 ) -> int:
@@ -192,8 +213,10 @@ def run_query(
     if ns.cmd == "metric":
         # stderr, so a caller piping the value is unaffected while the reader still sees it.
         warning = truncation_warning(ns.promql, base, pin, client)
-        if warning:
-            print(warning, file=_sys.stderr)
+    else:
+        warning = limit_warning(data, ns.limit)
+    if warning:
+        print(warning, file=_sys.stderr)
     print(formatter(data))
     return 0
 
