@@ -10,10 +10,10 @@ works — points at Jellyfin rather than at the file, so it is expensive to redi
 # never by the attachment's filename, so libass still matches the font after the header rewrite.
 # mkvpropedit rewrites the header in place without touching or re-encoding any track.
 
-Runs as a cron on daniel-box under `uv run --no-project --python <pin>` (host_python_version in
-estate/vars.yml), sharing the fake-remux lock — see the role's tasks. Writes
-the same {ts,ok,msg} state file shape as the scan and reconciler; fake-remux-health.sh turns it
-into a textfile verdict.
+Runs on daniel-box from homelab-mkv-attachment-repair.timer, under `uv run --no-project --python
+<pin>` (host_python_version in estate/vars.yml). Reads the env file MKV_ATTACHMENT_CONFIG names
+(default: autofix-fake-remux/config.env under /etc). Writes a {ts,ok,msg} state file, which
+mkv-attachment-repair-health.sh turns into a textfile verdict.
 
 Usage:
   mkv_attachment_repair.py                # sweep the configured root, repair, write state
@@ -33,15 +33,30 @@ from collections.abc import Mapping, Sequence
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
 import mkv_attachment_logic as mal
-from fake_remux_lib.fake_remux_scan import (
-    DISCORD_SPOOL_DIR,
-    flush_queued_posts,
-    load_config,
+from host_lib import (
+    atomic_write,
+    discord_post,
+    flush_discord_spool,
+    log,
+    parse_env_file,
 )
-from host_lib import atomic_write, discord_post, log
 
+CONFIG_PATH = os.environ.get(
+    "MKV_ATTACHMENT_CONFIG", "/etc/autofix-fake-remux/config.env"
+)
+DISCORD_SPOOL_DIR = "/var/lib/autofix-fake-remux/discord-spool"
 USER_AGENT = "autofix-mkv-attachments"
 DISCORD_MARKER = "🔤 mkv-attachments:"
+# One ffprobe or mkvpropedit call on one file, in seconds.
+TOOL_TIMEOUT_S = 120
+
+
+def load_config() -> dict[str, str]:
+    """Return os.environ overlaid with the env file at CONFIG_PATH, when it exists."""
+    cfg = dict(os.environ)
+    if os.path.exists(CONFIG_PATH):
+        cfg.update(parse_env_file(CONFIG_PATH))
+    return cfg
 
 
 def write_state(state_file: str, ok: bool, msg: str) -> None:
@@ -50,7 +65,7 @@ def write_state(state_file: str, ok: bool, msg: str) -> None:
     )
 
 
-def attachment_names(path: pathlib.Path, timeout: int) -> list[str]:
+def attachment_names(path: pathlib.Path) -> list[str]:
     """Attachment filenames as ffprobe reports them, in header order."""
     out = subprocess.run(
         [
@@ -67,29 +82,27 @@ def attachment_names(path: pathlib.Path, timeout: int) -> list[str]:
         ],
         capture_output=True,
         text=True,
-        timeout=timeout,
+        timeout=TOOL_TIMEOUT_S,
         check=True,
     ).stdout
     return [n for n in out.splitlines() if n.strip()]
 
 
-def repair_file(
-    path: pathlib.Path, renames: list[tuple[str, str]], timeout: int
-) -> str | None:
+def repair_file(path: pathlib.Path, renames: list[tuple[str, str]]) -> str | None:
     """Rewrite the header, then re-probe. Returns None on success, else the failure reason.
 
     The re-probe is not ceremony: mkvpropedit exits 0 on a selector that matched nothing, so its
     return code alone cannot tell a rename from a no-op.
     """
     cmd = ["mkvpropedit", str(path), *mal.mkvpropedit_args(renames)]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
     if r.returncode != 0:
         return "%s: mkvpropedit rc=%d %s" % (
             path.name,
             r.returncode,
             (r.stderr or r.stdout).strip()[:200],
         )
-    left = [n for n in attachment_names(path, timeout) if not mal.is_safe(n)]
+    left = [n for n in attachment_names(path) if not mal.is_safe(n)]
     if left:
         return "%s: still unsafe after rewrite: %s" % (path.name, left)
     return None
@@ -99,7 +112,6 @@ def sweep(
     cfg: Mapping[str, str], roots: list[pathlib.Path], apply_changes: bool
 ) -> tuple[bool, str]:
     """(ok, msg). Walks every root, repairs what ffmpeg would reject, reports the counts."""
-    timeout = int(cfg.get("MKV_ATTACHMENT_TIMEOUT", cfg.get("HTTP_TIMEOUT", "60")))
     webhook = cfg.get("ARR_DISCORD_WEBHOOK_URL", "")
 
     files = mal.iter_targets(roots)
@@ -110,7 +122,7 @@ def sweep(
     for f in files:
         scanned += 1
         try:
-            renames = mal.plan(attachment_names(f, timeout))
+            renames = mal.plan(attachment_names(f))
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             failures.append("%s: probe failed: %s" % (f.name, e))
             continue
@@ -123,7 +135,7 @@ def sweep(
             repaired += 1
             continue
         try:
-            reason = repair_file(f, renames, timeout)
+            reason = repair_file(f, renames)
         except (
             subprocess.CalledProcessError,  # the re-probe inside repair_file runs check=True
             subprocess.TimeoutExpired,
@@ -195,8 +207,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     log(f"{'OK  ' if ok else 'DOWN'} {msg}")
     if not args.dry_run:
         write_state(state_file, ok, msg)
-        flush_queued_posts(cfg)
-    # Return 0 even on a DOWN verdict, as fake_remux_scan.py does: the state file is the signal.
+        # Every run, not only one that posts: the next repair can be weeks away.
+        flush_discord_spool(
+            DISCORD_SPOOL_DIR,
+            cfg.get("ARR_DISCORD_WEBHOOK_URL", ""),
+            USER_AGENT,
+            log=log,
+        )
+    # Return 0 even on a DOWN verdict: the state file is the signal.
     return 0
 
 

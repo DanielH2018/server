@@ -30,9 +30,9 @@
 # `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`
 # (`host_secrets.py sync daniel-box`, operator-only).
 #
-# The Renovate pair, fake_remux and the two GitHub checks (their components) read four more keys:
-# renovate_agent_gh_token, renovate_agent_claude_oauth_token, sonarr_api_key and
-# arr_discord_webhook_url (`host_secrets.py sync daniel-box`, operator-only).
+# The Renovate pair, mkv-attachment-repair and the two GitHub checks (their components) read three
+# more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url
+# (`host_secrets.py sync daniel-box`, operator-only).
 #
 # The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
 # three ufw allows. It reads no credential. The builder and the repository are
@@ -107,7 +107,7 @@ components:
   - renovate-notify
   - renovate-agent
   - t2-egress
-  - fake-remux
+  - mkv-attachment-repair
   - github-checks
   - deploy-ui
   # The TFT dev page behind tft-dev.local (hosts/components/tft-dev): three ufw allows, no credential.
@@ -133,6 +133,14 @@ units:
 credentials:
   - k3s_readonly_token
   - healthchecks_ping_key
+  # No unit reads it. host_secrets.py check refuses a key in this host's SOPS file that no tree
+  # names, so it goes in the commit where the operator re-syncs that file.
+  - sonarr_api_key
+# The last verdicts of the retired fake-remux jobs. HostCheckOverdue fires on each once its deadline
+# passes.
+legacy:
+  - {path: /var/lib/node-exporter-textfile/fake-remux-scan.prom}
+  - {path: /var/lib/node-exporter-textfile/fake-remux-replace.prom}
 # On the host, not the component: host_secrets.py names every output key a component declares for
 # each host that lists it, and daniel-server's SOPS file must not carry these.
 outputs:

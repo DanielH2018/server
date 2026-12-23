@@ -16,8 +16,8 @@ sanctioned automatic *fix* (`k8s/roles/autofix-bridge/files/autofix.py`).
 Remediation of an app's runtime state lives here: a queue record, a download, a release to
 blocklist. Reconciliation of a role's own config stays with that role, as `prowlarr-app-keys`,
 `qbittorrent-prefs-check`, `karakeep-archive-pruner`, `crowdsec-home-ips` and
-`dri-admission-reaper` do. A new remediation is an actuator in one of the two planes below,
-never a CronJob of its own.
+`dri-admission-reaper` do. A new remediation is an actuator in the sidecar below, never a
+CronJob of its own.
 
 ## The exporter's `check` label is `arr-autoblock` on purpose, so a grep hit on it is not a missed rename
 
@@ -43,10 +43,7 @@ the container's name, because it names the *check* and the rules select it. A gr
   credentials, and
   `builder.py:script_configmap`. A setting never goes in the Secret: Flux's typed patch
   reads a Secret's quoted `"300"` back as a number and refuses it.
-- The two fake-remux crons live in `hosts/components/fake-remux/files/`;
-  `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
-- Tests: `uv run pytest k8s/roles/autofix-bridge/tests` and `uv run pytest
-  hosts/components/fake-remux/tests`.
+- Tests: `uv run pytest k8s/roles/autofix-bridge/tests`.
 
 ## The journald cap is not owned here, because a `60-` drop-in from elsewhere would override it
 
@@ -66,7 +63,7 @@ This is a **change-producing autonomous role**, so its authority is written down
 here must satisfy this summary.
 
 - **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents, Lidarr's backlog
-  search, Lidarr's failed imports and fake-remux replacement, and nothing else. The
+  search and Lidarr's failed imports, and nothing else. The
   failed-import actuator acts **only** on an item whose every message is a match failure
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_that_is_not_a_match_failure_is_left_alone`),
   so a full disk or a permission error is never blocklisted. It **never** imports onto an
@@ -96,75 +93,55 @@ here must satisfy this summary.
   once. **Never** a Lidarr torrent that has run under 2 hours or
   received data in the last hour, and never one outside qBittorrent's `lidarr` category
   (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:is_dead`).
-  **Never** a delete before the replacement is ffprobe-verified genuine
-  (`hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py::test_advance_fake_replacement_blocklists_and_retries_original_untouched`),
-  **never** a legit
-  in-progress download — the sidecar acts on a bare `trackedDownloadStatus=error`
+  **Never** a legit in-progress download — the sidecar acts on a bare `trackedDownloadStatus=error`
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_candidate_hard_bad_status_error`), which at
   the pinned *arr versions only `RejectedImportService` writes, and a client or VPN outage
   empties the queue rather than filling it with errors (`k8s/roles/autofix-bridge/files/autofix.py:is_candidate`).
   **Never** a Sonarr title hold: an `importBlocked` item whose every message is a
   self-clearing title hold is not a candidate
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
-- **Mode (per actuator, explicit + reversible):** sidecar `DRY_RUN` (live, in
-  `k8s/roles/autofix-bridge/builder.py`) and fake-remux
-  `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by
-  `hosts/daniel-box/vars.yml:autofix_fake_remux_replace_mode`). Returning either
-  plane to report-only is one env flip, merged (the sidecar's reaches the pod through
-  `promote`) or deployed (fake-remux's through daniel-box's package) — preserve that.
+- **Mode (explicit + reversible):** the sidecar `DRY_RUN` (live, in
+  `k8s/roles/autofix-bridge/builder.py`). Returning it to report-only is one env flip, merged,
+  which reaches the pod through `promote` — preserve that.
 - **Authoritative sources:** the *arr `/api/v3/queue` (`k8s/roles/autofix-bridge/files/autofix.py:run_arr_queues`),
-  Lidarr's `/api/v1/queue` with qBittorrent's `torrents/info` and `transfer/info`
-  (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:scan`), and ffprobe truth, never a
-  cached guess.
-- **Abort valves:** `GRACE_CYCLES`, plus `MAX_ACTIONS_PER_CYCLE` / `MAX_PER_SCAN` — a mass
+  and Lidarr's `/api/v1/queue` with qBittorrent's `torrents/info` and `transfer/info`
+  (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:scan`), never a cached guess.
+- **Abort valves:** `GRACE_CYCLES`, plus `MAX_ACTIONS_PER_CYCLE` — a mass
   match reads as a systemic cause, so it acts on **none** and alerts. The sidecar alerts once
   per change of the held set, not every cycle
-  (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_run_once_held_branch_makes_zero_mutating_calls`,
-  `hosts/components/fake-remux/tests/test_fake_remux_logic.py::test_seed_ledger_adds_new_and_blasts_over_cap`).
+  (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_run_once_held_branch_makes_zero_mutating_calls`).
   The Lidarr actuator keeps its own streaks and drains instead: past the cap it removes the
   longest idle and leaves the rest to the next cycle
   (`k8s/roles/autofix-bridge/files/autofix.py:DECIDED: Lidarr drains up to the cap`). Its
   systemic-cause valve is the DHT count: under 10 nodes it removes nothing
   (`k8s/roles/autofix-bridge/tests/test_lidarr_stalls.py::test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks`).
 - **Required evidence:** every cycle records a verdict a monitor reads. The sidecar exports
-  it to Prometheus (`k8s/roles/autofix-bridge/files/autofix.py:report_cycle`), and each
-  fake-remux cron writes a `{ts,ok,msg}` state file that `fake-remux-health` reads
-  (`hosts/components/fake-remux/files/fake_remux_lib/fake_remux_scan.py:write_state`). A
-  live action is Discord-alerted. No silent mutation.
-- **Next-run review:** before widening scope or flipping a plane to `live`, read the last
-  run's outcomes (`outcomes.jsonl`, the Discord log).
+  it to Prometheus (`k8s/roles/autofix-bridge/files/autofix.py:report_cycle`). A live action is
+  Discord-alerted. No silent mutation.
+- **Next-run review:** before widening scope or setting `DRY_RUN` back to false, read the
+  Discord log for the last run's outcomes.
 
-## Two actuator planes (the load-bearing design point — don't merge them)
+## The sidecar holds every actuator, and it has no privilege
 
-1. **Containerized HTTP-API plane** — the zero-privilege sidecar (`files/autofix.py`), which
-   polls the *arr queues and auto-blocklists stuck or poisoned items. Its third actuator,
-   `files/lidarr_stalls.py`, removes Lidarr's dead torrents; an empty `LIDARR_API_KEY` turns
-   that one off alone. Its fourth, `files/lidarr_backlog.py`, searches Lidarr's indexers for
-   a batch of missing albums every few hours, because Lidarr itself searches an album only
-   when it is added; `BACKLOG_BATCH=0` turns it off alone. Its fifth,
-   `files/lidarr_imports.py`, imports each album of a failed Lidarr import whose files fit one
-   release, and blocklists a download that fits none. **LIVE
-   (`DRY_RUN=false`)**, bounded by `GRACE_CYCLES=3`,
-   `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
-   `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr
-   versions, and **an *arr bump re-opens that**: re-check the three premises in
-   `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
-2. **Host plane** — the two fake-remux crons, doing work the locked-down container cannot
-   (host ffprobe on the media files), each writing a state file `fake-remux-health` reads into
-   a textfile. A failed verdict of either pages nobody. Both run as `sys_user`, never root.
-   - **The scan never deletes or re-searches**: it flags a file whose quality claims a Remux
-     but whose video stream is a re-encode, and seeds the ledger. It ffprobes the file on the
-     host, under `media_volume_host_path`.
-   - **The reconcile searches first and deletes last** — it grabs a candidate, waits for the
-     download, ffprobes it, and **only then** deletes the fake and lets Sonarr import.
-     `FAKE_REMUX_REPLACE_MODE` gates it; the template default is `shadow`, but **daniel-box
-     runs `live`** by inventory override and that is the intended setting. Don't "restore" it.
-   - **disk-autoprune is retired, with no successor.** Nothing prunes disk on the
-     cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation —
-     deliberately.
+The sidecar (`files/autofix.py`) polls the *arr queues and auto-blocklists stuck or poisoned
+items. Its third actuator, `files/lidarr_stalls.py`, removes Lidarr's dead torrents; an empty
+`LIDARR_API_KEY` turns that one off alone. Its fourth, `files/lidarr_backlog.py`, searches
+Lidarr's indexers for a batch of missing albums every few hours, because Lidarr itself searches
+an album only when it is added; `BACKLOG_BATCH=0` turns it off alone. Its fifth,
+`files/lidarr_imports.py`, imports each album of a failed Lidarr import whose files fit one
+release, and blocklists a download that fits none. **LIVE (`DRY_RUN=false`)**, bounded by
+`GRACE_CYCLES=3`, `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
+`CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr versions, and **an *arr bump
+re-opens that**: re-check the three premises in
+`docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 
-`docs/monitoring/alerting/autofix-bridge-actuators.md` has each actuator's mechanics, the evidence that retired
-`CLIENT_ERROR_PATTERNS`, the tunables and the policy file's selection knobs.
+Two host-plane jobs are retired with no successor. Nothing prunes disk on the cluster nodes, so
+monitor-bridge's Root Disk pager is alerting without remediation — deliberately. Nothing scans
+the library for a re-encode labelled as a Remux: Configarr's `Fake/Mislabeled Remux Groups`
+format rejects the known release groups, and a file from any other group raises no warning.
+
+`docs/monitoring/alerting/autofix-bridge-actuators.md` has each actuator's mechanics and the evidence that retired
+`CLIENT_ERROR_PATTERNS`.
 
 ## Where it runs, what it reaches and how Flux applies it
 
