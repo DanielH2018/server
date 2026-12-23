@@ -14,7 +14,7 @@ own backup, and the job's retain prunes it. The CRs come from
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-seed` gates the rollout
-- **Image:** `python` (`longhorn_seed_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -75,10 +75,9 @@ loop, so its authority is written here to keep a later edit from widening it.
   `longhorn`'s vendored file creates. It is not part of `longhorn-reconcile`, whose contract
   keeps its RBAC at `list` and `patch` on volumes.
 - **One builder, three files.** `k8s/roles/longhorn-seed/builder.py` renders `cronjob.yaml`,
-  `rbac.yaml` and `configmap.yaml`. The ConfigMap carries the script,
-  `k8s/roles/longhorn-seed/files/seed_backup.py`, `flux_job_kube.py` and `flux_job_connect.py`,
-  each byte for byte
-  (`k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_the_configmap_ships_the_script_and_its_modules_byte_for_byte`).
+  `rbac.yaml` and `configmap.yaml`. The ConfigMap carries the script and every module it
+  imports (`scripts/renderer/builders/payload.py:role_scripts`), among them
+  `k8s/roles/longhorn-seed/files/seed_backup.py`.
 - **The label names are a contract.** The script restates the group-label prefix, the shard
   prefix and the B2 target name, because the Job image carries no `lib/`.
   `k8s/roles/longhorn-seed/tests/test_longhorn_seed.py::test_the_names_are_the_ones_the_backup_readers_use`

@@ -195,10 +195,6 @@ lock covers every snapshot younger than 7 days.
 **The R2 daily tier stays open to deletion.** The daily volumes have no off-site copy but
 R2's. Locking it waits on a Longhorn prune that tolerates a refused delete.
 
-**A drain stops at a locked version.** `scripts/backup/b2_drain.py` deletes
-versions directly and stops the run on any refusal other than `file_not_present`. A stray
-prefix younger than the retention cannot be drained until its lock expires.
-
 **File lock on a B2 bucket cannot be turned off.** The bucket stays lock-enabled for good.
 A default retention must never be added to it, because that fails every weekly backup; the
 `b2_object_lock` row pages if one appears.

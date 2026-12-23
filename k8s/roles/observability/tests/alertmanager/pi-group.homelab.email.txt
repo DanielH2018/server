@@ -1,0 +1,13 @@
+WARNING: daniel-pi: the 5-minute load is 1.60 per core.
+daniel-pi has a 5-minute load average of 1.60 per core, over 1.5. Read `top` on the host for the process behind it.
+Started 2026-11-15 03:30 UTC
+
+WARNING: node-pi: Prometheus's scrapes of the target daniel-pi keep failing.
+Read the host's load and memory, then the exporter pod's restarts and log.
+Started 2026-11-15 03:40 UTC
+
+WARNING: dockerd-pi: Prometheus's scrapes of the target daniel-pi:9323 keep failing.
+Read the host's load and memory, then the exporter pod's restarts and log.
+Started 2026-11-15 03:41 UTC
+
+Karma: https://karma.daniel-hunter.com/?q=service%3Ddaniel-pi

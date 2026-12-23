@@ -19,6 +19,7 @@ import pytest
 import flux_job_verify
 import system_upgrade_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
@@ -223,15 +224,11 @@ def test_a_sum_bump_renames_every_job(stubs, tmp_path):
     assert not set(names[0]) & set(names[1])
 
 
-def test_the_job_runs_the_flux_job_image(rendered):
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
+def test_the_job_runs_the_shared_python_image(rendered):
     assert _jobs(rendered)
     for job in _jobs(rendered):
         pod = job["spec"]["template"]["spec"]
         (container,) = pod["containers"]
-        assert container["image"] == flux["flux_job_image"]
+        assert container["image"] == shared_vars()["k8s_python_image"]
         assert "@sha256:" in container["image"]
         assert pod["securityContext"]["runAsNonRoot"] is True

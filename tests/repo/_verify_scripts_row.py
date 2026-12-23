@@ -1,7 +1,4 @@
-"""The census row that no Flux verify script carries its own `Failed` class or argparse `main`.
-
-`test_census_rows_roles.py`, which imports it into `ROWS`, is at the cap for a test module.
-"""
+"""The census row that no Flux verify script carries its own `Failed` class or argparse `main`."""
 
 import re
 
@@ -31,7 +28,7 @@ VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY = Census(
         "`flux_job_verify.main` from its `__main__` block, which parses the arguments, maps "
         "`Failed` to exit 1 and prefixes each line with the Job's name (#10889). A script "
         "with its own `Failed` class or argparse `main` is a copy of that module. Import both "
-        "from it, and add `flux_job_verify.py` to the Job's ConfigMap."
+        "from it."
     ),
     # appsec_verify.py is a job the crowdsec-jobs sidecar runs, not a Flux verify Job.
     files=lambda: [

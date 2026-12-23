@@ -5,8 +5,7 @@ journald stores notice and above (`MaxLevelStore=notice`,
 `49-homelab-info-filter.conf` then stops info for every facility except auth, authpriv, kern
 and mail. A unit's stdout and stderr reach journald at its `SyslogLevel=`, which defaults to
 info, so a unit left on the default loses every line it prints. The row runs on
-`tests/_row_table.py`'s harness from its own module, because `test_census_rows_text.py`
-is at its module-length allowlist entry.
+`tests/_row_table.py`'s harness from its own module.
 
 Run: uv run pytest tests/repo/suite/test_installed_units_log_level.py
 """

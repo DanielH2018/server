@@ -46,11 +46,6 @@ system_upgrade_vendored_manifests:
 # image rule, because the tag must equal the vendored manifest's version above.
 system_upgrade_controller_image: rancher/system-upgrade-controller:v0.21.1@sha256:14636476f2801b9b6556dd4942f3e2371e8ac9e2b33986d5a59b742bc35f5152
 
-# The image of each Plan's `prepare` container, which runs the gate script from the host's
-# /usr/lib/homelab/. The same python:3.15-alpine digest the other stdlib-only Jobs run,
-# and Renovate's k8s-images manager moves them in one PR.
-system_upgrade_gate_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-
 # Empty selects no node (durable pause); label `homelab/k3s-upgrade-paused` pauses a node at once.
 # Each listed node needs the `k3s-gates` host component, or the agent Plan's `prepare` fails.
 system_upgrade_nodes: [daniel-box, daniel-server]

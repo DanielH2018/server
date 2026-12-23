@@ -77,7 +77,7 @@ LONGHORN_SEED_FILES = K8S_ROLES / "longhorn-seed" / "files"
 HOST_LIB_FILES = REPO / "hosts" / "lib"
 # The GitHub spend ledger, `gh_quota.py`, which `lib.gh` records each call into.
 GH_QUOTA_FILES = REPO / "hosts" / "components" / "gh-quota" / "files"
-SHARED_TPL = K8S / "templates"  # shared macros
+SHARED_TPL = K8S / "templates"  # shared Dockerfile fragments
 # The paths the docs-refresh cron stages (`docs-refresh.sh.j2`): generated, never hand-written.
 CRON_STAGED = (
     "docs/reference/",

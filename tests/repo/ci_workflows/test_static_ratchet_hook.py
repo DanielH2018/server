@@ -23,7 +23,7 @@ CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
 # A module dropped from the entry fails here by name.
 EXPECTED_MODULES = {
-    "tests/repo/ratchets/test_module_length_ratchet.py",
+    "tests/repo/ratchets/test_allowlist_ratchets.py",
     "tests/repo/docs/test_every_section_lints_clean.py",
     "tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py",
     "scripts/docs/tests/test_gen_doc_fragments.py",
@@ -104,7 +104,7 @@ def test_the_hook_runs_every_expected_module_and_each_exists():
         "scripts/dev/fact_status.py",
         "CLAUDE.md",
         "k8s/roles/traefik/CLAUDE.md",
-        "tests/repo/module_length_allowlist.txt",
+        "tests/repo/monkeypatch_allowlist.txt",
         "k8s/roles/traefik/defaults/main.yml",
         "hosts/daniel-box/vars.yml",
         "pyproject.toml",

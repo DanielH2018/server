@@ -1,8 +1,7 @@
 """The packageRules table's harness, and its rows for the CI, host and lockstep pins.
 
 `test_renovate_package_rules.py` runs every row; its docstring says what a row asserts. The
-rows for the k8s and Pi image pins sit there, because one module of both would exceed the
-module-length cap.
+rows for the k8s and Pi image pins sit there.
 """
 
 import copy
@@ -208,17 +207,14 @@ CLUSTER_GATED = (
 PYTHON_CI = Dep("python", ".github/actions/setup/action.yml", "python-version")
 PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 PYTHON_PYENV = Dep("python", ".python-version", "docker", manager="pyenv")
-PYTHON_K8S = [
-    Dep("python", "k8s/roles/monitor-bridge/defaults/main.yml", "docker"),
-    Dep("python", "k8s/roles/prowlarr/defaults/main.yml", "docker"),
-]
+PYTHON_K8S = Dep("python", "k8s/vars.yml", "docker", tag="-alpine")
 # The two full-version pins; every other site is major.minor, so it takes no patch.
 PYTHON_PATCH_SITES = [PYTHON_CI, PYTHON_ESTATE]
 PYTHON_SITES = [
     *PYTHON_PATCH_SITES,
     PYTHON_PYENV,
     *(k8s_base_image("python", r) for r in ("ical-proxy", "homelab-mcp")),
-    *PYTHON_K8S,
+    PYTHON_K8S,
 ]
 PYTHON_RULE = "Every Python pin the repo keeps in lockstep"
 
@@ -451,15 +447,15 @@ HOST_ROWS = [
         for d in PYTHON_PATCH_SITES
     ),
     Row(
-        "python-k8s-digest-stays-out-of-the-group",
-        PYTHON_K8S[1],
+        "python-k8s-digest-waits-in-the-denied-roles-group",
+        PYTHON_K8S,
         "digest",
         "groupName",
-        "k8s image {{depName}}",
+        Has("k8s images (manual"),
     ),
     *(
-        Row(f"python-{d.file}-minor-automerge", d, "minor", "automerge", False)
-        for d in PYTHON_K8S
+        Row(f"python-k8s-{u}-automerge", PYTHON_K8S, u, "automerge", False)
+        for u in ("minor", "digest")
     ),
     *(
         Row(f"airflow-{d.name}-minor-group", d, "minor", "groupName", AIRFLOW_GROUP)

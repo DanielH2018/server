@@ -2,8 +2,8 @@
 
 Each test drives `bootstrap_case.run` with the scratch clones, the kit and the seed stubbed and
 `Container` replaced by a fake that answers as the script's real run would, so no Docker is
-needed. The fake's script run waits up to WAIT seconds for another item to join it, and records
-the most items that were running at one moment.
+needed. The fake's script run waits for a quorum of items to start, and records the most items
+that were running at one moment. The wait never decides an item's verdict.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case_concurrent.py
 """
@@ -21,7 +21,8 @@ from typing import ClassVar
 import pytest
 from validate.validate_lib import bootstrap_case as case
 
-WAIT = 0.5
+# Reached only when the items do not overlap, so a loaded runner has time to start a thread.
+WAIT = 30
 SLOW = 1.5
 DONE = r"^\[DONE\] {label} in (\d+(?:\.\d+)?)s$"
 PREFIX = "homelab-host-test-bootstrap-"
@@ -30,41 +31,27 @@ GREEN_STDERR = "bootstrap-host: the apt-get update took 7s\nReading package list
 
 
 class Overlap:
-    """Which items' script runs overlapped another's, and the most that ran at one moment.
+    """The order the items' script runs started in, and the most that ran at one moment.
 
     No run finishes before `quorum` runs have started, or WAIT has passed.
     """
 
-    def __init__(self, total: int, quorum: int = 0) -> None:
+    def __init__(self, quorum: int = 2) -> None:
         self.cond = threading.Condition()
-        self.total = total
         self.quorum = quorum
-        self.running: set[str] = set()
-        self.accompanied: set[str] = set()
-        self.done = 0
+        self.running = 0
         self.peak = 0
         self.started: list[str] = []
 
-    def enter(self, label: str) -> bool:
-        """Run `label`; True when another item ran beside it, or every other item had finished."""
+    def run(self, label: str) -> None:
+        """Run `label`, holding it until the quorum has started."""
         with self.cond:
-            if self.running:
-                self.accompanied |= self.running | {label}
-            self.running.add(label)
+            self.running += 1
+            self.peak = max(self.peak, self.running)
             self.started.append(label)
-            self.peak = max(self.peak, len(self.running))
             self.cond.notify_all()
-            company = self.cond.wait_for(
-                lambda: (
-                    (label in self.accompanied and len(self.started) >= self.quorum)
-                    or self.done == self.total - 1
-                ),
-                timeout=WAIT,
-            )
-            self.running.discard(label)
-            self.done += 1
-            self.cond.notify_all()
-            return bool(company)
+            self.cond.wait_for(lambda: len(self.started) >= self.quorum, timeout=WAIT)
+            self.running -= 1
 
 
 def _green_output(item: case.Planned) -> tuple[str, str]:
@@ -83,7 +70,7 @@ class FakeContainer:
     """A container whose script run answers from the planned item its label names."""
 
     planned: ClassVar[dict[str, case.Planned]] = {}
-    overlap: ClassVar[Overlap] = Overlap(0)
+    overlap: ClassVar[Overlap] = Overlap()
     misbehaving: str | None = None
     slow: str | None = None
 
@@ -129,8 +116,7 @@ class FakeContainer:
 
     def sh(self, script: str, timeout: int = 900) -> subprocess.CompletedProcess:
         item = self.item
-        if not self.overlap.enter(item.label):
-            return subprocess.CompletedProcess(script, 99, "", "ran alone")
+        self.overlap.run(item.label)
         if item.label == self.slow:
             time.sleep(SLOW)
         if item.label == self.misbehaving:
@@ -157,7 +143,7 @@ def _run(
     misbehaving: str | None = None,
     slow: str | None = None,
     prepare_seconds: float = 0.0,
-    quorum: int = 0,
+    quorum: int = 2,
     shard: tuple[int, int] | None = None,
 ):
     """Run every bootstrap case on fake containers; returns the cases and the overlap.
@@ -168,7 +154,7 @@ def _run(
     green = _green(tmp_path)
     gating = case.selected(case.plan(tmp_path, green), k3s_download=False)
     planned = {p.label: p for p in gating}
-    overlap = Overlap(len(planned), quorum)
+    overlap = Overlap(quorum)
 
     def made(out: Path) -> Path:
         out.mkdir(parents=True, exist_ok=True)

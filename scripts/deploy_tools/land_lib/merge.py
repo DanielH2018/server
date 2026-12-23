@@ -21,7 +21,7 @@ check has failed, as `pr-ci-red` (`failing_checks`). --arm-merge without --await
 dies: nothing in that run would merge the PR.
 
 A head that bumps a forward-only pin (`k3s_longhorn_version`, `k3s_metallb_version`) merges
-only after `pin_gate.gate_before_merge` passes it: on daniel-box, with DEPLOY_HOLD at `none`, no
+only after `pin_gate.gate_before_merge` passes it: with DEPLOY_HOLD at `none`, no
 bump of that pin already in flight, its runbook gates green and `homelab/upgrade-gates` posted
 on the head. `pin_gate.py`'s docstring has the order and what each step reads.
 

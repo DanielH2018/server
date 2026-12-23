@@ -1,7 +1,7 @@
 """crowdsec's manifests: the LAPI pod, the node agents, the jobs sidecar's code and the home-IP lookup."""
 
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
     NOBODY,
@@ -49,7 +49,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     the `lapi-register` initContainer on the crowdsec pod registers.
 
     The spec carries `roll_digest8` of the inputs that roll the crowdsec pod: the Deployment,
-    the `crowdsec-jobs` and `crowdsec-jobs-lib` ConfigMaps, and the `crowdsec-config` and
+    the `crowdsec-jobs` ConfigMap, and the `crowdsec-config` and
     `crowdsec-env` Secrets. So every change that rolls the pod renames the Job, and Flux runs
     it again. The node-agent DaemonSet rolls on its own inputs, which stay out: the Job tests
     the LAPI and the edge, not the agents.
@@ -66,12 +66,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     configmap = script_configmap(
         namespace,
         name,
-        {
-            script: role_file(ctx, f"files/{script}", rstrip=False),
-            "flux_job_connect.py": ctx["flux_job_connect"],
-            "flux_job_parse.py": ctx["flux_job_parse"],
-            "flux_job_verify.py": ctx["flux_job_verify"],
-        },
+        role_scripts(ctx, f"files/{script}"),
     )
     lapi = (
         f"http://crowdsec.{namespace}.svc.cluster.local:{ctx['crowdsec_k8s_lapi_port']}"

@@ -1,20 +1,12 @@
 """One Backblaze B2 native-API session: authorize, list a prefix, delete a version, set a retention.
 
-WHY. `scripts/backup/b2_drain.py` and `scripts/diagnostics/probe_lib/b2_api.py` each carried a
-private B2 client: their own `b2_authorize_account`, their own pagination and their own
-transport (`urllib` in one, `curl --config -` in the other). They disagreed on the one thing
-that matters for a listing: whether a B2 error ends it. Under curl without `--fail`, a 4xx
-arrived as an ordinary JSON body with no `files` and no `nextFileName`, so a listing refused
-mid-way by `transaction_cap_exceeded` ended as if the prefix were complete. Here every non-2xx
-raises `B2Error` carrying B2's own `code`.
+ERRORS. Every non-2xx raises `B2Error` carrying B2's own `code`. A listing refused mid-way by
+`transaction_cap_exceeded` therefore never reads as a complete prefix.
 
 TRANSPORT. `urllib`, in-process. The application key and the session token travel in request
-headers inside this process, so no argv exists for `ps` to show — the property `curl --config -`
-was chosen for, without the subprocess.
+headers inside this process, so no argv exists for `ps` to show.
 
-CREDENTIALS stay with the caller. The drain reads them from the environment because
-`scripts/backup/prune_backups.py` decrypts them and hands them over; the probe decrypts them itself
-with `sops`. This module never reads either source.
+CREDENTIALS stay with the caller. This module reads neither the environment nor `sops`.
 
 NOT THE BRIDGE. monitor-bridge authorizes against B2 with its own client in
 `k8s/roles/monitor-bridge/files/checks/b2.py`, on purpose: its gate needs a billed HTTP
@@ -115,11 +107,9 @@ class B2Session:
     """An authorized B2 session. Construction makes the `b2_authorize_account` call.
 
     `bucket_id` is set when the key is scoped to exactly one bucket and None otherwise. Only a caller that
-    accepts an account-wide key resolves a bucket by name, through `lookup_bucket`; the drain
-    refuses such a key rather than gaining reach over every bucket in the account.
+    accepts an account-wide key resolves a bucket by name, through `lookup_bucket`.
 
-    `class_c` counts every Class C transaction made (authorize, bucket lookup, list pages) and
-    `list_calls` counts list pages alone.
+    `class_c` counts every Class C transaction made (authorize, bucket lookup, list pages).
     """
 
     def __init__(
@@ -149,7 +139,6 @@ class B2Session:
         self.bucket_id = buckets[0].get("id") if len(buckets) == 1 else None
         self.capabilities = allowed.get("capabilities") or []
         self.class_c = 1
-        self.list_calls = 0
 
     def _call(self, api: str, payload: dict) -> dict:
         return self._transport(
@@ -199,7 +188,6 @@ class B2Session:
             if start_id:
                 payload["startFileId"] = start_id
             pages += 1
-            self.list_calls += 1
             self.class_c += 1
             page = self._call(api, payload)
             out.extend(page.get("files") or [])

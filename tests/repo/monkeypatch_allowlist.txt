@@ -20,7 +20,7 @@
 #
 # To see a file's count, lower its entry here by 1 and run the guard -- the failure names
 # the real number:
-#   uv run pytest tests/repo/ratchets/test_module_length_ratchet.py -k no_test_module_patches
+#   uv run pytest tests/repo/ratchets/test_allowlist_ratchets.py -k no_test_module_patches
 .claude/hooks/tests/bash_guards/test_block_footguns.py 2
 hosts/components/deploy-ui/tests/test_deploy_ui_app.py 1
 hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py 2
@@ -36,7 +36,6 @@ scripts/diagnostics/tests/probe_cli/test_probe.py 6
 scripts/diagnostics/tests/probe_cli/test_probe_log_secret_redaction.py 3
 scripts/diagnostics/tests/probe_landing/test_postflight.py 9
 scripts/diagnostics/tests/probe_landing/test_postflight_runner.py 3
-scripts/diagnostics/tests/probe_workloads/test_probe_b2_ledger.py 7
 scripts/diagnostics/tests/probe_workloads/test_probe_ha.py 3
 scripts/diagnostics/tests/ui_smoke/test_ui_smoke_helpers.py 2
 scripts/docs/tests/test_build_docs.py 12

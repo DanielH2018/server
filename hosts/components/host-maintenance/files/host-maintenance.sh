@@ -10,7 +10,8 @@
 #                    hosts with fwupd)
 # It prints the job's output on stdout, where the cron pipes it to `logger` under the job's old
 # tag, and writes the verdict to the node_exporter textfile as check JOB. Running it by hand is
-# safe and does what the cron does.
+# safe and does what the cron does. It exits 0 once the verdict is written, whichever it is, and 1
+# when it could not write one.
 #
 # WHY A WRAPPER. A cron that pipes its command straight into `logger` reports logger's exit
 # status and writes no textfile, so a job that failed every week, or stopped running, reads the
@@ -61,11 +62,10 @@ case "$JOB" in
     ;;
 esac
 
-write_check_textfile "$JOB" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || echo "textfile write failed (exit ${RC})" >&2
+((SUCCESS == 1)) || echo "${JOB} failed: exit ${RC}"
 
-# Cron ignores the exit code; it is non-zero after a failure so a run by hand reads the same way.
-((SUCCESS == 1)) || {
-  echo "${JOB} failed: exit ${RC}"
+# A failed job is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
+write_check_textfile "$JOB" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
+  echo "textfile write failed (exit ${RC})" >&2
   exit 1
 }

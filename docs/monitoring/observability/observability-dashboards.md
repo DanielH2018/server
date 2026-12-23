@@ -2,7 +2,7 @@
 
 Evidence and history behind `k8s/roles/observability/CLAUDE.md`, which keeps the rules a session loads on every touch of the role (#2925, #2993). The first half covers the Grafana boards: how a board round-trips, the panel-query traps a 2026-09-10 audit measured, and the B2 usage board that was removed. The second half covers the Grafana OIDC measurements, the four behaviours that make an idle telemetry stack look broken, the commands that exercise the pipeline end to end, and how Claude spend splits by session kind.
 
-Nothing tests the board half. `k8s/roles/observability/builder_lib/grafana.py:dashboards`, the board lists in `k8s/roles/observability/defaults/main.yml:observability_dashboard_folders` and the JSON under `k8s/roles/observability/files/` are the authority on what is provisioned; where a paragraph here disagrees with them, the tree is right.
+No test says whether a board's figures are true. `tests/services/dashboards/` checks labels, datasources and the Claude cost panels, and `tests/repo/_byte_rate_unit_row.py` and `tests/repo/_claude_service_name_row.py` check byte-rate units and the Claude selectors. `k8s/roles/observability/builder_lib/grafana.py:dashboards`, the board lists in `k8s/roles/observability/defaults/main.yml:observability_dashboard_folders` and the JSON under `k8s/roles/observability/files/` are the authority on what is provisioned; where a paragraph here disagrees with them, the tree is right.
 
 ## Seeding and round-tripping a board
 
@@ -34,7 +34,45 @@ returns data. CPU, memory and swap select `container!=""` and group by
 `container!=""` series carries a network counter. The dead `containergroup` variable, which read
 a Docker label no series has, was dropped.
 
-This board is the only compact view of host totals beside per-container usage.
+This board is the only compact view of host totals beside per-container usage. The host panels
+read node_exporter (`job=~"$server"`), one line per host, because cAdvisor's `id="/"` network
+series counts a pod's packet on the card, on `flannel.1` and on `cni0`.
+
+The cAdvisor scrape copies every node label onto each series, and a k3s upgrade plan changes the
+hash in `plan_upgrade_cattle_io_k3s_server`. Both copies of a series exist for about five minutes,
+so a `sum` over a container gauge reads double. A container gauge takes `max by (namespace, pod,
+container)`, and a container count counts distinct containers.
+
+## Eight ways a panel shows a number that is not true
+
+On 2026-12-22 each main figure on the home, server and NFL boards was worked out a second way,
+from the kernel, the device, the app or the source file. Every fault below sat behind a query that
+returned data.
+
+- **The metric is not the thing.** `node_cooling_device_cur_state{type="Processor"}` stays at 0
+  while an Intel chip throttles itself; `node_cpu_package_throttles_total` counts that. An NVMe
+  drive's temperature is its `Composite` sensor, because another can be stuck. The CPU of a
+  scraped process, `process_cpu_seconds_total`, is not the CPU of its host.
+- **An exact label match drops what is named differently.** The desktop app reports as
+  `service_name="claude-code-desktop"`, so a selector for `claude-code` alone showed $387 of a
+  day that cost about $1,300. Match `service_name=~"claude-code.*"`, and compare the total with
+  `claude_code_cost_usage_USD_total`.
+- **The aggregate picks the harmless end.** `min()` over filesystems shows the emptiest one.
+- **`count()` over `rate()` counts series.** A total over the time range is
+  `increase(...[$__range])` as an instant query. Summing `increase(...[$__rate_interval])` over a
+  chart's points gives an answer that changes with the panel's width. A legend's `sum` over a
+  daily level adds the days together, so two weeks of a disk at 9% wear read 117%.
+- **A ratio of raw `_sum` and `_count` is a mean since the process started.** Take the `rate()` of
+  both. Traefik records a closed websocket as one request of its whole lifetime, under `code="0"`,
+  so a response time leaves code 0 out.
+- **Home Assistant's exporter has its own rules.** `hass_entity_available` is 0 for an unknown
+  entity as well as an unavailable one. `hass_automation_triggered_count_total` rises twice per
+  run. `hass_fan_speed_percent` keeps its last value while the fan is off.
+- **`or vector(0)` turns a dead scrape into a zero.** Where a zero would mislead, use
+  `or 0 * count(<a series the same scrape always has>)`.
+- **Grafana fills in what the board leaves out.** With no thresholds set, a stat is green to 80
+  and red above it, and a gauge runs from 0 to 100. An instant Loki query answers with one
+  table, and a bar gauge draws only its last row unless `reduceOptions.values` is true.
 
 ## Two panels guard against an absent series
 
@@ -112,8 +150,8 @@ curve, because that check yields a pass/fail verdict rather than a series.
 collector is still live (`node-exporter` DaemonSet, `--collector.textfile.directory`), so the
 socket exists — but monitor-bridge cannot fill it: it runs `runAsNonRoot` with every capability
 dropped, and the directory is `root:root 0755`. That leaves a root host cron, and
-`scripts/lib/b2.py` already holds a tested B2 session that lists versions (`B2Session.list_files`)
-and `scripts/diagnostics/probe_lib/b2_ledger.py` a spend ledger, so the wrapper would be thin.
+`scripts/lib/b2.py` already holds a tested B2 session that lists versions (`B2Session.list_files`),
+so the wrapper would be thin.
 The trap is the number: `b2_list_files` sums CURRENT objects, while B2 bills stored bytes
 including hidden versions until lifecycle clears them after 7 days. `check_b2_storage` uses
 `b2_list_versions` for exactly that reason. A gauge built on the cheaper call and labelled
@@ -252,8 +290,8 @@ with no plumbing:
 
 ```bash
 otelq ready                       # expect 200 from loki, prometheus and tempo
-otelq labels --name service_name  # expect claude-code
-otelq logs '{service_name="claude-code"}' --stream --since 1h --limit 5
+otelq labels --name service_name  # expect claude-code and claude-code-desktop
+otelq logs '{service_name=~"claude-code.*"}' --stream --since 1h --limit 5
 otelq metric 'group by (__name__) ({__name__=~"claude.*"})' --rows
 ```
 
@@ -271,7 +309,7 @@ curl -s http://<otel-collector>:8889/metrics | grep -v '^#' | sed 's/{.*//' | so
 # Logs — expect user_prompt / assistant_response / tool_decision / tool_result / api_request.
 # The `query=` key and an explicit `start` are both required; omitting either returns empty.
 curl -s -G http://<loki>:3100/loki/api/v1/query_range \
-  --data-urlencode 'query={service_name="claude-code"}' \
+  --data-urlencode 'query={service_name=~"claude-code.*"}' \
   --data-urlencode 'limit=300' --data-urlencode 'start=<unix-nanoseconds>' \
   | grep -o '"event_name":"[a-z_]*"' | sort | uniq -c
 

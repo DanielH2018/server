@@ -228,6 +228,8 @@ groups:
       node_hwmon_temp_celsius{origin="daniel-box", chip!~".*nvme_.*"}
       >=
         (
+            (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-box", chip=~"i2c_.*"} > 20) <= 150))
+          or
             (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-box"} > 20) <= 150))
           or
             (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-box"} > 20) <= 150))
@@ -246,8 +248,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
       node_hwmon_temp_celsius{origin="daniel-pi", chip!~".*nvme_.*"}
@@ -269,8 +271,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
       node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*"}
@@ -292,8 +294,8 @@ groups:
         }}C.
       description: >-
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
-        for an hour. The limit is 90% of the sensor's declared max, else its declared crit, else its rated
-        maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+        for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
+        crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureNotReporting
     expr: |
       up{job="node", origin="daniel-box"} == 1

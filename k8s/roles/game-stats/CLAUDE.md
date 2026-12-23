@@ -12,7 +12,7 @@ netpol-baseline Loki policy and the claim.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=game-stats` gates the rollout
-- **Image:** `python` (`game_stats_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `valheim-stats-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
@@ -30,17 +30,17 @@ netpol-baseline Loki policy and the claim.
   The job renders from the `metrics` item on this role's `containers_list` entry, which is
   where `:9420` is defined; the Deployment and Service read it back through `metrics_port`.
   The script reads `METRICS_PORT` with no default, so the port has no second copy.
-- Stock `python` (`game_stats_k8s_image`), not an `image-builder` build: the script and `stats_lib.py` are
+- Stock `python` (`k8s_python_image`), not an `image-builder` build: the script and `stats_lib.py` are
   pure stdlib, so a build would add a layer and change nothing that runs.
   The exposition stays hand-written rather than prometheus_client for the same reason
-  (`k8s/roles/game-stats/defaults/main.yml:DECIDED: stock python`).
+  (`k8s/roles/game-stats/builder.py:DECIDED: stock python`).
   **Not because a built image could not be pulled here.** Every node pulls a built image
   from GHCR (`k8s/vars.yml:k8s_ghcr_pull_host`), and `k8s/roles/ical-proxy/` is the live
   proof.
 - **The builder writes the script ConfigMap**:
-  `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and `stats_lib.py`
-  with `role_file`. The scripts are Jinja-hostile, since Prometheus exposition carries
-  `{…}`, and `role_file` reads a file's text without rendering it.
+  `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and what it imports
+  with `role_scripts`. The scripts are Jinja-hostile, since Prometheus exposition carries
+  `{…}`, and `role_scripts` reads a file's text without rendering it.
 - **A script edit rolls the pod with no annotation of the role's own.** The edit changes the
   render, and the renderer's restart checksum hashes the ConfigMap the pod
   mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).

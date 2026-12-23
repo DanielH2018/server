@@ -11,7 +11,7 @@ from validate import jinja_bash_collisions as v
 CENSUS_MEMBERS = frozenset(
     {
         "k8s/roles/traefik/templates/config/traefik.yml.j2",
-        "k8s/templates/cron-worktree.j2",
+        "k8s/templates/Dockerfile-sports-python.j2",
     }
 )
 

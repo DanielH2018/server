@@ -14,8 +14,7 @@ Three verdicts, one per direction a write moves the cluster:
 - Setting `DEPLOY_HOLD` to a reason gets no verdict here. It stops promotion, which is the
   safe direction, so an agent may set a hold without asking.
 
-It lives beside `block-footguns.py` rather than in it to keep that file under the module
-length cap. `TAG_MOVES` is exported because the hook's binary gate reads it.
+`TAG_MOVES` is exported because the hook's binary gate reads it.
 """
 
 from _hook_common import invokes, strip_shell_keywords

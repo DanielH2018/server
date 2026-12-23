@@ -1,7 +1,7 @@
 """bazarr's manifests: the Deployment, its caller fence, and the daily providers check."""
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import opaque_secret, role_file
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.homepage_tiles import netpol_callers
 
@@ -130,9 +130,7 @@ def providers_check_configmap(ctx: Context) -> Manifest:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": CHECK, "namespace": ctx["k8s_namespace"]},
-        "data": {
-            "providers_check.py": role_file(ctx, "files/providers_check.py") + "\n"
-        },
+        "data": role_scripts(ctx, "files/providers_check.py"),
     }
 
 
@@ -151,7 +149,7 @@ def providers_check_secret(ctx: Context) -> Manifest:
 def providers_check_cronjob(ctx: Context) -> Manifest:
     container = {
         "name": CHECK,
-        "image": ctx["bazarr_k8s_providers_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/providers_check.py"],
         "env": [

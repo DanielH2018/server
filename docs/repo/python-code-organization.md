@@ -311,41 +311,30 @@ with the repo's own target, `except A, B:` included.
 and its two companions, non-vacuity and a measured transport. They apply to every validator or
 guard in this tree.
 
-**Length and `monkeypatch` are ratcheted.** A module may be 450 code lines and a test
-module 400. A code line holds a token that is neither a comment nor part of a docstring,
-so blank lines, comments and docstrings are free and the cap never argues for deleting
-documentation. A test module may patch no first-party module at all — a
-patch on the standard library is not counted, because no seam here can remove one. A test
-module may hold no test whose body is a copy of another test's, in any module:
-`scripts/dev/duplicate_tests.py` defines a copy, and the remedy is one parametrized test or
-one census row. The files
-already past any of these limits are listed one per line in
-`tests/repo/module_length_allowlist.txt`,
-`tests/repo/monkeypatch_allowlist.txt` and
-`tests/repo/copied_tests_allowlist.txt`, with the number each stands at today, and
-`tests/repo/ratchets/test_module_length_ratchet.py` fails when one grows past its line, when a
-file over a cap has no line, when a file that has come back under its cap keeps one, and when
-a file has shrunk below its line without the line following it down — an entry records what
-the file is today, and the gap between the two would be regrowth headroom nothing reports. The
-rules themselves are in `tests/_ratchet.py`. The monkeypatch counter is
-`tests/_ratchet_patches.py`, whose docstring is where the counting heuristic's blind
-spots are written down.
+**A Python file holds at most 1,000 lines.** The limit is the same for a module and a test
+module, and no file is exempt. The `python-files-are-at-most-1000-lines` row of
+`tests/repo/census_rows/test_census_rows_python.py` enforces it. Split a file near the limit
+where each piece reads alone.
+
+**`monkeypatch` and copied tests are ratcheted.** A test module may patch no first-party
+module at all — a patch on the standard library is not counted, because no seam here can
+remove one. A test module may hold no test whose body is a copy of another test's, in any
+module: `scripts/dev/duplicate_tests.py` defines a copy, and the remedy is one parametrized
+test or one census row. The files already past either limit are listed one per line in
+`tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt`, with the
+number each stands at today. `tests/repo/ratchets/test_allowlist_ratchets.py` fails when a
+file grows past its line, when a file over a limit has no line, when a file whose count is 0
+keeps one, and when a file has shrunk below its line without the line following it down — an
+entry records what the file is today, and the gap between the two would be regrowth headroom
+nothing reports. The rules themselves are in `tests/_ratchet.py`. The monkeypatch counter is
+`tests/_ratchet_patches.py`, whose docstring is where the counting heuristic's blind spots are
+written down.
 
 It also diffs both lists against `origin/master`, so an entry only ever falls or is deleted
-and the lists shrink to nothing as the splits land. A path may be added to a list only when
-`origin/master` does not track the file — it is new, or renamed — or when the same commit
-changes the guard and leaves the file itself alone, since a widened rule finds files that
-were always over, and a file that was always over has the content it had on the base.
-
-**The length cap prompts a decision; it does not force a split** (#3661). Split a module
-where each piece reads alone. A split whose piece calls methods only its parent defines, or
-copies a literal it may not import, adds an interface and hides nothing. Such a module stays
-whole, and its length entry ends `# conjoined: <why>`. The ratchet accepts that entry as an
-addition. It accepts a rise only in a diff that rewrites the reason to name the new max, so
-growth restates the decision and the number it approves. A reason names one line count at
-most, the max it approves; the earlier raises are in the commit history, not on the line.
-The `# DECIDED:` marker at the top of `module_length_allowlist.txt` is the ruling.
-The monkeypatch list takes no reason, because a seam can always remove a patch.
+and the lists shrink to nothing. A path may be added to a list only when `origin/master` does
+not track the file — it is new, or renamed — or when the same commit changes the guard and
+leaves the file itself alone, since a widened rule finds files that were always over, and a
+file that was always over has the content it had on the base.
 
 That comparison
 skips, saying which reason, when `origin/master` is unreadable: a shallow CI checkout has no
@@ -369,9 +358,9 @@ erases it.
 - **A task file has no render, so the structural read is a parse.** Read `tasks/*.yml` through
   `yaml_fast` or `_helpers.walk_tasks`. Convert a regex over YAML or TOML text to a parse only
   where its claim survives the parse unchanged.
-- **The three ratchet lists are a different subject.** `tests/repo/module_length_allowlist.txt`,
-  `tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt` run on
-  one harness, `tests/_ratchet.py`, and none records a textual read.
+- **The two ratchet lists are a different subject.** `tests/repo/monkeypatch_allowlist.txt`
+  and `tests/repo/copied_tests_allowlist.txt` run on one harness, `tests/_ratchet.py`, and
+  neither records a textual read.
 
 ## Why the check rules exist
 
@@ -409,8 +398,8 @@ behind them.
   `sys.path` leak into a test failure.
 - `scripts/deploy_tools/land_lib/outcome.py`: exit code and verdict constructed
   together and validated in `__init__`, so "printed without its verdict" is unrepresentable.
-- `tests/services/monitor_bridge/test_monitor_bridge_modules.py`: a ship list guarded in both
-  directions against the tree.
+- `scripts/lib/import_closure.py`: what a pod script ships with is read from its imports, so no
+  list can disagree with them.
 - `tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py`: a synthesized missing
   module must produce `No module named 'bridge.config'`.
 - `pyproject.toml` `addopts`: `-p leakguard` makes "does a test reach the network" a runner

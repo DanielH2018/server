@@ -579,7 +579,7 @@ from the kit alone* in `docs/recovery/break-glass.md` puts the pages in order. E
 kind cluster, with fixture tags and a stand-in for the restores. It creates `sops-age` after step 6
 rather than at step 4, to show that the closure cannot decrypt without it.
 
-**Before step 1**, H1's steps 1 to 3 have run: k3s is installed, `cluster-base` is applied under
+**Before step 1**, three things are in place: k3s is installed, `cluster-base` is applied under
 `kustomize-controller`'s field manager, and the read-only token exists.
 
 ```bash
@@ -739,7 +739,7 @@ root and the `flux_sync_suspend` key set to `true`.
 
 ### Why the root is withheld, not suspended
 
-H1's order applied the root suspended and resumed it after the restores. Here the root comes
+The root comes
 from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
 suspended sync render, and it never renders `suspend: false` (D5.1b). A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and
@@ -1120,9 +1120,7 @@ line, and `prod` is reported equal to `last-good` only when both digests were re
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so a reset of
 `prod` after a failed bump would re-apply the older version over upgraded objects. A k8s role
 whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. Three rules in
-`scripts/deploy_tools/promote_lib/forward_only.py` follow from it. The plan is
-`docs/archive/host/h1-cluster-config-to-flux.md`, *Forward-only tags and the
-promote rule*.
+`scripts/deploy_tools/promote_lib/forward_only.py` follow from it.
 
 - **A hold without a reset.** `decide` names, in its `no_reset` output, each forward-only tag
   whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of
@@ -1777,6 +1775,10 @@ the apply, because a Job's pod template is immutable. The census in
   mounts a ConfigMap whole and `<script>.py` is one of its keys. No `-c`, no `-m` and no
   shell. The one exception is the pre-pull Job's fixed no-op (*The pre-pull Job*). Each ConfigMap a Job mounts ends its name in `-<digest8>` of its content
   (`configmap_digest8`). The Job's spec names the ConfigMap, so a script fix renames the Job.
+  A builder ships a script with `scripts/renderer/builders/payload.py:role_scripts`, which reads
+  the script's imports and adds each module they reach
+  (`scripts/lib/import_closure.py:closure`). To give a script a shared module, import it. An
+  import that would not ship fails the render.
 - **`backoffLimit`.** Every Job sets one: 1 for a snapshot Job, 3 for a pre-pull Job (*The
   pre-pull Job*), 0 for a soak or verify Job, and a mutation Job's own value, with its reason
   beside it.
@@ -1797,8 +1799,7 @@ the apply, because a Job's pod template is immutable. The census in
 - **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
   client, shipped byte-identical beside a script as the helper is. The
   `pod-scripts-share-one-kube-client` row (`tests/repo/_kube_client_row.py`) fails a pod script
-  that reads the ServiceAccount token without it. `digest_job` ships it for a
-  caller that passes `kube_client=True`.
+  that reads the ServiceAccount token without it.
 - **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
   parses it through `scripts/renderer/job_files/flux_job_parse.py`, shipped byte-identical
   beside it as the helper is. `parse_prom_result` raises on a `"data": null`, so a malformed

@@ -6,8 +6,8 @@
 # homelab-ucf-dist.timer runs it every hour on every host. It writes check `ucf-dist` with
 # success 1 when no such copy under /etc is older than GRACE_S, and 0 otherwise, plus
 # homelab_ucf_dist_pending_files with the count of those older copies. It prints each one's
-# path, so `journalctl -t ucf-dist` names them. It exits non-zero only when find cannot read
-# /etc or the textfile write fails. Running it by hand is safe and does what the timer does.
+# path, so `journalctl -t ucf-dist` names them. A find that cannot read /etc writes 0. It
+# exits non-zero only when the textfile write fails. Running it by hand is safe and does what the timer does.
 #
 # WHY. When an upgrade brings a new version of a ucf-managed config file that carries a local
 # edit, ucf keeps the installed file and leaves the new one beside it as *.ucf-dist. dpkg does
@@ -48,9 +48,11 @@ NOW=$(date +%s)
 # dpkg writes none under --force-confold.
 if ! FOUND=$(find "$ETC_DIR" -xdev \( -name '*.ucf-dist' -o -name '*.dpkg-dist' \) -printf '%C@ %p\n' 2>&1); then
   echo "find ${ETC_DIR} failed: ${FOUND}"
-  write_check_textfile ucf-dist 0 "$NOW" "$DEADLINE_S" ||
+  write_check_textfile ucf-dist 0 "$NOW" "$DEADLINE_S" || {
     echo "textfile write failed" >&2
-  exit 1
+    exit 1
+  }
+  exit 0
 fi
 OVERDUE=$(awk -v cutoff=$((NOW - GRACE_S)) \
   'NF && int($1) < cutoff { sub(/^[^ ]+ /, ""); print }' <<<"$FOUND" | sort)

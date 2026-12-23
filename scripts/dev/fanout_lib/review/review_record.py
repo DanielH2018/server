@@ -1,7 +1,6 @@
 """What one `--review` batch records: its phases, the findings, and the PR comment built from them.
 
-Split from `review.py`, which runs the phases, so the record's shape and its rendering can grow
-without that module crossing its length cap. `review.py` re-exports every name here.
+Split from `review.py`, which runs the phases. `review.py` re-exports every name here.
 """
 
 import json

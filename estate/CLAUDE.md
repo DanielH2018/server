@@ -10,7 +10,7 @@ pin and the CI contexts. They live in `estate/vars.yml`.
 | The variable describes | File |
 |---|---|
 | the estate: a name, a subnet, a schedule every plane shares | `estate/vars.yml` |
-| the cluster: a CIDR, a VIP, a namespace, a k8s image pin | `k8s/vars.yml` |
+| the cluster: a CIDR, a VIP, a namespace, an image pin that several k8s roles run | `k8s/vars.yml` |
 | every host: a package list, a `has_*` default | `hosts/vars.yml` |
 | one host | `hosts/<host>/vars.yml` |
 | one component or role, and nothing else reads it | that component's or role's `defaults/main.yml` |

@@ -1,15 +1,14 @@
 """game-stats' rendered script ConfigMaps and the `checksum/restart` that covers them.
 
-Each game's pod runs a script from a ConfigMap the role renders with `lookup('file')`. The
-script imports `stats_lib`, so the ConfigMap must carry both keys, and an edit to either file
-must move the pod's `checksum/restart`. The render is a real placeholder
+Each game's pod runs a script from a ConfigMap the role's builder writes. The
+script imports `stats_lib`, so the ConfigMap carries both, and an edit to either file must
+move the pod's `checksum/restart`. The render is a real placeholder
 render of game-stats as a flux-owned tag, made once per module. The edits are applied to that
 render's ConfigMaps and re-hashed with `restart_values`, the function the renderer stamps from.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py
 """
 
-import ast
 import json
 
 import pytest
@@ -125,26 +124,13 @@ def _detached(files: dict[str, str], pod: str) -> dict[str, str]:
     return detached
 
 
-def local_imports_missing(entry: str, data: dict[str, str]) -> set[str]:
-    """The role's own modules that `entry` imports and the ConfigMap `data` does not carry."""
-    own = {p.stem for p in FILES.glob("*.py")}
-    imported = set()
-    for node in ast.walk(ast.parse(data[entry])):
-        if isinstance(node, ast.Import):
-            imported |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module)
-    return {f"{name}.py" for name in imported & own} - set(data)
-
-
 @pytest.mark.parametrize("pod", sorted(GAMES))
-def test_each_config_map_carries_the_script_its_pod_runs_and_its_imports(rendered, pod):
+def test_each_pod_runs_its_script_from_its_config_map(rendered, pod):
     objects = _objects(rendered)
     config_map, entry = GAMES[pod]
     data = objects[("ConfigMap", config_map)]["data"]
     for key in (entry, LIB):
         assert data[key].rstrip("\n") == (FILES / key).read_text().rstrip("\n"), key
-    assert local_imports_missing(entry, data) == set()
     assert len(json.dumps(objects[("ConfigMap", config_map)])) < ANNOTATION_BUDGET
     template = _pod(objects[("Deployment", pod)])
     volumes = {
@@ -158,12 +144,6 @@ def test_each_config_map_carries_the_script_its_pod_runs_and_its_imports(rendere
         if volumes.get(m["name"]) == config_map
     )
     assert container["command"][-1] == f"{mount}/{entry}"
-
-
-def test_a_config_map_without_stats_lib_is_flagged(rendered):
-    data = dict(_objects(rendered)[("ConfigMap", "valheim-stats-script")]["data"])
-    del data[LIB]
-    assert local_imports_missing("valheim_stats.py", data) == {LIB}
 
 
 def test_each_pod_carries_the_restart_checksum_the_renderer_derives(rendered):

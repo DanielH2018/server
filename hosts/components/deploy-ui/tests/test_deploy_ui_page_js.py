@@ -352,7 +352,7 @@ def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_c
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     page = PAGE.read_text()
     assert '<meta name="viewport" content="width=device-width,initial-scale=1">' in page
-    assert "@media (max-width:700px)" in page and "td.w,td.at{flex-basis:100%" in page
+    assert "@media (max-width:700px)," in page and "td.w,td.at{flex-basis:100%" in page
     html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
     assert '<td class="w"><a href=' in html
     assert '<td class="t" data-l="in state">1m 05s</td>' in html

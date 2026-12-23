@@ -1,8 +1,4 @@
-"""The tag-kind census row: a per-tag kind's suffix is spelled only in `lib/tag_kinds.py`.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The tag-kind census row: a per-tag kind's suffix is spelled only in `lib/tag_kinds.py`."""
 
 import re
 

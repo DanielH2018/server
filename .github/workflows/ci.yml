@@ -1089,8 +1089,7 @@ jobs:
           kubectl -n flux-system logs deployment/source-controller --tail=100 || true
           kubectl -n flux-system logs deployment/kustomize-controller --tail=200 || true
 
-  # Target slice H3's host packages (docs/archive/host/h3-pi-pilot.md, *CI (builds,
-  # never signs)*), in two jobs. `host_packages_build` renders every package at the head and at
+  # The host packages, built and never signed, in two jobs. `host_packages_build` renders every package at the head and at
   # the merge base on every run, with no path filter, because a vars.yml edit can change a
   # render. When no rendered tree differs, its build and lint steps skip and it ends green.
   # Otherwise it builds both renders with the pinned nfpm, lints them, and hands the build on:

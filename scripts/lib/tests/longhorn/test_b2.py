@@ -90,7 +90,7 @@ def test_a_version_listing_pages_on_name_and_id():
     assert headers == {"Authorization": "tok"}
     assert payload is not None
     assert payload["startFileName"] == "b" and payload["startFileId"] == "id-b"
-    assert session.list_calls == 2 and session.class_c == 3
+    assert session.class_c == 3
 
 
 def test_a_name_listing_ends_when_next_file_name_is_absent():

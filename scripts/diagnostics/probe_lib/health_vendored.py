@@ -1,7 +1,7 @@
 """The workloads a role's vendored files declare, for `probe.py health` and `probe.py shed-set`.
 
-H1's plumbing roles keep what Flux applies besides their templates in two places (H1,
-contracts.md *Vendored files*): upstream manifests byte for byte under `files/upstream/`, and
+H1's plumbing roles keep what Flux applies besides their templates in two places
+(contracts.md, *Vendored files*): upstream manifests byte for byte under `files/upstream/`, and
 the kustomize patches the role's generated `kustomization.yaml` lists under `files/patches/`.
 Neither is a Jinja template, so `rendered_docs()` and the template render in health.py never
 read them. Without this module, `metallb` and `longhorn` would resolve no workload and pass the

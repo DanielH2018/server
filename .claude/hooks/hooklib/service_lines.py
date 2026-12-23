@@ -1,9 +1,7 @@
 """The SessionStart banner's service section: down scrape targets.
 
-Split out of session-health.py, which sat at exactly its 600-line cap with no headroom
-(tests/_ratchet.py), the same reason `worktree_lines` was split before it. Package
-name is `hooklib`, not `lib`, so it never shares a namespace-package name with `scripts/lib`
-(see session-health.py's own import comment).
+The package name is `hooklib`, not `lib`, so it never shares a namespace-package name with
+`scripts/lib` (see session-health.py's own import comment).
 
 Every function here takes its subprocess runner as an argument rather than importing one.
 That is what lets `session-health.py` keep a `_run` bound to the repo directory while a test

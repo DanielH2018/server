@@ -47,7 +47,7 @@ HUMAN_ANSWER_MS = 1000
 REMEMBERED_GRANT_MS = 3000
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
-STREAM = '{service_name="claude-code"}'
+STREAM = '{service_name=~"claude-code.*"}'
 KEPT = (
     "event_name",
     "event_timestamp",

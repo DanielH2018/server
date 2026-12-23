@@ -19,8 +19,7 @@ tighter or looser allow-list than the baseline
   policies actually fence what they claim to. Its legs and its readiness gate both read the
   target table `netpol_baseline_probe_targets` in `defaults/main.yml`. Add a target as a row
   there, never as a second Job.
-- **Pins no image.** The Job runs the image the renderer passes every verify Job
-  (`flux_job_image`), so an image bump cannot change this role.
+- **Pins no image.** The Job runs `k8s_python_image`, the image every verify Job runs.
 - **`netpol_baseline_scope: namespace`** — the baseline selects every pod in the namespace
   EXCEPT one carrying `netpol-baseline-exempt` (a workload with its own, tighter policy). Set
   to `label` to scope to opt-in pods only; `netpol_baseline_enforced: false` disables

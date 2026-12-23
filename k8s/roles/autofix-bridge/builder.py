@@ -1,8 +1,8 @@
 """autofix-bridge's manifests: its modules' ConfigMap, the Deployment and the checks Service."""
 
-from pathlib import Path
-
+from lib.repo_paths import MONITOR_BRIDGE_FILES, SCRIPTS
 from renderer.builders import edge, workload
+from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 
@@ -19,21 +19,23 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def script_configmap(ctx: Context) -> Manifest:
-    """The bridge's Python modules, one flat key per `autofix_bridge_modules` entry.
+def _modules(ctx: Context) -> dict[str, str]:
+    """`autofix.py` and each module it imports, by its path under /app."""
+    return role_scripts(ctx, "files/autofix.py", roots=(MONITOR_BRIDGE_FILES, SCRIPTS))
 
-    The Deployment mounts each key back at its entry's `path` under /app. The ConfigMap is
+
+def script_configmap(ctx: Context) -> Manifest:
+    """The bridge's Python modules, one flat key each.
+
+    The Deployment mounts each key back at its module's path under /app. The ConfigMap is
     one of the role's manifests, so the renderer's `checksum/restart` hashes it into the pod
-    template. Each key holds its source file's text, ending in one newline.
+    template.
     """
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": SCRIPT, "namespace": ctx["k8s_namespace"]},
-        "data": {
-            module["name"]: Path(module["src"]).read_text().rstrip() + "\n"
-            for module in ctx["autofix_bridge_modules"]
-        },
+        "data": {flat_key(path): text for path, text in _modules(ctx).items()},
     }
 
 
@@ -41,7 +43,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
     namespace = ctx["k8s_namespace"]
     container = {
         "name": NAME,
-        "image": ctx["autofix_bridge_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/autofix.py"],
         "ports": [{"name": "checks", "containerPort": port}],
@@ -132,10 +134,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
                             "name": SCRIPT,
                             "configMap": {
                                 "name": SCRIPT,
-                                "items": [
-                                    {"key": module["name"], "path": module["path"]}
-                                    for module in ctx["autofix_bridge_modules"]
-                                ],
+                                "items": key_items(_modules(ctx)),
                             },
                         },
                         {"name": "autofix-bridge-tmp", "emptyDir": {}},

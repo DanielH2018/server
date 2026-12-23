@@ -1,9 +1,9 @@
 """The maintainer-script lint: every rendered script holds only the line shapes C5 allows.
 
-H3's *Package rules*: `postinst` reloads systemd and starts reconcile without blocking,
+`postinst` reloads systemd and starts reconcile without blocking,
 `prerm` stops the package's own `homelab-*` units only on `remove`, and `preinst` refuses a
 hostname mismatch. Nothing else runs as root at install time. The whitelist admits no
-`dpkg-divert` line; H7's *In-place edits* adds those shapes with the first diversion.
+`dpkg-divert` line, because no package ships a divert (ADR-0029).
 
 The whitelist and `lint_script` live in `scripts/validate/host_packages.py`, which CI's
 `host_packages` job runs over each build. The tests here run it over every package the tree

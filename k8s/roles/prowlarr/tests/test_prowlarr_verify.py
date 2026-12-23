@@ -21,10 +21,11 @@ from _netpol_peers import may_admit_on
 import flux_job_verify
 import prowlarr_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, REPO, SECRETS
+from lib.repo_paths import BUILDER_FILE, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -139,15 +140,12 @@ def stubs(tmp_path_factory):
 def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
 
-    The seeds' file reads take arr-notification, `cluster-vars.source` and `flux_job_connect.py`,
-    so the copy holds those too, laid out as the repo lays them out.
+    The seeds' file reads take arr-notification and `cluster-vars.source`, so the copy holds
+    those too, laid out as the repo lays them out.
     """
     roles = tree / "k8s" / "roles"
     for role in (TAG, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, roles / role)
-    helper = tree / cluster.FLUX_JOB_CONNECT.relative_to(REPO)
-    helper.parent.mkdir(parents=True)
-    shutil.copy(cluster.FLUX_JOB_CONNECT, helper)
     (tree / "secrets").mkdir()
     shutil.copy(
         SECRETS / "cluster-vars.source", tree / "secrets" / "cluster-vars.source"
@@ -251,16 +249,12 @@ def test_prowlarrs_fence_admits_the_control(flipped, stubs):
     assert 9696 in admitted
 
 
-def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
+def test_the_flipped_job_runs_the_shared_python_image_without_a_token(flipped):
     pod = _job(flipped)["spec"]["template"]["spec"]
     (container,) = pod["containers"]
     assert pod["automountServiceAccountToken"] is False
     assert pod["securityContext"]["runAsNonRoot"] is True
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
@@ -277,7 +271,7 @@ def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
 
 
 def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a read of another role's file.
+    """The Job's image comes from `render_tag`, never a read of another role's file.
 
     A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
     changes, and `land.sh`'s cross-role scan reads the builder too.
@@ -289,5 +283,5 @@ def test_the_verify_job_reads_no_other_roles_file():
         if isinstance(node, ast.FunctionDef) and node.name == "verify_job"
     ]
     segment = ast.get_source_segment(source, verify_job)
-    assert segment and "role_file(" in segment
+    assert segment and "role_scripts(" in segment
     assert cross_role_files(segment) == []

@@ -8,8 +8,6 @@ zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb
 # The one user that may write: the tagger and a break-glass push. Its password is the SOPS key
 # `zot_writer_password`. Everyone else may only read.
 zot_k8s_writer_user: homelab-writer
-# The tagger's interpreter: standard library only, as flux_job_connect.py requires.
-zot_k8s_tagger_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below

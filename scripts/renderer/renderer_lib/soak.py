@@ -13,11 +13,8 @@ docs/deploy/flux-deploy-plane.md, *The soak Job*, is the operator's view. The bu
   outlives it;
 - `cluster/soak/`: the Job `soak-<spec digest8>` in `flux-system`, which runs
   `scripts/renderer/job_files/flux_soak.py` with R's SHA in its arguments; the ConfigMap
-  `soak-<content digest8>` holding that script, its read layer `soak_reads.py`, its pod
-  reader `soak_pods.py`, its first-store reader `soak_stores.py`, byte copies of
-  `flux_job_connect.py`, `flux_job_parse.py` and `scripts/deploy_tools/changed_set.py`, and
-  `services.json`, the
-  per-service map W reads; and the ServiceAccount `soak` with its RBAC, whose pod and ReplicaSet reads are a ClusterRole.
+  `soak-<content digest8>` holding that script, a byte copy of each module it imports, and
+  `services.json`, the per-service map W reads; and the ServiceAccount `soak` with its RBAC, whose pod and ReplicaSet reads are a ClusterRole.
 
 `services.json` maps each published tag to the longest `for:` among the Prometheus rules that
 can page for it, critical or `verify="true"` and neither `shadow` nor `soak: "false"`, and to
@@ -45,7 +42,8 @@ from lib import prom_duration, yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
-from lib.estate import shared_vars
+from lib.estate import group_var, shared_vars
+from lib.import_closure import closure
 from lib.repo_paths import JOB_FILES, K8S_ROLES, REPO, SCRIPTS
 from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import (
@@ -65,19 +63,11 @@ from renderer.renderer_lib.ordering import (
 )
 
 SOAK = "soak"
-FILES = JOB_FILES
-SCRIPT = FILES / "flux_soak.py"
-READS = FILES / "soak_reads.py"
-PODS = FILES / "soak_pods.py"
-STORE_RECORDS = FILES / "soak_stores.py"
-HELPER = FILES / "flux_job_connect.py"
-PARSE = FILES / "flux_job_parse.py"
-CHANGED_SET = SCRIPTS / "deploy_tools" / "changed_set.py"
-CONDITIONS = SCRIPTS / "lib" / "k8s_conditions.py"
-TAG_KINDS = SCRIPTS / "lib" / "tag_kinds.py"
+SCRIPT = JOB_FILES / "flux_soak.py"
+# Where the soak's imports come from, beside its own directory. Each ships flat.
+SHARED = (SCRIPTS / "deploy_tools", SCRIPTS / "lib")
 SERVICES = "services.json"
 RULES = K8S_ROLES / "observability" / "files" / "rules"
-FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
 MOUNT = "/opt/soak"
 SA_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 # The SHA `digests.json` records `soak` at, so R's own SHA never moves its footprint.
@@ -341,15 +331,7 @@ def soak_files(
         "kind": "ConfigMap",
         "metadata": {"name": "", "namespace": FLUX_NAMESPACE},
         "data": {
-            SCRIPT.name: SCRIPT.read_text(),
-            READS.name: READS.read_text(),
-            PODS.name: PODS.read_text(),
-            STORE_RECORDS.name: STORE_RECORDS.read_text(),
-            HELPER.name: HELPER.read_text(),
-            PARSE.name: PARSE.read_text(),
-            CHANGED_SET.name: CHANGED_SET.read_text(),
-            CONDITIONS.name: CONDITIONS.read_text(),
-            TAG_KINDS.name: TAG_KINDS.read_text(),
+            **{name: f.read_text() for name, f in closure(SCRIPT, SHARED).items()},
             SERVICES: json.dumps(services, sort_keys=True, indent=1) + "\n",
         },
     }
@@ -394,12 +376,7 @@ def soak_files(
                         {
                             # D5.3b3's annotation query selects `container="soak"`.
                             "name": SOAK,
-                            "image": str(
-                                as_object(
-                                    yaml_fast.safe_load(FLUX_DEFAULTS.read_text()),
-                                    str(FLUX_DEFAULTS),
-                                )["flux_job_image"]
-                            ),
+                            "image": group_var("k8s_python_image"),
                             "command": ["python3", f"{MOUNT}/{SCRIPT.name}"],
                             "args": [part for pair in args.items() for part in pair],
                             "env": [

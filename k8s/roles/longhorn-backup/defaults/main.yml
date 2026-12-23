@@ -4,15 +4,15 @@
 
 # DECIDED: forward-only. A failed revision of this tag holds and leaves `prod`, because a reset to
 # a revision before a disarm would re-arm B2 and restart the transaction-cap spiral. The hold
-# clears only by hand: `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`. Full
-# analysis: the H1 plan's *Forward-only tags and the promote rule*.
+# clears only by hand: `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`. The
+# rule is docs/deploy/flux-deploy-plane.md, *Forward-only tags*.
 flux_forward_only: true
 
 # DECIDED: never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux
 # delete it, and a lingering RecurringJob keeps running with its own `retain`. With prune: false a
 # render that drops an object leaves it live. The cost is that an object removed here stays live
-# until the operator deletes it (**operator-only**). Full analysis: the H1 plan's *Plumbing tags
-# are never pruned*.
+# until the operator deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
+# *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 k8s_autodeploy: false
@@ -55,10 +55,8 @@ k3s_longhorn_backup_prefix: longhorn
 #
 # The storm is failure-driven — a failed sync returns before LastSyncedAt is set, so the gate
 # never closes and every watch event re-lists — but it only starts once the cap is already
-# gone. Keeping spend under the cap is therefore the whole defence, and the worst weekday shard
-# projects at ~1,524 Class C against 2,500. `probe.py b2-budget` recomputes that projection from
-# the live bucket; run it after adding a volume, because the cost grows with stored blocks and
-# nothing else will announce the drift.
+# gone. Keeping spend under the cap is therefore the whole defence. The cost grows with stored
+# blocks, so read the Backblaze console's Caps & Alerts page after adding a volume.
 #
 # DO NOT RE-ARM ON A TIMER, and do not re-arm without draining the over-retention backlog
 # first — that ordering, not the clock, is what makes a re-arm hold.

@@ -54,10 +54,12 @@ def test_a_builder_that_reads_another_roles_file_is_a_reader(tmp_path):
         '        "files/b.txt",\n'
         '        role="owner",\n'
         "    )\n"
+        '    three = role_scripts(ctx, "files/c.py", role="owner")\n'
     )
     assert k8s_lookup_map(tmp_path) == {
         "k8s/roles/owner/files/a.txt": {"reader"},
         "k8s/roles/owner/files/b.txt": {"reader"},
+        "k8s/roles/owner/files/c.py": {"reader"},
     }
 
 

@@ -142,8 +142,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 - A new/renamed entity (and any Zigbee/Z2M entity) sits `unknown`/`unavailable` until its first
   report — don't read that as broken right after a deploy.
 - **Don't re-flag intentional designs:** Authelia-off on HA (companion app/webhooks need it),
-  `ip_ban`+TOTP as the compensating control, Adaptive Lighting's startup suppression
-  (`automation.bedroom_al_startup_suppress`), the lux gate's feedback-loop caveat, the FP300
+  `ip_ban`+TOTP as the compensating control, the lux gate's feedback-loop caveat, the FP300
   fan-interference tuning, pod (not host) networking, so Cloud/mDNS discovery doesn't work and the Zigbee coordinator is
   network-attached (SLZB-06M over TCP) precisely so no dongle passthrough is needed. Plus any
   "don't re-flag" items provided in your dispatch context.

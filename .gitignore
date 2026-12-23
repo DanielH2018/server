@@ -10,7 +10,7 @@
 /docs/superpowers/
 !/scripts
 !/evals
-# Host packages, rendered by `homelab-render host` (docs/archive/host/h3-pi-pilot.md).
+# Host packages, rendered by `homelab-render host` (docs/deploy/homelab-render.md).
 !/hosts
 !prek.toml
 !/.shellcheckrc

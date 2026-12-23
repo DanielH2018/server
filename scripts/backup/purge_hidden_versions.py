@@ -40,7 +40,6 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from backup.b2_drain import volume_of
 from diagnostics.probe_lib import core
 from lib import observability
 from lib.b2 import B2Error, B2Session
@@ -89,6 +88,12 @@ class Census:
 
     def total(self) -> int:
         return self.current + self.outside + self.superseded + self.hidden_bytes
+
+
+def volume_of(key: str) -> str | None:
+    """The volume a `<prefix><xx>/<yy>/<volume>/...` key belongs to, or None for a stray."""
+    parts = key.removeprefix(BACKUPSTORE_PREFIX).split("/")
+    return parts[2] if len(parts) >= 4 else None
 
 
 def census(versions: list[Version]) -> Census:

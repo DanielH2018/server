@@ -73,7 +73,7 @@ def test_bool_renders_the_string_false_the_way_a_deploy_does():
 
 
 def test_template_env_loads_the_role_dir_and_the_shared_dir(tmp_path):
-    """Every guard loads that pair — a role's templates and the macros they import."""
+    """Every guard loads that pair — a role's templates and the fragments they include."""
     (tmp_path / "own.j2").write_text("own\n")
     env = aje.template_env(tmp_path)
     assert env.get_template("own.j2").render() == "own\n"

@@ -1,13 +1,9 @@
 """The Longhorn listing from B2 and its parser.
 
-Split out of probe_lib/longhorn.py, which had grown to 630 lines. Everything here is about
-Backblaze rather than about Longhorn's cluster state: paging `b2_list_file_names` under a
-prefix through `lib.b2.B2Session`, and turning that listing into per-volume block and metadata
-counts.
-
-longhorn.py keeps the `b2-longhorn` and `b2-budget` subcommands that drive this.
-`longhorn_budget.py` prices a retention prune from the same listing and `longhorn_cluster.py`
-reads the live Volume/Backup/PV objects.
+Everything here is about Backblaze rather than about Longhorn's cluster state: paging
+`b2_list_file_names` under a prefix through `lib.b2.B2Session`, and turning that listing into
+per-volume block and metadata counts. longhorn.py holds the `b2-longhorn` subcommand that
+drives this.
 """
 
 from collections.abc import Iterable, Mapping
@@ -28,7 +24,6 @@ def b2_longhorn_lines(
     bucket: str,
     prefix: str = LONGHORN_PREFIX,
     _transport: Transport = http_json,
-    _stats: dict[str, int] | None = None,
 ) -> list[str]:
     """List the Longhorn prefix, returning `path;size` lines.
 
@@ -58,10 +53,6 @@ def b2_longhorn_lines(
         if name.startswith(strip):
             name = name[len(strip) :]
         lines.append(f"{name};{entry.get('contentLength', 0)}")
-    # Reported through an out-param so existing callers keep the plain list return.
-    if _stats is not None:
-        _stats["class_c"] = session.class_c
-        _stats["pages"] = session.list_calls
     return lines
 
 

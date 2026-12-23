@@ -10,8 +10,8 @@ dashboard and the dashboard findings.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
-- **Images:** `python` (`crowdsec_k8s_jobs_image`), `alpine/k8s`
-  (`crowdsec_k8s_jobs_kubectl_image`), `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
+- **Images:** `alpine/k8s` (`crowdsec_k8s_jobs_kubectl_image`), `python` (`k8s_python_image`),
+  `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
@@ -159,9 +159,8 @@ chose the sidecar over a `pods/exec` grant.
   limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
 - **The sidecar exports three verdicts on `/metrics`.** `scripts/lib/check_exporter.py` serves `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per job tag,
-  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The role ships it in
-  the `crowdsec-jobs-lib` ConfigMap, and the sidecar's projected `/jobs` volume mounts it at
-  `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
+  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The sidecar's
+  `/jobs` volume mounts it at `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
   rules read it, and netpol-baseline's Prometheus grant admits the port. autofix-bridge and
   monitor-bridge ship the same file, so an edit to it rolls three pods. Its module docstring
   names every transport of the `homelab_check_*` series.

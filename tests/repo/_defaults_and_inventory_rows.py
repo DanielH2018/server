@@ -1,7 +1,6 @@
 """Four census rows over role defaults, the inventory and the Longhorn queries in templates.
 
-`test_census_rows_roles.py` runs them with its own rows, from a module of their own so that
-file stays under its module-length cap.
+`test_census_rows_roles.py` runs them with its own rows.
 """
 
 import re
@@ -52,7 +51,7 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
     ],
     red=(
         Subject("a.yml", "seed_volume_image: alpine:3.24"),
-        Subject("a.yml", "monitor_bridge_k8s_image: python:3.14-alpine"),
+        Subject("a.yml", "k8s_python_image: python:3.14-alpine"),
         Subject("a.yml", "karakeep_k8s_chrome_image: zenika/alpine-chrome:124  # note"),
         Subject("a.yml", '  docs_k8s_image: "nginxinc/nginx-unprivileged:1.29-alpine"'),
         Subject("a.yml", "authelia_k8s_image: authelia/authelia:4.39.20"),

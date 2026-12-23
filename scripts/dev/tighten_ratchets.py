@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Lower every ratchet allowlist entry to what its file is today.
 
-The three lists are `tests/repo/module_length_allowlist.txt`,
-`tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt`, and an
-entry has to MATCH its file (the
-`DECIDED:` marker in `tests/_ratchet.py`). So every PR that shrinks a listed file
-also edits that file's line: 70 commits did in the 30 days to 2026-09-28, 49 of them only
-lowering or deleting. This writes that edit instead.
+The two lists are `tests/repo/monkeypatch_allowlist.txt` and
+`tests/repo/copied_tests_allowlist.txt`, and an entry has to MATCH its file (the
+`DECIDED:` marker in `tests/_ratchet.py`). So every PR that sheds a patch or a copy from a
+listed file also edits that file's line. This writes that edit instead.
 
 It only ever tightens. An entry over its file's count falls to the count, an entry whose file
-is gone or back under its cap is deleted, and an entry a file has GROWN past is left exactly
-as written so `test_no_module_is_longer_than_its_cap_or_its_allowlist_entry` still fails.
+is gone or at 0 is deleted, and an entry a file has GROWN past is left exactly
+as written so the ratchet in `tests/repo/ratchets/test_allowlist_ratchets.py` still fails.
 
 It writes unconditionally, without running the suite first, which is what keeps it out of a
 repair deadlock — the ratchet it repairs is red exactly when the repair is needed.
@@ -35,9 +33,7 @@ from lib.cli_help import ArgumentParser
 from _ratchet import Ratchet, parse_allowlist, tighten
 from _ratchet_census import (
     COPIES,
-    LENGTHS,
     PATCHES,
-    code_line_counts,
     copied_test_counts,
     monkeypatch_counts,
 )
@@ -58,7 +54,7 @@ def changes(before: str, after: str) -> list[str]:
 def tighten_list(ratchet: Ratchet, counts: dict[str, int], *, write: bool) -> list[str]:
     """Tighten one list, writing it when asked. Returns the changes, empty when clean."""
     before = ratchet.path.read_text()
-    after = tighten(before, counts, ratchet.cap_of)
+    after = tighten(before, counts)
     if after == before:
         return []
     if write:
@@ -77,7 +73,6 @@ def main() -> int:
 
     edited = False
     for ratchet, counts in (
-        (LENGTHS, code_line_counts()),
         (PATCHES, monkeypatch_counts()),
         (COPIES, copied_test_counts()),
     ):

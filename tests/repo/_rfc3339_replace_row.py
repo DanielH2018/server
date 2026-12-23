@@ -1,8 +1,4 @@
-"""The RFC 3339 census row: a stamp is parsed by `fromisoformat` with no `Z` replacement.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The RFC 3339 census row: a stamp is parsed by `fromisoformat` with no `Z` replacement."""
 
 import re
 
