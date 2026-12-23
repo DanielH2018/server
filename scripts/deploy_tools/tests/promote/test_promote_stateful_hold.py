@@ -25,7 +25,7 @@ SONARR, RADARR = "1111aaaa", "2222bbbb"
 
 def _snapshot(tag: str, digest8: str, claims: dict[str, str]) -> dict[str, bytes]:
     files = snapshot_files(
-        tag, digest8, claims, "img:1", 3, 600, 5, 540, "script", "helper"
+        tag, digest8, claims, "img:1", 3, 600, 5, 540, {"flux_snapshot.py": "script"}
     )
     return {f"cluster/{tag}-snapshot/{n}": t.encode() for n, t in files.items()}
 

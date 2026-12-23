@@ -49,6 +49,25 @@ claim in one run shares it. `autodeploy-<tag>-<digest8>-<claim>` survives as a *
 - **A name must stay under 63 bytes.** Past that, Longhorn's webhook denies every DELETE through
   every route and nothing removes the CR. Thirteen needed a webhook bypass by hand.
 
+## A claim keeps its newest snapshot while the version is the same
+
+A claim's version is the role's `<digest8>`, which the snapshot's name records. When the newest
+`autodeploy-<tag>-` snapshot of the volume is ready and carries the `<digest8>` being deployed,
+the Job keeps it and neither creates nor prunes
+(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned`),
+and a full cap does not fail it
+(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_kept_snapshot_passes_a_volume_at_its_cap`).
+So a change to the Job's script or image alone costs no recovery point.
+
+- **Do not compare image tags instead.** `volume_revert.py` finds a snapshot by the `<digest8>` of
+  the failed revision, so a skip on an unchanged image leaves the revert nothing to find. The
+  cost is that any change to `cluster/<tag>/`, a comment in a shipped script included, is a new
+  version and takes a snapshot.
+- **A doubt takes a snapshot.** An unreadable list does
+  (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_an_unreadable_list_takes_a_snapshot`),
+  and so does a newest snapshot that is not ready
+  (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_newest_snapshot_that_is_not_ready_does_not_stand_in_for_a_new_one`).
+
 ## Pruning is asynchronous, and a lingering CR is normal
 
 A Snapshot CR carries a `longhorn.io` finalizer, so a delete sets `markRemoved: true` and waits for

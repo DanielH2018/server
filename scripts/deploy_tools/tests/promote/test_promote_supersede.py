@@ -163,8 +163,7 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
         600,
         5,
         540,
-        "s",
-        "h",
+        {"flux_snapshot.py": "s"},
     )
     target = files(bento_pdf="b", sonarr="t")
     target.update(
