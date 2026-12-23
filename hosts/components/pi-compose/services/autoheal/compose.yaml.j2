@@ -1,6 +1,6 @@
 {#- autoheal and docker-proxy-lifecycle, the socket proxy it restarts containers through. The
     networks, resources and label settings are written out here, because a service tree has no
-    k8s/templates on its search path. The DECIDED marker and the environment comments below
+    k8s/templates on its search path. The DECIDED markers and the environment comments below
     carry the rest.
 
     - It watches Docker healthchecks and restarts any container reporting `unhealthy`. Pod
@@ -20,8 +20,9 @@
       reference, which Compose fills from the project's env file (the pi-compose component's
       `outputs:` entry). The Pi's SOPS file must hold that key (`host_secrets.py sync
       daniel-pi`, operator-only).
-    - autoheal carries no healthcheck of its own, on purpose. The DECIDED marker below has the
-      evidence. ENFORCED by hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py.
+    - autoheal carries no healthcheck of its own, on purpose. The DECIDED marker at its
+      `healthcheck:` key has the evidence. ENFORCED by
+      hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py.
     - AUTOHEAL_START_PERIOD is a startup sleep, not a per-container grace period. Docker
       already suppresses `unhealthy` during a container's own `healthcheck.start_period`. The
       sleep covers the Pi rebooting, when autoheal and everything it watches start together. It
@@ -60,6 +61,10 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      # DECIDED: `all` covers docker-proxy-lifecycle, the proxy autoheal restarts containers
+      # through. That restart cuts autoheal's own API call, so Discord can say it failed when it
+      # worked. The false message is rare and accepted (operator ruling, 2026-12-22), because
+      # nothing else recovers a proxy that is running but unhealthy.
       - AUTOHEAL_CONTAINER_LABEL=all
       # Default poll is 5s; each cycle fetches and parses the full container list, constant CPU
       # churn on the Zero 2 W.

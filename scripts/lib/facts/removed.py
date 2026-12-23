@@ -18,15 +18,9 @@ _TOKEN = re.compile(r"[A-Za-z0-9_./-]*[A-Za-z_][A-Za-z0-9_./-]*")
 # must not arrive red over documentation.
 _VERSIONISH = re.compile(r"v?\d")
 _EDGE = re.compile(r"^(?:\./|[-/])+")
-# TODO: https://github.com/DanielH2018/server/issues/13054 - delete once the PR that removes the tables has merged
-# Composed, so that this constant does not itself hold the two paths a doc may still name.
-_REMOVED_TABLES = tuple(
-    f"scripts/dev/{name}"
-    for name in ("affected_tests.json", "pytest_shard_runner_weights.json")
-)
 # Markdown is the prose under test, not the tree it describes. A line a generator wrote never
 # defined a name, so removing it says nothing about a name leaving the code.
-_CODE = (".", ":!*.md", *(f":!{path}" for path in (*CRON_STAGED, *_REMOVED_TABLES)))
+_CODE = (".", ":!*.md", *(f":!{path}" for path in CRON_STAGED))
 
 
 def identifiers(text: str) -> set[str]:

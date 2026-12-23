@@ -40,9 +40,9 @@
 # census.
 #
 # `for:` IS N x 300s for a bridge streak of N cycles: host coverage (3) is 15m,
-# temperature coverage (5) is 25m, temperature (12) is 1h, thermal throttling (3) is 15m, and
-# the UPS and Claude cgroup streaks (2) are 10m. The disk, memory, undervoltage and Pi pressure thresholds had no streak, so they have
-# no `for:`. The numeric literals are the retired bridge env keys' values. A ported
+# temperature coverage (5) is 25m, temperature (12) is 1h, and the UPS and
+# Claude cgroup streaks (2) are 10m. The disk, memory, undervoltage and Pi pressure thresholds
+# had no streak, so they have no `for:`. The numeric literals are the retired bridge env keys' values. A ported
 # threshold's `DECIDED:` marker on its rule is what a retune is reviewed against.
 #
 # DROPPED ON PURPOSE. The Pi's published-port arm is `PiPortDead` in extra-probes.yaml.
@@ -230,6 +230,10 @@ groups:
       # family-0x17 SKUs), so Tctl is the junction temperature. amd.com answers a plain fetch
       # only with a browser User-Agent.
       # DECIDED: `for: 1h`, the 12-cycle hold the first marker above measures.
+      # DECIDED: no separate alert for CPU thermal throttling. This rule reads the CPU sensor of
+      # both x86 hosts, and the time lost is small: about 166 seconds on daniel-server from
+      # 2026-12-20 to 2026-12-22. The Processor cooling step stays at 0 while an Intel CPU
+      # throttles itself, and daniel-box's AMD CPU exports no throttle counter.
       - alert: HostTemperatureHot
         hosts: all
         # daniel-box's k10temp/Tctl takes the rated arm, by the third marker above. Its memory
@@ -294,28 +298,9 @@ groups:
             {{ $labels.origin }} is scraped but its node-exporter publishes no
             node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its
             temperature. Read the hwmon collector on the host.
-      # The bridge's thermal-throttle arm of check_host_temp. `for: 15m` is
-      # the bridge's 3-cycle streak x 300s. daniel-pi publishes no Processor cooling device.
-      # DECIDED: `for: 15m`, the bridge's 3-cycle streak kept as is.
-      - alert: CPUThermalThrottled
-        hosts: {job: node}
-        expr: |
-          max by (origin, job, instance) (
-            node_cooling_device_cur_state{origin="${host}", type="Processor"}
-          ) > 0
-        for: 15m
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '{{ $labels.origin }}: the kernel is thermally throttling the CPU.'
-          description: >-
-            A Processor cooling device on {{ $labels.origin }} has held a non-zero cur_state for 15
-            minutes, so the kernel is throttling the CPU for heat. CFS throttling is
-            ContainerCPUThrottled's. Read the cooling devices under /sys/class/thermal.
-      # The missing-series arms of check_disk (`metric unavailable for <mount>`), check_mem, the
-      # thermal-throttle arm and HostClockUnsynchronised's `clock`, one `arm` label each.
-      # `for: 15m` is HOST_ORIGINS_CONSECUTIVE (3) x 300s.
+      # The missing-series arms of check_disk (`metric unavailable for <mount>`), check_mem and
+      # HostClockUnsynchronised's `clock`, one `arm` label each. `for: 15m` is
+      # HOST_ORIGINS_CONSECUTIVE (3) x 300s.
       - alert: HostMetricsMissing
         hosts: {job: node}
         expr: |
@@ -346,12 +331,6 @@ groups:
           label_replace(
             up{job="${job}", origin="${host}"} == 1
             unless on (origin, instance)
-              node_cooling_device_cur_state{origin="${host}", type="Processor"},
-            "arm", "thermal-throttle", "", "")
-          or
-          label_replace(
-            up{job="${job}", origin="${host}"} == 1
-            unless on (origin, instance)
               node_timex_sync_status{origin="${host}"},
             "arm", "clock", "", "")
         for: 15m
@@ -367,11 +346,10 @@ groups:
       # The bridge's estate-wide floors (_host_origin_shortfall), and the zero-series case: a
       # vanished scrape target leaves every per-host arm above with nothing to read, and `or
       # vector(0)` turns an empty count into 0 under the floor. The floor is the number of
-      # `node`-job hosts in observability_expected_hosts: disk and memory read that job alone,
-      # and thermal throttling counts only those hosts because the Pi publishes no Processor
-      # cooling device. `for: 15m` is HOST_ORIGINS_CONSECUTIVE (3) x 300s. The alert
-      # carries no `job` or `instance`, so no inhibit can hold it: a dead exporter pages here
-      # as well as through ScrapeTargetDown, the safe direction.
+      # `node`-job hosts in observability_expected_hosts: disk and memory read that job alone.
+      # `for: 15m` is HOST_ORIGINS_CONSECUTIVE (3) x 300s. The alert carries no
+      # `job` or `instance`, so no inhibit can hold it: a dead exporter pages here as well as
+      # through ScrapeTargetDown, the safe direction.
       # DECIDED: the floor on every arm is every `node`-job host, the bridge's floor of 2 when the
       # rule shipped, so a k3s node added to the host table raises it.
       - alert: HostCoverageShortfall
@@ -391,10 +369,6 @@ groups:
           label_replace(
             (count(count by (origin) (node_memory_MemAvailable_bytes{job="node"})) or vector(0)) < ${count_node},
             "arm", "memory", "", "")
-          or
-          label_replace(
-            (count(count by (origin) (node_cooling_device_cur_state{type="Processor"})) or vector(0)) < ${count_node},
-            "arm", "thermal-throttle", "", "")
         for: 15m
         labels:
           severity: warning
