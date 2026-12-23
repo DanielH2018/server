@@ -11,9 +11,9 @@ sessions do not.
 You have no sudo, so do not probe with `sudo -n true`.
 To learn root-only host state, such as the nftables ruleset, `/etc/netplan` or root's crontab,
 run `rootq-socket`, which takes the same verbs as the operator's `rootq` through a socket
-(`rootq-socket --help` lists them and the allowed paths). It refuses what `rootq` refuses. If
-it cannot reach the socket, your session started before your user joined the group, so ask
-the operator to restart it.
+(`rootq-socket --help` lists them, and a refused path prints the allowed ones). It refuses
+what `rootq` refuses. If it cannot reach the socket, your session started before your user
+joined the group, so ask the operator to restart it.
 
 ## Name every worktree `{{ claude_code_agent_worktree_prefix }}/<slug>`
 
