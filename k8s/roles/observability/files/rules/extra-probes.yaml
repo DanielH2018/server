@@ -1,28 +1,8 @@
-# The extra probes and the Pi's port arm, read from the `blackbox-extra` and
-# `blackbox-pi-ports` scrape jobs. Plain YAML, never Jinja: builder.py:prometheus_rules carries
-# this file verbatim.
+# The extra probes, read from the `blackbox-extra` scrape job. Plain YAML, never Jinja:
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # ExtraProbeFailedCritical is critical, so Discord and email; the rest are warnings, so
 # Discord alone. ScrapeTargetDown (service loki-homelab) covers Loki's /ready.
-# wg-easy's WireGuard listener is UDP, which a TCP connect cannot probe.
-#
-# DECIDED: PiPortDead pages on a refused TCP connect and nothing else. Until 2026-09-18 a dead
-# port was attributed to its container's Docker state through glances' /api/4/containers, which
-# took 4.43s and then timed out on the next call, so polling it every cycle would have left the
-# arm failing open. Nothing the cluster can reach serves that view, so the
-# description names both causes and the operator reads `docker ps` on the Pi. The verdict never
-# depended on the attribution.
-#
-# DECIDED: PiPortDead holds 10m, because a Pi deploy recreates containers and their ports are
-# legitimately closed for a few seconds. A detached container persists until someone recreates it,
-# so it outlasts the hold.
-#
-# DECIDED: PiHostDown inhibits PiPortDead in templates/config/alertmanager.yml.j2. The bridge's port arm
-# sat inside a check that EXPORTER_DEPENDENT["node-pi"] suppressed while the Pi's exporter was
-# down, so a dead Pi paged as the host and not once per port. The inhibit has no `equal` list:
-# PiHostDown carries the exporter's `instance` and PiPortDead the port's, and the estate has one
-# Pi. wg-easy's ExtraProbeFailed is not held and pages beside PiHostDown.
-#
 # The per-target rules carry no literal `service`. Each series takes it from the scrape target
 # that `templates/config/prometheus.yml.j2` renders per probe, and scripts/validate/alert_rules.py accepts that
 # only while every selector names one job and every target of it sets `service`. `page_tier` on
@@ -71,19 +51,6 @@ groups:
             The scheduler's own health server answers 503, or does not answer at all. Read
             probe_http_status_code for this instance, then the airflow-scheduler pod's state
             and log in the homelab namespace.
-      # 10m tolerates a container that a deploy recreates (two 300s bridge cycles).
-      # tests/services/scraping/test_extra_probe_targets.py pins the number.
-      - alert: PiPortDead
-        expr: probe_success{job="blackbox-pi-ports"} == 0
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.service }}: the Pi's published port is not listening."
-          description: >-
-            {{ $labels.instance }} refused a TCP connect for 10 minutes. A container that is up
-            with no port mapping after a Pi restart is detached and needs a RECREATE, not a
-            restart. `ssh daniel-pi docker ps` tells a stopped container from a detached one.
       - alert: PiHostDown
         expr: up{job="node-pi"} == 0
         for: 2m
@@ -100,7 +67,7 @@ groups:
       # above evaluating to nothing, and no other check watches these jobs, so this pages
       # without a shadow label.
       - alert: ExtraProbesMissing
-        expr: absent(up{job="blackbox-extra"}) or absent(up{job="blackbox-pi-ports"})
+        expr: absent(up{job="blackbox-extra"})
         for: 10m
         labels:
           severity: warning

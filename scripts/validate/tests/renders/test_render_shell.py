@@ -88,7 +88,7 @@ def test_discover_templates_finds_the_known_set():
         "github-interaction-limit.sh.j2",
         "claude-otel-health.sh.j2",
         "claude-guardrail-audit.sh.j2",
-        "fake-remux-health.sh.j2",
+        "mkv-attachment-repair-health.sh.j2",
         "claude-agent-setup.sh.j2",
     }
 
@@ -188,9 +188,9 @@ def test_component_defaults_and_host_reach_the_render_context():
     path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-recovery-health.sh.j2"
     ctx = v.template_context(path)
     assert ctx["optimize_pi_recovery_restart_enabled"] is True
-    # wg-easy runs only on daniel-pi, so its compose_services entry proves the host layer is the
+    # autoheal runs only on daniel-pi, so its compose_services entry proves the host layer is the
     # Pi's.
-    assert any(c["name"] == "wg-easy" for c in ctx["compose_services"])
+    assert any(c["name"] == "autoheal" for c in ctx["compose_services"])
 
 
 def test_hostvars_carries_every_hosts_inventory_address():
@@ -200,7 +200,7 @@ def test_hostvars_carries_every_hosts_inventory_address():
     text = render_shipped_text(path, v.template_context(path))
     box, pi = (host_vars(h)["server_ip"] for h in ("daniel-box", "daniel-pi"))
     assert f"https://{box}:6443/version" in text
-    assert f"http://{pi}:51821" in text
+    assert f"http://{pi}:9100/metrics" in text
 
 
 def test_a_component_no_package_lists_has_no_host():

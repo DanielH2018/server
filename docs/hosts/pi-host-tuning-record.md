@@ -621,9 +621,9 @@ Alloy container on the operator's ruling of 2026-12-21 (#12751).
 
 ## Container-recovery heartbeat
 
-Nothing outside the Pi reads its Docker state, and `PiPortDead` sees only a container with a
-published port, so a container without one has no liveness monitor outside the Pi. `autoheal`, which restarts unhealthy containers, dies silently: the Pi's
-containers then stop recovering. `docker-proxy-lifecycle` publishes no port either.
+Nothing outside the Pi reads its Docker state, and no container publishes a port, so none has a
+liveness monitor outside the Pi. `autoheal`, which restarts unhealthy containers, dies silently: the Pi's
+containers then stop recovering.
 
 `pi-recovery-health.sh.j2` (`homelab-pi-recovery.timer`, every 5 minutes) watches **every container the
 host deploys** — each `compose_services` entry, plus `docker-proxy-lifecycle`, which is a service inside autoheal's
@@ -633,8 +633,7 @@ to `pi-recovery-health.prom`. Any one container down is a failing verdict, which
 `PiRecoveryFailed` pages; a dead timer or host trips `PiRecoveryNotReporting` after 900
 seconds. The script pushed to a Kuma monitor until M6 batch B5's Cutover-2, and B5's token PR
 retired its push token a week later. The set was autoheal and
-docker-proxy alone until #1910: the same failed start reaches wg-easy and
-docker-proxy-lifecycle.
+docker-proxy alone until #1910: the same failed start reaches every container.
 
 **It also restarts what it finds dead**, and still pushes `down` for that cycle.
 `restart: unless-stopped` covers a container whose process exits, not one whose *create* fails

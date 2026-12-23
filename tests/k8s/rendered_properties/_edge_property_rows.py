@@ -207,6 +207,20 @@ def _host_ip(host: str) -> str:
     return host_vars(host)["server_ip"]
 
 
+def _bouncer_plugins(role: str, tpl: str, doc: dict):
+    plugin = (doc.get("spec") or {}).get("plugin") or {}
+    if doc.get("kind") == "Middleware" and "bouncer" in plugin:
+        yield doc["metadata"]["name"], plugin["bouncer"]
+
+
+def _appsec_wait_offence(role: str, bouncer: dict) -> str | None:
+    wait = bouncer.get("crowdsecAppsecTimeoutMilliseconds")
+    # 0 and an unset key both mean httpTimeoutSeconds, 10 s by default.
+    if wait and wait <= 2000:
+        return None
+    return f"crowdsecAppsecTimeoutMilliseconds is {wait!r}, not 1 to 2000"
+
+
 # Named so the row fails `subject gone` if either stops rendering.
 _BRIDGE_ROUTES = frozenset({"loki-homelab-monitoring"})
 
@@ -460,5 +474,22 @@ EDGE_PROPERTIES = (
         ),
         more_red=(("deploy-ui", {"endpoints": [{"addresses": ["10.0.0.1"]}]}),),
         must_find=frozenset({"deploy-ui-host", "tft-dev-host"}),
+    ),
+    Property(
+        name="each-appsec-check-waits-at-most-two-seconds",
+        reason=(
+            "Every request on the https entrypoint waits for its AppSec answer, so the bouncer "
+            "bounds that wait. The plugin ignores a key it does not know, so the row reads the "
+            "exact name."
+        ),
+        select=_bouncer_plugins,
+        offence=_appsec_wait_offence,
+        red=("traefik", {"crowdsecAppsecEnabled": True}),
+        green=("traefik", {"crowdsecAppsecTimeoutMilliseconds": 2000}),
+        more_red=(
+            ("traefik", {"crowdsecAppsecTimeoutMilliseconds": 0}),
+            ("traefik", {"crowdsecAppsecTimeoutMilliseconds": 10000}),
+        ),
+        must_find=frozenset({"crowdsec"}),
     ),
 )

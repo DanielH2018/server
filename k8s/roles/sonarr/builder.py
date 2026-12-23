@@ -81,8 +81,6 @@ def deployment(ctx: Context) -> Manifest:
         mem_request=ctx["sonarr_k8s_mem_request"],
         # Only sonarr's episode collector has series to publish.
         additional_metrics=True,
-        # fake-remux on daniel-box calls the pinned ClusterIP as Host.
-        allowed_hosts_extra=[ctx["sonarr_k8s_cluster_ip"]],
     )
 
 
@@ -100,9 +98,10 @@ def monitoring_route(ctx: Context) -> Manifest:
 def service(ctx: Context) -> Manifest:
     """sonarr's Service, the default one with its ClusterIP pinned."""
     default = edge.default_service(ctx)
-    # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
-    # into the fake-remux config (H7.37). An auto-assigned address would change on a Service
-    # recreate and strand the reconciler on a value nothing re-resolves.
+    # DECIDED: the ClusterIP stays pinned, although nothing calls Sonarr by address. Whether
+    # Kubernetes replaces the Service when the field goes is untested, and a replaced Service
+    # drops every caller for a moment. Drop the pin only after a server dry run shows the
+    # Service keeps its address.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 

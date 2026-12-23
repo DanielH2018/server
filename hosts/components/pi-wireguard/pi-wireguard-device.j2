@@ -1,0 +1,80 @@
+#!/usr/bin/python3
+"""Add, remove or list a device of the backup VPN. Run as root on daniel-pi.
+
+`add` and `remove` print the whole new device list, which is the value of the secret
+`pi_wireguard_peers`, and change nothing on the Pi. `add` also draws the new device's config as a
+QR code on stderr. The config is stored nowhere, so scan it before the terminal scrolls.
+"""
+
+import argparse
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+CONF = Path(os.environ.get("WG_CONF", "/etc/wireguard/wg0.conf"))
+HEADER = re.compile(r"# Client: (.+?)(?: \(\d+\))?")
+
+
+def wg(verb, stdin=""):
+    done = subprocess.run(["wg", verb], input=stdin, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def field(name, text):
+    return re.search(rf"^{name} = (.+)$", text, re.M).group(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("verb", choices=("add", "remove", "list"))
+    parser.add_argument("name", nargs="?", default="")
+    args = parser.parse_args()
+    if args.verb != "list" and not re.fullmatch(r"[\w .-]+", args.name):
+        parser.error("name the device, in letters, digits, spaces, dots and dashes")
+
+    if args.verb != "list" and sys.stdout.isatty():
+        sys.exit("the list holds keys: pipe it into `secret.py set pi_wireguard_peers`")
+    server, *blocks = re.split(r"\n(?=# Client: )", CONF.read_text())
+    devices = {HEADER.fullmatch(b.partition("\n")[0]).group(1): b.strip() for b in blocks}
+    if args.verb == "list":
+        for name in sorted(devices):
+            print(f"{name}  {field('AllowedIPs', devices[name])}")
+        return
+    if (args.name in devices) == (args.verb == "add"):
+        sys.exit(f"{args.name}: {'already' if args.verb == 'add' else 'not'} a device")
+    if args.verb == "remove":
+        del devices[args.name]
+        if not devices:
+            sys.exit("the last device cannot go: a secret holds at least one line")
+    else:
+        interface = ipaddress.ip_interface(field("Address", server))
+        used = {interface.ip} | {
+            ipaddress.ip_interface(a).ip
+            for block in devices.values()
+            for a in field("AllowedIPs", block).split(", ")
+        }
+        address = next(a for a in interface.network.hosts() if a not in used)
+        private, shared = wg("genkey"), wg("genpsk")
+        devices[args.name] = (
+            f"# Client: {args.name}\n[Peer]\nPublicKey = {wg('pubkey', private)}\n"
+            f"PresharedKey = {shared}\nAllowedIPs = {address}/32"
+        )
+        config = (
+            f"[Interface]\nPrivateKey = {private}\nAddress = {address}/{interface.network.prefixlen}\n"
+            f"DNS = 1.1.1.1\nMTU = {field('MTU', server)}\n\n"
+            f"[Peer]\nPublicKey = {wg('pubkey', field('PrivateKey', server))}\n"
+            f"PresharedKey = {shared}\nAllowedIPs = {{ lan_subnet }}, {interface.network}\n"
+            f"PersistentKeepalive = 25\n"
+            f"Endpoint = wireguard.{{ domain }}:{field('ListenPort', server)}\n"
+        )
+        subprocess.run(
+            ["qrencode", "-t", "ANSIUTF8"], input=config, text=True, check=True, stdout=sys.stderr
+        )
+    print("\n\n".join(devices.values()))
+
+
+if __name__ == "__main__":
+    main()

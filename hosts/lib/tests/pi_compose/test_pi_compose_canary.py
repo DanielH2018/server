@@ -1,8 +1,8 @@
 """The real Pi package runs its services through the Compose project.
 
 The censuses in `test_pi_compose_census.py` run over fixture services. This file runs them over
-the real render of `hosts/daniel-pi/package.yml`, which runs autoheal, its
-socket proxy and wg-easy.
+the real render of `hosts/daniel-pi/package.yml`, which runs autoheal and its
+socket proxy.
 A plain inventory variable such as `domain` renders at build time
 (operator ruling 2026-10-24, recorded in ADR-0013). The package's Compose env file
 holds only the key autoheal reads.
@@ -39,7 +39,7 @@ def test_the_package_ships_the_units_enable_link_and_its_services(package):
     assert LINK in package.links
     assert f"/usr/lib/systemd/system/{UNIT}" in package.files
     services = project_of(package)["services"]
-    assert {"autoheal", "docker-proxy-lifecycle", "wg-easy"} <= set(services)
+    assert {"autoheal", "docker-proxy-lifecycle"} <= set(services)
     assert "pi-canary" not in services
 
 
@@ -66,7 +66,6 @@ def test_every_packaged_compose_file_asks_the_daemon_for_at_least_6_mib(package)
 
 
 HOME = "/home/ubuntu"
-ROOT_OWNED_DATA = frozenset({f"{HOME}/server/containers/wg-easy/config"})
 
 
 def parent_problems(tmpfiles: str) -> list[str]:
@@ -87,7 +86,7 @@ def parent_problems(tmpfiles: str) -> list[str]:
         problems += [
             f"{path}: {p} is not created above it" for p in parents if p not in created
         ]
-        if fields[3] != "ubuntu" and path not in ROOT_OWNED_DATA:
+        if fields[3] != "ubuntu":
             problems.append(f"{path}: owner {fields[3]}, not ubuntu")
         created.add(path)
     return problems
@@ -109,13 +108,9 @@ def test_a_service_directory_line_without_its_parents_is_flagged():
     ]
 
 
-def test_a_root_owned_line_is_flagged_unless_it_is_a_listed_data_directory():
+def test_a_root_owned_line_is_flagged():
     """REJECT: a service directory owned by root, which tmpfiles would take for an unsafe path."""
     parents = f"d {HOME}/server - ubuntu ubuntu -\nd {HOME}/server/containers - ubuntu ubuntu -\n"
-    leaf = f"{HOME}/server/containers/wg-easy"
-    root_owned = f"d {leaf}/config 0755 root root -\n"
-    ubuntu_dir = f"d {leaf} 0755 ubuntu ubuntu -\n"
-    assert parent_problems(parents + ubuntu_dir + root_owned) == []
     other = f"d {HOME}/server/containers/other 0755 root root -\n"
     assert parent_problems(parents + other) == [
         f"{HOME}/server/containers/other: owner root, not ubuntu"

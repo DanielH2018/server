@@ -29,7 +29,7 @@ desktop, so your real ISP IP is never exposed to anything.
 | wg-easy admin UI | `https://wg-easy.daniel-hunter.com` (behind Authelia) |
 | Service URLs | `https://<name>.local.daniel-hunter.com` → the k3s ingress VIP above |
 | `.local` auth portal | `https://auth.local.daniel-hunter.com` (one_factor) |
-| New-client DNS default | The Pi-hole DNS VIP in the first table (`default_dns: {{ dns_k8s_vip }}` on wg-easy's `compose_services` entry) |
+| New-client DNS default | The Pi-hole DNS VIP in the first table |
 
 ### One ingress IP
 
@@ -40,9 +40,9 @@ Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for everythi
   every `.local` name.
 - The hosts-file option in A3 and the `AllowedIPs` narrowing in A2 (the two places that name IPs by
   hand) need **`10.0.0.240`**, plus `10.0.0.243` if you point at Pi-hole.
-- `daniel-pi` runs a second wg-easy on `51822/udp`, and the router forwards that port to the Pi.
+- `daniel-pi` runs a second VPN on `51822/udp`, and the router forwards that port to the Pi.
   It is the backup way in when the cluster's endpoint above is down, not the endpoint to give
-  a client by default. Its admin UI on `51821/tcp` stays LAN-only.
+  a client by default (*The Pi's backup VPN*).
   [External dependencies](external-dependencies.md#router) lists every router forward.
 
 ---
@@ -212,8 +212,7 @@ was why wg-easy was pinned to the `monitoring` network. Post-migration, a WG cli
 goes to the MetalLB VIPs and is routed by the cluster, so there is no bridge to hairpin over.
 
 Practical upshot: **a service timing out over WG is now almost always `AllowedIPs` (A2)**,
-not a bridge-placement problem. Don't go looking for the old `monitoring`-network rule — the
-Pi's wg-easy on `51822/udp` is the only Docker copy left, and it isn't on this path.
+not a bridge-placement problem. Don't go looking for the old `monitoring`-network rule.
 
 ## Notes
 - You still authenticate everywhere: WireGuard keypair + Authelia one_factor on `.local`.
@@ -227,92 +226,49 @@ Pi's wg-easy on `51822/udp` is the only Docker copy left, and it isn't on this p
 
 **HISTORY — the server's bcrypt admin auth.** The server's wg-easy entry carried `password_hash: "{{ wg_easy_password_hash }}"`, which fed the compose `PASSWORD_HASH` env from 2026-07-04 and closed an admin UI that was otherwise unauthenticated to every `monitoring`-net neighbour. The k3s migration retired that mechanism on 2026-08-14, because the k8s wg-easy v15 keeps credentials in its own SQLite DB. The operator removed `wg_easy_password_hash` from `secrets/secrets.yml` and the rotation registry on 2026-08-24 (review M-7), so do not reintroduce that var name expecting it to exist.
 
-The bcrypt `$`-doubling note still applies to any `PASSWORD_HASH` that someone adds to the Pi's
-service file, which would be the only use of that variable. The service file's header says how.
+## The Pi's backup VPN
 
-## The Pi's wg-easy healthcheck: why the block carries no `test:`
+`daniel-pi` runs a second VPN with the kernel's own WireGuard, with no container and no web page
+([ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)). It is the way in when
+the cluster is down. `homelab-wireguard.service` starts `wg0` at boot. The Pi renders its config
+from two secrets, `pi_wireguard_private_key` and `pi_wireguard_peers`, and the
+`hosts/components/pi-wireguard/` component holds the rest.
 
-The `wg-easy/wg-easy` image ships its own Docker `HEALTHCHECK`
-(`wg show | grep -q interface`). The compose `healthcheck:` block on the Pi sets
-`interval`/`timeout`/`retries` from `container_healthcheck_*` and omits `test:` on purpose, so
-dockerd fills `Test` from the image. Verified on daniel-pi's Docker 29.5.3 (2026-09-17, with a
-throwaway `docker create`): dockerd's `merge()` in `daemon/commit.go` takes the image's `Test`
-when the compose block supplies none.
+### Check that it runs
 
-Two facts decided that (#1921). First, the image's Dockerfile places
-`--interval=1m --timeout=5s --retries=3` inside the `CMD` string, so `Config.Healthcheck`
-carried no timing and the container ran Docker's 30s/30s/3 defaults — a fourth probe fork rate
-that `container_healthcheck_interval` was tuned to remove. Second, the probe's inner
-`timeout 5s` bounds only `wg show` itself, not the runc exec that a deploy-window stall delays:
-an exec measured at 8.2s end-to-end passed on 2026-09-17, so Docker's own `timeout` is the
-limit that decides `unhealthy` under that stall. 60s is what the other Pi probes got from
-#1910, and this healthcheck inherits it.
+On the Pi, `sudo /usr/lib/homelab/pi-wireguard-check` compares the config with the running
+interface. It prints `match` or `differ` for each field and never a value. A timer runs it every
+5 minutes, and `PiWireguardFailed` pages a check that fails for 10 minutes.
 
-## The Pi's wg-easy in the host package (H5.9)
+### Add a device
 
-Since H5.9 the Pi's wg-easy is one service of the `homelab-daniel-pi` package's Compose
-project, not an Ansible-era role. The Pi's updater installs
-the package, and `homelab-compose.service` runs the project.
+Run this on daniel-box in your own terminal, from a worktree of this repo. **Never run it from a
+Claude session**, because the QR code holds the device's private key.
 
-- **Where it lives.** The service file is
-  `hosts/components/pi-compose/services/wg-easy/compose.yaml.j2`, and its header holds the
-  notes that the deleted role's `CLAUDE.md` carried. The entry is in `compose_services` in
-  `hosts/daniel-pi/vars.yml`.
-- **What did not move.** The WireGuard port is still `51822/udp` on every interface, the admin
-  UI is still the Pi's LAN address on `51821/tcp`, and the generated client configs still name
-  `wireguard.<domain>:51822`. The Pi's `ufw` needs no rule for either port, because Docker's `nat`
-  and FORWARD rules bypass the `ufw` INPUT chain.
-- **The keys.** wg-easy v15 keeps its peers and settings in `wg-easy.db`, and writes the
-  WireGuard configuration `wg0.conf` from it. `wg0.json` is v14's peer list, which only the
-  setup wizard's import reads. All three are in
-  `/home/ubuntu/server/containers/wg-easy/config/`, the directory the pi-peer-backup CronJob
-  pulls nightly. The move recreates the container and leaves that directory in place. A
-  `tmpfiles.d` line for it copies the live mode and owner (755 root), so a rebuilt Pi has the
-  directory before the container starts.
-- **The seconds of downtime.** compose-adopt removes the old container and `up` creates the new
-  one, so tunnels drop for the seconds `up --wait` takes. A client reconnects by itself, because
-  `WG_PERSISTENT_KEEPALIVE` is 25 seconds.
-- **No secret.** wg-easy reads the plain variable `domain` and no SOPS key, so the move needs no
-  `host_secrets.py sync daniel-pi`.
+```bash
+ssh daniel-pi 'sudo /usr/lib/homelab/pi-wireguard-device add tablet' | uv run python scripts/secrets_mgmt/secret.py set pi_wireguard_peers
+```
 
-### Access-path proof after the install
+It draws a QR code for the WireGuard app and rewrites the encrypted device list. Nothing stores
+the code, so scan it before you close the terminal. Then land the changed file under
+`secrets/values/`. The device connects once the Pi has installed the new package, and the restart
+drops the other devices for a few seconds.
 
-H5.5 proved the cluster's wg-easy on `51820/udp` as a way into the homelab while the Pi's
-wg-easy is down. The steps below prove that the Pi's own endpoint works after the move. They run
-from a LAN session and are **operator-only**. An agent does not run them.
+The new config sends LAN traffic alone through the tunnel. Its DNS server is `1.1.1.1`, because
+Pi-hole runs on the cluster and this VPN is for when the cluster is down. Public DNS holds the
+`.local` names too. While connected, the device gets no ad blocking from Pi-hole.
 
-1. **Before merging, hold the updater timer.** On the Pi, run
-   `sudo systemctl stop homelab-updater.timer`. Do not reboot the Pi until step 4, because a
-   reboot re-arms the timer.
-2. **Before merging, record the keys' fingerprint.** On the Pi, run
-   `sudo sha256sum /home/ubuntu/server/containers/wg-easy/config/wg0.conf /home/ubuntu/server/containers/wg-easy/config/wg0.json /home/ubuntu/server/containers/wg-easy/config/wg-easy.db`.
-   Note the three hashes, which reveal no key. Also note the peer count with
-   `docker exec wg-easy wg show wg0 peers | wc -l`.
-3. **After the builder publishes the merge commit's package,** run
-   `sudo systemctl start homelab-updater.service`. This is the attended install. Reconcile
-   re-arms the timer as part of it.
-4. **Check the container and the data.**
-    - `docker ps --filter name=wg-easy` shows `Up` and `(healthy)` within a few minutes. The
-      health probe is the image's `wg show`, and the Pi widens it to a 60s timeout.
-    - `docker port wg-easy` shows `51822/udp` on every interface and `51821/tcp` on the Pi's
-      LAN address only.
-    - The `sha256sum` of step 2 prints the same hashes for `wg0.conf` and `wg0.json`, and the
-      peer count is unchanged. The hash of `wg-easy.db` can differ, because wg-easy writes to its
-      database while it runs. The file must exist and not be empty.
-    - `systemctl is-active homelab-updater.timer` prints `active`.
-5. **Connect a client through the Pi's endpoint.** Use a client config that the Pi's instance
-   generated before the move, and connect from outside the LAN, such as a phone on cellular
-   data. The router forwards `51822/udp` to the Pi, so this proves the path a remote client
-   takes.
-6. **Read the handshake on the Pi.** Run `docker exec wg-easy wg show wg0`. The peer in use
-   shows a `latest handshake` of seconds ago and non-zero `transfer` counters. Record those two
-   lines only, and redact the keys.
-7. **Reach a LAN-only service through the tunnel.** With the client from step 5 connected from
-   outside the LAN, open a service that only the LAN reaches, such as the Pi's admin UI at
-   the Pi's LAN address on port `51821`, or `https://<name>.local.<domain>` if the config's
-   DNS and `AllowedIPs` cover it. The page loads.
-8. **Record the output** of steps 4, 6 and 7 in the PR body or the landing note.
+### Remove a device
 
-If a step fails, restore the old project from the LAN: revert the move PR, wait for the Pi to
-install the reverted package, and let `homelab-compose.service` run the reverted project. Until
-then the cluster's endpoint (H5.5) is the only way in.
+`pi-wireguard-device list` prints each device's name and address. To remove one, run the command
+above with `remove` in place of `add`, then land the changed file the same way.
+
+### Prove the path from outside the LAN
+
+A change to the port, the keys or the firewall needs this proof. It is **operator-only**.
+
+1. Turn off Wi-Fi on a phone and connect it through the Pi's endpoint. The router forwards
+   `51822/udp` to the Pi, so this is the path a remote client takes.
+2. On the Pi, run `sudo wg show wg0`. The phone's peer shows a `latest handshake` of seconds ago
+   and `transfer` counters above zero.
+3. Open a page only the LAN reaches, such as `https://homepage.local.<domain>`.

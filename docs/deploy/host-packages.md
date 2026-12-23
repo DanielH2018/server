@@ -418,7 +418,9 @@ as root on the held host, from a LAN session:
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
   probe once a minute, as the same user as the heartbeats;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
-  coming back after an outage, and wakes the k3s nodes that the outage took down.
+  coming back after an outage, and wakes the k3s nodes that the outage took down;
+- `homelab-pi-wireguard-check.timer` (`hosts/components/pi-wireguard/`) compares the backup VPN
+  with its config every 5 minutes.
 
 To confirm the package owns the probe and its last run succeeded, run this read-only call:
 
@@ -1369,9 +1371,6 @@ Every `k3s` subcommand needs root.
 1. Read Prometheus. `homelab_host_reconcile_ok{host="<host>"}` reads 1, and
    `homelab_host_applied_info{host="<host>"}` carries the version `dpkg-query` printed.
 1. On daniel-pi, unmask the timers that the stop step masked, and check the watchdog.
-   After a restart, wg-easy can crash-loop until the legacy iptables modules load, which
-   [issue 9859](https://github.com/DanielH2018/server/issues/9859) tracks. Leave
-   `homelab-reboot.timer` masked until that issue closes.
 
     ```bash
     sudo systemctl unmask homelab-docker-engine.timer homelab-apt-autoremove.timer \

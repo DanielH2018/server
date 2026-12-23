@@ -19,7 +19,7 @@ pi_swapfile_size: 1G
 container_healthcheck_interval: 60s
 # Deploy memory thrash stalls exec probes past short timeouts; autoheal then restarts a healthy
 # container.
-# Worst-case detection is 5 x (60s interval + 60s timeout) = 10 min; wg-easy reads these too.
+# Worst-case detection is 5 x (60s interval + 60s timeout) = 10 min.
 container_healthcheck_timeout: 60s
 container_healthcheck_retries: 5
   # Host metrics for the central Prometheus are NOT a container here: node_exporter runs as a
@@ -33,9 +33,8 @@ container_healthcheck_retries: 5
   # own Pi* rules in the same file, with thresholds sized for a 456 MB box.
 # The Pi's services that the `homelab-daniel-pi` package deploys as one Compose project.
 # Entries use the field names of k8s/services.yml's entries. Every reader of the Pi's
-# services fails on a missing key, so keep it even when it is empty. The cluster readers
-# are k8s/roles/artifacts/builder.py and
-# k8s/roles/observability/templates/config/prometheus.yml.j2.
+# services fails on a missing key, so keep it even when it is empty. The cluster reader is
+# k8s/roles/artifacts/builder.py.
 compose_services:
   # Its service file also declares docker-proxy-lifecycle, the restart-only socket proxy.
   - name: autoheal
@@ -43,12 +42,3 @@ compose_services:
     networks:
       # lifecycle-only: reaches docker-proxy-lifecycle, not the broad nets
       - lifecycle
-  # Peer keys live in ./config, which the pi-peer-backup CronJob pulls nightly.
-  - name: wg-easy
-    port: 51821
-    udp_port: 51822
-    # DECIDED: no Authelia in front of the Pi's wg-easy UI, which binds the LAN IP and asks for
-    # wg-easy's own admin login. See hosts/components/pi-compose/services/wg-easy/compose.yaml.j2.
-    use_authelia: false
-    networks:
-      - proxy

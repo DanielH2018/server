@@ -90,7 +90,6 @@ def test_a_host_plane_alert_groups_by_alertname_alone(name):
 
 PI_LOAD = {"alertname": "PiLoadHigh", "service": "daniel-pi", "severity": "warning"}
 PI_DOWN = {"alertname": "PiHostDown", "service": "daniel-pi", "severity": "warning"}
-WG_EASY = {"alertname": "ExtraProbeFailed", "service": "wg-easy", "severity": "warning"}
 
 
 def test_the_pis_warnings_share_one_message_at_a_slower_pace():
@@ -108,12 +107,6 @@ def test_a_critical_on_the_pi_keeps_the_root_pace():
     root = route_tree()["group_interval"]
     assert inherited("group_by", critical) == [["alertname"]] * 2
     assert inherited("group_interval", critical) == [root] * 2
-
-
-def test_only_the_pis_own_vpn_probe_takes_the_slower_pace():
-    other = {**WG_EASY, "service": STAND_IN_SERVICE}
-    assert inherited("group_interval", WG_EASY) == ["30m"]
-    assert inherited("group_interval", other) == [route_tree()["group_interval"]]
 
 
 def test_ingress_probes_that_fail_together_are_one_message():

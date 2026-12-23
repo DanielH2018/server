@@ -313,10 +313,10 @@ fence_curl() { printf 'curl -sk --max-time %s -o /dev/null %s' "$FENCE_PROBE_TIM
 fence_targets() {
   # The control, and the only row that is not a production address.
   printf '%s|%s|\n' INTERNET "$(fence_curl https://1.1.1.1)"
-  # lan_subnet: cluster edge, API server and daniel-pi's wg-easy UI, which is unauthenticated.
+  # lan_subnet: cluster edge, API server and daniel-pi's node exporter, which is unauthenticated.
   printf '%s|%s|\n' PRODVIP "$(fence_curl http://{{ k3s_metallb_ingress_vip }})"
   printf '%s|%s|\n' K3SAPI "$(fence_curl https://{{ hosts['daniel-box'].server_ip }}:6443/version)"
-  printf '%s|%s|\n' WGEASY "$(fence_curl http://{{ hosts['daniel-pi'].server_ip }}:51821)"
+  printf '%s|%s|\n' PIEXPORTER "$(fence_curl http://{{ hosts['daniel-pi'].server_ip }}:9100/metrics)"
   # k3s_service_cidr, through daniel-server's kube-proxy.
   printf '%s|%s|%s\n' SERVICECIDR "$(fence_curl "$FENCE_SERVICE_URL")" "$(fence_curl "$FENCE_SERVICE_URL")"
   # k3s_pod_cidr: a neighbour on cni0 from `ip neigh` (no kubeconfig on this agent node), dialled by

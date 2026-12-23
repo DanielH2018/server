@@ -36,7 +36,6 @@ def deployment(
     cpu_request: object,
     mem_request: object,
     additional_metrics: bool = False,
-    allowed_hosts_extra: Sequence[str] = (),
     api_key_secret: str | None = None,
     mediacover_dest: str | None = None,
     backups_claim: str | None = None,
@@ -67,8 +66,6 @@ def deployment(
         cpu_request: The app container's CPU request.
         mem_request: The app container's memory request.
         additional_metrics: Turn on the sidecar's slow collectors (`exportarr`).
-        allowed_hosts_extra: Addresses the app's Allowed Hosts list admits beyond the names
-            `allowed_hosts_env` derives, for a caller that sends one as Host.
         api_key_secret: The Secret whose `api_key` the app adopts as its own API key through
             `<APP>__AUTH__APIKEY`. A fresh app would otherwise mint a key the SOPS copy does
             not match. None leaves the key config.xml holds.
@@ -156,7 +153,7 @@ def deployment(
             # Usage analytics to servarr.com, which are on by default.
             {"name": f"{prefix}__LOG__ANALYTICSENABLED", "value": "false"},
             *login_env(ctx),
-            allowed_hosts_env(ctx, allowed_hosts_extra),
+            allowed_hosts_env(ctx),
             *key_env,
         ],
         # The database stores absolute in-container paths, so a media tree mounted anywhere
@@ -233,13 +230,13 @@ def login_env(ctx: Context) -> list[Manifest]:
     ]
 
 
-def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:
+def allowed_hosts_env(ctx: Context) -> Manifest:
     """The env entry that turns on the role's app's Allowed Hosts list.
 
-    The list is every Host header the app is reached by: its Service's names, its routes,
-    then `extra`. With it set, the app answers 400 to any other Host, except `localhost` and
-    the pod's own hostname, and logs it only at debug level. So a caller by IP needs its
-    address in `extra`. The port is not part of a match. The app's probes then send
+    The list is every Host header the app is reached by: its Service's names, then its
+    routes. With it set, the app answers 400 to any other Host, except `localhost` and the
+    pod's own hostname, and logs it only at debug level. So a caller by IP sends one of the
+    names as Host. The port is not part of a match. The app's probes then send
     `PROBE_HOST_HEADER`.
     """
     entry, namespace, domain = (
@@ -257,7 +254,6 @@ def allowed_hosts_env(ctx: Context, extra: Sequence[str] = ()) -> Manifest:
         f"{app}.{namespace}.svc.cluster.local",
         f"{host}.local.{domain}",
         *([f"{host}.{domain}"] if public else []),
-        *extra,
     ]
     return {"name": f"{app.upper()}__SERVER__ALLOWEDHOSTS", "value": ",".join(hosts)}
 

@@ -809,7 +809,8 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   batch, or a daniel-server PR that passes `server_lands`. It does not land a PR that check
   holds, which includes every PR the own-surface rule holds. That batch ends
   `needs input:` with the reviewed head and the `land.sh` command, and its sub-coordinator
-  lands it.
+  lands it. While the PR waits on the operator, the report names the operator step in place of
+  the command (`scripts/dev/fanout_lib/review/review_land.py:left_reviewed`).
 - **The bound.** `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes per batch, counted
   in the run manifest as `conflict_resumes` whichever verdict each one answered. Past it
   the command refuses and names the conflicting files, and the branch is a person's to
@@ -1215,7 +1216,11 @@ It holds a PR in four cases:
 On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
-with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+with that reason. When something else holds the PR too, such as the own-surface rule or a head
+that moved since the review, the operator reason comes first and the other follows it as
+`(also held: <reason>)` (`scripts/dev/fanout_lib/operator_hold.py:first`). A long question is
+shortened in `place status`, so read the whole of it in the PR's review comment. The sub-coordinator puts either one under
+`asks:`, not under failures.
 
 The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
 stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to

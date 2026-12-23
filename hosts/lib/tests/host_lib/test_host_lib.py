@@ -109,9 +109,11 @@ def test_discord_post_prepends_marker():
 
     with mock.patch("host_lib.urllib.request.urlopen", fake_urlopen):
         host_lib.discord_post(
-            "https://x", "3 fakes held", "ua", marker="📼 fake-remux:"
+            "https://x", "1 renamed", "ua", marker="🔤 mkv-attachments:"
         )
-    assert json.loads(captured["req"].data)["content"] == "📼 fake-remux: 3 fakes held"
+    assert (
+        json.loads(captured["req"].data)["content"] == "🔤 mkv-attachments: 1 renamed"
+    )
 
 
 def test_discord_post_no_marker_leaves_content_unchanged():

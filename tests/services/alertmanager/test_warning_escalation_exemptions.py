@@ -164,7 +164,7 @@ def test_every_inhibited_warning_stays_inhibited_once_it_escalates():
             source[label] = target[label] = target.get(label, f"same-{label}")
         assert inhibited(escalated(target), [source]), rule
         held.add(target["alertname"])
-    assert {"HostCheckOverdue", "ScrapeTargetDown", "PiPortDead", "SomeWarning"} <= held
+    assert {"HostCheckOverdue", "ScrapeTargetDown", "SomeWarning"} <= held
 
 
 def test_an_escalation_with_another_equal_label_still_pages():

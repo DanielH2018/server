@@ -12,10 +12,6 @@ searches Lidarr's indexers for a few missing albums every few hours (`run_backlo
 `lidarr_imports.py` imports or blocklists Lidarr's failed imports (`run_imports`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
 action -> the *arr Discord webhook. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
 
-Fake-remux detection moved OUT of this sidecar (2026-07-17) to the host-plane fake_remux_scan.py:
-it needs ffprobe, which this zero-privilege container (cap_drop ALL, no docker) can't run. See the
-role CLAUDE.md.
-
 Design: docs/monitoring/alerting/autofix-bridge-actuators.md (the disk-autoprune actuator).
 
 Usage:

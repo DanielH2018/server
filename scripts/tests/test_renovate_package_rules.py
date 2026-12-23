@@ -44,15 +44,12 @@ PROXY = Dep(
     f"{PI_COMPOSE}/autoheal/compose.yaml.j2",
     "docker",
 )
-WG_EASY = Dep(
-    "ghcr.io/wg-easy/wg-easy", f"{PI_COMPOSE}/wg-easy/compose.yaml.j2", "docker"
-)
 AUTOHEAL_RULE = "willfarrell/autoheal:latest"
 MONTHLY = ["before 6am on the first day of the month"]
 
 # The nginx alpine digests soak 1 day; the rest of the k8s plane's digests soak 3.
 NGINX = k8s_image("nginx", "freshrss", tag="alpine")
-NGINX_UNPRIVILEGED = k8s_image("nginxinc/nginx-unprivileged", "docs", tag="alpine")
+NGINX_UNPRIVILEGED = k8s_image("nginx/nginx-unprivileged", "docs", tag="alpine")
 FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr", tag="v3.")
 DIGEST_RULE = "Digest bumps on the k8s plane"
 
@@ -67,7 +64,10 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]
+JELLYFIN = k8s_image("lscr.io/linuxserver/jellyfin", "jellyfin")
 LSIO_VERSION_PINS = [
+    JELLYFIN,
+    k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr"),
     k8s_image("lscr.io/linuxserver/freshrss", "freshrss"),
     k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest"),
 ]
@@ -132,11 +132,6 @@ IMAGE_ROWS = [
             AUTOHEAL_RULE,
             lambda rule: rule.pop("matchDepNames"),
         ),
-    ),
-    *(
-        Row(f"pi-wg-easy-{u}-{field}", WG_EASY, u, field, value)
-        for u in ("digest", "major")
-        for field, value in (("automerge", False), ("groupName", Has("(manual")))
     ),
     *(
         Row(f"nginx-{d.name}-{u}-soak", d, u, "minimumReleaseAge", "1 day")
@@ -223,6 +218,10 @@ IMAGE_ROWS = [
             rules=moved(rule, before="LinuxServer.io images tag"),
         )
         for d, rule in SPLIT_LSIO_RULES.items()
+    ),
+    *(
+        Row(f"jellyfin-{u}-automerge", JELLYFIN, u, "automerge", False)
+        for u in ("major", "minor", "patch", "digest", "pinDigest")
     ),
     Row("influxdb-major-enabled", INFLUXDB, "major", "enabled", False),
     Row("influxdb-minor-enabled", INFLUXDB, "minor", "enabled", None),
@@ -361,6 +360,31 @@ def test_split_linuxserver_versioning_reads_only_release_tags(
     dep: Dep, tag: str, offered: bool
 ) -> None:
     assert bool(versioning_pattern(dep).match(tag)) is offered
+
+
+def renovate_release(dep: Dep, tag: str) -> list[int]:
+    """The numbers Renovate's regex versioning compares: a revision counts only beside a build."""
+    match = versioning_pattern(dep).match(tag)
+    assert match is not None, f"{dep.name} rejects {tag}"
+    groups = match.groupdict()
+    release = [int(groups.get(k) or 0) for k in ("major", "minor", "patch")]
+    if groups.get("build"):
+        release += [int(groups[k]) for k in ("build", "revision") if groups.get(k)]
+    return release
+
+
+@pytest.mark.parametrize(
+    "dep",
+    [QBITTORRENT, WIREGUARD, *LSIO_VERSION_PINS],
+    ids=lambda d: d.name,
+)
+def test_a_linuxserver_rebuild_counts_as_newer(dep: Dep) -> None:
+    tag = pinned_tag(dep)
+    assert tag is not None, f"{dep.file} no longer pins {dep.name}"
+    version, rebuild = tag.rsplit("-ls", 1)
+    assert renovate_release(dep, f"{version}-ls{int(rebuild) + 1}") > renovate_release(
+        dep, tag
+    )
 
 
 def test_qbittorrent_versioning_holds_the_libtorrent_major_as_compatibility() -> None:

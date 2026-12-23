@@ -129,7 +129,7 @@ def test_health_absent_but_declared_is_flagged():
 
 
 def test_declared_on_pi_reads_the_pis_compose_services():
-    assert health_docker.declared_on_pi("wg-easy") is True
+    assert health_docker.declared_on_pi("autoheal") is True
     assert health_docker.declared_on_pi("definitely-not-a-service") is False
 
 

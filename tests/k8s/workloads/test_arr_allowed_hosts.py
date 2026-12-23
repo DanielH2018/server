@@ -17,7 +17,6 @@ FILTERED = {
         "sonarr.homelab.svc.cluster.local",
         "sonarr.local.daniel-hunter.com",
         "sonarr.daniel-hunter.com",
-        "10.43.114.186",
     },
     "radarr": {
         "radarr",

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# The mkv attachment repair's heartbeat, shipped by the mkv-attachment-repair component.
+#
+# Usage: mkv-attachment-repair-health [-h|--help]
+# Takes no arguments. homelab-mkv-attachment-repair-health.timer runs it as the deploy user every
+# mkv_attachment_repair_health_cron_minute minutes. Run it by hand the same way.
+# It reads the repair's state file and writes the verdict to
+# $TEXTFILE_DIR/mkv-attachment-repair.prom for node_exporter's textfile collector. The
+# MkvAttachmentRepair* rules in other-setup-checks.yaml read it. It logs to syslog under the tag
+# mkv-attachment-repair-health.
+# Exit 1 means /usr/lib/homelab/homelab-check-lib.sh is missing.
+#
+# Thin on purpose — the verdict logic is in state_push.py, a plain file with unit tests. Same shape
+# as longhorn-backup-health.sh.
+#
+# This file carries NO secret.
+set -uo pipefail
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  esac
+done
+
+# shellcheck source=/dev/null
+source /usr/lib/homelab/homelab-check-lib.sh || {
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
+  exit 1
+}
+
+# Deadline: two cron periods plus 300s; mkv_attachment_repair_health_cron_minute must be `*/N`.
+{% set _every_n = mkv_attachment_repair_health_cron_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
+{% if _every_n.isdigit() and '*/' ~ _every_n == mkv_attachment_repair_health_cron_minute | string %}
+DEADLINE_S={{ 2 * 60 * (_every_n | int) + 300 }}
+{% else %}
+{{ mkv_attachment_repair_health_cron_minute_not_every_n | mandatory('mkv_attachment_repair_health_cron_minute must be */N for mkv-attachment-repair-health.sh to derive DEADLINE_S, got ' ~ mkv_attachment_repair_health_cron_minute) }}
+{% endif %}
+TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
+
+LABEL="mkv attachment repair"
+CHECK=mkv-attachment-repair
+
+LINE=$(/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} {{ mkv_attachment_repair_opt_dir }}/state_push.py \
+  "$LABEL" "{{ mkv_attachment_repair_state_dir }}/mkv_attachment_state.json" "{{ mkv_attachment_repair_max_age_hours }}")
+if [[ -z "$LINE" ]]; then
+  STATUS=down
+  MSG="$LABEL reader produced no output"
+else
+  STATUS="${LINE%%$'\t'*}"
+  MSG="${LINE#*$'\t'}"
+fi
+# The durable record of the message, readable in Loki with `probe.py loki-query`.
+echo "status=${STATUS} ${LABEL}: ${MSG}" >&2
+SUCCESS=0
+[[ "$STATUS" == "up" ]] && SUCCESS=1
+write_check_textfile "$CHECK" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
+  || echo "textfile write to ${TEXTFILE_DIR} failed (${CHECK} status=${STATUS})" >&2

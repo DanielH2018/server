@@ -11,10 +11,9 @@
 # the timestamp against the deadline, falls back to absent_over_time over the same deadline, and
 # leaves a dead exporter to ScrapeTargetDown.
 #
-# THE CHECK LABEL IS NOT ALWAYS THE SYSLOG TAG. fake-remux-health writes every verdict under one
-# tag and the etcd drill orchestrator writes two, so each verdict has its own check name. The two
-# other verdicts fake-remux-health writes, fake-remux-scan and fake-remux-replace, have no
-# rule here, so only host-checks.yaml's HostCheckOverdue reads them.
+# THE CHECK LABEL IS NOT ALWAYS THE SYSLOG TAG. mkv-attachment-repair-health reports the
+# mkv-attachment-repair check, and the etcd drill orchestrator writes two verdicts under one tag, so
+# each verdict has its own check name.
 #
 # THE RENOVATE PAIR HAS NO Failed RULE. Both units run their textfile line as an ExecStartPost,
 # which systemd runs only after a clean ExecStart, so the file only ever says success 1. A crash
@@ -110,10 +109,10 @@ groups:
         annotations:
           summary: 'daniel-box: the mkv attachment repair reported a failure.'
           description: >-
-            fake-remux-health read the repair sweep's state file and found a failure or a run
-            older than 1.2 hours. Read the `mkv attachment repair` cron and
-            mkv_attachment_state.json in /var/lib/autofix-fake-remux. The `fake-remux-health`
-            syslog tag holds the message.
+            mkv-attachment-repair-health read the repair sweep's state file and found a failure or
+            a run older than 1.2 hours. Read the `mkv attachment repair` cron and
+            mkv_attachment_state.json in /var/lib/autofix-fake-remux. The
+            `mkv-attachment-repair-health` syslog tag holds the message.
       - alert: MkvAttachmentRepairNotReporting
         expr: |
           (
@@ -126,11 +125,11 @@ groups:
           severity: warning
           service: daniel-box
         annotations:
-          summary: 'daniel-box: the fake-remux heartbeat has stopped reporting the mkv repair.'
+          summary: 'daniel-box: the mkv attachment repair has stopped reporting.'
           description: >-
             No mkv-attachment-repair verdict newer than 25 minutes reached Prometheus from
             daniel-box, so nothing confirms the repair sweep's state file is being read. Read the
-            `fake-remux health` cron and the `fake-remux-health` syslog tag, then
+            `mkv-attachment-repair-health` timer and syslog tag, then
             /var/lib/node-exporter-textfile/mkv-attachment-repair.prom.
       - alert: EtcdRestoreDrillFailed
         expr: homelab_check_success{check="etcd-restore-drill-vm",origin="daniel-server"} == 0

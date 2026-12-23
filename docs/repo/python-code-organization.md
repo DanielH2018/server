@@ -229,9 +229,8 @@ sibling modules whose filenames share a first or last `_`-word, such as `land_*.
 and the other modules move into a `<prefix>_lib/` namespace package beside it. A reader
 listing the directory then sees one program rather than several. The operator ruled on
 2026-10-10 that this navigation gain is reason enough on its own. References:
-`scripts/deploy_tools/land.py` with `land_lib/`, `scripts/diagnostics/probe.py` with
-`probe_lib/`, and `hosts/components/fake-remux/files/fake_remux.py` with
-`fake_remux_lib/`. A forwarding shim at an old path does not count. A shim holds only
+`scripts/deploy_tools/land.py` with `land_lib/` and `scripts/diagnostics/probe.py` with
+`probe_lib/`. A forwarding shim at an old path does not count. A shim holds only
 imports and a `__main__` guard whose one statement calls the entrypoint of its own family. Shipped code
 or an older checkout may still run such a path, so a consolidation can leave a shim there
 until the last caller moves. The
@@ -374,9 +373,9 @@ behind them.
 - **A named member.** Nine guards broke by globbing an empty set in six consecutive PRs (#838,
   #846, #852, two in #858, four in the monitor-bridge package move), and the non-vacuity
   assertion alone caught every one.
-- **A measured transport.** The Pi-detached arm (PR #482) polled glances'
-  `/api/4/containers`, which took 4.43s on an idle Pi and then timed out at the 10s
-  `HTTP_TIMEOUT`, where the sibling endpoints answer in 0.03-0.06s. PR #484 reshaped it so the
+- **A measured transport.** The Pi-detached arm (PR #482) polled glances' container
+  list, which took 4.43s on an idle Pi and then timed out at the 10s
+  `HTTP_TIMEOUT`, where the sibling endpoints answered in 0.03-0.06s. PR #484 reshaped it so the
   cheap signal decides and the expensive one only explains.
 - **Retirement.** In the 90 days to 2026-09-28 the repo added 889 test files and deleted 62
   while the service count held near 50. #3023 retired the two tests that pinned the deploy

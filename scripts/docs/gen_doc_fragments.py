@@ -91,10 +91,7 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.docs_provenance import write_if_body_changed
 from lib.inventory_lists import (
-    PI_HOST,
-    PI_HOST_VARS,
     host_names,
-    pi_entries_in,
 )
 from lib.estate import Estate
 from lib.repo_paths import (
@@ -131,6 +128,7 @@ FAIL2BAN_CONF = (
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
 K3S_SERVER_COMPONENT = REPO / "hosts" / "components" / "k3s-server" / "component.yml"
+PI_WIREGUARD_COMPONENT = REPO / "hosts/components/pi-wireguard/component.yml"
 
 
 def header(sources: list[str]) -> str:
@@ -261,18 +259,22 @@ def _fail2ban() -> tuple[str, list[str]]:
 def _lan() -> tuple[str, list[str]]:
     estate = Estate()
     group = estate.group_vars
+    vpn: dict = as_object(
+        yaml_fast.safe_load(PI_WIREGUARD_COMPONENT.read_text()),
+        PI_WIREGUARD_COMPONENT.name,
+    )
     return render_lan_addresses(
         str(group["k3s_metallb_ingress_vip"]),
         str(group["dns_k8s_vip"]),
         container_udp_port(estate.services, "wg-easy"),
-        container_udp_port(pi_entries_in(estate.own_vars(PI_HOST)), "wg-easy"),
+        str(vpn["defaults"]["pi_wireguard_port"]),
         str(group["lan_subnet"]),
         str(group["wg_client_subnet"]),
     ), [
         ESTATE_VARS.relative_to(REPO).as_posix(),
         K8S_VARS.relative_to(REPO).as_posix(),
         K8S_SERVICES.relative_to(REPO).as_posix(),
-        PI_HOST_VARS.relative_to(REPO).as_posix(),
+        PI_WIREGUARD_COMPONENT.relative_to(REPO).as_posix(),
     ]
 
 

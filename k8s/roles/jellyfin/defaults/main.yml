@@ -11,7 +11,8 @@ jellyfin_k8s_image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls60@sha256:b100445
 # Flux reads it.
 flux_prepull_timeout: 2700s
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges, and
+# a deploy restarts Jellyfin and ends every playback, so a person picks the time.
 # Migrating state — strategy is Recreate and the config volume is a ReadWriteOnce claim
 # (`k8s_claims` below), so a bad image swap can migrate the library
 # database, artwork and trickplay data before the gate observes a fault, then fail the rollback
@@ -23,10 +24,10 @@ flux_prepull_timeout: 2700s
 # reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
 # reverted instead of leaving the library database, artwork and trickplay data unreadable by the
 # old image.
-k8s_autodeploy: true
-k8s_autodeploy_reason: "migrating state — Recreate + RWO config PVC, protected by the jellyfin-snapshot Job before each revision and an operator revert to it after a failed one; also the only GPU (devic.es/dri) workload in the fleet. WEIGHED: jellyfin also mounts media-data (shared RWX, not reverted); a revert rewinds the library cache and watch history, self-healing on a rescan"
+k8s_autodeploy: false
+k8s_autodeploy_reason: "a restart ends every playback, so a person picks the time; migrating state — Recreate + RWO config PVC, protected by the jellyfin-snapshot Job before each revision and an operator revert to it after a failed one; also the only GPU (devic.es/dri) workload in the fleet. WEIGHED: jellyfin also mounts media-data (shared RWX, not reverted); a revert rewinds the library cache and watch history, self-healing on a rescan"
 # Snapshotted before each revision applies (the jellyfin-snapshot Kustomization); the recovery point
-# this role's auto-deploy depends on.
+# this role's deploys depend on.
 k8s_autodeploy_snapshot_pvcs: [jellyfin-config]
 # Claims this role MOUNTS but does not revert; media-data is rendered by k8s/media-volume, so no
 # guard reading what this role creates sees the coupling.

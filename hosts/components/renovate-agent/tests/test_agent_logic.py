@@ -117,7 +117,7 @@ class TestDelta:
 class TestRenderDigest:
     def test_a_run_that_moved_nothing_is_flagged(self) -> None:
         """`is_error: false` means the process ended, not that any PR moved."""
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(result="I reviewed everything carefully."), 0, False),
             al.delta([_pr(1)], [_pr(1)], {}),
             "daniel-box",
@@ -127,7 +127,7 @@ class TestRenderDigest:
         assert "⚠️" in text
 
     def test_a_run_that_resolved_a_pr_is_clean(self) -> None:
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(), 0, False),
             al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"}),
             "daniel-box",
@@ -138,7 +138,7 @@ class TestRenderDigest:
 
     def test_a_superseded_pr_is_flagged_not_resolved(self) -> None:
         """Closing a `manual —` bump in favour of a hand-off PR lands nothing."""
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(result="superseded #1 with #50"), 0, False),
             al.delta([_pr(1)], [], {1: "CLOSED"}),
             "daniel-box",
@@ -150,7 +150,7 @@ class TestRenderDigest:
         assert "closed without merging (superseded or dropped): #1" in text
 
     def test_an_unread_state_is_flagged_not_resolved(self) -> None:
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(), 0, False),
             al.delta([_pr(1)], [], {}),
             "daniel-box",
@@ -160,7 +160,7 @@ class TestRenderDigest:
         assert "state unreadable: #1" in text
 
     def test_a_failed_run_leads_with_the_failure(self) -> None:
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run("", 0, True),
             al.delta([_pr(1)], [_pr(1)], {}),
             "daniel-box",
@@ -169,7 +169,7 @@ class TestRenderDigest:
         assert text.startswith("🚨")
 
     def test_denials_reach_the_digest(self) -> None:
-        text = al.render_digest(
+        text, *_ = al.render_digest(
             al.parse_run(_result(permission_denials=[{"tool_name": "Edit"}]), 0, False),
             al.delta([_pr(1)], [], {1: "MERGED"}),
             "daniel-box",
@@ -177,16 +177,52 @@ class TestRenderDigest:
         )
         assert "permission denials: Edit" in text
 
-    def test_the_digest_fits_discord(self) -> None:
-        """host_lib.discord_post truncates at 1900 chars; the delta lines must survive."""
-        text = al.render_digest(
-            al.parse_run(_result(result="x" * 5000), 0, False),
+    @pytest.mark.parametrize(
+        "summary",
+        [
+            pytest.param(
+                "\n".join(f"{n:02} {'w' * 76}" for n in range(50)), id="4000 characters"
+            ),
+            pytest.param("@everyone: #1 needs <@123>", id="a mention"),
+            pytest.param("x" * 4000, id="an over-long line"),
+        ],
+    )
+    def test_the_whole_summary_arrives_over_messages_that_fit(self, summary) -> None:
+        measured, *quoted = al.render_digest(
+            al.parse_run(_result(result=summary), 0, False),
             al.delta([_pr(1)], [], {1: "MERGED"}),
             "daniel-box",
             "/log",
         )
-        assert len(text) < 1900
-        assert "resolved #1" in text
+        assert "resolved #1" in measured
+        assert all(len(m) <= 1850 for m in [measured, *quoted])
+        lines = [line for m in quoted for line in m.split("\n")]
+        assert all(line.startswith("> ") for line in lines)
+        arrived = "".join(line.removeprefix("> ") for line in lines)
+        assert arrived == summary.replace("\n", "").replace("@", "@\u200b")
+
+    def test_a_summary_past_three_messages_ends_in_the_truncation_marker(self) -> None:
+        messages = al.render_digest(
+            al.parse_run(_result(result="word\n" * 2000), 0, False),
+            al.delta([_pr(1)], [], {1: "MERGED"}),
+            "daniel-box",
+            "/log",
+        )
+        assert len(messages) == 4 and len(messages[-1]) <= 1850
+        assert messages[-1].endswith(host_lib.DISCORD_TRUNCATED)
+
+    def test_long_landing_details_leave_the_measured_message_whole_at_its_ends(
+        self,
+    ) -> None:
+        [measured] = al.render_digest(
+            al.parse_run(_result(result=""), 0, False),
+            al.delta([_pr(1)], [_pr(1)], {}),
+            "daniel-box",
+            "/log",
+            ["#1 " + "x" * 3000],
+        )
+        assert len(measured) <= 1850
+        assert measured.startswith("⚠️") and measured.endswith("transcript: /log")
 
 
 class TestConfigGuard:
