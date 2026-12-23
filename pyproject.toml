@@ -590,7 +590,6 @@ extraPaths = [
   "k8s/roles/pihole/files",
   "k8s/roles/arr-notification/files",
   "k8s/roles/lidarr/files",
-  "k8s/roles/slskd/files",
   "k8s/roles/freshrss/files",
   "scripts/renderer/job_files",
   "hosts/components/mkv-attachment-repair/files",

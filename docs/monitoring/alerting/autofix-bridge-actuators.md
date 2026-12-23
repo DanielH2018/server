@@ -74,39 +74,12 @@ blocklists the release and searches again.
 - **Turning it off.** An empty `LIDARR_API_KEY` or `QBT_API_KEY` turns the actuator off and
   leaves Sonarr and Radarr running. `DRY_RUN` covers it as it covers the other two.
 
-## The Lidarr backlog search: missing albums, a batch at a time
-
-Lidarr searches an album's indexers once, when the album is added. Its scheduled tasks hold
-RSS sync and no backlog search, so an album nothing matched on its first search is never
-searched on the torrent indexers again. Soularr covers Soulseek on its own loop. The
-sidecar's fourth actuator, `files/lidarr_backlog.py`, covers the torrent indexers. The
-operator ruled it on #11395.
-
-- **What it sends.** One `AlbumSearch` command through `/api/v1/command`, naming up to
-  `BACKLOG_BATCH` (10) monitored missing albums. Never-searched albums go first, then the
-  least recently searched (`k8s/roles/autofix-bridge/files/lidarr_backlog.py:choose`). An
-  album with a Lidarr queue record is skipped, because a search for it would only re-grab
-  what is queued. The actuator never sends `MissingAlbumSearch`, which searches every
-  missing album at once.
-- **How it is paced.** Lidarr's own `lastSearchTime` is the clock. No batch goes out while
-  any missing album was searched within `BACKLOG_INTERVAL` (6 hours), so a pod restart does
-  not search again early. The process also holds its own copy of the interval after each
-  batch, so a Lidarr that records no search time cannot turn it into a search every cycle.
-  About 90 missing albums take about two days to rotate.
-- **Its report.** Each batch posts one Discord line naming its albums. A held cycle posts
-  nothing and adds `backlog held: <album> searched <N>h ago` to the cycle's verdict.
-- **What it cannot fix.** A search only grabs what the `Standard` profile approves. On
-  2026-12-04 Lidarr approved no release for ten of the twelve albums Soulseek excludes, and
-  for *1* it approved only other Beatles albums whose titles carry a year.
-- **Turning it off.** `BACKLOG_BATCH=0` or an empty `LIDARR_API_KEY` turns it off alone.
-  `DRY_RUN` covers it as it covers the others.
-
 ## The Lidarr failed-import actuator: import what fits, blocklist the rest
 
 Lidarr's automatic import refuses a whole album for small mismatches. One bundled bonus file
 that matches no track does it, as does a download whose files Lidarr spreads across two
 releases of the album, or one missing track. The download then sits in the queue as
-`importFailed` until someone runs Manual Import by hand. The sidecar's fifth actuator,
+`importFailed` until someone runs Manual Import by hand. The sidecar's fourth actuator,
 `files/lidarr_imports.py`, does that step instead.
 
 - **Which items it touches.** An `importFailed` record whose every message is one of the
@@ -134,8 +107,8 @@ releases of the album, or one missing track. The download then sits in the queue
     Lidarr marks the download imported once every file the command names imports.
   - **No fit, or an album that is already complete,** means removal with blocklist and
     re-search, as the dead-torrent actuator does. A failed upgrade is never imported over
-    the files the album has. On a partial album, such as one the track-fetch sidecar in
-    `k8s/roles/slskd/` filled in part, only the tracks the library lacks are imported.
+    the files the album has. On a partial album, only the tracks the library lacks
+    are imported.
   - **A download Lidarr's history shows imported** but whose record lingers is dismissed,
     with no blocklist and no search.
 - **One item that fails.** An HTTP error or a timeout leaves that item for a later cycle, and
@@ -145,6 +118,14 @@ releases of the album, or one missing track. The download then sits in the queue
   that failed longer ago or not at all, so it never holds up the rest.
 - **Its report.** One Discord line per action, naming the release and the counts behind it.
 - **Turning it off.** An empty `LIDARR_API_KEY` turns it off, and `DRY_RUN` covers it.
+
+## Nothing searches the torrent indexers again for a missing album
+
+Lidarr searches an album's indexers once, when the album is added, and after that reads only RSS
+sync. Soularr keeps searching Soulseek for every wanted album (`k8s/roles/slskd/CLAUDE.md`). An
+album neither finds stays missing until the operator gets it by hand. The operator accepted that
+on 2026-12-23 (#13262), when a paced backlog search and slskd's track-by-track fetcher were
+removed with the playlist library they served.
 
 ## The two host-plane jobs that have no successor
 
