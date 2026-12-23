@@ -19,7 +19,6 @@ import subprocess
 
 from diagnostics import probe
 from diagnostics.probe_lib import ha, health
-from diagnostics.probe_lib.core import SECRETS_PATH
 from lib import kubectl
 from lib.exit_codes import FAILED, PROBE_UNREADABLE
 
@@ -116,7 +115,7 @@ def test_ha_state_non_json_body_exits_unreadable(monkeypatch, capsys):
 
     def run(argv, **_):
         # sops answers the token; curl answers the GET with the error page.
-        reply = "example.test\n" if SECRETS_PATH in argv else body
+        reply = "example.test\n" if "--extract" in argv else body
         return subprocess.CompletedProcess(argv, 0, reply, "")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -144,7 +143,7 @@ def _sops_fails(monkeypatch, config_dir):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config_dir))
 
     def run(argv, **_):
-        if SECRETS_PATH in argv:
+        if "--extract" in argv:
             return subprocess.CompletedProcess(argv, 1, "", SOPS_NO_KEY + "\n")
         return subprocess.CompletedProcess(argv, 0, "{}", "")
 
