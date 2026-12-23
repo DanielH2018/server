@@ -26,6 +26,7 @@ _CONFIG_MANAGERS = _RENOVATE_CONFIG["customManagers"]
 
 _PACKAGE_RULES = _RENOVATE_CONFIG["packageRules"]
 
+HOMELAB_TOOLS = "hosts/packages/homelab-tools/package.yml"
 
 EXPECTED_DEPS = read_table(TABLE.read_text())
 
@@ -47,6 +48,16 @@ def workflow_env_pins(
         blocks.append(job.get("env") or {})
         blocks.extend(step.get("env") or {} for step in job.get("steps", []))
     return [(b[version_key], b[digest_key]) for b in blocks if version_key in b]
+
+
+def homelab_tools_amd64_pin(tool: str) -> tuple[str, str]:
+    """The (version, digest) homelab-tools pins for one tool's amd64 build."""
+    spec: dict = as_object(
+        yaml_fast.safe_load((REPO / HOMELAB_TOOLS).read_text(encoding="utf-8")),
+        HOMELAB_TOOLS,
+    )
+    pin = spec["tools"][tool]["amd64"]
+    return pin["version"], pin["sha256"]
 
 
 def _slash_regex(pattern: str) -> re.Pattern:

@@ -8,6 +8,7 @@ Run: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
 
 import json
 import urllib.error
+from collections.abc import Callable
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
@@ -399,6 +400,116 @@ def test_a_file_whose_tags_name_the_same_recording_in_another_script_is_imported
     assert path == "api/v1/command" and command["files"][0]["trackIds"] == [1]
 
 
+def _two_arrived(tmp_path) -> tuple[_Apps, tf.State, list[Path]]:
+    """Lidarr with albums 1 and 2, and an arrived file pending for the first track of each."""
+    apps = _Apps(albums=[])
+    state = tf.State()
+    files = []
+    for n in (1, 2):
+        track = tf.Track(n * 10 + 1, f"Song {n}1", 200.0, n, n * 100, 5, "Artist")
+        path = tmp_path / f"Song {n}1.mp3"
+        path.write_bytes(b"x")
+        state.pending.append(tf.Pending(track, str(path), 1, NOW))
+        apps.tags[str(path)] = []
+        files.append(path)
+    return apps, state, files
+
+
+def _failing(apps: _Apps, part: str, error: Callable[[str], Exception]):
+    """`apps`, but a call whose URL ends with `part` raises `error(url)`."""
+
+    def request(url, **kw):
+        if url.endswith(part):
+            raise error(url)
+        return apps(url, **kw)
+
+    return request
+
+
+def _http(code: int) -> Callable[[str], Exception]:
+    return lambda url: urllib.error.HTTPError(
+        url, code, "refused", Message(), BytesIO()
+    )
+
+
+def _imported(apps: _Apps) -> list[int]:
+    return [
+        data["files"][0]["trackIds"][0]
+        for path, data in apps.writes
+        if path == "api/v1/command"
+    ]
+
+
+def test_a_file_whose_album_is_gone_is_dropped_in_place_and_the_next_is_imported(
+    env, tmp_path
+):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps, state, (gone, _) = _two_arrived(tmp_path)
+    request = _failing(apps, "api/v1/album/1", _http(404))
+    tf.cycle(env(request, dry_run=False), state, NOW + 600, first_run=False)
+    assert state.pending == []
+    assert gone.exists()
+    assert not tf.due(11, state, NOW + 1200)
+    assert _imported(apps) == [21]
+
+
+@pytest.mark.parametrize(
+    ("part", "error"),
+    [
+        ("api/v1/album/1", _http(500)),
+        ("api/v1/album/1", _http(409)),
+        ("track?albumReleaseId=100", _http(404)),
+        ("api/v1/album/1", lambda _url: TimeoutError("timed out")),
+    ],
+    ids=[
+        "the album read fails",
+        "Lidarr answers slskd's 409",
+        "another read answers 404",
+        "a read times out",
+    ],
+)
+def test_a_file_lidarr_fails_on_stays_pending_and_the_next_is_imported(
+    env, tmp_path, part, error
+):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps, state, (kept, _) = _two_arrived(tmp_path)
+    request = _failing(apps, part, error)
+    tf.cycle(env(request, dry_run=False), state, NOW + 30 * DAY, first_run=False)
+    assert [p.track.id for p in state.pending] == [11]
+    assert kept.exists()
+    assert _imported(apps) == [21]
+
+
+def test_an_unreachable_lidarr_ends_the_cycle_and_keeps_every_file_pending(
+    env, tmp_path
+):
+    apps, state, _ = _two_arrived(tmp_path)
+    request = _failing(
+        apps, "api/v1/album/1", lambda _url: urllib.error.URLError("refused")
+    )
+    with pytest.raises(urllib.error.URLError):
+        tf.cycle(env(request, dry_run=False), state, NOW + 600, first_run=False)
+    assert [p.track.id for p in state.pending] == [11, 21]
+
+
+def test_a_drop_is_logged_although_the_missing_albums_read_then_fails(
+    env, tmp_path, capsys
+):
+    apps, state, _ = _two_arrived(tmp_path)
+
+    def request(url, **kw):
+        if url.endswith("api/v1/album/1"):
+            raise _http(404)(url)
+        if "wanted/missing" in url:
+            raise _http(500)(url)
+        return apps(url, **kw)
+
+    with pytest.raises(urllib.error.HTTPError) as raised:
+        tf.cycle(env(request, dry_run=False), state, NOW + 600, first_run=False)
+    raised.value.close()
+    assert capsys.readouterr().out.count("dropped Song 11.mp3") == 1
+
+
 def _arrive(env, tmp_path, apps: _Apps, state: tf.State) -> Path:
     """Runs the cycle that enqueues album 1's first track, then lands its file."""
     tf.cycle(env(apps, dry_run=False), state, NOW, first_run=True)
@@ -484,11 +595,27 @@ def test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on(env)
     assert summary.endswith("2 searched, 2 matched, 1 in flight")
 
 
-def test_a_disconnected_slskd_ends_the_cycle(env):
-    def disconnected(url, **_kw):
-        if "api/v0" in url:
-            raise tf.Disconnected(url)
-        return _Apps(albums=[1])(url, **_kw)
-
+@pytest.mark.parametrize("part", ["api/v0/searches", "transfers/downloads/peer"])
+def test_a_409_from_slskd_ends_the_cycle_and_backs_off_no_track(env, part):
+    request = _failing(_Apps(albums=[1], files={"Song 11"}), part, _http(409))
+    state = tf.State()
     with pytest.raises(tf.Disconnected):
-        tf.cycle(env(disconnected, dry_run=False), tf.State(), NOW, first_run=True)
+        tf.cycle(env(request, dry_run=False), state, NOW, first_run=True)
+    assert tf.due(11, state, NOW)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [_http(404), lambda _url: TimeoutError("timed out")],
+    ids=["404", "timeout"],
+)
+def test_an_album_whose_tracks_cannot_be_read_takes_the_last_turn(env, error):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    apps = _Apps(albums=ALBUMS)
+    request = _failing(apps, "track?albumReleaseId=100", error)
+    state = tf.State()
+    tf.cycle(env(request, dry_run=True), state, NOW, first_run=True)
+    others = ["Song %d1" % a for a in ALBUMS[1:]]
+    assert apps.searches == others[: tf.SEARCHES_PER_CYCLE - 1]
+    tf.cycle(env(request, dry_run=True), state, NOW + 600, first_run=False)
+    assert apps.searches[: len(others)] == others

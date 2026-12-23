@@ -10,7 +10,7 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 
 | Source | Retention |
 |---|---|
-| Prometheus | 30d or 7GB, and the size cap binds first: 22 days on 2026-11-19 |
+| Prometheus | 30d, with an 11GB size cap as the safety net |
 | Claude Code OTEL telemetry | ~30d |
 | Home Assistant recorder | 7 days (`configuration.yaml:145`) |
 | Scrutiny SMART history | daily for about six days, then sparser; on `scrutiny-influxdb-data`, which is not backed up |
@@ -38,8 +38,9 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 - **The claim is backed up daily to R2.** Airflow is not home-critical, so its entry
   declares the claim in `r2_backup_claims`. Scrutiny and Home Assistant discard daily data
   within a week, so a week-old restore would lose days nothing re-derives.
-- **The backfill window is read from the source, not declared.** Prometheus' size cap moves
-  its oldest day, so the DAG reads `prometheus_tsdb_lowest_timestamp_seconds` per run.
+- **The backfill window is read from the source, not declared.** Prometheus deletes whole
+  blocks, and its size cap can delete one early, so the DAG reads
+  `prometheus_tsdb_lowest_timestamp_seconds` per run.
 
 ## The DAGs
 

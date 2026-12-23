@@ -1,6 +1,6 @@
 """`probe.py metric`: saying when a range window outruns Prometheus' retention.
 
-This Prometheus holds ~11.5 days. A `[30d]` selector returns those eleven days with no error,
+The Prometheus here holds 11.5 days. A `[30d]` selector returns those eleven days with no error,
 no warning and no partial-data marker, so a ratio derived from it quotes a denominator nearly
 three times the covered one. The warning is the thing under test; the value itself is
 unchanged.

@@ -3,7 +3,7 @@
 ADR-0026 records the decision. The UPS secondary watchdog, the
 three fake-remux heartbeats, the etcd restore drill with its egress-fence leg, daniel-box's weekly
 list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
-`other-setup-checks.yaml` read. Each case runs the rendered script, or the rendered function or
+`other-setup-checks.yaml` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
 would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.

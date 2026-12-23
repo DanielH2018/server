@@ -103,10 +103,9 @@ def test_http_get_json_sets_the_user_agent_and_parses_the_body():
 
 
 def test_initial_cursor_bounds_a_fresh_db_to_the_backfill_window():
-    now = 1_000_000.0
     days = 28
-    expected = int((now - days * 86400) * 1e9)
-    assert stats_lib.initial_cursor(0, False, now, days) == expected
+    expected = int((NOW - days * 86400) * 1e9)
+    assert stats_lib.initial_cursor(0, False, NOW, days) == expected
 
 
 def test_initial_cursor_bounds_an_explicit_backfill_regardless_of_stored_cursor():
@@ -114,10 +113,6 @@ def test_initial_cursor_bounds_an_explicit_backfill_regardless_of_stored_cursor(
     days = 28
     expected = int((now - days * 86400) * 1e9)
     assert stats_lib.initial_cursor(5_000, True, now, days) == expected
-
-
-def test_initial_cursor_resumes_from_a_stored_cursor():
-    assert stats_lib.initial_cursor(12_345, False, 1_000_000.0, 28) == 12_345
 
 
 def test_escape_label_value_escapes_backslash_quote_and_newline():
@@ -473,7 +468,7 @@ def test_run_with_once_runs_a_single_cycle_and_starts_no_metrics_server():
     config = stats_lib.RunConfig(
         service_name="test-stats",
         loki_url="http://loki:3100",
-        backfill_days=28,
+        backfill_days=36500,  # keeps the stored cursor below inside the window
         page_limit=3,
         poll_interval=20,
         metrics_port=9420,

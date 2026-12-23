@@ -165,8 +165,8 @@ of two ways. The operator's
 root-owned `/etc/homelab-builder/release` can name the gate's commit or a descendant, and then
 Prometheus is not asked. Otherwise the builder reads `homelab_host_applied_info` and
 `homelab_host_reconcile_ok` for the canary from the settings file's `PROMETHEUS_URLS`, which
-holds the pinned ClusterIP alone. Nothing serves Prometheus on daniel-box's loopback, so a
-loopback entry only logged a refused connection on every run. The gate closes when the applied
+holds the pinned ClusterIP alone. The ClusterIP answers from either node, whichever one runs
+Prometheus, so a loopback entry would add nothing. The gate closes when the applied
 SHA equals or descends from the gate's commit with reconcile at 1. Any other answer, an
 unreadable file or an unreachable Prometheus leaves the gate open. An answer that is not an
 instant vector, such as `"data": null`, also leaves it open:

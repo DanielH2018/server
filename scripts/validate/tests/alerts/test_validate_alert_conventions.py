@@ -117,6 +117,71 @@ def test_an_alert_with_no_test_is_flagged(tmp_path):
     ]
 
 
+def _copy_reload_rule(labels=(), **changes):
+    """An edit that adds a copy of the PrometheusRuleReloadFailed rule for the `loki` service.
+
+    Args:
+        labels: Labels to change in the copy.
+        changes: Other rule keys to change in it.
+    """
+
+    def edit(rules):
+        rule = _reload_rule(rules)
+        copied = {**rule["labels"], "service": "loki", **dict(labels)}
+        _meta_rules(rules).append({**rule, **changes, "labels": copied})
+
+    return edit
+
+
+def test_a_copy_of_a_tested_rule_for_another_service_is_clean(tmp_path):
+    assert _rule_problems(*_rule_tree(tmp_path, edit_rules=_copy_reload_rule())) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"expr": "prometheus_config_last_reload_successful == 1"},
+        {"for": "20m"},
+        {"keep_firing_for": "5m"},
+        {"labels": {"severity": "critical"}},
+    ],
+    ids=["expr", "for", "keep_firing_for", "severity"],
+)
+def test_an_untested_copy_that_differs_from_the_tested_rule_is_flagged(
+    tmp_path, changes
+):
+    edit = _copy_reload_rule(**changes)
+    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=edit))
+    assert len(problems) == 1, problems
+    assert problems[0].startswith(
+        "alerting-meta/PrometheusRuleReloadFailed for service loki: no firing case"
+    )
+
+
+def _host_rule(host, origin):
+    return {
+        "alert": "HostDown",
+        "expr": f'up{{job="node", origin="{origin}"}} == 0',
+        "labels": {"severity": "warning", "service": host},
+    }
+
+
+def test_a_per_host_copy_is_flagged_only_when_its_origin_names_another_host():
+    tested = _host_rule("daniel-box", "daniel-box")
+    asserted = {("HostDown", "daniel-box", "warning")}
+    twin = _host_rule("daniel-server", "daniel-server")
+    stray = _host_rule("daniel-server", "daniel-box")
+    assert alert_conventions.unasserted_rules([tested, twin], asserted) == []
+    assert alert_conventions.unasserted_rules([tested, stray], asserted) == [stray]
+
+
+def test_a_rule_that_takes_service_from_its_join_needs_a_case_of_its_own_severity():
+    rule = {"alert": "Joined", "expr": "up == 0", "labels": {"severity": "critical"}}
+    unasserted = alert_conventions.unasserted_rules
+    assert unasserted([rule], {("Joined", "loki", "critical")}) == []
+    assert unasserted([rule], {("Joined", "loki", "warning")}) == [rule]
+
+
 def test_an_alert_fired_only_in_a_second_test_file_is_clean(tmp_path):
     def is_reload(check):
         return check["alertname"] == "PrometheusRuleReloadFailed"

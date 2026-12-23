@@ -70,6 +70,42 @@ tests:
       - alertname: ContainerOOMKilled
         eval_time: 130m
         exp_alerts: []
+  # ContainerOOMKilled, a kill that ends the container. The killed container's id stays at 0 and
+  # goes stale at minute 5, and its replacement starts at 0, so no counter ever increases. failed
+  # ended at the same minute for another reason and stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'container_oom_events_total{namespace="homelab", pod="killed-abc", container="app", id="old"}'
+        values: '0x4 stale'
+      - series: 'container_oom_events_total{namespace="homelab", pod="killed-abc", container="app", id="new"}'
+        values: '_x5 0x140'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="homelab", pod="killed-abc", container="app", reason="OOMKilled"}'
+        values: '_x5 1x140'
+      - series: 'kube_pod_container_status_last_terminated_timestamp{namespace="homelab", pod="killed-abc", container="app"}'
+        values: '_x5 300x140'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="killed-abc", service="killed"}'
+        values: '1x145'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="homelab", pod="failed-abc", container="app", reason="Error"}'
+        values: '_x5 1x140'
+      - series: 'kube_pod_container_status_last_terminated_timestamp{namespace="homelab", pod="failed-abc", container="app"}'
+        values: '_x5 300x140'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="failed-abc", service="failed"}'
+        values: '1x145'
+    alert_rule_test:
+      - alertname: ContainerOOMKilled
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              namespace: homelab
+              pod: killed-abc
+              service: killed
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/killed-abc: a container was OOM-killed in the last hour.'
+              description: "killed-abc had an OOM kill within the last hour. Raise the container's memory limit in its role, or find the leak."
+      - alertname: ContainerOOMKilled
+        eval_time: 130m
+        exp_alerts: []
   # ContainerCPUThrottled. pinned loses 50% of its periods and 0.1 core, and fires after 15m.
   # tiny throttles 50% of its periods but loses 0.0017 core, under the 0.05 floor. nolimit has
   # 0 periods, so its ratio is NaN and no comparison matches.
@@ -163,19 +199,19 @@ tests:
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 0 pods for the restarts check, under the floor of 20.
-              description: "The restarts check reads a per-pod cAdvisor vector that holds 0 pods where the estate holds about 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart, OOM and CPU rules read green. Read the kubernetes-cadvisor targets on Prometheus."
+              description: "The restarts check reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart and CPU rules read green and the OOM rule misses a kill its container survives. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
           - exp_labels: {arm: oom, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 0 pods for the oom check, under the floor of 20.
-              description: "The oom check reads a per-pod cAdvisor vector that holds 0 pods where the estate holds about 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart, OOM and CPU rules read green. Read the kubernetes-cadvisor targets on Prometheus."
+              description: "The oom check reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart and CPU rules read green and the OOM rule misses a kill its container survives. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
           - exp_labels: {arm: cpu, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 0 pods for the cpu check, under the floor of 20.
-              description: "The cpu check reads a per-pod cAdvisor vector that holds 0 pods where the estate holds about 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart, OOM and CPU rules read green. Read the kubernetes-cadvisor targets on Prometheus."
+              description: "The cpu check reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart and CPU rules read green and the OOM rule misses a kill its container survives. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
   - interval: 1m
     input_series:
@@ -343,5 +379,5 @@ tests:
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 19 pods for the cpu check, under the floor of 20.
-              description: "The cpu check reads a per-pod cAdvisor vector that holds 19 pods where the estate holds about 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart, OOM and CPU rules read green. Read the kubernetes-cadvisor targets on Prometheus."
+              description: "The cpu check reads a cAdvisor vector that holds 19 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the restart and CPU rules read green and the OOM rule misses a kill its container survives. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
