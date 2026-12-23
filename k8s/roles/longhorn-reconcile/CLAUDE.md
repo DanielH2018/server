@@ -19,7 +19,7 @@ Deployment write here.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-reconcile` gates the
   rollout
-- **Image:** `python` (`longhorn_reconcile_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -118,8 +118,7 @@ authority is written here to keep a later edit from widening it.
   scale, so `probe.py shed-set` names it on its "nothing to scale" line.
 - **One builder, three files.** `k8s/roles/longhorn-reconcile/builder.py` renders them
   (`docs/deploy/homelab-render.md`, *A role's builder*). `cronjob.yaml` is the job,
-  `configmap.yaml` carries the script, `flux_job_kube.py`, `flux_job_connect.py` and
-  `tiers.json`, and `rbac.yaml` is the ServiceAccount and its grants.
+  `configmap.yaml` carries the script, the modules it imports and `tiers.json`, and `rbac.yaml` is the ServiceAccount and its grants.
 - **`tiers.json` is the role's three tier lists.** `k8s/roles/longhorn-reconcile/defaults/main.yml`
   derives `k3s_longhorn_r2_volumes`, `k3s_longhorn_weekly_volumes` and
   `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,

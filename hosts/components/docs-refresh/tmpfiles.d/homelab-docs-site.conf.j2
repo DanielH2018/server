@@ -7,11 +7,10 @@
 # The first line is docs' hostPath. The docs Deployment (k8s/roles/docs) mounts it as
 # `type: Directory`, so it must exist before the pod starts on a rebuilt daniel-box: a missing path
 # leaves the pod in ContainerCreating. kubelet would create it as root, and the build runs as
-# {{ sys_user }}. Its path equals `docs_host_site_dir` in k8s/roles/docs/defaults/main.yml
-# (hosts/tests/test_docs_refresh_site_dir.py holds the two equal).
+# {{ sys_user }}.
 #
 # The second line is the commit-failure stamp directory. It sits outside the checkout because an
 # untracked file inside it parks homelab-checkout-sync. /var/lib/homelab is root-owned 0755.
 #Type Path                                Mode User          Group         Age
-d /home/{{ sys_user }}/docs-site          0755 {{ sys_user }} {{ sys_user }} -
+d {{ docs_host_site_dir }}          0755 {{ sys_user }} {{ sys_user }} -
 d /var/lib/homelab/docs-refresh.d         0755 {{ sys_user }} {{ sys_user }} -

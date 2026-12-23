@@ -1,4 +1,4 @@
-"""publish_pr.py `unlanded`: the guard the three crons run before they commit, and the
+"""publish_pr.py `unlanded`: the guard docs-refresh runs before it commits, and the
 backstop merge of a green PR whose landing died.
 """
 
@@ -228,25 +228,6 @@ def _app_only_view(mergeable: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_a_conflicting_pr_is_the_red_code():
-    """GitHub runs no CI on a conflicting PR, so it read as 2 while blocking every run."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _app_only_view("CONFLICTING"),
-        }
-    )
-    out = _unlanded(rec)
-    assert out.rc == publish_pr.UNLANDED_PR_RED
-    assert out.message.startswith(
-        "PR #41 from a previous run conflicts with its base on "
-        "docs-refresh/2026-09-03-0600; GitHub runs no CI on a conflicting PR"
-    )
-    assert out.branch == "docs-refresh/2026-09-03-0600"
-    assert not any(c[:2] == ("gh", "api") for c in rec.calls)
-
-
 @pytest.mark.parametrize("mergeable", ["MERGEABLE", "UNKNOWN"])
 def test_a_pr_github_has_not_marked_conflicting_stays_the_benign_code(mergeable):
     """An UNKNOWN that outlasts the re-reads is left to the next run, not read as a conflict."""
@@ -280,7 +261,7 @@ def test_an_undecided_first_read_is_read_again_and_a_conflict_closes_the_pr(firs
             "gh pr view": [first, _app_only_view("CONFLICTING")],
         }
     )
-    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_NOTHING
     assert "closed PR #41" in out.message
     assert _pr_views(rec) == 2
@@ -465,17 +446,17 @@ def _conflicting(close: subprocess.CompletedProcess[str]) -> Recorder:
     )
 
 
-def test_a_regenerable_conflicting_pr_is_closed_with_its_branch_and_clears_the_gate():
+def test_a_conflicting_pr_is_closed_with_its_branch_and_clears_the_gate():
     rec = _conflicting(cp(0))
-    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_NOTHING
     assert "closed PR #41 and deleted docs-refresh/2026-09-03-0600" in out.message
     close = [c for c in rec.calls if c[:3] == ("gh", "pr", "close")]
     assert len(close) == 1 and close[0][3] == "41" and "--delete-branch" in close[0]
 
 
-def test_a_regenerable_conflicting_pr_whose_close_fails_stays_the_red_code():
+def test_a_conflicting_pr_whose_close_fails_stays_the_red_code():
     rec = _conflicting(cp(1, err="HTTP 403: Resource not accessible"))
-    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_RED
     assert "closing it failed: HTTP 403" in out.message

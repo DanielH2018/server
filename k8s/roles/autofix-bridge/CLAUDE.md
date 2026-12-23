@@ -6,7 +6,7 @@ sanctioned automatic *fix* (`k8s/roles/autofix-bridge/files/autofix.py`).
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=autofix-bridge` gates the rollout
-- **Image:** `python` (`autofix_bridge_k8s_image`)
+- **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -30,10 +30,9 @@ the container's name, because it names the *check* and the rules select it. A gr
 - Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py`,
   `files/lidarr_backlog.py` and `files/lidarr_imports.py`, mounted from a ConfigMap along
   with monitor-bridge's `bridge/common.py` and `scripts/lib/check_exporter.py`, the check
-  exporter, at `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names
-  all six).
+  exporter, at `lib/check_exporter.py`.
   **Never fork a second copy of either shared module here**; edit it where it lives.
-  `builder.py:script_configmap` embeds every module into the rendered ConfigMap
+  `builder.py:script_configmap` embeds every module `autofix.py` imports into the rendered ConfigMap
   `autofix-bridge-script`, so an edit to any of the six changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
@@ -145,7 +144,7 @@ here must satisfy this summary.
    a textfile for the `other-setup-checks` rules. Both run as `sys_user`, never root.
    - **The scan never deletes or re-searches**: it flags a file whose quality claims a Remux
      but whose video stream is a re-encode, and seeds the ledger. It ffprobes the file on the
-     host, under `fake_remux_host_data_root`.
+     host, under `media_volume_host_path`.
    - **The reconcile searches first and deletes last** — it grabs a candidate, waits for the
      download, ffprobes it, and **only then** deletes the fake and lets Sonarr import.
      `FAKE_REMUX_REPLACE_MODE` gates it; the template default is `shadow`, but **daniel-box

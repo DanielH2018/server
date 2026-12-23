@@ -14,7 +14,7 @@ ssh_config_path: /etc/ssh/sshd_config
 # A k3s node deletes this key: its services are k3s roles under k8s/roles/.
 compose_services: []
 
-# The k3s-host-checks component reads it to decide whether the host runs the B2-accounting crons.
+# The k3s-host-checks component reads it to decide whether the host runs the B2 Object Lock sweep.
 has_repo_checkout: true
 
 # Hardware / capability flags: set only what this host actually has

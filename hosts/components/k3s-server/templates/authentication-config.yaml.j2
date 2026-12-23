@@ -23,7 +23,7 @@ jwt:
       # Headlamp sends.
       # `audiences` must be non-empty.
       audiences:
-        - "{{ k3s_oidc_client_id }}"
+        - "{{ headlamp_k8s_oidc_client_id }}"
     claimMappings:
       username:
         claim: "{{ k3s_oidc_username_claim }}"

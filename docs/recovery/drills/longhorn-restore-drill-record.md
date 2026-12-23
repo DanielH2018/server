@@ -23,10 +23,6 @@ section's full text: the mechanism, the reasons and the tests that enforce it.
   holds both.
 - **A revert of the tag leaves the ConfigMap live**, because `prune: disabled` keeps it.
   Deleting it is **operator-only**.
-- **`longhorn_drill_namespace` mirrors `k3s_longhorn_restore_drill_namespace`.** Backup health's
-  readers read the second.
-  `tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_namespace_equals_the_host_drills`
-  holds the pair equal.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 
@@ -143,7 +139,7 @@ real, and tears everything down.
   the read-only mount cannot open, because it has a hot `-journal` or a `-wal` without `-shm`,
   is copied with its sidecars into the pod's emptyDir and checked there. The run writes
   `sqlite.<pvc>` as `<epoch> checked=<n> bad=<n>` on a pass and on a failure. A probe log with no
-  summary line fails the run. The probe image (`k3s_longhorn_restore_drill_image`) is
+  summary line fails the run. The probe image (`k8s_python_image`) is
   a Python Alpine image, for Python's `sqlite3` module. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`,
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_reports_a_corrupt_database_as_bad`.

@@ -14,25 +14,15 @@ artifacts_allowed_origins:
   - "https://artifacts.{{ domain }}"
   - "https://artifacts.local.{{ domain }}"
 
-# hostPath pins the pod to ONE node; other hosts' trees are synced in by homelab-sync-artifacts.
-artifacts_k8s_node: "{{ k8s_primary_node }}"
+# The node, the trees it mounts and the peers it syncs are in estate/vars.yml.
 
-# The tree Claude Code's artifact-design skill writes to on each host.
-artifacts_host_dir: /home/ubuntu/.claude/artifacts
 # Empty means no agent tree: the mount, volume and index source disappear.
 # The pod reads it through the group grant (2750 claude:ubuntu), not DAC_OVERRIDE; claude-code
 # creates it.
 artifacts_agent_dir: /var/lib/claude/.claude/artifacts
 # The triage controller's report tree, apart from the agent's so `claude` cannot fake a report.
 # Empty means no mount; equals report_dir in claude-triage-pins.j2.
-artifacts_triage_dir: "{{ '/var/lib/claude-triage-ctl/reports' if hosts[artifacts_k8s_node].claude_code_triage_enabled else '' }}"
-# One subdirectory per host, which becomes the /a/<host>/ path segment the index and GUI filter on.
-artifacts_peer_dir: /home/ubuntu/.claude/artifacts-peer
-
-# Outside /home/ubuntu, which `claude` cannot traverse (0750). Change it with the dotfiles'
-# CLAUDE_ARTIFACT_STARS_FILE and claude_code_artifacts_stars_file.
-artifacts_stars_dir: /var/lib/artifact-stars
-artifacts_stars_name: stars.txt
+artifacts_triage_dir: "{{ '/var/lib/claude-triage-ctl/reports' if hosts[k8s_primary_node].claude_code_triage_enabled else '' }}"
 
 # Days without an update before retention-sweep deletes an artifact; equals the dotfiles'
 # CLAUDE_ARTIFACT_RETENTION_DAYS. The star button counts down to it.
@@ -42,13 +32,6 @@ artifacts_retention_days: 30
 artifacts_swept_hosts:
   - "{{ artifacts_k8s_node }}"
   - daniel-server
-
-# Its twin claude_code_artifacts_peer_sources must list the same entries.
-artifacts_peer_sources:
-  - name: daniel-server
-    ssh_target: daniel-server
-    path: /home/ubuntu/.claude/artifacts
-    stars_path: /home/ubuntu/.claude/artifact-stars.txt
 
 # Components with no containers_list entry; one that gains an entry leaves this list.
 artifacts_platform_services:

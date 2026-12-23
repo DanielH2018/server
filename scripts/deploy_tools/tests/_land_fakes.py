@@ -98,7 +98,6 @@ class Fakes:
     during_fresh: Callable[[], None] | None = None
     # `git show <ref>:<path>` text by ref. An absent ref answers as a missing file.
     show_at: dict[str, str] = field(default_factory=dict)
-    hostname: str = "daniel-box"
     # A SHA absent from `pins` holds neither pin.
     pins: dict[str, dict[str, str]] = field(default_factory=dict)
     # A list of DEPLOY_HOLD values is read one per call, the last repeating.
@@ -479,7 +478,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         fresh_landing=fresh_landing,
         fork=fork,
         **host_fakes(f, calls),
-        hostname=lambda: f.hostname,
+        hostname=lambda: "daniel-box",
         logger=lambda line: calls.append(("logger", (line,), {})),
         sleep=sleep,
         clock=clock,

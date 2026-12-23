@@ -40,9 +40,8 @@ def b2_authorize_data(cfg: Config, src: Sources) -> JsonObject:
     was billed) and wraps a transport failure as RuntimeError (nothing billed).
     `lib.b2.http_json` folds both into one
     `B2Error`, which would bring back a gate that holds a recovery DOWN for 25 minutes. `B2Session` also authorizes against a fixed `AUTHORIZE_URL`, where
-    `cfg.B2_PROBE_URL` is kept swappable to a Class C call (bridge/config_io.py). The pod
-    cannot import scripts/lib either, since `files/` ships as a ConfigMap; shipping the module
-    in would roll the bridge, the alert pipeline itself, on every edit to it.
+    `cfg.B2_PROBE_URL` is kept swappable to a Class C call (bridge/config_io.py). Importing
+    the module would also roll the bridge, the alert pipeline itself, on every edit to it.
     """
     token = base64.b64encode(
         ("%s:%s" % (cfg.B2_PROBE_KEY_ID, cfg.B2_PROBE_APPLICATION_KEY)).encode()

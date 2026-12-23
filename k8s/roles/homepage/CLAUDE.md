@@ -30,6 +30,12 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   long-open tab shows a checked-off or rescheduled task on its old day too. Flux substitutes
   `${…}` in this Secret, so the script holds no dollar-brace. ENFORCED by
   `tests/services/homepage/test_homepage_reload_on_return.py`.
+- **`custom.js` opens each link on its `.local.` name while the browser is on the LAN.** Keep
+  every `href` public. The script switches a link once Jellyfin's `/health` answers on the LAN
+  name, so every link stays public while Jellyfin is down. A service that works only on its
+  public name goes in the script's `PUBLIC_ONLY`. Quicklaunch opens the configured `href`, so
+  its links stay public. ENFORCED by
+  `tests/services/homepage/test_homepage_prefers_lan_links.py`.
 - `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
   `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 

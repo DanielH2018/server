@@ -167,7 +167,6 @@ DRAFT_SKIPPING = tuple(
     for name in (
         "flux-deletion-drill.yml",
         "image-smoke.yml",
-        "bootstrap-drill.yml",
         "render-diff.yml",
     )
 )

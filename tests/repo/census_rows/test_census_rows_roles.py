@@ -29,6 +29,7 @@ import _secrets_config_rows
 from _helpers import REPO
 from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
+from _shipped_python_row import BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS
 from _verify_scripts_row import VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY
 from _template_macro_rows import TEMPLATE_MACRO_ROWS
 from _builder_shape_rows import BUILDER_SHAPE_ROWS
@@ -58,7 +59,7 @@ def _code(subject: Subject) -> list[tuple[int, str]]:
 
 # Jinja `{# #}` comments name test files freely, so a `.py` on any other line is not a ship.
 _PY_SHIP_LINE = re.compile(
-    r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]|\brole_file\("""
+    r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]|\brole_(?:file|scripts)\("""
 )
 _PY_BASENAME = re.compile(r"(?<![\w.-])([\w-][\w.-]*\.py)\b")
 
@@ -161,13 +162,14 @@ ROWS = (
             ),
             Subject("c.yml", "  loop: [host_lib.py, test_host_lib.py]\n"),
             Subject("builder.py", 'x = role_file(ctx, "files/test_app.py")\n'),
+            Subject("builder.py", 'x = role_scripts(ctx, "files/test_app.py")\n'),
         ),
         green=(
             Subject("a.yml", "- ansible.builtin.copy:\n    src: deploy_logic.py\n"),
             Subject("b.yml", "# src: test_commented.py is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=24,
+        min_matches=22,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
@@ -224,12 +226,15 @@ ROWS = (
             "A per-workload NetworkPolicy of one TCP port admitting same-namespace `app:` "
             "callers belongs on its containers_list entry as `netpol_from`/`netpol_fences`, "
             "where the callers builder renders it. Every hand-written one in netpol-baseline's "
-            "`builder_lib` is of another shape, and a `# DECIDED:` comment in its function says "
+            "builder files is of another shape, and a `# DECIDED:` comment in its function says "
             "which (#3701). A new one either moves onto the entry or carries that marker, so "
             "the next census does not have to re-derive it."
         ),
         # The callers loop is the model itself, and the homelab baseline is not a per-workload fence.
-        files=lambda: tracked("k8s/roles/netpol-baseline/builder.py"),
+        files=lambda: tracked(
+            "k8s/roles/netpol-baseline/builder.py",
+            "k8s/roles/netpol-baseline/builder_lib/*.py",
+        ),
         offence=_bespoke_policies_without_a_decision,
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
@@ -312,6 +317,7 @@ ROWS = (
     *TEMPLATE_MACRO_ROWS,
     *BUILDER_SHAPE_ROWS,
     BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE,
+    BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS,
     NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE,
     NO_ROLE_FILE_NAMES_A_MISSING_TEMPLATE,
     NO_DESCRIBED_SERVICES,

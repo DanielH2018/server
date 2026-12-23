@@ -342,6 +342,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
+          "description": "Lines the agent read over the dashboard's time range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -389,7 +390,7 @@
             "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
-                "sum"
+                "lastNotNull"
               ],
               "fields": "",
               "values": false
@@ -405,10 +406,12 @@
                 "uid": "EGdsQqhVk"
               },
               "exemplar": true,
-              "expr": "sum(increase(cs_filesource_hits_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__rate_interval]) or up{job=\"crowdsec-node-agents\", node=\"$node\"} * 0)",
+              "expr": "sum(increase(cs_filesource_hits_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__range]) or up{job=\"crowdsec-node-agents\", node=\"$node\"} * 0)",
+              "instant": true,
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "",
+              "range": false,
               "refId": "A"
             }
           ],
@@ -420,6 +423,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
+          "description": "Lines a parser recognised over the dashboard's time range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -467,7 +471,7 @@
             "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
-                "sum"
+                "lastNotNull"
               ],
               "fields": "",
               "values": false
@@ -483,10 +487,12 @@
                 "uid": "EGdsQqhVk"
               },
               "exemplar": true,
-              "expr": "sum(increase(cs_parser_hits_ok_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__rate_interval]))",
+              "expr": "sum(increase(cs_parser_hits_ok_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__range]))",
+              "instant": true,
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "",
+              "range": false,
               "refId": "A"
             }
           ],
@@ -498,6 +504,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
+          "description": "Scenarios that overflowed over the dashboard's time range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -545,7 +552,7 @@
             "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
-                "sum"
+                "lastNotNull"
               ],
               "fields": "",
               "values": false
@@ -561,10 +568,12 @@
                 "uid": "EGdsQqhVk"
               },
               "exemplar": true,
-              "expr": "sum(increase(cs_bucket_overflowed_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__rate_interval]))",
+              "expr": "sum(increase(cs_bucket_overflowed_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__range]))",
+              "instant": true,
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "",
+              "range": false,
               "refId": "A"
             }
           ],
@@ -653,6 +662,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
+          "description": "Lines a parser did not recognise over the dashboard's time range.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -700,7 +710,7 @@
             "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
-                "sum"
+                "lastNotNull"
               ],
               "fields": "",
               "values": false
@@ -715,10 +725,12 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_parser_hits_ko_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__rate_interval]))",
+              "expr": "sum(increase(cs_parser_hits_ko_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__range]))",
+              "instant": true,
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "",
+              "range": false,
               "refId": "A"
             }
           ],
@@ -730,6 +742,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
+          "description": "Scenarios that overflowed, by name over the dashboard's time range.",
           "fieldConfig": {
             "defaults": {
               "mappings": [],
@@ -756,7 +769,7 @@
             "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
-                "sum"
+                "lastNotNull"
               ],
               "fields": "",
               "values": false
@@ -773,12 +786,13 @@
                 "uid": "EGdsQqhVk"
               },
               "exemplar": true,
-              "expr": "sum(increase(cs_bucket_overflowed_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__rate_interval])) by (name)",
+              "expr": "sum(increase(cs_bucket_overflowed_total{job=\"crowdsec-node-agents\", node=\"$node\"}[$__range])) by (name)",
               "format": "time_series",
-              "instant": false,
+              "instant": true,
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "{{name}}",
+              "range": false,
               "refId": "A"
             }
           ],

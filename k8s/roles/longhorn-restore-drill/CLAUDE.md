@@ -13,7 +13,7 @@ and the *Mode* bullet below says why.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-restore-drill` gates the
   rollout
 - **Images:** `alpine/k8s` (`longhorn_restore_drill_runner_image`), `python`
-  (`k3s_longhorn_restore_drill_image`)
+  (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `${DRILL}` (no declared tier (runtime claim named by a shell variable))
 <!-- /generated_from -->
@@ -24,8 +24,6 @@ and the *Mode* bullet below says why.
 - **Keep both annotations on the stamp ConfigMap**, `ssa: IfNotPresent` and `prune: disabled`
   (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_configmap_renders_empty_with_both_annotations`).
   Deleting the ConfigMap is **operator-only**.
-- **Keep `longhorn_drill_namespace` equal to `k3s_longhorn_restore_drill_namespace`**
-  (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_namespace_equals_the_host_drills`).
 
 `docs/recovery/drills/longhorn-restore-drill-record.md` holds each section's full text.
 

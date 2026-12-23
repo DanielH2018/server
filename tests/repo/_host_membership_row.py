@@ -1,8 +1,4 @@
-"""The host-membership census row: no `"<host>.<tld>" in x`, which CodeQL reads as a URL check.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The host-membership census row: no `"<host>.<tld>" in x`, which CodeQL reads as a URL check."""
 
 import ast
 import re

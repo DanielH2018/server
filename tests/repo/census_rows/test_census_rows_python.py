@@ -183,6 +183,14 @@ def _shadowing_offence(subject: Subject) -> list[str]:
 _CHILD_ARGV = "the flag is on a claude command line the pipeline builds"
 _ARGV_FLAG_TEST = re.compile(r"""["']-[\w-]+["']\s+(?:not\s+)?in\s+(?:sys\.)?argv\b""")
 
+LINE_LIMIT = 1000
+
+
+def _length_offence(subject: Subject) -> list[str]:
+    lines = len(subject.text.splitlines())
+    return [f"{lines} lines, over {LINE_LIMIT}"] if lines > LINE_LIMIT else []
+
+
 ROWS = (
     NO_FUTURE_ANNOTATIONS,
     NO_HOST_SHAPED_MEMBERSHIP,
@@ -414,6 +422,29 @@ ROWS = (
     POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT,
     SSH_COMMANDS_COME_FROM_LIB,
     TAG_KIND_SUFFIXES_ARE_OWNED,
+    # DECIDED: one limit of 1,000 lines for every Python file and no list of exceptions
+    # (operator ruling, 2026-12-22).
+    Census(
+        name="python-files-are-at-most-1000-lines",
+        reason=(
+            f"A Python file holds at most {LINE_LIMIT:,} lines, test modules included, and "
+            "no file is exempt. Split a file near the limit where each piece reads alone."
+        ),
+        files=lambda: tracked("*.py"),
+        offence=_length_offence,
+        red=(Subject("a.py", "x = 1\n" * (LINE_LIMIT + 1)),),
+        green=(Subject("a.py", "x = 1\n" * LINE_LIMIT),),
+        min_matches=1000,
+        must_find=frozenset(
+            {
+                ".claude/hooks/_hook_common.py",
+                "evals/tests/test_eval_cases.py",
+                "hosts/lib/host_lib.py",
+                "k8s/roles/netpol-baseline/builder.py",
+                "scripts/lib/repo_paths.py",
+            }
+        ),
+    ),
 )
 _IDS = [row.name for row in ROWS]
 

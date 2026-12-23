@@ -10,9 +10,7 @@ These name a ConfigMap and a Job by a digest of what they are handed. A digest o
 holds a secret differs between the two builds of `renderer.builders.isolation.run_builder`,
 so the render refuses a role that hands one.
 
-The render context of `verify(ctx)` and `precheck(ctx)` carries `flux_job_image`, the image
-every such Job runs, and `flux_job_connect`, `flux_job_kube`, `flux_job_parse` and
-`flux_job_verify`, the text of the helpers a script imports.
+Every such Job runs `k8s_python_image`.
 """
 
 import copy
@@ -45,8 +43,7 @@ SERVICE_ACCOUNT_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 def digest_job(
     ctx: Context,
     name: str,
-    script: str,
-    script_text: str,
+    scripts: Mapping[str, str],
     head: Mapping[str, int],
     env: Sequence[Manifest],
     *,
@@ -54,8 +51,6 @@ def digest_job(
     configmap: str | None = None,
     container: str = "verify",
     annotations: Mapping[str, str] | None = None,
-    verify_legs: bool = False,
-    kube_client: bool = False,
     token: bool = False,
     pod_security: Manifest | None = None,
     resources: Manifest | None = None,
@@ -70,8 +65,8 @@ def digest_job(
     Args:
         ctx: The render context of the role's `verify(ctx)`.
         name: The Job's and the ConfigMap's name before the digest.
-        script: The script's file name: its ConfigMap key, and the file `python3` runs.
-        script_text: The script.
+        scripts: What `renderer.builders.payload.role_scripts` returns: the script
+            `python3` runs, then each module it imports.
         head: The spec's keys above `template`: `backoffLimit` and
             `activeDeadlineSeconds`.
         env: The container's env entries. `PYTHONDONTWRITEBYTECODE` follows them.
@@ -80,10 +75,6 @@ def digest_job(
         configmap: The ConfigMap's name before the digest. None for `name`.
         container: The container's name. The script mounts at `/<container>`.
         annotations: The Job's annotations, `homelab/job-kind` among them.
-        verify_legs: Carry `flux_job_verify.py` beside the script, for a script that
-            imports the shared control and isolation legs.
-        kube_client: Carry `flux_job_kube.py` beside the script, for a script that imports
-            the shared API client.
         token: Mount the ServiceAccount's token, for a script that calls the Kubernetes
             API with the grant its own `sa` holds.
         pod_security: The pod's `securityContext`. None runs it as nobody.
@@ -92,12 +83,7 @@ def digest_job(
     """
     sa = sa or name
     namespace = ctx["k8s_namespace"]
-    data = {script: script_text, "flux_job_connect.py": ctx["flux_job_connect"]}
-    if verify_legs:
-        data["flux_job_verify.py"] = ctx["flux_job_verify"]
-    if kube_client:
-        data["flux_job_kube.py"] = ctx["flux_job_kube"]
-    scripts = script_configmap(namespace, configmap or name, data)
+    code = script_configmap(namespace, configmap or name, scripts)
     spec = {
         **head,
         "template": {
@@ -113,7 +99,7 @@ def digest_job(
                         ctx,
                         container,
                         f"/{container}",
-                        script,
+                        next(iter(scripts)),
                         env,
                         resources=resources,
                         mounts=[mount for _, mount in volumes],
@@ -122,14 +108,14 @@ def digest_job(
                 "volumes": [
                     {
                         "name": "script",
-                        "configMap": {"name": scripts["metadata"]["name"]},
+                        "configMap": {"name": code["metadata"]["name"]},
                     },
                     *(volume for volume, _ in volumes),
                 ],
             },
         },
     }
-    return [scripts, named_job(namespace, name, spec, dict(annotations or VERIFY_KIND))]
+    return [code, named_job(namespace, name, spec, dict(annotations or VERIFY_KIND))]
 
 
 def script_container(
@@ -145,7 +131,7 @@ def script_container(
     """The container that runs `python3 <script_dir>/<script>` from the `script` volume.
 
     Args:
-        ctx: The render context, which carries `flux_job_image`.
+        ctx: The render context.
         name: The container's name.
         script_dir: Where the `script` volume, the script's ConfigMap, mounts.
         script: The script's file name in that ConfigMap.
@@ -155,7 +141,7 @@ def script_container(
     """
     return {
         "name": name,
-        "image": ctx["flux_job_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", f"{script_dir}/{script}"],
         "env": [*env, {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],
@@ -192,7 +178,7 @@ def named_job(
     """The Job of `spec`, named `<name>-<digest8 of spec>`.
 
     A Job's pod template is immutable, so a spec change makes a Job with another name, and
-    Flux runs it (D5, *Rules for every Job Flux applies*).
+    Flux runs it (`docs/deploy/flux-deploy-plane.md`, *The Job census*).
     """
     return {
         "apiVersion": "batch/v1",

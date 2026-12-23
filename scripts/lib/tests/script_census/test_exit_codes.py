@@ -10,6 +10,7 @@ Run: uv run pytest scripts/lib/tests/script_census/test_exit_codes.py
 """
 
 import ast
+import re
 
 import pytest
 from _row_table import Census, Subject, check, proof_problems, tracked
@@ -58,7 +59,6 @@ def test_the_importers_take_their_values_from_here():
         ("FANOUT_PLACE_UNREAD", "TEMP_FAIL"),
         ("FINDINGS_BAD_ARGS", "USAGE_ERROR"),
         ("SECRET_ROTATION_BAD_ARGS", "USAGE_ERROR"),
-        ("B2_DRAIN_BAD_ARGS", "USAGE_ERROR"),
         ("RENDER_BAD_ARGS", "USAGE_ERROR"),
     ],
 )
@@ -96,7 +96,6 @@ def _declared_values(prefix):
         ("scripts/dev/fact_status.py", "FACT_STATUS_"),
         ("scripts/deploy_tools/runbook_gates.py", "RUNBOOK_GATES_"),
         ("scripts/secrets_mgmt/secret_rotation.py", "SECRET_ROTATION_"),
-        ("scripts/backup/b2_drain.py", "B2_DRAIN_"),
         ("scripts/dev/renovate_rebase.py", "RENOVATE_REBASE_"),
         ("scripts/dev/renovate_branch_sweep.py", "RENOVATE_SWEEP_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
@@ -160,12 +159,14 @@ def test_the_place_docstring_lists_every_code_its_contract_declares():
 def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
     with pytest.raises(SystemExit) as exc:
         exit_messages.die(
-            "scripts/backup/b2_drain.py", ec.B2_DRAIN_BAD_ARGS, "no volumes were named"
+            "scripts/secrets_mgmt/recovery_kit.py",
+            ec.RECOVERY_KIT_BAD_ARGS,
+            "no date was given",
         )
     assert exc.value.code == 64
     err = capsys.readouterr().err.splitlines()
-    assert err[0] == "b2_drain.py: error: no volumes were named"
-    assert err[1].startswith("B2_DRAIN_BAD_ARGS (64): ")
+    assert err[0] == "recovery_kit.py: error: no date was given"
+    assert err[1].startswith("RECOVERY_KIT_BAD_ARGS (64): ")
 
 
 def test_die_prints_no_meaning_for_a_code_outside_the_contract(capsys):
@@ -252,13 +253,48 @@ USAGE_IS_64 = Census(
 )
 
 
-def test_no_entry_point_exits_2_for_a_usage_error_or_an_unnamed_outcome():
-    problems = check(USAGE_IS_64)
+_OWN_USAGE_CODE = re.compile(r"\bUSAGE\w*\s*=\s*64\b|\b(?:exit\(|return )64\b")
+
+SHIPPED_SCRIPTS_TAKE_64_FROM_OS = Census(
+    name="shipped-scripts-take-the-usage-code-from-os",
+    reason=(
+        "A script that a host package or a role ships cannot import `lib.exit_codes`, and "
+        "`os.EX_USAGE` is the same 64 from the standard library. Use it in place of a copy."
+    ),
+    files=lambda: [
+        rel
+        for rel in tracked("hosts/*.py", "k8s/roles/*/files/*.py")
+        if "/tests/" not in rel
+    ],
+    offence=lambda s: [f"writes {m}" for m in _OWN_USAGE_CODE.findall(s.text)],
+    red=(
+        Subject("a.py", "USAGE_ERROR = 64\n"),
+        Subject("b.py", "        self.exit(64, message)\n"),
+        Subject("c.py", "    return 64\n"),
+    ),
+    green=(
+        Subject("a.py", "    return os.EX_USAGE\n"),
+        Subject("b.py", "RESTART_NAME_MAX = 64\n"),
+    ),
+    min_matches=60,
+    must_find=frozenset(
+        {"hosts/lib/bootstrap_anchor.py", "k8s/roles/monitor-bridge/files/cli.py"}
+    ),
+)
+USAGE_ROWS = pytest.mark.parametrize(
+    "row", [USAGE_IS_64, SHIPPED_SCRIPTS_TAKE_64_FROM_OS], ids=lambda row: row.name
+)
+
+
+@USAGE_ROWS
+def test_a_usage_error_has_one_code(row):
+    problems = check(row)
     assert not problems, "\n".join(problems)
 
 
-def test_the_usage_census_flags_its_red_subjects_and_passes_its_green_ones():
-    assert proof_problems(USAGE_IS_64) == []
+@USAGE_ROWS
+def test_each_usage_census_flags_its_red_subjects_and_passes_its_green_ones(row):
+    assert proof_problems(row) == []
 
 
 def test_lib_argument_parser_exits_64_on_a_bad_flag_and_in_a_subparser(capsys):

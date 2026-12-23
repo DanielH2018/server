@@ -204,7 +204,7 @@ and the bedtime/wake routines that drive them.
   `wake`/`off` are pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
   `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
-  `off`→`fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
+  `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
   `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
   `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
@@ -449,7 +449,7 @@ and the bedtime/wake routines that drive them.
   later in the morning keep the level they were given.
 - **The wake window counts either wake.** `binary_sensor.bedroom_in_wake_window` is on for the
   45 min after the wake anchor. `bedroom_auto_light_allowed`,
-  `bedroom_absence_off`, `bedroom_al_startup_suppress` and `bedroom_color_track` read the sensor,
+  `bedroom_absence_off` and `bedroom_color_track` read the sensor,
   so a fallback morning no longer lets absence-off cut the ramp (#8383).
   `bedroom_purifier_hold` calls `wake_elapsed` inline instead: the sensor turns on only at its
   minute refresh, and the alarm reset clears sleep mode at the alarm second, so reading it would

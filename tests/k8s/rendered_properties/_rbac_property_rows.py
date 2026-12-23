@@ -1,7 +1,7 @@
 """Rendered-manifest property rows about who a role binds to which RBAC role, and what it may scale.
 
-`test_rendered_properties.py` runs these rows beside its own. A row lives here only to keep that
-file under the test-module length cap; the rules for what makes a row are in its docstring.
+`test_rendered_properties.py` runs these rows beside its own. The rules for what makes a row are in
+its docstring.
 """
 
 from lib.estate import shared_vars
@@ -11,12 +11,8 @@ from lib.repo_paths import K8S_ROLES
 from _helpers import load_yaml
 from _property_table import Property
 
-_CLUSTER_BASE = K8S_ROLES / "cluster-base"
-_DEFAULTS: dict = as_object(
-    load_yaml(_CLUSTER_BASE / "defaults" / "main.yml"), "cluster-base defaults/main.yml"
-)
-READONLY_SA = _DEFAULTS["cluster_base_readonly_sa_name"]
-READONLY_NS = _DEFAULTS["cluster_base_readonly_sa_namespace"]
+READONLY_SA = shared_vars()["k3s_readonly_sa_name"]
+READONLY_NS = shared_vars()["k3s_readonly_sa_namespace"]
 
 # `system:authenticated` is left out: it is the same for every credential.
 READONLY_GROUPS = frozenset(

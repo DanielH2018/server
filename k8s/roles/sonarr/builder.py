@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -54,7 +54,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "notification.yaml": servarr.notification(
             ctx,
             role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+            role_scripts(
+                ctx, "files/seed_arr_notification.py", role="arr-notification"
+            ),
             digest,
         ),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
@@ -101,9 +103,7 @@ def service(ctx: Context) -> Manifest:
     default = edge.default_service(ctx)
     # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
     # into the fake-remux config (H7.37). An auto-assigned address would change on a Service
-    # recreate and strand the reconciler on a value nothing re-resolves. The package's copy is
-    # `fake_remux_sonarr_cluster_ip` in hosts/components/fake-remux/defaults/main.yml, and
-    # hosts/lib/tests/host_baselines/test_h737_box_components.py pins the two together.
+    # recreate and strand the reconciler on a value nothing re-resolves.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 
@@ -132,19 +132,16 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     would run only when Maintainerr rolls. A failure holds the revision, because the revision
     changes sonarr.
     """
-    script = "sonarr_verify.py"
     return digest_job(
         ctx,
         "sonarr-verify",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/sonarr_verify.py"),
         # No retry: a flaky check fails rather than passing on a second try.
         {"backoffLimit": 0, "activeDeadlineSeconds": 300},
         [
             *_api_env(ctx),
             {"name": "SONARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         ],
-        verify_legs=True,
     )
 
 
@@ -159,7 +156,6 @@ def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]
     `release_profiles` block, so it never touches Sonarr's release profiles; adding that
     block would delete this one.
     """
-    script = "seed_sonarr_release_profile.py"
     declaration = {
         "name": ctx["sonarr_k8s_air_date_profile_name"],
         "air_date_grace_hours": int(ctx["sonarr_k8s_air_date_grace_hours"]),
@@ -169,8 +165,7 @@ def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]
     return digest_job(
         ctx,
         "sonarr-release-profile",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/seed_sonarr_release_profile.py"),
         # One retry: a second run reads the profile again and writes only what still
         # differs. The deadline covers seven API calls of 30s and the helper's 60s of
         # connect retries, under the 600s every `<tag>-verify` Kustomization waits.

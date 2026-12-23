@@ -1,7 +1,7 @@
 """gpu-exporter's manifests: the exporter script and the DaemonSet that runs it on each node."""
 
 from renderer.builders import workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 
@@ -21,7 +21,7 @@ def configmap(ctx: Context) -> Manifest:
         "metadata": {"name": "gpu-exporter", "namespace": ctx["k8s_namespace"]},
         # A file, never a payload template: Jinja would read a label set such as
         # `{card="card1",driver="amdgpu"}`.
-        "data": {"gpu_exporter.py": role_file(ctx, "files/gpu_exporter.py") + "\n"},
+        "data": role_scripts(ctx, "files/gpu_exporter.py"),
     }
 
 
@@ -35,7 +35,7 @@ def daemonset(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     container = {
         "name": "gpu-exporter",
-        "image": ctx["gpu_exporter_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": [
             "python",

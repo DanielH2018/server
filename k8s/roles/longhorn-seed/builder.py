@@ -1,7 +1,7 @@
 """longhorn-seed's manifests: the hourly job, its code and its identity."""
 
 from renderer.builders import workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-seed"
@@ -25,18 +25,7 @@ def configmap(ctx: Context) -> Manifest:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": _metadata(ctx),
-        "data": {
-            "longhorn_seed.py": role_file(ctx, "files/longhorn_seed.py") + "\n",
-            "seed_backup.py": role_file(ctx, "files/seed_backup.py") + "\n",
-            "flux_job_connect.py": repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_connect.py"
-            )
-            + "\n",
-            "flux_job_kube.py": repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_kube.py"
-            )
-            + "\n",
-        },
+        "data": role_scripts(ctx, "files/longhorn_seed.py"),
     }
 
 
@@ -54,7 +43,7 @@ def cronjob(ctx: Context) -> Manifest:
     uid = ctx["longhorn_seed_k8s_uid"]
     container = {
         "name": NAME,
-        "image": ctx["longhorn_seed_k8s_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/config/longhorn_seed.py"],
         "env": [

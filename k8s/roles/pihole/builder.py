@@ -4,7 +4,12 @@ import json
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import edge, workload
-from renderer.builders.payload import opaque_secret, public_payload, role_file
+from renderer.builders.payload import (
+    opaque_secret,
+    public_payload,
+    role_file,
+    role_scripts,
+)
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
     NOBODY,
@@ -396,8 +401,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         namespace,
         "pihole-gravity",
         {
-            script: role_file(ctx, f"files/{script}", rstrip=False),
-            "flux_job_connect.py": ctx["flux_job_connect"],
+            **role_scripts(ctx, f"files/{script}"),
             "declared.json": json.dumps(declared, sort_keys=True),
         },
     )
@@ -533,12 +537,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     configmap = script_configmap(
         namespace,
         name,
-        {
-            script: role_file(ctx, f"files/{script}", rstrip=False),
-            "flux_job_connect.py": ctx["flux_job_connect"],
-            "flux_job_kube.py": ctx["flux_job_kube"],
-            "flux_job_parse.py": ctx["flux_job_parse"],
-        },
+        role_scripts(ctx, f"files/{script}"),
     )
     env = [
         {"name": "GUARD_NAMESPACE", "value": namespace},

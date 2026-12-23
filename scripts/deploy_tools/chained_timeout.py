@@ -2,7 +2,6 @@
 
 `promote_lib/verify_promotion.py:expected_set` calls `promote_timeout` with T's bundle and its changed set,
 the same set `verify` expects, so the timeout and the expected statuses cannot disagree. The
-plan is docs/archive/deploy/d4-ordering.md, *What `promote` reads*, and the
 operator's view is docs/deploy/flux-deploy-plane.md, *The timeout follows the chain*. Like
 `changed_set`, it is pure and reaches no forge: the caller reads the bundle.
 
@@ -110,7 +109,7 @@ def promote_timeout(
     - the OCIRepository interval and the largest `retryInterval`.
 
     `soak` carries no edges and holds a worker of its own from the start of the rollout,
-    waiting at run time for the rest (D5 Open question 19). So when it is changed its
+    waiting at run time for the rest. So when it is changed its
     `timeout` is a parallel term: the first two terms together never fall below it, and it
     takes no place in the queue.
 

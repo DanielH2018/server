@@ -96,8 +96,6 @@ PR_FIELDS = (
 )
 # ADR-0042's variables files.
 VARS_FILE = re.compile(r"^(?:estate/|k8s/vars\.yml$|hosts/(?:[^/]+/)?vars\.yml$)")
-# `lib/exit_codes.py:USAGE_ERROR`, which this host-shipped script cannot import.
-USAGE_ERROR = 64
 _PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 _SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")
@@ -267,7 +265,7 @@ def main(
             f"land_renovate_pr.py: error: {argv[1:]!r} is not a PR number",
             file=sys.stderr,
         )
-        return USAGE_ERROR
+        return os.EX_USAGE
     result = os.path.join(results_dir, f"{number}.verdict")
     atomic_write(result, "PENDING\n")
     repo = os.environ.get("RENOVATE_AGENT_REPO", "DanielH2018/server")

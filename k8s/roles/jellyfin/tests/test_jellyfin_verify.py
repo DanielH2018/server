@@ -15,10 +15,9 @@ import pytest
 import flux_job_verify
 import jellyfin_verify
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
-from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -149,11 +148,7 @@ def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(
     ]
     assert media == [("/data", "media", True)]
     assert pod["automountServiceAccountToken"] is False
-    flux: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux/defaults/main.yml",
-    )
-    assert container["image"] == flux["flux_job_image"]
+    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 def test_the_cap_job_carries_the_cap_as_longhorn_stores_it(flipped):
@@ -186,18 +181,6 @@ def test_only_the_cap_account_holds_a_role(flipped):
         for s in doc["subjects"]
     }
     assert subjects == {"jellyfin-snapshot-cap"}
-
-
-def test_the_jobs_read_no_other_roles_file():
-    """A role's bundle re-renders, and Flux redeploys it, when a file it reads in another
-    role changes.
-
-    The Jobs take `flux_job_image` and `flux_job_connect` from the renderer, so neither a bump
-    of that pin nor an edit to the helper redeploys jellyfin.
-    """
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    assert "role_file(" in source
-    assert cross_role_files(source) == []
 
 
 def test_a_deployment_change_renames_both_jobs(stubs, tmp_path):

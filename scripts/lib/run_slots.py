@@ -171,9 +171,12 @@ def hold(
     began = time.monotonic()
     waited = 0.0
     try:
-        while (fd := flock.lock_below(paths, slots_open(available()))) is None:
+        while (
+            fd := flock.lock_below(paths, offered := slots_open(available()))
+        ) is None:
             held = holders(directory)
-            why = "the second opens at 8 GiB of MemAvailable; " if len(held) < 2 else ""
+            shut = max(offered, len(held)) < len(SLOT_NAMES)
+            why = "the second opens at 8 GiB of MemAvailable; " if shut else ""
             progress(f"waiting for a test slot ({why}held by {_named(held)})")
             sleep(POLL_S)
             waited = time.monotonic() - began

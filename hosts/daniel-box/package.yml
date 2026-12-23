@@ -47,10 +47,6 @@
 # sits above the component's defaults. A package-level `defaults:` map reaches only the package's
 # own files, never a component's.
 description: daniel-box's homelab host package
-# A copy of the k8s role's default for the tmpfiles.d file below; test_box_k3s_host_half.py holds it
-# equal.
-defaults:
-  media_volume_host_path: /srv/media
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
 users:

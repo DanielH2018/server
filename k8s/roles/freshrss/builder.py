@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 
 APP_WWW = "freshrss-app-www"
@@ -46,7 +46,7 @@ def configmaps(ctx: Context) -> list[Manifest]:
             "kind": "ConfigMap",
             "metadata": {"name": "freshrss-config-check", "namespace": namespace},
             "data": {
-                "config_check.py": role_file(ctx, "files/config_check.py") + "\n",
+                **role_scripts(ctx, "files/config_check.py"),
                 "app-config.json": app_config + "\n",
             },
         },
@@ -153,7 +153,7 @@ def deployment(ctx: Context) -> Manifest:
     # exits 0. Read it with `kubectl logs deploy/freshrss -c config-check`.
     config_check = {
         "name": "config-check",
-        "image": ctx["freshrss_k8s_config_check_image"],
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "/snapshot/config_check.py"],
         "env": [{"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}],

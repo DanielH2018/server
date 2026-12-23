@@ -132,9 +132,7 @@ def service(ctx: Context) -> Manifest:
     # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
     # into upsmon.conf (H7.33). An auto-assigned address would change on a Service recreate and
     # strand the shutdown chain on a value nothing re-resolves. The pin equals the address the
-    # Service already held, so applying it changes nothing live. The package's copy is
-    # `nut_host_upsd_clusterip` in hosts/components/nut-secondary/component.yml, and
-    # hosts/tests/host_config/test_nut_host_secondary.py pins the two together.
+    # Service already held, so applying it changes nothing live.
     upsd["spec"] = {"clusterIP": ctx["nut_k8s_cluster_ip"], **upsd["spec"]}
     return upsd
 

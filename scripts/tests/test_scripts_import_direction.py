@@ -72,8 +72,8 @@ PLANTED = {
     ),
     "findings_lib never imports findings": ("dev.findings_lib.verify", "dev.findings"),
     "probe_lib's split-out leaves never import the module they left": (
-        "diagnostics.probe_lib.longhorn_budget",
-        "diagnostics.probe_lib.longhorn",
+        "diagnostics.probe_lib.health_docker",
+        "diagnostics.probe_lib.health",
     ),
     "outside code imports dev.fanout_lib.review only through its api": (
         "dev.fanout_lib.place",
@@ -87,11 +87,6 @@ PLANTED = {
 # set is a fix.
 ALLOWED_CYCLES = frozenset(
     {
-        # longhorn.py states it: b2_ledger imports this module back by module object, so no helper
-        # module may import it.
-        frozenset(
-            {"diagnostics.probe_lib.b2_ledger", "diagnostics.probe_lib.longhorn"}
-        ),
         # `probe ha state` renders the derived state model, and the model's `refresh` reads live
         # HA through probe. Both imports are deferred into the function that needs them. Why it
         # stays a cycle rather than a shared module: `# DECIDED:` in probe_lib/ha.py's

@@ -13,12 +13,12 @@ governs: []
 Accepted. Reached over five Backblaze B2 transaction-cap events between 2026-08-12 and
 2026-08-16, and current behaviour since both targets were re-armed on 2026-08-17.
 
-Amended on 2026-10-22 (H1 plan, H1.7a). The tier lists moved to the `longhorn-reconcile`
+Amended on 2026-10-22 (H1.7a). The tier lists moved to the `longhorn-reconcile`
 role's defaults, and backup health takes each target's arm state from its live URL. The
 decision is unchanged. *Consequences* gains the monitor's new behaviour, and *Governs* names
 the new home of the lists.
 
-Amended again on 2026-10-22 (H1 plan, H1.7b). The `longhorn-backup` tag owns the backup
+Amended again on 2026-10-22 (H1.7b). The `longhorn-backup` tag owns the backup
 targets, so the arm flags, the schedules and the retain counts moved to that role's defaults.
 *Consequences* gains the break-glass case: a target held by the reconcile-disabled annotation
 reads red until the break-glass ends. The decision is unchanged.

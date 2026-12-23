@@ -15,10 +15,6 @@ k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessPro
 # empty directory serves a 404 instead of failing visibly.
 docs_k8s_node: "{{ k8s_primary_node }}"
 
-# NOT inside the repo checkout: a GitOps `git pull` rewrites that tree, and replacing a served
-# directory mid-request is a failure with no upside.
-docs_host_site_dir: "/home/{{ sys_user }}/docs-site"
-
 # The site is static files served from page cache; nginx is idle between loads.
 docs_k8s_cpu_limit: "500m"
 docs_k8s_mem_limit: 128Mi

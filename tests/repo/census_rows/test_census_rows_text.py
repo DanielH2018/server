@@ -43,6 +43,8 @@ from _ansible_mention_row import LIVE_DOCS_NAME_NO_ANSIBLE
 from _host_vars_path_row import INSTRUCTIONS_NAME_NO_HOST_VARS_PATH
 from _docs_mentions_row import DOCS_MENTIONS_RESOLVE
 from _boot_network_oneshot_row import BOOT_NETWORK_ONESHOTS_RETRY
+from _byte_rate_unit_row import BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT
+from _claude_service_name_row import CLAUDE_PANELS_MATCH_THE_DESKTOP_APP
 from _helpers import REPO, discover_docs
 from deploy_tools.land_lib import policy
 from lib.facts.citations import macro_citations
@@ -258,7 +260,7 @@ ROWS = (
             "`prerm` stops only those. A unit a host package ships under any other name is "
             "never stopped when the manifest drops it, and an Ansible-era unit of the same "
             "name collides with it on the host. Rename the unit `homelab-<name>` and list "
-            "the Ansible-era unit as a legacy entry (H3, *Shared names for the host slices*)."
+            "the Ansible-era unit as a legacy entry (docs/deploy/homelab-render.md, *Shared names for the host slices*)."
         ),
         files=_host_package_units,
         offence=lambda s: (
@@ -339,7 +341,7 @@ ROWS = (
         min_matches=149,
         must_find=frozenset(
             {
-                "k8s/templates/cron-worktree.j2",
+                "k8s/templates/Dockerfile-sports-python.j2",
                 "k8s/roles/karma/templates/config/karma.yaml.j2",
                 "k8s/roles/pihole/builder.py",
                 "k8s/roles/crowdsec/builder_lib/engine.py",
@@ -377,6 +379,8 @@ ROWS += (
     INSTRUCTIONS_NAME_NO_HOST_VARS_PATH,
     DOCS_MENTIONS_RESOLVE,
     BOOT_NETWORK_ONESHOTS_RETRY,
+    BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT,
+    CLAUDE_PANELS_MATCH_THE_DESKTOP_APP,
 )
 
 _IDS = [row.name for row in ROWS]

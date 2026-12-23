@@ -1,6 +1,6 @@
 ---
-# The B2 bucket Longhorn's `default` BackupTarget writes to, which `probe.py b2-longhorn` and
-# `b2-budget` list. A bucket name grants nothing without the key pair, and the BackupTarget CR
+# The B2 bucket Longhorn's `default` BackupTarget writes to, which `probe.py b2-longhorn`
+# lists. A bucket name grants nothing without the key pair, and the BackupTarget CR
 # already shows it to the read-only ServiceAccount, so the probe reads it here with no age key.
 # The BackupTarget renders it as a literal, so this is the only copy.
 # DECIDED: not named `longhorn_b2_bucket`. Every `secrets.yml` key's stub overrides inventory in
@@ -62,7 +62,10 @@ dns_k8s_vip: 10.0.0.243
 # blackholes traffic MetalLB's announcer would forward to another node.
 dns_k8s_cluster_ip: 10.43.252.187
 jellyfin_k8s_lan_ip: 10.0.0.241
-# Global: shared by the crowdsec and traefik roles, which cannot see each other's defaults.
+# An image several roles run is pinned here once. Its bump waits for a person while any role that
+# runs it declares `k8s_autodeploy: false`.
+# The interpreter of every stdlib-only script a pod runs, each Job Flux applies included.
+k8s_python_image: python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 crowdsec_k8s_image: crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42
 # Four readers derive from this map: sidecar username, machine registration, scrape jobs, netpol
 # :6060.
@@ -175,9 +178,8 @@ k8s_pi_client_ip: "{{ hosts['daniel-pi'].server_ip }}"
 # A pod cannot reach the host forwarder at 127.0.0.1, so the scrape job and deploy-ui's
 # EndpointSlice need the node's routable address.
 k8s_node_client_ip: "{{ hosts['daniel-box'].server_ip }}"
-# Duplicated from `k3s_host_dns_metrics_port` on purpose (role defaults are out of scope in the k8s
-# play);
-# hosts/tests/k3s/test_coredns_metrics_port_agrees.py keeps them equal.
+# daniel-box's host CoreDNS listens here for Prometheus, on every address: a scrape comes from a pod,
+# where loopback is the pod's own. The k3s-host-dns component opens the port in ufw.
 k8s_node_dns_metrics_port: 9253
 # Global because the authelia role grants it as the vault-mcp client's token audience, and the
 # vault-mcp server requires it as `aud`. It is the URL the claude.ai connector is added with.

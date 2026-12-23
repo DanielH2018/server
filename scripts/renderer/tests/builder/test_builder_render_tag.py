@@ -16,11 +16,13 @@ from _dialect_tree import write_tree
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
+from lib.repo_paths import JOB_FILES
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.builders.payload import (
     payload,
     public_payload,
     repo_file,
+    role_scripts,
     role_file_base64,
 )
 from renderer.builders.isolation import PACKAGE
@@ -28,7 +30,6 @@ from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderError,
-    flux_job_image,
     render_tag,
     role_context,
 )
@@ -129,6 +130,20 @@ def test_a_repo_file_reads_from_the_repository_root_and_is_not_rendered(tmp_path
     ctx = role_context("widget", {}, roles=roles, inventory=inventory)
 
     assert repo_file(ctx, "scripts/job.py") == 'print("{{ kept }}")'
+
+
+def test_a_role_script_ships_with_the_shared_modules_it_imports(tmp_path):
+    roles, inventory = _widget(tmp_path, PLAIN)
+    script = roles / "widget" / "files" / "run.py"
+    script.parent.mkdir()
+    script.write_text('from flux_job_connect import open_url\n\nprint("{{ kept }}")\n')
+    script.with_name("other.py").write_text("")
+    ctx = role_context("widget", {}, roles=roles, inventory=inventory)
+
+    assert role_scripts(ctx, "files/run.py") == {
+        "run.py": script.read_text(),
+        "flux_job_connect.py": (JOB_FILES / "flux_job_connect.py").read_text(),
+    }
 
 
 def test_a_role_that_turns_the_prune_label_off_renders_unlabelled(tmp_path):
@@ -344,8 +359,7 @@ VERIFYING = (
     + """
 
 def verify(ctx):
-    spec = {"image": ctx["flux_job_image"], "helper": ctx["flux_job_connect"]}
-    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}, "spec": spec}]}
+    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}}]}
 """
 )
 
@@ -358,8 +372,6 @@ def test_a_builders_verify_writes_the_verify_files_unlabelled(tmp_path):
     assert PRECHECK not in rendered.kinds
     (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
     assert doc["metadata"] == {"name": "w"}
-    assert doc["spec"]["image"] == flux_job_image()
-    assert "def open_url" in doc["spec"]["helper"]
 
 
 def test_a_builder_without_verify_writes_no_verify_directory(tmp_path):

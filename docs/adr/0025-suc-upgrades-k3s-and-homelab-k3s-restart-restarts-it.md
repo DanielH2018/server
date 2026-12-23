@@ -10,9 +10,7 @@ governs: []
 
 ## Status
 
-Accepted. The operator accepted it on 2026-10-24. Slice H6 step H6.1a (the
-[H6 plan](../archive/host/h6-k3s-suc.md)) records the approval, which PR H6.1b
-required before it could merge.
+Accepted. The operator accepted it on 2026-10-24.
 
 ## Context
 
@@ -59,8 +57,8 @@ window.
 - **Mutual exclusion.** `prepare` refuses while the restart unit's runtime directory exists,
   and the unit refuses while a Plan is applying or a SUC Job runs. SUC and the unit never
   restart one node together.
-- **Pause levers.** Four levers stop the automation, and the H6 plan's *Pause and resume*
-  table gives the commands:
+- **Pause levers.** Four levers stop the automation, and *Pause and resume* in
+  [the k3s upgrade runbook](../recovery/upgrades/k3s-upgrade.md) gives the commands:
     - a node label pauses SUC on that node at once;
     - `system_upgrade_nodes: []` pauses it on every node, through git;
     - masking `homelab-k3s-restart.timer` pauses the restart on one host;
@@ -71,7 +69,7 @@ window.
 
 ## Alternatives not taken
 
-The H6 plan rejects these.
+These were rejected.
 
 - **Run the gate as a merge-time rule in `land_lib/policy.py`.** Such a
   rule would be inert for the PRs that carry k3s bumps, and it would gate the merge, not the
@@ -107,12 +105,13 @@ The H6 plan rejects these.
   node with no Longhorn. The gates rest on their fixtures and on a parity test against the
   runbook's own predicates.
 - **To reverse,** write a superseding ADR, set `system_upgrade_nodes: []`, and revert the
-  slice's PRs in the order the H6 plan's *Rollback* gives. The pin returns to `setup/k3s`,
-  and every k3s change is a hand apply again.
+  slice's PRs, newest first. Do not revert the PRs that moved k3s's config files into the host
+  packages, because that deletes files k3s's flags name. Every k3s change is then a hand apply
+  again.
 
 ## Open questions
 
-The H6 plan leaves these open. Each is the operator's or another slice's to settle.
+Slice H6 left these open. Each is the operator's or another slice's to settle.
 
 - **The window.** The operator confirms or moves `k3s_restart_window` for each host in
   H6.3b's review.

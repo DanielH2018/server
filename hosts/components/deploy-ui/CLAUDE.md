@@ -335,10 +335,17 @@ it tests the code the browser loads; it skips where node is absent
 Every table shows elapsed time in its two largest units: `54m 03s` under an hour, `2h 05m`
 from an hour and `4d 21h` from a day
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_in_its_two_largest_units_is_clean`).
-On a screen narrower than 700 px every table draws each row as a block. The title cell
-(`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
+On a phone every table draws each row as a block. A phone is a window at most 700 px wide, or at
+most 960 px wide and 500 px tall, which is a phone held sideways. The title cell (`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
 meaning came from its column header carries the header's words in `data-l`
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
+There a button is at least 32 px tall, the row's fold button sits in the row's corner away from
+`cancel`, and a cell with no value draws no label
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_phone.py::test_a_phone_shows_every_row_whole_with_buttons_a_finger_can_hit_is_clean`).
+A phone has no hover and hides the table's header. So the stylesheet writes a value's tooltip
+after the value, and *Changes* carries its three sorts as buttons beside the host toggles
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_phone.py::test_a_phone_reaches_the_sorts_and_the_text_a_mouse_would_hover_for_is_clean`).
+That test file lays the page out in a real Chrome and skips where none is installed.
 The page draws each section as a `section.panel`: a raised, rounded block whose heading
 carries a marker in the section's own colour (`--accent`). A section added outside a panel
 draws unstyled on the page background, so a test holds every `h2` inside one
@@ -671,8 +678,8 @@ selection:
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged`).
 - The text box matches the PR number, the title and the batch id, ignoring case
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
-- A click on the *change*, *stage* or *in state* header sorts by it, and a second click
-  reverses it. The stage sort follows `Stage`'s order
+- A click on the *change*, *stage* or *in state* header, or a tap on its button on a phone,
+  sorts by it, and a second one reverses it. The stage sort follows `Stage`'s order
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_stage_sort_follows_the_pipeline_not_the_alphabet_is_clean`).
   A row with no value for the key, such as no time in its state, sorts last in either
   direction

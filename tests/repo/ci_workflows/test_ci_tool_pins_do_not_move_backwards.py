@@ -18,13 +18,13 @@ the marker goes where the decision is made rather than in a list somewhere else.
 The comparison reads master's pins at `git merge-base HEAD origin/master`, never the live
 `origin/master` tip. CI tests a PR's merge ref, and Renovate bumps pins on master. Against the
 live tip, a pin master raised after the merge ref was built reads as one this PR moved backwards
-(the race `test_module_length_ratchet.py` also guards against). The merge base is the merge
+(the race `test_allowlist_ratchets.py` also guards against). The merge base is the merge
 ref's first parent in CI, the fork point on a local branch, and HEAD itself on master.
 
 The comparison needs the `origin/master` ref. It skips, naming the reason, when the ref is not
 fetched — the `ci-pytest-job-checks-out-full-history` row of `tests/repo/_ci_job_rows.py`
 is what keeps it resolvable on the runner, the
-same arrangement `test_module_length_ratchet.py` relies on. A stale local ref yields an older
+same arrangement `test_allowlist_ratchets.py` relies on. A stale local ref yields an older
 base, which can only make the check lenient.
 
 Run: uv run pytest tests/repo/ci_workflows/test_ci_tool_pins_do_not_move_backwards.py

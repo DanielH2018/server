@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The rendered `concurrent-automatic-engine-upgrade-per-node-limit` Setting must be above 0.
 
-Exit part 1 of the H1 plan needs every volume's engine to follow the manager after a Longhorn
+Every volume's engine must follow the manager after a Longhorn
 upgrade. At `0` Longhorn never upgrades an engine on its own, so each hop leaves the previous
 engine image referenced and the lag compounds across the ladder
 (`docs/recovery/upgrades/longhorn-upgrade.md`, step 4). Upstream ships `0`; this repo sets `3` through

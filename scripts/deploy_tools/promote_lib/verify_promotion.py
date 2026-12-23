@@ -6,9 +6,8 @@ prints `good` or `failed`. The `settle` job applies that verdict: a good one mov
 to `sha-<T>`, and a failed one writes `<T> failed=<names>` to DEPLOY_HOLD, then resets `prod`
 to `last-good`. When `decide` named forward-only tags T changes (its `no_reset` output), a
 failed one writes T's SHA alone in place of that value, tags T's digest `held` and leaves
-`prod` on T (H1.1b, `forward_only.py`). The plan is
-docs/archive/deploy/d2-first-leaf.md, *Publication and verification*, and the
-operator's view is docs/deploy/flux-deploy-plane.md.
+`prod` on T (H1.1b, `forward_only.py`).
+docs/deploy/flux-deploy-plane.md, *Verification*, is the operator's view.
 
 WHAT `verify` EXPECTS. `flux/homelab` plus `flux/<name>` for every name in T's changed set,
 which `changed_set.changed_set` computes from T's `digests.json` and `prod`'s, as it does for

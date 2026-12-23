@@ -11,10 +11,6 @@ import re
 from _row_table import Census, Subject, tracked
 
 _PAYLOADS = "/templates/config/"
-_SHARED = "k8s/templates/"
-# The one file under `k8s/templates/` that is no Dockerfile fragment: a macro the host cron
-# scripts import.
-_HOST_MACRO = "k8s/templates/cron-worktree.j2"
 
 
 def _is_image_or_script(rel: str) -> bool:
@@ -26,7 +22,7 @@ def _is_image_or_script(rel: str) -> bool:
 
 def _manifest_template(subject: Subject) -> list[str]:
     rel = subject.rel
-    if rel == _HOST_MACRO or _PAYLOADS in rel or _is_image_or_script(rel):
+    if _PAYLOADS in rel or _is_image_or_script(rel):
         return []
     return [
         "a file under templates/ that is no payload, Dockerfile or shell script reads as a "
@@ -44,8 +40,8 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         "`templates/` outside `templates/config/` that is no Dockerfile and no `.sh.j2` is "
         "one nothing renders, or the start of a second manifest path, whatever its "
         "extension. A payload a builder embeds lives under `templates/config/`, where "
-        "`renderer.builders.payload` reads it. `k8s/templates/` holds the host cron macro "
-        "and the Dockerfile fragments that more than one role's image includes."
+        "`renderer.builders.payload` reads it. `k8s/templates/` holds the "
+        "Dockerfile fragments that more than one role's image includes."
     ),
     files=lambda: tracked("k8s/roles/*/templates/*", "k8s/templates/*"),
     offence=_manifest_template,
@@ -63,10 +59,9 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/Dockerfile.j2"),
         Subject("k8s/roles/a/templates/Dockerfile-runners.j2"),
         Subject("k8s/roles/a/templates/drill.sh.j2"),
-        Subject("k8s/templates/cron-worktree.j2"),
         Subject("k8s/templates/Dockerfile-sports-python.j2"),
     ),
-    min_matches=61,
+    min_matches=60,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
 )
 

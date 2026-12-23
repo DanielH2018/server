@@ -1,7 +1,6 @@
 """The fetch-before-worktree-add census row: that fetch starts no background maintenance.
 
-`test_census_rows_layout.py` runs it, because `test_census_rows_python.py` is at the cap for a
-test module.
+`test_census_rows_layout.py` runs it.
 """
 
 import re

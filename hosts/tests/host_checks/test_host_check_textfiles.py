@@ -71,10 +71,17 @@ def _on_exit(script: str, name: str) -> tuple[str, int]:
     return (log.group(0) + "\n" if log else "") + match.group(0), int(deadline)
 
 
-def _run_trap(tmp_path, status):
+def _run_trap(tmp_path, status, *, writable=True):
+    """Exit 1 through the trap, as a failing docs-refresh path does.
+
+    Returns (the run's exit code, the textfile directory, the deadline). `writable=False`
+    removes the textfile directory first.
+    """
     template = "docs-refresh.sh.j2"
     body, deadline = _on_exit(_render(template), template)
     textfile_dir, env = _env(tmp_path)
+    if not writable:
+        textfile_dir.rmdir()
     driver = tmp_path / "driver.sh"
     write_exec(
         driver,
@@ -84,16 +91,17 @@ def _run_trap(tmp_path, status):
         f"DEADLINE_S={deadline}\n"
         'PUSH_MSG="a message"\n'
         f"PUSH_STATUS={status}\n"
-        "on_exit\n",
+        "trap on_exit EXIT\nexit 1\n",
     )
-    result = run(["bash", str(driver)], env=env, check=True)
+    result = run(["bash", str(driver)], env=env)
     (tmp_path / "logged").write_text(result.stderr)
-    return textfile_dir, deadline
+    return result.returncode, textfile_dir, deadline
 
 
 def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path):
-    textfile_dir, deadline = _run_trap(tmp_path, "up")
+    code, textfile_dir, deadline = _run_trap(tmp_path, "up")
 
+    assert code == 0
     series = _series(textfile_dir, "docs-refresh")
     assert series['homelab_check_success{check="docs-refresh"}'] == "1"
     assert series[
@@ -106,11 +114,17 @@ def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path):
 
 
 def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
-    textfile_dir, _ = _run_trap(tmp_path, "down")
+    code, textfile_dir, _ = _run_trap(tmp_path, "down")
 
+    assert code == 0
     series = _series(textfile_dir, "docs-refresh")
     assert series['homelab_check_success{check="docs-refresh"}'] == "0"
     assert "status=down a message" in _logged(tmp_path)
+
+
+def test_a_docs_refresh_verdict_that_cannot_be_written_fails_the_run(tmp_path):
+    code, _, _ = _run_trap(tmp_path, "up", writable=False)
+    assert code == 1
 
 
 # secret-rotation-audit: the audit's exit code is the verdict

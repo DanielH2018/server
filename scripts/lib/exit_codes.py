@@ -151,14 +151,6 @@ RECOVERY_KIT_OK = OK
 RECOVERY_KIT_STALE = FAILED
 RECOVERY_KIT_BAD_ARGS = USAGE_ERROR
 
-# scripts/backup/b2_drain.py
-# `prune_backups.py` syncs the target only on 0 and 1, so a refused volume reports while a
-# usage error or a mid-run B2 failure stops the run.
-B2_DRAIN_OK = OK
-B2_DRAIN_REFUSED = FAILED
-B2_DRAIN_ERRORED = 2
-B2_DRAIN_BAD_ARGS = USAGE_ERROR
-
 # scripts/dev/renovate_rebase.py
 RENOVATE_REBASE_OK = OK
 RENOVATE_REBASE_NO_CHECKBOX = FAILED
@@ -263,7 +255,11 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "`publish`: pushed but no PR was opened. `unlanded`: a PR is open.",
         ),
         _c(UNLANDED_NO_PR, "UNLANDED_NO_PR", "`unlanded`: a branch with no PR."),
-        _c(UNLANDED_PR_RED, "UNLANDED_PR_RED", "`unlanded`: a red or conflicting PR."),
+        _c(
+            UNLANDED_PR_RED,
+            "UNLANDED_PR_RED",
+            "`unlanded`: a PR with a failed check, or a conflicting PR whose close failed.",
+        ),
     ),
     "scripts/diagnostics/probe.py": (
         _c(
@@ -460,26 +456,6 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             RECOVERY_KIT_BAD_ARGS,
             "RECOVERY_KIT_BAD_ARGS",
             "the command line is wrong, including a `record --date` after today.",
-        ),
-    ),
-    "scripts/backup/b2_drain.py": (
-        _c(B2_DRAIN_OK, "B2_DRAIN_OK", "every requested volume drained, or would be."),
-        _c(
-            B2_DRAIN_REFUSED,
-            "B2_DRAIN_REFUSED",
-            "at least one requested volume was refused, for example because it is still live.",
-        ),
-        _c(
-            B2_DRAIN_ERRORED,
-            "B2_DRAIN_ERRORED",
-            "the drain or a B2 API call failed mid-run, including a failed post-delete "
-            "verification.",
-        ),
-        _c(
-            B2_DRAIN_BAD_ARGS,
-            "B2_DRAIN_BAD_ARGS",
-            "the command line is wrong: a missing credential, an unreadable input file, or "
-            "no volumes named.",
         ),
     ),
     "scripts/dev/renovate_rebase.py": (

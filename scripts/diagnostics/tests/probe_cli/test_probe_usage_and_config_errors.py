@@ -43,13 +43,13 @@ def _last_line(out):
 
 
 def test_bad_since_last_line_is_not_unreadable_verdict(capsys):
-    _exit_code(lambda: probe.main(["b2-deletions", "--since", "3x"]))
+    _exit_code(lambda: probe.main(["builder", "--since", "3x"]))
     last = _last_line(capsys.readouterr().out)
     assert not last.startswith("PROBE-VERDICT: unreadable"), last
 
 
 def test_bad_since_exits_usage_error(capsys):
-    rc = _exit_code(lambda: probe.main(["b2-deletions", "--since", "3x"]))
+    rc = _exit_code(lambda: probe.main(["builder", "--since", "3x"]))
     assert rc == USAGE_ERROR
 
 
@@ -63,7 +63,7 @@ def test_group_vars_key_missing_stays_a_failure(monkeypatch, capsys):
         return "" if path in shared else real_read(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", read_without_vip)
-    rc = _exit_code(lambda: probe.main(["b2-deletions", "--since", "1h"]))
+    rc = _exit_code(lambda: probe.main(["builder", "--since", "1h"]))
     assert rc == FAILED, f"a missing group_vars key exited {rc}"
 
 

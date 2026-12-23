@@ -89,8 +89,8 @@ operator runs it (**operator-only**). A hand edit breaks the file's SOPS MAC. CI
 refuses a hand-edited file, and a `.source` hash that no longer matches `secrets.yml`. A
 value changed with `sops set` therefore reaches the cluster only after `write` runs.
 
-`docs/archive/deploy/d3-secrets.md`, *What one secret costs*, lists every store a
-secret can touch.
+The add-secret skill, `.claude/skills/add-secret/SKILL.md`, *Which stores the secret touches*,
+lists every store a secret can touch.
 
 ### Rotating a value the cluster reads
 
@@ -257,13 +257,11 @@ before deciding what is due. Examples:
   - The CrowdSec LAPI holds `crowdsec_k8s_bouncer_api_key` and `crowdsec_k8s_agent_password`
     in its registrations. The CrowdSec bullet below gives the deletes that let them
     re-register.
-  - Two stores hold copies that the tree cannot list, so the operator listed them on
-    2026-11-20. No MCP client held `homelab_mcp_token`: neither account on daniel-box or
-    daniel-server registered homelab-mcp in its `~/.claude.json`, and neither did the
-    operator's PC or work laptop. A client that registers homelab-mcp holds a copy there,
-    and the key gets its `OUTSIDE_THE_TREE` row in that change. n8n holds no copy of a SOPS
-    key: its Google Calendar and Gmail credentials are OAuth2 grants. A credential added to
-    n8n that copies a SOPS key gets a row in the same way.
+  - Each MCP client registered with homelab-mcp holds `homelab_mcp_token` in its own Claude
+    configuration. The operator's desktop is one. After rotating it, set the new token on each
+    client.
+  - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
+    grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token` (H6.3b): the token of the cluster's read-only ServiceAccount
   (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
   `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
@@ -453,9 +451,7 @@ SOPS name.
    Kustomization and on every Kustomization that depends on it, as step 4 of *Rotating a
    value the cluster reads* describes. The renderer stamps a `checksum/restart` annotation
    on the authelia pod, which hashes the `.source` line of each key its Secret references.
-   The portal therefore rolls in the revision that carries the new value. D3's exit
-   criterion 3 showed the same path for peanut
-   (`docs/archive/deploy/d3-secrets.md`).
+   The portal therefore rolls in the revision that carries the new value.
 5. A `claude-agent` rotation also needs the `claude_code` apply, which writes the new
    plaintext into the agent user's home. Run it only after authelia has converged on the new
    digest: step 4's landing reads `settled`. If the authelia deploy failed, the old digest is
@@ -543,8 +539,7 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
   Fine-grained tokens, named `homelab-deploy-pipeline-exporter`, owner DanielH2018, only the
   `server` repository, with *Actions* read and *Variables* read and no other permission.
   GitHub caps the display name at 40 characters, so it differs from the SOPS key. The
-  deploy-pipeline exporter in monitor-bridge (D2.6d in
-  `docs/archive/deploy/d2-first-leaf.md`) reads `DEPLOY_HOLD`, `PROD_DIGEST`
+  deploy-pipeline exporter in monitor-bridge reads `DEPLOY_HOLD`, `PROD_DIGEST`
   and master's CI runs with it. It holds no write scope, so a leaked copy can neither clear a
   hold nor move a tag. Flux owns monitor-bridge, so run `cluster_vars.py write` and land the
   change without `--tags`.

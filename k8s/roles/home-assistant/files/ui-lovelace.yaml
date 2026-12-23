@@ -64,7 +64,7 @@ views:
             severity:
               green: 400
               yellow: 1000
-              red: 1500
+              red: 2000
           - type: glance
             title: Air Quality
             columns: 3

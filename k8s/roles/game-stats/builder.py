@@ -1,7 +1,7 @@
 """game-stats's manifests: the valheim-stats exporter, its script and its metrics Service."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 
@@ -19,16 +19,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 def configmap(ctx: Context) -> Manifest:
     # A directly-invoked script gets only its own directory on `sys.path`, so
-    # `import stats_lib` resolves only because both keys sit here. Each script is read as
-    # it is: its exposition strings carry braces a template would eat.
+    # `import stats_lib` resolves only because both keys sit here.
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "valheim-stats-script", "namespace": ctx["k8s_namespace"]},
-        "data": {
-            "valheim_stats.py": role_file(ctx, "files/valheim_stats.py") + "\n",
-            "stats_lib.py": role_file(ctx, "files/stats_lib.py") + "\n",
-        },
+        "data": role_scripts(ctx, "files/valheim_stats.py"),
     }
 
 
@@ -40,7 +36,15 @@ def deployment(ctx: Context, port: int) -> Manifest:
     health = {"path": "/healthz", "port": port}
     container = {
         "name": "valheim-stats",
-        "image": ctx["game_stats_k8s_image"],
+        # DECIDED: stock python, and the five hand-written Prometheus exporters (this role's
+        # stats_lib.py, gpu_exporter.py, scripts/lib/check_exporter.py, monitor-bridge's
+        # deploy_pipeline.py and verdict_export.py) keep their stdlib exposition rather than
+        # prometheus_client. The library removes about 75 net lines across them, but it needs one
+        # built image that six pods share (crowdsec and autofix-bridge ship check_exporter.py),
+        # and `images.py:role_tags` hands a role only the images it builds. That costs a
+        # render-contract change, a Dockerfile and a uv.lock pin test, more than it removes.
+        # Revisit only when a second reason needs a shared built image.
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/valheim_stats.py"],
         "securityContext": workload.hardened_security_context(),

@@ -34,6 +34,7 @@ from pathlib import Path as _Path
 
 import yaml
 from lib import yaml_fast
+from lib.estate import group_var
 from lib.json_types import as_object, text_or
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
@@ -47,7 +48,7 @@ from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.context import secret_keys
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
-from renderer.renderer_lib.cluster import flux_job_image, render_tag
+from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.placeholders import placeholder_vars
 from renderer.renderer_lib.prune_label import PRUNE_DISABLED, PRUNE_LABEL, label
 
@@ -237,7 +238,7 @@ def _write_all(root: Path, files: Mapping[str, str]) -> None:
 
 def build(out: Path, registry: str, pubkey: str, red_pubkey: str) -> None:
     """Write `rev1/`, `rev2/`, `bg/`, `bg-red/`, `hand/` and `expect.json` under `out`."""
-    image = flux_job_image()
+    image = group_var("k8s_python_image")
     rev1 = bundle(TAGS, image, keep_pvcs=True)
     rev2 = bundle((KEEP,), image, keep_pvcs=False)
     green = bundle((KEEP,), image, keep_pvcs=False, extra=marker_configmap(BG_MARKER))

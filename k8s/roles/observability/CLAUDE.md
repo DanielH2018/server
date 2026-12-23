@@ -93,7 +93,7 @@ A routed triage alert never reads one
 ## Content logging is on, so Loki's retention is as sensitive as the transcripts
 
 Keep the OTLP port bound to loopback
-(`k8s/roles/observability/defaults/main.yml:observability_otlp_host_ip`).
+(`estate/vars.yml:observability_otlp_host_ip`).
 
 `docs/monitoring/alerting/alert-plane-rules.md` holds each rule's full text.
 

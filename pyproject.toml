@@ -232,8 +232,8 @@ forbidden_modules = ["dev.findings"]
 [[tool.importlinter.contracts]]
 name = "probe_lib's split-out leaves never import the module they left"
 type = "forbidden"
-source_modules = ["diagnostics.probe_lib.b2_spend", "diagnostics.probe_lib.longhorn_budget", "diagnostics.probe_lib.longhorn_cluster", "diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_docker", "diagnostics.probe_lib.health_rollout"]
-forbidden_modules = ["diagnostics.probe_lib.b2_ledger", "diagnostics.probe_lib.longhorn", "diagnostics.probe_lib.health"]
+source_modules = ["diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_docker", "diagnostics.probe_lib.health_rollout"]
+forbidden_modules = ["diagnostics.probe_lib.health"]
 
 [[tool.importlinter.contracts]]
 name = "outside code imports dev.fanout_lib.review only through its api"

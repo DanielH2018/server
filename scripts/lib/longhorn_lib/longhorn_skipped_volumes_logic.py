@@ -6,7 +6,7 @@ logs `Cannot create job for <vol> volume in state <state>`, never retries it, an
 limit, so a skip on a shard's normal weekday went about seven days with no recovery point and no
 alert. This reads the skip from the job pod's log instead, within one 10-minute tick.
 
-Kept apart from longhorn_backup_health_logic.py, which sits at its length cap. Same contract:
+Kept apart from longhorn_backup_health_logic.py. Same contract:
 stdlib only, every input injected, no cluster needed to test it.
 """
 

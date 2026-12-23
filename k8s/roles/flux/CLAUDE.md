@@ -11,8 +11,7 @@ which is the operator's view.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=flux` gates the rollout
-- **Images:** `gcr.io/go-containerregistry/crane` (`flux_drill_crane_image`), `python`
-  (`flux_job_image`)
+- **Image:** `gcr.io/go-containerregistry/crane` (`flux_drill_crane_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -68,8 +67,8 @@ so a regeneration diffs as the pipeline plus upstream's change.
   Renovate cannot regenerate the file, so its PR is manual (`renovate.json`'s `fluxcd/flux2`
   rule) and the header test fails until the file is regenerated. The same PR moves the
   `FLUX_VERSION` and `FLUX_SHA256` env pin in `.github/workflows/promote.yml`, in
-  `.github/workflows/ci.yml`'s `flux_roundtrip` and `sops_manifest_type_proof` jobs, in
-  `.github/workflows/bootstrap-drill.yml` and in `.github/workflows/flux-deletion-drill.yml`.
+  `.github/workflows/ci.yml`'s `flux_roundtrip` and `sops_manifest_type_proof` jobs, and in
+  `.github/workflows/flux-deletion-drill.yml`.
   So the CLI that pushes and tags the artifact and the CLI that proves the round trip move
   with the controllers. Each job restores the CLI tarball from an `actions/cache` keyed on that
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies

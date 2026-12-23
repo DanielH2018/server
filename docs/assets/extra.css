@@ -218,3 +218,99 @@
 .md-typeset th[aria-sort="descending"] .table-filter__sort::after {
   content: " \25BC";
 }
+
+/* ON A PHONE a table of four or more columns has about 70px a column, which breaks every word to a
+ * ribbon of letters. So each row becomes a block, one line a cell, under the column names
+ * stacked-rows.js stamps on the cells. A cell with nothing to read draws no line. The header row
+ * stays only where it sorts, as a row of buttons.
+ *
+ * 60em is the width the `12ch` column floor above starts at, so a table is stacked exactly where
+ * that floor does not hold its columns open. */
+@media screen and (max-width: 59.9375em) {
+  .md-typeset table[data-stacked]:not([class]),
+  .md-typeset table[data-stacked]:not([class]) :is(tbody, thead, tr, th, td) {
+    display: block;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) {
+    font-size: 0.7rem;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) thead:not(:has(.table-filter__sort)) {
+    display: none;
+  }
+
+  /* The theme's wrapper is as wide as its content, which leaves short rows short of the edge. */
+  .md-typeset .md-typeset__table:has(> table[data-stacked]) {
+    display: block;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) thead tr::before {
+    content: "Sort by";
+    align-self: center;
+    font-size: 0.6rem;
+    color: var(--md-default-fg-color--light);
+  }
+
+  .md-typeset table[data-stacked]:not([class]) thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) th {
+    padding: 0;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) .table-filter__sort {
+    padding: 0.3rem 0.5rem;
+    border: 0.05rem solid var(--md-default-fg-color--lighter);
+    border-radius: 0.1rem;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) tbody tr {
+    padding: 0.5rem 0.6rem;
+    border-top: 0.05rem solid var(--md-typeset-table-color);
+  }
+
+  .md-typeset table[data-stacked]:not([class]) td {
+    padding: 0.1rem 0;
+    border: 0;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) td:first-child {
+    font-weight: 700;
+  }
+
+  .md-typeset table[data-stacked]:not([class]) td[data-label]::before {
+    content: attr(data-label) " ";
+    font-size: 0.6rem;
+    color: var(--md-default-fg-color--light);
+  }
+
+  .md-typeset table[data-stacked]:not([class]) td[data-empty] {
+    display: none;
+  }
+
+  .md-typeset table:not([class]) code {
+    font-size: 0.6rem;
+  }
+
+  /* 0.8rem is 16px, below which iOS zooms the page in when a field takes the focus. */
+  .md-typeset .table-filter :is(input, select, button) {
+    min-height: 2rem;
+    font-size: 0.8rem;
+  }
+
+  .md-typeset .table-filter__choice {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .md-typeset .table-filter__choice select {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+}

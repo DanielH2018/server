@@ -4,7 +4,7 @@
 """
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -506,7 +506,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
     edits `networkpolicy` must rename the Job and make Flux run it again. The Deployment is in
     the digest because a roll replaces the pod the policy selects.
 
-    The caller census (D5, *A fence admits every Job that dials through it*). The pod is
+    The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
     `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
       - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
         pod port 8000 with no `from:`, so any pod reaches it, and no peer is added;
@@ -519,14 +519,12 @@ def verify_job(ctx: Context) -> list[Manifest]:
         proves closed. k8s/roles/n8n/tests/test_n8n_verify.py fails if either port admits
         the label.
     """
-    script = "n8n_verify.py"
     namespace = ctx["k8s_namespace"]
     n8n_host = f"{ctx['container_item']['name']}.{namespace}.svc.cluster.local"
     return digest_job(
         ctx,
         VERIFY_SA,
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/n8n_verify.py"),
         # No retry: a flaky check fails rather than passing on a second try.
         {"backoffLimit": 0, "activeDeadlineSeconds": 180},
         _env(
@@ -537,5 +535,4 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 "N8N_RENDER_DIGEST8": digest8([networkpolicy(ctx), deployment(ctx)]),
             }
         ),
-        verify_legs=True,
     )

@@ -21,8 +21,8 @@ failed, because a short listing would make their signatures look orphaned.
 
 docs/deploy/flux-deploy-plane.md, *Retention of old artifact versions*, has the reasons.
 
-It imports nothing outside the standard library. monitor-bridge's pod ships it
-(`k8s/roles/monitor-bridge/defaults/main.yml:monitor_bridge_script_modules`) for the tag names.
+It imports nothing outside the standard library. monitor-bridge's pod ships it for
+the tag names.
 """
 
 import re

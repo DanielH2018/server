@@ -1,7 +1,4 @@
-"""The units each host package spec ships, for the `host-package-units-are-named-homelab` row.
-
-Kept beside `test_census_rows_text.py` so that module stays under its length allowlist.
-"""
+"""The units each host package spec ships, for the `host-package-units-are-named-homelab` row."""
 
 from pathlib import PurePosixPath
 

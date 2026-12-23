@@ -51,8 +51,8 @@ under `--bundle-dir` beside the bundles. It reads the statuses only when the cha
 a dependent, and a failed read is `error`. `verify` excuses a dependent whose record reads
 `failure` (`promote_lib/verify_promotion.py`).
 
-Each read has three outcomes: a value, absent, or an error, and any error is `error`
-(d1-flux-installed.md, *Each read has three outcomes*). The ones a reader asks about:
+Each read has three outcomes: a value, absent, or an error, and any error is `error`. The
+ones a reader asks about:
   - DEPLOY_HOLD: `none` is no hold. Any other non-empty value holds, so a mistyped hold
     still holds. Empty or missing is an error, because an empty read looks the same as a
     broken one.
