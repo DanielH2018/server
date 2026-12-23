@@ -844,6 +844,18 @@ That makes a relaunch the path for a scope change after the PR is open: post the
 the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
 comments, and the batch's review phase reads what the relaunch pushes.
 
+### What a batch's commits skip on daniel-server
+
+While its implementer writes code, a review batch of this repo on daniel-server skips the
+`static-ratchet-tests*` hooks at each commit. The pipeline passes their ids to prek in `SKIP`
+(`scripts/dev/fanout_lib/review/batch_run.py:BatchRun._batch_hooks`). On one day, 40 batches spent
+313 minutes on 81 commits, and `scripts/dev/repo_guards.py` ran the same tests again before each
+PR. With the skip, that run is the first one, so a failure shows up a few minutes later.
+
+Every other hook stays on. The review and fix phases, a daniel-box batch, a `--no-review` batch
+and another repo's batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
+the ids from `prek.toml`, so a new sibling hook is skipped too, and `repo_guards.py` runs its tests.
+
 ### A batch's landing log
 
 A batch's landing logs sit in `/tmp/homelab-landings-<user>/<checkout>-fanout-<batch>/`, outside
