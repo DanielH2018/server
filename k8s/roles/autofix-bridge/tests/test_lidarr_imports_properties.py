@@ -29,7 +29,8 @@ def _record(queue_id: int, download: int, album: int) -> dict:
 @given(downloads=DOWNLOADS, data=st.data())
 def test_a_download_is_one_item_naming_each_of_its_albums(downloads, data):
     pairs = [(d, 100 * d + n) for d, count in downloads.items() for n in range(count)]
-    order = data.draw(st.permutations(pairs))
+    repeats = data.draw(st.lists(st.sampled_from(pairs), max_size=5)) if pairs else []
+    order = data.draw(st.permutations(pairs + repeats))
     records = [_record(i, d, album) for i, (d, album) in enumerate(order)]
     found = imports.failed_imports({"totalRecords": len(records), "records": records})
     assert len({item.key for item in found}) == len(found) == len(downloads)

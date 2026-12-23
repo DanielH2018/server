@@ -115,7 +115,7 @@ def request(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as e:
-        if e.code == 409 and url.startswith(SLSKD_URL):
+        if e.code == 409 and url.startswith(SLSKD_URL + "/"):
             raise Disconnected(url) from e
         raise
     return json.loads(raw) if raw else None

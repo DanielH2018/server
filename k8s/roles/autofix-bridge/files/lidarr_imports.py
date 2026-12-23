@@ -232,7 +232,8 @@ def failed_imports(page: object) -> list[FailedImport]:
             refused.add(download)
         elif download in found:
             item = found[download]
-            found[download] = replace(item, album_ids=(*item.album_ids, r["albumId"]))
+            albums = dict.fromkeys((*item.album_ids, r["albumId"]))
+            found[download] = replace(item, album_ids=tuple(albums))
         else:
             found[download] = FailedImport(
                 r["id"], r["downloadId"], (r["albumId"],), r["title"]
@@ -431,8 +432,9 @@ def plan(request: Request, lidarr: tuple[str, str], item: FailedImport) -> Plan:
     if not fits:
         matched = sum(1 for f in files if f.recording)
         return Plan(item, BLOCKLIST, "no release fits its %d matched files" % matched)
-    reasons = [found.describe() for _, found in fits]
-    reasons += ["no release fits album %d" % album_id for album_id in unfit]
+    # `report` cuts a long reason short, so the albums left out come first.
+    reasons = ["no release fits album %d" % album_id for album_id in unfit]
+    reasons += [found.describe() for _, found in fits]
     return Plan(item, IMPORT, "; ".join(reasons), tuple(fits))
 
 

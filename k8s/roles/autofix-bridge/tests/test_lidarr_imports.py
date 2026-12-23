@@ -423,7 +423,7 @@ def test_an_album_of_the_download_that_fits_nothing_is_named_and_the_other_impor
     (command,) = app.commands
     assert {f["albumId"] for f in command["files"]} == {1}
     assert app.deletes == []
-    assert "no release fits album 2" in actuator.post[0]
+    assert "— no release fits album 2; 10 of 10 tracks on release 1" in actuator.post[0]
 
 
 def test_a_download_whose_complete_album_is_left_out_imports_the_other(serve):
