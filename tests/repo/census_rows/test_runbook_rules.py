@@ -214,7 +214,20 @@ ROWS = (
         unit=STEPS,
         select=re.compile(r"systemctl poweroff"),
         precede=_HOLD_SET,
-        red=(move_step(3, before=2),),
+        red=(move_step(4, before=2),),
+    ),
+    RunbookRule(
+        name="planned-shutdown-sets-the-wake-hold-before-the-poweroff",
+        reason=(
+            "A planned shutdown sets daniel-pi's wake hold before either node powers off, or "
+            "the Pi can take the work for an outage and wake a node that is being worked on."
+        ),
+        doc=BREAK_GLASS,
+        heading=(PLANNED_SHUTDOWN,),
+        unit=STEPS,
+        select=re.compile(r"systemctl poweroff"),
+        precede=re.compile(r"/pi-power-wake hold\b"),
+        red=(move_step(4, before=3),),
     ),
     RunbookRule(
         name="damaged-image-pods-are-deleted-before-the-rmi",

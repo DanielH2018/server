@@ -1,0 +1,19 @@
+# Shipped by homelab-daniel-pi. Started by homelab-pi-power-wake.timer.
+[Unit]
+Description=Wake the k3s nodes once mains is back after a power-loss shutdown
+
+[Service]
+Type=oneshot
+# This host's journald stores notice and above (MaxLevelStore=notice), so stderr logs at notice.
+SyslogLevel=notice
+SyslogIdentifier=pi-power-wake
+User={{ sys_user }}
+ExecStart=/usr/lib/homelab/pi-power-wake watch {{ pi_power_wake_signal_ip }} {{ lan_subnet }} daniel-box={{ hosts["daniel-box"].server_ip }} daniel-server={{ hosts["daniel-server"].server_ip }}
+StateDirectory=pi-power-wake
+# The tick counters outlive each run and never outlive a boot.
+RuntimeDirectory=pi-power-wake
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/node-exporter-textfile
+ProtectHome=yes

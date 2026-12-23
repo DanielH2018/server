@@ -895,7 +895,10 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    set. `promote` reads the hold in `decide`, so no promotion moves `prod` while the nodes are
    down or coming back. Inside the weekly reboot's window `promote` defers anyway, but the hold
    still covers an outage that runs past the window's end.
-3. Power both nodes off at the same moment. Open a terminal on each, then run
+3. To stop daniel-pi waking the nodes while you work, set its wake hold:
+   `ssh daniel-pi /usr/lib/homelab/pi-power-wake hold`. It prints `held since` and the time.
+   Without the hold, work that also cuts the bedroom's power can look like an outage to the Pi.
+4. Power both nodes off at the same moment. Open a terminal on each, then run
    `sudo systemctl poweroff` on daniel-box and on daniel-server within a few seconds of each
    other. Each power-off waits on kubelet's delay lock, as the weekly reboot does, so a node
    takes up to that lock's length to stop. **Unverified:** the weekly reboot proves a
@@ -904,16 +907,32 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    through `upsmon`. It ran once, on 2026-11-08
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
    and neither returned until #7628's firmware change, which no run has re-proved.
-4. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
+5. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
    running, and its wg-easy stays a way in from outside the LAN while the cluster is off.
-5. When the power comes back, follow the next scenario. Its last step clears the hold.
+6. When the power comes back, follow the next scenario. Its last two steps clear the promotion
+   hold and the wake hold.
 
 ### Scenario: power returns after both nodes went down
 
 This checklist follows a power cut, the UPS chain's power-off, or a planned shutdown. k3s and
 Longhorn recover a whole-cluster cold start on their own, so most steps are reads, and an
-agent can run every one of them. The two writes are **operator-only**: the damaged-image fix
-and the hold's clear.
+agent can run every one of them. The three writes are **operator-only**: the damaged-image fix
+and the clears of the promotion hold and the wake hold.
+
+**After a power cut, daniel-pi wakes the nodes.** When mains returns before the UPS battery is
+empty, nothing in the nodes starts them again. `pi-power-wake` on daniel-pi
+(`hosts/components/pi-power-wake/CLAUDE.md`) watches a wall-powered device with no battery. Once
+it has answered for 5 minutes, the Pi sends each node a wake packet. It sends one more, 10 minutes
+later, to a node that is still down. So wait 20 minutes after mains returns, then press the power
+button of a node that is still off. `ssh daniel-pi /usr/lib/homelab/pi-power-wake status` prints
+what the Pi recorded and sent. The Pi wakes nothing in these cases:
+
+- The wake hold is set.
+- The nodes went down less than 4 minutes into the outage.
+- The nodes were powered off by hand, with no outage in the half hour before.
+- The outage began more than a day ago.
+- The Pi restarted before the nodes went down, or it restarted later and has no time from NTP.
+- The device it watches is off the LAN.
 
 1. Power on both nodes together, as the weekly reboot brings them back. daniel-server's k3s
    agent waits for the server on daniel-box. While one node stays down and the other runs, the
@@ -946,6 +965,9 @@ and the hold's clear.
     - **The hold names a SHA.** A promotion failed while the nodes were down or booting, so
       do not clear it here. Work it by step 4 of *one node is down and the survivor runs short
       of memory*.
+7. If a planned shutdown set the wake hold, clear it once both nodes are up:
+   `ssh daniel-pi /usr/lib/homelab/pi-power-wake release`. `PiPowerWakeHeld` fires for a hold that
+   is more than a day old.
 
 #### Images damaged by the power loss
 
@@ -1398,6 +1420,7 @@ what each source records — not what "should" have happened.
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **Partly, once.** The guest drill passed on 2026-11-12 (run `20261112T165424Z`): `bootstrap-host.sh` rebuilt daniel-box in a guest, and k3s, CoreDNS and `ufw` came up. Not drilled: the token, etcd and signing-key restores, daniel-server's join, and real hardware. | `docs/deploy/host-packages.md`, *The guest drill* |
 | Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
+| daniel-pi waking the nodes after a power cut (*power returns after both nodes went down*) | **No.** Tests run the script against a fake clock, fake pings and a captured packet. No run has woken a node from a full power-off with it. | `hosts/components/pi-power-wake/CLAUDE.md`; [#12756](https://github.com/DanielH2018/server/issues/12756) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |
