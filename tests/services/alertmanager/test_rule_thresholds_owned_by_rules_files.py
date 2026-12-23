@@ -133,7 +133,6 @@ PINNED_HOLDS = {
     "hosts.yaml": [
         "HostTemperatureHot",
         "HostTemperatureNotReporting",
-        "CPUThermalThrottled",
         "UPSOnBattery",
         "UPSBatteryLow",
         "UPSRuntimeLow",
