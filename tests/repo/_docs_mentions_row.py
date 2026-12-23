@@ -27,9 +27,7 @@ def live_text_files() -> list[str]:
     return [
         rel
         for rel in tracked()
-        if not rel.startswith(_HISTORY)
-        and not rel.endswith(_BINARY)
-        and rel != "scripts/dev/affected_tests.json"
+        if not rel.startswith(_HISTORY) and not rel.endswith(_BINARY)
     ]
 
 

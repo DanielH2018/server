@@ -16,18 +16,24 @@ balances badly here: the suite's cost is concentrated, not flat. Measured agains
 each file, against 24.9s for a greedy split weighted by measured per-file seconds — an even
 split being 25.9s. File byte size fared no better than the hash (36.2s). So the split is
 longest-processing-time bin packing over per-file durations: the runner seconds in
-`pytest_shard_runner_weights.json`, which `shard_weight_gate.RUNNER_WEIGHTS_PATH` describes.
+`pytest_shard_runner_weights.json`, which `lib/suite_tables.py` keeps outside git.
 
-THE TABLE IS CI'S OWN MEASUREMENT. The docs-refresh cron runs `--refresh-runner` twice a day,
-which reads every pytest leg's log from the newest runs that tested a green master tree. That
-is the master run itself, or the pull-request run that tested the tree when the push skipped
+THE TABLE IS CI'S OWN MEASUREMENT. The nightly `tables` job of `pytest-sweep.yml` runs
+`--refresh-runner` once a day, which reads every pytest leg's log from the newest runs that
+tested a green master tree. That is the master run itself, or the pull-request run that tested the tree when the push skipped
 its legs. Nothing measured on a workstation is written to it. `shard_weight_gate.refresh_runner_weights` has what a refresh
 adds, rewrites and drops.
 
-STALENESS IS GRACEFUL, WHICH IS WHY THE TABLE IS SAFE TO COMMIT. A path the table does not
+STALENESS IS GRACEFUL, WHICH IS WHY THE TABLE CAN LIVE OUTSIDE GIT. A path the table does not
 list is given the median of its directory's rows, and a row whose path no longer
 exists is ignored. Both cases cost balance and nothing else: every collected file still lands
-in exactly one shard, so a stale table makes CI slower, never wrong.
+in exactly one shard, so a stale table makes CI slower, never wrong. With no table every
+module costs the same.
+
+EVERY LEG PACKS FROM THE SAME TABLES. A leg that packed from other weights than the rest, or
+selected from another table, would leave modules in no leg. So CI's `pytest_plan` job alone
+fetches them (`--fetch`), hands them to the legs, and each leg checks that it holds exactly
+those (`--tables`).
 
 THE DIRECTORY MEDIAN IS A BAD GUESS FOR A HEAVY FILE, AND THE TABLE CANNOT KNOW WHICH FILES
 ARE HEAVY. A module is unlisted from the commit that adds it until a refresh reads it off a
@@ -73,13 +79,12 @@ runs, so CI's `pytest_plan` job runs `--plan --changed-since REF` with the legs'
 the `pytest` matrix is the JSON list of leg numbers it prints. The plan always holds leg 1,
 because GitHub fails a job whose matrix is empty, so a selection of no modules runs one leg
 with an empty list, on which CI skips every later step. A run with no plan starts all
-`CI_LEGS` legs. `--plan` packs nothing, so it runs on the runner's own `python3` with no setup
-step. Each leg passes the plan back as `--planned`, and fails when its own selection fills
+`CI_LEGS` legs. `--plan` and `--fetch` run on the runner's own `python3` with no setup step. Each leg passes the plan back as `--planned`, and fails when its own selection fills
 more legs than the plan started, since a module packed past the plan would run nowhere.
 
 THE CHECK NEVER FAILS A RUN. It prints each complaint as a `::warning::` annotation and exits
 zero on every event. A wrong weight costs shard balance and nothing else, at most the module's
-own runner seconds on one leg, and the docs-refresh cron repairs it unattended within a day:
+own runner seconds on one leg, and the nightly job repairs it unattended within a day:
 `--refresh-runner` reads the table's rows off green master runs. A failed run costs a full rerun of every job
 from a runner pool that is already the throughput limit, so failing on a weight spends more CI
 time than the weight costs. Each bound also compares one wall-clock reading against a fixed
@@ -93,6 +98,7 @@ Usage:
     uv run python scripts/dev/pytest_shard.py --shard 1 --changed-since HEAD^1
     uv run python scripts/dev/pytest_shard.py --plan --changed-since HEAD^1  # the legs to start
     uv run python scripts/dev/pytest_shard.py --shard 1 --changed-since HEAD^1 --planned '[1,2]'
+    uv run python scripts/dev/pytest_shard.py --fetch                 # the stored tables
     uv run python scripts/dev/pytest_shard.py --of 4 --summary        # projected balance
     uv run python scripts/dev/pytest_shard.py --refresh-runner 3      # the table, from CI's logs
     uv run python scripts/dev/pytest_shard.py --leg-spread 42541064791  # one run's leg walls
@@ -114,6 +120,7 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "tests"))
 
 from dev.affected_lib import table as affected_table
+from lib import suite_tables
 from lib.cli_help import ArgumentParser
 
 from lib.git import git
@@ -240,7 +247,7 @@ def assign(
     lower index. The same census and the same weights give the same assignment on every
     machine.
 
-    `weights` is the committed runner table when None.
+    `weights` is the checkout's runner table when None.
     """
     if shards < 1:
         raise ValueError(f"shards must be >= 1, got {shards}")
@@ -293,7 +300,7 @@ def affected(
 ) -> affected_table.Selection:
     """The modules the diff from `base` to HEAD can affect, as `rows` reads it.
 
-    `rows` is the committed table when None.
+    `rows` is the checkout's table when None.
     """
     return affected_table.select_since(
         affected_table.load() if rows is None else rows, base, census(repo), repo
@@ -378,6 +385,8 @@ class ShardArgs:
     refresh_runner: int | None
     leg_spread: int | None
     check_durations: Path | None
+    fetch: bool
+    tables: str | None
 
 
 def parse_args(argv: Sequence[str] | None) -> ShardArgs:
@@ -404,6 +413,19 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
             "with --shard, the JSON list of legs `--plan` started; fail when the leg's own "
             "selection fills more legs than that"
         ),
+    )
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help=(
+            "copy the newest tables stored from master into this checkout and write their "
+            "digest to $GITHUB_OUTPUT as `tables`; a failed fetch still exits 0"
+        ),
+    )
+    parser.add_argument(
+        "--tables",
+        metavar="DIGEST",
+        help="with --shard, fail unless this checkout holds the tables of this digest",
     )
     parser.add_argument(
         "--out", type=Path, help="write the file list here instead of stdout"
@@ -464,11 +486,12 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         or ns.leg_spread is not None
         or ns.summary
         or ns.plan
+        or ns.fetch
         or ns.shard is not None
     ):
         parser.error(
-            "one of --shard, --plan, --summary, --record-runner, --refresh-runner, "
-            "--leg-spread or --check-durations is required"
+            "one of --shard, --plan, --fetch, --summary, --record-runner, "
+            "--refresh-runner, --leg-spread or --check-durations is required"
         )
     return ShardArgs(
         of=ns.of,
@@ -482,18 +505,40 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         refresh_runner=ns.refresh_runner,
         leg_spread=ns.leg_spread,
         check_durations=ns.check_durations,
+        fetch=ns.fetch,
+        tables=ns.tables,
     )
 
 
 def main(
     argv: Sequence[str] | None = None,
     select: Callable[[str], affected_table.Selection] = affected,
+    fetch: Callable[[], str] = suite_tables.fetch,
+    digest: Callable[[], str] = suite_tables.digest,
+    weights: Callable[[], dict[str, float]] = load_runner_weights,
 ) -> int:
     args = parse_args(argv)
 
+    if args.fetch:
+        print(fetch())
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as handle:
+                handle.write(f"tables={digest()}\n")
+        return 0
+
+    if args.tables is not None and digest() != args.tables:
+        raise SystemExit(
+            "this checkout does not hold the tables the plan handed over, so this leg's "
+            "split would not match the others' and modules would run nowhere"
+        )
+
     if args.check_durations:
+        recorded = weights()
+        if not recorded:
+            print("no runner weights table, so no weight is checked")
+            return 0
         report = args.check_durations.read_text(errors="replace")
-        complaints = durations_complaints(report, load_runner_weights())
+        complaints = durations_complaints(report, recorded)
         if complaints:
             print("\n".join(f"::warning::{c}" for c in complaints))
         else:

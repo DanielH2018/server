@@ -85,21 +85,24 @@ A pull-request run's `pytest` legs run a selection (#8458, ruled by the operator
 dispatch runs every module. A push whose tree a pull-request run tested runs nothing
 ([ADR-0036](../../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md)).
 
-- **The table.** `scripts/dev/affected_tests.json` holds, for each test module, the tracked
-  files its own run resolved, the directories it listed, the paths it asked for and did not
-  find, and the pathspecs through which it read git's index.
-  `scripts/dev/affected_tests.py record` measures a row by running the module alone under
-  `strace`. The docs-refresh cron records one twelfth of the rows on each run, after every
-  module that has no current row.
+- **The table.** The affected-tests table holds, for each test module, the tracked files its
+  own run resolved, the directories it listed, the paths it asked for and did not find, and
+  the pathspecs through which it read git's index. `scripts/dev/affected_tests.py record`
+  measures a row by running the module alone under `strace`. The nightly job below records
+  every row. The table is not in git ([below](#where-the-two-tables-are-kept)).
 - **The selection.** `scripts/dev/pytest_shard.py --changed-since HEAD^1` diffs the merge
   commit against its base and asks `scripts/dev/affected_lib/table.py:select` which modules
-  the diff reaches. A module with no row always runs. A module edited on master since its row
-  was recorded keeps that row until the cron records it again, and the nightly sweep is the
-  net for a dependency the edit added. An added or deleted file selects a module that read
+  the diff reaches. A module with no row always runs, and so does a module whose file is not
+  the one its row was recorded from, whether the table is older or newer than the base
+  (`scripts/dev/tests/ci/test_affected_table.py::test_a_module_that_differs_from_the_recorded_file_is_selected`).
+  An added or deleted file selects a module that read
   git's index only when the path matches one of the module's pathspecs. A read the recorder
   could not narrow to pathspecs matches every path. The whole census runs when the diff
   touches a path that decides what a run is, such as `pyproject.toml`, `uv.lock`, a
-  `conftest.py` or `ci.yml`, and when a changed file is in no row.
+  `conftest.py` or `ci.yml`, and when a changed file is in no row. It also runs when there is
+  no usable table: none was fetched, or the file is truncated, of another schema version or
+  lacks a section
+  (`scripts/dev/tests/ci/test_affected_table.py::test_a_table_that_cannot_be_trusted_selects_every_module`).
 - **The legs.** The selection is packed into as few legs as keep each no heavier than a full
   sweep's leg, out of `pytest_shard.CI_LEGS`. GitHub fixes the leg count before any step
   runs, so the `pytest_plan` job plans the legs first: `pytest_shard.py --plan` runs the
@@ -116,14 +119,14 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
   legs held 1046 slot-seconds, about twice what one planning job on each run costs. Only
   `pytest` waits for the planning job, which starts its legs about 28s later. That wait does
   not lengthen the run, because `hooks` and the host packages finish minutes after a
-  selected leg.
+  selected leg. Both figures predate the job's table fetch.
 - **What a selection gives up.** A module can gain a dependency after its row was recorded.
   A pull request that changes the dependency then leaves the module out, and nothing runs
   it until the nightly sweep below. The operator accepted that cost.
 - **A selected run proves its tree.** The `prek` gate records `ci/tested-tree` on the
   pull request's head whether the legs ran the whole census or a selection. The push run of
-  the same tree would diff it against the same base with the same table, so its selection
-  would be the one the pull-request run already ran, and it skips every job
+  the same tree would diff it against the same base, so it would run what the pull-request
+  run already ran, unless the tables were rebuilt in between. It skips every job
   (`tests/repo/ci_workflows/test_ci_skip_proven_master.py::test_a_run_records_the_tree_it_tested_unless_it_was_proven`).
   A landing batch's run records its members the same way. Its selection comes from the
   diff of every member stacked on master, so it holds each module any one member can
@@ -138,49 +141,42 @@ dispatch runs every module. A push whose tree a pull-request run tested runs not
   A parent whose run has not finished is skipped the same way. With no green ancestor
   within `MAX_BASE_WALK` commits, or a lookup that fails, the push runs every module.
 
-## What the table costs in git history
+## Where the two tables are kept
 
-The docs-refresh cron commits `scripts/dev/affected_tests.json` about twice a day, and each
-commit stores a new 21 MB blob. Both measurements below are from 2026-12-16
-([#10226](https://github.com/DanielH2018/server/issues/10226)).
+CI and landings read two tables that no commit holds. The affected-tests table is above. The
+runner weights table holds each module's seconds on a CI runner, which the shard split packs
+on and `tests/xdist_width.py` sizes `-n auto` by.
 
-- **Packed growth.** Master holds 65 versions of the table, committed from 2026-11-15
-  to 2026-12-16, which come to 1,208 MB raw. A fresh bare clone stores them in 12.8 MB of
-  pack, and 17.4 MB after `git repack -adf`. Why the repack grew it was not checked: the
-  likely cause is that `-f` recomputed the deltas under git's default window and depth.
-  Most versions are 100-250 KB deltas, and about seven are near-full copies of 1.4-1.9 MB.
-  Master's whole pack is about 101 MB, so one month of the table is 13-17% of it. At the
-  same rate a year adds about 160-200 MB, a projection, not a measurement. The host's
-  shared `.git`, with 20 packs and loose objects, holds the 65 versions in 38.4 MB.
-- **`missing` as import names.** `missing` is 19.3 MB of the file: 287,159 paths, 271,507
-  of them ending in `.py`. Nearly every path is an import probe, `<root>/<dotted/name>`
-  with `.py`, `/__init__.py` or no suffix. Factoring each row into its import roots and
-  the dotted names it probed, plus 9,811 leftover paths, cuts `missing` to 1.26 MB, 6.5%
-  of the path form, and the cross product holds every recorded path. A root here is a
-  directory where a stdlib or installed top-level module name was probed.
-- **What the factored form selects.** The current table was replayed through
-  `scripts/dev/affected_lib/table.py:select` over the 1,586 first-parent master commits
-  since 2026-11-16, with the table's modules as the census. The factored form lost no
-  module on any commit. It selected 260 extra module runs in 97 commits, on top of
-  213,703 (about 0.12%). The sample is smaller than the commit count: 811 commits fell
-  back to the whole census, 542 of them because a changed file is in no row of today's
-  table, and only 228 of the 774 answered commits added a file, the only change
-  `missing` decides.
-- **The stored form.** The table stores `missing` factored, as
-  `scripts/dev/affected_lib/table.py:Missing` describes
-  ([#12212](https://github.com/DanielH2018/server/issues/12212)). It differs from the
-  measured form in two ways. A root is a directory where a stdlib module name was probed,
-  never an installed one, because the installed set moves with `uv.lock`. Only the `.py`
-  and `/__init__.py` probes are factored. A bare `<root>/<name>` probe stays a path,
-  because the cross product would otherwise hold every existing package directory, such
-  as `scripts` from the probe `scripts/__init__.py`, and an added file selects each
-  module that asked for a directory above it. Converted on 2026-12-17, the table took
-  4.05 MB, with `missing` at 1.95 MB. Replaying the 1,637 first-parent master commits
-  since 2026-11-16 against `select` as it was before the change, the stored form lost no
-  module and added none in the 247 commits it answered that added or deleted a path.
-- **What stays open.** How the factored form changes packed growth was not measured, and
-  a 5x smaller blob does not imply 5x smaller deltas. Whether the table leaves git is the
-  operator's decision.
+- **The writer.** The `tables` job of `.github/workflows/pytest-sweep.yml` runs once a day. It
+  fetches the stored tables, merges the seconds of three green master runs into the weights
+  (`pytest_shard.py --refresh-runner 3`), records every module, and uploads both as the Actions
+  artifact `pytest-suite-tables`, kept 90 days. The recording took 2,449s at four jobs for
+  1,687 of 1,697 modules on 2026-12-22. A recording that gives rows to under 90% of the census
+  is not stored (`scripts/dev/affected_tests.py:MIN_ROW_SHARE`).
+- **The store.** An artifact, not an Actions cache, because a landing on daniel-box reads it
+  with `gh` and a cache is readable only inside Actions. A reader takes only what a run of
+  this repository's own master stored, since a fork can upload the same name from a branch
+  also called `master`.
+- **The fetch.** `scripts/lib/suite_tables.py` copies them into the gitignored
+  `scripts/dev/suite_tables/`. One fetch is three REST calls. A fetch that fails or times out
+  says so in one line and leaves no table, so every test runs and the legs split evenly.
+- **One fetch a CI run.** `pytest_plan` fetches, then hands the files to the legs as the run's
+  own artifact `pytest-plan-tables`, with their digest as a job output. A leg that cannot take
+  them, or holds other ones, fails: legs packed from different tables would leave modules in
+  no leg. A landing fetches once for each host test run it starts.
+- **Age.** `scheduled_report.py watch`, which every scheduled workflow's report job runs,
+  opens `The nightly test tables are older than three days` when the newest stored pair is
+  older than `suite_tables.MAX_AGE`.
+- **A dev checkout holds no table** until something fetches one:
+  `uv run python scripts/dev/pytest_shard.py --fetch`. Without it `-n auto` takes one worker
+  per selected module, up to the ceiling.
+
+**HISTORY — the tables in git.** Before the nightly job, the docs-refresh cron on daniel-box
+committed both, 65 times in the month to 2026-12-16 for the affected table alone, each a new
+21 MB blob before its `missing` section was stored factored and about 4 MB after
+([#10226](https://github.com/DanielH2018/server/issues/10226),
+[#12212](https://github.com/DanielH2018/server/issues/12212)). A month of it was 13-17% of
+master's 101 MB pack.
 
 ## pytest-testmon selects local reruns only
 
@@ -222,13 +218,12 @@ dependency the module gained, which no selected run is told to run.
   `hosts/lib/ci_verdict.py:ci_verdict` never reads it and a red sweep holds no landing
   (the `pytest-sweep-result-cannot-grade-a-commit` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
-- **It reports through two issues.** `scripts/dev/scheduled_report.py` opens an issue titled
+- **It reports through three issues.** `scripts/dev/scheduled_report.py` opens an issue titled
   `Nightly pytest sweep is red` that names the failed modules, comments on it while the
   sweep stays red, and closes it on the next green sweep. A sweep cancelled at its time
   limit counts as red and names no module. The duplicated-block check runs in its own
-  `checks` job, and its result keeps a second issue, so a red check never holds the test
-  issue open. Neither issue carries a `claude` label, because the findings register
-  drops an issue a bot opened.
+  `checks` job and the table rebuild in its `tables` job, and each result keeps an issue of
+  its own, so a red check never holds the test issue open.
 - **Its report job watches the other schedules.** Every scheduled workflow's report job also
   reads each reported workflow's newest scheduled run on master. A workflow whose run is
   older than its cron period plus a day gets an issue titled

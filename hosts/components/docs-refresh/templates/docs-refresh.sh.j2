@@ -253,40 +253,8 @@ if [ "$BUILD_DOCS_RC" -ne 0 ]; then
   GENERATORS_OK=0
 fi
 
-# Refreshes the CI shard-packing table from CI's own logs; nothing else writes it.
-# Runs before the `git diff --cached --quiet` gate so a weights-only change publishes; failure
-# degrades the run (GENERATORS_OK).
-RUNNER_MSG="$(timeout 300 "$UV" run --frozen python scripts/dev/pytest_shard.py \
-  --refresh-runner 3 2>&1)"
-RUNNER_RC=$?
-if [ "$RUNNER_RC" -ne 0 ]; then
-  # Same flatten-and-cap as say_failure: the journal splits a record at each newline.
-  alert "docs-refresh: refreshing runner shard weights failed (exit ${RUNNER_RC}); $(printf '%s' \
-    "$RUNNER_MSG" | tr '\n' ' ' | tail -c 300)"
-  DEGRADED_MSG="refreshing runner shard weights failed (exit ${RUNNER_RC})"
-  GENERATORS_OK=0
-else
-  printf '%s\n' "$RUNNER_MSG"
-fi
-
-# Refreshes affected_tests.json: a module with no row runs on every PR, and nothing else writes it.
-# `--budget 540` starts no module after nine minutes; `timeout` is the budget plus one module's
-# maximum.
-AFFECTED_MSG="$(timeout 900 "$UV" run --frozen python scripts/dev/affected_tests.py \
-  record --slices 12 --budget 540 --jobs 6 2>&1)"
-AFFECTED_RC=$?
-if [ "$AFFECTED_RC" -ne 0 ]; then
-  alert "docs-refresh: recording test dependencies failed (exit ${AFFECTED_RC}); $(printf '%s' \
-    "$AFFECTED_MSG" | tr '\n' ' ' | tail -c 300)"
-  DEGRADED_MSG="recording test dependencies failed (exit ${AFFECTED_RC})"
-  GENERATORS_OK=0
-else
-  printf '%s\n' "$AFFECTED_MSG"
-fi
-
-# Only the generated trees and the tables above: a write outside this list must go through a PR.
-git add docs/reference docs/assets/generated scripts/dev/pytest_shard_runner_weights.json \
-  scripts/dev/affected_tests.json
+# Only the generated trees: a write outside this list must go through a PR.
+git add docs/reference docs/assets/generated
 
 # A write outside those paths is left out of the commit and discarded next run, so it degrades the
 # run.
@@ -318,8 +286,7 @@ fi
 # alert and exit 1 on every run until someone fixed the generator. Vale is scoped to exclude
 # docs/reference/ for that reason, and end-of-file-fixer needs the generators to emit exactly one
 # trailing newline. Before adding any hook that matches a path staged above, check it cannot fail
-# on generator output. `static-ratchet-tests` matches the weights table; it runs only static test
-# files of the suite, which this script runs green just before the commit.
+# on generator output.
 # No second `trap ... EXIT` here: on_exit above already removes this file, and a second trap on
 # the same signal would REPLACE that one.
 LOG="$(mktemp)"
@@ -339,7 +306,7 @@ fi
 
 # NOT `if ! git commit`: inside that branch `$?` is the negation's status, which is always 0.
 # Git's own code separates a rejected hook (1) from a signing or ref failure.
-git commit -m "docs: refresh generated reference pages and test shard weights" >"$LOG" 2>&1
+git commit -m "docs: refresh generated reference pages" >"$LOG" 2>&1
 COMMIT_RC=$?
 if [ "$COMMIT_RC" -ne 0 ]; then
   keep_failure_log "$LOG"
@@ -351,8 +318,8 @@ fi
 # Runs from $TREE, so the commit, the reset and the landing's working directory are all the tree's.
 # Exit 1: the commit is still local in the tree; exit 2: the branch is on origin without a PR.
 PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish \
-  --prefix "$PR_BRANCH_PREFIX" --title "docs: refresh generated reference pages and test shard weights" \
-  --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, the pytest shard-weights table and the test-dependency table. The pages are reproducible by scripts/docs/build_docs.py and the tables by scripts/dev/pytest_shard.py and scripts/dev/affected_tests.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
+  --prefix "$PR_BRANCH_PREFIX" --title "docs: refresh generated reference pages" \
+  --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, reproducible by scripts/docs/build_docs.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
   2>&1)"
 PUB_RC=$?
 # 2>&1 also captures uv's resolver chatter, and the journal splits a record at each newline:

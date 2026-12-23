@@ -1,10 +1,12 @@
-"""The case jobs' homelab-tools cache, restored through the hand-off action, as census rows.
+"""What one CI job hands another, as census rows: the case jobs' homelab-tools cache, and
+the test tables, which the nightly sweep stores and CI's plan hands to its pytest legs.
 
 `test_census_rows_workflows.py` runs `HANDOFF_ROWS`. Each row's red half is the real file with
 one property broken.
 """
 
 import re
+from collections.abc import Callable
 
 from _ci_workflow_rows import (
     BUILD_JOB,
@@ -20,13 +22,114 @@ from _ci_workflow_rows import (
     edit_steps,
     named_steps,
 )
+from _ci_job_rows import SWEEP
 from _row_table import Census, Subject, tracked
-from _workflow_rows import CI, Workflow, judge, mutants, runs, steps, uses
+from _workflow_rows import (
+    CI,
+    Workflow,
+    condition,
+    jobs,
+    judge,
+    mutants,
+    runs,
+    steps,
+    uses,
+)
+from lib import suite_tables
 
 BUILD_TOOLS_KEY = f"${{{{ needs.{BUILD_JOB}.outputs.tools-key }}}}"
 SEED = 'seed=(--tools-cache "$RUNNER_TEMP/tools-cache")'
 
+PLAN_TABLES = "pytest-plan-tables"
+PLAN_HANDED_OVER = "needs.pytest_plan.outputs.tables != ''"
+
 TAR_COMMAND = re.compile(r'host-packages-build\.tar" -C "\$RUNNER_TEMP" (.*)')
+
+
+def _artifact_steps(job: dict, action: str) -> list[dict]:
+    return [
+        s
+        for s in steps(job)
+        if uses(s, action) and (s.get("with") or {}).get("name") == PLAN_TABLES
+    ]
+
+
+def _fetch_step(wf: Workflow) -> dict:
+    return next(s for s in steps(ci_job(wf, "pytest_plan")) if "--fetch" in runs(s))
+
+
+def _plan_tables_problems(wf: Workflow) -> list[str]:
+    plan, legs = ci_job(wf, "pytest_plan"), ci_job(wf, "pytest")
+    found = []
+    fetches = [
+        (job_id, step)
+        for job_id, job in jobs(wf).items()
+        for step in steps(job)
+        if "--fetch" in runs(step)
+    ]
+    if [job_id for job_id, _ in fetches] != ["pytest_plan"]:
+        found.append("the plan is not the one job that fetches the test tables")
+    elif "if" in fetches[0][1]:
+        found.append("the plan does not fetch the tables on every event")
+    if (plan.get("permissions") or {}).get("actions") != "read":
+        found.append("the plan's token cannot read the stored tables")
+    uploads = _artifact_steps(plan, "actions/upload-artifact")
+    downloads = _artifact_steps(legs, "actions/download-artifact")
+    if len(uploads) != 1 or len(downloads) != 1:
+        return [*found, f"the plan does not hand {PLAN_TABLES} to the legs"]
+    if PLAN_TABLES == suite_tables.STORE_ARTIFACT:
+        found.append("the hand-over reuses the store's name")
+    if downloads[0]["with"].get("path") != suite_tables.TABLES_DIR:
+        found.append("the legs put the tables where no reader looks")
+    if downloads[0].get("if") != PLAN_HANDED_OVER:
+        found.append("a leg does not take the tables exactly when the plan has them")
+    if "continue-on-error" in downloads[0]:
+        found.append("a leg with a failed download runs without the others' tables")
+    return found
+
+
+def _tables_problems(wf: Workflow) -> list[str]:
+    job = jobs(wf).get("tables", {})
+    scripts = [runs(s) for s in steps(job)]
+    found = [
+        f"the tables job never runs `{command}`"
+        for command in ("--fetch", "--refresh-runner")
+        if not any(command in script for script in scripts)
+    ]
+    records = [s for s in steps(job) if "affected_tests.py record" in runs(s)]
+    if len(records) != 1:
+        return [*found, "the tables job does not record the affected-tests table once"]
+    if "tests/" in runs(records[0]):
+        found.append("the tables job records only the modules it names")
+    if "!cancelled()" not in condition(records[0]):
+        found.append("a failed weights refresh skips the recording")
+    uploads = [
+        s
+        for s in steps(job)
+        if (s.get("with") or {}).get("name") == suite_tables.STORE_ARTIFACT
+    ]
+    if len(uploads) != 1:
+        return [*found, f"the tables job stores no {suite_tables.STORE_ARTIFACT}"]
+    if uploads[0]["with"].get("path") != f"{suite_tables.TABLES_DIR}/":
+        found.append("the tables job stores a directory no table is written to")
+    if f"steps.{records[0].get('id')}.outcome == 'success'" not in condition(
+        uploads[0]
+    ):
+        found.append("a failed recording is stored")
+    return found
+
+
+def _tables_step(find: str) -> Callable[[Workflow], dict]:
+    return lambda wf: next(s for s in steps(jobs(wf)["tables"]) if find in runs(s))
+
+
+def _sweep_row(**row) -> dict:
+    return {
+        "files": lambda: tracked(SWEEP),
+        "must_find": frozenset({SWEEP}),
+        "green": (Subject(SWEEP),),
+        **row,
+    }
 
 
 def _tools_cache_problems(wf: Workflow) -> list[str]:
@@ -106,6 +209,66 @@ def _restore_step(action: Workflow) -> dict:
 
 
 HANDOFF_ROWS = (
+    Census(
+        **_sweep_row(
+            name="pytest-sweep-rebuilds-the-test-tables",
+            reason=(
+                "CI and landings select and pack from tables kept outside git, and this job is "
+                "their one writer. It merges CI's measured seconds into the stored weights, "
+                "records every module, and stores both under the name `lib/suite_tables.py` "
+                "fetches, only when the recording succeeded."
+            ),
+            offence=judge(_tables_problems),
+            red=mutants(
+                SWEEP,
+                a_job_that_never_fetches=lambda wf: _tables_step("--fetch")(wf).update(
+                    run="true"
+                ),
+                a_recording_a_failed_refresh_skips=lambda wf: _tables_step(
+                    "affected_tests.py record"
+                )(wf).pop("if"),
+                a_recording_of_one_module=lambda wf: _tables_step(
+                    "affected_tests.py record"
+                )(wf).update(
+                    run="uv run python scripts/dev/affected_tests.py record tests/x.py"
+                ),
+                a_job_that_stores_nothing=lambda wf: steps(jobs(wf)["tables"]).pop(),
+                a_store_after_a_failed_recording=lambda wf: steps(jobs(wf)["tables"])[
+                    -1
+                ].update({"if": "${{ !cancelled() }}"}),
+            ),
+        )
+    ),
+    Census(
+        **ci_row(
+            name="ci-pytest-legs-take-the-test-tables-from-the-plan",
+            reason=(
+                "Each leg packs and selects from the test tables, which are outside git. A leg "
+                "holding other tables than the rest leaves modules in no leg with every check "
+                "green. So `pytest_plan` alone fetches them, on every event, hands them over "
+                "under a name the store's reader does not list, and each leg takes them or fails."
+            ),
+            offence=judge(_plan_tables_problems),
+            red=mutants(
+                CI,
+                a_leg_that_fetches_for_itself=lambda wf: steps(
+                    jobs(wf)["pytest"]
+                ).append({"run": "python3 scripts/dev/pytest_shard.py --fetch"}),
+                a_fetch_on_pull_requests_only=lambda wf: _fetch_step(wf).update(
+                    {"if": "github.event_name == 'pull_request'"}
+                ),
+                a_plan_that_cannot_read_artifacts=lambda wf: jobs(wf)[
+                    "pytest_plan"
+                ].pop("permissions"),
+                a_leg_that_takes_nothing=lambda wf: steps(jobs(wf)["pytest"]).remove(
+                    _artifact_steps(jobs(wf)["pytest"], "actions/download-artifact")[0]
+                ),
+                a_leg_that_shrugs_off_a_failed_download=lambda wf: _artifact_steps(
+                    jobs(wf)["pytest"], "actions/download-artifact"
+                )[0].update({"continue-on-error": True}),
+            ),
+        )
+    ),
     Census(
         **ci_row(
             name="ci-cases-legs-restore-the-cache-the-build-fetched",

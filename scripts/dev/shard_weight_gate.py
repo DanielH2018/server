@@ -5,7 +5,7 @@ shapes no static check can see: a heavy test module with no recorded weight, a r
 far above what its module measured, and a heavy module whose recorded weight is far below it.
 `pytest_shard.py`'s module docstring has why the split needs the table and why no complaint
 fails the run. This module holds the bounds and the three arms; `pytest_shard.main` reads the
-report, hands over the committed table and prints each complaint as an annotation.
+report, hands over the checkout's table and prints each complaint as an annotation.
 
 Split out of `pytest_shard.py` when the margin band took that module past the
 600-line cap. The runner-seconds table that `pytest_shard.py` packs the shards on lives here
@@ -22,6 +22,7 @@ from pathlib import Path
 
 from dev import tested_tree
 from lib import gh as gh_mod
+from lib import suite_tables
 from lib.repo_paths import REPO
 
 from lib import host_modules
@@ -54,7 +55,7 @@ _DURATIONS_MIN_SECONDS = 0.005
 
 # A pull request cannot repair a weight: only green master runs write the table.
 REPAIR = (
-    "Nothing to repair in this pull request: the docs-refresh cron's `pytest_shard.py "
+    "Nothing to repair in this pull request: the nightly `tables` job's `pytest_shard.py "
     "--refresh-runner` reads the module off green master runs within a day of the merge"
 )
 
@@ -230,9 +231,7 @@ _COMPILE_LINE = re.compile(
 REFERENCE_COMPILE_SECONDS_PER_FILE = 0.00085
 # A compile faster than this found its bytecode already built, so it measures no CPU.
 _COLD_COMPILE_FLOOR_SECONDS_PER_FILE = 0.0002
-RUNNER_WEIGHTS_PATH = (
-    Path(__file__).resolve().with_name("pytest_shard_runner_weights.json")
-)
+RUNNER_WEIGHTS_PATH = suite_tables.weights_path()
 # A measurement within this ratio of the recorded seconds is noise.
 DRIFT_RATIO = 1.5
 # An entry within this many seconds of its measurement stays, whatever the ratio.
@@ -328,9 +327,14 @@ def runner_weights(reports: list[str]) -> dict[str, float]:
 
 
 def load_runner_weights(path: Path = RUNNER_WEIGHTS_PATH) -> dict[str, float]:
-    if not path.exists():
+    """The table at `path`, or an empty one when it is missing or is no such table.
+
+    With no weights every module costs the same, so the split is even by count.
+    """
+    try:
+        return {k: float(v) for k, v in json.loads(path.read_bytes()).items()}
+    except OSError, ValueError, TypeError, AttributeError:
         return {}
-    return {k: float(v) for k, v in json.loads(path.read_text()).items()}
 
 
 def write_runner_weights(
@@ -346,8 +350,13 @@ def write_runner_weights(
         raise ValueError(
             "no durations line in any report, so there is nothing to record"
         )
-    path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
+    _write_weights(table, path)
     return table
+
+
+def _write_weights(table: dict[str, float], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
 
 
 def refresh_runner_weights(
@@ -355,9 +364,8 @@ def refresh_runner_weights(
 ) -> list[str]:
     """Merge the medians in `reports` into the runner table; return the modules it wrote.
 
-    A merge, not `write_runner_weights`'s rewrite. The newest runs change with every merge to
-    master, so a rewrite would move most rows on every cron run and publish a PR each time.
-    Here a module the table lacks is added, a present one is rewritten only when `drifted`
+    A merge, not `write_runner_weights`'s rewrite: most of the runs it reads ran a selection,
+    so a rewrite would drop each module they did not measure. A module the table lacks is added, a present one is rewritten only when `drifted`
     judges it out of band, and a module no longer in `keep` is dropped. A module the reports
     did not measure keeps its row, so a module that skipped on these runs is not packed cold.
     """
@@ -374,7 +382,7 @@ def refresh_runner_weights(
         if m in kept and (m not in table or drifted(table[m], s))
     )
     table |= {m: measured[m] for m in moved}
-    path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
+    _write_weights(table, path)
     return moved
 
 
@@ -444,7 +452,7 @@ def fetch_runner_logs(runs: int, gh: Gh = gh_mod.gh) -> list[str]:
     `_tested_run` names when it has none. A run counts once, however many master commits it
     tested, and only when one of its logs holds a durations line.
 
-    The docs-refresh cron runs this twice a day. A master run costs up to four calls to look
+    The nightly `tables` job runs this once a day. A master run costs up to four calls to look
     at and six more to read, so three runs found at once is about 30 calls and a whole
     `RUN_WINDOW` of unmeasured runs is 121, against the authenticated 5000 an hour.
 

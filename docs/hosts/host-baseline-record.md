@@ -235,34 +235,15 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
 
 ## The generated-docs refresh cron, in detail
 
-- **Why it weights test modules at all (#2274).** CI's `pytest_shard.py --check-durations` step
-  only annotates an unweighted module costing `RUNNER_HEAVY_SECONDS` or more, and never fails
-  the run. It says nothing about a lighter one, and an unweighted file is packed at its
-  directory's median, so the cron is what writes the table.
-- **Why the weights come from CI's logs and not from this host (#9013).** The split packs on
-  what the runner measures, and the runner does not scale this host's seconds evenly. So the
-  cron runs `--refresh-runner 3`, which reads every pytest leg's log from the three newest
-  runs that tested a green master tree. A push to master skips its pytest legs when a
-  pull-request run already tested its tree, so the step reads that run in its place (#9312).
-  It adds a module the table lacks, drops a deleted one, and rewrites a
-  present row only when it is more than `DRIFT_RATIO` (1.5x) from what the logs measured, so
-  noise inside that band leaves no diff.
-- **HISTORY — a second table, measured on this host.** Until 2026-11-19 the cron also wrote
-  `scripts/dev/pytest_shard_weights.json`, with `--record-missing` and `--refresh-drifted 8`.
-  That table drew 340 refresh commits in the 30 days to 2026-11-18, and the split used it only
-  for the 174 modules the runner table lacks.
-- **Why it records what each test module depends on (#8458).** A pull request's CI run
-  executes only the test modules its diff can affect, and `scripts/dev/affected_tests.json`
-  is the table that decides it. `affected_tests.py record --slices 12 --budget 540` traces
-  each module with no current row, then one twelfth of the rest, each alone under `strace`.
-  All 1,461 modules would take about 54 minutes at six jobs, so the budget spreads a backlog
-  over several runs. The table holds nothing that moves with the clock, so recording an
-  unchanged row writes the same bytes.
+- **HISTORY — the two test tables.** Before the nightly job, this cron also committed the runner
+  weights table and the affected-tests table, refreshing the first from CI's logs (#2274,
+  #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
+  nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
+  outside git ([CI throughput](../deploy/ci/ci-throughput.md)).
 - **A red suite is not a case degradation saves**: the script runs the suite before its commit
   and exits 1 on a failure, because no prek hook runs the suite: #2827 moved the `pytest` hook
   to pre-push, and it was removed on 2026-10-02. What degradation saves is the suite being fine
-  and one step alone failing — its `timeout` firing, or `gh` returning fewer than three green
-  runs. The `timeout` makes a wedged step fail the run rather than hang it.
+  and one step alone failing.
 - **It works in its own worktree, never in the primary checkout.** `prepare_tree` checks out
   `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs
   `git clean -ffdx`, keeping only `.venv`. The primary checkout keeps ignored debris CI never
@@ -270,7 +251,7 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   and the suite failed on that debris on daniel-box alone (`039cae5bf` fixed one walker). The
   tree also frees the run of the git-tree lock, whose 64-minute wait it lost twice to other
   holders. The tree persists between runs, because the detached landing runs `land.py` from it.
-- **A step that writes outside the five staged paths degrades the run**: the commit leaves the
+- **A step that writes outside the two staged paths degrades the run**: the commit leaves the
   write out, and the next `prepare_tree` discards it, so the run reports DOWN and names it.
 - **Its abort valve** is the unlanded-branch guard (`publish_pr.py unlanded`, read against
   origin rather than the open-PR list). The cron passes `--regenerable`, so a previous PR
@@ -282,7 +263,7 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
 - **A red suite reports pytest's own verdict**: the count line and each `FAILED`/`ERROR` node id
   from the `short test summary info` block. The output's tail is only the fallback, for a run
   with no such block. On 2026-10-12 the tail was a shutdown traceback that named no test.
-- **Before adding a sixth staged path**, or a prek hook matching one of the five, check the
+- **Before adding a third staged path**, or a prek hook matching one of the two, check the
   hook cannot fail on generator output — a hook that can wedges this cron on every run, and
   `end-of-file-fixer` and Vale have both already tried. Vale is the one kept exception, on
   purpose (#3008): it gates `docs/assets/generated/fragments/` so a generator's prose is linted

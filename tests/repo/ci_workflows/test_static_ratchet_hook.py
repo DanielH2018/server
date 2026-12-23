@@ -104,7 +104,6 @@ def test_the_hook_runs_every_expected_module_and_each_exists():
         "scripts/dev/fact_status.py",
         "CLAUDE.md",
         "k8s/roles/traefik/CLAUDE.md",
-        "scripts/dev/pytest_shard_runner_weights.json",
         "tests/repo/module_length_allowlist.txt",
         "k8s/roles/traefik/defaults/main.yml",
         "hosts/daniel-box/vars.yml",
@@ -269,7 +268,7 @@ def _left_to_auto(
 ) -> list[str]:
     """The ids of multi-module hooks whose width `-n auto` sizes at one worker.
 
-    `weights` defaults to the committed table, which is what `-n auto` reads.
+    `weights` defaults to the checkout's table, which is what `-n auto` reads.
     """
     if weights is None:
         weights = xdist_width.load_weights(REPO) or {}

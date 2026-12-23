@@ -1,4 +1,4 @@
-"""`affected_lib/record.py`: one traced module run reduced to a row, and the budgeted refresh.
+"""`affected_lib/record.py`: one traced module run reduced to a row, and the refresh of many.
 
 The test that runs a real module under `strace` is in `test_affected_record_traced.py`, because
 the recorder cannot trace a module that starts a tracer of its own.
@@ -18,7 +18,6 @@ from _helpers import REPO
 
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
-RECORD_TEST = "scripts/dev/tests/ci/test_affected_record.py"
 EMPTY = table.Row(frozenset(), frozenset(), table.Missing(), frozenset())
 
 
@@ -366,21 +365,11 @@ def test_a_directory_a_test_also_listed_is_not_the_harnesss_alone():
     assert traced_pytest.harness_only(log) == {"/repo/scripts/lib"}
 
 
-def test_a_refresh_starts_no_module_after_its_budget():
-    rows, elapsed = table.Table(), [0.0]
-
-    def record_one(module, repo, tracked, git_index):
-        elapsed[0] += 10
-        return EMPTY
+def test_a_refresh_records_each_module_from_the_file_it_has():
+    rows = table.Table()
 
     recorded, refused = record.refresh(
-        rows,
-        [TRACE_TEST, TABLE_TEST, RECORD_TEST],
-        REPO,
-        budget_seconds=15,
-        jobs=1,
-        record=record_one,
-        clock=lambda: elapsed[0],
+        rows, [TRACE_TEST, TABLE_TEST], REPO, record=lambda *_: EMPTY
     )
 
     assert recorded == [TRACE_TEST, TABLE_TEST] and not refused

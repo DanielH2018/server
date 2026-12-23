@@ -17,7 +17,7 @@ master is the net for a module the selection left out.
 ## Context
 
 A pull request's `pytest` legs run the modules its diff can affect, read from
-`scripts/dev/affected_tests.json`. A row in that table can be older than a dependency its
+the affected-tests table. A row in that table can be older than a dependency its
 module gained, so a selection can leave out a module the change breaks. The ruling of
 2026-11-15 accepted that and named the net: a selected run recorded no tested tree for
 `pytest`, and the push run after its merge repeated every `pytest` leg.
@@ -61,6 +61,15 @@ change selected were there for an edited module alone (#11966). A module whose o
 pull request changes still runs. Recording the edited modules more often was the other
 option. It was left to the operator, because it changes when daniel-box spends CPU.
 
+**Extended on 2026-12-22.** The two tables left git. The nightly sweep's `tables` job records
+every module and stores the result as a workflow artifact, and daniel-box records nothing. A
+change that cannot fetch a usable table runs every test
+(`scripts/dev/affected_lib/table.py:load`). The 2026-12-11 extension no longer holds: a module
+whose file is not the one its row was recorded from runs again, because a table that no commit
+carries can be older or newer than the base it is read against, and the file's blob is the
+check that works in both directions. The cost that extension removed is bounded by the nightly
+recording, which leaves at most about a day of edited modules.
+
 ## Consequences
 
 - A module broken through a stale row stays broken on master until the next sweep, up to a
@@ -68,8 +77,8 @@ option. It was left to the operator, because it changes when daniel-box spends C
   guards, so the exposure is a guard that stopped guarding, not an untested rollout.
 - A red sweep names the failed modules and not the commit. The commits landed since the last
   green sweep are the suspects.
-- A red sweep holds no landing. A module that stays red loses its row the next time the
-  docs-refresh cron records it, and is then selected on every run, which turns pull requests
+- A red sweep holds no landing. A module that stays red gets no row the next time the
+  nightly job records it, and is then selected on every run, which turns pull requests
   red until someone fixes it.
 - `scripts/dev/pytest_shard.py` no longer widens a selection that needs more than half the
   legs. That rule existed to keep the tested-tree record, which a selection no longer loses.

@@ -144,15 +144,24 @@ def _must_select(diff: _Diff) -> set[str]:
         )
 
     unrecorded = set(diff.census) - diff.rows.rows.keys()
-    return unrecorded | {
+    differs = {
         module
         for module in set(diff.census) - unrecorded
-        if module in changed
-        or (row := diff.rows.rows[module]).files & changed
-        or row.dirs & listed
-        or index_listing_changed(row)
-        or diff.asked[module] & appeared
+        if not diff.blobs[module].startswith(diff.rows.stamps[module])
     }
+    return (
+        unrecorded
+        | differs
+        | {
+            module
+            for module in set(diff.census) - unrecorded
+            if module in changed
+            or (row := diff.rows.rows[module]).files & changed
+            or row.dirs & listed
+            or index_listing_changed(row)
+            or diff.asked[module] & appeared
+        }
+    )
 
 
 @given(_diffs())

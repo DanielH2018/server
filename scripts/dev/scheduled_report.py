@@ -18,6 +18,12 @@ job, so every report job runs `watch` as a step of its own, after its reports. A
 scheduled run yet counts from the commit that added its file, so a new workflow gets its cron's
 full allowance before the issue opens.
 
+`watch` also opens one issue when the newest test tables stored from master are older than
+`suite_tables.MAX_AGE`, and closes it once fresh ones are stored (`lib/suite_tables.py`). A
+pytest-sweep whose job stores nothing, or whose schedule stops, is reported that way by any
+other workflow's `watch`. Before the first tables are stored, their age counts from the
+commit that added `lib/suite_tables.py`.
+
 Every issue it opens carries the `claude` and `workflow-report` labels and a fingerprint
 trailer, so `findings.py next` offers it as work. The register admits a github-actions issue
 only with that label (`dev/findings_lib/issue_model.py:REGISTER_AUTHOR`'s DECIDED marker), and
@@ -49,6 +55,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dev.findings_lib.issue_model import WORKFLOW_REPORT_LABEL, fingerprint, trailer
+from lib import suite_tables
 from lib.cli_help import ArgumentParser
 from lib.gh import gh, gh_json
 from lib.git import git
@@ -88,6 +95,16 @@ REPORTS = {
             "A duplicated block of non-test Python is missing from "
             "`scripts/dev/duplicate_blocks_baseline.txt`. The step summary holds the baseline "
             "the scan would record."
+        ),
+        cancel_is_timeout=True,
+    ),
+    "pytest-sweep-tables": Report(
+        workflow="pytest-sweep",
+        title="Nightly rebuild of the test tables is red",
+        note=(
+            "CI and landings keep the tables the last green run stored, and after three days a "
+            "second issue says they are stale. The step log names what failed. "
+            "`docs/deploy/ci/ci-throughput.md` has what the tables are."
         ),
         cancel_is_timeout=True,
     ),
@@ -134,6 +151,8 @@ REPORTS = {
 }
 
 WORKFLOWS = frozenset(r.workflow for r in REPORTS.values())
+
+STALE_TABLES_TITLE = "The nightly test tables are older than three days"
 
 # GitHub has started this repository's scheduled runs up to 10 hours after their cron time.
 START_DELAY = timedelta(days=1)
@@ -250,16 +269,16 @@ def newest_scheduled_run(
     return max(stamps) if stamps else None
 
 
-def added_at(workflow: str, root: Path = REPO) -> datetime | None:
-    """When the commit that added `workflow`'s file was made, or None when git has no such commit.
+def added_at(path: str, root: Path = REPO) -> datetime | None:
+    """When the commit that added the file at `path` was made, or None when git has no such commit.
 
-    A shallow clone holds no history to read, so it gives None and the schedule reads as stopped.
+    A shallow clone holds no history to read, so it gives None, which reads as long ago.
     """
     if git("rev-parse", "--is-shallow-repository", cwd=root).stdout.strip() == "true":
         return None
     stamp = git(
         "log", "--diff-filter=A", "--format=%cI", "-1",
-        "--", f".github/workflows/{workflow}.yml", cwd=root,
+        "--", path, cwd=root,
     ).stdout.strip()  # fmt: skip
     return datetime.fromisoformat(stamp) if stamp else None
 
@@ -297,7 +316,11 @@ def watch_schedules(
             (root / ".github" / "workflows" / f"{workflow}.yml").read_text()
         )
         newest = newest_scheduled_run(repo, workflow, read)
-        added = added_at(workflow, root) if newest is None else None
+        added = (
+            added_at(f".github/workflows/{workflow}.yml", root)
+            if newest is None
+            else None
+        )
         title = f"Scheduled {workflow} runs have stopped"
         number = open_issue(repo, title, read)
         if not has_stopped(limit, newest, added, now):
@@ -329,6 +352,44 @@ def watch_schedules(
     return done
 
 
+def watch_tables(
+    repo: str,
+    now: datetime,
+    *,
+    run: Callable = gh,
+    read: Callable = gh_json,
+    root: Path = REPO,
+) -> list[str]:
+    """Open an issue when the stored test tables are older than allowed; close it once fresh."""
+    stored = suite_tables.newest(repo, read=read)
+    since = (
+        stored.created_at if stored else added_at("scripts/lib/suite_tables.py", root)
+    )
+    stale = since is None or now - since > suite_tables.MAX_AGE
+    number = open_issue(repo, STALE_TABLES_TITLE, read)
+    if stale and number is None:
+        held = (
+            f"were stored at {stored.created_at.isoformat()}"
+            if stored
+            else "have never been stored"
+        )
+        body = (
+            f"The test tables {held}. CI's pytest legs and a landing's host tests select from "
+            "them, so a module that changed since runs on every pull request and a new "
+            "dependency is missed. The `tables` job of `pytest-sweep.yml` stores them; "
+            "`gh workflow run pytest-sweep.yml` starts it."
+        )
+        create_issue(repo, STALE_TABLES_TITLE, body, run)
+        return ["test tables stale, opened an issue"]
+    if stored and not stale and number is not None:
+        run(
+            "issue", "close", str(number), "--repo", repo,
+            "--comment", f"Test tables were stored at {stored.created_at.isoformat()}.",
+        )  # fmt: skip
+        return [f"test tables fresh again, closed #{number}"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -344,7 +405,9 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="space-separated names the run reported, such as test modules",
     )
-    watch = sub.add_parser("watch", help="open or close each stopped-schedule issue")
+    watch = sub.add_parser(
+        "watch", help="open or close each stopped-schedule and stale-tables issue"
+    )
     watch.add_argument("--repo", required=True)
     args = parser.parse_args(argv)
     try:
@@ -359,7 +422,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             ]
         else:
-            done = watch_schedules(args.repo, datetime.now(UTC))
+            now = datetime.now(UTC)
+            done = watch_schedules(args.repo, now) + watch_tables(args.repo, now)
             done.insert(0, f"{len(WORKFLOWS)} scheduled workflows watched")
         print("\n".join(done))
     except subprocess.CalledProcessError as exc:
