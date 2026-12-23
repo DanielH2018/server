@@ -40,13 +40,13 @@ rules:
       - group: ""
         resources: ["secrets"]
 
-  # pods/log is a `get`, so the read drop below would swallow it; the exec rule does not cover it.
-  # Logs carry tokens in error traces; Metadata names the reader, never a line.
+  # The only record of a session inside a container, and of who read a log. All four are a `get`,
+  # so this must precede the read drop; it names no verb because an exec can also be a `create`.
+  # Metadata holds the user and an exec's command line, never a log line or a session's output.
   - level: Metadata
-    verbs: ["get", "list", "watch"]
     resources:
       - group: ""
-        resources: ["pods/log"]
+        resources: ["pods/exec", "pods/attach", "pods/portforward", "pods/log"]
 
   - level: None
     verbs: ["get", "list", "watch"]
@@ -115,15 +115,6 @@ rules:
         resources: ["events"]
       - group: "events.k8s.io"
         resources: ["events"]
-
-  # ── kept: everything that changes state, plus pod access ──────────────────────────────
-
-  # exec, attach and portforward are auto-approved for agent sessions: this entry is the only record
-  # of a session reaching inside a container.
-  - level: Metadata
-    resources:
-      - group: ""
-        resources: ["pods/exec", "pods/attach", "pods/portforward"]
 
   # Catch-all: the writes after the drops above, plus anything a future resource adds.
   # kustomize-controller's apply patches are kept as the record of each promotion; the policy cannot
