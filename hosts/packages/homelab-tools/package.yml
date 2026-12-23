@@ -15,8 +15,8 @@
 # and `member` names the file the builder installs from inside the archive.
 description: Pinned upstream binaries the homelab packages call by absolute path
 # DECIDED: the arm64 package ships only the tools daniel-pi's packages name (#8883). daniel-pi is
-# the one arm64 host, and it takes no work the other two hosts could do: the full set is a
-# 119 MB download and a 349 MB unpack onto its SD card at every publish. Every tool still pins
+# the one arm64 host, and it takes no work the other two hosts could do: the full set is over
+# 119 MB to download and 349 MB to unpack onto its SD card at every publish. Every tool still pins
 # arm64 below, because hosts/bootstrap-host.sh embeds the nfpm and uv blocks.
 # scripts/renderer/tests/host/test_renderer_host_tools.py holds this list equal to the tools the Pi's
 # packages name.
@@ -126,6 +126,20 @@ tools:
       sha256: c9710f57940306abc1e34e2bf1a1ba94e6a92c543cde4e5dfaea169ded06e832
       url: https://github.com/homeport/dyff/releases/download/{version}/dyff_{bare}_linux_arm64.tar.gz
       member: dyff
+  # Signs a bundle by hand while GitHub or Sigstore is down (docs/recovery/break-glass.md), at the
+  # version the promote workflow signs with. scripts/tests/test_renovate_cosign_release.py holds the
+  # amd64 pin equal to that workflow's. Digests come from the release's cosign_checksums.txt.
+  cosign:
+    amd64:
+      # renovate: datasource=github-release-attachments depName=sigstore/cosign
+      version: v3.1.6
+      sha256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+      url: https://github.com/sigstore/cosign/releases/download/{version}/cosign-linux-amd64
+    arm64:
+      # renovate: datasource=github-release-attachments depName=sigstore/cosign
+      version: v3.1.6
+      sha256: bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
+      url: https://github.com/sigstore/cosign/releases/download/{version}/cosign-linux-arm64
   # nfpm and uv stay the last two blocks: hosts/bootstrap-host.sh embeds this tail byte for byte.
   nfpm:
     amd64:

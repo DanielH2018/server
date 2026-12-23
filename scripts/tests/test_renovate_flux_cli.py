@@ -29,13 +29,13 @@ from _renovate import (
     _PACKAGE_RULES,
     _REPO,
     expected_deps,
+    homelab_tools_amd64_pin,
     workflow_env_pins,
 )
 
 WORKFLOW = ".github/workflows/promote.yml"
 FLUX_DEFAULTS = "k8s/roles/flux/defaults/main.yml"
 DEP_NAME = "fluxcd/flux2"
-HOMELAB_TOOLS = "hosts/packages/homelab-tools/package.yml"
 
 # Named rather than derived: a workflow that lost its pin fails here instead of shrinking the
 # census.
@@ -69,22 +69,15 @@ def _flux_version() -> str:
     return defaults["flux_version"]
 
 
-def _amd64_digest() -> str:
-    tools: dict = as_object(
-        yaml_fast.safe_load((_REPO / HOMELAB_TOOLS).read_text(encoding="utf-8")),
-        HOMELAB_TOOLS,
-    )
-    return tools["tools"]["flux"]["amd64"]["sha256"]
-
-
 @pytest.mark.parametrize("workflow", sorted(FLUX_PINS))
 def test_every_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles(
     workflow: str,
 ) -> None:
     text = (_REPO / workflow).read_text(encoding="utf-8")
     assert len(FETCH.findall(text)) == FLUX_PINS[workflow]
+    _, digest = homelab_tools_amd64_pin("flux")
     pins = workflow_env_pins(workflow, "FLUX_VERSION", "FLUX_SHA256")
-    assert pins and pins == [(_flux_version(), _amd64_digest())] * len(pins)
+    assert pins and pins == [(_flux_version(), digest)] * len(pins)
     extracted = [
         d
         for d in expected_deps(workflow, DEP_NAME)
