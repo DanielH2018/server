@@ -54,3 +54,8 @@ enable:
   homelab-b2-retention.timer: timers.target
   homelab-etcd-restore-drill.timer: {target: timers.target, when: k3s_etcd_restore_drill_armed}
   homelab-etcd-restore-drill-seed.service: {target: multi-user.target, when: k3s_etcd_restore_drill_armed}
+checks:
+  disk-health: {timer: homelab-disk-health.timer, severity: critical}
+  longhorn-backup-health: {timer: homelab-longhorn-backup-health.timer, severity: critical, own_rule: LonghornBackupHealthFailed}
+  etcd-snapshot-offbox: {timer: homelab-etcd-token-drift.timer, severity: critical}
+  etcd-restore-drill-list-only: {timer: homelab-etcd-restore-drill.timer}

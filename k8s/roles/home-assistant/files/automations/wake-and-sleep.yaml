@@ -1,10 +1,15 @@
 ---
 # The morning wake sequence and the bedtime prompt/sleep-mode entry. Conventions: see README.md in this directory.
 
-# `alarm` runs the wake ramp; `fallback` (09:00) clears overrides on a no-alarm day.
+# `alarm` runs the wake ramp. `fallback` ends a night that has no wake ahead or running: at 09:00, or
+# when a later alarm is cancelled after that.
 - id: bedroom_morning_reset
   alias: Bedroom morning reset and wake
-  description: At the alarm (wake ramp) + a 09:00 fallback (hygiene) — clear overnight overrides; gently wake if home.
+  description: >-
+    End the night by clearing the overnight overrides. At the alarm, gently wake if home. With no wake
+    ahead or running, do it at 09:00. Night mode lasts until a late alarm, so someone up before it gets
+    no automatic light until then. Cancelling that alarm after 09:00 ends the night at that moment, which
+    also clears a manual-off or a fan override set that morning.
   mode: single
   trigger:
     - platform: time
@@ -13,6 +18,19 @@
     - platform: time
       at: "09:00:00"
       id: fallback
+    - platform: state
+      entity_id: sensor.bedroom_wake_start
+      id: fallback
+  condition:
+    - condition: template
+      value_template: >-
+        {% from 'lighting.jinja' import night_ends_without_a_wake %}
+        {% set cancelled = trigger.platform == 'state' %}
+        {{ trigger.id == 'alarm'
+           or night_ends_without_a_wake(as_timestamp(states('sensor.bedroom_wake_start'), none),
+                as_timestamp(trigger.from_state.state, none) if cancelled and trigger.from_state else none,
+                state_attr('input_datetime.bedroom_last_wake', 'timestamp'),
+                now().timestamp(), now().hour, cancelled) | bool }}
   action:
     # Read the night's state BEFORE clearing it — script.bedroom_clear_overrides turns
     # bedroom_sleep_mode and AL's sleep switch off, so the fallback branch below has no way to ask

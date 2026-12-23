@@ -227,3 +227,26 @@ def test_scrutiny_wear_devices_skips_archived_and_labels_by_model(cfg):
     devices = checks.host_thermal.scrutiny_wear_devices(cfg, src, summary)
     assert devices == [("nvme0 (SHPP41-500GM)", 7)]
     assert src.queries("get_json") == ["http://scrutiny:8080/api/device/w1/details"]
+
+
+def test_a_failing_drive_is_named_while_another_drive_is_stale(cfg):
+    failing = _dev("w1", "nvme0", "2026-06-06T11:00:00Z", device_status=1)
+    failing["device"]["model_name"] = "SHPP41-500GM"
+    stale = _dev("w2", "nvme0", "2026-06-05T06:00:00Z", device_status=0)
+    stale["device"]["model_name"] = "CT1000E100SSD8"
+    src = FakeSources(
+        get_json=lambda url: {"data": {"summary": _summary(failing, stale)}}
+    )
+    result = CheckResult.of(
+        checks.host_thermal.check_scrutiny(
+            cfg, src, now=datetime(2026, 6, 6, 12, 0, tzinfo=timezone.utc)
+        )
+    )
+    assert not result.ok
+    assert result.msg.startswith("SMART health: nvme0 (SHPP41-500GM) (")
+    assert "stale SMART data: nvme0 (CT1000E100SSD8) (" in result.msg
+    assert result.details == (
+        "nvme0 (CT1000E100SSD8) stale",
+        "nvme0 (SHPP41-500GM) failing",
+    )
+    assert len(src.calls) == 1

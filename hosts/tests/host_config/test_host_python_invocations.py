@@ -269,9 +269,12 @@ def test_no_installed_script_runs_by_its_shebang():
     assert (
         "/usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py" in installed
     )
+    scanned = _files_under("k8s/roles", skip_dirs=("tests",))
+    # Non-vacuous: a k8s role's shell script must be in the list this scans.
+    assert K8S_ROLES / "node-exporter/files/iscsi-sessions.sh" in scanned
     offenders = [
         f"{path.relative_to(_REPO)}: {live}"
-        for path in _files_under("k8s/roles", skip_dirs=("tests",))
+        for path in scanned
         for live in _shebang_runs(role_installs.command_text(path), installed)
     ]
     assert not offenders, (

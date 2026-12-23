@@ -178,6 +178,7 @@ def _merge_directly(ln: Landing, head: str, commits: list[CommitMessage]) -> str
         return refusal_reason(exc.stderr or "") or f"gh exited {exc.returncode}"
     except subprocess.TimeoutExpired:
         return "gh timed out"
+    ln.ledger.t_merged = ln.tools.clock()
     say(f"merged directly at the checked head: {ln.direct_merge_subject}")
     return ""
 
@@ -218,7 +219,11 @@ def _refuse_private_repo(ln: Landing) -> None:
     try:
         repo = ln.read(call, "gh api repos")
     except gh_read.GhReadFailed as exc:
-        ln.die(f"could not read the repo's visibility: {exc}", 1)
+        ln.die(
+            f"could not read the repo's visibility: {exc}",
+            1,
+            cause=ln.rerun_cause(exc),
+        )
     except ValueError as exc:
         ln.die(f"could not read the repo's visibility: unparseable gh output: {exc}", 1)
     visibility = repo.get("visibility") or "<unknown>"

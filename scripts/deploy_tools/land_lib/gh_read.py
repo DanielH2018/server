@@ -1,9 +1,9 @@
 """A read-only `gh` call retried through a transient failure before the landing refuses.
 
 One GitHub GraphQL i/o timeout would otherwise refuse a landing, and the verdict `refused`
-reads as a policy refusal rather than a network blip. `read` therefore retries a timeout or a 5xx after each wait in
-`BACKOFF_S`, three attempts in all. A 4xx, or any answer gh parsed, is GitHub saying no, so it
-fails at once.
+reads as a policy refusal rather than a network blip. `read` therefore retries a timeout, a
+5xx or a dropped or refused connection after each wait in `BACKOFF_S`, three attempts in all. A
+4xx, or any answer gh parsed, is GitHub saying no, so it fails at once.
 
 A rate-limit 403 is the exception to that: it says nothing about the request, so `read` waits
 until the quota resets and asks again, up to `gh_rate_limit.WAITS` times. The wait reads the
@@ -26,21 +26,36 @@ T = TypeVar("T")
 
 # The waits between attempts: three attempts in all.
 BACKOFF_S = (5, 15)
-# What gh prints for a read GitHub never answered: a timeout of its own or a 5xx.
-_TRANSIENT = re.compile(r"timed? ?out|HTTP 5\d\d", re.IGNORECASE)
+# What gh prints for a read GitHub never answered: a timeout of its own, a 5xx, or a
+# connection that dropped or never opened.
+_TRANSIENT = re.compile(
+    r"timed? ?out|HTTP 5\d\d|connection reset|connection refused|\bEOF\b"
+    r"|error connecting to",
+    re.IGNORECASE,
+)
 
 
 class GhReadFailed(Exception):
-    """A gh read that failed for good, with how many attempts it took to give up."""
+    """A gh read that failed for good, with how many attempts it took to give up.
+
+    Attributes:
+        why: gh's stderr, or what stands in for it.
+        attempts: how many attempts were made.
+    """
 
     def __init__(self, why: str, attempts: int) -> None:
         self.why, self.attempts = why, attempts
         suffix = f" (after {attempts} attempts)" if attempts > 1 else ""
         super().__init__(f"{why}{suffix}")
 
+    @property
+    def passing(self) -> bool:
+        """Whether the same read can succeed later: GitHub never answered, or refused its rate."""
+        return is_transient(self.why) or gh_rate_limit.is_rate_limited(self.why)
+
 
 def is_transient(why: str) -> bool:
-    """Is this failed gh read worth retrying -- a timeout or a 5xx, not a 4xx answer?"""
+    """Is this failed gh read worth retrying -- one GitHub never answered, not a 4xx answer?"""
     return bool(_TRANSIENT.search(why))
 
 

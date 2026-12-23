@@ -128,6 +128,15 @@ def test_a_404_on_prod_beside_last_good_fails_the_publish(
     assert GHCR_404_TRACE_TEXT in err
 
 
+def test_a_404_on_last_good_beside_prod_blocks_no_publish(
+    world, tmp_path, roles, capsys
+):
+    world.transport.forced[tag_rule.LAST_GOOD_TAG] = 404
+    cluster = _cluster("flux", "bento-pdf")
+    assert _judge(world, tmp_path, roles, cluster, cluster) == OK
+    assert "passes against prod" in capsys.readouterr().out
+
+
 def test_no_prod_in_the_registry_is_the_first_run_and_is_clean(
     world, tmp_path, roles, capsys
 ):

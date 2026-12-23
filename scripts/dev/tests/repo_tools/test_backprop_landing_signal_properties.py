@@ -7,6 +7,7 @@ counts, and the notes never name one as counted. The property tests run under th
 Run: uv run pytest scripts/dev/tests/repo_tools/test_backprop_landing_signal_properties.py
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from hypothesis import given
@@ -50,6 +51,15 @@ def test_landings_with_an_excluded_cause_never_change_the_gaps(counted, excluded
 @given(excluded=_landings(_EXCLUDED_CAUSE, 1))
 def test_a_window_of_only_excluded_causes_has_no_gap(excluded):
     assert landing_signal.find_gaps(excluded, NOW) == []
+
+
+@given(rows=_landings(_COUNTED_CAUSE, 1))
+def test_exit_75_leaves_out_a_refusal_and_nothing_else(rows):
+    gave_up = [replace(r, rc=75) for r in rows]
+    counted = [r for r in rows if r.verdict != Verdict.REFUSED]
+    assert _shape(landing_signal.find_gaps(gave_up, NOW)) == _shape(
+        landing_signal.find_gaps(counted, NOW)
+    )
 
 
 def _named_prs(notes):

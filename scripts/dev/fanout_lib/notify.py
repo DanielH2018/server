@@ -1,4 +1,4 @@
-"""Page the operator when a fan-out batch's unit stops on any state but `done`.
+"""Page the operator when a fan-out batch's unit stops without finishing.
 
 `launch.systemd_run_command` runs this as the unit's `ExecStopPost=`, with the batch's
 worktree as its cwd. It classifies the batch exactly as `fanout.py place status` would, from
@@ -7,8 +7,13 @@ then starts `fanout-alert@<unit>:<state>.service`. That system unit holds the Di
 which this user never reads; polkit (`50-claude-fanout-alert.rules`) lets the user start it
 for a fixed set of states and nothing else.
 
-Before this, `status` and `cc-wait fanout` read a blocked batch only while an orchestrator
-session was alive to ask, and the orchestrator dies with its session.
+`status` and `cc-wait fanout` read a blocked batch only while an orchestrator session is alive to
+ask, and the orchestrator dies with its session.
+
+A `needs-input` batch with an open PR is the one that waits. Its orchestrator finishes most of
+them within 3 hours, so `FanoutBatchNeedsInput` pages for one once it has stood for 3
+hours. That rule reads the gauge each server-lander pass writes, so the page waits only for a
+batch the gauge counts (`gauge_counts`). Every other batch pages at once.
 
 Usage::
 
@@ -19,6 +24,7 @@ Usage::
 import os
 import shlex
 import subprocess
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -27,8 +33,11 @@ import sys as _sys
 
 from deploy_tools.land_lib.detach import UntrustedLogDir, batch_log_dir
 from dev.fanout_lib.brief import _snapshot_root, _worktree_path
+from dev.fanout_lib import operator_waits
+from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.manifest import Batch
-from dev.fanout_lib.target import HEADLESS_PYTHON, Target, branch_name
+from dev.fanout_lib.record_store import STATE_DIR, saved_records
+from dev.fanout_lib.target import HEADLESS_PYTHON, SERVER, Target, branch_name
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
     VERDICT,
@@ -36,9 +45,10 @@ from dev.fanout_lib.status import (
     parse_status,
     reconciled,
 )
-from dev.fanout_lib.transport import merged_pr_url, this_host
+from dev.fanout_lib.transport import branch_pr_urls, merged_pr_url, this_host
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import OK
+from lib.worktree_owner import branch_prefix
 
 # `done`, `landed` and `parked` do not page: the sub-coordinator that owns a parked batch re-lands
 # it once the hold clears.
@@ -54,6 +64,10 @@ NO_COORDINATOR = "no-coordinator"
 ALERT_STATES = (*PAGED_STATES, NO_COORDINATOR)
 ALERT_UNIT = "fanout-alert@{unit}:{state}.service"
 START_TIMEOUT_S = 30.0
+# The Prometheus rule that pages a `needs-input` batch `gauge_counts`, 3 hours after it stopped.
+DELAYED_ALERT = "FanoutBatchNeedsInput"
+# The pipeline saves its record as its last act, so an older one is an earlier launch's.
+RECORD_FRESH_S = 600
 # This file, relative to a checkout, as `launch.REVIEW_SCRIPT` is.
 NOTIFY_SCRIPT = "scripts/dev/fanout_lib/notify.py"
 
@@ -151,6 +165,33 @@ def classify(
     return reconciled(s, b.branch, merged_pr, b.repo)
 
 
+def gauge_counts(
+    b: Batch,
+    branch_prs: Callable[[str, str], BranchPrs | None] = branch_pr_urls,
+    state_dir: Path = STATE_DIR,
+    clock: Callable[[], float] = time.time,
+) -> bool:
+    """Whether the server lander's `needs-input` gauge carries the age of this stopped batch.
+
+    The gauge reads the operator user's review records and the open PRs. So it misses a batch of
+    another repo, an agent user's batch, a `--no-review` batch, and a batch whose PR is not
+    open. A batch that waits for an operator ruling is counted, but it is the operator's at
+    once, so it reads as False too. So does a PR list GitHub did not return.
+    """
+    if b.repo != SERVER or branch_prefix(b.branch):
+        return False
+    name, record = next(saved_records(state_dir, b.batch), ("", {}))
+    saved = operator_waits.saved_at({"file": name})
+    if saved is None or clock() - saved > RECORD_FRESH_S:
+        return False
+    if record.get("outcome") != BatchState.NEEDS_INPUT:
+        return False
+    if operator_waits.reason_of(str(record.get("land_hold") or "")) == "operator-step":
+        return False
+    prs = branch_prs(b.branch, b.repo)
+    return prs is not None and record.get("pr") in prs.open
+
+
 def alert_unit(unit: str, state: str) -> str:
     return ALERT_UNIT.format(unit=unit, state=state)
 
@@ -172,13 +213,19 @@ def notify(
     fanout: Path,
     merged_pr: Callable[[str, str], str] = merged_pr_url,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    delayed: Callable[[Batch], bool] = gauge_counts,
 ) -> str:
-    """Page for `b` when its unit stopped on a paged state; return the line to log."""
+    """Page for `b` when its unit stopped on a paged state; return the line to log.
+
+    A `needs-input` batch that `delayed` accepts is left to `DELAYED_ALERT`.
+    """
     if stopped_on_request(env):
         return f"{b.unit}: stopped on request, no page"
     state = classify(b, env, fanout, merged_pr).state
     if state not in PAGED_STATES:
         return f"{b.unit}: {state}, no page"
+    if state == BatchState.NEEDS_INPUT and delayed(b):
+        return f"{b.unit}: {state}, no page now, {DELAYED_ALERT} pages after 3 hours"
     proc = run(
         page_command(b.unit, state),
         capture_output=True,

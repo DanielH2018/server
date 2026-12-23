@@ -310,3 +310,36 @@ def test_wake_absence_due_waits_half_an_hour_after_the_window(
 )
 def test_brighter_than_nightlight(brightness, brighter):
     assert render_macro(LIGHT, "brighter_than_nightlight", brightness) == str(brighter)
+
+
+@pytest.mark.parametrize(
+    ("wake_start", "old", "last_wake", "hour", "cancelled", "ends"),
+    [
+        # The 09:00 trigger. Anchors are minutes from now.
+        (None, None, None, 9, False, True),
+        (None, None, -46, 9, False, True),
+        (None, None, -44, 9, False, False),
+        (0, None, None, 9, False, False),
+        (120, None, None, 9, False, False),
+        (121, None, None, 9, False, True),
+        (-0.01, None, None, 9, False, False),  # due at 09:00, and not stamped yet
+        (-10, None, -50, 9, False, True),  # the second alarm rang inside the first ramp
+        # The watch changed its alarm.
+        (None, 30, None, 9, True, True),
+        (None, 30, None, 8, True, False),
+        (None, -15, -15, 10, True, False),
+        (None, 10 * 60, None, 22, True, False),
+        (None, None, None, 9, True, False),
+        (24 * 60, 30, None, 10, True, True),
+        (90, 30, None, 9, True, False),
+    ],
+)
+def test_night_ends_without_a_wake(wake_start, old, last_wake, hour, cancelled, ends):
+    ws, old_ws, lw = (
+        None if minutes is None else NOW + minutes * 60
+        for minutes in (wake_start, old, last_wake)
+    )
+    rendered = render_macro(
+        LIGHT, "night_ends_without_a_wake", ws, old_ws, lw, NOW, hour, cancelled
+    )
+    assert rendered == str(ends)

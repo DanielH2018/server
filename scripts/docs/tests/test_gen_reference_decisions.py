@@ -61,6 +61,26 @@ def test_continuation_lines_are_joined(tmp_path):
     assert rows[0]["text"] == "use option A. Option B was slower in testing."
 
 
+def test_a_sentence_the_marker_line_starts_keeps_its_opening_words(tmp_path):
+    _write(
+        tmp_path,
+        "scripts/foo.py",
+        "# DECIDED: use option A. Option B was\n# slower in testing.\nx = 1\n",
+    )
+    assert _rows(tmp_path)[0]["text"] == "use option A. Option B was slower in testing."
+
+
+def test_a_docstring_marker_shows_only_its_first_sentence(tmp_path):
+    """The scan collects none of its later lines, so more text would end mid-sentence."""
+    _write(
+        tmp_path,
+        "scripts/foo.py",
+        'def f():\n    """Do it.\n\n    DECIDED: use option A. Option B was\n'
+        '    slower in testing.\n    """\n',
+    )
+    assert _rows(tmp_path)[0]["text"] == "use option A."
+
+
 def test_continuation_stops_at_a_blank_comment_line(tmp_path):
     """A bare `#` line is the paragraph break a reader's eye uses — not a truly blank line."""
     _write(

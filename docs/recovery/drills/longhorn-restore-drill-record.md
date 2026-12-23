@@ -135,25 +135,58 @@ real, and tears everything down.
 
 - **SQLite databases must pass `PRAGMA integrity_check`.** A block snapshot taken mid-write can
   restore cleanly and still hold a corrupt database. The probe pod checks every file with a
-  SQLite header, and any result but `ok` fails the run before the success stamps. A database
+  SQLite header. It also checks every non-empty file that has a `-wal`, `-shm` or `-journal` file
+  beside it, whatever its header holds, because a database that lost its first page has no
+  header. Any result but `ok` fails the run before the success stamps. A database
   the read-only mount cannot open, because it has a hot `-journal` or a `-wal` without `-shm`,
   is copied with its sidecars into the pod's emptyDir and checked there. The run writes
-  `sqlite.<pvc>` as `<epoch> checked=<n> bad=<n>` on a pass and on a failure. A probe log with no
+  `sqlite.<pvc>` as `<epoch> checked=<n>` on a pass only. A probe log with no
   summary line fails the run. The probe image (`k8s_python_image`) is
   a Python Alpine image, for Python's `sqlite3` module. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`,
-  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_reports_a_corrupt_database_as_bad`.
+  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_reports_a_corrupt_database_as_bad`,
+  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_database_that_lost_its_first_page_reads_bad_by_its_sidecar`.
+- **A read error fails the run.** The same program reads every regular file to its end and counts
+  the files and bytes of the `PASS:` line from that read. A file it cannot read, or a directory it
+  cannot list, ends it non-zero, and the drill fails with `probe pod Failed`. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_file_the_probe_cannot_read_ends_it_red`.
 - **Postgres data directories must start and answer a catalog query.** The probe pod's second
   container, `postgres`, runs `k8s_postgres_image`, so the databases' major upgrade moves the
-  drill with it. It finds each data directory by its `global/pg_control` and
-  copies it into the scratch emptyDir, because the restore mounts read-only. Then it chowns the
+  drill with it. It finds each data directory by its `global/pg_control` file or its `pg_wal`
+  directory, so one that lost either marker, or its `PG_VERSION`, is started and reads as bad. It
+  copies each directory into the scratch emptyDir, because the restore mounts read-only. Then it chowns the
   copy, drops `postmaster.pid` and starts it with `postgres --single`. The check passes only on a
   `pg_class` count. It never asserts a clean shutdown, because a snapshot of a running server
   reads "in production" and recovers on start. The drill reads both containers' logs, and a
   `postgres bad` line or a missing `postgres_checked=` summary fails the run before the success
-  stamps. No stamp records the result: the `PASS:` line carries `postgres_ok=<n>`. ENFORCED:
+  stamps. A pass writes `postgres.<pvc>` as `<epoch> checked=<n>`, and the `PASS:` line carries
+  `postgres_ok=<n>`. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_postgres_directory_that_does_not_start_fails_the_drill`,
-  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_truncated_pg_control_fails_the_drill`.
+  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_truncated_pg_control_fails_the_drill`,
+  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_directory_that_lost_a_marker_is_checked_and_reads_bad`.
+- **A volume may not hold fewer databases than its stamps record.** The integrity checks cannot
+  see a database that is missing, or one that lost its header and has no file beside it. The drill
+  therefore compares the SQLite and the Postgres count with `sqlite.<pvc>` and `postgres.<pvc>`,
+  and a lower count fails the run. Only a pass writes the stamps, so the comparison is always with
+  the last passed turn, and the retry after a lower count fails too. A volume with no stamp sets
+  its first count on its first pass.
+  When a service dropped a database on purpose, remove the stamp key the `FAIL:` line names. The
+  line carries the exact command. This is **operator-only**:
+
+  ```bash
+  sudo k3s kubectl -n homelab patch configmap longhorn-restore-drill-stamps --type merge \
+    -p '{"data":{"sqlite.<pvc>":null}}'
+  ```
+
+  For a Postgres directory, the key is `postgres.<pvc>`. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_a_volume_with_one_database_fewer_fails_and_keeps_its_stamps`.
+- **The operator's workspace volumes are exempt from the count check, and one gap stays there.**
+  `k8s/roles/longhorn-restore-drill/defaults/main.yml:k3s_longhorn_restore_drill_workspace_pvcs`
+  names the JupyterLab and code-server workspaces, where deleting a scratch database is normal
+  use. On those two volumes the drill does not notice a missing database, or one that lost its
+  header and has no file beside it. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_a_workspace_volume_may_hold_fewer_databases`,
+  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_every_exempt_workspace_is_a_declared_claim`.
 - **The probe's scratch emptyDir is capped.** Its `sizeLimit` is
   `k8s/roles/longhorn-restore-drill/defaults/main.yml:k3s_longhorn_restore_drill_max_actual_bytes`,
   the candidates' `actualSize` cap, which also bounds an operator-pinned run. A database copied
