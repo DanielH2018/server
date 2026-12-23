@@ -21,7 +21,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import placeholder_vars
@@ -82,7 +82,7 @@ def test_suspend_offences_is_flagged_on_a_rendered_suspend():
 
 def _placeholders() -> dict[str, object]:
     """The extra vars a placeholder render lays over the context: one sentinel per secret."""
-    return placeholder_vars(secret_keys())
+    return placeholder_vars(secret_store.names())
 
 
 def test_the_renderer_renders_the_flux_role_with_the_lever_off():

@@ -65,9 +65,7 @@ def package(tmp_path_factory):
     (root / "secrets.yml").write_text(_KEYS)
     (root / "sops").mkdir()
     (root / "sops/daniel-box.sops.yaml").write_text(_KEYS)
-    return host_mode.render_host(
-        "daniel-box", secrets=root / "secrets.yml", sops_dir=root / "sops"
-    )
+    return host_mode.render_host("daniel-box", secrets_dir=root, sops_dir=root / "sops")
 
 
 def text(package, dst: str) -> str:
@@ -205,7 +203,7 @@ def test_a_daniel_box_package_without_the_link_leaves_the_updater_unarmed(tmp_pa
     unarmed = host_mode.render_host(
         "daniel-box",
         hosts,
-        secrets=tmp_path / "secrets.yml",
+        secrets_dir=tmp_path,
         sops_dir=tmp_path / "sops",
     )
 

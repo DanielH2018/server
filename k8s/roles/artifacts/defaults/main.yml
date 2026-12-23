@@ -1,7 +1,7 @@
 ---
 # Built and published by DanielH2018/dotfiles (.github/workflows/artifact-server-image.yml),
 # which owns the server's code and tests.
-artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.9@sha256:37c3960040e552b5555c99b2e7824d0ba53124b38aed331011f0d1a5a5363aa9
+artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.12@sha256:c9da55b69f6c9bc6e826b472069be87daff13576d7a89e30aade8f9d5fa9c0da
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Deliberately unprefixed: one constant key name every role uses, so the completeness guard

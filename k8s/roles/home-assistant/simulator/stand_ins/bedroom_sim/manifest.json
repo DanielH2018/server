@@ -1,0 +1,10 @@
+{
+  "domain": "bedroom_sim",
+  "name": "Simulated bedroom devices",
+  "codeowners": [],
+  "dependencies": ["light", "fan", "switch", "media_player", "sensor", "binary_sensor", "device_tracker", "weather", "notify"],
+  "documentation": "https://github.com/DanielH2018/server",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "1.0.0"
+}

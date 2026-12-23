@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from lib import secret_store
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.k8s_objects import K8sObject
@@ -106,7 +107,7 @@ def flux_tags() -> set[str]:
 @pytest.fixture(scope="module")
 def shipped(flux_tags) -> dict[str, set[str]]:
     """Each tag's SOPS-manifest Secret names, which the placeholder render leaves out."""
-    keys = homelab_render.secret_keys()
+    keys = secret_store.names()
     sops = placeholder_renderer()(sorted(flux_tags), keys).sops_manifests
     return {tag: set(sops_secrets(entries, keys)) for tag, entries in sops.items()}
 
@@ -115,9 +116,7 @@ def shipped(flux_tags) -> dict[str, set[str]]:
 def render(tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("env-secret-restart")
     source = root / "cluster-vars.source"
-    source.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in homelab_render.secret_keys())
-    )
+    source.write_text("".join(f"{key} {'d' * 64}\n" for key in secret_store.names()))
     cluster_file = root / "cluster-vars.sops.env"
     cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     out = root / "out"

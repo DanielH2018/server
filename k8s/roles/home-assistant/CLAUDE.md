@@ -98,4 +98,5 @@ because a role doc is loaded on every task in this directory whether it is neede
 | Presence, adaptive lighting, the light/fan mediator, the Tap Dial, the lux gate, manual override, bedtime + wake | [`k8s/roles/home-assistant/docs/lighting-and-presence.md`](docs/lighting-and-presence.md) |
 | Threshold alerts, `bedroom_notify` routing, away-hold, UPS/CO2/sensor-offline alerts | [`k8s/roles/home-assistant/docs/alerts-and-notifications.md`](docs/alerts-and-notifications.md) |
 | Fan control, the YAML dashboard, outdoor AQI + window advisor | [`k8s/roles/home-assistant/docs/climate-and-air.md`](docs/climate-and-air.md) |
+| Playing made-up days, with restarts and lost replies, through the real automations | [`k8s/roles/home-assistant/docs/bedroom-simulator.md`](docs/bedroom-simulator.md) |
 | The tested macros, the scenario harness, `probe.py ha`, the state model, the entity-snapshot trap | [`k8s/roles/home-assistant/docs/testing-and-tooling.md`](docs/testing-and-tooling.md) |

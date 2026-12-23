@@ -46,7 +46,7 @@ from lib.k8s_conditions import (
 )
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.placeholders import placeholder_vars
@@ -181,7 +181,9 @@ def drill_source(registry: str) -> dict:
 
 def _render_flux(overrides: Mapping[str, str]) -> tuple[list[dict], list[dict]]:
     """The flux role's sync documents and Secret documents, rendered with `overrides`."""
-    rendered = render_tag("flux", {**placeholder_vars(secret_keys()), **overrides})
+    rendered = render_tag(
+        "flux", {**placeholder_vars(secret_store.names()), **overrides}
+    )
     sync = yaml_fast.safe_load_all(rendered.kinds[DEFERRED]["sync.yaml"])
     secret = yaml_fast.safe_load_all(rendered.files["secret.yaml"])
     return (
@@ -223,7 +225,9 @@ def production_root() -> dict:
 
 def zot_config() -> str:
     """The zot role's own `config.json`: anonymous reads, and writes for the writer alone."""
-    text = render_tag("zot", placeholder_vars(secret_keys())).files["deployment.yaml"]
+    text = render_tag("zot", placeholder_vars(secret_store.names())).files[
+        "deployment.yaml"
+    ]
     docs = [as_object(d, "zot document") for d in yaml_fast.safe_load_all(text) if d]
     config_map = next(d for d in docs if d["kind"] == "ConfigMap")
     return text_or(as_object(config_map["data"], "zot-config data")["config.json"])
