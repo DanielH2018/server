@@ -309,7 +309,9 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "FANOUT_PLACE_FAILED",
             "`launch`: refused before placing (a claim holder, a live batch, an issue fetch or "
             "label, a solo-only or shared-file issue), or a batch failed to launch. `status`: "
-            "a batch is parked, needs-input, no-pr, no-verdict, no-report or throttled.",
+            "a batch is parked, needs-input, no-pr, no-verdict, no-report or throttled. "
+            "`stop`: a stop timed out or failed, or a release failed. `stop`, `abandon` and "
+            "`resume`: the run has no such batch.",
             "stderr names the refusal; for `status`, read the batch's line.",
         ),
         _c(
@@ -356,7 +358,8 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             FANOUT_PLACE_UNREAD,
             "FANOUT_PLACE_UNREAD",
-            "`status`: a host's read timed out and no batch reported anything worse.",
+            "`status`: a host could not be read (a timeout or a refused ssh) and no batch "
+            "reported anything worse.",
             "Run `status` again; the batches on that host may still be running.",
         ),
     ),

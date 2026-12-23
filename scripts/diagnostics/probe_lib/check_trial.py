@@ -59,10 +59,12 @@ class Row(NamedTuple):
     old_only_s: float
     new_only_s: float
     first_s: float
+    unmatched: bool
 
     @property
     def differs(self) -> bool:
-        return max(self.old_only_s, self.new_only_s) > EDGE_S
+        """Whether an episode is on one side alone, however short, or lasted longer on one."""
+        return self.unmatched or max(self.old_only_s, self.new_only_s) > EDGE_S
 
 
 class Trial(NamedTuple):
@@ -77,6 +79,19 @@ def _times(series: JsonObject) -> set[float]:
         to_float(as_list(sample, "sample")[0])
         for sample in as_list(series.get("values") or [], "values")
     }
+
+
+def _unmatched(times: set[float], other: set[float], step_s: float) -> bool:
+    """Whether an unbroken run of `times` has no sample of `other` within `EDGE_S` of it."""
+    runs: list[list[float]] = []
+    for t in sorted(times):
+        if runs and t - runs[-1][-1] <= 2 * step_s:
+            runs[-1].append(t)
+        else:
+            runs.append([t])
+    return any(
+        not any(run[0] - EDGE_S <= t <= run[-1] + EDGE_S for t in other) for run in runs
+    )
 
 
 def compare(
@@ -129,6 +144,7 @@ def compare(
                 len(before - after) * step_s,
                 len(after - before) * step_s,
                 min(before | after),
+                _unmatched(before, after, step_s) or _unmatched(after, before, step_s),
             )
         )
     return Trial(rows, sorted(unlisted))
@@ -220,7 +236,7 @@ CHECK_TRIAL = Subcommand(
     arguments=_arguments,
     run=run_check_trial,
     exits=(
-        "both sides agree, to within 5 minutes per check",
-        "a check fired for longer on one side",
+        "every episode fired on both sides, to within 5 minutes per check",
+        "an episode fired on one side alone, or for longer on one side",
     ),
 )

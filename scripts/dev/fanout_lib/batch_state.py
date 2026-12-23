@@ -39,7 +39,7 @@ class BatchState(StrEnum):
     LANDED = "landed"
     # The manifest records the batch's worktree as removed.
     CLEANED = "cleaned"
-    # The batch's host could not be read in time.
+    # The batch's host could not be read: a timeout or a refused ssh.
     UNREAD = "unread"
 
 

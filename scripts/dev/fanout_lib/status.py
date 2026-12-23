@@ -40,6 +40,8 @@ from dev.fanout_lib.unit_state import (
 )
 
 STATUS_TIMEOUT_S = 30.0
+# ssh's own exit code when it could not connect or authenticate.
+SSH_FAILED = 255
 # The brief's *Finishing* section names both prefixes. `.claude/hooks/fanout-stop.py` copies both
 # patterns (hooks stay stdlib-only); a test holds the copies equal.
 BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
@@ -421,7 +423,7 @@ def status_line(
     return line, tier(state)
 
 
-# Worst first: numeric `max` would rank a timed-out read (75) above a failed batch (5).
+# Worst first: numeric `max` would rank an unread host (75) above a failed batch (5).
 _TIER_RANK = (
     FANOUT_PLACE_BATCH_FAILED,
     FANOUT_PLACE_FAILED,
@@ -439,13 +441,19 @@ def exit_tier(tiers: Iterable[int]) -> int:
 def host_statuses(
     batches: Sequence[Batch], tools: Tools
 ) -> list[tuple[Batch, BatchStatus | None]]:
-    """Each batch with its parsed status, one read per host; None where the read timed out."""
+    """Each batch with its parsed status, one read per host; None where the host was not read.
+
+    A host is not read when the call times out or ssh cannot connect. Any other non-zero exit
+    is a read: the status command exits 1 on a host that has no landing logs.
+    """
     out: list[tuple[Batch, BatchStatus | None]] = []
     for host in sorted({b.host for b in batches}):
         mine = [b for b in batches if b.host == host]
         try:
             proc = tools.run(host, status_command(mine), STATUS_TIMEOUT_S, None)
         except subprocess.TimeoutExpired:
+            proc = None
+        if proc is None or proc.returncode == SSH_FAILED:
             out.extend((b, None) for b in mine)
             continue
         out.extend(zip(mine, parse_status(mine, proc.stdout), strict=True))
@@ -605,7 +613,7 @@ def collect(
 ) -> tuple[list[dict], int]:
     """One row per batch in `run`, and the worst exit tier among them; `status`'s whole read.
 
-    The tier is `exit_tier` over every batch's: 75 for a host whose read timed out, unless a
+    The tier is `exit_tier` over every batch's: 75 for a host that was not read, unless a
     batch elsewhere reports 1 or 5.
 
     Each row carries `batch`, `host`, `branch`, `state`, `pr_url`, `line`, the text line
@@ -614,8 +622,8 @@ def collect(
     batch's PR, and `throttled`, true for a `running` batch stalled over its MemoryHigh.
     `status --json` prints the rows themselves, so `fanout.py probe` reads those fields
     instead of a regex over the line. Two states come from here rather
-    than from a host: `cleaned` for a batch `clean` removed, and `unread` for a host whose
-    read timed out, which still counts as running.
+    than from a host: `cleaned` for a batch `clean` removed, and `unread` for a host
+    that was not read, which still counts as running.
 
     A cleaned batch is reported from the manifest and never read remotely. `clean` resets the
     failed unit and takes .fanout/report.json with the worktree, so `status_command` finds no
@@ -654,7 +662,7 @@ def collect(
     # After `with_own_pr`, so the lander's log is read for the batch's own PR.
     for b, st in with_lander_verdicts(read, tools, clock()):
         if st is None:
-            line = f"{b.batch} on {b.host}: status read timed out"
+            line = f"{b.batch} on {b.host}: host not read"
             rows.append(row(b, BatchState.UNREAD, line))
             tiers.append(FANOUT_PLACE_UNREAD)
             continue
