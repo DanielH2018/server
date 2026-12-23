@@ -1,4 +1,4 @@
-"""n8n's web port admits traefik and monitor-bridge only.
+"""n8n's web port admits traefik, monitor-bridge and the feed cache only.
 
 `n8n-broker` (`networkpolicy` in k8s/roles/n8n/builder.py) is the ONLY thing fencing the n8n
 pod: `netpol-baseline-exempt: "true"` takes it out of the namespace baseline, so a rule there
@@ -6,8 +6,9 @@ with no `from:` admits every pod in the cluster, so karakeep's headless Chrome, 
 the n8n runners could dial `n8n:5678` directly, skipping Traefik and with it Authelia's
 two_factor, the CrowdSec bouncer and the rate-limit.
 
-The 5678 rule names exactly the two callers: traefik, where the auth middleware runs, and
-monitor-bridge, whose check_n8n dials the API with X-N8N-API-KEY. A rule with no `from:` is the
+The 5678 rule names exactly three callers: traefik, where the auth middleware runs,
+monitor-bridge, whose check_n8n dials the API with X-N8N-API-KEY, and freshrss-feed-cache,
+which forwards only the webhooks `k8s/roles/freshrss/tests/test_n8n_feeds.py` admits. A rule with no `from:` is the
 hole; a rule with an extra peer is a widening nobody asked for. The predicate has a passing and
 a rejecting input, then runs on the real rendered policy. The `n8n-verify` Job proves the fence
 live, and `k8s/roles/n8n/tests/test_n8n_verify.py` holds that Job to it.
@@ -20,7 +21,7 @@ from _k8s_render import rendered_role_docs
 
 WEB_PORT = 5678
 BROKER_PORT = 5679
-WEB_PEERS = frozenset({"traefik", "monitor-bridge"})
+WEB_PEERS = frozenset({"traefik", "monitor-bridge", "freshrss-feed-cache"})
 
 
 def peers_admitted_on(policy: dict, port: int) -> set[str] | None:
@@ -61,7 +62,7 @@ def test_the_fenced_shape_is_clean():
     assert web_port_is_fenced(
         _policy(
             [
-                _rule(WEB_PORT, "traefik", "monitor-bridge"),
+                _rule(WEB_PORT, *WEB_PEERS),
                 _rule(BROKER_PORT, "n8n-runners"),
             ]
         )
@@ -72,10 +73,8 @@ def test_the_fenced_shape_is_clean():
     "rules",
     [
         pytest.param([_rule(WEB_PORT, no_from=True)], id="no-from-admits-everything"),
-        pytest.param([_rule(WEB_PORT, "traefik")], id="monitor-bridge-dropped"),
-        pytest.param(
-            [_rule(WEB_PORT, "traefik", "monitor-bridge", "karakeep")], id="extra-peer"
-        ),
+        pytest.param([_rule(WEB_PORT, "traefik")], id="a-caller-dropped"),
+        pytest.param([_rule(WEB_PORT, *WEB_PEERS, "karakeep")], id="extra-peer"),
         pytest.param([_rule(BROKER_PORT, "n8n-runners")], id="no-rule-at-all"),
     ],
 )
@@ -90,7 +89,7 @@ def _n8n_doc(kind: str, name: str) -> dict:
     raise AssertionError(f"n8n renders no {kind} named {name}")
 
 
-def test_n8n_broker_fences_the_web_port_to_traefik_and_monitor_bridge():
+def test_n8n_broker_fences_the_web_port_to_its_callers():
     policy = _n8n_doc("NetworkPolicy", "n8n-broker")
     admitted = peers_admitted_on(policy, WEB_PORT)
     assert admitted == set(WEB_PEERS), (
