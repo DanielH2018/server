@@ -122,7 +122,7 @@ def test_it_reads_the_builder_series_with_no_daniel_server_pin(cfg):
     assert not any("origin=" in q for q in queries), queries
 
 
-# Reconcile drift (H7, *Which outcomes hold the host*): named in the message, never a verdict.
+# Reconcile drift is named in the message, never a verdict.
 
 
 def _drift(host, arm, count):

@@ -3,9 +3,7 @@
 The host-package pipeline builds `homelab-*` Debian packages from master on daniel-box, signs
 them, and serves them as an apt repository at `http://<daniel-box server_ip>:8791`. The
 `builder` component of `homelab-daniel-box` installs the builder half on daniel-box; its
-rules are in `hosts/components/builder/CLAUDE.md`, and its design is in
-[the H3 plan](../archive/host/h3-pi-pilot.md). Until H7.41b the Ansible-era role
-`homelab_builder` installed it.
+rules and its design are in `hosts/components/builder/CLAUDE.md`.
 
 This page holds the procedures an operator runs when the pipeline stops or must be stopped:
 
@@ -65,17 +63,15 @@ lists.
 
 `homelab-reconcile` is the only process that starts or restarts a unit outside the boot path,
 unless the manifest marks the unit `windowed`. `homelab-secrets` calls no `systemctl`, and
-systemd's own `Restart=` policy and an operator's hand command stay outside the rule. The
-design is [the H4 plan](../archive/host/h4-secrets-unit.md), *The restart contract*.
+systemd's own `Restart=` policy and an operator's hand command stay outside the rule.
 
 - **Hand path.** `systemctl start homelab-reconcile` runs one reconcile now. A person who
   restarts `homelab-secrets` by hand restarts no dependent: that run queues the dependents of
   every changed output in `/run/homelab-secrets/pending.json`, and the next reconcile run
   restarts them.
 - **`windowed` units.** Reconcile neither starts nor restarts a unit the manifest marks
-  `windowed` (`k3s.service` and `k3s-agent.service`, once H6 marks them). Its queue entry is
-  dropped. Two other processes restart such a unit, each under its own condition
-  ([the H4 plan](../archive/host/h4-secrets-unit.md), *The restart contract*):
+  `windowed` (`k3s.service` and `k3s-agent.service`). Its queue entry is
+  dropped. Two other processes restart such a unit, each under its own condition:
     - **SUC's upgrade container** restarts it after replacing the binary. It runs when `promote`
       applies a changed Plan, behind the Plan's `prepare` gates, outside any window.
     - **`homelab-k3s-restart.service`** (the `k3s-restart` component, H6.3b) restarts it inside
@@ -89,7 +85,9 @@ design is [the H4 plan](../archive/host/h4-secrets-unit.md), *The restart contra
     - **To pause the window**, run `sudo systemctl mask --now homelab-k3s-restart.timer`. To
       resume, `unmask` it and `start` it. **To retry a failed attempt**, remove
       `/var/lib/homelab-k3s-restart/failed.sha256`. A k3s that a failed restart left down is
-      restarted by hand (H6, *Rollback*), because the unit's gates need the API.
+      restarted by hand, because the unit's gates need the API.
+      `docs/recovery/break-glass.md`, *Scenario: `systemctl restart k3s` never returns after an
+      API-server flag change*, has the steps.
 - **The restart set.** Before step 2, reconcile builds one set from the units whose file or
   drop-in changed and the units in `pending.json`. A unit enters it only when it is enabled or
   active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
@@ -162,7 +160,7 @@ design is [the H4 plan](../archive/host/h4-secrets-unit.md), *The restart contra
 `dpkg` installs a packaged file and applies nothing. A file entry in a `component.yml` therefore
 carries `activate:`, and reconcile runs that action in step 3b when the installed file's hash
 changes. The grammar and the validations are the docstring of
-`hosts/lib/reconcile_lib/activate.py`. The design is H7's *How moved config becomes live*.
+`hosts/lib/reconcile_lib/activate.py`.
 
 - **A validation failure is a fault.** `sshd -t` or `fail2ban-client -t` fails, or reconcile
   cannot parse a sysctl or journald file. The running service stays as it was, the run exits 1,
@@ -274,6 +272,10 @@ activation step reads the file the line arm edited. It runs
 the libvirt arm and then the UFW arm last. The line arm therefore edits `/etc/ufw/sysctl.conf`
 before an enable of UFW applies it.
 
+- **To change a file another package owns, use the first of these that fits:** a drop-in directory
+  the program reads; the line arm, for a conffile or a file no package owns; a homelab copy that a
+  unit drop-in names. Never ship the owned path, because `dpkg` then refuses the unpack and every
+  later update stops. Never divert it (ADR-0029).
 - **The arms delete nothing they did not record.** The users arm expires a user that leaves the
   list with `usermod --expiredate 1` and never deletes one. The libvirt arm removes only a name
   its own record holds, so libvirt's `default` network is never touched. The line arm never
@@ -599,8 +601,7 @@ A host whose `HostUpdateStale` still fires after the last step has not recovered
 ## Rebuilding a cluster node
 
 `hosts/bootstrap-host.sh` puts a stock Ubuntu install back on the package path. Every step in
-this section is **operator-only**, and the guest drill below has not run yet. The design is
-[H7](../archive/host/h7-delete-ansible.md), *The cluster-node bring-up*.
+this section is **operator-only**.
 
 ### What the packages do not hold yet
 
@@ -908,9 +909,20 @@ To rebuild without GitHub or GHCR, take every fetch from the break-glass kit:
 
 ### The guest drill
 
-The guest drill proves daniel-box's procedure above on production hardware. It waits for the k3s
-upgrade. *The proofs* in [H7](../archive/host/h7-delete-ansible.md) holds its fence, its
-identity and its three guest-local deviations.
+The guest drill proves daniel-box's procedure above on production hardware. It passed on
+2026-11-12 (run `20261112T165424Z`). The guest starts behind the staging network's egress fence, and
+the drill checks the fence before it copies anything in. Three deviations from a real rebuild go in
+before the install, and each dies with the guest:
+
+- `/etc/rancher/k3s/config.yaml.d/90-drill.yaml` sets `node-ip` and `advertise-address` to the
+  guest's own address, because a fenced guest must never hold `server_ip`. It also sets
+  `etcd-s3: false`.
+- A mask covers every timer, service and socket the packages ship, less the ones the install needs.
+- One `ufw allow` rule admits ssh from the staging bridge, because the SSH limit rule would reject
+  the orchestrator's polling. It carries no `homelab:` comment, so the UFW arm leaves it alone.
+
+The drill never applies production's `prod` artifact. That would write to the ACME resolver, the
+backup buckets, Healthchecks.io and Discord with real credentials.
 
 To run it, use a checkout on daniel-server whose `HEAD` is a green first-parent commit of master,
 with its environment built by `uv run python --version`. Then run, as root on daniel-server:
@@ -956,8 +968,7 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
 
 ## Adding a host
 
-Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. The design is
-[H7](../archive/host/h7-delete-ansible.md), *Adding a host*. A host on another
+Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. A host on another
 architecture first needs `homelab-tools` built for it, and `bootstrap-host.sh` pins amd64 and
 arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To give a second
 `arm64` host another tool, add the tool to `tools_on` in
@@ -1046,8 +1057,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
    `CANARY_ORDER`, after daniel-server. A host that applies more slowly than daniel-server
    stays in `NEVER_CANARY`, because a canary holds every other host's package until it
    reports. daniel-box runs the builder, the signer and the repository, so it is never a
-   canary: a package that breaks daniel-box can stop the publish of its own fix
-   (`docs/archive/host/h3-pi-pilot.md`, *Staged rollout (C5)*).
+   canary: a package that breaks daniel-box can stop the publish of its own fix.
 
 `hosts/lib/tests/host_lib/test_host_census.py` fails when a directory under `hosts/` is missing from `NAMED`,
 from both `CANARY_ORDER` and `NEVER_CANARY`, or from `HOSTS`, or has no creation rule of its own. It names the set. The `host_packages`

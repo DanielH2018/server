@@ -13,8 +13,8 @@ guard reads the pre-repair state. Every other order is safe.
   over the regenerated output — the `regen-doc-fragments` prek hook sits above
   `static-ratchet-tests` so the order holds. Not deadlocked.
 - `scripts/dev/tighten_ratchets.py --tighten`. Lowers each ratchet allowlist entry to what
-  its file is today, unconditionally and without running the suite. Its guard, the length and
-  monkeypatch ratchets in `test_module_length_ratchet.py`, runs at commit time over the
+  its file is today, unconditionally and without running the suite. Its guard, the monkeypatch
+  and copied-test ratchets in `test_allowlist_ratchets.py`, runs at commit time over the
   rewritten lists — the `tighten-ratchet-allowlists` prek hook sits above `pytest` so the
   order holds. Not deadlocked, and deliberately so: the ratchet it repairs is red exactly
   when the repair is needed, so a green-suite precondition here would deadlock.

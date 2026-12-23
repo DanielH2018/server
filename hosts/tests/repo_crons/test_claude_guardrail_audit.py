@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 
+import pytest
 from _helpers import load_defaults
 from _ruleset_drift import textfile_series
 from _shell_render import render_shell_script
@@ -21,7 +22,6 @@ TEMPLATE = ("components", "claude-code", "claude-guardrail-audit.sh.j2")
 CHECK_LIB = "/usr/lib/homelab/homelab-check-lib.sh"
 REAL_CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 DEFAULTS = load_defaults(REPO / "hosts" / "components" / "claude-code")
-RENOVATE_DEFAULTS = load_defaults(REPO / "hosts" / "components" / "renovate-agent")
 HARDENING_WATCH = "-w /etc/passwd -p wa -k identity"
 
 AUDITCTL = r"""#!/usr/bin/env bash
@@ -61,10 +61,11 @@ def _tree(tmp_path):
     }
 
 
-def run(tmp_path, overrides=None, rules=(), **env):
+def run(tmp_path, overrides=None, rules=(), *, writable=True, **env):
     """Render with `overrides` over the tree, run it, and return (rc, status, message, rules).
 
     `rules` seeds the stub's loaded rules; `env` sets the stub's AUDIT_* knobs.
+    `writable=False` leaves the textfile directory missing.
     """
     body = render_shell_script(
         *TEMPLATE, overrides={**_tree(tmp_path), **(overrides or {})}
@@ -76,7 +77,8 @@ def run(tmp_path, overrides=None, rules=(), **env):
     fake_bin(bindir, auditctl=AUDITCTL)
     rules_file = tmp_path / "rules"
     rules_file.write_text("".join(f"{r}\n" for r in rules))
-    (tmp_path / "textfile").mkdir(exist_ok=True)
+    if writable:
+        (tmp_path / "textfile").mkdir(exist_ok=True)
     proc = subprocess.run(
         ["bash", str(script)],
         env={
@@ -132,7 +134,7 @@ def test_a_second_run_loads_nothing_twice(tmp_path):
 def test_a_stopped_auditd_is_flagged(tmp_path):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
     rc, status, msg, _ = run(tmp_path, AUDIT_PID="0")
-    assert (rc, status) == (1, "down")
+    assert (rc, status) == (0, "down")
     assert "auditd is not running (pid 0)" in msg
     assert (
         textfile_series(tmp_path, "claude-guardrail-audit")["homelab_check_success"]
@@ -143,7 +145,7 @@ def test_a_stopped_auditd_is_flagged(tmp_path):
 def test_kernel_auditing_off_is_flagged(tmp_path):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
     rc, status, msg, _ = run(tmp_path, AUDIT_ENABLED="0")
-    assert (rc, status) == (1, "down")
+    assert (rc, status) == (0, "down")
     assert "kernel auditing is off (enabled=0)" in msg
 
 
@@ -151,8 +153,14 @@ def test_a_watch_that_will_not_load_is_flagged_by_path(tmp_path):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
     settings = str(tmp_path / "home" / "settings.json")
     rc, status, msg, _ = run(tmp_path, AUDIT_REFUSE=settings)
-    assert (rc, status) == (1, "down")
+    assert (rc, status) == (0, "down")
     assert f"1 present paths have no watch [{settings}]" in msg
+
+
+@pytest.mark.parametrize(("pid", "status"), [("812", "up"), ("0", "down")])
+def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path, pid, status):
+    rc, logged, _, _ = run(tmp_path, writable=False, AUDIT_PID=pid)
+    assert (rc, logged) == (1, status)
 
 
 def test_a_watch_the_list_dropped_is_removed_and_other_keys_are_kept(tmp_path):
@@ -183,7 +191,7 @@ def test_the_defaults_watch_both_memory_stores_and_the_renovate_agent_home():
     renovate = [
         p
         for p in DEFAULTS["claude_code_guardrail_audit_paths"]
-        if "renovate-agent" in p
+        if "renovate_agent" in p
     ]
-    home = RENOVATE_DEFAULTS["renovate_agent_home"]
+    home = "{{ renovate_agent_home }}"
     assert renovate == [f"{home}/.claude/settings.json", f"{home}/.claude/hooks"]

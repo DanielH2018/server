@@ -1,8 +1,7 @@
 """The packageRules table's harness, and its rows for the CI, host and lockstep pins.
 
 `test_renovate_package_rules.py` runs every row; its docstring says what a row asserts. The
-rows for the k8s and Pi image pins sit there, because one module of both would exceed the
-module-length cap.
+rows for the k8s and Pi image pins sit there.
 """
 
 import copy

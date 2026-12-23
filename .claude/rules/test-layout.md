@@ -49,7 +49,7 @@ host packages and their components under `hosts/` goes in `hosts/tests/`. The sh
 **A one-selector, one-predicate check is a row, not a file.**
 
 - A property of the rendered k8s manifests goes in `tests/k8s/rendered_properties/test_rendered_properties.py`,
-  or in one of the `_*_property_rows.py` files beside it once that file nears the line cap.
+  or in the `_*_property_rows.py` file beside it that holds its subject.
   Extra reject and accept cases go in `more_red` and `more_green`.
 - A textual census of the tracked tree goes in a `Census` row of
   `tests/repo/census_rows/test_census_rows_python.py`, `test_census_rows_text.py`,

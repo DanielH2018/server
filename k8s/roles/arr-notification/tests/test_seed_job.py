@@ -25,7 +25,7 @@ from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SCRIPTS
+from lib.repo_paths import BUILDER_FILE
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -180,14 +180,12 @@ def _verify_docs(rendered) -> list[dict]:
 def _render_tree_copy(tree, stubs, app: str, rotate: bool) -> list[dict]:
     """`<app>-verify` rendered from a copy of the two roles and of `cluster-vars.source`.
 
-    `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. `scripts/`
-    links to the tree's, for a builder that ships a renderer job file through `repo_file`, as
-    prowlarr's app-keys ConfigMap does. With `rotate`, the copy's `arr_discord_webhook_url`
-    digest is replaced first, as a rotation replaces it, and nothing else in the tree changes.
+    `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. With
+    `rotate`, the copy's `arr_discord_webhook_url` digest is replaced first, as a rotation
+    replaces it, and nothing else in the tree changes.
     """
     for role in (app, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
-    (tree / "scripts").symlink_to(SCRIPTS)
     copy_digest_inputs(tree)
     source = tree / "secrets" / "cluster-vars.source"
     if rotate:

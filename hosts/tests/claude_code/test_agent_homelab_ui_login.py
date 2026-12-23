@@ -11,7 +11,7 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_homelab_ui_login.py
 
 from _agent_package import agent_setup_script
 from _helpers import K8S_ROLES, REPO
-from _setup_render import CLAUDE_CODE, render_component_text
+from _setup_render import render_component_text
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 
@@ -105,13 +105,3 @@ def test_the_file_carries_the_username_password_and_domain() -> None:
         "password": PASSWORD,
         "domain": DOMAIN,
     }
-
-
-def test_the_login_names_the_account_the_authelia_role_creates() -> None:
-    """The two roles cannot read each other's defaults, so each carries the name."""
-    authelia = role_defaults("authelia")["authelia_k8s_agent_user"]
-    claude_defaults: dict = as_object(
-        yaml_fast.safe_load((CLAUDE_CODE / "defaults" / "main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    assert claude_defaults["claude_code_homelab_ui_username"] == authelia

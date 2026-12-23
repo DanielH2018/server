@@ -1,8 +1,6 @@
 """The printed-JSON census row: a tool's `--json` output carries no indentation.
 
-`.claude/rules/tool-output.md` holds the convention this row enforces one part of. The row sits
-in its own module because `test_census_rows_python.py`, which imports it into `ROWS`, is at the
-cap for a test module.
+`.claude/rules/tool-output.md` holds the convention this row enforces one part of.
 """
 
 import ast

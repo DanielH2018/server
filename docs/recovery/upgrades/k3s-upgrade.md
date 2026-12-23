@@ -138,9 +138,9 @@ kubectl -n system-upgrade get jobs -o custom-columns=NAME:.metadata.name,DONE:.s
 systemctl show k3s -p ExecMainStartTimestamp
 ```
 
-A **minor** bump first passes the guest rehearsal of
-`docs/archive/host/h6-k3s-suc.md` (*Rehearsal in a drill guest*, H6.1b2), and its PR
-body quotes the result. A patch bump needs no rehearsal.
+A **minor** bump first passes the guest rehearsal
+([the SUC rehearsal mode](../../hosts/hypervisor-libvirt-internals.md#the-suc-rehearsal-mode)), and
+its PR body quotes the result. A patch bump needs no rehearsal.
 
 Verify before touching the agent:
 
@@ -296,6 +296,12 @@ so the agent is never newer than its server. Then land a PR that lowers `k3s_ver
 `k8s/roles/system-upgrade/defaults/main.yml`. Without the key,
 `scripts/validate/cluster_pins.py` refuses the decrease.
 
+To downgrade a node by hand (**operator-only**), download the older release's `k3s` binary and its
+`sha256sum-amd64.txt`, check the sum, run `sudo install -m 0755 k3s /usr/local/bin/k3s`, then
+restart the node's k3s unit. Do not use the installer: it rewrites `k3s-agent.service.env` from the
+caller's variables, which drops the agent's URL and token. Once the lowered pin has promoted, remove
+the pause from both nodes.
+
 This holds **within a minor version**. Across a minor it does not: Kubernetes does not support
 downgrading the control plane, and a stored-object schema written by the newer apiserver may not be
 readable by the older one. For a minor bump the recovery path is `docs/recovery/k3s-etcd-restore.md`, not a
@@ -304,6 +310,17 @@ re-pin.
 k3s takes automatic etcd snapshots (the cluster runs with `--cluster-init`). Verify one exists before
 a minor bump rather than assuming it: `sudo k3s etcd-snapshot ls`, which needs an operator shell —
 `sudo` is denied to Claude sessions.
+
+## Pause and resume
+
+Each lever is **operator-only**, except the pull request:
+
+| What stops | Pause | Resume |
+|---|---|---|
+| SUC on one node, at once | `sudo k3s kubectl label node <n> homelab/k3s-upgrade-paused=true` | the same command with `homelab/k3s-upgrade-paused-` |
+| SUC on every node | a PR that sets `system_upgrade_nodes: []` | a PR that restores the list |
+| The windowed restart on one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
+| Every package change on one host | `sudo systemctl mask --now homelab-updater.timer` | `sudo systemctl unmask homelab-updater.timer`, then `start` it |
 
 ## What this procedure does not serialize
 

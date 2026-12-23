@@ -1,7 +1,7 @@
 """radarr's manifests, and arr-notification's seed Job Flux runs in `radarr-verify`."""
 
 from renderer.builders import edge, servarr
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import verify_sa
@@ -49,7 +49,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "notification.yaml": servarr.notification(
             ctx,
             role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+            role_scripts(
+                ctx, "files/seed_arr_notification.py", role="arr-notification"
+            ),
             digest8([deployment(ctx)]),
         ),
         # No Role: the Job reads radarr's API over the pod network and execs into no pod.

@@ -846,7 +846,7 @@ PVC is bound to the volume again, the volume is deleted, or it moves to `no-back
 
 **The drill's stamps live in a ConfigMap.** The drill, checks 7 and 8, gate 2 of
 `docs/recovery/upgrades/longhorn-upgrade.md` and the drill's row of `docs/reference/state.md` each use the
-ConfigMap `longhorn-restore-drill-stamps` in `k3s_longhorn_restore_drill_namespace` (`homelab`).
+ConfigMap `longhorn-restore-drill-stamps` in `k8s_namespace` (`homelab`).
 The drill reads it once per run with `get` and writes each stamp with a merge `patch`. A missing
 key is epoch 0. A failed patch fails the run, so a run that cannot stamp restores nothing, and a
 ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The keys:
@@ -863,8 +863,7 @@ ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The k
 
 An absent ConfigMap, or one with no `last-success`, is a drill that has never passed: check 7
 pages, the upgrade gate fails gate 2, and the state page shows the row as never run. No reader
-falls back to the host directory the drill used before H2.3c, since H2.3f of
-`docs/archive/host/h2-shrink-host-plane.md` dropped that fallback. A failed
+falls back to a host directory. A failed
 ConfigMap read is its own fault: the heartbeat reports it as a failed fetch, the upgrade gate
 exits 69, and the state page marks the row unreadable. A candidate with no `seen.<pvc>` key
 takes the ConfigMap's `creationTimestamp` as its seen time, so check 8 flags it once the

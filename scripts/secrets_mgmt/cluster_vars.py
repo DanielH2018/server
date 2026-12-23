@@ -37,7 +37,7 @@ Every `sops` call that resolves a creation rule passes `--config secrets/.sops.y
 SOPS finds its config from the working directory, and the operator may run the command
 from any directory.
 
-`docs/archive/deploy/d3-secrets.md` is the plan.
+`docs/deploy/secret-rotation.md`, *The cluster file*, is the operator's view.
 
 Exit codes: 0 clean, or written; 1 a check failed, a value was refused, or a sops call failed;
 64 a usage error.

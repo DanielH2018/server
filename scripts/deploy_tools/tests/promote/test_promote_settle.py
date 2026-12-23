@@ -308,7 +308,7 @@ def test_a_failure_that_changes_a_snapshot_role_holds_stateful_and_does_not_rese
 def test_a_snapshot_role_change_with_a_failing_non_snapshot_role_holds_without_reset(
     tmp_path, jobs
 ):
-    """D5 Open question 1, case (a).
+    """A changed snapshot role holds without a reset, whichever role failed.
 
     The trigger is a changed snapshot role, not a failed one, so traefik's failure leaves
     `prod` on T, and the hold names traefik.

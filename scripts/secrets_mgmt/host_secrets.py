@@ -87,7 +87,7 @@ def tree_keys(root: Path, host: str) -> frozenset[str]:
     """The secret keys `hosts/<host>/package.yml` and its components name.
 
     These are the credentials `homelab-secrets` materialises and the keys each declared
-    output's placeholders use (H4, *Secret-bearing files*). A host with no `package.yml`
+    output's placeholders use. A host with no `package.yml`
     names none.
     """
     spec = _load(root / "hosts" / host / "package.yml")

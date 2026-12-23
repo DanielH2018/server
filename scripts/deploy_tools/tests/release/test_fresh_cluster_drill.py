@@ -252,15 +252,66 @@ def test_the_source_follows_the_roles_own_zot_address_and_names_its_secret():
     }
 
 
-def test_the_bundle_publishes_only_the_fresh_tag_with_its_marker():
-    files = fresh.bundle((fresh.FRESH,), "unused", keep_pvcs=False)
-    assert "flux/fresh-drill.yaml" in files
-    kinds = {
-        d["kind"]
-        for d in _docs({k: v for k, v in files.items() if k.startswith("cluster/")})
+def test_the_bundle_orders_cluster_vars_then_plumbing_then_the_stateful_tag():
+    files = fresh.fresh_bundle("ciphertext")
+    index = "flux/kustomization.yaml"
+    flux = {k: v for k, v in files.items() if k.startswith("flux/") and k != index}
+    specs = {d["metadata"]["name"]: d["spec"] for d in _docs(flux)}
+    assert {
+        name: [edge["name"] for edge in spec.get("dependsOn", [])]
+        for name, spec in specs.items()
+    } == {
+        "cluster-vars": [],
+        "fresh-plumbing": ["cluster-vars"],
+        "fresh-drill": ["fresh-plumbing"],
     }
-    assert "Deployment" not in kinds
-    assert any(d["metadata"]["name"] == fresh.FRESH_MARKER for d in _docs(files))
+    assert specs["cluster-vars"]["decryption"]["secretRef"]["name"] == "sops-age"
+    assert files["cluster/cluster-vars/cluster-vars.sops.env"] == "ciphertext"
+
+
+def test_the_standin_binds_the_stateful_tags_own_claim_without_flux_labels():
+    volume, claim = fresh.restore_standin()
+    assert claim["metadata"]["labels"] == {fresh.RESTORED_LABEL: "true"}
+    assert volume["spec"]["claimRef"] == {"namespace": "fresh-drill", "name": "data"}
+    assert volume["spec"]["storageClassName"] == claim["spec"]["storageClassName"] == ""
+    bundled = fresh.fresh_bundle("x")["cluster/fresh-drill/pvc.yaml"]
+    (held,) = _docs({"pvc.yaml": bundled})
+    assert held["metadata"]["name"] == claim["metadata"]["name"]
+    assert {**held["spec"], "storageClassName": ""} == claim["spec"]
+
+
+def test_build_hand_applies_the_closure_and_components_the_kit_can_run(tmp_path):
+    fresh.build(tmp_path, FAKE_KEY, lambda text: "ENC:" + text)
+    closure = _docs({"closure.yaml": (tmp_path / "hand" / "closure.yaml").read_text()})
+    assert [d["metadata"]["name"] for d in closure] == [
+        "cluster-vars",
+        "fresh-plumbing",
+    ]
+    rendered = (tmp_path / "components.yaml").read_text()
+    images = set(fresh.IMAGE_LINE.findall(rendered))
+    assert images and images <= set(fresh.kit_images())
+
+
+UID = "uid-1"
+RESTORED = {fresh.RESTORED_LABEL: "true"}
+OWNED = {**RESTORED, fresh.OWNER_LABEL: fresh.FRESH}
+
+
+def _obj(kind, name, namespace="flux-system", *, labels=None, uid=UID, **extra):
+    metadata = {"name": name, "namespace": namespace, "uid": uid}
+    return {"kind": kind, "metadata": {**metadata, "labels": labels or {}}, **extra}
+
+
+def _ks(name, *, ready="True", applied="", message="", labels=None):
+    condition = {"type": "Ready", "status": ready, "message": message}
+    status = {"conditions": [condition], "lastAppliedRevision": applied}
+    return _obj("Kustomization", name, labels=labels, status=status)
+
+
+def _claim(labels, uid=UID):
+    return _obj(
+        "PersistentVolumeClaim", fresh.CLAIM, fresh.FRESH, labels=labels, uid=uid
+    )
 
 
 def _items(
@@ -271,58 +322,88 @@ def _items(
     revision="break-glass@sha256:1",
     applied=None,
     marker=True,
+    stateful="True",
+    plumbing="True",
+    adopter="homelab",
+    claim=OWNED,
+    uid=UID,
+    secret=fresh.FIXTURE_KEY,
 ):
+    source = {
+        "artifact": {"revision": revision},
+        "conditions": [
+            {"type": "Ready", "status": ready, "message": "m"},
+            {"type": "SourceVerified", "status": verified},
+        ],
+    }
+    applied = revision if applied is None else applied
     items = [
-        {
-            "kind": "OCIRepository",
-            "metadata": {"name": "homelab", "namespace": "flux-system"},
-            "spec": {"url": url},
-            "status": {
-                "artifact": {"revision": revision},
-                "conditions": [
-                    {"type": "Ready", "status": ready, "message": "m"},
-                    {"type": "SourceVerified", "status": verified},
-                ],
-            },
-        },
-        {
-            "kind": "Kustomization",
-            "metadata": {"name": fresh.FRESH, "namespace": "flux-system"},
-            "status": {"lastAppliedRevision": revision if applied is None else applied},
-        },
+        _obj("OCIRepository", "homelab", spec={"url": url}, status=source),
+        _ks(fresh.FRESH, ready=stateful, applied=applied),
+        _ks(fresh.PLUMBING, ready=plumbing, labels={fresh.OWNER_LABEL: adopter}),
+        _claim(claim, uid),
+        _obj("Secret", "homelab-cluster-vars", data={secret: "b24="}),
     ]
     if marker:
-        items.append(
-            {
-                "kind": "ConfigMap",
-                "metadata": {"name": fresh.FRESH_MARKER, "namespace": fresh.FRESH},
-            }
-        )
+        items.append(_obj("ConfigMap", fresh.FRESH_MARKER, fresh.FRESH))
     return items
 
 
-def test_fresh_cluster_is_clean_on_a_verified_bundle_from_the_in_cluster_registry():
-    assert fresh.fresh_cluster_problems(_items(), URL, "break-glass") == []
+def _judged(**change):
+    return fresh.fresh_cluster_problems(_items(**change), URL, "break-glass", UID)
+
+
+def test_fresh_cluster_is_clean_on_a_verified_bundle_that_adopted_the_standins_claim():
+    assert _judged() == []
 
 
 @pytest.mark.parametrize(
-    "items",
+    ("change", "expect"),
     [
-        _items(url="oci://kind-registry:5000/bg"),
-        _items(ready="False"),
-        _items(verified="False"),
-        _items(revision="bg@sha256:1"),
-        _items(applied="break-glass@sha256:0"),
-        _items(marker=False),
-    ],
-    ids=[
-        "other registry",
-        "not ready",
-        "not verified",
-        "wrong bundle",
-        "not applied",
-        "no marker",
+        ({"url": "oci://kind-registry:5000/bg"}, "does not follow"),
+        ({"ready": "False"}, "OCIRepository homelab is not Ready"),
+        ({"verified": "False"}, "SourceVerified"),
+        ({"revision": "bg@sha256:1"}, "is not the break-glass bundle's"),
+        ({"applied": "break-glass@sha256:0"}, "has not applied"),
+        ({"marker": False}, "is missing"),
+        ({"stateful": "False"}, "Kustomization fresh-drill is not Ready"),
+        ({"plumbing": "False"}, "Kustomization fresh-plumbing is not Ready"),
+        ({"adopter": "kubectl"}, "not adopted by the root"),
+        ({"claim": {fresh.OWNER_LABEL: fresh.FRESH}}, "lost the stand-in's label"),
+        ({"uid": "uid-2"}, "uid changed"),
+        ({"claim": RESTORED}, "is not owned by"),
+        ({"secret": "other"}, "holds no"),
     ],
 )
-def test_fresh_cluster_is_flagged(items):
-    assert fresh.fresh_cluster_problems(items, URL, "break-glass")
+def test_fresh_cluster_is_flagged(change, expect):
+    assert any(expect in problem for problem in _judged(**change))
+
+
+def test_before_root_is_clean_when_only_the_standin_wrote_the_claim():
+    assert fresh.before_root_problems([_claim(RESTORED)]) == []
+
+
+def test_before_root_flags_a_claim_the_root_created_first():
+    problems = fresh.before_root_problems([_claim(OWNED), _ks(fresh.FRESH)])
+    assert any("already carries" in p for p in problems)
+    assert any("exists before the root" in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    ("ready", "message", "expect"),
+    [
+        ("True", "", "Ready without the sops-age Secret"),
+        ("False", "timeout", "not on decryption"),
+    ],
+)
+def test_no_decrypt_is_flagged_unless_cluster_vars_fails_on_decryption(
+    ready, message, expect
+):
+    held = [_ks("cluster-vars", ready=ready, message=message)]
+    assert any(expect in p for p in fresh.no_decrypt_problems(held))
+
+
+def test_no_decrypt_is_clean_on_a_decryption_failure():
+    message = "failed to decrypt: sops-age not found"
+    held = [_ks("cluster-vars", ready="False", message=message)]
+    assert fresh.no_decrypt_problems(held) == []

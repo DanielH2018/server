@@ -49,6 +49,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from lib import repo_paths, role_installs, yaml_fast
+from lib.import_closure import files_run, imports
 from lib.json_types import as_list, as_object
 from lib.repo_paths import K8S_ROLES, REPO, ROLE_MODULES
 
@@ -322,61 +323,6 @@ def _inserts(path: Path, nodes: list[ast.AST]) -> list[Path]:
     return found
 
 
-def _imports(path: Path, nodes: list[ast.AST]) -> Iterator[tuple[str, list[str]]]:
-    """Each import among `nodes` as (absolute dotted module, names imported from it)."""
-    for node in nodes:
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield alias.name, []
-        elif isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if node.level:
-                base = path.parent
-                for _ in range(node.level - 1):
-                    base = base.parent
-                yield f"{_relative(base)}{module}", [a.name for a in node.names]
-            else:
-                yield module, [a.name for a in node.names]
-
-
-def _relative(base: Path) -> str:
-    """A relative import's anchor, as a `\0<dir>\0` marker `_files` resolves from `base`."""
-    return f"\0{base}\0"
-
-
-def _files(
-    module: str, names: list[str], dirs: list[Path]
-) -> tuple[Path, list[Path]] | None:
-    """The directory `module` resolves under and every file importing it runs, or None."""
-    if module.startswith("\0"):
-        _, base, rest = module.split("\0")
-        roots, parts = [Path(base)], [p for p in rest.split(".") if p]
-    else:
-        roots, parts = dirs, module.split(".")
-    for root in roots:
-        files, here, resolved = [], root, True
-        for part in parts:
-            here = here / part
-            if here.with_suffix(".py").is_file():
-                files.append(here.with_suffix(".py"))
-                break
-            if not here.is_dir():
-                resolved = False
-                break
-            if (here / "__init__.py").is_file():
-                files.append(here / "__init__.py")
-        else:
-            # Every part is a package, so each imported name may be a submodule of it.
-            for name in names:
-                if (here / f"{name}.py").is_file():
-                    files.append(here / f"{name}.py")
-                elif (here / name / "__init__.py").is_file():
-                    files.append(here / name / "__init__.py")
-        if resolved:
-            return root, files
-    return None
-
-
 def _scope(path: Path, argv: tuple[str, ...] | None) -> tuple[list[ast.AST], list[str]]:
     """The nodes `path` runs for a caller passing `argv`, and the modules it dispatches to.
 
@@ -412,12 +358,12 @@ def _reach(
             for directory in _inserts(path, nodes):
                 if directory not in dirs:
                     dirs.append(directory)
-            for module, names in _imports(path, nodes):
-                resolved = _files(module, names, dirs)
+            for module, names in imports(path, nodes):
+                resolved = files_run(module, names, dirs)
                 if resolved:
                     todo += [(f.resolve(), None) for f in resolved[1]]
             for module in dispatched:
-                resolved = _files(module, [], dirs)
+                resolved = files_run(module, [], dirs)
                 if resolved and resolved[1]:
                     *packages, target = resolved[1]
                     todo += [(f.resolve(), None) for f in packages]
@@ -496,9 +442,9 @@ def walk(path: Path, dirs: list[Path]) -> list[str]:
     colliding = colliding_basenames()
     nodes = list(ast.walk(_tree(path)))
     bad = []
-    for module, names in _imports(path, nodes):
+    for module, names in imports(path, nodes):
         if module.startswith("\0"):
-            if _files(module, names, dirs) is None:
+            if files_run(module, names, dirs) is None:
                 bad.append(module.split("\0")[2] or ".")
             continue
         top = module.partition(".")[0]
@@ -506,7 +452,7 @@ def walk(path: Path, dirs: list[Path]) -> list[str]:
             continue
         if _role_module(top, dirs):
             continue
-        resolved = _files(module, names, dirs)
+        resolved = files_run(module, names, dirs)
         # DECIDED: an import resolving inside a staged install directory passes, a basename
         # two roles share included. The component's `files` entry chose which file sits there, so the
         # host has exactly one candidate and `sys.path` order is not a question.

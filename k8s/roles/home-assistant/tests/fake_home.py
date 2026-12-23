@@ -29,6 +29,8 @@ def automation(filename: str, automation_id: str) -> dict:
 
 
 def _as_timestamp(value, default=None):
+    if isinstance(value, datetime):
+        return value.timestamp()
     try:
         return datetime.fromisoformat(value).timestamp()
     except TypeError, ValueError:

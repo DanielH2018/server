@@ -258,7 +258,7 @@ ROWS = (
             "`prerm` stops only those. A unit a host package ships under any other name is "
             "never stopped when the manifest drops it, and an Ansible-era unit of the same "
             "name collides with it on the host. Rename the unit `homelab-<name>` and list "
-            "the Ansible-era unit as a legacy entry (H3, *Shared names for the host slices*)."
+            "the Ansible-era unit as a legacy entry (docs/deploy/homelab-render.md, *Shared names for the host slices*)."
         ),
         files=_host_package_units,
         offence=lambda s: (
@@ -339,7 +339,7 @@ ROWS = (
         min_matches=149,
         must_find=frozenset(
             {
-                "k8s/templates/cron-worktree.j2",
+                "k8s/templates/Dockerfile-sports-python.j2",
                 "k8s/roles/karma/templates/config/karma.yaml.j2",
                 "k8s/roles/pihole/builder.py",
                 "k8s/roles/crowdsec/builder_lib/engine.py",

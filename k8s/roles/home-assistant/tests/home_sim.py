@@ -307,7 +307,7 @@ class HomeSim:
     def call(self, service: str, data: dict) -> None:
         self.calls.append((service, data))
         if service in self._scripts:
-            run_steps(self._scripts[service]["sequence"], self, {})
+            run_steps(self._scripts[service]["sequence"], self, dict(data))
         elif service.endswith((".turn_on", ".turn_off")):
             self.set(data["entity_id"], service.rpartition("_")[2])
         elif service == "fan.set_percentage":

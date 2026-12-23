@@ -282,7 +282,7 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
     (tmp_path / "hosts").symlink_to(HOST_LIB_FILES.parent)  # repo_file('hosts/lib/...')
-    # The jobs ConfigMap ships the renderer's helper, repo_file('scripts/renderer/...').
+    # The jobs ConfigMap ships repo_file('scripts/lib/check_exporter.py').
     (tmp_path / "scripts").symlink_to(SCRIPTS)
     copy_digest_inputs(tree)
     if edit:

@@ -2,7 +2,7 @@
 
 The four workload-tier PriorityClasses (`k8s/roles/cluster-base/builder.py:priority_classes`),
 and the `homelab-readonly` ServiceAccount
-(`k8s/roles/cluster-base/defaults/main.yml:cluster_base_readonly_sa_name`) with its
+(`estate/vars.yml:k3s_readonly_sa_name`) with its
 ClusterRole, bindings and token Secret (`k8s/roles/cluster-base/builder.py:readonly_rbac`).
 Two objects here are needed before Flux can run. Flux's
 own controllers name `homelab-critical`
@@ -29,12 +29,9 @@ Secret holds.
   entry stays in the set because
   `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
   holds the set equal to the untiered roles that set `flux_prune: false`.
-- **The identity's name and namespace are a mirrored pair.** `hosts/components/k3s-server/defaults/main.yml`
-  keeps `k3s_readonly_sa_name` and `k3s_readonly_sa_namespace` for the kubeconfig and the audit
-  policy, and this role's builder reads `cluster_base_readonly_sa_name` and
-  `cluster_base_readonly_sa_namespace`.
-  `tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py::test_each_mirrored_pair_is_equal`
-  holds each pair equal, so a rename changes both sides in one PR.
+- **A rename of the identity also changes daniel-box's package.** Its kubeconfig and audit
+  policy (`hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
+  takes a k3s restart.
 - **`builder.py:dryrun_rbac` renders the pre-merge dry-run identity**, `homelab-dryrun`.
   Its ClusterRole grants `create` and `patch` on `cluster_base_dryrun_resources`, and its
   ValidatingAdmissionPolicy denies it every request that is not a dry run and every request on

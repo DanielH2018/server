@@ -8,7 +8,7 @@ env from here.
 import copy
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -338,13 +338,16 @@ def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
     """
     held = secret_lines(ctx)
     if missing := [key for key in keys if key not in held]:
-        raise ValueError(f"cluster-vars.source holds no {missing[0]}")
+        raise ValueError(f"no digest line names {missing[0]}")
     lines = [held[key] for key in keys]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
 
 
 def notification(
-    ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
+    ctx: Context,
+    defaults_text: str,
+    scripts: Mapping[str, str],
+    deployment_digest8: str,
 ) -> list[Manifest]:
     """arr-notification's webhook Secret, and the seed Job that reads it, for the entry's app.
 
@@ -374,8 +377,7 @@ def notification(
     Args:
         ctx: The render context of the role's `verify(ctx)`.
         defaults_text: The text of arr-notification's `defaults/main.yml`.
-        script_text: The text of arr-notification's `files/seed_arr_notification.py`,
-            with its trailing whitespace stripped. The ConfigMap's name hashes the text.
+        scripts: arr-notification's `files/seed_arr_notification.py` and what it imports.
         deployment_digest8: `renderer_lib.digest8.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
 
@@ -423,8 +425,7 @@ def notification(
     seed = digest_job(
         ctx,
         f"{app}-notification-seed",
-        "seed_arr_notification.py",
-        script_text,
+        scripts,
         # One retry: the seed adopts and never deletes, so a second run writes only what is
         # still missing. The deadline stays under the 600s every `<tag>-verify`
         # Kustomization waits.

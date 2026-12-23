@@ -115,10 +115,6 @@ def test_the_other_gates_treat_the_window_as_a_wake():
             _window_gate(_automation("bedroom_absence_off")["condition"]),
             False,
         ),
-        "al_startup_suppress may turn AL's self-on off": (
-            _window_gate(_automation("bedroom_al_startup_suppress")["action"]),
-            False,
-        ),
         "color_track may drift the colour": (
             _window_gate(_automation("bedroom_color_track")["condition"]),
             False,

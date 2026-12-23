@@ -2,11 +2,6 @@
 # Flux's controllers name `homelab-critical` and the read-only kubeconfig carries this Secret's
 # token, so a rebuilt cluster applies this tag by hand before installing Flux.
 
-# Mirrored because a k8s role's defaults are invisible to a host component and the reverse;
-# tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py holds each pair equal.
-cluster_base_readonly_sa_name: homelab-readonly
-cluster_base_readonly_sa_namespace: kube-system
-
 # A CRD group left off this list makes `kubectl get` on it fall back to sudo; `view` covers only
 # Flux's six.
 # headlamp_k8s_crd_api_groups mirrors this list.
@@ -54,7 +49,8 @@ cluster_base_dryrun_resources:
 # would make Flux delete it, and the API server then refuses every pod that names the class and
 # every kubectl call that runs as the identity. With prune: false a render that drops an object
 # leaves it serving. The cost is that an object removed here stays live until the operator
-# deletes it (**operator-only**). Full analysis: the H1 plan's *Plumbing tags are never pruned*.
+# deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
+# *Plumbing tags are never pruned*, has the rule.
 flux_prune: false
 
 # Flux applies the tag, so this gates no apply.

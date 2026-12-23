@@ -1,6 +1,6 @@
 """`hosts/lib/homelab-secrets`: the decrypt, the credentials and the outputs, against a stub `sops`.
 
-Each case is one of H4's *Verification* cases for steps 1 to 4 and 6 of the script, and the
+Each case covers one of steps 1 to 4 and 6 of the script, and the
 cases that guard a rule come as pairs: the run the design asks for, and a fixture that breaks the
 rule. The script runs in this process with `HOMELAB_ROOT` pointing at a temporary tree, and
 `_chown` is recorded instead of run, because the tests are not root. The restart queue (step 5)

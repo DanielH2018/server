@@ -9,6 +9,7 @@ import copy
 
 from deploy_tools.runbook_gates_lib import etcd_restore
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from _k8s_render import render_role_template, rendered_docs, rendered_role_docs
 from _manifest_guards import (
@@ -95,7 +96,7 @@ def test_the_read_only_check_rejects_a_widened_role():
 def test_readonly_bindings_never_reference_a_writing_clusterrole():
     """The additive ClusterRole is audited by the tests above; a roleRef pointing somewhere
     else routes around all of them. Only `view` and this role's own name are permitted."""
-    allowed = {"view", CLUSTER_BASE_DEFAULTS["cluster_base_readonly_sa_name"]}
+    allowed = {"view", shared_vars()["k3s_readonly_sa_name"]}
     bindings = [d for d in _readonly_rbac_docs() if d["kind"] == "ClusterRoleBinding"]
     assert bindings, "no ClusterRoleBinding rendered"
     for binding in bindings:
@@ -125,11 +126,8 @@ def test_the_lease_role_grants_one_named_lease_to_the_readonly_account():
     assert rule["verbs"] == ["get"]
     assert binding["roleRef"]["name"] == role["metadata"]["name"]
     [subject] = binding["subjects"]
-    assert subject["name"] == CLUSTER_BASE_DEFAULTS["cluster_base_readonly_sa_name"]
-    assert (
-        subject["namespace"]
-        == CLUSTER_BASE_DEFAULTS["cluster_base_readonly_sa_namespace"]
-    )
+    assert subject["name"] == shared_vars()["k3s_readonly_sa_name"]
+    assert subject["namespace"] == shared_vars()["k3s_readonly_sa_namespace"]
 
 
 def test_the_lease_role_stays_read_only_and_a_wider_one_is_flagged():

@@ -22,7 +22,6 @@ import qbittorrent_job
 from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import BUILDER_FILE, SECRETS
 from renderer import shadow_diff
@@ -422,10 +421,3 @@ def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     }
     digest = _builder_function("roll_digest8")
     assert "netns_reset(ctx)" in digest and "POD_SECRETS" in digest
-
-
-def test_the_jobs_read_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a read of another role's file."""
-    segment = _builder_function("script_job")
-    assert "role_file(" in segment
-    assert cross_role_files(segment) == []

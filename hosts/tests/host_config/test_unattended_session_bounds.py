@@ -73,14 +73,10 @@ def pin(session: Session, name: str):
 
 
 def home(session: Session) -> str:
-    """The session's home: a pin for triage, a component default for Renovate."""
+    """The session's home: a pin for triage, a host var for Renovate."""
     if session.home == "session_home":
         return pin(session, "session_home")
-    defaults = COMPONENTS / session.component / "defaults" / "main.yml"
-    values: dict = as_object(
-        yaml_fast.safe_load(defaults.read_text()), "defaults/main.yml"
-    )
-    return values[session.home]
+    return role_context(COMPONENTS / session.component)[session.home]
 
 
 def _size_bytes(value: str) -> int:

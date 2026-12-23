@@ -1,8 +1,4 @@
-"""The census row that every k8s role is reachable from a `containers_list` entry.
-
-The row sits in its own module because `test_census_rows_roles.py`, which imports it into `ROWS`,
-is at the cap for a test module.
-"""
+"""The census row that every k8s role is reachable from a `containers_list` entry."""
 
 from _role_census import role_dirs
 from _row_table import Subject, Census

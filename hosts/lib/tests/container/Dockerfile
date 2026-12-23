@@ -1,5 +1,5 @@
-# The test image for the host_packages job's container cases (H3, *CI (builds, never signs)*,
-# step 4). CI builds it once per matrix leg with build-image.sh, beside this file, and boots it
+# The test image for the host_packages job's container cases. CI builds it
+# once per matrix leg with build-image.sh, beside this file, and boots it
 # with systemd as PID 1. scripts/validate/host_package_cases.py runs the cases against it.
 
 ARG RELEASE=26.04

@@ -30,6 +30,14 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{# The outdoor pollutants over their caps, each with its reading ("PM2.5 80, PM10 120"), or '' when
+   neither is over. An unavailable reading counts as clean. #}
+{%- macro outdoor_pm_over(outdoor_pm, outdoor_pm10, pm_safe=25, pm10_safe=50) -%}
+{%- set over = (['PM2.5 ' ~ outdoor_pm] if outdoor_pm | float(0) > pm_safe else [])
+             + (['PM10 ' ~ outdoor_pm10] if outdoor_pm10 | float(0) > pm10_safe else []) -%}
+{{ over | join(', ') }}
+{%- endmacro -%}
+
 {# The CLOSE direction — the mirror of ventilation_advice, possible because the SNZB-04 contact
    sensor makes "is the window actually open?" knowable. Same split: pure decision math here,
    entity reads stay in the caller (bedroom_window_close_advisor, files/automations/fan-and-air.yaml). Returns
@@ -51,10 +59,8 @@
    you to close. Each macro defaults toward silence, not toward its own verdict. #}
 {%- set it = indoor_temp | float(999) -%}
 {%- set ot = outdoor_temp | float(999) -%}
-{%- set op = outdoor_pm | float(0) -%}
-{%- set op10 = outdoor_pm10 | float(0) -%}
 {%- set wet = raining | bool -%}
-{%- if op > pm_safe or op10 > pm10_safe -%}smoke
+{%- if outdoor_pm_over(outdoor_pm, outdoor_pm10, pm_safe, pm10_safe) -%}smoke
 {%- elif wet -%}rain
 {# Cold needs BOTH terms. Outdoor below the comfort floor alone is not enough — an open window on a
    45°F night with the room still at 72°F is doing exactly what it was opened for. The room has to

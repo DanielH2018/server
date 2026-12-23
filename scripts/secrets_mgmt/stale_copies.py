@@ -30,6 +30,7 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
     {
         "crowdsec_k8s_agent_password": "the CrowdSec LAPI's machine registrations",
         "crowdsec_k8s_bouncer_api_key": "the CrowdSec LAPI's bouncer registration",
+        "homelab_mcp_token": "each MCP client registered with homelab-mcp",
         "lidarr_api_key": "Prowlarr's Lidarr application",
         "livesync_db_password": "each Obsidian LiveSync client's plugin settings",
         "livesync_sync_token": "each Obsidian LiveSync client's plugin settings",

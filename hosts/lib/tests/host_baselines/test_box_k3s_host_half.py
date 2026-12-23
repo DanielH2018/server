@@ -24,7 +24,7 @@ from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_context import render_context
 from lib.render_guard import copy_host_files
-from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, K8S_ROLES, REPO
+from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, REPO
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
@@ -38,8 +38,6 @@ TIMERS = {
     "longhorn-backup-health": ("homelab-longhorn-backup-health", "*:00/10"),
     "disk-health": ("homelab-disk-health", "*:00/10"),
     "etcd-token-drift": ("homelab-etcd-token-drift", "*-*-* 2:45:00"),
-    "b2-deletion-accounting": ("homelab-b2-deletion-accounting", "*-*-* 7:10:00"),
-    "b2-budget-listing": ("homelab-b2-budget-listing", "*-*-* 7:20:00"),
     "b2-retention": ("homelab-b2-retention", "*-*-* 7:30:00"),
     "etcd-restore-drill": ("homelab-etcd-restore-drill", "Mon *-*-* 10:20:00"),
 }
@@ -74,17 +72,6 @@ def test_the_media_directories_are_tmpfiles_lines_with_no_mode(package):
     ]
 
 
-def test_the_media_path_copy_equals_the_k8s_roles_default():
-    spec: dict = as_object(
-        yaml_fast.safe_load((REPO / "hosts" / HOST / "package.yml").read_text()),
-        "package.yml",
-    )
-    assert (
-        spec["defaults"]["media_volume_host_path"]
-        == role_defaults(K8S_ROLES / "media-volume")["media_volume_host_path"]
-    )
-
-
 @pytest.mark.parametrize("cron", sorted(TIMERS))
 def test_each_timer_keeps_its_crons_schedule(package, manifest, cron):
     unit, calendar = TIMERS[cron]
@@ -99,8 +86,6 @@ def test_each_timer_keeps_its_crons_schedule(package, manifest, cron):
         ("homelab-longhorn-backup-health", "longhorn-backup-health"),
         ("homelab-disk-health", "disk-health"),
         ("homelab-etcd-token-drift", "etcd-snapshot-offbox"),
-        ("homelab-b2-deletion-accounting", "b2-deletions"),
-        ("homelab-b2-budget-listing", "b2-budget"),
         ("homelab-b2-retention", "b2-retention"),
     ],
 )
@@ -125,27 +110,14 @@ def test_a_check_imports_the_ping_key(package, unit):
     )
 
 
-@pytest.mark.parametrize(
-    ("unit", "stamp", "env"),
-    [
-        ("homelab-b2-deletion-accounting", "b2-deletion-accounting", "B2_DELETIONS"),
-        ("homelab-b2-budget-listing", "b2-budget-listing", "B2_BUDGET"),
-        ("homelab-b2-retention", "b2-retention", "B2_RETENTION"),
-    ],
-)
-def test_a_b2_timer_touches_the_stamp_check_10_reads(package, unit, stamp, env):
-    service = text(package, f"{SYSTEM}{unit}.service")
+def test_the_b2_timer_touches_the_stamp_check_10_reads(package):
+    service = text(package, f"{SYSTEM}homelab-b2-retention.service")
     shim = text(package, "/usr/lib/homelab/longhorn-backup-health.sh")
-    assert (
-        f"ExecStartPre=-/usr/bin/touch /var/lib/longhorn-cron-fired/{stamp}\n"
-        in service
-    )
-    assert (
-        f'LONGHORN_{env}_CRON_FIRED_STAMP="/var/lib/longhorn-cron-fired/{stamp}"'
-        in shim
-    )
-    timer = f"{SYSTEM}{unit}.timer"
-    assert f'LONGHORN_{env}_CRON_FILE="{timer}"' in shim
+    stamp = "/var/lib/longhorn-cron-fired/b2-retention"
+    assert f"ExecStartPre=-/usr/bin/touch {stamp}\n" in service
+    assert f'LONGHORN_B2_RETENTION_CRON_FIRED_STAMP="{stamp}"' in shim
+    timer = f"{SYSTEM}homelab-b2-retention.timer"
+    assert f'LONGHORN_B2_RETENTION_CRON_FILE="{timer}"' in shim
     assert timer in package.files
 
 

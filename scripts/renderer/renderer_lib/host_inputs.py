@@ -1,4 +1,4 @@
-"""`HOST_INPUTS`: every repo path a host render reads (H3, *Steps*, H3.9a item 1).
+"""`HOST_INPUTS`: every repo path a host render reads.
 
 A change under none of them leaves every host package's render as it was, which is what lets
 the landing tell a PR that may reach a host from one that cannot without rendering. Each

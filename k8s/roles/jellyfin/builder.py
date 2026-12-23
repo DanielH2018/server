@@ -1,7 +1,7 @@
 """jellyfin's manifests, and the verify and snapshot-cap Jobs Flux runs in `jellyfin-verify`."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import public_payload, role_file
+from renderer.builders.payload import public_payload, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import JOB_RESOURCES, digest_job, verify_sa
@@ -209,14 +209,12 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     It reads no API and execs into no pod, so its pod holds no token. The VAAPI encode and
     the tone-mapping check would need `pods/exec`, so the Job omits both.
     """
-    script = "jellyfin_verify.py"
     gpu = {**JOB_RESOURCES["requests"], ctx["jellyfin_k8s_dri_resource"]: "1"}
     gpu_limit = {**JOB_RESOURCES["limits"], ctx["jellyfin_k8s_dri_resource"]: "1"}
     return digest_job(
         ctx,
         VERIFY_SA,
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/jellyfin_verify.py"),
         # A flaky check fails rather than passing on a retry.
         {"backoffLimit": 0, "activeDeadlineSeconds": 300},
         [
@@ -224,7 +222,6 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
             {"name": "VERIFY_DATA", "value": "/data"},
             {"name": "JELLYFIN_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         ],
-        verify_legs=True,
         # Jellyfin's PUID and render group: root would pass what jellyfin cannot open.
         pod_security={
             "runAsNonRoot": True,
@@ -267,12 +264,10 @@ def snapshot_cap_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     re-checked on every revision that rolls jellyfin. A volume rebuilt under the same claim
     stays uncapped until the next such revision.
     """
-    script = "jellyfin_snapshot_cap.py"
     return digest_job(
         ctx,
         CAP_SA,
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/jellyfin_snapshot_cap.py"),
         {"backoffLimit": 1, "activeDeadlineSeconds": 300},
         [
             {"name": "CAP_NAMESPACE", "value": ctx["k8s_namespace"]},
@@ -289,7 +284,6 @@ def snapshot_cap_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
             },
         ],
         container="cap",
-        kube_client=True,
         # Its own ServiceAccount, so the verify Job's tokenless one never holds the patch
         # grant.
         token=True,
@@ -307,8 +301,7 @@ def rbac(ctx: Context) -> list[Manifest]:
     `jellyfin-verify` has no Role and mounts no token. `jellyfin-snapshot-cap` reads the one
     claim by name, then reads and patches its volume. The volume's name is Longhorn's
     `pvc-<uid>`, generated when the claim binds, so the renderer cannot name it and the
-    `longhorn-system` Role covers every Longhorn volume: D5's *jellyfin's cap* states that
-    trade.
+    `longhorn-system` Role covers every Longhorn volume.
     """
     namespace = ctx["k8s_namespace"]
     subject = {"kind": "ServiceAccount", "name": CAP_SA, "namespace": namespace}

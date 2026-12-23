@@ -17,7 +17,8 @@ A verified tag's name and commit SHA go to `verified.json` in the state director
 render reads only that SHA. A run that finds no tag yet records nothing and reports up.
 
 Usage: claude_dotfiles_mirror.py CONFIG
-Exit 0 = up, 1 = down. Each run logs one `status=<up|down>` line under the
+Exit 0 = the verdict was written, up or down; 1 = it could not be.
+Each run logs one `status=<up|down>` line under the
 claude-dotfiles-mirror tag and writes claude-dotfiles-mirror.prom to TEXTFILE_DIR.
 """
 
@@ -143,7 +144,9 @@ def main(argv: list[str]) -> int:
         deadline_s=config["deadline_s"],
         started=started,
     )
-    return 0 if ok else 1
+    # A DOWN is the verdict, not this unit's failure: a failed unit also pages
+    # SystemdUnitsFailed. A verdict that cannot be written raises.
+    return 0
 
 
 if __name__ == "__main__":

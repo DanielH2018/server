@@ -23,7 +23,7 @@ from _helpers import copy_digest_inputs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, REPO
+from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -219,9 +219,6 @@ def _render_tree_copy(
     """
     for role in (TAG, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
-    helper = tree / cluster.FLUX_JOB_CONNECT.relative_to(REPO)
-    helper.parent.mkdir(parents=True)
-    shutil.copy(cluster.FLUX_JOB_CONNECT, helper)
     if edit_deployment:
         builder = tree / "k8s" / "roles" / TAG / BUILDER_FILE
         text = builder.read_text()

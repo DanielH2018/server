@@ -107,11 +107,26 @@ under the same subdirectory names, after every pass that edits rendered text. Th
 `patches`. A placeholder render refuses a tag that vendors files and whose own render holds a
 placeholder, because Flux would then substitute into the upstream bytes. No `$` in those bytes
 is escaped. `tests/_k8s_render.py:rendered_docs` reads `render_tag`'s output, which
-holds no vendored file, so the fleet guards never read them. H1's *Vendored upstream manifests*
-(`docs/archive/host/h1-cluster-config-to-flux.md`) says why that is accepted. The
+holds no vendored file, so the fleet guards never read them
+(*Vendored upstream manifests*, below, says why that is accepted). The
 one exception is the per-container resources guard in
 `tests/k8s/workloads/test_namespace_resource_defaults.py`, which reads each vendored workload with its
 patches applied.
+
+### Vendored upstream manifests
+
+The fleet guards do not read a vendored upstream file, and that is accepted. The `sha256` pin in
+the role's defaults ties the bytes to upstream's release. The publish census names the objects
+whose loss matters, and `probe.py health` resolves the vendored workloads
+(`scripts/diagnostics/probe_lib/health_vendored.py`). To make upstream's objects meet every guard
+would take a patch per object, and each refresh would have to merge those patches again.
+
+A vendored file is never edited. A change to an upstream object is a Kustomize patch, and a field
+a controller writes at runtime, such as `caBundle`, stays undeclared. A tag that
+vendors files never substitutes, so a tag that needs a secret in its manifests is a tag of its
+own.
+
+### What a render with `--role` adds
 
 A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` and
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
@@ -273,8 +288,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   a builder's source reads every file `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
-  The files are unlabelled. `ctx` also carries `flux_job_image`, `flux_job_connect`,
-  `flux_job_kube`, `flux_job_parse` and `flux_job_verify`.
+  The files are unlabelled. `ctx` also carries `flux_job_image`.
   `scripts/renderer/renderer_lib/ordering.py:ships_jobs` reads the builder's syntax for the
   function, so the publish census allows `<tag>-verify` without a render.
 - **The claims and declared Secrets.** `k8s_claims` and `render_secrets` stay role defaults.
@@ -1044,9 +1058,9 @@ they belong to the host plane (*Render a host package*).
 
 ## Render a host package
 
-Host mode renders one host's package, and package mode renders one shared package. The plan
-is [H3, Pi pilot](../archive/host/h3-pi-pilot.md), whose *Shared names for the host
-slices* fixes the source tree.
+Host mode renders one host's package, and package mode renders one shared package. Each reads the
+source tree under `hosts/`: `<host>/`, `packages/<name>/`, `components/<name>/`, `lib/` and
+`keys/`.
 
 ```bash
 uv run python scripts/renderer/homelab_render.py host --host daniel-pi --out /tmp/h3
@@ -1129,21 +1143,51 @@ under `/usr/bin/python3`. Its `version` is `${HOMELAB_VERSION}`, which `nfpm` ex
 builder's environment, so two commits with the same tree render the same spec. Every package
 is `arch: all`. The spec sets `version_schema: none`, so `nfpm` keeps the version as
 given. Its default, `semver`, builds `0.5513+gc9db6da8cdee` as `0.5513.0+gc9db6da8cdee`, which
-differs from the form H3's *Package rules* states.
+differs from the form the builder publishes.
+
+### Shared names for the host slices
+
+Every host package uses these names:
+
+- A script installs in `/usr/lib/homelab/`.
+- A unit installs in `/usr/lib/systemd/system/` and is named `homelab-*`, because reconcile and
+  `prerm` act on that prefix alone. A drop-in on another package's unit is
+  `/usr/lib/systemd/system/<unit>.d/50-homelab.conf`.
+- An enable link is a symlink to `../<unit>` under `<target>.wants/`. systemd adds a `Wants=` for a
+  symlink only. Each host package ships its own links, so a host arms a shared timer by shipping
+  its link.
+- A unit that reads a secret declares `Wants=` and `After=homelab-secrets.service`, never
+  `Requires=`. It loads a credential with `LoadCredential=<name>:/run/credstore/<key>`.
+- A writer of textfile metrics never creates `/var/lib/node-exporter-textfile`.
 
 ### Host mode renders no secret
 
-Only cluster mode has a substitution step after it, so only cluster mode renders placeholders
-and escapes `$`.
+Host mode has no substitution step after it, so it renders no placeholder and escapes no `$`. The
+two kinds of file in *Secret-bearing files*, below, are the exception.
 
 - Host mode withholds every top-level key name of `secrets/secrets.yml` from every layer,
   through `render_context`'s `withhold` keyword, and resolves under the strict undefined class.
   An inventory value that reads a secret is dropped with it.
 - A template that reads a secret, or a value aliasing one, fails the render. The error names
   the secret key.
-- A `${` in a host template is shell, and renders byte for byte. Host mode imports nothing
-  from `placeholders.py`.
+- A `${` in a host template is shell, and renders byte for byte.
 
 `scripts/renderer/tests/host/test_renderer_host_mode.py` proves both halves. The secret pair goes
 red when the withholding is removed, because each fixture gives the secret's name a value in a
 layer.
+
+### Secret-bearing files
+
+Two kinds of host file hold a secret reference, and the renderer writes each reference as
+`${<key>}` with cluster mode's `$$` escape (`scripts/renderer/renderer_lib/host_outputs.py`):
+
+- **A declared output.** A spec lists the file under `outputs:`. It installs under
+  `/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
+- **A Compose file.** A file entry marked `compose: true` installs under
+  `/usr/lib/homelab/compose/`, and Compose substitutes it.
+
+Each file passes through exactly one substitution, because a second pass would read an escaped `$$`
+as a reference. The package ships a symlink at the output's path. When another package owns that
+path, set `link: false` and name the output in a drop-in on the consumer's unit, because `dpkg`
+refuses a file over another package's file. Set `persist: true` only for a consumer that starts
+before the decrypt can run. `/var/lib/homelab-secrets` then keeps the plaintext across a reboot.

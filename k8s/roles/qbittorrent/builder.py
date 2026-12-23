@@ -6,7 +6,7 @@ pod, so their ServiceAccount has no Role and their pods mount no token.
 """
 
 from renderer.builders import edge, servarr, wireguard, workload
-from renderer.builders.payload import opaque_secret, role_file
+from renderer.builders.payload import opaque_secret, role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import (
@@ -216,7 +216,7 @@ def deployment(ctx: Context) -> Manifest:
 
 
 def prefs_check_configmap(ctx: Context) -> Manifest:
-    """The drift check's code: `prefs_check.py` and the `apply_prefs.py` it imports.
+    """The drift check's code: `prefs_check.py` and what it imports.
 
     No secret goes in here. The WebUI login reaches the pod from the
     `qbittorrent-prefs-check` Secret through `secretKeyRef`.
@@ -225,10 +225,7 @@ def prefs_check_configmap(ctx: Context) -> Manifest:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": PREFS_CHECK, "namespace": ctx["k8s_namespace"]},
-        "data": {
-            "prefs_check.py": role_file(ctx, "files/prefs_check.py") + "\n",
-            "apply_prefs.py": role_file(ctx, "files/apply_prefs.py") + "\n",
-        },
+        "data": role_scripts(ctx, "files/prefs_check.py"),
     }
 
 
@@ -499,10 +496,7 @@ def script_job(
     scripts = script_configmap(
         namespace,
         name,
-        {
-            "flux_job_connect.py": ctx["flux_job_connect"],
-            JOB_SCRIPT: role_file(ctx, f"files/{JOB_SCRIPT}", rstrip=False),
-        },
+        role_scripts(ctx, f"files/{JOB_SCRIPT}"),
     )
     spec = {
         **head,

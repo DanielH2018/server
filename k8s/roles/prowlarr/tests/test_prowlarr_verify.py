@@ -25,7 +25,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, REPO
+from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -140,15 +140,12 @@ def stubs(tmp_path_factory):
 def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
 
-    The seeds' file reads take arr-notification, `cluster-vars.source` and `flux_job_connect.py`,
-    so the copy holds those too, laid out as the repo lays them out.
+    The seeds' file reads take arr-notification and `cluster-vars.source`, so the copy holds
+    those too, laid out as the repo lays them out.
     """
     roles = tree / "k8s" / "roles"
     for role in (TAG, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, roles / role)
-    helper = tree / cluster.FLUX_JOB_CONNECT.relative_to(REPO)
-    helper.parent.mkdir(parents=True)
-    shutil.copy(cluster.FLUX_JOB_CONNECT, helper)
     copy_digest_inputs(tree)
     if edit_policy:
         builder = roles / TAG / BUILDER_FILE
@@ -275,7 +272,7 @@ def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
 
 
 def test_the_verify_job_reads_no_other_roles_file():
-    """The helper and the image come from `render_tag`, never a read of another role's file.
+    """The Job's image comes from `render_tag`, never a read of another role's file.
 
     A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
     changes, and `land.sh`'s cross-role scan reads the builder too.
@@ -287,5 +284,5 @@ def test_the_verify_job_reads_no_other_roles_file():
         if isinstance(node, ast.FunctionDef) and node.name == "verify_job"
     ]
     segment = ast.get_source_segment(source, verify_job)
-    assert segment and "role_file(" in segment
+    assert segment and "role_scripts(" in segment
     assert cross_role_files(segment) == []

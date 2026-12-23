@@ -33,7 +33,7 @@ cluster's own key (`cluster_vars_files`). Each member needs a rule in `FOOTPRINT
 names the tags its files count for. A deploy tag may not take the root's name, a member's
 name, a name in `RESERVED_NAMES` or a per-tag kind's suffix (`reserved_tags`).
 
-The classification `digests` applies is D6's *What a footprint counts*:
+The classification `digests` applies:
 
 - a tag's own directories count for it, each per-tag suffix stripped, and so does
   `flux/<tag>.yaml`. Its `own` digest covers `cluster/<tag>/` alone;
@@ -46,8 +46,8 @@ Kustomization's edges, and a cycle among them fails the render, as `suspend: fal
 any Flux object (`suspension.py`, C3 *Suspension*).
 
 This module imports neither Ansible nor Jinja, so `promote.py check-bundle` reads
-`SHARED_KINDS` and the file names from it. The plan is
-docs/archive/deploy/d2-first-leaf.md, *Publication and verification*.
+`SHARED_KINDS` and the file names from it.
+docs/deploy/flux-deploy-plane.md, *The bundle*, is the operator's view.
 """
 
 import hashlib
@@ -135,14 +135,13 @@ class FootprintFacts:
     substituting: frozenset[str]
 
 
-# Each SHARED_KINDS member to the deploy tags its files count for. D6's *What a footprint
-# counts* states the rule each member gets, such as `cluster-vars` counting for every
-# substituting tag. `rules_missing` and its census test fail a member without one.
+# Each SHARED_KINDS member to the deploy tags its files count for. For example,
+# `cluster-vars` counts for every substituting tag. `rules_missing` and its census test fail a member without one.
 FOOTPRINT_RULES: dict[str, Callable[[FootprintFacts], Iterable[str]]] = {
     CLUSTER_VARS: lambda facts: facts.substituting,
     # The soak judges the tags and changes none of them; C2 adds it to any set holding a tag.
     "soak": lambda facts: (),
-    # Its Namespace and LimitRange admit every tag's pods (D6, *What a footprint counts*).
+    # Its Namespace and LimitRange admit every tag's pods.
     HOMELAB_NAMESPACE: lambda facts: facts.tags,
 }
 
@@ -199,7 +198,7 @@ def tag_kustomization(
     health_check_exprs: list | None = None,
     orphan: bool = True,
 ) -> dict:
-    """The Kustomization `tag`, as D2's *The per-tag Kustomization* shows it.
+    """The per-tag Kustomization of `tag`.
 
     Args:
         tag: The Kustomization's name and its directory under `cluster/`: a deploy tag, or

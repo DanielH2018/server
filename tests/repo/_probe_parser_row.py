@@ -31,7 +31,7 @@ CLI_PARSER_NAMES_NO_SUBCOMMAND = Census(
         "Each probe.py subcommand declares its parser once, as a `Subcommand` in the probe_lib "
         "module that backs it, and `subcommands.py` lists the declarations. A subparser built "
         "in `cli_parser.py` is a second registration path: its name, help and arguments drift "
-        "from the module that reads them, and the file grows back to its line cap. Declare "
+        "from the module that reads them, and `cli_parser.py` grows with every probe. Declare "
         "the subcommand in its own module and add it to `subcommands.SUBCOMMANDS`."
     ),
     files=lambda: [CLI_PARSER],

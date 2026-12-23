@@ -8,7 +8,7 @@
 A package lists its components, and may carry files and defaults of its own, laid out as a
 component's are. A component directory under `hosts/components/` holds a `component.yml`::
 
-    defaults: {name: value}         # beneath the shared vars files (H3, *Component variables*)
+    defaults: {name: value}         # beneath the shared vars files
     component: k3s-server           # its defaults sit below `defaults`; `component:<path>` loads from it
     files:
       - {src: templates/x.sh.j2, dst: /usr/lib/homelab/x, mode: "0755"}
@@ -34,10 +34,11 @@ entry, no enable link and no ufw rule.
 A component may list `depends:`, `Depends` entries its package gains.
 A package spec may also list `maintainer_scripts`, each rendered from
 `hosts/lib/maintainer-scripts/<name>.j2` into the package's `scripts/`, outside `root/`, and
-named in `nfpm.yaml`'s `scripts:` (H3, *Package rules*).
+named in `nfpm.yaml`'s `scripts:`.
 
-Host mode renders no secret, except in two kinds of file (H4, *Secret-bearing files*): a
-spec's declared `outputs:` and its `compose: true` files render a secret reference as `${<key>}`
+Host mode renders no secret, except in two kinds of file (docs/deploy/homelab-render.md,
+*Secret-bearing files*): a spec's declared `outputs:` and its `compose: true` files render a
+secret reference as `${<key>}`
 with C1's escape, through `host_outputs.py`. Everywhere else no substitution step follows, so
 the context withholds every secret's name (`lib.secret_store.names`), and resolves under the
 strict undefined class, so an inventory value that reads a secret is dropped too. A template
@@ -103,10 +104,10 @@ from renderer.renderer_lib.host_manifest import (
 )
 
 HOSTS = REPO / "hosts"
-# The per-host ciphertext a package that ships `secrets-unit` carries (H4, *Which ciphertext*).
+# The per-host ciphertext a package that ships `secrets-unit` carries.
 HOST_SOPS = SECRETS_DIR / "hosts"
 
-# Every host package runs reconcile under /usr/bin/python3 (H3, *Package rules*).
+# Every host package runs reconcile under /usr/bin/python3.
 HOST_DEPENDS = ("python3 (>= 3.14)",)
 # A host, package or component name becomes a directory under `hosts/`, so it is one plain
 # path piece: no `/`, no `..`, no leading dot or dash.

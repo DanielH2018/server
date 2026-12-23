@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "longhorn-reconcile"
@@ -39,16 +39,7 @@ def configmap(ctx: Context) -> Manifest:
         "metadata": _metadata(ctx),
         "data": {
             "tiers.json": json.dumps(tiers, sort_keys=True),
-            "longhorn_reconcile.py": role_file(ctx, "files/longhorn_reconcile.py")
-            + "\n",
-            "flux_job_connect.py": repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_connect.py"
-            )
-            + "\n",
-            "flux_job_kube.py": repo_file(
-                ctx, "scripts/renderer/job_files/flux_job_kube.py"
-            )
-            + "\n",
+            **role_scripts(ctx, "files/longhorn_reconcile.py"),
         },
     }
 

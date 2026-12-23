@@ -1,4 +1,4 @@
-"""A window opened on `ventilation_advice` is not told to close by `close_window_advice`.
+"""The open and close window advice agree, and a smoke verdict names its pollutants.
 
 Run: uv run pytest k8s/roles/home-assistant/tests/test_ventilation_properties.py
 """
@@ -41,3 +41,12 @@ def test_a_window_opened_on_advice_is_not_told_to_close(
         VENT, "close_window_advice", indoor, outdoor, outdoor_pm, False, **caps
     )
     assert opened == "none" or closed == "none", f"advised {opened}, then {closed}"
+
+
+@given(pm2_5=particulates, pm10=particulates)
+def test_the_smoke_verdict_names_exactly_the_pollutants_over_their_caps(pm2_5, pm10):
+    named = render_macro(VENT, "outdoor_pm_over", pm2_5, pm10)
+    verdict = render_macro(VENT, "close_window_advice", 72, 65, pm2_5, False, pm10)
+    assert (verdict == "smoke") is (named != "")
+    assert ("PM2.5" in named) is (pm2_5 > 25)
+    assert ("PM10" in named) is (pm10 > 50)

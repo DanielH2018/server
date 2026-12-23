@@ -3,8 +3,7 @@
 `VOCABULARIES` is the registry: each closed vocabulary, the module and symbol that own it, and
 its members as the owner defines them. A tuple, set or list literal of two or more strings, all
 members of one vocabulary, is a copy; the owner itself and the code under a `tests/` directory
-are out of scope. The row sits in its own module because `test_census_rows_text.py` is near
-the cap for a test module.
+are out of scope.
 """
 
 import ast

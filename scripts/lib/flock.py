@@ -42,26 +42,34 @@ def lock_file(path: str) -> int | None:
 def lock_below(paths: list[str], cap: int) -> int | None:
     """Lock one free file of `paths` while others hold fewer than `cap` of them.
 
-    It locks every free file before it counts, so no other process can take one in between,
-    then keeps the first and closes the rest.
+    It locks free files until those left are fewer than `cap`, which bounds what others hold,
+    then keeps the first and closes the rest. It locks no more than that, and stops at the
+    `cap`th file it finds held, because a file it locks only to count refuses any other process
+    that tries at that moment.
 
     Returns:
         The locked descriptor, or None while others hold `cap` or more of the files.
 
     Raises:
-        OSError: A file can be neither opened nor created.
+        OSError: A file it tried can be neither opened nor created.
     """
     fds = []
+    held = 0
+    proof = max(1, len(paths) - cap + 1)
     try:
         for path in paths:
+            if len(fds) == proof or held >= cap:
+                break
             fd = lock_file(path)
-            if fd is not None:
+            if fd is None:
+                held += 1
+            else:
                 fds.append(fd)
     except OSError:
         for fd in fds:
             os.close(fd)
         raise
-    keep = fds[0] if fds and len(paths) - len(fds) < cap else None
+    keep = fds[0] if len(fds) == proof else None
     for fd in fds:
         if fd != keep:
             os.close(fd)

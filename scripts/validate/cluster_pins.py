@@ -25,8 +25,8 @@ while the role file stays put. That scan matches the key at any indent, as YAML 
 `{key: v}`, in every YAML file under `k8s/` and `estate/`, in `hosts/vars.yml` and in each
 `hosts/<host>/vars.yml`. A `-e` passed at run time is outside its reach.
 
-There is no bypass. The plan is docs/archive/host/h1-cluster-config-to-flux.md,
-*CI checks on the pins*, and docs/deploy/landing/landing.md says what to do with a refused PR.
+There is no bypass. docs/deploy/landing/landing.md, *A cluster pin moves forward, one step, alone in
+its PR*, says what to do with a refused PR.
 
 - **A k3s downgrade.** `k3s_version` is a forward-only pin of its own kind (H6.3c). A decrease
   is refused unless `k3s_downgrade_acknowledged` in the same file equals the new pin, and a

@@ -30,8 +30,6 @@ class CheckoutLags(Unavailable):
     """
 
 
-# `scripts/lib/exit_codes.py:USAGE_ERROR`, which the daemon cannot import.
-USAGE_ERROR = 64
 _USAGE_LINE = re.compile(r"^usage:", re.M)
 CHECKOUT_LAGS = (
     "the checkout has not yet synced the code this daemon calls;"
@@ -62,7 +60,7 @@ class UsageErrors:
     def failed(self, argv: list[str], rc: int, stderr: str) -> Unavailable:
         """The error for `argv` exiting `rc` with `stderr`."""
         usage = _USAGE_LINE.search(stderr)
-        if rc != USAGE_ERROR or usage is None:
+        if rc != os.EX_USAGE or usage is None:
             self._since.pop(tuple(argv), None)
             return Unavailable(f"{argv[0]} exited {rc}: {stderr.strip()[:200]}")
         now = self._now()

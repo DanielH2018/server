@@ -1,0 +1,40 @@
+{
+  "receiver": "discord",
+  "status": "firing",
+  "groupLabels": {"service": "daniel-pi"},
+  "commonLabels": {"service": "daniel-pi", "severity": "warning"},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager.observability:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {"alertname": "PiLoadHigh", "instance": "daniel-pi", "job": "node-pi", "origin": "daniel-pi", "service": "daniel-pi", "severity": "warning"},
+      "annotations": {
+        "summary": "daniel-pi: the 5-minute load is 1.60 per core.",
+        "description": "daniel-pi has a 5-minute load average of 1.60 per core, over 1.5. Read `top` on the host for the process behind it."
+      },
+      "startsAt": "2026-11-15T03:30:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "status": "firing",
+      "labels": {"alertname": "ScrapeTargetFlapping", "instance": "daniel-pi", "job": "node-pi", "service": "daniel-pi", "severity": "warning"},
+      "annotations": {
+        "summary": "node-pi: Prometheus's scrapes of the target daniel-pi keep failing.",
+        "description": "Read the host's load and memory, then the exporter pod's restarts and log."
+      },
+      "startsAt": "2026-11-15T03:40:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "status": "firing",
+      "labels": {"alertname": "ScrapeTargetFlapping", "instance": "daniel-pi:9323", "job": "dockerd-pi", "service": "daniel-pi", "severity": "warning"},
+      "annotations": {
+        "summary": "dockerd-pi: Prometheus's scrapes of the target daniel-pi:9323 keep failing.",
+        "description": "Read the host's load and memory, then the exporter pod's restarts and log."
+      },
+      "startsAt": "2026-11-15T03:41:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

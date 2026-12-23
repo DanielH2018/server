@@ -1,8 +1,4 @@
-"""The ssh census row: a script under `scripts/` takes its ssh command line from `lib.ssh`.
-
-The row sits in its own module because `test_census_rows_python.py`, which imports it into
-`ROWS`, is at the cap for a test module.
-"""
+"""The ssh census row: a script under `scripts/` takes its ssh command line from `lib.ssh`."""
 
 import ast
 import re

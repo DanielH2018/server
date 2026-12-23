@@ -74,9 +74,7 @@ UV="/home/{{ sys_user }}/.local/bin/uv"
 # Outside $REPO so the primary checkout never lists it, and outside .claude/worktrees/, which the
 # pruner sweeps.
 TREE="/var/lib/homelab/docs-refresh.d/tree"
-# A copy of docs_host_site_dir from k8s/roles/docs, which the renderer does not load; a test holds
-# them equal.
-SITE_DIR="/home/{{ sys_user }}/docs-site"
+SITE_DIR="{{ docs_host_site_dir }}"
 PR_BRANCH_PREFIX="docs-refresh/"
 
 # Kept OUTSIDE $TREE because the next run's prepare_tree cleans it.
@@ -112,9 +110,13 @@ on_exit() {
   rm -f "${LOG:-}"
   # `status=` marks a host check's verdict in syslog and Loki; the message lives only in this line.
   log "status=${PUSH_STATUS} ${PUSH_MSG}"
-  # Every exit path reaches this trap, so every run writes the textfile.
-  write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || log "textfile write failed (status=${PUSH_STATUS})"
+  # Every exit path reaches this trap, so every run writes the textfile. The exit below replaces the
+  # path's own code: a DOWN is the verdict, and a failed unit would also page SystemdUnitsFailed.
+  write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
+    log "textfile write failed (status=${PUSH_STATUS})"
+    exit 1
+  }
+  exit 0
 }
 trap on_exit EXIT
 
@@ -206,8 +208,17 @@ keep_tree_evidence() {
   } >>"$FAILURE_LOG" 2>/dev/null || return 0
 }
 
-{% from 'cron-worktree.j2' import prepare_tree_function with context %}
-{{ prepare_tree_function('docs-refresh') }}
+# `clean -ffdx`: -x drops ignored files that keep a role directory alive; -ff drops nested repos.
+# The worktree is locked against prune; `add -f -f` re-adds one whose directory went missing.
+prepare_tree() {
+  if ! git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1; then
+    rm -rf -- "$TREE"
+    git -C "$REPO" worktree add -f -f --detach "$TREE" "$1" >/dev/null 2>&1 || return 1
+    git -C "$REPO" worktree lock --reason "docs-refresh's own tree" "$TREE" >/dev/null 2>&1
+  fi
+  git -C "$TREE" checkout --quiet --force --detach "$1" || return 1
+  git -C "$TREE" clean -ffdxq -e /.venv
+}
 
 # Everything but a fully staged line: an untracked file, or a tracked one left unstaged.
 stray_writes() { git status --porcelain | grep -v '^[AMDR]  ' | head -c 300 | tr '\n' ' '; }
@@ -219,10 +230,10 @@ cd "$TREE" || { alert "docs-refresh: $TREE missing"; exit 1; }
 
 # Gated on origin: a failed `gh pr create` leaves docs-refresh/<stamp> pushed with no PR, which an
 # open-PR check misses. Merged branches are deleted, so a surviving head is unlanded work.
-# --regenerable: every byte this run commits is generated, so a previous PR that conflicts
-# with master is closed with its branch, and this run regenerates its content.
+# It closes a previous PR that conflicts with master and deletes its branch: every byte this run
+# commits is generated, so this run regenerates that PR's content.
 UNLANDED="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py unlanded \
-  --prefix "$PR_BRANCH_PREFIX" --regenerable 2>&1)"
+  --prefix "$PR_BRANCH_PREFIX" 2>&1)"
 UNLANDED_RC=$?
 [ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && log "docs-refresh: $UNLANDED"
 if [ "$UNLANDED_RC" -ne 0 ]; then
