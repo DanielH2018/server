@@ -6,8 +6,9 @@ Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the ref
 rebuilds the site, and publishes the diff through a PR that a detached landing merges.
 
 - **Scope:** two derived paths and nothing else — `docs/reference/` and
-  `docs/assets/generated/`; a write outside them degrades the run. Every step runs in the cron's own worktree,
-  `/var/lib/homelab/docs-refresh.d/tree`, so the primary checkout is never written.
+  `docs/assets/generated/`; a write outside them degrades the run. Every step runs in the
+  cron's own worktree, `/var/lib/homelab/docs-refresh.d/tree`, so the primary checkout is
+  never written.
 - **Mode:** degrade, never abort. A failing generator sets `GENERATORS_OK=0`, publishes what
   succeeded and reports DOWN. A red test suite still exits 1. The timer's enable link arms it,
   and dropping the link from a package version, or reverting this component, stops the timer

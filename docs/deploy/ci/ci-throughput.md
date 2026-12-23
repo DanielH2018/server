@@ -164,6 +164,11 @@ on and `tests/xdist_width.py` sizes `-n auto` by.
   own artifact `pytest-plan-tables`, with their digest as a job output. A leg that cannot take
   them, or holds other ones, fails: legs packed from different tables would leave modules in
   no leg. A landing fetches once for each host test run it starts.
+- **The stored form.** The affected-tests table holds `missing`, the import probes a module
+  did not find, factored into import roots and dotted names
+  (`scripts/dev/affected_lib/table.py:Missing`,
+  [#12212](https://github.com/DanielH2018/server/issues/12212)). On 2026-12-17 it took 4.05 MB,
+  and replaying 1,637 master commits it lost no module and added none.
 - **Age.** `scheduled_report.py watch`, which every scheduled workflow's report job runs,
   opens `The nightly test tables are older than three days` when the newest stored pair is
   older than `suite_tables.MAX_AGE`.
