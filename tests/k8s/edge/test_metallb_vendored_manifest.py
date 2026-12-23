@@ -6,9 +6,9 @@ does not declare, which rolls the controller and every speaker pod at the promot
 refresh to a release that drops them would do the same on the next bump, so the check runs on the
 file, not only on the census before the flip.
 
-The role's two patches give the controller and the speaker requests and a CPU limit, so neither
-pod runs BestEffort; the tests at the bottom hold each patch's memory request
-equal to its defaults key. tests/k8s/workloads/test_namespace_resource_defaults.py holds every key but
+The role's two patches give the controller and the speaker `homelab-critical`, requests and a CPU
+limit, so neither pod sits at priority 0 or runs BestEffort; the tests at the bottom hold the class,
+and each patch's memory request equal to its defaults key. tests/k8s/workloads/test_namespace_resource_defaults.py holds every key but
 the memory limit, which the operator ruled out on 2026-11-14.
 
 Run: uv run pytest tests/k8s/edge/test_metallb_vendored_manifest.py
@@ -90,6 +90,17 @@ def test_each_patch_requests_its_defaults_value():
             for c in upstream[member]["spec"]["template"]["spec"]["containers"]
         }
         assert container["resources"]["requests"]["memory"] == str(DEFAULTS[key])
+
+
+def test_each_metallb_workload_runs_at_homelab_critical():
+    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
+    # At priority 0 a full node evicts the announcer before every classed app.
+    patches = _patches()
+    classes = {
+        member: patches[member]["spec"]["template"]["spec"].get("priorityClassName")
+        for member in WORKLOADS
+    }
+    assert classes == dict.fromkeys(WORKLOADS, "homelab-critical")
 
 
 def test_the_unpatched_upstream_file_is_flagged(tmp_path):
