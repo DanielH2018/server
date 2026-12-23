@@ -37,6 +37,7 @@ automations: trigger order, `for:` timers across a restart, `mode: restart`, res
 | Part | Job |
 |---|---|
 | `bedroom_sim.py` | Prepares Home Assistant's environment with uv, then starts `bedroom/cli.py` in it |
+| `bedroom/batches.py` | Runs `hunt`'s days in worker processes, and ends them after each batch to free their memory |
 | `bedroom/clock.py` | An event loop that jumps from one timer to the next, so a day needs no waiting |
 | `bedroom/room.py` | The room itself: bulbs, fan, plug, person, readings and radio faults. It outlives a restart |
 | `bedroom/home.py` | Boots, stops and kills Home Assistant with the shipped files |
