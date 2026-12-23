@@ -6,7 +6,6 @@ target from the cluster, and prints the table.
 """
 
 import argparse
-import json
 import subprocess
 from collections.abc import Callable
 
@@ -19,8 +18,13 @@ from diagnostics.probe_lib.b2_api import (
     parse_longhorn_listing,
 )
 
+from lib import observability
 from lib.b2 import AUTHORIZE_URL as B2_AUTHORIZE_URL
+from lib.json_types import as_object, as_object_list
+from lib.k8s_objects import K8sObject
 from lib.kubectl import DEFAULT_CLUSTER, kubectl
+
+VOLUMES_ARGS = ("-n", "longhorn-system", "get", "volumes.longhorn.io", "-o", "json")
 
 type KubectlRun = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -33,23 +37,19 @@ def volume_backup_targets(
     A volume with no target set is returned as "" rather than omitted: absent from the map and
     present-but-blank are different states, and a caller that has to decide which store a
     backup went to needs to tell them apart.
+
+    Raises:
+        observability.Unreadable: kubectl failed, or answered something other than JSON.
     """
     run = _run or (lambda *args: kubectl(cluster, *args))
-    out = run("-n", "longhorn-system", "get", "volumes.longhorn.io", "-o", "json")
+    command = f"kubectl {' '.join(VOLUMES_ARGS)}"
+    out = run(*VOLUMES_ARGS)
     if out.returncode != 0:
-        return {}
-    try:
-        items = json.loads(out.stdout).get("items", [])
-    except json.JSONDecodeError:
-        return {}
-    return {
-        (item.get("metadata") or {}).get("name", ""): (item.get("spec") or {}).get(
-            "backupTargetName"
-        )
-        or ""
-        for item in items
-        if (item.get("metadata") or {}).get("name")
-    }
+        raise observability.Unreadable(f"{command} failed: {out.stderr.strip()}")
+    doc = as_object(observability.parse_json(command, out.stdout), command)
+    items = as_object_list(doc.get("items"), f"{command} items")
+    volumes = [K8sObject.from_item(item) for item in items]
+    return {v.name: v.spec.get("backupTargetName") or "" for v in volumes if v.name}
 
 
 def run_b2_longhorn(ns: argparse.Namespace) -> int:
