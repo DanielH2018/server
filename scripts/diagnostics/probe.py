@@ -65,7 +65,7 @@ Subcommands:
     ha get <api-path>        Raw GET /api/<path>, e.g. `ha get error_log`
     ha trace <id|alias>      Why an automation last ran/no-op'd (per-condition WS trace; alias: why)
     ha verify-automations    Assert every automation in files/automations/ loaded (exit 0 = all loaded)
-    ha verify-entities       Assert every entity in external_entities.yml still exists live
+    ha verify-entities       Assert something still provides every entity in external_entities.yml
     ha-state [--inventory]   Live view of the derived HA state model
     landing [--json]         What would stop a landing now, runs in flight, worktrees + claims
     landing-verdicts [<pr>]  Newest recorded VERDICT line per landed PR, from both k3s hosts
@@ -111,6 +111,7 @@ observability's `CertExpiringSoon` rule).
 
 import argparse
 import shlex
+import subprocess
 import sys
 from collections.abc import Callable
 
@@ -267,10 +268,9 @@ def _dispatch(
     if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:
         try:
             return _routed(ns.cmd, ns)
-        except WrongCluster as exc:
-            # The local kubectl serves another cluster: nothing was read, so exit 75, never the
-            # `fail`
-            # verdict.
+        except (WrongCluster, subprocess.TimeoutExpired) as exc:
+            # The local kubectl serves another cluster, or a read outlasted its timeout: nothing
+            # was read, so exit 75, never the `fail` verdict.
             print(f"{ns.cmd}: {exc}", file=sys.stderr)
             return PROBE_UNREADABLE
     if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:

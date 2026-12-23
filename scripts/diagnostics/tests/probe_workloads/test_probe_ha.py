@@ -5,6 +5,7 @@ than erroring — which reads as "the automation did not fire". `match_automatio
 that, and the WebSocket codec and trace parser are what `ha why` / `ha trace` are built on.
 """
 
+import argparse
 import os
 import subprocess
 
@@ -350,6 +351,43 @@ def test_vanished_snapshot_entities_reports_only_absent_ids():
     # Only snapshot ids missing live are reported; live-only ids are not the gate's business.
     assert vanished_snapshot_entities(snapshot, live) == ["sensor.gone"]
     assert vanished_snapshot_entities(snapshot, list(snapshot)) == []
+
+
+GONE = {"state": "unavailable", "attributes": {"restored": True}}
+DOWN = {"state": "unavailable", "attributes": {}}
+
+
+def test_a_restored_entity_has_no_provider_and_an_unavailable_one_does():
+    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
+    states: list[JsonObject] = [
+        {"entity_id": "sensor.removed", **GONE},
+        {"entity_id": "sensor.battery_flat", **DOWN},
+    ]
+    assert ha.provided_entity_ids(states) == {"sensor.battery_flat"}
+
+
+def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(
+    monkeypatch, tmp_path, capsys
+):
+    snapshot = tmp_path / "external_entities.yml"
+    snapshot.write_text("entities:\n  - sensor.a\n  - sensor.b\n  - sensor.c\n")
+    monkeypatch.setattr(ha, "EXTERNAL_ENTITIES_YAML", str(snapshot))
+    monkeypatch.setattr(ha, "ha_token", lambda: "token")
+    monkeypatch.setattr(
+        ha,
+        "ha_states",
+        lambda token: [
+            {"entity_id": "sensor.a", **DOWN},
+            {"entity_id": "sensor.b", **GONE},
+        ],
+    )
+    ns = argparse.Namespace(ha_cmd="verify-entities", dry_run=False)
+    assert ha.run_ha(ns) == 1
+    head, *rest = capsys.readouterr().out.splitlines()
+    assert head.endswith("1 absent, 1 restored")
+    absent, restored = "\n".join(rest).split("Restored, ")
+    assert "sensor.c" in absent and "sensor.b" not in absent
+    assert "sensor.b" in restored and "do not refresh" in restored
 
 
 def test_verify_entities_snapshot_path_exists():

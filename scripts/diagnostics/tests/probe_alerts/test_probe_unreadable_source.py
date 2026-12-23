@@ -17,7 +17,7 @@ import pytest
 
 from diagnostics import probe
 from diagnostics.probe_lib import core, health_docker, readonly_rbac, vip_placement
-from lib.exit_codes import TEMP_FAIL, contract
+from lib.exit_codes import FAILED, PROBE_NOT_APPLICABLE, TEMP_FAIL, contract
 from _probe_health_fixtures import current_checkout
 from diagnostics.probe_lib import health
 from lib import kubectl
@@ -57,12 +57,17 @@ def test_a_failed_fetch_exits_temp_fail_with_the_failure_on_stderr(monkeypatch, 
 
 
 @pytest.mark.parametrize(
+    "body",
+    ["null", '{"status": "error", "errorType": "bad_data", "error": "parse error"}'],
+    ids=["null", "error-envelope"],
+)
+@pytest.mark.parametrize(
     "argv",
     [["metric", "up"], ["loki-query", '{app="x"}'], ["targets"], ["targets", "--pi"]],
 )
-def test_a_json_null_body_exits_temp_fail(monkeypatch, argv):
+def test_a_body_that_is_no_success_envelope_exits_temp_fail(monkeypatch, argv, body):
     def run(cmd, *args, **kwargs):
-        out = "example.test\n" if cmd[0] == "sops" else "null"
+        out = "example.test\n" if cmd[0] == "sops" else body
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -106,6 +111,19 @@ def test_an_ssh_failure_under_health_docker_is_not_reported_missing(
     assert "MISSING" not in captured.out
     assert rc == TEMP_FAIL
     assert "Connection refused" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [(PI_SERVICE, FAILED), ("definitely-not-a-service", PROBE_NOT_APPLICABLE)],
+)
+def test_a_container_docker_does_not_hold_is_graded_by_the_inventory(
+    monkeypatch, name, code
+):
+    """Docker answered, so a declared service is missing and an undeclared name is a skip."""
+    absent = _failing_transport(f"Error: No such object: {name}", 1)
+    monkeypatch.setattr(subprocess, "run", absent)
+    assert _exit_code(lambda: probe.main(["health", name, "--docker"])) == code
 
 
 def test_unparseable_inspect_output_under_health_docker_is_not_reported_missing(

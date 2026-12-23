@@ -57,6 +57,43 @@ def _decided_at(func, anchor):
     return any(DECIDED in line for line in lines[start : end + 1])
 
 
+def _vip_placement_on(node, tmp_path, monkeypatch, *, reads):
+    """`vip-placement`'s exit code on a kubectl whose one node is `node`.
+
+    `reads` answers each kubectl call after the `get nodes` that identifies the cluster.
+    """
+    kubeconfig = tmp_path / "kubeconfig"
+    kubeconfig.write_text("apiVersion: v1\n")
+    monkeypatch.setenv("KUBECONFIG", str(kubeconfig))
+    monkeypatch.setattr(shutil, "which", lambda name, path=None: f"/usr/bin/{name}")
+    nodes = json.dumps({"items": [{"metadata": {"name": node}}]})
+
+    def run(argv, **_):
+        if argv[-4:] == kubectl.nodes_args():
+            return subprocess.CompletedProcess(argv, 0, nodes, "")
+        return reads(argv)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    # The identity read is cached per process; a cached `prod` would skip the stub above.
+    kubectl.forget_served_cluster()
+    try:
+        return _exit_code(lambda: probe.main(["vip-placement"]))
+    finally:
+        kubectl.forget_served_cluster()
+
+
+def test_a_kubectl_read_that_times_out_in_a_handler_exits_unreadable(
+    tmp_path, monkeypatch, capsys
+):
+    def hang(argv):
+        raise subprocess.TimeoutExpired(argv, 60.0)
+
+    rc = _vip_placement_on("daniel-box", tmp_path, monkeypatch, reads=hang)
+    err = capsys.readouterr().err
+    assert rc == PROBE_UNREADABLE
+    assert "timed out after 60.0 seconds" in err
+
+
 def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
     tmp_path, monkeypatch, capsys
 ):
@@ -64,24 +101,13 @@ def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
 
     `lib.kubectl.kubectl` refuses before it runs anything, so nothing about the VIPs was read.
     """
-    kubeconfig = tmp_path / "kubeconfig"
-    kubeconfig.write_text("apiVersion: v1\n")
-    monkeypatch.setenv("KUBECONFIG", str(kubeconfig))
-    monkeypatch.setattr(shutil, "which", lambda name, path=None: f"/usr/bin/{name}")
-    stage_nodes = json.dumps({"items": [{"metadata": {"name": "daniel-stage"}}]})
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda argv, **_: subprocess.CompletedProcess(argv, 0, stage_nodes, ""),
-    )
-    # The identity read is cached per process; a cached `prod` would skip the stub above.
-    kubectl.forget_served_cluster()
-    try:
-        rc = _exit_code(lambda: probe.main(["vip-placement"]))
-    finally:
-        kubectl.forget_served_cluster()
+
+    def no_read(argv):
+        raise AssertionError(f"read the wrong cluster: {argv}")
+
+    rc = _vip_placement_on("daniel-stage", tmp_path, monkeypatch, reads=no_read)
     err = capsys.readouterr().err
-    if _decided_at(probe._dispatch, "except WrongCluster"):
+    if _decided_at(probe._dispatch, "except (WrongCluster"):
         return
     assert rc == PROBE_UNREADABLE, f"a WrongCluster refusal exited {rc}"
     assert kubectl.cluster_refusal("prod", "stage") in err

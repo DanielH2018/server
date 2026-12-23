@@ -25,6 +25,7 @@ from collections.abc import Set as AbstractSet
 from typing import TypedDict
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import (
     JsonObject,
@@ -250,7 +251,11 @@ def vip_placement_args() -> list[list[str]]:
 
 
 def run_vip_placement(ns: argparse.Namespace) -> int:
-    """Assert every ETP=Local VIP is backed on the node that announces it."""
+    """Assert every ETP=Local VIP is backed on the node that announces it.
+
+    Raises:
+        observability.Unreadable: one of the five reads failed.
+    """
     calls = vip_placement_args()
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     if getattr(ns, "dry_run", False):
@@ -260,7 +265,9 @@ def run_vip_placement(ns: argparse.Namespace) -> int:
 
     def items(args: list[str]) -> list[JsonObject]:
         data = kubectl_json(cluster, *args)
-        return as_object_list((data or {}).get("items"), "kubectl items")
+        if data is None:
+            raise observability.Unreadable(f"kubectl {' '.join(args)} failed")
+        return as_object_list(data.get("items"), "kubectl items")
 
     services, slices, adverts, nodes, workloads = (items(args) for args in calls)
     text, code = format_vip_placement(

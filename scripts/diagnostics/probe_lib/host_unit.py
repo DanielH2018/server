@@ -140,14 +140,24 @@ def journal_result(entries: Sequence[Entry]) -> str | None:
 
 
 def report(doc: dict, base: str, *, now: float, last: int) -> tuple[str, int]:
-    """The text view and the exit code for one read of the unit's host."""
+    """The text view and the exit code for one read of the unit's host.
+
+    Raises:
+        observability.Unreadable: systemd gave no LoadState for the service or its timer.
+    """
     show = doc.get("show") or {}
     service = show.get(f"{base}.service") or {}
     timer = show.get(f"{base}.timer") or {}
     host = doc.get("host")
-    if service.get("LoadState") != "loaded":
+    for name, unit in ((f"{base}.service", service), (f"{base}.timer", timer)):
+        # systemd answers LoadState for every name, so a missing one is a failed read.
+        if not unit.get("LoadState"):
+            raise observability.Unreadable(
+                f"unit: systemd on {host} gave no LoadState for {name}"
+            )
+    if service["LoadState"] != "loaded":
         return (
-            f"unit: {base}.service is {service.get('LoadState') or 'unreadable'} on {host}",
+            f"unit: {base}.service is {service['LoadState']} on {host}",
             PROBE_FAILED,
         )
     problems = []
@@ -172,7 +182,7 @@ def report(doc: dict, base: str, *, now: float, last: int) -> tuple[str, int]:
         f"  last start {_or_never(service.get('ExecMainStartTimestamp'))}",
         f"  last end   {_or_never(service.get('ExecMainExitTimestamp'))}",
     ]
-    if timer.get("LoadState") == "loaded":
+    if timer["LoadState"] == "loaded":
         row = (doc.get("timers") or {}).get(f"{base}.timer") or {}
         nxt = row.get("next") or 0
         # A monotonic timer schedules its next trigger only once its service run ends.

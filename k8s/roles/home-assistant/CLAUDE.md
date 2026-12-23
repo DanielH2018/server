@@ -60,7 +60,11 @@ See repo-root `CLAUDE.md` for shared conventions, and
   (`state/external_entities.yml`) that only `ha_state_model.py refresh` rewrites, so a name
   that stopped existing reads like one that resolves. Three features sat inert behind clean
   validation for weeks. Run `probe.py ha verify-entities` as a post-deploy gate,
-  and fix the config before refreshing the snapshot.
+  and fix the config before refreshing the snapshot. The gate also fails on an entity Home
+  Assistant still lists as `unavailable` but only restored
+  (`scripts/diagnostics/probe_lib/ha.py:provided_entity_ids`).
+- **A PR that removes or renames an automation, script or helper drops the old id's line from
+  `state/external_entities.yml`**, where it has one.
 - **`| float(0)` and `unknown` in an exclusion list hide a dead entity**, converting a crash
   into a permanent wrong answer. Treat both idioms as suspects when reviewing HA Jinja.
 - **HA lists Repairs only over the WebSocket API**, so a probe or a clear needs a WebSocket

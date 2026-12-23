@@ -446,19 +446,19 @@ def run_health(
     Pi's `--docker` path and a guessed workload name stay on the rollout verdict alone.
     """
     if docker:
-        # A failed ssh or unparseable inspect is a read that did not happen, not an absent
-        # container:
-        # reporting `[]` printed MISSING for an unreachable Pi.
+        # Only docker's own "no such object" means absent. A failed ssh or an unparseable
+        # inspect is a read that did not happen, never MISSING.
         argv = ssh_argv(PI_HOST, shlex.join(inspect_argv(container)))
         out = subprocess.run(argv, capture_output=True, text=True)
-        if out.returncode != 0:
+        absent = out.returncode != 0 and "no such object" in out.stderr.lower()
+        if out.returncode != 0 and not absent:
             print(
                 f"ssh {PI_HOST} docker inspect {container} failed: {out.stderr.strip()}",
                 file=_sys.stderr,
             )
             return PROBE_UNREADABLE
         try:
-            data = json.loads(out.stdout)
+            data = [] if absent else json.loads(out.stdout)
         except json.JSONDecodeError:
             print(
                 f"ssh {PI_HOST} docker inspect {container} returned unparseable output",

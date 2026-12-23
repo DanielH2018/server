@@ -64,7 +64,7 @@ class _Seen(list):
     def _fetch(self, url, resolve=None, **kwargs):
         self.append(url)
         self.kwargs.append(kwargs)
-        return '{"data":{"result":[]}}'
+        return '{"status":"success","data":{"result":[]}}'
 
 
 def test_run_query_sends_the_since_window_to_loki():
