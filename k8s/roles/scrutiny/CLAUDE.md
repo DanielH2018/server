@@ -76,8 +76,10 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
 - **A rollout that moves the collector's run time can skip a day's reading.** When the new
   time has already passed that UTC day and the old one has not yet come, no run happens until
   the next day. SMART freshness then pages after 26 hours, and the warehouse never gets that
-  day's row. Before the UTC day ends, the operator runs
-  `/opt/scrutiny/bin/scrutiny-collector-metrics run` once in each `scrutiny-collector` pod.
+  day's row. To avoid the gap, land the change after the old run time and before the next new
+  one. If it landed inside the gap, the operator runs
+  `/opt/scrutiny/bin/scrutiny-collector-metrics run` once in each `scrutiny-collector` pod
+  before the UTC day ends.
   `COLLECTOR_RUN_STARTUP` is not the fix: it takes a reading at every restart, and the
   day's last reading is the one the warehouse keeps.
 - **InfluxDB and the web run on a read-only root**, each with a `/tmp` emptyDir. InfluxDB's
