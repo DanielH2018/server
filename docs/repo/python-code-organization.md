@@ -398,8 +398,8 @@ behind them.
   `sys.path` leak into a test failure.
 - `scripts/deploy_tools/land_lib/outcome.py`: exit code and verdict constructed
   together and validated in `__init__`, so "printed without its verdict" is unrepresentable.
-- `tests/services/monitor_bridge/test_monitor_bridge_modules.py`: a ship list guarded in both
-  directions against the tree.
+- `scripts/lib/import_closure.py`: what a pod script ships with is read from its imports, so no
+  list can disagree with them.
 - `tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py`: a synthesized missing
   module must produce `No module named 'bridge.config'`.
 - `pyproject.toml` `addopts`: `-p leakguard` makes "does a test reach the network" a runner

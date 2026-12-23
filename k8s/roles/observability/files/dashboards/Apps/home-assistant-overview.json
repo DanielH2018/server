@@ -39,6 +39,21 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -53,7 +68,7 @@
             "uid": "EGdsQqhVk"
           },
           "expr": "count(hass_entity_available == 1)",
-          "legendFormat": "available",
+          "legendFormat": "with a value",
           "refId": "A"
         },
         {
@@ -61,12 +76,12 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "count(hass_entity_available == 0) or vector(0)",
-          "legendFormat": "unavailable",
+          "expr": "count(hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0) or 0 * count(hass_entity_available)",
+          "legendFormat": "no value",
           "refId": "B"
         }
       ],
-      "title": "Entities available",
+      "title": "Entities with and without a value",
       "type": "stat"
     },
     {
@@ -74,6 +89,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
       "gridPos": {
         "h": 8,
         "w": 9,
@@ -87,13 +103,13 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_entity_available == 0",
+          "expr": "hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0",
           "format": "table",
           "instant": true,
           "refId": "A"
         }
       ],
-      "title": "Unavailable entities",
+      "title": "Entities with no value",
       "transformations": [
         {
           "id": "organize",
@@ -217,6 +233,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Home Assistant's exporter adds one to this counter each time an automation's state is written, which is once when a run starts and once when it ends, so the query halves the rate.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -230,12 +247,12 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]))",
+          "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]) / 2)",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         }
       ],
-      "title": "Busiest automations (triggers/sec)",
+      "title": "Busiest automations (runs/sec)",
       "type": "timeseries"
     },
     {
@@ -444,6 +461,39 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Outdoor air, not the bedroom's. The colours are the EPA's bands: good to 50, moderate to 100, unhealthy for sensitive groups to 150, unhealthy to 200, then very unhealthy.",
+      "fieldConfig": {
+        "defaults": {
+          "max": 300,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 51
+              },
+              {
+                "color": "orange",
+                "value": 101
+              },
+              {
+                "color": "red",
+                "value": 151
+              },
+              {
+                "color": "purple",
+                "value": 201
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -462,7 +512,7 @@
           "refId": "A"
         }
       ],
-      "title": "AQI",
+      "title": "Outdoor air quality (US AQI)",
       "type": "gauge"
     },
     {
@@ -525,6 +575,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "Fan speed, and 0 while the fan is off. Home Assistant keeps the last speed on a fan that is off.",
       "fieldConfig": {
         "defaults": {
           "max": 100,
@@ -546,7 +597,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_fan_speed_percent",
+          "expr": "hass_fan_speed_percent * on (entity, friendly_name) hass_fan_state",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         }
@@ -638,8 +689,19 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
+      "description": "How far each meter's running total moved over the dashboard's time range. The UPS figure is an estimate from its load.",
       "fieldConfig": {
         "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
           "unit": "kwatth"
         },
         "overrides": []
@@ -657,12 +719,14 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "hass_sensor_energy_kwh",
+          "expr": "max_over_time(hass_sensor_energy_kwh[$__range]) - min_over_time(hass_sensor_energy_kwh[$__range])",
+          "instant": true,
           "legendFormat": "{{friendly_name}}",
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "Energy",
+      "title": "Energy used in the time range",
       "type": "stat"
     },
     {
@@ -762,7 +826,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "count(hass_person_state == 1) or vector(0)",
+          "expr": "count(hass_person_state == 1) or 0 * count(hass_person_state)",
           "legendFormat": "home",
           "refId": "A"
         }

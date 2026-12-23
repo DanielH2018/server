@@ -1,6 +1,6 @@
 """The line arm's two owning-package upgrade cases, without a container.
 
-H7's *Red proofs*, line arm, names two upgrades of the package that owns a conffile the arm
+The case makes two upgrades of the package that owns a conffile the arm
 edits. In the first, the conffile is unchanged and the line stays. In the second, the upgrade
 ships a changed conffile and runs non-interactively under `--force-confold`, as
 unattended-upgrades runs it. dpkg then either keeps the local file or holds the package back.

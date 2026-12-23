@@ -16,17 +16,13 @@ One rule is the renderer's alone: a builder's `verify(ctx)` writes unlabelled in
 `DIR/cluster/<tag>-verify/`, the verify and post-apply mutation Jobs Flux runs once the tag is
 applied (D5.1a1). Its `precheck(ctx)` writes the same way into `DIR/cluster/<tag>-precheck/`,
 the check Jobs the tag waits on. Those functions also see `flux_job_image`, the image every
-such Job runs, `flux_job_connect`, the text of the helper a Job script that dials a Service
-carries beside it, `flux_job_kube`, the text of the API client a Job script that calls the
-API server carries beside it, `flux_job_parse`, the text of the parser a Job script that reads an
-EndpointSlice or a Prometheus answer carries beside it, `flux_job_verify`, the text of the
-control and isolation legs a NetworkPolicy verify script carries beside it, and
-`manifests_documents`, the builder's documents with each secret as Flux's `${key}`.
+such Job runs, and `manifests_documents`, the builder's documents with each secret as Flux's
+`${key}`.
 
 A role's vendored files are no template, and `attach_vendored` adds them to `DIR/cluster/<tag>/`
 byte for byte after every pass that edits rendered text (H1.1a). `rendered_docs()` holds none
-of them, so the fleet guards, except the per-container resources guard, never read them; H1's
-*Vendored upstream manifests* names the guards that bypasses and why it is accepted.
+of them, so the fleet guards, except the per-container resources guard, never read them;
+docs/deploy/homelab-render.md, *Vendored upstream manifests*, says why that is accepted.
 
 A value a role task computes, such as a content tag or a script checksum, comes from
 `task_inputs.derived_facts`, under every other layer.
@@ -50,7 +46,7 @@ from lib.k8s_roles import (
     role_defaults,
 )
 from lib.render_guard import k8s_services
-from lib.repo_paths import BUILDER_FILE, JOB_FILES, K8S_ROLES, K8S_SERVICES, has_builder
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, K8S_SERVICES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, TAG_KINDS, VERIFY, TagKind
 from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
@@ -70,10 +66,6 @@ from renderer.renderer_lib.task_inputs import derived_facts
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
 
 FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
-FLUX_JOB_CONNECT = JOB_FILES / "flux_job_connect.py"
-FLUX_JOB_KUBE = JOB_FILES / "flux_job_kube.py"
-FLUX_JOB_PARSE = JOB_FILES / "flux_job_parse.py"
-FLUX_JOB_VERIFY = JOB_FILES / "flux_job_verify.py"
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
 # document in that namespace gives `<tag>-deferred` an edge to the role.
 NAMESPACE_ROLE_VARS = {"k8s_observability_namespace": "observability"}
@@ -312,18 +304,10 @@ def render_tag(
     # `-precheck` follows the same rule.
     # Every Job Flux applies runs `flux_job_image`, a flux role default no other role's
     # context holds. Passing it here keeps a builder from reading the flux defaults, which
-    # `land.sh`'s cross-role scan would read as the role depending on them. The helper's,
-    # the API client's, the parser's and the verify legs' text come the same way, so a fix to any of them does
-    # not redeploy every verifying role.
+    # `land.sh`'s cross-role scan would read as the role depending on them.
     job_vars: dict[str, object] = {"manifests_documents": documents}
     if any(ships_jobs(tag, kind, roles) for kind in (VERIFY, PRECHECK)):
-        job_vars |= {
-            "flux_job_image": flux_job_image(),
-            "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
-            "flux_job_kube": FLUX_JOB_KUBE.read_text(),
-            "flux_job_parse": FLUX_JOB_PARSE.read_text(),
-            "flux_job_verify": FLUX_JOB_VERIFY.read_text(),
-        }
+        job_vars["flux_job_image"] = flux_job_image()
     kinds = {DEFERRED: later} if later else {}
     for kind in (VERIFY, PRECHECK):
         jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)

@@ -27,7 +27,7 @@ from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from lib.role_files import cluster_vars_source_path
-from lib.repo_paths import BUILDER_FILE, HOST_LIB_FILES, SCRIPTS, SECRETS
+from lib.repo_paths import BUILDER_FILE, HOST_LIB_FILES, SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -281,8 +281,6 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
     (tmp_path / "hosts").symlink_to(HOST_LIB_FILES.parent)  # repo_file('hosts/lib/...')
-    # The jobs ConfigMap ships the renderer's helper, repo_file('scripts/renderer/...').
-    (tmp_path / "scripts").symlink_to(SCRIPTS)
     (tree / "secrets").mkdir()
     shutil.copy(SECRETS / "cluster-vars.source", tree / "secrets")
     if edit:

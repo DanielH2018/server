@@ -16,9 +16,7 @@ import flux_job_verify
 import jellyfin_verify
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_lookups import cross_role_files
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -186,18 +184,6 @@ def test_only_the_cap_account_holds_a_role(flipped):
         for s in doc["subjects"]
     }
     assert subjects == {"jellyfin-snapshot-cap"}
-
-
-def test_the_jobs_read_no_other_roles_file():
-    """A role's bundle re-renders, and Flux redeploys it, when a file it reads in another
-    role changes.
-
-    The Jobs take `flux_job_image` and `flux_job_connect` from the renderer, so neither a bump
-    of that pin nor an edit to the helper redeploys jellyfin.
-    """
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    assert "role_file(" in source
-    assert cross_role_files(source) == []
 
 
 def test_a_deployment_change_renames_both_jobs(stubs, tmp_path):

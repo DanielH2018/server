@@ -144,6 +144,8 @@ extra_javascript:
   # Runs in the browser because the filter is the reader's choice; it sits after fqdn-links.js so a
   # filter matches the resolved links.
   - assets/table-filter.js
+  # The column names a phone shows beside each value of a wide table.
+  - assets/stacked-rows.js
 
 # Resolves at build time because a path to URL map is fully known then; the leading underscore keeps
 # it out of the Scripts reference.
@@ -168,9 +170,9 @@ exclude_docs: |
 # links it. Declaring it here is what separates "decided to leave unlinked" from "nobody
 # noticed", which is the distinction the nav coverage test now enforces.
 #
-# DECIDED: the finished target-architecture plans are deleted, one set at a time, once each rule
-# still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag
-# keeps them searchable offline, and docs/archive/README.md says how (operator, 2026-12-22).
+# DECIDED: the finished target-architecture plans are deleted, and each rule still in force has a
+# live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans
+# searchable offline, and docs/archive/README.md says how (operator, 2026-12-22).
 not_in_nav: |
   archive/
 

@@ -30,9 +30,8 @@ POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT = Census(
     name="pod-scripts-share-one-kube-client",
     reason=(
         "A script with its own API client is a second copy of the bearer header, the timeout, "
-        "the error-status read and the JSON parse. Import `Kube` from `flux_job_kube` and ship "
-        "`flux_job_kube.py` and `flux_job_connect.py` beside the script. A script that needs "
-        "what the client lacks extends the client."
+        "the error-status read and the JSON parse. Import `Kube` from `flux_job_kube`. A "
+        "script that needs what the client lacks extends the client."
     ),
     files=_pod_scripts,
     offence=_offence,

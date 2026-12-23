@@ -1,7 +1,7 @@
 """slskd's manifests: slskd, Soularr and track-fetch behind their own Mullvad tunnel."""
 
 from renderer.builders import edge, wireguard, workload
-from renderer.builders.payload import opaque_secret, payload, role_file
+from renderer.builders.payload import opaque_secret, payload, role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 
 
@@ -65,10 +65,7 @@ def track_fetch_configmap(ctx: Context) -> Manifest:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "slskd-track-fetch", "namespace": ctx["k8s_namespace"]},
-        "data": {
-            name: role_file(ctx, f"files/{name}") + "\n"
-            for name in ("track_fetch.py", "track_titles.py", "downloads_dir.py")
-        },
+        "data": role_scripts(ctx, "files/track_fetch.py"),
     }
 
 

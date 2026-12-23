@@ -16,8 +16,8 @@ from a LAN session:
 sudo systemctl start homelab-docker-engine.service
 ```
 
-Or `homelab-docker-engine.timer` starts it at 00:30 UTC every night (operator ruling 2026-10-30,
-H7 Open question 8). That slot follows the Pi's midnight cluster and precedes the updater's 01:05
+Or `homelab-docker-engine.timer` starts it at 00:30 UTC every night (operator ruling
+2026-10-30). That slot follows the Pi's midnight cluster and precedes the updater's 01:05
 resume, man-db and the 04:00 to 05:59 gap, which pi-peer-backup and the apt timers hold. The unit
 does nothing while every package sits at its pin, so the timer acts only on the night after a pin
 moved. `sudo systemctl mask --now homelab-docker-engine.timer` pauses it, and `unmask` then `start`

@@ -387,9 +387,7 @@ def _rotation_walk(
     # DECIDED: the whole-file re-encrypt guard runs for `secrets.yml` only. Every
     # `host_secrets.py sync` rewrites each value of a host file, and that commit is the event
     # the host-file check looks for. With the guard, a host file of `_REENCRYPT_MIN_SHARED`
-    # keys or more would have its `sync` commits skipped and a correct copy would fail. Full
-    # analysis in docs/archive/host/h4-secrets-unit.md, *Which ciphertext each
-    # host carries*.
+    # keys or more would have its `sync` commits skipped and a correct copy would fail.
     guard = path == SECRETS_GIT_PATH
     revs = _revisions(tools, path)
     found: dict[str, tuple[str, str]] = {}

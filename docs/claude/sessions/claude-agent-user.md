@@ -304,9 +304,8 @@ truth, with a reason beside each entry. It holds:
   The operator added it on 2026-12-21.
 - `k8s/roles/cluster-base/` and its path after the rename, `k8s/roles/cluster-base/`,
   the agent's read-only cluster RBAC. The operator added it
-  on 2026-10-16 (H1 Open question 7). Before H1, that RBAC applies only through
-  `k3s-bringup.yml`, which the operator runs by hand. Once Flux applies `cluster-base` on
-  merge, this entry holds a change under that directory for the operator. It does not cover a
+  on 2026-10-16. Flux applies `cluster-base` on
+  merge, so this entry holds a change under that directory for the operator. It does not cover a
   binding that another role renders. The `read-only-identity-is-bound-only-to-read-roles` row of
   `tests/k8s/rendered_properties/test_rendered_properties.py` covers those: it fails when any role binds the
   identity, or a `system:serviceaccounts` group that contains it, to a role outside the

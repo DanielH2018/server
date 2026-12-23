@@ -1,13 +1,9 @@
 """The cluster-plumbing checks `probe.py health` adds for the `coredns` and `longhorn` tags.
 
-H1 hands CoreDNS and Longhorn to Flux and deletes the `setup/k3s` host tasks that checked them
-after each apply (`docs/archive/host/h1-cluster-config-to-flux.md`). A rollout
-verdict cannot see what those tasks saw, so each check moves here, keyed by deploy tag:
+A rollout verdict cannot see these faults, so each check is keyed by deploy tag:
 
-  - `coredns`: the `NodeHosts` key of ConfigMap `kube-system/coredns` is not empty,
-    which the host task `Confirm NodeHosts survived the patch` checked. A cluster name and an
-    upstream-only name resolve through the `kube-dns` Service, which the host task `Verify
-    cluster DNS resolves through the configured upstream` checked. The second check catches a
+  - `coredns`: the `NodeHosts` key of ConfigMap `kube-system/coredns` is not empty.
+    A cluster name and an upstream-only name resolve through the `kube-dns` Service. The second check catches a
     Corefile that loads but resolves wrongly.
   - `longhorn`: the live `longhorn` StorageClass carries the parameters of the class in
     ConfigMap `longhorn-system/longhorn-storageclass`. Parameters are immutable, and

@@ -7,7 +7,7 @@ the fence admits Traefik alone and the grants are read-only.
 """
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -73,12 +73,10 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     docs = ctx["manifests_documents"]
     entry = ctx["container_item"]
     namespace = ctx["k8s_namespace"]
-    script = "headlamp_verify.py"
     job = digest_job(
         ctx,
         "headlamp-verify",
-        script,
-        role_file(ctx, f"files/{script}", rstrip=False),
+        role_scripts(ctx, "files/headlamp_verify.py"),
         # A flaky check fails rather than passing on a retry. The deadline is below the 600s
         # `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT`: the control takes 60s of connect retries, then
         # one 5s connect.
@@ -97,7 +95,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
                 "value": digest8(docs["networkpolicy.yaml"] + docs["deployment.yaml"]),
             },
         ],
-        verify_legs=True,
     )
     # No Role: the Job dials over the pod network and execs into no pod.
     return {"job.yaml": job, "rbac.yaml": [verify_sa(ctx, "headlamp-verify")]}

@@ -6,7 +6,7 @@
 import json
 
 from renderer.builders import workload
-from renderer.builders.payload import opaque_secret, repo_file, role_file
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -395,13 +395,7 @@ def _tagger(ctx: Context) -> list[Manifest]:
             "apiVersion": "v1",
             "kind": "ConfigMap",
             "metadata": {"name": TAGGER, "namespace": namespace},
-            "data": {
-                "zot_tagger.py": role_file(ctx, "files/zot_tagger.py") + "\n",
-                "flux_job_connect.py": repo_file(
-                    ctx, "scripts/renderer/job_files/flux_job_connect.py"
-                )
-                + "\n",
-            },
+            "data": role_scripts(ctx, "files/zot_tagger.py"),
         },
         {
             "apiVersion": "batch/v1",

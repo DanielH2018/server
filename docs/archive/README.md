@@ -7,8 +7,7 @@ was mothballed, or has been superseded by a design that stayed live. History fol
 A programme with more than a couple of documents gets a subdirectory named for it, and the
 shared filename prefix moves onto that directory — `networkpolicy/slice5-plan.md`, not
 `networkpolicy-slice5-plan.md`. The subdirectories here are `k3s-migration/`, `networkpolicy/`,
-`zero-downtime/` and `docs-ui-and-adrs/`, plus one of the target-architecture migration's
-slice trees: `host/`.
+`zero-downtime/` and `docs-ui-and-adrs/`.
 
 **DECIDED: the `slice-` prefix in `k3s-migration/` stays, against the rule above.** Those
 filenames are a citation key, not decoration: manifest templates cite them by name, and a
@@ -58,13 +57,12 @@ recording rather than that nobody looked.
 | `gitops-deploy-plane-narrowing.md` | the tick's narrowing and apply of the deploy plane was deleted in slice D6 (D6.12, D6.15, D6.18b) | `docs/deploy/flux-deploy-plane.md`; `gitops-deployer.md` → *A deploy-plane change applies nothing on the tick*, in this archive | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) |
 | `anilist-integration.md` | Phase 1 shipped 2026-08-25; Phase 2 never started (the page's own status line) | `docs/services/media/jellyfin-plugins.md`; the ani-sync comment in `ansible/roles/k8s/jellyfin/defaults/main.yml`; `ansible/tests/services/test_anisync_pin_matches_server.py` | the ani-sync comment in `ansible/roles/k8s/jellyfin/defaults/main.yml`, which records why the role installs a watch-status sync rather than a rating bridge |
 | `gitops-deployer.md` (from `docs/gitops-pipeline.md`) | H7.52 retired `gitops-deploy.timer` ([#7828](https://github.com/DanielH2018/server/pull/7828)); the deployer's code stays under `ansible/roles/setup/gitops_deploy/files/` until H7.53 deletes it | `docs/deploy/deploying.md`, which keeps what runs in the deployer's place; `hosts/components/checkout-sync/` | the `# DECIDED:` markers at the lines they govern in the deployer's code |
-| `gitops-deploy-role.md` (from the `gitops_deploy` role's `CLAUDE.md`) | the same H7.52 retirement; H7.55 deleted the emptied role | `docs/deploy/deploying.md` | the H7.55 entry in `docs/archive/host/h7-delete-ansible.md` |
+| `gitops-deploy-role.md` (from the `gitops_deploy` role's `CLAUDE.md`) | the same H7.52 retirement; H7.55 deleted the emptied role | `docs/deploy/deploying.md` | [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
 | `setup-role-loop-measurement.md` | the #4265 measurement for #3734, taken 2026-10-10; H7.55 deleted `ansible/initial_setup.yml` and `ansible/deploy.yml`, so the question it answers no longer arises | none — no playbook remains | — |
 | `uptime-kuma-autokuma-record.md` | M6 retired Uptime Kuma; C-2b deleted the role | `docs/monitoring/observability/monitor-bridge-checks.md`; `docs/monitoring/observability/observability-dashboards.md` | [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) |
 | `alert-triggered-diagnosis.md` | the #4616 no-go was superseded on 2026-10-15, when the operator ruled that the `claude` user triages a monitor alert end to end | `docs/claude/sessions/claude-agent-user.md` → *Alert-triggered triage* | — |
 | `gitops-pipeline.md` | H7.53 deleted the GitOps deployer the page described; what stays true of it moved on 2026-11-12 (#8164) | `docs/deploy/deploying.md`; `docs/deploy/landing/landing.md` → *The CI wait* | — |
-| `host/` (from `docs/target-architecture/`) | every slice's `Status:` line reads DONE or ARCHIVED; the migration finished on 2026-11-12 | [What the migration built](../adr/background/what-the-migration-built.md), `docs/deploy/flux-deploy-plane.md`, `docs/deploy/host-packages.md` | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
-| `design.md`, `contracts.md` (from `docs/target-architecture/`) | ARCHIVED on 2026-11-13 (the pages' own status lines) | [What the migration built](../adr/background/what-the-migration-built.md) | the same three ADRs |
+| `design.md`, `contracts.md` (from `docs/target-architecture/`) | ARCHIVED on 2026-11-13 (the pages' own status lines) | [What the migration built](../adr/background/what-the-migration-built.md) | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
 | `test-coverage-snapshot.md` | one coverage run at `ec7b15021` on 2026-11-14; it gates nothing | none — coverage is not part of CI | — |
 | `coordinator-first-two-project-run.md` | the coordinator tree's first two-project run, 2026-11-19 to 2026-11-20 | `docs/claude/sessions/issue-claiming-and-fanout.md` | that page's *Decisions, with their dates* |
 | `worktree-storage.md` | measured on 2026-11-27; it recommended no filesystem or mount change, and its one proposed fix, the alert-tools prune taking the cache lock without waiting, is in `scripts/validate/alert_tools.sh` | `docs/claude/sessions/issue-claiming-and-fanout.md` | — |
@@ -105,9 +103,9 @@ the workload or rebuilds the package.
 
 ## Plans that left the tree
 
-The target-architecture migration's slice plans are finished. A set is deleted once every rule
-in it that is still in force has a live page. The git tag `archive-2026-12` is the last commit
-that holds them all, so a search still works offline:
+The target-architecture migration finished on 2026-11-12, and its slice plans are deleted. Every
+rule in them that is still in force has a live page. The git tag `archive-2026-12` is the last
+commit that holds them all, so a search still works offline:
 
 ```bash
 git grep '<words>' archive-2026-12 -- docs/archive docs/target-architecture
@@ -122,3 +120,4 @@ A clone without the tag gets it with `git fetch origin tag archive-2026-12`.
 | `docs/target-architecture/docs-guard/` (11 plans) | [ADR-0023](../adr/0023-fact-support-is-a-diff-notice.md), [ADR-0031](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md), `.claude/rules/facts.md` |
 | `monitoring/` (7 plans) | [Alert plane rule catalogue](../monitoring/alerting/alert-plane-rules.md), whose *The producer metric contract* is the format every host check writes; [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md); [Healthchecks.io deadman](../monitoring/alerting/healthchecks-io-deadman.md); the `karma` and `loki-homelab` roles' `CLAUDE.md` |
 | `deploy/` (7 plans) | [The Flux deploy plane](../deploy/flux-deploy-plane.md), [Landing](../deploy/landing/landing.md), [Secret rotation](../deploy/secret-rotation.md), [Volume snapshot drills](../recovery/drills/volume-snapshot-drills.md), [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0022](../adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) |
+| `host/` (7 plans) | [Host packages](../deploy/host-packages.md), [The homelab-render renderer](../deploy/homelab-render.md), [The k3s upgrade runbook](../recovery/upgrades/k3s-upgrade.md), the `metallb` role's `CLAUDE.md`, [ADR-0021](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md), [ADR-0025](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
