@@ -58,12 +58,17 @@ def _go_stale(home: HomeSim) -> None:
     home.advance(10 * MINUTE)
 
 
+def _outdoor_updates(home: HomeSim) -> None:
+    """Three hours of the hourly outdoor reading, all inside the limits."""
+    for reading in ("6", "8", "7"):
+        home.set(OUTDOOR_PM, reading)
+        home.advance(HOUR)
+
+
 def test_an_outdoor_reading_that_updates_during_a_spell_sends_nothing_more(home):
     _go_stale(home)
     assert _titles(home) == [STALE]
-    for reading in ("6", "8", "7", "9"):
-        home.set(OUTDOOR_PM, reading)
-        home.advance(HOUR)
+    _outdoor_updates(home)
     assert _titles(home) == [STALE]
 
 
@@ -102,7 +107,7 @@ def test_an_interruption_during_a_spell_does_not_start_a_second_one(
     home.set(entity, blocked)
     home.advance(3 * HOUR)
     home.set(entity, free)
-    home.advance(HOUR)
+    _outdoor_updates(home)
     assert _titles(home) == [STALE]
 
 
@@ -134,7 +139,7 @@ def test_air_that_clears_and_goes_stale_again_sends_one_new_message(home):
     home.set(CO2, "600")
     home.advance(2 * HOUR)
     _go_stale(home)
-    home.advance(HOUR)
+    _outdoor_updates(home)
     assert _titles(home) == [STALE, STALE]
 
 
@@ -149,6 +154,7 @@ def test_one_outdoor_reading_over_its_cap_does_not_start_a_new_spell(home):
 
 def test_a_temperature_past_the_limit_for_under_five_minutes_sends_nothing(home):
     home.set(INDOOR_TEMP, "79")
+    home.set(OUTDOOR_PM, "6")
     home.advance(4 * MINUTE)
     home.set(INDOOR_TEMP, "77")
     home.advance(HOUR)
@@ -159,7 +165,7 @@ def test_stale_air_that_turns_into_free_cooling_sends_nothing_more(home):
     _go_stale(home)
     home.set(INDOOR_TEMP, "82")
     home.set(CO2, "600")
-    home.advance(3 * HOUR)
+    _outdoor_updates(home)
     assert _titles(home) == [STALE]
 
 
