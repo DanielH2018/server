@@ -68,7 +68,7 @@ from renderer.renderer_lib.bundle import (
     cluster_vars_files,
     flux_files,
 )
-from renderer.renderer_lib.context import secret_keys
+from lib import secret_store
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.namespace import namespace_documents
 from renderer.renderer_lib.ordering import Edges
@@ -179,7 +179,7 @@ def kind_config() -> dict:
 
 
 def _stubs() -> dict:
-    return placeholder_vars(secret_keys())
+    return placeholder_vars(secret_store.names())
 
 
 def zot_files(*, node_pin: bool = True) -> dict[str, str]:

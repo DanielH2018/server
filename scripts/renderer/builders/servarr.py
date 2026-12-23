@@ -9,14 +9,12 @@ import copy
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.role_files import cluster_vars_source_path
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest_job import digest_job
+from renderer.renderer_lib.digest_job import digest_job, secret_lines
 
 METRICS_PORT = 9707
 WEBHOOK_KEY = "arr_discord_webhook_url"
@@ -325,7 +323,7 @@ def exportarr(
 
 
 def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
-    """The first 8 hex digits of the sha256 of `keys`' lines in `cluster-vars.source`.
+    """The first 8 hex digits of the sha256 of `keys`' digest lines (`secret_lines`).
 
     The lines hold each key's ciphertext, so the digest moves when a key rotates and no
     value enters the hash. A Job that embeds it reruns on a rotation that changes nothing
@@ -336,15 +334,12 @@ def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
         keys: The SOPS keys, whose lines are joined by newlines in this order.
 
     Raises:
-        ValueError: `cluster-vars.source` holds no line for one of `keys`.
+        ValueError: No digest line names one of `keys`.
     """
-    source = cluster_vars_source_path(Path(ctx["role_path"])).read_text().splitlines()
-    lines = []
-    for key in keys:
-        found = [line for line in source if line.split()[:1] == [key]]
-        if not found:
-            raise ValueError(f"cluster-vars.source holds no {key}")
-        lines += found
+    held = secret_lines(ctx)
+    if missing := [key for key in keys if key not in held]:
+        raise ValueError(f"no digest line names {missing[0]}")
+    lines = [held[key] for key in keys]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
 
 

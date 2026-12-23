@@ -103,6 +103,20 @@ def test_a_tree_that_names_keys_with_no_host_file_is_flagged(repo):
     assert [p for p in hs.check(repo, tools_for(repo)) if "is missing" in p]
 
 
+def test_a_key_with_its_own_file_needs_no_copy_and_a_copy_is_flagged(repo):
+    seed(repo)
+    move = {
+        SECRETS: sops_file(tok_a="v1"),
+        "secrets/values/tok_b.sops.env": f"tok_b={enc('moved')}\n",
+    }
+    commit(repo, "move tok_b", **move)
+    assert hs.check(repo, tools_for(repo)) == [
+        f"{HOST_FILE}: tok_b has its own file under secrets/values/ (run sync)"
+    ]
+    commit(repo, "drop the copy", **{HOST_FILE: sops_file(tok_a="v1")})
+    assert hs.check(repo, tools_for(repo)) == []
+
+
 def test_a_tree_that_names_no_key_needs_no_host_file(repo):
     commit(repo, "tree", **{PACKAGE: package()})
     assert hs.check(repo, tools_for(repo)) == []

@@ -8,7 +8,7 @@ view:
 - `source`: each Kustomization document in `flux/<name>.yaml` is judged against its own
   `spec.path` directory, so a tag's second document, `<tag>-deferred`, is judged against
   `cluster/<tag>-deferred/` (D4.3, the per-file rule). A document with no `postBuild` applies
-  a directory that holds no `${K}` whose K is a key name of `secrets/secrets.yml`, read
+  a directory that holds no `${K}` whose K is a secret's name (`lib.secret_store`), read
   as Flux reads it, each `$$` paired first. A document with `postBuild` names in
   `substituteFrom` only a Secret that a `secretGenerator` in the bundle makes. The gate fails
   a published name whose file or directories it could not examine, so it never passes over
@@ -16,8 +16,8 @@ view:
 - `host`: every `Host(...)` in an IngressRoute ends in `.<domain>`, the literal that
   `estate/vars.yml` defines. While bento-pdf is published, its `.local.`
   route is the gate's named member, and a gate that finds no Host rule there fails.
-- `no-stub`: no file under the bundle holds an R1 stub value, `stub-<key>` for a key name of
-  `secrets.yml`, with each Secret's `data` decoded too.
+- `no-stub`: no file under the bundle holds an R1 stub value, `stub-<key>` for a secret's
+  name, with each Secret's `data` decoded too.
 
 Each gate returns one line per problem, opening with the gate's name.
 
@@ -30,7 +30,7 @@ from pathlib import Path
 
 import yaml
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.repo_paths import SECRETS as SECRETS_DIR
 from renderer.renderer_lib.bundle import (
@@ -45,8 +45,6 @@ from renderer.renderer_lib.shadow import stub_tokens
 
 from renderer.template_filters.secret_stubs import homelab_secret_stub
 
-SECRETS = SECRETS_DIR / "secrets.yml"
-
 # The gate asserts this member only while the tag is published.
 NAMED_ROUTE = ("bento-pdf", "homelab", "bento-pdf")
 
@@ -56,23 +54,20 @@ _KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PATH = re.compile(rf"\./{CLUSTER_DIR}/([a-z0-9][a-z0-9.-]*)")
 
 
-def secret_keys(secrets: Path = SECRETS) -> frozenset[str]:
-    """Every top-level key name of the ciphertext file. SOPS leaves the names in plaintext.
+def secret_keys(secrets_dir: Path = SECRETS_DIR) -> frozenset[str]:
+    """Every secret's name under `secrets_dir`, which the source and no-stub gates read.
 
     Raises:
-        ValueError: the file is missing, does not parse, or names no key, so no gate that
-            reads the set can pass over nothing.
+        ValueError: a file under it does not read or parse, or it names no secret, so no
+            gate that reads the set can pass over nothing.
     """
     try:
-        data = yaml_fast.safe_load(secrets.read_text())
+        keys = frozenset(secret_store.names(secrets_dir))
     except (OSError, yaml.YAMLError) as err:
-        raise ValueError(f"{secrets}: {err}") from err
-    keys = (
-        frozenset(str(k) for k in data if k != "sops") if isinstance(data, dict) else ()
-    )
+        raise ValueError(f"{secrets_dir}: {err}") from err
     if not keys:
-        raise ValueError(f"{secrets} names no key")
-    return frozenset(keys)
+        raise ValueError(f"{secrets_dir} names no secret")
+    return keys
 
 
 def inventory_domain(inventory: Inventory = REPO_INVENTORY) -> str:
@@ -158,8 +153,8 @@ def _document_problems(
     post_build = spec.get("postBuild")
     if post_build is None:
         return [
-            f"source: {held.relative_to(out).as_posix()} holds ${{{key.group()}}}, a key "
-            f"of secrets.yml, and {where} has no postBuild"
+            f"source: {held.relative_to(out).as_posix()} holds ${{{key.group()}}}, a "
+            f"secret's name, and {where} has no postBuild"
             for held in _files(directory)
             for body in references(held.read_text(errors="replace"))
             if (key := _KEY.match(body)) and key.group() in keys
@@ -225,14 +220,14 @@ def no_stub(out: Path, keys: frozenset[str]) -> list[str]:
 def gates(
     out: Path,
     published: Iterable[str],
-    secrets: Path = SECRETS,
+    secrets_dir: Path = SECRETS_DIR,
     inventory: Inventory = REPO_INVENTORY,
     kinds: Iterable[str] = SHARED_KINDS,
 ) -> list[str]:
     """Every problem the three gates find in the bundle at `out`, one line each."""
     published = list(published)
     try:
-        keys, domain = secret_keys(secrets), inventory_domain(inventory)
+        keys, domain = secret_keys(secrets_dir), inventory_domain(inventory)
     except ValueError as err:
         return [f"gates: {err}"]
     return (

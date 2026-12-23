@@ -15,6 +15,7 @@ import dataclasses
 import pytest
 
 from render_share import sharing_placeholder_renders
+from lib import secret_store
 from renderer import homelab_render, standalone_map
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
@@ -36,7 +37,7 @@ def render():
 
 @pytest.fixture(scope="module")
 def keys():
-    return homelab_render.secret_keys()
+    return secret_store.names()
 
 
 @pytest.fixture(scope="module")

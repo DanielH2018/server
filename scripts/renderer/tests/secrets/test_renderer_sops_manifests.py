@@ -9,6 +9,7 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_sops_manifests.p
 
 import pytest
 
+from lib import secret_store
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from lib.tag_kinds import VERIFY
@@ -65,7 +66,7 @@ def test_the_real_tree_holds_one_entry_per_role_is_clean():
 @pytest.mark.parametrize("role", sorted(ENTRIES))
 def test_a_role_leaves_its_sops_manifest_secret_out_is_clean(role):
     entry, key = ENTRIES[role]
-    render = render_placeholders([role], homelab_render.secret_keys())
+    render = render_placeholders([role], secret_store.names())
     (tag,) = render.tags
     assert entry not in tag.files
     assert entry not in tag.files["kustomization.yaml"]
@@ -73,7 +74,7 @@ def test_a_role_leaves_its_sops_manifest_secret_out_is_clean(role):
     assert kept and all(name in tag.files["kustomization.yaml"] for name in kept)
     assert key not in render.key_sets[role]
     assert key not in render.standalone[role]
-    assert sops_manifest_entries(render, homelab_render.secret_keys()) == []
+    assert sops_manifest_entries(render, secret_store.names()) == []
     # The named member: the check must have read the role's entry, not an empty list.
     assert sentinel(key) in (render.sops_manifests[role][entry] or "")
 
