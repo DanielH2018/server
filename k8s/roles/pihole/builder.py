@@ -167,8 +167,8 @@ def unbound_seed(ctx: Context) -> Manifest:
 def pihole(ctx: Context) -> Manifest:
     """The Pi-hole container.
 
-    No `depends_on`: FTL retries its upstream and readiness keeps the Services dark until
-    DNS works.
+    No `depends_on`: FTL retries its upstream. Readiness means only that FTL answers
+    `pi.hole`, its own name, so it does not depend on the internet.
     """
     return {
         "name": NAME,
@@ -257,8 +257,13 @@ def unbound(ctx: Context) -> Manifest:
     """The unbound sidecar.
 
     It starts as root to read its config, then drops to unbound: SETUID and SETGID only, and
-    its port is above 1024. `drill-hc` passes its arguments to drill, and DNSSEC validation
-    can be slow, so the probes wait 30s.
+    its port is above 1024.
+
+    `drill-hc` passes its arguments to drill, and fails only when no reply comes. The probes
+    query `localhost`, which unbound answers from a built-in local zone. A public name would
+    need the internet: in a WAN outage a cold unbound sends no reply for one, so both pods
+    would leave `pihole-dns` and local names would stop resolving too. The probes do not
+    check recursion, and an unbound that answers SERVFAIL to everything is Ready.
     """
     probe = {
         "command": [
@@ -266,7 +271,7 @@ def unbound(ctx: Context) -> Manifest:
             "-p",
             str(ctx["pihole_k8s_unbound_port"]),
             "@127.0.0.1",
-            "dnssec.works",
+            "localhost",
         ]
     }
     return {
@@ -283,7 +288,7 @@ def unbound(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        "readinessProbe": {"exec": probe, "periodSeconds": 30, "timeoutSeconds": 30},
+        "readinessProbe": {"exec": probe, "periodSeconds": 10, "timeoutSeconds": 5},
         "livenessProbe": {
             "exec": probe,
             "periodSeconds": 60,

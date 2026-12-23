@@ -31,7 +31,6 @@ NEXT_ALARM = "sensor.pixel_watch_3_next_alarm"
 BEDTIME_MODE = "binary_sensor.pixel_watch_3_bedtime_mode"
 WEATHER = "weather.forecast_home"
 UPS = "sensor.apc_ups_status_data"
-DISPLAY = "media_player.bedroom_display"
 AIR = "sensor.bedroom_airgradient_one_"
 
 # A made-up house in the shipped configuration's time zone.
@@ -157,8 +156,6 @@ def source(entity: str) -> str:
         return "ups"
     if entity == FAN:
         return "fan"
-    if entity == DISPLAY:
-        return "display"
     if "fp300" in entity:
         return "fp300"
     if "window_sensor" in entity:
@@ -217,7 +214,6 @@ class Room:
         self._slept_at = 0.0
         self.clearness = 0.5
         self.alarms: list[float] = []
-        self.dashboard = False
         self.faults: dict[str, float] = {}
         self.journal: list[tuple[float, str, dict[str, Any]]] = []
         self.link: Any = (

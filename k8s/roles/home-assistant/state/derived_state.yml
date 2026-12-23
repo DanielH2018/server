@@ -135,9 +135,6 @@ writes:
     - script.bedroom_preview_wake
     - script.bedroom_run_scenario
     - script.bedroom_set_natural_brightness
-  media_player.bedroom_display:
-    - automation.bedroom_display_go_ambient_when_dark_or_sleeping
-    - automation.bedroom_display_keep_dashboard_up
   script.bedroom_fan_nudge:
     - automation.bedroom_tap_dial_control
   script.bedroom_lights_out:

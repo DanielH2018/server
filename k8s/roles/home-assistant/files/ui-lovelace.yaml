@@ -10,8 +10,6 @@ views:
   - title: Bedroom
     path: bedroom
     icon: mdi:bed
-    # No view theme: pinning `theme: nest_dark` makes the cast receiver throw on null `themes` at
-    # every connect-back.
     cards:
       # ── APC UPS ──────────────────────────────────────────────────────────
       - type: vertical-stack

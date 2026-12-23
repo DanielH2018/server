@@ -1,4 +1,5 @@
-"""The open and close window advice agree, and a smoke verdict names its pollutants.
+"""The open and close window advice agree, a smoke verdict names its pollutants, and a spell
+ends only on complete readings.
 
 Run: uv run pytest k8s/roles/home-assistant/tests/test_ventilation_properties.py
 """
@@ -50,3 +51,29 @@ def test_the_smoke_verdict_names_exactly_the_pollutants_over_their_caps(pm2_5, p
     assert (verdict == "smoke") is (named != "")
     assert ("PM2.5" in named) is (pm2_5 > 25)
     assert ("PM10" in named) is (pm10 > 50)
+
+
+readings = st.fixed_dictionaries(
+    {
+        "indoor_temp": st.sampled_from([70, 79, 82, "unavailable"]),
+        "outdoor_temp": st.sampled_from([40, 65, 77, None]),
+        "outdoor_pm": st.sampled_from([5, 25, 26, "unknown"]),
+        "outdoor_pm10": st.sampled_from([10, 51, "unavailable"]),
+        "air_stale": st.booleans(),
+    }
+)
+
+
+@given(st.lists(st.tuples(readings, st.booleans()), max_size=30))
+def test_a_spell_ends_only_on_complete_readings_that_advise_nothing(day):
+    on = False
+    for reading, can_open in day:
+        was = on
+        now = {**reading, "can_open": can_open, "held": was}
+        on = render_macro(VENT, "open_window_spell", **now) == "True"
+        if {"unavailable", "unknown", None} & set(reading.values()):
+            assert on is was
+        elif render_macro(VENT, "ventilation_advice", indoor_pm=0, **reading) == "none":
+            assert not on
+        else:
+            assert on is (was or can_open)

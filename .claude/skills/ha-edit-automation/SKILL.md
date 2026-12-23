@@ -19,7 +19,7 @@ All under `k8s/roles/home-assistant/`:
 
 | Change | File (shipped verbatim) |
 |---|---|
-| Automation | `files/automations/<topic>.yaml` (lighting, wake-and-sleep, fan-and-air, alerts, presence, display, system); a NEW file also goes in `home_assistant_automation_files` in `defaults/main.yml` |
+| Automation | `files/automations/<topic>.yaml` (lighting, wake-and-sleep, fan-and-air, alerts, presence, system); a NEW file also goes in `home_assistant_automation_files` in `defaults/main.yml` |
 | Scene | `files/scenes.yaml` |
 | Script | `files/scripts/<topic>.yaml` (lighting, wake-and-sleep, fan, alerts, test-harness); a NEW file also goes in `home_assistant_script_files` in `defaults/main.yml` |
 | Template sensor / binary_sensor | `files/templates.yaml` |
@@ -123,8 +123,9 @@ The change reaches the cluster when its PR merges and `promote` publishes it (Co
 
 3. **Gate on health:** `uv run python scripts/diagnostics/probe.py health home-assistant` exits 0.
    Pods reading `1/1 Running` is not the gate, because a crashloop can read green between restarts.
-   The "could not validate that the sqlite3 database was shutdown cleanly" line on boot is
-   **benign** (WAL auto-recovers) — not a deploy failure.
+   The "could not validate that the sqlite3 database was shutdown cleanly" line on boot is not a
+   deploy failure. It means the old pod was killed, so a helper can come back up to 15 minutes old;
+   *Storage and networking* in the role's `docs/platform.md` has what is known.
 
 4. **Prove it loaded**, using the live-API commands below:
    - **Assert ALL automations loaded** (not just one): `uv run python scripts/diagnostics/probe.py ha

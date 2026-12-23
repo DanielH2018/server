@@ -91,10 +91,8 @@ advisor.
   `upper: 35` → alerts ≥ 40, moderate → `watch`) and `airqualityoutdoorsevere`
   (`binary_sensor.outdoor_pm2_5_severe`, `upper: 100` → alerts ≥ 105, wildfire tier →
   `watch`+`pierce`). Mirrors the indoor `airquality`/`airqualitysevere` split (one `watch`/`pierce`
-  per category). The **"Open the window?"** advisor is `automation.bedroom_window_advisor`
-  (gated on `person.daniel` home + not sleep mode). Triggers: (a) `binary_sensor.bedroom_co2_high`/
-  `bedroom_voc_high` off→on (the stale-air edge); (b) indoor temp `numeric_state above: 78` (= the
-  macro's `comfort_hi`) `for: 5m`; (c) `sensor.outdoor_pm2_5` change (the ~30-min poll). It calls
+  per category). The **"Open the window?"** advisor is `automation.bedroom_window_advisor`, which
+  sends once per spell (next bullet). It calls
   the tested `custom_templates/ventilation.jinja` `ventilation_advice()` macro ONCE (numbers in →
   `'none'`/`'stale'`/`'cool'`): **`stale`** = indoor air stale (CO₂ or VOC high) AND outside clean
   & comfortable (55–78 °F); **`cool`** = indoor > 78 °F AND outdoor ≥ 5 °F cooler (`cool_delta`) AND
@@ -110,6 +108,20 @@ advisor.
   (`forgiving_round`), so the "N° cooler" message renders cleanly. Dashboard:
   `weather.forecast_home` card + an outdoor-AQI glance (US AQI/PM2.5/PM10/ozone) next to the
   indoor AirGradient card in `ui-lovelace.yaml`.
+- **The "Open a window?" advice is sent once per spell of stale air** (operator, 2026-12-23). The
+  automation's one trigger is `binary_sensor.bedroom_window_opening_would_help` (`files/templates.yaml`)
+  going from off to on, and the macro `open_window_spell` decides that sensor's state. The trigger also
+  takes `unknown`, which a sensor with no saved state reads for its first 90 minutes.
+  - **A spell starts** when `ventilation_advice` returns `stale` or `cool`, the operator is home, sleep
+    mode is off and the window does not read open. All of that must hold for 5 minutes (`delay_on`).
+    A spell that starts while the operator is out or asleep sends once they are back or up.
+  - **A spell ends** when the verdict is `none` for 90 minutes (`delay_off`). Going out, going to bed and
+    opening the window do not end it. The outdoor reading changes about once an hour, so one reading over a
+    cap does not end it either. Air that clears and goes stale again within the 90 minutes is the same spell.
+  - **A missing reading keeps the sensor's state**, because `ventilation_advice` reads one as `none`.
+  - **A restart sends nothing.** HA restores the sensor before it renders the template, and it arms the
+    trigger after that. The CO2 and VOC inputs are the `_held` sensors, which keep their state too. An
+    unclean shutdown within 15 minutes of the start of a spell can still repeat the message.
 - **The "Close the window" advice sounds through Do Not Disturb only in severe air.** The operator ruled
   on 2026-12-23 that only severe air breaks through. `automation.bedroom_window_close_advisor` starts its
   smoke advice at the smoke guard's caps (PM2.5 above 25 or PM10 above 50) and sends it as a normal
