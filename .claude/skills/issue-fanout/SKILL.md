@@ -395,7 +395,8 @@ appended when the agent hit classifier denials). `done` requires a PR URL in the
 text. A blocker line (`needs input:` or `failed:`) outranks a PR URL, so a held batch reads
 `needs-input` and carries its PR URL. A clean finish without a PR URL reads `no-pr`. `no-pr` means the agent stopped on a
 progress report and the Stop hook's three continuations ran out. Both print the final text
-and exit 1, because there is no PR to land, or the PR is held. A host whose read timed out reads `unread` and exits 75
+and exit 1, because there is no PR to land, or the PR is held. A host that could not be read, by a
+timeout or a refused ssh, reads `host not read` and exits 75
 unless another batch exits 1 or 5; `place.py`'s docstring has every tier. When GitHub cannot be
 asked for a batch's PR, the batch keeps its state and the PR URL its final text names, and the
 count line names it (`…; GitHub could not be asked for the PR of <batch>`); the row's
@@ -487,7 +488,10 @@ refuses the merge, and `land.sh` updates a stale base itself
 (`scripts/deploy_tools/land_lib/stale_base.py:update_branch`). The batch keeps its
 review phase and its landing. Relaunch the abandoned batch's exact issues, so the batch id, and
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
-its claims, because a fresh branch would orphan the PR. `launch` claims with
+its claims, because a fresh branch would orphan the PR. A refused claim renames the batch, so
+`launch` also refuses the renamed batch while the asked batch's branch has an open PR
+(`scripts/dev/fanout_lib/launch.py:refuse_to_orphan`). Relaunch it once every issue is free.
+If the dropped issue is closed for good, land or close that PR first. `launch` claims with
 `--continues <batch branch>`, so the open PR's `Closes #N` does not refuse the claim; any other
 open PR that closes the issue still does
 (`scripts/dev/tests/findings/test_findings_next.py::test_a_claim_continuing_another_branch_is_flagged`).
@@ -533,7 +537,8 @@ unit is still active is kept, naming the unit: a running agent's tree is clean a
 until it commits, which is exactly what a merged tree looks like.
 `stop <run-id>` stops the units first, for a fan-out abandoned
 before landing — run `clean` once the survivors' PRs merge. It also releases each stopped
-batch's claims; an open PR the agent left still withholds its issues from `next`. A landing or detached deploy the
+batch's claims; an open PR the agent left still withholds its issues from `next`. It exits 1
+when a stop timed out or failed, or when the run has no batch of the id you named. A landing or detached deploy the
 agent already started is not stopped with its unit: it runs in its own `land<pr>-<pid>.scope`
 or `deploy-<pid>.scope`, so a stopped batch never leaves an apply half done.
 `systemctl --user list-units 'land*' 'deploy-*'` lists them.

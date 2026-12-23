@@ -830,7 +830,11 @@ master, which claude-guard refuses in a batch. `land.sh` updates a stale base it
 (`scripts/deploy_tools/land_lib/stale_base.py:update_branch`). The batch keeps
 its review phase and its landing. The branch name comes from the batch id, so relaunch the
 abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
-claims. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
+claims. A refused claim drops its issue and renames the batch, and the PR is still on the
+branch of the batch that was asked for. `launch` therefore asks about that branch too, and
+refuses the renamed batch while a PR is open there
+(`scripts/dev/fanout_lib/launch.py:refuse_to_orphan`). With no open PR, the drop and the rename
+stand. When the dropped issue is closed for good, someone must land or close the PR. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
 
 The PR's `Closes #N` would make `findings.py claim` refuse the relaunch's issues, so `launch`
 claims with `--continues <batch branch>` (`scripts/dev/fanout_lib/claims.py:claim_batch`).
@@ -1200,6 +1204,11 @@ On daniel-box the batch ends `needs input: operator ruling asked, so the pipelin
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
 with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+
+The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
+stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
+push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
+the same way. On daniel-server `server_lands` makes that comparison.
 
 | Server batch outcome | Who acts |
 |---|---|

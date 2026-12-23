@@ -371,6 +371,14 @@ def unreadable(run_id: str, root: Path = MANIFEST_DIR) -> str:
     return ""
 
 
+def without_batch(run: Manifest, batch: str) -> str:
+    """The line that refuses `batch` when `run` has none of that id, "" when it has one."""
+    names = [b.batch for b in run.batches]
+    if batch in names:
+        return ""
+    return f"run {run.run_id} has no batch {batch} (it has {', '.join(names)})"
+
+
 def all_runs(root: Path = MANIFEST_DIR) -> list[Manifest]:
     """Every run manifest under `root`, oldest run-id first.
 

@@ -8,6 +8,7 @@ from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.review.review import Pipeline
+from dev.fanout_lib.review.review_ci import awaits_ci
 from dev.fanout_lib.target import SERVER_TARGET
 
 PR = "https://github.com/DanielH2018/server/pull/4000"
@@ -65,6 +66,13 @@ class FakeRunner:
         self.worktree = worktree
         self.reports = list(reports)
         self.heads = list(heads)
+        # Every head `git rev-parse HEAD` gave out, and the last one before a `conflict` phase.
+        self.given = []
+        self.before_conflict = ""
+        # Whether the PR's head follows the worktree's; else it is `bbb` whatever that holds.
+        self.follows = True
+        # False leaves the PR at the implementer's head: the push of a fix was refused.
+        self.fix_round_pushed = True
         self.claude = []  # (argv, stdin, phase file at call time)
         self.comments = []
         self.git = []
@@ -154,6 +162,7 @@ class FakeRunner:
                 out = BRANCH
             elif argv[-2:] == ["rev-parse", "HEAD"]:
                 out = self.heads.pop(0) if len(self.heads) > 1 else self.heads[0]
+                self.given.append(out)
             else:
                 out = ""
             return subprocess.CompletedProcess(argv, 0, out + "\n", "")
@@ -162,7 +171,6 @@ class FakeRunner:
             return subprocess.CompletedProcess(argv, 0, json.dumps(self.branch_prs), "")
         if argv[:3] == ["gh", "pr", "view"]:
             fixed = any(phase == "ci-fix" for *_, phase in self.claude)
-            # A `conflict` resume pushes the head `git rev-parse HEAD` answers after it.
             rebased = any(phase == "conflict" for *_, phase in self.claude)
             fields = self.pr_fields
             if (fixed or rebased) and self.pr_fields_fixed is not None:
@@ -172,11 +180,7 @@ class FakeRunner:
                     **fields,
                     "statusCheckRollup": self.rollup,
                     "isDraft": self.draft,
-                    "headRefOid": "ccc"
-                    if self.fix_pushes and fixed
-                    else (
-                        self.heads[-1] if rebased and self.resolution_pushed else "bbb"
-                    ),
+                    "headRefOid": self._pr_head(fixed, rebased),
                 }
             )
             return subprocess.CompletedProcess(argv, 0, out, "")
@@ -212,7 +216,22 @@ class FakeRunner:
             return self._landing(argv)
         phase = (self.worktree / ".fanout" / "phase").read_text().strip()
         self.claude.append((argv, stdin, phase))
+        if phase == "conflict":
+            self.before_conflict = self.given[-1]
         return subprocess.CompletedProcess(argv, 0, json.dumps(self.reports.pop(0)), "")
+
+    def _pr_head(self, fixed, rebased):
+        if self.fix_pushes and fixed:
+            return "ccc"
+        if rebased and self.resolution_pushed:
+            return self.heads[-1]
+        if not self.follows:
+            return "bbb"
+        if rebased:
+            return self.before_conflict
+        if not self.given:
+            return self.heads[0]
+        return self.given[-1 if self.fix_round_pushed else 0]
 
     def _landing(self, argv):
         command = argv[argv.index("land") + 1 :]
@@ -252,6 +271,7 @@ def _pipeline(
     (tmp_path / ".fanout").mkdir()
     brief = render_brief(ISSUES, host, "1345", [], review=True)
     run = FakeRunner(tmp_path, reports, heads)
+    run.follows = not awaits_ci(host, target)
     pipeline = Pipeline(
         tmp_path,
         "1345",
