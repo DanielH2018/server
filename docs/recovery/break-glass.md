@@ -657,7 +657,7 @@ Steps:
 
 ### Scenario: daniel-pi must be rebuilt from a blank SD card
 
-Every step is **operator-only**, except that an agent can run the reads in step 11. The operator
+Every step is **operator-only**, except that an agent can run the reads in step 10. The operator
 works at the Pi's console and on daniel-box. These steps have never run on hardware (*Documented
 vs drilled*). The break-glass kit holds no copy of the Pi's SSH host keys or age key (item 12),
 so the rebuild creates both and the repo gains two commits: the recipient and the host-key pin.
@@ -670,8 +670,6 @@ Check these before you start:
 - The Pi is on Ethernet, because script step 4 masks `wpa_supplicant.service`.
 - daniel-box's host-package repository answers. Script step 5 installs from it and exits 1 when
   it cannot. A rerun continues, because each script step is idempotent.
-- `pi-peer-backup-data` is on the cluster. After a cluster loss, restore it first by
-  `docs/recovery/longhorn-disaster-recovery.md`.
 
 While the Pi is down, `pi-peer-backup`'s nightly run reports down, and a promotion that changes
 that role fails its `pi-peer-backup-verify` gate.
