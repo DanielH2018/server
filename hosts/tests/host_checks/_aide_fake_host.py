@@ -195,6 +195,10 @@ def _fake_host(root):
     pycache = fs / "usr/lib/python3/dist-packages/toolpkg/__pycache__"
     pycache.mkdir()
     (pycache / "mod.cpython-312.pyc").write_bytes(b"pyc")
+    # As root's umask leaves them, whatever the umask of the test run.
+    for path in (*boot.rglob("*"), pycache, *pycache.iterdir()):
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() else 0o644)
     # The k3s installer's unit, and the link `systemctl enable` makes to it and to a package's.
     system = fs / "etc/systemd/system"
     (system / "multi-user.target.wants").mkdir(parents=True)

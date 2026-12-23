@@ -940,7 +940,9 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
 - Read `{job="k8s-audit"} |~ "\"subresource\":\"(exec|attach|portforward|ephemeralcontainers)\""`
   in `loki-homelab`. `user.username` names who asked, `objectRef` names the pod, and
   `requestURI` holds the command.
-- The alert clears 15 minutes after the last request.
+- Each session logs two lines, one when it opens and one when it closes, so the count in the
+  alert is about twice the number of sessions. The alert clears 15 minutes after the last line, and
+  a longer session fires it again when it closes.
 
 ### `KubernetesRbacChangedOutsideFlux`
 
