@@ -44,8 +44,9 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
   `k8s/roles/n8n/builder.py:networkpolicy` is what fences 5679 to `app: n8n-runners`.
-  The same policy fences 5678 to `app: traefik` and `app: monitor-bridge`, so no other pod
-  can reach the web port and skip Authelia, CrowdSec and the rate-limit.
+  The same policy fences 5678 to `app: traefik`, `app: monitor-bridge` and
+  `app: freshrss-feed-cache`, which forwards only its feeds' webhooks. No other pod can reach
+  the web port and skip Authelia, CrowdSec and the rate-limit.
   The `n8n-verify` Job (`k8s/roles/n8n/builder.py:verify_job`, running `files/n8n_verify.py`)
   verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
   `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
