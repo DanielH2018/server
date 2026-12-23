@@ -57,7 +57,7 @@ from dev.findings_lib.plans import (
 )
 from dev.findings_lib.withhold_cli import (
     print_blocker_hints,
-    release_for_hold,
+    release_before_hold,
     split_refs,
 )
 from lib.exit_codes import FINDINGS_BAD_ARGS
@@ -153,9 +153,9 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
     if args.reserve and OPERATOR_ONLY not in existing.labels:
         # A matched issue would otherwise drop the flag silently.
         reopened = dataclasses.replace(existing, state=IssueState.OPEN)
-        plans += plan_hold(reopened, OPERATOR_ONLY)
-        if outcome != "reopened" and existing.hold is None:
-            plans += release_for_hold(existing)
+        hold = plan_hold(reopened, OPERATOR_ONLY)
+        # The reopen above has already released the claim.
+        plans += hold if outcome == "reopened" else release_before_hold(existing, hold)
     run(plans, args.dry_run, tools)
     repairable = {k: v for k, v in fields.items() if k != NOT_BEFORE_FIELD}
     fill_missing(existing, repairable, issue_type, tools, args.dry_run)

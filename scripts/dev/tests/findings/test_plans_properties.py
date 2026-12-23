@@ -358,6 +358,37 @@ def test_a_hold_leaves_one_hold_and_only_its_own_lift_takes_it_off(
 
 
 @given(
+    label=st.sampled_from(HOLD_LABELS),
+    lift=st.booleans(),
+    labels=_LABELS,
+    history=_HISTORY,
+    data=st.data(),
+)
+def test_a_hold_or_lift_cut_short_is_finished_by_a_rerun(
+    label, lift, labels, history, data
+):
+    """A gh call that fails after any step loses nothing: the same command again finishes it.
+
+    A comment may be posted twice, so the threads are compared as sets.
+    """
+    if lift:
+        plan, kwargs = plan_lift, {"label": label, "answer": "y"}
+        labels = labels | {label}
+    else:
+        plan, kwargs = plan_hold, {"label": label, "ask": "Run it?"}
+    issue = _issue(labels | {"claude"}, comments=history)
+    first = _plan(issue, plan, kwargs)
+    if first is None:
+        assume(False)
+        return
+    whole = _apply(issue, first)
+    cut = _apply(issue, first[: data.draw(st.integers(0, len(first)), label="steps")])
+    rerun = _apply(cut, _plan(cut, plan, kwargs) or [])
+    assert _state(rerun) == _state(whole)
+    assert {c.body for c in rerun.comments} == {c.body for c in whole.comments}
+
+
+@given(
     blockers=_BLOCKERS,
     on=st.lists(st.integers(1, 40), min_size=1, max_size=3, unique=True),
 )
