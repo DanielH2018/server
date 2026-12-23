@@ -100,7 +100,7 @@ def collector(ctx: Context) -> Manifest:
                 "name": "COLLECTOR_CRON_SCHEDULE",
                 "value": ctx["scrutiny_k8s_collector_cron"],
             },
-            {"name": "TZ", "value": ctx["tz"]},
+            {"name": "TZ", "value": "UTC"},
         ],
         "volumeMounts": [
             {
