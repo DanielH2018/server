@@ -134,10 +134,9 @@ groups:
             }}{{ $s.Labels.detail }}{{ end }}.{{ else }}main has changes with no passing Mac
             test.{{ end }}
           description: >-
-            A dotfiles change can land without its Mac test when GitHub has no Mac, and this is
-            the test's answer from main afterwards. If the DOWN line says it failed, open the
-            named commit's CI run in DanielH2018/dotfiles and fix main. If it says the test has
-            not run, read the runs of its mac-retry.yml, which asks for it hourly.
+            If the DOWN line says the test failed, open that commit's CI run in DanielH2018/dotfiles and
+            fix main. If it says the test has not run, read the runs of its mac-retry.yml, which asks
+            for it hourly.
             The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
       - alert: UptimeRobotMonitorMissing
         expr: homelab_check_success{job="monitor-bridge", check="uptime_robot_monitors"} == 0
