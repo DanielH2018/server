@@ -43,6 +43,11 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   - `/restofworld/` rewrites the unescaped `&dpr=` and `&crop=` in Rest of World's media URLs
     to `&amp;`. Without it FreshRSS rejects the feed as invalid XML. The rewrite stops working
     if the publisher changes those query parameters.
+  - `/webhook/<id>` forwards a GET to n8n for the IDs in the SOPS key `n8n_feed_paths`, joined
+    with `|`, and answers 404 for any other path
+    (`k8s/roles/freshrss/tests/test_n8n_feeds.py::test_only_the_listed_webhooks_are_forwarded`).
+    The IDs stay out of git. n8n's NetworkPolicy admits this
+    pod and not FreshRSS. To add a feed, set the key again with every ID through `secret.py set`.
 - **FreshRSS reaches the cache only through two settings in its own database.** Since FreshRSS
   1.30.0 an SSRF guard refuses private addresses, so the feed-cache is reachable only through
   these settings:
