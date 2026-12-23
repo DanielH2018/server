@@ -229,7 +229,9 @@ def sync_dotfiles(repo: str, clone: str) -> str:
     subprocess.run(
         [*git, "reset", "--quiet", "--hard", "origin/main"], check=True, timeout=60
     )
-    os.chmod(clone, 0o755)
+    # Every sync: the reset writes files under this run's 0077 umask, and chezmoi reads them as
+    # each home's own user.
+    subprocess.run(["chmod", "-R", "a+rX", clone], check=True, timeout=60)
     return subprocess.run(
         [*git, "rev-parse", "--short", "HEAD"],
         check=True,

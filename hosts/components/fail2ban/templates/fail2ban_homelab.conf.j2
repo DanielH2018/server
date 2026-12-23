@@ -4,6 +4,8 @@ bantime   = 1h
 findtime  = 10m
 maxretry  = 5
 
+# This jail bans nobody for a failed SSH login. It reads the journal, which stores notice and above
+# (50-homelab-journald.conf), and sshd logs a failed login at info. SSH takes keys only.
 [sshd]
 enabled = true
 

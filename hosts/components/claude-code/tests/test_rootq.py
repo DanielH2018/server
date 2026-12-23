@@ -250,6 +250,29 @@ def test_a_path_outside_the_allowlist_is_refused(rig, capsys) -> None:
     assert_refused(run(rig, capsys, "stat", str(rig.root)), rig, "not on the allowlist")
 
 
+@pytest.mark.parametrize("alias", ["", "/proc/self/root"])
+def test_an_unlisted_path_gets_one_answer_whether_or_not_it_exists(rig, capsys, alias):
+    there = alias + rig.file("/etc/ufw/ufw.conf")
+    absent = f"{alias}{rig.root}/etc/ufw/absent.conf"
+    found = run(rig, capsys, "stat", there)
+    missing = run(rig, capsys, "stat", absent)
+    assert_refused(found, rig, "not on the allowlist")
+    assert found[2].replace(there, "PATH") == missing[2].replace(absent, "PATH")
+
+
+@pytest.mark.parametrize(
+    "verb, shown, hidden",
+    [("stat", rootq.PATHS, []), ("cat", rootq.CAT, ["/etc/cron.d/*"])],
+)
+def test_a_refused_path_prints_the_paths_its_verb_takes(
+    rig, capsys, verb, shown, hidden
+) -> None:
+    _, _, err = run(rig, capsys, verb, "/etc/passwd")
+    assert all(f"{directory}/{glob}" in err for directory, glob in shown)
+    assert not any(path in err for path in hidden)
+    assert "Plain stat may already work" in err
+
+
 @pytest.mark.parametrize(
     "verb", ["rm", "sh", "eval", "cp", "tee", "CAT", "", "--nft", "ls", "head", "env"]
 )

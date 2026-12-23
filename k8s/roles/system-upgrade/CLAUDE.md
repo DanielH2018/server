@@ -81,7 +81,9 @@ nothing else upgrades k3s. The decision is
   and hashes `/usr/local/bin/k3s`, mounted read-only by hostPath, against
   `k3s_binary_sha256_amd64`. A node at the pin whose sum differs fails the Job, which turns
   `flux/system-upgrade-verify` red and holds promotion. A node on another version reads
-  pending and passes. The script is `files/system_upgrade_verify.py`, delivered by ConfigMap,
+  pending and passes, and a completed Job does not run again on its own. After a paused node
+  reaches the pin, the operator deletes the Jobs and Flux re-creates them
+  (`docs/recovery/upgrades/k3s-upgrade.md`, *Check a node's binary after a pause*). The script is `files/system_upgrade_verify.py`, delivered by ConfigMap,
   because the Job census refuses a script from the host.
   `k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py` holds the census, the
   per-node pinning and the mismatch red case.

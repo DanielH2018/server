@@ -90,6 +90,9 @@ enable:
 depends:
   - libyaml-dev
 files:
+  # Flow control off on enp88s0: the I225-LM neither honours nor sends PAUSE frames. udev applies
+  # .link at device appearance, so it goes live next boot; a live apply would bounce the link.
+  - {src: network/50-homelab-enp88s0.link, dst: /usr/lib/systemd/network/50-homelab-enp88s0.link, activate: reboot}
   # The agent's login-session slice, capped like the Remote Control unit (claude-code component).
   - src: "component:templates/login-slice-caps.conf.j2"
     dst: /usr/lib/systemd/system/user-900.slice.d/homelab-claude-caps.conf

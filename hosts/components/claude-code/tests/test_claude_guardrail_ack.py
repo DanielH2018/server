@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+import os
 import subprocess
 
 import claude_guardrail_ack as ack
 import pytest
+from lib.git_testing import commit, git, git_out, init_repo
 from lib.proc_testing import fake_bin
 
 TOKEN = "ghp_" + "A" * 36
@@ -234,3 +236,29 @@ def test_a_failed_download_fails_the_run_and_the_next_run_classifies_the_change(
     ok, line, posts = _run(tmp_path, config, owners=installed, debs=deb)
     assert (ok, posts) == (True, [])
     assert "1 explained, 0 posted" in line
+
+
+@pytest.fixture
+def private_umask():
+    """The umask the ack runs under."""
+    old = os.umask(0o077)
+    yield
+    os.umask(old)
+
+
+@pytest.mark.usefixtures("private_umask")
+def test_the_dotfiles_clone_is_readable_to_every_user(tmp_path):
+    origin = init_repo(tmp_path / "origin", branch="main")
+    commit(origin, "init", **{".chezmoiroot": "home\n", "home/dot_bashrc": "x\n"})
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "--quiet", str(origin), str(clone))
+    assert (clone / ".chezmoiroot").stat().st_mode & 0o777 == 0o600
+
+    head = ack.sync_dotfiles(str(origin), str(clone))
+
+    assert git_out(origin, "rev-parse", "HEAD").startswith(head)
+    paths = [clone, *clone.rglob("*")]
+    assert clone / "home" / "dot_bashrc" in paths
+    needed = {p: 0o555 if p.is_dir() else 0o444 for p in paths}
+    assert [p for p, bits in needed.items() if p.stat().st_mode & bits != bits] == []
+    assert git_out(clone, "status", "--porcelain") == ""
