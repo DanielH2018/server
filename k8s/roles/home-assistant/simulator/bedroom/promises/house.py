@@ -115,7 +115,7 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
         ends += [a - 15 * MINUTE for a in alarms(trace)]
         ends += [s.start for s in trace.fault("offline:fan")]
         if level == 0:
-            ends += [at for at in _sleep_starts(trace) if at - act > 30 * MINUTE]
+            ends += [at for at in _sleep_after(trace, act) if at - act > 30 * MINUTE]
         end = min(t for t in ends if t > act)
         # A kill can bring back an override up to 15 minutes old, and the reconcile rebuilds only a
         # speed more than one level from the automatic one.
@@ -131,10 +131,12 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
                 break
 
 
-def _sleep_starts(trace: Trace) -> list[float]:
-    """When Sleep began. Home Assistant going down in the night does not begin it again."""
-    rows = trace.state("input_boolean.bedroom_sleep_mode").changes()
-    return [at for at, old, new in rows if (old, new) == ("off", "on")]
+def _sleep_after(trace: Trace, off: float) -> list[float]:
+    """The one Sleep that may end an "off": the first after it, and none if it came during Sleep."""
+    mode = trace.state("input_boolean.bedroom_sleep_mode")
+    if mode.at(off) == "on":
+        return []
+    return [at for at, _, new in mode.changes() if at > off and new == "on"][:1]
 
 
 def _ended_offs(trace: Trace) -> list[Span]:
@@ -146,17 +148,21 @@ def _ended_offs(trace: Trace) -> list[Span]:
     ]
     # An "off" given while Home Assistant could not see the fan has no age, so it holds.
     blind = [*later(trace.down(), 5 * MINUTE), *trace.fault("offline:fan")]
+    offs = [at for at, _, new in trace.fan().changes() if new == 0]
     found = []
-    for start in _sleep_starts(trace):
-        switched = max(
-            (at for at, _, _ in trace.fan().changes() if at <= start),
-            default=trace.start,
+    for off in offs:
+        if any(off in span for span in blind):
+            continue
+        # A second "off" while the fan is off counts from then.
+        on = min(
+            (at for at, old, _ in trace.fan().changes() if old == 0 and at > off),
+            default=trace.end,
         )
-        asked = max([switched, *(at for at in acts if at <= start)])
-        seen = not any(switched in span for span in blind)
-        if trace.fan().at(start) == 0 and seen and start - asked > 31 * MINUTE:
-            end = min([trace.end, *(at for at in acts if at > start)])
-            found.append(Span(start, end))
+        asked = [off, *(at for at in acts if off < at < on)]
+        for start in _sleep_after(trace, off):
+            last = max(at for at in asked if at <= start)
+            if start < on and start - last > 31 * MINUTE:
+                found.append(Span(start, min([on, *(at for at in acts if at > start)])))
     return found
 
 

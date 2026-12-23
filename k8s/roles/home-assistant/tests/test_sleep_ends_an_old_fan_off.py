@@ -50,6 +50,7 @@ class Bedroom(HomeSim):
                 "bedroom_fan_stamp_off",
                 "bedroom_fan_end_old_off",
                 "bedroom_bedtime",
+                "bedroom_exit_sleep",
             ),
         )
         self.set(FAN, "on", {"percentage": 22})
@@ -229,4 +230,31 @@ def test_an_off_given_during_sleep_holds_when_bedtime_runs_again(again):
     _hold_button_3(home)
     home.advance(2 * 60 * MINUTE)
     again(home)
+    assert home.state(FAN) == "off"
+
+
+def _off_before_sleep(home: Bedroom) -> None:
+    _hold_button_3(home)
+    home.advance(10 * MINUTE)
+    _one_press(home)
+
+
+def _off_during_sleep(home: Bedroom) -> None:
+    _one_press(home)
+    home.advance(10 * MINUTE)
+    _hold_button_3(home)
+
+
+@pytest.mark.parametrize("switch_off", [_off_before_sleep, _off_during_sleep])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+def test_an_off_that_held_at_sleep_holds_when_sleep_starts_again(
+    switch_off, start_sleep
+):
+    home = Bedroom()
+    switch_off(home)
+    home.advance(5 * 60 * MINUTE)
+    _press(home, "button_1_press_release")
+    assert home.state(SLEEP) == "off"
+    home.advance(5 * MINUTE)
+    start_sleep(home)
     assert home.state(FAN) == "off"

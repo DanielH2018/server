@@ -161,18 +161,23 @@ bedroom_fan_nudge:
 # bedroom_fan_nudge call this themselves. bedroom_fan_off_stamp calls it for every other "off".
 bedroom_fan_stamp_off:
   alias: "Bedroom — note when the fan was switched off"
-  description: Store the time if the fan is off, and clear it if the fan runs or its state is unknown.
+  description: >-
+    Store the time if the fan is off and Sleep has not started. Clear it otherwise, so an "off" given
+    during Sleep has no age and holds for the night.
   mode: queued
   sequence:
     - service: input_text.set_value
       target:
         entity_id: input_text.bedroom_fan_off_at
       data:
-        value: "{{ now().isoformat() if is_state('fan.tower_fan', 'off') else '' }}"
+        value: >-
+          {{ now().isoformat() if is_state('fan.tower_fan', 'off')
+             and is_state('input_boolean.bedroom_sleep_mode', 'off') else '' }}
     # HA saves a helper only every 15 min or at a clean stop, and this pod is killed on stop.
     - service: homeassistant.save_persistent_states
 
-# Call this only as Sleep starts: later in the night it would end an "off" meant for that night.
+# Call this only as Sleep starts: later in the night it would end an "off" meant for that night. It
+# drops the age too, because Button 1 ends Sleep and a second tap in the same night starts it again.
 bedroom_fan_end_old_off:
   alias: "Bedroom — end an old fan off as Sleep starts"
   description: >-
@@ -188,3 +193,9 @@ bedroom_fan_end_old_off:
         - service: input_boolean.turn_off
           target:
             entity_id: input_boolean.bedroom_fan_manual
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.bedroom_fan_off_at
+      data:
+        value: ""
+    - service: homeassistant.save_persistent_states
