@@ -151,6 +151,7 @@ def test_a_new_device_gets_the_next_address_and_a_config_that_reaches_the_server
     assert {
         "PrivateKey = new-private",
         "Address = 10.8.0.4/24",
+        "DNS = 1.1.1.1",
         "PublicKey = public-of-server-private",
         "PresharedKey = new-psk",
     } <= set(config)
