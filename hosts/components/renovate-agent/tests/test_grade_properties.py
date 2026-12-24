@@ -4,6 +4,7 @@ The exit status is drawn freely, because systemd reports 0 for a refusal once it
 unit, so no decision may rest on it.
 """
 
+import agent_toolbox
 import host_lib
 import run_requests
 from hypothesis import given
@@ -19,6 +20,7 @@ _verdicts = st.one_of(
     st.tuples(st.just("PENDING"), st.just(""), st.just((False, False))),
 )
 _finished = st.sampled_from(("success", "exit-code"))
+_heads = st.text("0123456789abcdef", min_size=38, max_size=42)
 _cut_short = st.sampled_from(("timeout", "signal", "oom-kill", "core-dump", ""))
 _statuses = st.integers(min_value=-1, max_value=255)
 
@@ -39,3 +41,15 @@ def test_a_landing_systemd_cut_short_stops_the_run_whatever_its_line(
     start, rest, _ = verdict
     graded = run_requests.grade(host_lib.UnitEnd(result, status), f"{start}{rest}x\n")
     assert (graded.landed, graded.go_on) == (False, False)
+
+
+@given(result=_finished, head=_heads, rest=_words)
+def test_only_a_stale_base_refusal_naming_a_whole_sha_offers_its_head(
+    result, head, rest
+):
+    end = host_lib.UnitEnd(result, 0)
+    stale = run_requests.grade(end, f"{agent_toolbox.STALE}{head}: {rest}x")
+    assert stale.stale_head == (head if len(head) == 40 else "")
+    assert (stale.landed, stale.go_on) == (False, True)
+    other = run_requests.grade(end, f"{agent_toolbox.REFUSED}{rest} {head}: ")
+    assert other.stale_head == ""

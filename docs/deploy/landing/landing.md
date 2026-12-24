@@ -1099,7 +1099,11 @@ A field the landing never reached reads `-`.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
   another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
   beside `refused` means the PR was closed without merging; it keeps `refused`'s
-  `next=fix-and-rerun`, and backprop's landing signal does not count it. Six more causes
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Cause `head-stale`
+  beside `refused` means master changed a path the PR changes since the run that tested the
+  head `LAND_REQUIRE_HEAD` names. It keeps `next=fix-and-rerun`, because only a new head
+  lands, and the unattended Renovate agent retries on it
+  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Six more causes
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
@@ -1110,9 +1114,9 @@ A field the landing never reached reads `-`.
     - `master-moved` beside `refused` and exit 1: master moved past something the landing
       needs, and a re-run catches up, so `next=rerun`. Either the landing already re-ran from
       a fresh checkout and master moved past its landing code again before the merge, or
-      master changed a path the PR changes since the run that tested its green head. An
-      approved head, or one `LAND_REQUIRE_HEAD` names, needs a new head instead and carries no
-      cause.
+      master changed a path the PR changes since the run that tested its green head. A head
+      that needs replacing does not carry it: an approved one carries no cause, and one
+      `LAND_REQUIRE_HEAD` names carries `head-stale`.
     - `read-failed` beside `refused` and exit 1: a GitHub read or a git fetch still failed
       after its retries, before anything merged. GitHub never answered or refused the
       caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,

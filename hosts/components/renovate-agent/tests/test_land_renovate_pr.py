@@ -13,6 +13,7 @@ import re
 import agent_toolbox
 import land_renovate_pr as lander
 import pytest
+from deploy_tools.land_lib.outcome import Cause
 
 ROLE = pathlib.Path(__file__).resolve().parents[1]
 DENIED = frozenset({"authelia", "traefik"})
@@ -204,6 +205,19 @@ def test_a_land_sh_refusal_on_an_unmerged_pr_exits_as_a_refusal(tmp_path):
     assert result.startswith("REFUSED: VERDICT: refused (PR #3340")
 
 
+LAND_STALE = LAND_REFUSED.replace("cause=-", "cause=head-stale")
+
+
+def test_a_stale_base_refusal_names_the_head_for_the_runner_to_replace(tmp_path):
+    rc, result = _main(tmp_path, _Run(GOOD, land_out=LAND_STALE, land_rc=1))
+    assert rc == lander.REFUSED_EXIT
+    assert result.startswith(f"REFUSED: stale base at {HEAD}: VERDICT: refused (")
+
+
+def test_the_lander_reads_the_cause_land_sh_gives_a_stale_pinned_head():
+    assert lander.stale_base(f"LAND-RESULT: cause={Cause.HEAD_STALE} exit=1")
+
+
 @pytest.mark.parametrize(
     "rest_pr",
     [
@@ -214,7 +228,7 @@ def test_a_land_sh_refusal_on_an_unmerged_pr_exits_as_a_refusal(tmp_path):
     ],
 )
 def test_a_land_sh_refusal_on_a_merged_or_unread_pr_keeps_its_exit(tmp_path, rest_pr):
-    run = _Run(GOOD, land_out=LAND_REFUSED, land_rc=1, rest_pr=rest_pr)
+    run = _Run(GOOD, land_out=LAND_STALE, land_rc=1, rest_pr=rest_pr)
     rc, result = _main(tmp_path, run)
     assert rc == 1 and result.startswith("VERDICT: refused (")
 

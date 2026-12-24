@@ -38,7 +38,8 @@ token, in its own clone, inside `homelab-renovate-agent-session.service`. The ru
 units; it starts the session and waits for it (`files/renovate_session.py`). It closes, comments on, re-runs or
 refreshes a PR only by writing a request file, which the runner carries out with its own token
 after the session ends (`files/run_requests.py`). A `refresh` ticks Renovate's rebase box with
-`scripts/dev/renovate_rebase.py`, after the landings.
+`scripts/dev/renovate_rebase.py`, after the landings. The runner ticks the same box, at once, for
+a PR whose landing was refused for a stale base (`files/branch_rebuild.py`).
 It reaches the network only through the T2 egress proxy, `hosts/components/t2-egress/`: the
 nftables fence refuses every other connection its uid opens, squid admits only the hosts its
 config lists, and the session unit refuses to start unless the fence holds its uid's rules.
@@ -110,6 +111,13 @@ the caps or the schedule cannot quietly widen it.
   The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
   a soak status `renovate[bot]` did not post (ENFORCED:
   `hosts/components/renovate-agent/tests/test_renovate_floor.py`).
+  **One retry per PR per run**, only when land.sh refused the head because master changed one of the
+  PR's files, and never for a head the operator approved, because a rebuild voids the approval.
+  Renovate rebuilds the branch and the runner waits for the new head's CI, for at most an hour and
+  never past the run's deadline. Then the runner starts the lander a second time, and it repeats
+  every check above on the new head and pins it. **Never** an update pushed by our own account, which
+  the pusher check holds for approval. **Never** a retry on a head without a passed soak status, an
+  absent one included (ENFORCED: `hosts/components/renovate-agent/tests/test_branch_rebuild.py`).
   **Never** a push or merge by the session: its token has no
   contents write, so a `manual —` work order ends as a hand-off in the digest
   (`hosts/tests/repo_crons/test_renovate_agent_identity.py` pins the user and the token's route).
@@ -152,7 +160,8 @@ the caps or the schedule cannot quietly widen it.
   (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_an_inventory_value_moves_no_cap`).
   `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has why each is the var it is and why the budget
   must never be the one that binds.
-- **Required evidence:** a Discord digest whose headline is the before/after PR delta, plus the
+- **Required evidence:** a Discord digest whose headline is the before/after PR delta, and which
+  names each PR the runner retried with how the retry ended, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
   not gain it. `RenovateAgentNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14

@@ -15,6 +15,8 @@ session works, what the Discord digest measures, and the exit codes behind the a
   what it printed into the exchange.
 - `renovate_agent.py` — the entry module: config, the `gh` census, the session, the digest,
   the crash report.
+- `branch_rebuild.py` — the tick of Renovate's rebase box, and the wait for a rebuilt head that the
+  lander may try. *A stale base is retried once* below says when the runner uses it.
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
   the session. *The lander* below says why it is separate.
 - `renovate_floor.py` — the floor the lander reads: the paths that need the operator's approval, the
@@ -23,7 +25,7 @@ session works, what the Discord digest measures, and the exit codes behind the a
   `app/renovate` and `renovate[bot]`. The census, the author check in `land_renovate_pr.py`
   and both floor checks read them there, as `hosts/components/renovate-notify/` does.
 - `ci_verdict.py`, which the `host-lib` component installs from `hosts/lib/` — `CommitStatus`, the parsed commit status the
-  lander hands the soak-status check.
+  lander hands the soak-status check, and `ci_verdict`, which grades a rebuilt head's CI.
 
 `component.yml` names each module in `files:`. The list is not derived from the directory, so a
 module in `files/` and not on the list is one the host never receives.
@@ -116,7 +118,47 @@ show` reports status 0. It lands at most
 `renovate_agent_max_prs`, skips a PR the run closed, and starts nothing once
 `renovate_agent_run_timeout_s`, the deadline for the session and the landings together, has
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
-digest names each nomination the runner did not land, with why.
+digest names each nomination the runner did not land, with why, and each PR that landed on a retry.
+
+**A stale base is retried once** (#13390, operator ruling 2026-12-24). land.sh refuses a head when
+master changed one of the PR's files since the run that tested it. Beside `LAND_REQUIRE_HEAD` it
+gives that refusal the cause `head-stale`, and the lander then starts its line with
+`REFUSED: stale base at <head>: `. On that line alone, the runner does this before the next
+nomination (`files/branch_rebuild.py`):
+
+1. It ticks Renovate's rebase box with `scripts/dev/renovate_rebase.py`. A script that refuses, such
+   as for a PR in its waiting period, ends the retry.
+1. It reads the PR every minute until the head has changed and the CI gate has passed there. The wait
+   ends after an hour, at the run's deadline, on red CI, or when the PR is no longer open.
+1. It ends the retry when the new head has no passed `renovate/stability-days` status.
+1. It starts `renovate-agent-land@<n>` a second time. That is a fresh lander, so the stability
+   status, the approval floor, the pusher check, the denylist and `DEPLOY_HOLD` are all judged on
+   the new head, which the lander then pins.
+
+There is no third try. An answer from GitHub that cannot be read is read again until the wait ends,
+and then counts as refused. A retry that starts no second landing merged nothing, so the run goes on
+to the next nomination. A second landing is graded like a first one. The retry uses none of the run's
+landing cap. A `refresh` request for the same PR is skipped.
+
+*Why Renovate's box and not GitHub's update-branch call.* An update pushed by our account breaks
+three things, measured on this repo's PRs on 2026-12-24:
+
+- The activity API names `DanielH2018` as the pusher, so the floor asks for the operator's approval.
+- The merge commit carries no `renovate/stability-days` status. All 6 heads that had a passed one
+  lost it.
+- Renovate posts an "Edited/Blocked Notification" and stops rebasing the branch.
+
+After a tick `renovate[bot]` pushes the new head itself, and all 4 rebuilt heads that had a passed
+status before had one after. Over 27 ticks from 2026-11-08 to 2026-12-19 the push came 75 to 678
+seconds after the tick, and a pull request's CI takes under 8 minutes, so an hour covers both.
+
+*An absent soak status refuses a retry*, although a first landing admits a PR that never had one.
+Renovate posts none on some PRs, such as #13349 and #13355, which bump the image in a role's
+`Dockerfile.j2`. The runner still has such a PR rebuilt and reports it as refused. A later run can
+then land it on its first try.
+
+*A head the operator approved is never retried.* land.sh gives that refusal no cause, because a new
+head needs a new approval.
 
 **Refreshes follow the landings.** A landing can leave the next PR's branch out of date, above all
 for `uv.lock`. The session then writes a `refresh` request, and the runner runs
@@ -216,7 +258,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   which `renovate_session.py` passes to Claude Code with `--add-dir` so a headless Write there
   needs no approval. The runner carries each request out with its own token
   after the session ends, through `files/run_requests.py`, and logs each outcome to
-  `requests.jsonl` in the state directory. A request must be a regular file under 16 KiB,
+  `requests.jsonl` in the state directory. A landing's line carries `retried`, and its `detail` says
+  how the retry ended. A request must be a regular file under 16 KiB,
   opened without following a link and without blocking, and must name an open Renovate PR the
   run counted. Anything else is refused and logged. The lander merges with the operator's
   token.

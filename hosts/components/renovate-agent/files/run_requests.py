@@ -23,6 +23,12 @@ A `refresh` request asks Renovate to rebuild the PR's branch on master, through 
 `scripts/dev/renovate_rebase.py`. Refreshes go last, so that the branch is built on what the run
 landed, and nothing waits for one: the PR lands on a later day.
 
+A landing refused only because master changed one of the PR's files is retried once, at once:
+`branch_rebuild.py` has Renovate rebuild the branch and waits for the new head's CI, inside the
+run's deadline, and then the lander starts again and repeats all its checks on that head. A retry
+that ends without a landing is graded like any other, and one that never starts merged nothing,
+so the run goes on. It takes no second place under the landing cap.
+
 A session that was stopped may have left a request for a PR it had not finished checking, so
 after one the runner starts no landing and no refresh. It still carries out the other requests.
 
@@ -35,12 +41,14 @@ agent.
 
 import json
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import REFUSED, AgentTools
+from agent_toolbox import REFUSED, STALE, AgentTools
+from branch_rebuild import Rebuilt, rebuild, refresh
 from host_lib import UnitEnd, read_regular, start_unit
 
 REQUESTS_DIR = "requests"
@@ -52,17 +60,23 @@ ACTIONS = ("close", "comment", "rerun", "refresh", "land")
 VERDICT_DIR = "/var/lib/renovate-agent-land"
 # land.sh's VERDICT: states after which the next nomination may land.
 GOES_ON = ("settled", "nothing-to-deploy")
+_STALE_HEAD = re.compile(re.escape(STALE) + r"([0-9a-f]{40}): ")
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """What became of one request file."""
+    """What became of one request file.
+
+    `retried` says that a landing's stale branch was sent back to Renovate; `detail` then says how
+    the retry ended.
+    """
 
     name: str
     done: bool
     detail: str
     action: str = ""
     pr: int = 0
+    retried: bool = False
 
 
 def parse(data: bytes, census: set[int]) -> dict:
@@ -134,11 +148,15 @@ def _rerun(pr: str, repo: str, tools: AgentTools) -> tuple[bool, str]:
 
 
 class LandGrade(NamedTuple):
-    """How a lander ended: whether it landed, whether the run goes on, and why."""
+    """How a lander ended: whether it landed, whether the run goes on, and why.
+
+    `stale_head` is the head a stale base refused, which a rebuilt branch may replace; "" otherwise.
+    """
 
     landed: bool
     go_on: bool
     detail: str
+    stale_head: str = ""
 
 
 def grade(end: UnitEnd, verdict: str) -> LandGrade:
@@ -159,7 +177,8 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
             f"systemd stopped the lander (Result={end.result or 'unknown'})",
         )
     if line.startswith(REFUSED):
-        return LandGrade(False, True, line)
+        stale = _STALE_HEAD.match(line)
+        return LandGrade(False, True, line, stale[1] if stale else "")
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]
         if line.startswith("VERDICT: ")
@@ -188,6 +207,23 @@ def _land(
     return grade(end, verdict[:4096])
 
 
+def _land_rebuilt(pr: int, rebuilt: Rebuilt, tools: AgentTools, left: int) -> LandGrade:
+    """Land `pr` again after `rebuilt`, with `left` seconds to the run's deadline.
+
+    A retry that cannot start merged nothing, so the run goes on.
+    """
+    if not rebuilt.asked:
+        why = f"refused for a stale base and not retried: {rebuilt.problem}"
+        return LandGrade(False, True, why)
+    problem = rebuilt.problem or ("" if left > 0 else "the run's deadline passed")
+    if problem:
+        return LandGrade(
+            False, True, f"retried after a stale base and refused: {problem}"
+        )
+    graded = _land(pr, tools, left)
+    return graded._replace(detail=f"retried after a stale base: {graded.detail}")
+
+
 def _land_all(
     nominated: list[tuple[str, int]],
     closed: set[int],
@@ -195,8 +231,13 @@ def _land_all(
     max_lands: int,
     deadline: float,
     clock: Callable[[], float],
+    rebuild_stale: Callable[[int, str], Rebuilt],
 ) -> tuple[list[Outcome], set[int]]:
-    """Land each nomination in turn; the outcomes, and the PRs a landing may have merged."""
+    """Land each nomination in turn; the outcomes, and the PRs a landing may have merged.
+
+    `rebuild_stale(pr, head)` rebuilds the branch of a PR whose `head` a stale base refused. It is
+    called at most once per PR, and the retry does not count against `max_lands`.
+    """
     outcomes: list[Outcome] = []
     maybe_merged: set[int] = set()
     started, stopped = 0, ""
@@ -213,35 +254,26 @@ def _land_all(
             detail = f"not landed: {stopped}"
         else:
             started += 1
-            graded = _land(pr, tools, left)
+            graded, retried = _land(pr, tools, left), False
+            if graded.stale_head:
+                rebuilt = rebuild_stale(pr, graded.stale_head)
+                retried = rebuilt.asked
+                graded = _land_rebuilt(pr, rebuilt, tools, int(deadline - clock()))
             detail = graded.detail
             if graded.landed or not graded.go_on:
                 maybe_merged.add(pr)
             if not graded.go_on:
                 stopped = f"#{pr} stopped the run: {detail}"
-            outcomes.append(Outcome(name, graded.landed, detail, "land", pr))
+            outcomes.append(Outcome(name, graded.landed, detail, "land", pr, retried))
             continue
         outcomes.append(Outcome(name, False, detail, "land", pr))
     return outcomes, maybe_merged
 
 
-def _refresh(pr: int, repo_dir: str, tools: AgentTools) -> tuple[bool, str]:
-    """Ask Renovate to refresh the PR's branch, with the clone's own rebase script and venv.
-
-    The script reads the repository from its working directory, and exits 3 without asking for a
-    PR still in its waiting period.
-    """
-    python = os.path.join(repo_dir, ".venv", "bin", "python")
-    rc, out = tools.run(
-        [python, "scripts/dev/renovate_rebase.py", str(pr)], cwd=repo_dir
-    )
-    said = out.strip()[:200]
-    return rc == 0, said if rc == 0 else f"renovate_rebase.py exited {rc}: {said}"
-
-
 def _refresh_all(
     stale: list[tuple[str, int]],
     gone: set[int],
+    rebuilt: set[int],
     repo_dir: str,
     tools: AgentTools,
     deadline: float,
@@ -254,10 +286,12 @@ def _refresh_all(
                 False,
                 "not refreshed: the run closed it or may have merged it",
             )
+        elif pr in rebuilt:
+            done, detail = False, "not refreshed: its landing's retry already asked"
         elif clock() >= deadline:
             done, detail = False, "not refreshed: the run's deadline passed"
         else:
-            done, detail = _refresh(pr, repo_dir, tools)
+            done, detail = refresh(pr, repo_dir, tools)
         outcomes.append(Outcome(name, done, detail, "refresh", pr))
     return outcomes
 
@@ -273,6 +307,7 @@ def carry_out(
     deadline: float,
     session_stopped: bool,
     clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[Outcome]:
     """Read every request in `requests_dir`, carry out the valid ones and log each outcome.
 
@@ -321,16 +356,26 @@ def carry_out(
             for name, pr in queue
         ]
     else:
-        lands, merged = _land_all(nominated, closed, tools, max_lands, deadline, clock)
+        lands, merged = _land_all(
+            nominated,
+            closed,
+            tools,
+            max_lands,
+            deadline,
+            clock,
+            lambda pr, head: rebuild(
+                pr, head, repo, repo_dir, tools, deadline, clock, sleep
+            ),
+        )
         outcomes += lands
+        rebuilt = {o.pr for o in lands if o.retried}
         outcomes += _refresh_all(
-            stale, closed | merged, repo_dir, tools, deadline, clock
+            stale, closed | merged, rebuilt, repo_dir, tools, deadline, clock
         )
     stamp = int(time.time())
     with open(os.path.join(state_dir, REQUEST_LOG), "a", encoding="utf-8") as log_file:
         for o in outcomes:
             line = {"at": stamp, "file": o.name, "action": o.action, "pr": o.pr}
-            log_file.write(
-                json.dumps({**line, "done": o.done, "detail": o.detail}) + "\n"
-            )
+            line |= {"done": o.done, "retried": o.retried, "detail": o.detail}
+            log_file.write(json.dumps(line) + "\n")
     return outcomes
