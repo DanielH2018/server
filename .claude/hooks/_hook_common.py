@@ -597,11 +597,26 @@ def nested_docs_state_path(session_id: str, agent_id: str | None = None) -> str:
     A context is the session, or one subagent inside it. A subagent's payload carries its
     parent's `session_id` plus its own `agent_id`, and its context window starts empty unless
     it is a fork. Keyed on the session alone, a doc the parent (or a sibling subagent) already
-    received would never be given to the subagent. `session-health` deletes the file when the
-    context is compacted.
+    received would never be given to the subagent. `forget_nested_docs` deletes the file.
     """
     key = f"{session_id}-agent-{agent_id}" if agent_id else session_id
     return session_state_path("nested-docs", key)
+
+
+# The reason and type of the log row that `forget_nested_docs` writes for a session.
+COMPACTION_ROW = ("compact", "Session")
+
+
+def forget_nested_docs(session_id: str, agent_id: str | None = None) -> None:
+    """Record that a compaction discarded the docs one context held.
+
+    It deletes the context's `nested_docs_state_path`. For a session it also appends a
+    `COMPACTION_ROW` to the instructions log, whose older rows would otherwise still show the
+    docs as loaded. A subagent gets no row, because its log rows are never read back.
+    """
+    Path(nested_docs_state_path(session_id, agent_id)).unlink(missing_ok=True)
+    if not agent_id:
+        append_instructions_row(*COMPACTION_ROW, "-", session_id)
 
 
 def gh_repo(words: list[str]) -> str | None:

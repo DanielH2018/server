@@ -164,16 +164,14 @@ def test_a_header_quoted_inside_a_line_does_not_split_a_block():
     assert [doc for doc, _ in _mod.blocks(text)] == [ROLE]
 
 
-MEMORY = "/home/u/.claude/projects/-home-u-server/memory/MEMORY.md"
 COMPACTED = {"type": "system", "subtype": "compact_boundary", "uuid": "u-compact"}
 
 
-def _compact_row(mtype, path, extra=""):
-    append_instructions_row("compact", mtype, path, "sess-new", f"{extra} bytes=9")
-
-
 def _run_compact_hook(repo, agent_id=None):
-    """Run session-health's `main` on a compaction's payload, with every probe faked."""
+    """Run session-health's `main` on a compaction's payload, with every probe faked.
+
+    `repo` is no real git checkout, so the session has no auto-memory `MEMORY.md` to row.
+    """
     payload = {
         "source": "compact",
         "cwd": str(repo),
@@ -208,7 +206,6 @@ def test_a_live_session_gets_a_doc_again_after_a_compaction(repo, tmp_path):
     attachment = {"type": "hook_additional_context", "content": [first]}
     injected = {"type": "attachment", "uuid": "u1", "attachment": attachment}
     _write(transcript, [injected, COMPACTED])
-    _compact_row("AutoMem", MEMORY)
     _run_compact_hook(repo)
 
     assert _mod.context(call) == first
@@ -224,23 +221,23 @@ def test_a_subagents_compaction_leaves_its_parents_state(repo, tmp_path):
     assert _docs(repo, READ, transcript, agent_id="a1") == [ROLE]
 
 
-def test_a_subagents_compact_row_leaves_the_parents_doc_loaded(repo):
+def test_a_subagents_compaction_leaves_the_parents_doc_loaded(repo):
     append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _compact_row("AutoMem", MEMORY, " agent=a1")
+    _run_compact_hook(repo, agent_id="a1")
     assert _mod.loaded_by_harness("sess-new", ROLE)
 
 
-def test_the_sessions_own_compact_row_releases_the_doc(repo):
+def test_the_sessions_own_compaction_releases_the_doc(repo):
     append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _compact_row("AutoMem", MEMORY)
+    _run_compact_hook(repo)
     assert not _mod.loaded_by_harness("sess-new", ROLE)
 
 
 def test_a_doc_the_compaction_reloaded_counts_as_loaded(repo):
     append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _compact_row("AutoMem", MEMORY)
-    _compact_row("Project", ROLE)
-    _compact_row("User", "/home/u/.claude/CLAUDE.md")
+    _run_compact_hook(repo)
+    append_instructions_row("compact", "Project", ROLE, "sess-new")
+    append_instructions_row("compact", "User", "/h/.claude/CLAUDE.md", "sess-new")
     assert _mod.loaded_by_harness("sess-new", ROLE)
 
 
@@ -248,5 +245,5 @@ def test_a_compaction_after_a_log_rotation_releases_the_doc(repo, tmp_path):
     append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
     log = tmp_path / "instructions.log"
     log.rename(tmp_path / "instructions.log.1")
-    _compact_row("AutoMem", MEMORY)
+    _run_compact_hook(repo)
     assert not _mod.loaded_by_harness("sess-new", ROLE)

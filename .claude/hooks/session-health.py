@@ -24,9 +24,9 @@ It also appends one `session_start` row to the instructions log for the auto-mem
 event for either, so without these rows `fact_status.py report` under-counts each session's
 at-start bytes (#4656).
 
-On a compaction it prints nothing. It rows `MEMORY.md` again and deletes the state file in which
-`inject-nested-docs` records what it gave this context, because the compaction discarded those
-docs. The next Bash call that names a role then gives its doc again.
+On a compaction it prints nothing. It rows `MEMORY.md` again and makes `inject-nested-docs`
+forget what it gave this context (`_hook_common.forget_nested_docs`), because the compaction
+discarded those docs. The next Bash call that names a role then gives its doc again.
 
 Design contract (mirrors the other hooks here):
   - SILENT when all-green: prints nothing, so it adds zero context noise on a
@@ -34,7 +34,7 @@ Design contract (mirrors the other hooks here):
   - CHANGES NOTHING IT REPORTS ON and NEVER BLOCKS: every external call is timeout-bounded
     and wrapped; a probe's failure degrades to a quiet skip, and a probe that timed out is
     named. `run-hook.sh` exits 0 whatever this does. It writes three things: the instructions
-    log rows, the compaction's delete of the state file above, and the worktree survey's cache
+    log rows, the compaction's delete of that hook's state file, and the worktree survey's cache
     under `~/.cache`, which a detached refresh fills.
   - The Prometheus check
     goes through `uv run probe.py` (one subprocess, bounded) — SessionStart fires
@@ -63,7 +63,6 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -534,8 +533,8 @@ def main(
 ) -> int:
     """Print the SessionStart health banner for a genuine session open, then exit 0.
 
-    A mid-session compaction prints nothing, and deletes this context's nested-docs state so
-    that `inject-nested-docs` gives its docs again. Combines Prometheus-target, parked-checkout and
+    A mid-session compaction prints nothing, and makes `inject-nested-docs` give this
+    context its docs again. Combines Prometheus-target, parked-checkout and
     stale-branch problems into one banner, then adds the unlabelled-worktree prompt and the
     other live sessions in this repo to the agent's context, cut to `BANNER_BUDGET_BYTES` so
     what asks for an action comes before what only informs. Worktrees ready to remove and
@@ -562,10 +561,9 @@ def main(
     # Don't re-banner on mid-session compaction — only on a genuine open/resume/clear.
     if compact:
         if event.session_id:
-            from _hook_common import nested_docs_state_path
+            from _hook_common import forget_nested_docs
 
-            state = Path(nested_docs_state_path(event.session_id, event.agent_id))
-            state.unlink(missing_ok=True)
+            forget_nested_docs(event.session_id, event.agent_id)
         return 0
 
     # Every probe at once under one deadline: run in turn, their caps summed past the hook's budget

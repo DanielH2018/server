@@ -81,6 +81,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple
 
 from _hook_common import (
+    COMPACTION_ROW,
     BashCall,
     append_instructions_row,
     emit_pretooluse_context,
@@ -363,11 +364,10 @@ def loaded_by_harness(
     session; re-injecting it then is pure waste. The log and its one rotated backup are
     bounded at 256 KB each, and are read oldest row first, so the last word wins.
 
-    A compaction discards what was loaded, and it writes one `compact` row per file Claude
-    Code reloads. Only the row of the auto-memory `MEMORY.md` resets the answer: a reset at
-    every row would let one file's row erase another's reload. Any other `compact` row counts
-    as a load of the file it names. The rows share one second and their order can vary, which
-    costs at most one repeat of a doc.
+    A compaction discards what was loaded, so the `COMPACTION_ROW` that `session-health.py`
+    writes for it resets the answer. The compaction also writes one `compact` row per file
+    Claude Code reloads, and each counts as a load of the file it names. The rows share one
+    second and their order can vary, which costs at most one repeat of a doc.
 
     A row carries only the 8-char session prefix, so the parent and every subagent share
     it. A row tagged `agent=` belongs to a subagent and never counts for the parent. A
@@ -390,9 +390,7 @@ def loaded_by_harness(
                     fields = line.partition(marker)[2].split()
                     if any(f.startswith(AGENT_FIELD) for f in fields):
                         continue
-                    if fields[:2] == ["compact", "AutoMem"] and any(
-                        f.endswith("/MEMORY.md") for f in fields
-                    ):
+                    if tuple(fields[:2]) == COMPACTION_ROW:
                         loaded = False
                     elif doc in fields and f"form={_POINTER_FORM}" not in fields:
                         loaded = True

@@ -105,7 +105,7 @@ def log_unevented_loads(event: HookEvent, reason: str = "session_start") -> None
     picks the checkout. An event with no session id writes nothing, and neither does a
     file that does not exist. An event with an `agent_id` tags its rows ` agent=<id>`, as
     `log-instructions.py` does: a subagent shares its parent's session id, and an untagged
-    `compact` row makes `inject-nested-docs` give the parent its docs again.
+    row counts as the parent's load.
 
     `reason` is the row's load reason. A `compact` call rows `MEMORY.md` only. Claude Code
     2.1.288's post-compact cleanup clears its memory-file cache, so the next turn re-reads

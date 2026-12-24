@@ -985,11 +985,11 @@ from a resume (#9015).
 
 A compaction removes the injected docs from the context (#13145), so nothing before the
 `compact_boundary` counts when the next Bash call rebuilds the state. The log keeps its older rows, so
-`loaded_by_harness` reads the rotated log and then the log itself, and takes the last word. The
-session's own `compact` row for the auto-memory `MEMORY.md` resets the answer. A `compact` row for
-any other file counts as a load of that file, because Claude Code writes one for each file it
-reloads. `hooklib/instruction_rows.py` tags a subagent's `compact` row with `agent=<id>`, so a
-subagent's compaction does not reset its parent.
+`loaded_by_harness` reads the rotated log and then the log itself, and takes the last word. On
+each compaction of a session, `session-health` writes a `compact Session` row, and that row resets
+the answer. A `compact` row that names a file counts as a load of that file, because Claude Code
+writes one for each file it reloads. A subagent's compaction writes no `compact Session` row, so
+it does not reset its parent.
 
 A path inside a git object resolves too. `git show origin/master:k8s/roles/foo/
 tasks/main.yml` names a path only after its `<ref>:` prefix is stripped, (#2651), a common read form in review sessions and subagents. `path_tokens` emits both
