@@ -141,7 +141,7 @@ from pathlib import Path
 from lib.cli_help import ArgumentParser
 from lib.k8s_roles import k8s_entries
 from lib.render_context import render_context
-from lib.repo_paths import K8S_ROLES, REPO
+from lib.repo_paths import K8S_ROLES, REPO, SCRATCH_ROOT
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
 from validate.alert_conventions import (
@@ -155,9 +155,6 @@ from validate.alert_conventions import (
 ROLE = "observability"
 ROLE_DIR = K8S_ROLES / ROLE
 TOOLS = REPO / "scripts" / "validate" / "alert_tools.sh"
-# promtool writes a TSDB for each rule test, and /tmp is a tmpfs with a per-user quota on
-# daniel-server and daniel-box.
-SCRATCH_ROOT = "/var/tmp"
 FIXTURES = REPO / "scripts" / "validate" / "tests" / "fixtures" / "alert_rules"
 PINT_OFFLINE = REPO / "scripts" / "validate" / "pint" / "offline.hcl"
 # INFO lines go to stderr and colour codes would land in the problem text, so the run is quiet and

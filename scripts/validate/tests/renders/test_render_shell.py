@@ -8,8 +8,10 @@ Run: uv run pytest scripts/validate/tests/renders/test_render_shell.py
 """
 
 import shutil
+from pathlib import Path
 
 from lib.estate import host_vars
+from lib.proc_testing import fake_bin
 from validate.render_lib import shell as v
 from validate.validate_lib import shell_lint as sl
 from validate.validate_lib.shipped_render import render_shipped_text
@@ -163,6 +165,16 @@ def test_run_fails_closed_when_shellcheck_missing():
     # whole point of failing loud instead of degrading (see module docstring / SHELL_STUB_OVERRIDES
     # design comment).
     assert v.run(print, which=lambda _name: None) == (0, 1)
+
+
+def test_run_writes_its_rendered_scripts_on_disk(tmp_path):
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
+    log = tmp_path / "linted"
+    tools = fake_bin(tmp_path, shellcheck=f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
+    v.run(lambda _line: None, which=lambda _name: str(tools / "shellcheck"))
+    linted = [Path(arg) for arg in log.read_text().splitlines() if arg.endswith(".sh")]
+    assert linted
+    assert all(p.is_relative_to("/var/tmp") for p in linted)
 
 
 def test_role_defaults_reach_the_render_context():

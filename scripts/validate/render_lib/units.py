@@ -68,7 +68,7 @@ from validate.validate_lib.host_specs import load_package
 from validate.validate_lib.shipped_render import render_shipped
 from lib.render_context import render_context
 from lib.git import tracked_matching
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, SCRATCH_ROOT
 from renderer.renderer_lib import host as host_mode
 from lib.render_guard import (
     REPO,
@@ -360,7 +360,9 @@ def run(ok: Callable[[str], None]) -> tuple[int, int]:
         return 0, 1
 
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="render-templates-units-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="render-templates-units-", dir=SCRATCH_ROOT
+    ) as tmp:
         out_dir = Path(tmp)
         for path in templates:
             rel = path.relative_to(REPO)

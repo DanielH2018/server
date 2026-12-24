@@ -38,7 +38,7 @@ from lib.estate import role_defaults
 from lib.render_context import render_context
 from lib.render_guard import dump_numbered
 from lib.git import tracked_matching
-from lib.repo_paths import K8S_ROLES, REPO
+from lib.repo_paths import K8S_ROLES, REPO, SCRATCH_ROOT
 from validate.validate_lib.host_specs import load_component, load_package
 from validate.validate_lib.shipped_render import render_shipped
 from validate.validate_lib.shell_lint import (
@@ -175,7 +175,9 @@ def run(
         return 0, 1
 
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="render-templates-shell-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="render-templates-shell-", dir=SCRATCH_ROOT
+    ) as tmp:
         out_dir = Path(tmp)
         # Render + `bash -n` per template; shellcheck once over everything
         # that got that far (see shellcheck_batch for why one process, not one per file).
