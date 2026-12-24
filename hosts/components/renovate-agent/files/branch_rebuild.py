@@ -3,10 +3,16 @@
 `refresh` ticks Renovate's rebase box and returns. `rebuild` ticks it for a PR whose head a
 landing refused as stale, then waits for Renovate to push a new head and for that head's CI.
 
+Renovate looks its versions up again when it rebuilds. A new head whose changed lines are not
+exactly the refused head's is a different update, which no session has assessed, so it is not tried.
+
 The box, and never GitHub's update-branch call. An update pushes a merge commit under the
 caller's own account: the lander's pusher check then asks for the operator's approval, the new
 head carries no `renovate/stability-days` status, and Renovate stops updating a branch somebody
 else pushed to. A rebuild is Renovate's own push.
+
+Every read here is one GitHub documents as open to any token on a public repository, or one the
+runner's token has the permission for. It has none for commit statuses.
 
 Nothing here decides that a PR may land. The runner starts the lander again on the rebuilt head,
 and the lander runs every one of its checks there. Stdlib only, like the rest of the agent.
@@ -15,17 +21,26 @@ and the lander runs every one of its checks there. Stdlib only, like the rest of
 import json
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import NamedTuple
+from urllib.parse import quote
 
 from agent_toolbox import AgentTools
-from ci_verdict import CI_GATE_NAME, CIVerdict, RunState, ci_verdict, parse_rollup
-from renovate_floor import SOAK_CONTEXT
+from ci_verdict import (
+    CI_GATE_NAME,
+    CIVerdict,
+    ci_verdict,
+    parse_check_runs,
+    parse_commit_statuses,
+)
+from renovate_floor import SOAK_CONTEXT, changed_lines, soak_passed
 
 # Covers Renovate's push and the new head's CI, so a tick Renovate ignores cannot hold the run's
 # other nominations until its deadline.
 WAIT_S = 3600
 POLL_S = 60
+# GitHub's compare lists at most this many files, so a longer change cannot be compared.
+COMPARE_CAP = 300
 
 
 @dataclass(frozen=True)
@@ -35,36 +50,39 @@ class PullState:
     Attributes:
         state: `OPEN`, `MERGED` or `CLOSED`.
         head: the head SHA.
+        base: the branch the PR merges into.
         ci: the CI gate's verdict on `head`; a gate that has not reported is pending.
-        soaked: whether `head` carries a passed soak status. The lander checks who posted it.
+        soaked: whether `head` carries Renovate's own passed soak status.
+        same_update: whether `head` changes exactly the lines the refused head changed.
     """
 
     state: str
     head: str
-    ci: CIVerdict
-    soaked: bool
+    base: str
+    ci: CIVerdict = CIVerdict.PENDING
+    soaked: bool = False
+    same_update: bool = False
 
-    @classmethod
-    def parse(cls, answer: str) -> PullState:
-        """`gh pr view --json state,headRefOid,statusCheckRollup`'s answer.
 
-        Raises:
-            ValueError: the answer is not JSON of that shape, or names no state or head.
-        """
-        pr = json.loads(answer)
-        if not isinstance(pr, dict):
-            raise ValueError("the answer is not a JSON object")
-        state, head = pr.get("state"), pr.get("headRefOid")
-        if not (isinstance(state, str) and isinstance(head, str) and state and head):
-            raise ValueError("the answer names no state or no head")
-        checks = parse_rollup(pr.get("statusCheckRollup"))
-        soaks = [c.state for c in checks if c.name == SOAK_CONTEXT]
-        return cls(
-            state=state,
-            head=head,
-            ci=ci_verdict(checks, {CI_GATE_NAME}),
-            soaked=bool(soaks) and all(s is RunState.PASS for s in soaks),
-        )
+def update_lines(compared: object) -> dict[str, tuple[list[str], list[str]]] | None:
+    """The lines each file of a REST compare answer removes and adds, by path.
+
+    None when the answer does not show them all: a file GitHub sent no patch for, which a large
+    or a binary change is, or a list at `COMPARE_CAP`.
+
+    Raises:
+        ValueError: the answer is not a compare answer.
+    """
+    files = compared.get("files") if isinstance(compared, dict) else None
+    if not isinstance(files, list) or not all(isinstance(f, dict) for f in files):
+        raise ValueError("the answer lists no files")
+    lines = {}
+    for entry in files:
+        patch = entry.get("patch")
+        if not isinstance(patch, str):
+            return None
+        lines[str(entry.get("filename"))] = changed_lines(patch)
+    return lines if 0 < len(files) < COMPARE_CAP else None
 
 
 class Step(NamedTuple):
@@ -94,6 +112,10 @@ def judge(pull: PullState | None, refused_head: str) -> Step:
     # pass, although a first landing admits a PR that never had one.
     if not pull.soaked:
         return Step(True, f"the rebuilt head {head} has no passed {SOAK_CONTEXT}")
+    if not pull.same_update:
+        return Step(
+            True, f"the rebuilt head {head} is not the update the session nominated"
+        )
     return Step(True, "")
 
 
@@ -123,11 +145,59 @@ def refresh(pr: int, repo_dir: str, tools: AgentTools) -> tuple[bool, str]:
     return rc == 0, said if rc == 0 else f"renovate_rebase.py exited {rc}: {said}"
 
 
-def _read(pr: int, repo: str, tools: AgentTools) -> PullState | None:
-    fields = "state,headRefOid,statusCheckRollup"
-    rc, out = tools.run(["gh", "pr", "view", str(pr), "--repo", repo, "--json", fields])
+def _json(tools: AgentTools, *argv: str) -> object:
+    """What `gh <argv>` answered, parsed. Raises ValueError when it failed or is not JSON."""
+    rc, out = tools.run(["gh", *argv])
+    if rc != 0:
+        raise ValueError(f"gh exited {rc}")
+    return json.loads(out)
+
+
+def _pull(pr: int, repo: str, tools: AgentTools) -> PullState:
+    fields = "state,headRefOid,baseRefName"
+    view = _json(tools, "pr", "view", str(pr), "--repo", repo, "--json", fields)
+    if not isinstance(view, dict):
+        raise ValueError("the answer is not a PR")
+    named = [str(view.get(field) or "") for field in fields.split(",")]
+    if not all(named):
+        raise ValueError("the answer names no state, head or base")
+    state, head, base = named
+    return PullState(state, head, base)
+
+
+def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState | None:
+    """The PR as `judge` needs it, or None when any answer cannot be read.
+
+    Each question about the new head is asked only once the one before it has passed.
+    """
+
+    def api(path: str) -> object:
+        return _json(tools, "api", f"repos/{repo}/{path}")
+
     try:
-        return PullState.parse(out) if rc == 0 else None
+        pull = _pull(pr, repo, tools)
+        if pull.state != "OPEN" or pull.head == refused_head:
+            return pull
+        commit = f"commits/{pull.head}"
+        runs = api(f"{commit}/check-runs?check_name={quote(CI_GATE_NAME)}&per_page=100")
+        if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list):
+            raise ValueError("the answer lists no check-runs")
+        ci = ci_verdict(parse_check_runs(runs["check_runs"]), {CI_GATE_NAME})
+        if ci is not CIVerdict.PASS:
+            return replace(pull, ci=ci)
+        statuses = api(f"{commit}/statuses?per_page=100")
+        if not isinstance(statuses, list):
+            raise ValueError("the answer lists no statuses")
+        nominated, rebuilt = (
+            update_lines(api(f"compare/{pull.base}...{head}"))
+            for head in (refused_head, pull.head)
+        )
+        return replace(
+            pull,
+            ci=ci,
+            soaked=soak_passed(parse_commit_statuses(statuses)),
+            same_update=nominated is not None and nominated == rebuilt,
+        )
     except ValueError:
         return None
 
@@ -151,7 +221,7 @@ def rebuild(
         return Rebuilt(False, said)
     give_up = min(deadline, clock() + WAIT_S)
     while True:
-        over, lacks = judge(_read(pr, repo, tools), refused_head)
+        over, lacks = judge(_read(pr, refused_head, repo, tools), refused_head)
         if over:
             return Rebuilt(True, lacks)
         left = give_up - clock()

@@ -130,7 +130,8 @@ nomination (`files/branch_rebuild.py`):
    as for a PR in its waiting period, ends the retry.
 1. It reads the PR every minute until the head has changed and the CI gate has passed there. The wait
    ends after an hour, at the run's deadline, on red CI, or when the PR is no longer open.
-1. It ends the retry when the new head has no passed `renovate/stability-days` status.
+1. It ends the retry when the new head has no passed `renovate/stability-days` status that
+   `renovate[bot]` posted, or changes other lines than the refused head did.
 1. It starts `renovate-agent-land@<n>` a second time. That is a fresh lander, so the stability
    status, the approval floor, the pusher check, the denylist and `DEPLOY_HOLD` are all judged on
    the new head, which the lander then pins.
@@ -157,6 +158,18 @@ seconds, so an hour covers both.
 Renovate posts none on some PRs, such as #13349 and #13355, which bump the image in a role's
 `Dockerfile.j2`. The runner still has such a PR rebuilt and reports it as refused. A later run can
 then land it on its first try.
+
+*A rebuild that changes the update is left for the next session.* Renovate looks its versions up
+again when it rebuilds, and the session read the release notes of the versions it nominated. So the
+runner compares the lines that each head removes and adds, file by file, against its merge base with
+master. Only their position may differ. A file GitHub sends no patch for, which a large change is,
+counts as different. The digest then says the rebuilt head `is not the update the session nominated`.
+
+*The runner's reads need no commit-status permission.* Its token has none. It reads the CI gate, the
+statuses and the two compares over REST, and GitHub documents each as usable "without authentication
+or the aforementioned permissions if only public resources are requested." This repo is public.
+`renovate_rebase.py` reads the soak status the same way. If the repo turned private, those reads
+would fail and every retry would end refused.
 
 *A head the operator approved is never retried.* land.sh gives that refusal no cause, because a new
 head needs a new approval.

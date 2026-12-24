@@ -22,11 +22,19 @@ SETTLED = "VERDICT: settled (PR #71)"
 HOUR = 3600.0
 
 
-def _soak(state):
-    return {"context": branch_rebuild.SOAK_CONTEXT, "state": state}
+def _soak(state, creator="renovate[bot]"):
+    context = branch_rebuild.SOAK_CONTEXT
+    return {"context": context, "state": state, "creator": {"login": creator}}
 
 
-PASSED = (_soak("SUCCESS"),)
+def _files(version):
+    patch = f"@@ -1 +1 @@\n-FROM x:1.1\n+FROM x:{version}"
+    return [{"filename": "Dockerfile.j2", "status": "modified", "patch": patch}]
+
+
+PASSED = (_soak("success"),)
+UNSOAKED = "has no passed renovate/stability-days"
+OTHER_UPDATE = "is not the update the session nominated"
 
 
 class _World:
@@ -40,8 +48,9 @@ class _World:
         verdicts=(STALE, SETTLED),
         pushed_at=120.0,
         ci_at=600.0,
-        ci="SUCCESS",
+        ci="success",
         soak=PASSED,
+        files=None,
         state="OPEN",
         readable=True,
         tick_rc=0,
@@ -49,6 +58,7 @@ class _World:
         self.now, self.verdicts, self.tick_rc = 0.0, list(verdicts), tick_rc
         self.pushed_at, self.ci_at, self.ci, self.soak = pushed_at, ci_at, ci, soak
         self.state, self.readable = state, readable
+        self.files = _files("1.2") if files is None else files
         self.started, self.ticks, self.verdict = [], 0, {}
 
     def sleep(self, seconds):
@@ -60,12 +70,21 @@ class _World:
 
     def _view(self):
         if self.now < self.pushed_at:
-            return {"state": "OPEN", "headRefOid": OLD, "statusCheckRollup": []}
-        gate = {"name": CI_GATE_NAME, "status": "IN_PROGRESS", "conclusion": ""}
+            return {"state": "OPEN", "headRefOid": OLD, "baseRefName": "master"}
+        return {"state": self.state, "headRefOid": NEW, "baseRefName": "master"}
+
+    def _api(self, path):
+        if path == f"repos/o/r/compare/master...{OLD}":
+            return {"files": _files("1.2")}
+        if path == f"repos/o/r/compare/master...{NEW}":
+            return {"files": self.files}
+        if path == f"repos/o/r/commits/{NEW}/statuses?per_page=100":
+            return list(self.soak)
+        assert path.startswith(f"repos/o/r/commits/{NEW}/check-runs?check_name=prek")
+        gate = {"name": CI_GATE_NAME, "status": "in_progress", "conclusion": None}
         if self.now >= self.ci_at:
-            gate |= {"status": "COMPLETED", "conclusion": self.ci}
-        rollup = [gate, *self.soak]
-        return {"state": self.state, "headRefOid": NEW, "statusCheckRollup": rollup}
+            gate |= {"status": "completed", "conclusion": self.ci}
+        return {"check_runs": [gate]}
 
     def run(self, argv, cwd=None, timeout=120, stdin_text=None):
         if argv[:2] == ["systemctl", "start"]:
@@ -79,8 +98,12 @@ class _World:
         if argv[1:] == ["scripts/dev/renovate_rebase.py", "71"]:
             self.ticks += 1
             return self.tick_rc, "PR #71: said"
+        if not self.readable:
+            return 1, "HTTP 502"
+        if argv[:2] == ["gh", "api"]:
+            return 0, json.dumps(self._api(argv[2]))
         assert argv[:4] == ["gh", "pr", "view", "71"]
-        return (0, json.dumps(self._view())) if self.readable else (1, "HTTP 502")
+        return 0, json.dumps(self._view())
 
 
 def _carry(tmp_path, world, deadline=18 * HOUR, refresh=False):
@@ -137,9 +160,12 @@ def test_a_retry_that_fails_after_its_merge_stops_the_run(tmp_path):
     [
         ({"pushed_at": 9 * HOUR}, "has not rebuilt the branch after 60 minutes"),
         ({"ci_at": 9 * HOUR}, "CI has not finished on the rebuilt head bbbbbbbb"),
-        ({"ci": "FAILURE"}, "CI failed on the rebuilt head bbbbbbbb"),
-        ({"soak": ()}, "has no passed renovate/stability-days"),
-        ({"soak": (_soak("PENDING"),)}, "has no passed renovate/stability-days"),
+        ({"ci": "failure"}, "CI failed on the rebuilt head bbbbbbbb"),
+        ({"soak": ()}, UNSOAKED),
+        ({"soak": (_soak("pending"), _soak("success"))}, UNSOAKED),
+        ({"soak": (_soak("success", "DanielClaudeBot"),)}, UNSOAKED),
+        ({"files": _files("1.3")}, OTHER_UPDATE),
+        ({"files": [*_files("1.2"), {"filename": "b"}]}, OTHER_UPDATE),
         ({"state": "MERGED"}, "the PR is MERGED"),
         ({"readable": False}, "unreadable after 60 minutes"),
     ],
@@ -171,7 +197,7 @@ def test_a_rebuild_the_script_refuses_is_not_a_retry(tmp_path):
 
 
 def test_a_refresh_request_does_not_rebuild_a_retried_branch_again(tmp_path):
-    world = _World(ci="FAILURE")
+    world = _World(ci="failure")
     outcomes, _ = _carry(tmp_path, world, refresh=True)
     assert world.ticks == 1
     assert "already asked" in outcomes[-1].detail

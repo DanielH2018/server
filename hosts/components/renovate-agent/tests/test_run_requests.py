@@ -289,6 +289,24 @@ def test_a_refresh_the_script_refuses_is_logged_as_not_done(tmp_path):
     assert "exited 3" in json.loads(logged)["detail"]
 
 
+# What GitHub's REST API answers about a head that changes what the refused one did, and passed.
+REBUILT = {
+    "/check-runs?": {
+        "check_runs": [
+            {"name": CI_GATE_NAME, "status": "completed", "conclusion": "success"}
+        ]
+    },
+    "/statuses?": [
+        {
+            "context": "renovate/stability-days",
+            "state": "success",
+            "creator": {"login": "renovate[bot]"},
+        }
+    ],
+    "/compare/": {"files": [{"filename": "f", "patch": "@@ -1 +1 @@\n-a\n+b"}]},
+}
+
+
 class _Tick:
     """Every process one tick reaches: #71 is open until its landing merges it.
 
@@ -361,10 +379,11 @@ class _Tick:
         if argv[:3] == ["gh", "pr", "view"]:
             if self.merged:
                 return 0, json.dumps({"state": "MERGED"})
-            gate = {"name": CI_GATE_NAME, "conclusion": "SUCCESS"}
-            checks = [gate, {"context": "renovate/stability-days", "state": "SUCCESS"}]
-            view = {"state": "OPEN", "headRefOid": "b" * 40}
-            return 0, json.dumps({**view, "statusCheckRollup": checks})
+            view = {"state": "OPEN", "headRefOid": "b" * 40, "baseRefName": "master"}
+            return 0, json.dumps(view)
+        if argv[:2] == ["gh", "api"]:
+            (answer,) = [v for k, v in REBUILT.items() if k in argv[2]]
+            return 0, json.dumps(answer)
         if argv == ["systemctl", "start", renovate_agent.SESSION_UNIT]:
             for action in self.actions:
                 request = {"action": action, "pr": 71, "body": "Superseded."}

@@ -80,7 +80,8 @@ def on_floor(path: str, floor: tuple[str, ...]) -> bool:
     return False
 
 
-def _changed_lines(patch: str) -> tuple[list[str], list[str]]:
+def changed_lines(patch: str) -> tuple[list[str], list[str]]:
+    """The lines a REST `patch` removes and the lines it adds, in order."""
     removed = [line[1:] for line in patch.splitlines() if line.startswith("-")]
     added = [line[1:] for line in patch.splitlines() if line.startswith("+")]
     return removed, added
@@ -103,7 +104,7 @@ def digest_only(entry: dict) -> bool:
 
 
 def _only_digests_move(patch: str, line_shape: re.Pattern[str]) -> bool:
-    removed, added = _changed_lines(patch)
+    removed, added = changed_lines(patch)
     if not removed or len(removed) != len(added):
         return False
     for old, new in zip(removed, added, strict=True):

@@ -117,7 +117,9 @@ the caps or the schedule cannot quietly widen it.
   never past the run's deadline. Then the runner starts the lander a second time, and it repeats
   every check above on the new head and pins it. **Never** an update pushed by our own account, which
   the pusher check holds for approval. **Never** a retry on a head without a passed soak status, an
-  absent one included (ENFORCED: `hosts/components/renovate-agent/tests/test_branch_rebuild.py`).
+  absent one included, or on one that changes other lines than the head the session nominated: a
+  rebuild can pick up a newer version, which waits for the next session (ENFORCED:
+  `hosts/components/renovate-agent/tests/test_branch_rebuild.py`).
   **Never** a push or merge by the session: its token has no
   contents write, so a `manual —` work order ends as a hand-off in the digest
   (`hosts/tests/repo_crons/test_renovate_agent_identity.py` pins the user and the token's route).
