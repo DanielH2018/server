@@ -46,6 +46,14 @@ def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_cle
     assert "reading the queue" in unread
 
 
+def test_the_status_strip_says_a_lagging_queue_is_not_read_as_a_note_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    lagging = _inflight([]) | {"landings_lagging": "the checkout has not synced"}
+    strip = page_eval(f"statusLine({json.dumps(lagging)}, null, 4)")
+    assert '<a href="#inflight" class="warn-text">queue not read</a>' in strip
+    assert "in flight" not in strip
+
+
 def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     stages = [asdict(lane) for lane in land_status.stages()]
@@ -191,7 +199,8 @@ def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean()
         h.startswith('<button class="head" aria-expanded="true" onclick="toggleFold(')
         for h in folding
     )
-    need = json.dumps([{"pr": "7", "label": "ci-red", "needs_action": True}])
+    row = {"pr": "7", "label": "ci-red", "needs_action": True}
+    need = json.dumps({"changes": [row]})
     opened, folded = page_eval(
         f"[attention({need}), (setFolds(['attention'], true), attention({need}))]"
     )

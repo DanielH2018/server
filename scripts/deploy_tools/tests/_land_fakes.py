@@ -428,7 +428,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             return turn.SshLock(answer, release)
         return release if answer else None
 
-    def fresh_landing(primary, argv, turn_fd=None, parent="", pr_lock=None):
+    def fresh_landing(
+        primary, argv, turn_fd=None, parent="", pr_lock=None, on_start=lambda: None
+    ):
         calls.append(
             (
                 "fresh_landing",
@@ -438,6 +440,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         )
         if f.fresh_fails:
             raise fresh.CheckoutFailed(f.fresh_fails)
+        on_start()
         if f.during_fresh:
             f.during_fresh()
         return f.fresh_rc

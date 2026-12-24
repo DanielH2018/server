@@ -25,7 +25,14 @@ import re
 import sys
 from dataclasses import dataclass
 
-from deploy_tools.land_lib.outcome import CAUSES, Cause, Ending, Outcome, next_action
+from deploy_tools.land_lib.outcome import (
+    CAUSES,
+    Cause,
+    Ending,
+    Next,
+    Outcome,
+    next_action,
+)
 
 from lib import host_modules
 from host_lib import logfmt, parse_logfmt
@@ -91,10 +98,13 @@ class Ledger:
     def ending(self, rc: int) -> Ending:
         """What the state record names beside this ledger's verdict, for a landing that exited `rc`.
 
-        `next` is the `LAND-RESULT:` line's own, read from the same `outcome.NEXT` row, and ""
-        for a ledger with no verdict, which the record names `aborted`.
+        `next` is the verdict's `outcome.NEXT` row. A ledger with no verdict, which the record
+        names `aborted`, has no row: its `next` is `rerun` once the PR merged, because nothing
+        graded that deploy, and "" before the merge.
         """
         action = next_action(self.verdict or None, self.cause, rc)
+        if not self.verdict and self.t_merged is not None:
+            action = Next.RERUN
         return Ending(self.cause, self.tags(), action or "")
 
 
