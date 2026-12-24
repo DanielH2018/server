@@ -170,18 +170,22 @@ An online start therefore still runs the hub's newest rules. A start whose calls
 rules it holds, tries again each minute, and reloads CrowdSec once they succeed. The engine joins
 the Central API in that same retry.
 
-**What the runs measured.** Each ran on a throwaway `kind` cluster in GitHub Actions, on
-2026-12-24, with Traefik and its shipped plugin in front:
+**What the test measured.** It ran the rendered roles and Traefik with its shipped plugin on a
+throwaway `kind` cluster on 2026-12-24
+([run 51601866658](https://github.com/DanielH2018/server/actions/runs/51601866658)). The image
+held rules and data files two months old.
 
-- **Internet dropped** ([run 51584357363](https://github.com/DanielH2018/server/actions/runs/51584357363)):
-  the engine and the three readers ran and parsed 80 to 113 s after a cold start. The edge
-  answered 200, a banned address 403 and an AppSec probe 403 for 13 minutes.
-- **No DNS, then the internet back** ([run 51592778999](https://github.com/DanielH2018/server/actions/runs/51592778999)):
-  the engine was up in 27 s and the readers in 38 to 65 s. Once the internet returned, every
-  container reloaded onto the newest rules within 72 s and the engine joined the Central API.
-  The edge kept answering, and the LAPI missed one sample.
+| State | Engine up | Readers up and parsing | Edge | Engine's rules |
+|---|---|---|---|---|
+| Online, cold start | at once | 5 to 28 s | 200, AppSec probe 403 | the hub's newest, 322 items |
+| Every packet out dropped | 51 s | 83 to 104 s | 200, banned 403 for 13 minutes, AppSec probe 403 | baked, 310 items |
+| No DNS either, empty database | 26 s | 35 to 51 s | 200, banned 403, AppSec probe 403 | baked, 310 items |
+| Internet back, no pod touched | reloaded in 17 s | reloaded in 31 to 47 s | 200 throughout, banned 403 | the hub's newest, 322 items |
 
-**Two faults the runs found**, each with the line of the script that answers it:
+The engine joined the Central API on its own in the last row. Its reload stopped the LAPI for one
+sample. The readers peaked at 187 MiB of their 256 MiB limit.
+
+**Two faults earlier runs found**, each with the line of the script that answers it:
 
 - **An older baked collection blocks the upgrade.** `cscli` calls an installed collection
   `tainted` when the newest index no longer lists its version, and then leaves it alone. The
