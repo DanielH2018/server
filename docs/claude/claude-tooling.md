@@ -967,12 +967,13 @@ the hook keys its once-only state on the `agent_id` as well. It also tags that s
 rows `agent=<id>`, so a row the subagent caused never suppresses the parent. A small doc that no
 longer fits the budget left by earlier docs in the same command waits for the next command.
 
-A context can hold docs its state key never received. Three cases reach the hook with no state
-file:
+Four cases reach the hook with no state file. In the first three, the context can hold docs its
+state key never received:
 
 - A fork subagent inherits its parent's context under a fresh `agent_id`.
 - A resumed session gets a new session id, and its transcript copies the earlier id's records.
 - A session runs on after a reboot, which empties `/tmp`.
+- A context runs on after a compaction, on which `session-health` deletes the file.
 
 For such a context, `inherited_state` reads the context's own transcript once: the payload's
 `transcript_path`, or `<session>/subagents/agent-<id>.jsonl` for a subagent. Every
@@ -982,9 +983,8 @@ transcript, up to the last record the fork inherited. It also drops what a `comp
 discarded. The 2026-11-11 to 2026-11-18 transcripts held three repeats, two from forks and one
 from a resume (#9015).
 
-A compaction removes the injected docs from the context (#13145). `session-health` runs on it and
-deletes the context's state file, so the next Bash call rebuilds the state from the transcript,
-where nothing before the `compact_boundary` counts. The log keeps its older rows, so
+A compaction removes the injected docs from the context (#13145), so nothing before the
+`compact_boundary` counts when the next Bash call rebuilds the state. The log keeps its older rows, so
 `loaded_by_harness` reads the rotated log and then the log itself, and takes the last word. The
 session's own `compact` row for the auto-memory `MEMORY.md` resets the answer. A `compact` row for
 any other file counts as a load of that file, because Claude Code writes one for each file it

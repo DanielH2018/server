@@ -60,7 +60,7 @@ The judge's verdict on each construct, as `claude-guard replay <file> --judge` p
 | A `(…)` group | Prompts |
 | `&` at the end of the line | Approved when the command is |
 | `&` between two commands | Prompts |
-| `>` or `>>` to a file under `/tmp` | Approved when the command is |
+| `>` or `>>` to a file under `/tmp` or `/var/tmp` | Approved when the command is |
 | `>` or `>>` to any other file | Prompts |
 | `tee <file>`, under `/tmp` too | Prompts |
 | `sed -i`, `sed 's/…/…/w <file>'` | Approved, because the allow list holds `sed` |

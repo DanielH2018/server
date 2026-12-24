@@ -100,10 +100,11 @@ To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then
   `ssh daniel-pi`.
 - **Decided by the permission mode:** everything else. In auto mode a classifier reads the whole
   line, so a loop or a `$(…)` forces no prompt by itself. In Manual mode claude-guard also approves
-  a `for`, `while` or `until` loop, `$(…)`, `${…}`, a trailing `&`, `sed -i` and `>` into `/tmp`,
-  where every command inside is allowed.
+  a `for`, `while` or `until` loop, `${…}`, a trailing `&`, `sed -i` and `>` into `/tmp`, where
+  every command inside is allowed. It approves `$(…)` only in an assignment, or as an argument to
+  a command that only reads or prints, such as `echo`, `ls` or `grep`.
 - **Forces a prompt in Manual mode:** `if`, `while read`, backticks, `(…)`, `tee <file>` and `>`
-  to a file outside `/tmp`.
+  to a file outside `/tmp` and `/var/tmp`.
 - `docs/claude/claude-shell-permissions.md` has the full tables.
 
 Plain `kubectl` runs as a **read-only ServiceAccount**, and `sudo` and `kubectl delete` are
