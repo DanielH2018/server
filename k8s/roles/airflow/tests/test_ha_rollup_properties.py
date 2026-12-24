@@ -16,9 +16,10 @@ EXCUSED = {
         ("sensor.bedroom_airgradient_one_", "sensor.aqara_fp300_")
     )
 }
+FOUR_HOURS_S = 4 * 3600
 # Seconds a sensor was unavailable; None is a sensor with no row.
-OUTAGES = st.none() | st.integers(min_value=ha.MAX_UNAVAILABLE_S + 1, max_value=86400)
-SHORT = st.integers(min_value=0, max_value=ha.MAX_UNAVAILABLE_S)
+OUTAGES = st.none() | st.integers(min_value=FOUR_HOURS_S + 1, max_value=86400)
+SHORT = st.integers(min_value=0, max_value=FOUR_HOURS_S)
 
 
 def failing(unavailable: dict[str, int | None]) -> set[str]:
