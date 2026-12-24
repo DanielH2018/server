@@ -1,4 +1,4 @@
-"""The access-log-rotate sidecar exits when the kubelet stops the pod, and rotation still works.
+"""The access-log-rotate sidecar exits when the kubelet stops the pod, and for no other reason.
 
 The script is its container's PID 1, where an untrapped SIGTERM is ignored and the rollout waits
 out the whole grace period with every site down. A test process is not PID 1, so without the trap
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from _container_script import running, wait_until
 from _k8s_render import pod_spec, rendered_role_docs
+from lib.proc_testing import fake_bin, path_with
 
 LOG = "/var/log/traefik/access.log"
 # The script drains for one second; the rest is slack for a loaded host.
@@ -33,6 +34,12 @@ def _script(log: Path) -> str:
 def _edited(text: str, old: str, new: str) -> str:
     assert text.count(old) == 1, f"the script no longer holds one {old!r}"
     return text.replace(old, new)
+
+
+def _fast(log: Path) -> str:
+    """The script with a 100-byte threshold and a 1s pass."""
+    script = _edited(_script(log), "sleep 60", "sleep 1")
+    return _edited(script, "* 1024 * 1024 ))", "* 0 + 100 ))")
 
 
 def _members(group: int) -> dict[int, str]:
@@ -80,9 +87,7 @@ def test_a_dead_tail_is_restarted(tmp_path):
 def test_a_full_log_is_rotated_and_later_lines_still_ship(tmp_path):
     log, out = tmp_path / "access.log", tmp_path / "out"
     log.write_text("first\n" * 20)
-    script = _edited(_script(log), "sleep 60", "sleep 1")
-    script = _edited(script, "* 1024 * 1024 ))", "* 0 + 100 ))")
-    with running(["sh", "-c", script], out):
+    with running(["sh", "-c", _fast(log)], out):
         wait_until(
             lambda: (tmp_path / "access.log.1").exists() and not log.stat().st_size,
             "the log is rotated",
@@ -93,3 +98,28 @@ def test_a_full_log_is_rotated_and_later_lines_still_ship(tmp_path):
             lambda: "second" in out.read_text(), "the new tail ships the next line"
         )
     assert (tmp_path / "access.log.1").read_text() == "first\n" * 20
+
+
+def test_a_log_that_cannot_be_copied_is_still_truncated_and_shipped(tmp_path):
+    log, out = tmp_path / "access.log", tmp_path / "out"
+    log.write_text("first\n" * 20)
+    path = path_with(fake_bin(tmp_path / "bin", cp="exit 1\n"))
+    with running(["env", f"PATH={path}", "sh", "-c", _fast(log)], out) as proc:
+        wait_until(lambda: not log.stat().st_size, "the log is truncated")
+        with log.open("a") as stream:
+            stream.write("second\n")
+        wait_until(
+            lambda: "second" in out.read_text(), "the new tail ships the next line"
+        )
+        assert proc.poll() is None
+    assert "could not copy" in out.read_text()
+
+
+def test_a_log_that_cannot_be_truncated_is_tried_again(tmp_path):
+    log, out = tmp_path / "access.log", tmp_path / "out"
+    log.write_text("first\n" * 20)
+    log.chmod(0o444)
+    with running(["sh", "-c", _fast(log)], out):
+        wait_until(lambda: "could not truncate" in out.read_text(), "the failure logs")
+        log.chmod(0o644)
+        wait_until(lambda: not log.stat().st_size, "a later pass truncates the log")
