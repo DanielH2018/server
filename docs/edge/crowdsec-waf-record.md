@@ -140,7 +140,7 @@ published on 2026-10-26. Upstream publishes the Docker image through a separate,
 dispatched workflow (`publish-docker-release.yml`). On 2026-10-28 neither Docker Hub nor GHCR
 carried a v1.8.2 image. For comparison, the v1.8.1 image was published 100 minutes after its
 release. Docker Hub carried the v1.8.2 image by 2026-11-01, and #2124 moved
-`crowdsec_k8s_image` to it that day, ahead of Renovate's 7-day soak. Between v1.8.1 and v1.8.2
+the image pin to it that day, ahead of Renovate's 7-day soak. Between v1.8.1 and v1.8.2
 the image's Dockerfile changed only its Go base image, so the build that links `cscli`
 statically is unchanged. Building a patched image through `k8s/image-builder` was rejected: it would take the WAF
 binary out of Renovate's view for a 0.05% loss.
@@ -197,13 +197,15 @@ sample. The readers peaked at 187 MiB of their 256 MiB limit.
   start on the baked rules. The script copies the data files into the volume instead. The copy
   is also what lets a non-root reader open them.
 
-**What the image replaced.** The traefik and authelia pods each ran two root init containers,
-`crowdsec-hub-install` and `crowdsec-data-install`, because the upstream image's hub tree and data
-files are root-only. The first printed `chmod: /etc/crowdsec/hub: Operation not permitted` and
-`hub stage incomplete` on every start, so a real partial copy would have looked the same. The
-image makes both trees world-readable, and the two containers are gone. `crowdsec-config-install`
-stays: it writes the acquisition, the whitelists and the log file, all as the pod uid. It ends in
-no `exit 0`, because a missing seed is a reader that watches nothing.
+**HISTORY — what the image replaced.** The traefik and authelia pods each ran two root init
+containers, `crowdsec-hub-install` and `crowdsec-data-install`, because the upstream image's hub
+tree and data files are root-only. The first printed `chmod: /etc/crowdsec/hub: Operation not
+permitted` and `hub stage incomplete` on every start, so a real partial copy would have looked the
+same.
+
+The image makes both trees world-readable, so each pod keeps one CrowdSec init container.
+`crowdsec-config-install` writes the acquisition, the whitelists and the log file, all as the pod
+uid. A failed write fails the pod, because a reader with no acquisition watches nothing.
 
 To verify a deploy of either host role, read `up{job="crowdsec-traefik-agent"}` or
 `up{job="crowdsec-authelia-agent"}`. Pod readiness and the restart count both read healthy while the
