@@ -237,7 +237,7 @@ A missed run delays work and hides no damage:
 - `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
   stopped sampler shows as a flat line on the dashboards.
 - `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
-  adopts an auto-update. A miss only delays the update, and a deadline would page from the
+  adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
 - `homelab-kernel-upgrade` (daniel-pi) installs kernel packages before the Sunday reboot.
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package

@@ -306,7 +306,6 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
         {
             _DOCS_REFRESH,
             _CLAUDE_RC,
-            "hosts/components/claude-code/templates/claude-bg-resume.service.j2",
             "hosts/components/claude-code/templates/claude-triage@.service.j2",
             _SERVER_LANDER,
             _LANDER,

@@ -183,7 +183,6 @@ def test_the_package_ships_the_parent_drop_in(tmp_path) -> None:
 BURSTABLE_POD_MAX_OOM_SCORE_ADJ = 999
 OOM_CARRIERS = (
     RC_UNIT,
-    "claude-bg-resume.service.j2",
     "fleet-user-manager-oom.conf.j2",
 )
 

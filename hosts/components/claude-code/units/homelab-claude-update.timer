@@ -1,0 +1,13 @@
+# Shipped by a host's package with its enable link while claude_code_update_enabled. Sunday 09:30
+# UTC is after the weekly reboot and its promotion window, in the hours with the fewest landings,
+# and before Monday's homelab-claude-rc-restart, which moves the phone host to the new version.
+# No Persistent=: a run caught up at boot would start before names resolve.
+[Unit]
+Description=Update Claude Code weekly on Sunday at 09:30 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 09:30:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

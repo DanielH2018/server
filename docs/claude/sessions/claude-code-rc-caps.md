@@ -221,8 +221,7 @@ a fleet process before a pod. `claude_code_fleet_oom_score_adjust` in the compon
 `defaults/main.yml` holds the value. `OOMScoreAdjust=` is an exec option that a slice drop-in
 cannot carry, so the value reaches the fleet by four paths:
 
-- `homelab-claude-rc.service` and `homelab-claude-bg-resume.service` set `OOMScoreAdjust=`, and
-  the sessions they start inherit it.
+- `homelab-claude-rc.service` sets `OOMScoreAdjust=`, and the sessions it starts inherit it.
 - A drop-in on `user@<uid>.service` sets the user manager's value for the agent's uid 900 and
   the operator's uid 1000. Its units, among them every fan-out batch `systemd-run --user`
   starts, inherit it. uid 1000 gets it on daniel-box too: its login caps leave
@@ -598,8 +597,8 @@ On 2026-11-18 a dozen sessions' pytest runs saturated daniel-box's 16 cores. etc
 took 150-480 ms, and kube-controller-manager lost its leader lease three times in five minutes,
 each time exiting k3s ([#9060](https://github.com/DanielH2018/server/issues/9060)).
 
-- **A drop-in on `user-1000.slice` would miss part of the fleet.** `claude-rc.service` and
-  `claude-bg-resume.service` sit directly under `user.slice`, beside the login slices.
+- **A drop-in on `user-1000.slice` would miss part of the fleet.** `claude-rc.service`
+  sits directly under `user.slice`, beside the login slices.
 - **A weight on `k3s.service` alone ranks k3s only inside `system.slice`.** The k3s components
   set one too (`k3s_cpu_weight`), because units such as the docs-refresh run, with its
   MkDocs build, are `system.slice` siblings of k3s.
