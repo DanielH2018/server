@@ -63,7 +63,8 @@ the tree, so add the reader first. It refuses a value that a reader cannot carry
 key and never the value (`docs/deploy/homelab-render.md`, *The standalone-value guard*). A secret that gains or loses a reader needs its value again, through `set`.
 
 `check` fails when a file holds plaintext or a second value, when its recipients are not exactly
-its readers, and when a hand edit left it in the wrong format.
+its readers, and when a hand edit left it in the wrong format. It also fails when `secrets/`
+holds any other store beside `values/`.
 
 One gap remains. `sync` reads any new ciphertext as a rotation while the recipients stay the
 same, so a `set` that repeats the same value resets the secret's date.

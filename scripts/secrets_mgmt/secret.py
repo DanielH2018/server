@@ -17,8 +17,9 @@ Two modes:
                       it needs no private key. It prints names, never a value.
   check [FILE ...]  — needs no key, so CI runs it. Each file holds exactly the one key its name
                       says, as ciphertext, encrypted to exactly its readers, daniel-box and the
-                      recovery key. Given files, it asserts only that each one holds
-                      ciphertext, which is what `promote` asks of a bundle's copies.
+                      recovery key, and `secrets/` holds no other store. Given files, it
+                      asserts only that each one holds ciphertext, which is what `promote`
+                      asks of a bundle's copies.
 
 A `.sops.bin` file carries any text but an empty one. A `.sops.env` value may span lines when
 only hosts read it: the dotenv holds each line break as `\\n`, and `homelab-secrets` gets the
@@ -63,6 +64,8 @@ Render = Callable[[], ClusterUse]
 Run = Callable[..., subprocess.CompletedProcess]
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# What `secrets/` holds beside the secrets: no value, only public keys and dates.
+_REGISTERS = frozenset({".sops.yaml", "recovery_kit.yml", "secret_rotation.yml"})
 # The renderer names an unknown secret in three shapes: Jinja's strict undefined, a
 # builder's `ctx[name]`, and `render_secrets`.
 _MISSING = re.compile(
@@ -340,6 +343,11 @@ def check(tree: Tree, render: Render) -> list[str]:
     directory = tree.secrets_dir / secret_store.VALUES_NAME
     files = sorted(directory.iterdir()) if directory.is_dir() else []
     problems = [line for path in files for line in _file_problems(tree, path)]
+    problems += [
+        f"{tree.rel(path)} is a second store: a secret goes under {tree.rel(directory)}"
+        for path in sorted(tree.secrets_dir.iterdir())
+        if path != directory and path.name not in _REGISTERS
+    ]
     if problems:
         return problems
     if not files:

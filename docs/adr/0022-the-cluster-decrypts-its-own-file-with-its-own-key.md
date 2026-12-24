@@ -1,7 +1,7 @@
 ---
 id: "0022"
 title: The cluster decrypts its own file with its own key, and never secrets.yml
-status: Accepted, superseded in part by ADR-0053
+status: Accepted
 date: 2026-10-15
 governs: []
 ---

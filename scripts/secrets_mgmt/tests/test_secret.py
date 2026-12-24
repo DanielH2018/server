@@ -285,6 +285,17 @@ def test_check_flags_a_tree_that_holds_no_secret(fixture, monkeypatch, capsys):
     assert "holds no secret" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("path", ["shared.yml", "hosts/daniel-pi.sops.yaml"])
+def test_check_flags_a_second_store(fixture, monkeypatch, capsys, path):
+    """A copy of a value beside its own file is one more place a rotation has to reach."""
+    assert _run(fixture, monkeypatch, "check") == 0
+    second = fixture.tree.secrets_dir / path
+    second.parent.mkdir(exist_ok=True)
+    second.write_text("host_token: ENC[AES256_GCM,data:AAAA]\n")
+    assert _run(fixture, monkeypatch, "check") == 1
+    assert "is a second store" in capsys.readouterr().err
+
+
 def test_check_refuses_a_directory_among_the_files(fixture, monkeypatch):
     with pytest.raises(SystemExit) as exited:
         _run(fixture, monkeypatch, "check", str(fixture.tree.secrets_dir))
