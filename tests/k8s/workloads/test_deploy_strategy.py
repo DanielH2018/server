@@ -74,7 +74,7 @@ _RECREATE = {
     (
         "authelia",
         "authelia-redis",
-    ): "one in-memory session store; two would each hold their own and split the fleet's logins",
+    ): "session store on an RWO Longhorn volume; a second pod could not attach it",
     ("crowdsec", "crowdsec"): "sqlite LAPI DB on an RWO volume",
     ("observability", "grafana"): "sqlite DB on a ReadWriteOnce PVC",
     ("scrutiny", "scrutiny-web"): "local config store",

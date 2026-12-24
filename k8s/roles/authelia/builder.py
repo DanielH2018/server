@@ -18,6 +18,9 @@ from .builder_lib.claude_rules import claude_rules
 RFC1918 = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
 # The containerPort, the Service port and the NetworkPolicy port of the session store.
 REDIS_PORT = 6379
+# The redis image's own `redis` user and group, and the file its save rule writes.
+REDIS_UID, REDIS_GID = 999, 1000
+REDIS_DUMP = "dump.rdb"
 LOG = crowdsec.AgentLog("authelia-logs", "/var/log/authelia", "authelia.log")
 REDIS_AUTH = {
     "name": "REDISCLI_AUTH",
@@ -204,8 +207,7 @@ def deployment(ctx: Context) -> Manifest:
 def _deployment(ctx: Context, name: str, pod: Manifest) -> Manifest:
     """One of the role's two Deployments, each a single pod on the primary node.
 
-    Both roll under Recreate. The portal's SQLite database is ReadWriteOnce, and two redis
-    pods would each hold an empty store behind one Service.
+    Both roll under Recreate, because each pod's claim is ReadWriteOnce.
     """
     return {
         "apiVersion": "apps/v1",
@@ -331,13 +333,60 @@ def wait_for_redis(ctx: Context) -> Manifest:
     }
 
 
+def check_redis_dump(
+    ctx: Context, mounts: list[Manifest], security: Manifest, resources: Manifest
+) -> Manifest:
+    """The init container that sets a damaged dump aside before redis loads it.
+
+    Redis exits on a dump it cannot load, and the portal does not start without redis. An
+    empty store only asks for a new sign-in, so a dump `redis-check-rdb` rejects is renamed.
+
+    Args:
+        ctx: The role's render context.
+        mounts: The store's data mount.
+        security: The redis container's security context.
+        resources: The redis container's resources.
+    """
+    # An image without `redis-check-rdb` keeps the dump: a missing tool is no verdict on it.
+    # Only the exit status is read, so the checker's output is discarded.
+    script = (
+        "cd /data || exit 0\n"
+        f"if [ -f {REDIS_DUMP} ] && command -v redis-check-rdb >/dev/null "
+        f"&& ! redis-check-rdb {REDIS_DUMP} >/dev/null 2>&1; then\n"
+        f"  mv -f {REDIS_DUMP} {REDIS_DUMP}.damaged\n"
+        '  echo "check-dump: set a damaged dump aside, so redis starts empty" >&2\n'
+        "fi\n"
+        "exit 0"
+    )
+    return {
+        "name": "check-dump",
+        "image": ctx["authelia_k8s_redis_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["/bin/sh", "-c", script],
+        "securityContext": security,
+        "volumeMounts": mounts,
+        "resources": resources,
+    }
+
+
 def redis_deployment(ctx: Context) -> Manifest:
     """The session store, which only the portal dials.
 
-    DECIDED: the pod names none of the portal's ConfigMaps or Secrets, because each one it named would roll
-    the session store, and log everyone out, on a portal config change.
+    DECIDED: the pod names none of the portal's ConfigMaps or Secrets, because each one it
+    named would roll the session store, and stop sign-in until the new pod is up, on a portal
+    config change.
     """
     probe = {"exec": {"command": ["redis-cli", "ping"]}}
+    security = workload.hardened_security_context(
+        non_root=True, run_as_user=REDIS_UID, run_as_group=REDIS_GID
+    )
+    data = [{"name": "redis-data", "mountPath": "/data"}]
+    resources = workload.container_resources(
+        cpu_limit=ctx["authelia_k8s_redis_cpu_limit"],
+        mem_limit=ctx["authelia_k8s_redis_mem_limit"],
+        cpu_request=ctx["authelia_k8s_redis_cpu_request"],
+        mem_request=ctx["authelia_k8s_redis_mem_request"],
+    )
     redis = {
         "name": "redis",
         "image": ctx["authelia_k8s_redis_image"],
@@ -346,28 +395,25 @@ def redis_deployment(ctx: Context) -> Manifest:
         # `kubectl describe` show it.
         "command": ["redis-server", "/etc/redis/redis.conf"],
         "ports": [{"containerPort": REDIS_PORT}],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=999, run_as_group=1000
-        ),
+        "securityContext": security,
         "env": [REDIS_AUTH],
         "volumeMounts": [
             {"name": "redis-config", "mountPath": "/etc/redis", "readOnly": True},
-            {"name": "redis-data", "mountPath": "/data"},
+            *data,
         ],
         "readinessProbe": {**probe, "initialDelaySeconds": 2, "periodSeconds": 10},
         "livenessProbe": {**probe, "initialDelaySeconds": 15, "periodSeconds": 30},
-        "resources": workload.container_resources(
-            cpu_limit=ctx["authelia_k8s_redis_cpu_limit"],
-            mem_limit=ctx["authelia_k8s_redis_mem_limit"],
-            cpu_request=ctx["authelia_k8s_redis_cpu_request"],
-            mem_request=ctx["authelia_k8s_redis_mem_request"],
-        ),
+        "resources": resources,
     }
     return _deployment(
         ctx,
         "authelia-redis",
         {
-            **workload.pod_shell(tier_priority_class(ctx["services"], "authelia")),
+            # fsGroup makes the claim writable by the redis group.
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "authelia"), fs_group=REDIS_GID
+            ),
+            "initContainers": [check_redis_dump(ctx, data, security, resources)],
             "containers": [redis],
             "volumes": [
                 {
@@ -377,9 +423,12 @@ def redis_deployment(ctx: Context) -> Manifest:
                         "items": [{"key": "redis.conf", "path": "redis.conf"}],
                     },
                 },
-                # Not a claim: sessions are a cache, and a Longhorn volume would be a
-                # backed-up disk of live session credentials.
-                {"name": "redis-data", "emptyDir": {}},
+                # A claim in no backup: sessions outlive a restart, and losing the volume
+                # costs one new sign-in.
+                {
+                    "name": "redis-data",
+                    "persistentVolumeClaim": {"claimName": "authelia-redis-data"},
+                },
             ],
         },
     )
@@ -388,16 +437,20 @@ def redis_deployment(ctx: Context) -> Manifest:
 def redis_secret(ctx: Context) -> Manifest:
     """The session store's password and config, the one Secret its pod reads.
 
-    A change here moves `checksum/restart` on authelia-redis, which rolls redis and logs
-    everyone out once.
+    A change here moves `checksum/restart` on authelia-redis, which rolls redis. Sign-in is
+    unavailable until the new pod is up, and the stored sessions survive.
     """
     password = ctx["authelia_redis_password"]
     conf = (
         f"requirepass {password}\n"
-        "# `save ''` and appendonly are both named so an image default cannot turn persistence on;\n"
-        "# session credentials never reach a disk.\n"
-        "save ''\n"
+        "# A snapshot each minute that had a write, and a last one on SIGTERM.\n"
+        "dir /data\n"
+        f"dbfilename {REDIS_DUMP}\n"
+        "save 60 1\n"
         "appendonly no\n"
+        "# A full or read-only volume must never refuse a sign-in or hold up a restart.\n"
+        "stop-writes-on-bgsave-error no\n"
+        "shutdown-on-sigterm force\n"
         "# Below the container limit so redis evicts the oldest sessions rather than being OOM-killed.\n"
         f"maxmemory {ctx['authelia_k8s_redis_maxmemory']}\n"
         "maxmemory-policy allkeys-lru\n"
