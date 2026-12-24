@@ -65,6 +65,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from validate.validate_lib.host_specs import load_package
+from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.validate_lib.shipped_render import render_shipped
 from lib.render_context import render_context
 from lib.git import tracked_matching
@@ -360,7 +361,9 @@ def run(ok: Callable[[str], None]) -> tuple[int, int]:
         return 0, 1
 
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="render-templates-units-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="render-templates-units-", dir=SCRATCH_ROOT
+    ) as tmp:
         out_dir = Path(tmp)
         for path in templates:
             rel = path.relative_to(REPO)

@@ -63,7 +63,7 @@ _SHARED = (
     r"hosts/lib/host_lib\.py|scripts/lib/longhorn_lib/longhorn_backups\.py|k8s/services\.yml"
     r"|scripts/renderer/(renderer_lib|builders|template_filters)/[^/]+\.py"
     r"|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\.py"
-    r"|scripts/validate/(render_templates|validate_lib/(ok_lines|shipped_render))\.py"
+    r"|scripts/validate/(render_templates|validate_lib/(ok_lines|scratch|shipped_render))\.py"
     r"|(hosts/[^/]+/vars|hosts/vars|estate/vars|k8s/vars)\.yml"
     r"|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|cli_help|exit_codes|estate"
     r"|git|jinja_comments|jinja_strings|json_types|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml"

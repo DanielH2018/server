@@ -3,8 +3,10 @@ for the systemd units that neither the shell family nor `render_lib/k8s.py` cove
 """
 
 import shutil
+from pathlib import Path
 
 import pytest
+from lib.proc_testing import fake_bin, path_with
 from lib.render_context import render_context
 from validate.render_lib import units as v
 
@@ -225,6 +227,22 @@ def test_check_template_passes_a_clean_render(tmp_path):
 def test_run_fails_closed_when_systemd_analyze_missing(monkeypatch):
     monkeypatch.setattr(v.shutil, "which", lambda name: None)
     assert v.run(print) == (0, 1)
+
+
+def test_run_writes_its_rendered_units_on_disk(tmp_path, monkeypatch):
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
+    log = tmp_path / "verified"
+    tools = fake_bin(
+        tmp_path,
+        **{
+            "systemd-analyze": f'#!/bin/sh\nfor last; do :; done\necho "$last" >> {log}\n'
+        },
+    )
+    monkeypatch.setenv("PATH", path_with(tools))
+    v.run(lambda _line: None)
+    verified = [Path(line) for line in log.read_text().splitlines()]
+    assert verified
+    assert all(p.is_relative_to("/var/tmp") for p in verified)
 
 
 requires_node = pytest.mark.skipif(

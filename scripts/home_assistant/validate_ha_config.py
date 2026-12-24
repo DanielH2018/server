@@ -50,6 +50,7 @@ from lib.jinja_strings import jinja_strings
 from lib.json_types import as_object, as_list
 
 from lib.repo_paths import K8S_ROLES
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 ROLE_DIR = K8S_ROLES / "home-assistant"
 
@@ -443,7 +444,7 @@ def validate(role_dir: Path = ROLE_DIR) -> list[str]:
 
     Returns error strings ([] = clean).
     """
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as tmp:
         dest = Path(tmp)
         try:
             assemble_config(role_dir, dest)

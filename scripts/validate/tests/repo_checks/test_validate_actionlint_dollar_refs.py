@@ -10,6 +10,7 @@ Run: uv run pytest scripts/validate/tests/repo_checks/test_validate_actionlint_d
 import shutil
 
 import pytest
+from lib.proc_testing import fake_bin, path_with
 from lib.repo_paths import REPO
 from validate import actionlint_dollar_refs
 
@@ -54,6 +55,15 @@ def test_a_dollar_caller_with_an_undefined_input_is_flagged(tmp_path, capfd):
     assert actionlint_dollar_refs.lint([path], tmp_path) != 0
     out = capfd.readouterr().out
     assert f'{path}:11:11: input "no-such-input" is not defined' in out, out
+
+
+def test_actionlint_runs_over_a_copy_on_disk(tmp_path, monkeypatch):
+    _tree(tmp_path)
+    log = tmp_path / "cwd"
+    tools = fake_bin(tmp_path / "bin", actionlint=f"#!/bin/sh\npwd > {log}\n")
+    monkeypatch.setenv("PATH", path_with(tools))
+    assert actionlint_dollar_refs.lint([], tmp_path) == 0
+    assert log.read_text().startswith("/var/tmp/")
 
 
 def test_a_tree_with_no_dollar_ref_left_is_flagged(tmp_path, capfd):
