@@ -35,12 +35,11 @@ The checkout's `land.sh` is a child process, not an exec, so this process outliv
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
 first and runs this inside the fork, so the checkout lives until the landing ends.
 
-The checkout lives under `checkouts_root()`, on disk: `/tmp` on daniel-box is a tmpfs, where
-each 353 MB checkout held RAM. SIGTERM unwinds through the `finally` too. This process first
-passes the signal to the child landing and waits for it to end, so the child neither keeps the
-landing turn nor runs on in a removed checkout. A landing killed outright leaves its checkout
-behind, so each checkout carries an `flock` that this process and the child landing hold, and
-every fresh landing first removes the checkouts no process holds.
+The checkout lives under `checkouts_root()`. SIGTERM unwinds through the `finally` too. This
+process first passes the signal to the child landing and waits for it to end, so the child
+neither keeps the landing turn nor runs on in a removed checkout. A landing killed outright
+leaves its checkout behind, so each checkout carries an `flock` that this process and the child
+landing hold, and every fresh landing first removes the checkouts no process holds.
 """
 
 import contextlib
@@ -83,7 +82,7 @@ STOP_WAIT_S = 60
 CHECKOUT_PREFIX = "land-fresh-"
 
 
-# Where a landing's worktrees go: on disk, because `/tmp` on daniel-box is a tmpfs.
+# Where a landing's worktrees go.
 LANDING_CACHE = "~/.cache/homelab"
 
 

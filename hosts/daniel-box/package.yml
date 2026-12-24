@@ -126,8 +126,8 @@ components:
   - rsyslog-filter
   # `ssh daniel-pi` for every user: the /etc/hosts line and the Pi's pinned host key.
   - pi-ssh-name
-  # A 4 GiB per-user block quota on each of /tmp and /dev/shm (hosts/components/tmp-quota).
-  - tmp-quota
+  # /tmp on the root filesystem, emptied at each boot (hosts/components/tmp-on-disk).
+  - tmp-on-disk
 units:
   k3s.service: {policy: windowed}
 credentials:

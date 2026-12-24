@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # gen-hooks: library
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
-"""PreToolUse(Bash) guard: eleven commands that fail silently or cost a second write here.
+"""PreToolUse(Bash) guard: ten commands that fail silently or cost a second write here.
 
 Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash, and it also runs
 standalone. It reads the hook JSON payload on stdin. It prints a `deny` (or `ask`) decision JSON
@@ -55,10 +55,7 @@ a gate the repo requires, so nothing downstream notices either way.
   9. `gh pr create` without `--draft`. The PR opens ready, spends a CI run before its landing
      and can never join a landing batch (D9 in `docs/deploy/ci/ci-throughput.md`).
 
- 10. `git worktree add` onto a tmpfs such as `/tmp`. The worktree and the venv `uv run` copies
-     into it hold RAM that `MemAvailable` does not count; `_tmpfs_worktree_rule.py`.
-
- 11. `pyright` without a test slot. A whole-project run holds about 3 GiB, and on daniel-box
+ 10. `pyright` without a test slot. A whole-project run holds about 3 GiB, and on daniel-box
      several at once push k3s out of memory. `scripts/lib/run_slots.py` has the bound.
 
 Rules that key on a host tool or on GitHub rather than on this repo live in
@@ -86,7 +83,6 @@ from _hook_common import (
 )
 from _deploy_plane_rule import TAG_MOVES, deploy_plane_variable_ask, tag_move_problem
 from _stale_probe_rule import stale_probe_problem as stale_probe
-from _tmpfs_worktree_rule import assignment, tmpfs_worktree_problem
 
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 # The checkout on the REMOTE host: the guard fires on `ssh daniel-<host> git ...`, and each
@@ -552,14 +548,10 @@ def _first_problem(
 
 
 def _stages_problem(stages: list[list[str]], here: Path, command: str) -> str | None:
-    assigned: dict[str, str] = {}
     for stage in stages:
         words = strip_shell_keywords(stage)
         if len(words) == 2 and words[0] == "cd":
             here = here / Path(words[1]).expanduser()
-            continue
-        if pair := assignment(words):
-            assigned[pair[0]] = pair[1]
             continue
         for rule in _RULES:
             found = rule(words)
@@ -569,7 +561,6 @@ def _stages_problem(stages: list[list[str]], here: Path, command: str) -> str | 
             pr_body_problem(words, here, command)
             or pr_draft_problem(words, here)
             or stale_probe(words, here)
-            or tmpfs_worktree_problem(words, here, assigned)
         )
         if found:
             return found

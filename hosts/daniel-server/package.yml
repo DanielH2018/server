@@ -56,7 +56,7 @@
 # `pi-ssh-name` gives every user `ssh daniel-pi`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
-# `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot; daniel-box still mounts it in memory.
+# `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot, as on daniel-box.
 description: daniel-server's homelab host package
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
