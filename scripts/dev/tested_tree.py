@@ -26,6 +26,13 @@ compare trees, because the tree a pull-request run would check out is the one Gi
 the PR's last push, not the one the batch tested. The landing compares them before it merges,
 and master's run compares them again after (`docs/deploy/ci/ci-throughput.md`).
 
+`prove-check` asks the same of one check that the gate does not cover, by its check-run name.
+The required checks outside the gate (`flux-deletion-drill`, `renovate config validator` and
+`pull + boot changed images`) ran on the batch's pull request beside the gate, on the same tip.
+The record on the member's head names the batch's run, that run names the tip, and the check
+passes on the member when it was green there. While it is still running there, the command
+waits for it, because the member's own run would start the same work from the beginning.
+
 The run of a landing batch computes those records with `stack-batch`, in a job that runs
 beside the tests, and the run's gate posts them once every job has passed. The batch's pull
 request names its members by number, and anyone who can open a pull request could name a head
@@ -49,15 +56,16 @@ A push that is not proven gets a second answer from `prove`: `base`, the newest
 ancestor whose CI gate passed (`green_base`). The run's `pytest` legs select the modules the
 diff from that base can affect, where they would otherwise run every module, and the host
 package job renders its packages at that base. `base` is empty when the push is proven, when no
-ancestor in reach is green and on `prove-head`.
+ancestor in reach is green, on `prove-head` and on `prove-check`.
 
-`prove` and `prove-head` write `proven=true|false` and `base=<sha or nothing>` to the file
+`prove`, `prove-head` and `prove-check` write `proven=true|false` and `base=<sha or nothing>` to the file
 named by $GITHUB_OUTPUT when that variable is set. `stack-batch` writes
 `records=<number>:<head>:<tree> ...` there, empty when it answers none. Every command prints
 its answer with the reason.
 
 Run: python3 scripts/dev/tested_tree.py prove --repo OWNER/NAME --sha SHA --tree TREE
      python3 scripts/dev/tested_tree.py prove-head --repo OWNER/NAME --head SHA
+     python3 scripts/dev/tested_tree.py prove-check --repo OWNER/NAME --head SHA --check NAME
      python3 scripts/dev/tested_tree.py stack-batch --repo OWNER/NAME --base SHA \
          --tested-tree TREE      # reads the batch's body from $BATCH_BODY
 """
@@ -67,6 +75,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from functools import cache
@@ -105,6 +115,10 @@ MAX_MEMBERS = 6
 _OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 _TIMEOUT_S = 20
 _FETCH_TIMEOUT_S = 30
+# How long `prove-check` waits for the batch's own check to end, and how often it asks. The
+# longest of them, the full deletion drill, runs about five minutes and starts with the batch.
+CHECK_WAIT_S = 300
+CHECK_POLL_S = 10
 # All of `stack-batch`, whose step ci.yml kills at 60 s, before the script can say why.
 STACK_BUDGET_S = 40
 
@@ -298,27 +312,75 @@ def green_base(get: Get, repo: str, sha: str) -> tuple[str, str]:
         return "", f"the lookup failed: {type(exc).__name__}: {exc}"
 
 
+def _head_record(get: Get, repo: str, head: str) -> tuple[CommitStatus | None, str]:
+    """The green record this repository's CI wrote on `head` for any tree, and the reason."""
+    if not _OBJECT_ID.fullmatch(head):
+        return None, "the PR head is unreadable"
+    statuses = get(f"repos/{repo}/commits/{head}/statuses?per_page=100")
+    for status in parse_commit_statuses(as_object_list(statuses, "statuses")):
+        if _is_recorded_run(status, repo, None):
+            tree = status.description
+            return status, f"PR head {head[:8]} carries a green run on tree {tree[:8]}"
+    return None, f"no green {CONTEXT} status from this repository's CI on {head[:8]}"
+
+
 def head_is_proven(get: Get, repo: str, head: str) -> tuple[bool, str]:
     """Whether a green run of this repository's CI recorded a tested tree on `head`.
 
     `get` maps an API path to its decoded JSON and raises on any failure. Returns the answer
     and the reason, which the pull-request run prints.
     """
-    if not _OBJECT_ID.fullmatch(head):
-        return False, "the PR head is unreadable"
     try:
-        statuses = get(f"repos/{repo}/commits/{head}/statuses?per_page=100")
-        for status in parse_commit_statuses(as_object_list(statuses, "statuses")):
-            if _is_recorded_run(status, repo, None):
-                tree = status.description
-                return (
-                    True,
-                    f"PR head {head[:8]} carries a green run on tree {tree[:8]}",
-                )
-        return (
-            False,
-            f"no green {CONTEXT} status from this repository's CI on {head[:8]}",
-        )
+        record, reason = _head_record(get, repo, head)
+        return record is not None, reason
+    except _BAD_LOOKUP as exc:
+        return False, f"the lookup failed: {type(exc).__name__}: {exc}"
+
+
+def check_is_proven(
+    get: Get,
+    repo: str,
+    head: str,
+    check: str,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[bool, str]:
+    """Whether the batch that recorded a tree on `head` passed the check named `check`.
+
+    The record names the batch's CI run, and `check` ran beside it on the same tip. While it
+    is unfinished there, this polls for up to `CHECK_WAIT_S`.
+
+    A record that `head`'s own run wrote proves nothing here: the check on that commit is
+    the one that is asking.
+
+    `get` maps an API path to its decoded JSON and raises on any failure. Returns the answer
+    and the reason.
+    """
+    try:
+        record, reason = _head_record(get, repo, head)
+        if record is None:
+            return False, reason
+        run_id = record.target_url.rsplit("/", 1)[1]
+        run = as_object(get(f"repos/{repo}/actions/runs/{run_id}"), "run")
+        tip = run["head_sha"]
+        if not isinstance(tip, str) or not _OBJECT_ID.fullmatch(tip):
+            return False, f"run {run_id} names no commit"
+        if tip == head:
+            return False, f"{head[:8]} was tested by its own run, not by a batch's"
+        name = urllib.parse.quote(check, safe="")
+        path = f"repos/{repo}/commits/{tip}/check-runs?check_name={name}&per_page=100"
+        waited = 0
+        while True:
+            page = as_object(get(path), "check-runs")
+            runs = parse_check_runs(as_object_list(page["check_runs"], "check_runs"))
+            ended = {r.conclusion for r in runs if r.name == check}
+            if ended == {"success"}:
+                return True, f"`{check}` passed on the batch's tip {tip[:8]}"
+            if None not in ended or waited >= CHECK_WAIT_S:
+                break
+            sleep(CHECK_POLL_S)
+            waited += CHECK_POLL_S
+        found = ", ".join(sorted(c or "unfinished" for c in ended)) or "absent"
+        return False, f"`{check}` is {found} on the batch's tip {tip[:8]}"
     except _BAD_LOOKUP as exc:
         return False, f"the lookup failed: {type(exc).__name__}: {exc}"
 
@@ -460,6 +522,13 @@ def main(
     )
     prove_head.add_argument("--repo", required=True, help="OWNER/NAME")
     prove_head.add_argument("--head", required=True, help="the PR's head commit")
+    prove_check = sub.add_parser(
+        "prove-check",
+        help="answer proven=true|false for one check outside the gate, by its batch's run",
+    )
+    prove_check.add_argument("--repo", required=True, help="OWNER/NAME")
+    prove_check.add_argument("--head", required=True, help="the PR's head commit")
+    prove_check.add_argument("--check", required=True, help="the check-run's name")
     batch = sub.add_parser(
         "stack-batch",
         help="answer the tree a landing batch's run tested for each member's head",
@@ -493,6 +562,8 @@ def main(
             if not proven:
                 base, base_reason = green_base(get, args.repo, args.sha)
                 reason = f"{reason}; {base_reason}"
+        elif args.command == "prove-check":
+            proven, reason = check_is_proven(get, args.repo, args.head, args.check)
         else:
             proven, reason = head_is_proven(get, args.repo, args.head)
         answers = [f"proven={'true' if proven else 'false'}", f"base={base}"]

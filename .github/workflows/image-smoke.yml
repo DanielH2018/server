@@ -39,16 +39,29 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-26.04
     timeout-minutes: 20  # cap a hung docker pull / image that never reaches healthy (per-container boot is already bounded)
+    permissions:
+      actions: read  # this and the two below: what the batch-check action reads
+      checks: read
+      contents: read
+      statuses: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false  # nothing here pushes; pr_changed_files.sh's fetch carries its own token
 
+      - name: Reuse the landing batch's pull and boot
+        id: batch
+        if: github.event_name == 'pull_request'
+        uses: $/.github/actions/batch-check
+        with:
+          check: pull + boot changed images
+
       # The pinned Python, from the action every CI job shares, so this job's interpreter moves
       # with the rest of CI in one Renovate bump. smoke_extract.py runs under the bare `python`
       # this puts on PATH.
       - uses: $/.github/actions/setup
+        if: steps.batch.outputs.passed != 'true'
         with:
           uv: "false"
 
@@ -56,6 +69,7 @@ jobs:
       # whole `dev` group uncached.
       - name: Collect changed image refs
         id: images
+        if: steps.batch.outputs.passed != 'true'
         env:
           PYTHONPATH: scripts
           BASE_REF: ${{ github.base_ref }}  # via env, never interpolated into the shell

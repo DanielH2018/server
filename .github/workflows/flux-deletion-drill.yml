@@ -21,6 +21,11 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    permissions:
+      actions: read  # this and the two below: what the batch-check action reads
+      checks: read
+      contents: read
+      statuses: read
     env:
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
@@ -49,9 +54,16 @@ jobs:
           fetch-depth: 0  # the merge-base diff below needs history
           persist-credentials: false
 
+      - name: Reuse the landing batch's drill
+        id: batch
+        if: github.event_name == 'pull_request'
+        uses: $/.github/actions/batch-check
+        with:
+          check: flux-deletion-drill
+
       - name: Check whether this PR touches the drill's inputs
         id: scope
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.batch.outputs.passed != 'true'
         env:
           BASE_REF: ${{ github.base_ref }}  # via env, never interpolated into the shell
           FETCH_TOKEN: ${{ github.token }}  # contents: read; the checkout drops its own
