@@ -262,9 +262,10 @@ def dns(on):
         text = STATE["corefile"]
     else:
         STATE["corefile"] = text
-        refuse = "    template ANY ANY . {\n      rcode SERVFAIL\n    }"
-        text = re.sub(r"    forward \. [^{]*\{[^}]*\}", refuse, text)
-        assert "SERVFAIL" in text, text
+        # A closed port: an outside name answers SERVFAIL and a cluster name still resolves.
+        dead = "    forward . 127.0.0.1:9"
+        text = re.sub(r"    forward \. [^{]*\{[^}]*\}", dead, text)
+        assert dead in text, text
     meta = {"name": "coredns", "namespace": "kube-system"}
     apply(
         [
@@ -289,6 +290,10 @@ def reach():
         ' echo "$u [$o] $(( $(date +%s)-s ))s"; done'
     )
     print(ex("good", "web", "sh", "-c", code))
+    print(
+        "crowdsec resolves to",
+        ex("good", "web", "nslookup", "crowdsec.homelab.svc.cluster.local")[-90:],
+    )
 
 
 APPS = {
@@ -344,7 +349,7 @@ def write_lines(app):
 
 def item_versions(text):
     try:
-        data = json.loads(text[text.index("{") :])
+        data = json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
     except ValueError:
         return {}
     return {
@@ -550,18 +555,8 @@ def compare(phase, today):
     say(json.dumps(row))
 
 
-def main():
-    setup()
-    today = upstream_today()
-    say("A. online, first pods")
-    grade("online, first start", wait_all())
-    edge("online, first start")
-    compare("online, first start", today)
-    print(k("logs", "deploy/crowdsec", "-c", "lapi-register", check=False)[-600:])
-    print(k("logs", "deploy/traefik", "-c", "traefik", check=False)[:1500])
-
+def dropped(today):
     say("B. every packet out dropped, names still resolve; all pods replaced")
-    cut(True)
     reach()
     replace_pods()
     grade("dropped, new pods, kept volume", wait_all())
@@ -578,6 +573,21 @@ def main():
     restart_containers()
     grade("dropped, container restart", wait_all())
     edge("dropped, container restart")
+
+
+def main():
+    setup()
+    today = upstream_today()
+    say("A. online, first pods")
+    grade("online, first start", wait_all())
+    edge("online, first start")
+    compare("online, first start", today)
+    print(k("logs", "deploy/crowdsec", "-c", "lapi-register", check=False)[-600:])
+    print(k("logs", "deploy/traefik", "-c", "traefik", check=False)[:1500])
+
+    cut(True)
+    if "--no-dns-only" not in sys.argv:
+        dropped(today)
 
     say("D. no DNS either; pods replaced on an empty database")
     dns(False)

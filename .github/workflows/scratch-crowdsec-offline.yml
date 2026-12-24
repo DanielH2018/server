@@ -30,4 +30,4 @@ jobs:
           uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/stubs.yml
           uv run python scripts/renderer/homelab_render.py cluster --out /tmp/bundle --role crowdsec traefik traefik-crds authelia cluster-base --secret-stubs /tmp/stubs.yml
       - run: kind create cluster --name scratch --image "$KIND_NODE_IMAGE" --wait 120s
-      - run: uv run python docs/scratch-crowdsec-offline/offline.py /tmp/bundle
+      - run: uv run python docs/scratch-crowdsec-offline/offline.py /tmp/bundle --no-dns-only

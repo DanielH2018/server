@@ -47,10 +47,12 @@ join_central_api() {
     timeout "$1" cscli -c "$CONFIG" capi register -f "$CAPI"
 }
 
+# Makes both calls at once, so that a start without the internet waits out one time limit.
 go_online() {
   local rc=0
+  join_central_api "$1" &
   fetch_rules "$1" || rc=1
-  join_central_api "$1" || rc=1
+  wait "$!" || rc=1
   return "$rc"
 }
 
