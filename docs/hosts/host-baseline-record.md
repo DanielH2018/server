@@ -289,9 +289,8 @@ forwards, and `Store` and `Syslog` are applied to their sinks independently. `Ma
 read `notice` from 2026-08-01 to 2026-08-29 and deleted the host's SSH authentication trail:
 `Accepted publickey ... SHA256:` and every `pam_unix(...:session)` line is priority info. sshd's
 `LogLevel VERBOSE` was correct throughout and irrelevant — an application's log level bounds
-what it emits, not what survives. Two things depended on those lines: which key authenticated is
-recorded nowhere else, since auditd has the login but never the fingerprint, and the `crowdsec`
-node agent tails `auth.log` for the SSH brute-force signal.
+what it emits, not what survives. Which key authenticated is recorded nowhere else, since
+auditd has the login but never the fingerprint.
 
 **The filter's exemptions are load-bearing.** `auth` and `authpriv` carry the records; `kern`
 and `mail` must be exempt because they do *not* arrive via journald — rsyslog reads kernel

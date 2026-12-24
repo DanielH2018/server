@@ -315,7 +315,7 @@ def test_a_loki_rule_on_an_app_label_is_flagged():
 
 
 def _unknown_grouping(exprs: dict[str, str]) -> dict[str, list[str]]:
-    """Each rule's `by (...)` labels that no stream carries.
+    """Each rule's `by (...)` labels that no stream carries and its own `regexp` does not capture.
 
     A `sum by` on an absent label still fires, with that label empty, so the alert names no
     program or container and nothing else reads as wrong.
@@ -328,8 +328,9 @@ def _unknown_grouping(exprs: dict[str, str]) -> dict[str, list[str]]:
             for label in clause.split(",")
             if label.strip()
         }
-        if grouped - LOKI_STREAM_LABELS:
-            found[name] = sorted(grouped - LOKI_STREAM_LABELS)
+        known = LOKI_STREAM_LABELS | set(re.findall(r"\(\?P<(\w+)>", expr))
+        if grouped - known:
+            found[name] = sorted(grouped - known)
     return found
 
 
@@ -347,6 +348,14 @@ def test_loki_rules_group_by_stream_labels_is_clean():
 def test_a_loki_rule_grouping_by_an_absent_label_is_flagged():
     expr = 'sum by (machine, tag) (count_over_time({job="syslog"}[1h])) > 3'
     assert _unknown_grouping({"r": expr}) == {"r": ["tag"]}
+
+
+def test_a_loki_rule_may_group_by_a_label_it_captures_and_no_other():
+    counted = 'count_over_time({job="k8s"} | regexp `(?P<volume>pvc-.+)` [1h])'
+    assert _unknown_grouping({"r": f"sum by (volume) ({counted})"}) == {}
+    assert _unknown_grouping({"r": f"sum by (volume, tag) ({counted})"}) == {
+        "r": ["tag"]
+    }
 
 
 def _cluster_hosts() -> set[str]:

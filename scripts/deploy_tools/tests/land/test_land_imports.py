@@ -92,7 +92,7 @@ ALLOWED = {
         "lane",
         "line",
         "fresh",
-        "serial_lock",
+        "lock_files",
         "core/landing_state",
         "core/queue_machine",
         "core/queue_state",
@@ -100,9 +100,9 @@ ALLOWED = {
     # One live landing per PR: a lock beside the turn, taken before a landing forks or merges,
     # and taken again before the merge once its ssh session ended. `fresh` names the variable
     # that passes the lock's session to a fresh checkout's landing.
-    "pr_lock": {"turn", "serial_lock", "landing", "outcome", "fresh"},
-    # The stdlib-only read of the serial lock, which `cc-wait landing-clear` runs without the venv.
-    "serial_lock": set(),
+    "pr_lock": {"turn", "lock_files", "landing", "outcome", "fresh"},
+    # Where the locks live: their host, their directory and a PR lock's file name.
+    "lock_files": set(),
     # The lock files that bound the landings polling GitHub after their merge, beside the turn.
     "slots": {
         "landing",
@@ -113,12 +113,12 @@ ALLOWED = {
         "pin_gate",
         "transitions",
         "turn",
-        "serial_lock",
+        "lock_files",
         "core/queue_machine",
         "core/queue_state",
     },
     # The drafts whose landings wait for the turn, which its holder reads; boundaries only.
-    "line": {"serial_lock", "core/queue_state"},
+    "line": {"lock_files", "core/queue_state"},
     # Whether a landing stands in the bulk lane of the line, from its PR's branch and files.
     "lane": {"landing", "live_limit", "outcome", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
@@ -129,7 +129,7 @@ ALLOWED = {
         "next_grant",
         "outcome",
         "record_endings",
-        "serial_lock",
+        "lock_files",
         "slots",
         "transitions",
         "turn",

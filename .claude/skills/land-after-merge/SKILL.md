@@ -177,8 +177,7 @@ background and re-run the same `land.sh` command when it ends 0. A `ci-red` with
 `own-red` is the exception: master is red on the merge commit and was green on its first
 parent, so this PR turned it red and no wait clears it. Fix master in a new PR, then re-run.
 `probe.py landing` names the
-same blockers and exits 1 while one holds. A live serial landing is neither's blocker:
-`land.sh` waits in line behind it. It ends 1 as
+same blockers and exits 1 while one holds. It ends 1 as
 `gh-unauthenticated` when `gh` has no login, which needs the operator, not a retry. Cause
 `soak-failed` means the soak Job failed on the promoted revision, which `verify` holds next:
 report the services the printed `kubectl` command names, and stop. Cause `reconcile-held`

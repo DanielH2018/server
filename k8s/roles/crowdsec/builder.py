@@ -1,4 +1,4 @@
-"""crowdsec's manifests: the LAPI pod, the node agents, the jobs sidecar's code and the home-IP lookup."""
+"""crowdsec's manifests: the LAPI pod, the jobs sidecar's code and the home-IP lookup."""
 
 from renderer.builders import workload
 from renderer.builders.payload import role_scripts
@@ -22,7 +22,6 @@ from .builder_lib.jobs import (
     jobs_configmap,
     jobs_rbac,
 )
-from .builder_lib.node_agent import node_agent_acquis, node_agent_daemonset
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -34,8 +33,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "home-ips-rbac.yaml": home_ips_rbac(ctx),
         "jobs-configmap.yaml": jobs_configmap(ctx),
         "jobs-rbac.yaml": jobs_rbac(ctx),
-        "node-agent-acquis.yaml": [node_agent_acquis(ctx)],
-        "node-agent-daemonset.yaml": [node_agent_daemonset(ctx)],
         "service.yaml": [service(ctx)],
     }
 
@@ -51,8 +48,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     The spec carries `roll_digest8` of the inputs that roll the crowdsec pod: the Deployment,
     the `crowdsec-jobs` ConfigMap, and the `crowdsec-config` and
     `crowdsec-env` Secrets. So every change that rolls the pod renames the Job, and Flux runs
-    it again. The node-agent DaemonSet rolls on its own inputs, which stay out: the Job tests
-    the LAPI and the edge, not the agents.
+    it again.
 
     The pod is `app: crowdsec-verify`, execs into nothing, and dials two fences that list it:
     the LAPI port of netpol-baseline's `crowdsec`, and Prometheus through

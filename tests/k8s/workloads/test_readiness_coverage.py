@@ -96,7 +96,6 @@ _NO_READINESS = {
         "n8n",
         "n8n-runners",
     ): "no Service; task runners are dialled by the broker, not routed",
-    ("crowdsec", "crowdsec-agent"): "DaemonSet agent, no Service; liveness covers it",
     (
         "node-exporter",
         "iscsi-sessions",

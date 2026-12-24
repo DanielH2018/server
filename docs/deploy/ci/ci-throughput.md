@@ -947,8 +947,8 @@ B3 lands in four steps, each one exercised before the next:
       A landing stacks only the heads it would have been allowed to land. It runs its own
       checks on each member, the landing policy included, and the member's own landing ran
       its checks before it stood in the line. It stacks only landings of its own user. A
-      serial PR (`live_limit.kind`, listed in `docs/deploy/landing/landing.md`) lands alone: the
-      cluster-pin gate refuses a pin bump that shares its PR. A member merges
+      PR that changes a forward-only pin's role joins no batch, because the cluster-pin gate
+      refuses a pin bump that shares its PR. A member merges
       under its PR's title, whatever `--subject` its own landing was given.
 
       A landing compares its own code with master once, when it forms the batch
@@ -1233,11 +1233,9 @@ ruling on anything from it.
 
 #### B4's paths, run live
 
-**A landing from daniel-server reaches the turn, the line and the serial lock over ssh.** The
+**A landing from daniel-server reaches the turn and the line over ssh.** The
 landing of #8841 on 2026-11-15 started on daniel-server with `--fresh`. It stood in the line
-on daniel-box, took the turn after 240 s and merged on one run. The serial check runs inside
-the turn and prints nothing when it passes. Had its ssh session failed, the log would read
-`did not answer for the landing slots`, and the log carries no such line. #8841 was docs-only
+on daniel-box, took the turn after 240 s and merged on one run. #8841 was docs-only
 and so took no slot, because a landing takes its slot from step 2. A direct call of
 `slots._locker("daniel-server")` from that landing's checkout took slot 0 over ssh, and
 `lslocks` on daniel-box listed the holder.

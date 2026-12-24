@@ -69,7 +69,6 @@ from docs.fragment_readers import (
 )
 from docs.fragment_renderers import (
     render_autodeploy_coverage,
-    render_crowdsec_agent_liveness,
     DeadmanInputs,
     render_deadman_cadences,
     render_etcd_offbox_retention,
@@ -147,17 +146,6 @@ def _autodeploy_coverage() -> tuple[str, list[str]]:
     return render_autodeploy_coverage(eligible, denied, not_declaring), [
         "scripts/dev/k8s_autodeploy_counts.py",
     ]
-
-
-def _crowdsec_agent_liveness() -> tuple[str, list[str]]:
-    source = "k8s/roles/crowdsec/builder_lib/node_agent.py"
-    text = (REPO / source).read_text()
-    after_probe = text[text.index('"livenessProbe":') :]
-    period_line = next(
-        line for line in after_probe.splitlines() if '"periodSeconds":' in line
-    )
-    period_s = int(period_line.split(":")[1].strip().rstrip(","))
-    return render_crowdsec_agent_liveness(period_s), [source]
 
 
 def _etcd_offbox_retention() -> tuple[str, list[str]]:
@@ -279,7 +267,6 @@ def _record_keys() -> tuple[str, list[str]]:
 FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "longhorn-tiers": _longhorn,
     "autodeploy-coverage": _autodeploy_coverage,
-    "node-agent-liveness": _crowdsec_agent_liveness,
     "etcd-offbox-retention": _etcd_offbox_retention,
     "traefik-ports": _traefik_ports,
     "secret-tiers": _secrets,

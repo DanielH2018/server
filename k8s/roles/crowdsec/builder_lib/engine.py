@@ -91,7 +91,6 @@ def init_containers(ctx: Context) -> list[Manifest]:
     image = workload.built_image(ctx, "crowdsec")
     machines = [
         *ctx["crowdsec_k8s_sidecar_agents"].values(),
-        *ctx["crowdsec_k8s_node_agent_machines"],
         "crowdsec-verify",
     ]
     return [

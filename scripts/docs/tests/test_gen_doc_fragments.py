@@ -145,16 +145,6 @@ def test_autodeploy_coverage_with_an_empty_denylist():
     assert "Denylisted (`k8s_autodeploy: false`): ." in out
 
 
-def test_crowdsec_agent_liveness_names_the_period():
-    out = renderers.render_crowdsec_agent_liveness(60)
-    assert "every 60s" in out
-    assert "cscli lapi status" in out
-
-
-def test_crowdsec_agent_liveness_with_a_different_period():
-    assert "every 30s" in renderers.render_crowdsec_agent_liveness(30)
-
-
 def test_etcd_offbox_retention_counts():
     assert "28 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(28)
     assert "7 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(7)

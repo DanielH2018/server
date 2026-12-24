@@ -44,7 +44,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from deploy_tools.land_lib import detach, serial_lock
+from deploy_tools.land_lib import detach, lock_files
 from dev.fanout_lib import launch as launch_mod
 from dev.fanout_lib import launch_lock, sizing
 from dev.fanout_lib import manifest as manifest_mod
@@ -207,10 +207,10 @@ def live_landing(tools: Tools, pr: str) -> str:
     "" too when the locks' host cannot be read: the lock refuses no landing either then.
     It reads /proc/locks and never takes the lock, so it cannot fail a landing's own attempt.
     """
-    path = serial_lock.LOCK_DIR / serial_lock.lock_name(pr)
-    command = f"{serial_lock.probe_command(str(path))}; cat {path} 2>/dev/null"
+    path = lock_files.LOCK_DIR / lock_files.lock_name(pr)
+    command = f"{lock_files.probe_command(str(path))}; cat {path} 2>/dev/null"
     try:
-        proc = tools.run(serial_lock.TURN_HOST, command, LOCK_TIMEOUT_S, None)
+        proc = tools.run(lock_files.TURN_HOST, command, LOCK_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
         return ""
     state, _, record = proc.stdout.partition("\n")

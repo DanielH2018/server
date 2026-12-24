@@ -18,7 +18,7 @@ from deploy_tools import land
 from deploy_tools.land_lib import (
     line,
     next_grant,
-    serial_lock,
+    lock_files,
     slots,
     land_status,
     turn,
@@ -91,7 +91,7 @@ def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
     holder.progress(4, 11, CHECKS)
     _landing(records, "202", "daniel-server", [(State.QUEUED, NOW - 60)])
     _landing(records, "303", "daniel-box", [(State.MERGED, NOW - 30)])
-    hold(serial_lock.lock_name("202"))
+    hold(lock_files.lock_name("202"))
     got = [
         {k: row[k] for k in ("pr", "host", "state", "progress", "queue", "position")}
         | {"merged": row["merged"], "passed": [h["state"] for h in row["history"]]}
@@ -135,7 +135,7 @@ def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clea
     lock_dir, records
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    reason = "to wait in line for PR #77's serial landing to end"
+    reason = "to wait up to 60s for GitHub's core quota to reset"
     _landing(records, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
         State.YIELDED, reason
     )
@@ -213,7 +213,7 @@ def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_fl
         ("56", True, "waiting", 1),
         ("55", None, "", None),
     ]
-    hold(serial_lock.lock_name("55"))
+    hold(lock_files.lock_name("55"))
     assert [(r["pr"], r["alive"], r["queue"]) for r in _rows(lock_dir)] == [
         ("55", True, "turn"),
         ("56", True, "waiting"),
@@ -304,13 +304,11 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
     assert found["regraded_by"] == {"unhealthy": "settled"}
 
 
-def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir, hold):
+def test_turn_locks_count_the_slots_in_use_is_clean(lock_dir, hold):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    hold(serial_lock.SERIAL_NAME, serial_lock.lock_name("321"), *slots.SLOT_NAMES[:2])
-    (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
+    hold(*slots.SLOT_NAMES[:2])
     assert asdict(land_status.turn_locks(lock_dir, [], NOW)) == {
         "turn_held": False,
-        "serial": {"held": True, "pr": "321"},
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
         "next": {"held": False, "pr": ""},
         "batch": None,
@@ -341,13 +339,6 @@ def test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged(
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     got = _jobs_written(records, "13", NOW - line.FRESH_S - 1)
     assert (got["running"], got["stale"]) == (13, True)
-
-
-def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(lock_dir, hold):
-    hold(turn.LOCK.name, serial_lock.SERIAL_NAME)
-    (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    got = asdict(land_status.turn_locks(lock_dir, [], NOW))
-    assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
 
 
 def _pipeline(lock_dir, records, hold, held_names, tip=("101", "a" * 40, "101", "7")):
@@ -467,7 +458,7 @@ def test_status_prints_one_json_line_on_the_turn_host_is_clean(
     monkeypatch, lock_dir, hold
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    monkeypatch.setenv(serial_lock.TURN_DIR_ENV, str(lock_dir))
+    monkeypatch.setenv(lock_files.TURN_DIR_ENV, str(lock_dir))
     hold(turn.LOCK.name)
     rc, out, _ = _main(["--status"], "daniel-box")
     assert rc == 0 and out.count("\n") == 1
@@ -479,7 +470,7 @@ def test_status_off_the_turn_host_refuses_rather_than_read_an_empty_line_is_flag
     monkeypatch,
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    monkeypatch.delenv(serial_lock.TURN_DIR_ENV)
+    monkeypatch.delenv(lock_files.TURN_DIR_ENV)
     rc, out, err = _main(["--status"], "daniel-server")
     assert (rc, out) == (1, "")
     assert "reads the landing line on daniel-box" in err

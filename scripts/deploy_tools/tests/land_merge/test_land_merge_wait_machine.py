@@ -8,7 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_wait_ma
 
 import random
 
-from hypothesis import assume, given
+from hypothesis import given
 from hypothesis import strategies as st
 
 from _merge_wait_scenarios import HEAD, Scenario, TurnBy, scenario
@@ -90,18 +90,6 @@ def _states(run: Run) -> list[LandingState]:
     return states
 
 
-@given(st.randoms(use_true_random=False))
-def test_a_wait_that_gave_up_a_lost_serial_lock_polls_again_before_any_merge(rng):
-    """The poll leads back to `RefuseBeforeMerge`, whose rules take the serial lock again."""
-    _, runs = _driven(scenario(rng))
-    at_locks = [s for run in runs for s in _states(run) if s.awaiting is Point.LOCKS]
-    assume(at_locks)
-    for s in at_locks:
-        _, todo = landing_machine.step(s, a.Answer(True))
-        assert not any(isinstance(x, a.Merge) for x in todo), todo
-        assert todo[-1] == a.ReadView(), todo
-
-
 def _batch_takes(lines: list[str]) -> set[str]:
     """How a trace's take formed a batch: a `green` or `not green` run, or `failed`.
 
@@ -131,7 +119,7 @@ def test_a_head_a_batch_tested_merges_after_a_step_out_of_the_turn():
     _, actions = landing_machine.step(
         _green_in_turn(), a.Tested(tested=True, interrupted=True)
     )
-    assert actions == [a.KeepLocks()]
+    assert actions == [a.KeepPrLock()]
 
 
 def test_an_untested_head_rejoins_after_a_step_out_of_the_turn():

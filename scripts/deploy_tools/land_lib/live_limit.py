@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
-from deploy_tools.promote_lib.serial import SERIAL_PATHS, is_serial
+from deploy_tools.promote_lib.serial import PIN_ROLES, is_serial
 from lib.path_kinds import moves_the_bundle
 from lib.role_paths import is_test_path, role_for
 
@@ -28,26 +28,21 @@ QUOTA_FLOOR = 1500
 QUOTA_RESET_FAR_S = 15 * 60
 
 
-# What a serial PR changes, as the object of "changes" in a refusal.
-SERIAL_WHAT = (
-    "a forward-only pin, the flux role, cluster-vars, a secret's own file or "
-    + " or ".join(sorted(SERIAL_PATHS))
-)
-
-
 def kind(paths: Iterable[str]) -> Kind:
     """What a PR changing `paths` is to the queue's rules.
 
-    `Kind.QUIET` for documents and tests alone (`lib.path_kinds.moves_the_bundle`), and
-    `Kind.OTHER` for a PR that changes no k8s role, or no path at all.
+    `Kind.QUIET` for documents and tests alone (`lib.path_kinds.moves_the_bundle`),
+    `Kind.PIN` for a PR that changes the role of a forward-only pin, whether or not it bumps
+    the pin, and `Kind.OTHER` for a PR that changes no k8s role and nothing serial, or no
+    path at all.
     """
     paths = list(paths)
     if paths and not moves_the_bundle(paths):
         return Kind.QUIET
-    if is_serial(paths):
-        return Kind.SERIAL
     roles = {role_for(p) for p in paths if not is_test_path(p)}
-    return Kind.K8S if roles - {None} else Kind.OTHER
+    if roles & PIN_ROLES:
+        return Kind.PIN
+    return Kind.K8S if roles - {None} or is_serial(paths) else Kind.OTHER
 
 
 @dataclass(frozen=True)

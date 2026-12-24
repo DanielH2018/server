@@ -83,7 +83,7 @@ class Landing:
         self.tools = tools
         self.classifier = classifier or Classifier()
         self.ledger = Ledger(pr=opts.pr, t_start=tools.clock())
-        self.transitions = Transitions(opts.pr, tools, lambda: self.ledger.drain_wait)
+        self.transitions = Transitions(opts.pr, tools)
         self.merge_sha = ""
         self.resolved_tags = [t for t in opts.tags.split(",") if t]
         self.classification = Classification()
@@ -126,7 +126,6 @@ class Landing:
         # Set once a batch that tested this landing's PR was not green: it forms no batch.
         self.lands_alone = False
         self.split_members: list[Any] = []
-        self.serial_lock: Callable[[], None] | None = None
         # The PR lock `land.py` took for this landing (`pr_lock.Held`); None when it holds none.
         self.pr_lock: Any = None
         # Frees this landing's slot before its verdict; `slots.held` sets it while one is held.

@@ -21,9 +21,8 @@ from lib.cluster_pin import PINS
 from lib.role_paths import CLUSTER_VARS_PREFIX, VALUES_PATH, is_test_path, role_for
 
 # The role holding each forward-only pin is named for it: `k3s_longhorn_version` in `longhorn`.
-SERIAL_ROLES = frozenset(
-    {key.removeprefix("k3s_").removesuffix("_version") for key in PINS} | {"flux"}
-)
+PIN_ROLES = frozenset(key.removeprefix("k3s_").removesuffix("_version") for key in PINS)
+SERIAL_ROLES = PIN_ROLES | {"flux"}
 # DECIDED: every edit to the service list is serial, a field change on one service included.
 # Every tag promotes with the bundle the list declares, and one crashlooping new service fails
 # that whole promotion and sets `DEPLOY_HOLD`.

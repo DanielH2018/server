@@ -9,9 +9,8 @@ neither holds. Clearing the hold stays the operator's decision; this only waits 
 
 ONE DEFINITION OF A BLOCKER. The verdict is `landing_blockers.blockers` over the two facts it
 reads, and the CI state is `ci_verdict.ci_state`, so this wait and `probe.py landing` cannot
-disagree on what blocks. The other reads `collect` makes (the cluster, GHCR, deploy-ui, the
-serial lock, worktrees, claims) block nothing and are not made. A live serial landing is not
-waited for here: `land.sh` waits in line behind it itself.
+disagree on what blocks. The other reads `collect` makes (the cluster, GHCR, deploy-ui,
+worktrees, claims) block nothing and are not made.
 
 THE STATE.
 
