@@ -27,6 +27,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: $/.github/actions/setup
+      - name: Deploy the dotfiles packages and the apt tools
+        env:
+          DOTFILES_SHA: ef2784e687f620c116b050134e55faa6805e0c71
+        run: |
+          src="$RUNNER_TEMP/dotfiles"
+          git init --quiet "$src"
+          git -C "$src" fetch --quiet --depth 1 https://github.com/DanielH2018/dotfiles "$DOTFILES_SHA"
+          git -C "$src" checkout --quiet FETCH_HEAD
+          mkdir -p "$HOME/.local/share"
+          ln -s "$src/home/dot_local/share/claude-guard" "$HOME/.local/share/claude-guard"
+          ln -s "$src/home/dot_local/share/claude-worktree" "$HOME/.local/share/claude-worktree"
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends age apt-utils busybox-static
       - name: Run one full sweep leg's modules
         run: |
           lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
