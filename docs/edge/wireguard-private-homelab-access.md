@@ -26,7 +26,7 @@ desktop, so your real ISP IP is never exposed to anything.
 | Thing | Value |
 |---|---|
 | WireGuard endpoint | `wireguard.daniel-hunter.com` on the daniel-box UDP port above → wg-easy on `daniel-box` (k8s) |
-| wg-easy admin UI | `https://wg-easy.daniel-hunter.com` (behind Authelia) |
+| wg-easy admin UI | `https://wg-easy.local.daniel-hunter.com` (LAN and WireGuard only, behind Authelia) |
 | Service URLs | `https://<name>.local.daniel-hunter.com` → the k3s ingress VIP above |
 | `.local` auth portal | `https://auth.local.daniel-hunter.com` (one_factor) |
 | New-client DNS default | The Pi-hole DNS VIP in the first table |
@@ -50,7 +50,9 @@ Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for everythi
 ## Part A — Desktop: Mullvad + personal WG at the same time (split tunnel)
 
 ### A1. Get a client config *(you, in a browser)*
-1. While Mullvad is up, open `https://wg-easy.daniel-hunter.com` and log in.
+1. At home, or on a device whose homelab tunnel is up, open
+   `https://wg-easy.local.daniel-hunter.com` and log in. The page has no public name, so enrol a
+   device before you travel with it.
 2. Create a client named `desktop-split` and **download its `.conf`**.
 3. Hand the `.conf` to your local Claude for editing.
 
@@ -190,7 +192,7 @@ Part A is for remote access.
 
 iOS/Android permit only one active VPN tunnel, so Mullvad and the personal WG can't run
 together.
-1. In `wg-easy.daniel-hunter.com`, create a `phone` client and scan its QR into the
+1. In `wg-easy.local.daniel-hunter.com`, create a `phone` client and scan its QR into the
    WireGuard app. It already carries `DNS = 10.0.0.243` and full-tunnel
    `AllowedIPs = 0.0.0.0/0` — **leave as-is**.
 2. Keep Mullvad on day-to-day. When you need the homelab, turn Mullvad **off** and the

@@ -23,6 +23,8 @@ http:
               - "*.{{ domain }}"
               - "*.local.{{ domain }}"
 {% endif %}
+{# DECIDED: CouchDB's admin page is LAN-only by operator ruling 2026-12-24. #}
+{% if key == 'local' %}
     livesync-utils-{{ key }}:
       entryPoints:
         - https
@@ -43,6 +45,7 @@ http:
             sans:
               - "*.{{ domain }}"
               - "*.local.{{ domain }}"
+{% endif %}
 {% endif %}
 {% endfor %}
 {# Path, not PathPrefix; CouchDB answers 401, which the blackbox `http_401` module accepts.

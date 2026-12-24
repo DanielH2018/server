@@ -94,9 +94,24 @@ def test_every_https_route_carries_tls():
                 )
 
 
-@pytest.mark.parametrize("name", ["bazarr", "slskd", "speedtest", "prowlarr"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "bazarr",
+        "bento-pdf",
+        "peanut",
+        "pihole",
+        "prowlarr",
+        "scrutiny",
+        "slskd",
+        "speedtest",
+        "texbrain",
+        "wg-easy",
+        "zigbee2mqtt",
+    ],
+)
 def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(name):
-    """The operator ruled these four LAN-only on 2026-11-15: WireGuard covers remote use."""
+    """The operator ruled each of these LAN-only: WireGuard covers remote use."""
     domain = "example.com"
     entry = next(c for c in _k8s_entries() if c["name"] == name)
     hosts = []

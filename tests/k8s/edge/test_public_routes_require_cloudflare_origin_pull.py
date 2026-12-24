@@ -57,7 +57,6 @@ REQUIRED_PUBLIC_ROUTERS = frozenset(
         "karakeep-public-api-v1",
         "grafana-public",
         "livesync-sync-public",
-        "livesync-utils-public",
     }
 )
 # `.local.` routers the walk must find, so the negative half is not vacuous either.

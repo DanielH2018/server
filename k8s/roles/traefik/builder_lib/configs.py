@@ -125,7 +125,8 @@ def livesync_gate(ctx: Context) -> Manifest:
     Router semantics:
       - a request without the matching token matches NO router for the host and 404s
         before CouchDB; CouchDB's require_valid_user is the second layer
-      - /_utils carve-out at priority 200 behind Authelia (k8s portal, same cookie domain)
+      - /_utils carve-out at priority 200 on the LAN name only, behind Authelia (k8s portal,
+        same cookie domain)
       - the probe router is LAN-only by construction (.local host, no public sibling) and
         exists so ONE probe exercises edge to CouchDB end-to-end (blackbox-extra's
         `http_401` module expects its 401)
