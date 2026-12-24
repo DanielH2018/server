@@ -764,14 +764,19 @@ removed: a waiting draft's tests on daniel-box*).
 `docs/archive/landing-speed.md` is the measurement record behind this page. Its open options
 live here. Each is ranked by the turn time it frees against the complexity it adds.
 
-1. **Shorten the soak's window W further.** W is 52% of a `settled` deploy's median 962 s.
+1. **Shorten the soak's window W further.** W was 52% of a `settled` deploy's median 962 s.
    The operator ruled on 2026-12-03 that `AlertmanagerNotificationsRateLimited` carries
    `soak: "false"`, which takes W for an `observability`-only change from 1020 s to 240 s
    ([#10603](https://github.com/DanielH2018/server/issues/10603)). The operator ruled on
    2026-12-24 that Prometheus evaluates its rules every 15 s, which takes W for most changes from
-   240 s to 210 s. The rest of W is the longest `for:`, 120 s, and one 60 s scrape. A deploy
-   runs after the merge, so a shorter soak frees turn time only inside a serial PR's drain, and
-   it weakens a safety check. It ranks last, and it waits for a new measurement.
+   240 s to 210 s. The same day the operator ruled that the soak waits past 210 s only while an
+   alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
+   waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
+   alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
+   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. The rest
+   of W is the `for:` every service shares, 120 s, and one 60 s scrape. A deploy runs after the
+   merge, so a shorter soak frees turn time only inside a serial PR's drain, and it weakens a
+   safety check. It ranks last, and it waits for a new measurement.
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
    that every edit is serial (`promote_lib/serial.py`, `DECIDED:`). Nothing measured since reopens
    that ruling.
