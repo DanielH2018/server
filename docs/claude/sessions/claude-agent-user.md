@@ -694,10 +694,10 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
 To switch it on, the operator:
 
 1. Runs `claude setup-token` as `claude`, from `sudo machinectl shell claude@ /bin/bash -l`.
-1. Adds the token as `claude_code_triage_claude_oauth_token` with the `add-secret` skill, then
-   runs `secret_rotation.py sync`.
-1. Sets `claude_code_triage_enabled: true` in daniel-box's `host_vars`, runs `host_secrets.py
-   sync daniel-box`, and lets the next daniel-box package version install it.
+1. Stores the token with `secret.py set claude_code_triage_claude_oauth_token` and commits it,
+   then runs `secret_rotation.py sync`.
+1. Sets `claude_code_triage_enabled: true` in `hosts/daniel-box/vars.yml`, and lets the next
+   daniel-box package version install it.
 
 To run a drill (**operator-only**, because only root and the controller may write the inbox or
 start a run):
@@ -986,8 +986,8 @@ renders as its stub. It then runs `kubectl apply --server-side --dry-run=server`
   kubeconfig with no `token:` line, or with more than one, fails the run.
 - A rotated token reruns the setup, because the output names `homelab-claude-agent.service` as a
   dependent.
-- To rotate the token, the operator copies it into `secrets.yml` again and runs
-  `host_secrets.py sync daniel-box` (**operator-only**). Reading the Secret needs the admin
+- To rotate the token, the operator copies it again with `secret.py set k3s_dryrun_token`
+  (**operator-only**). Reading the Secret needs the admin
   kubeconfig, because the read-only identity cannot read Secrets.
 - The setup removes the file when the toggle is false, and when the token or the read-only
   kubeconfig is missing, so the agent never keeps a copy of a token the host no longer renders.

@@ -212,9 +212,9 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
   Variables read and write on two repositories, `DanielH2018/server` and
   `DanielH2018/dotfiles`, and a 90-day expiry. To rotate it, mint the
   replacement, set it with `gh secret set PROMOTE_TOKEN -R DanielH2018/server`, store the copy
-  as `promote_token` the way `docs/deploy/secret-rotation.md`, *Storing a value from a prompt*,
-  shows, run `uv run python
-  scripts/secrets_mgmt/secret_rotation.py sync`, and commit `secrets/secret_rotation.yml`.
+  with `uv run python scripts/secrets_mgmt/secret.py set promote_token`, and commit
+  `secrets/values/promote_token.sops.env`. Then run `uv run python
+  scripts/secrets_mgmt/secret_rotation.py sync` and commit `secrets/secret_rotation.yml`.
   The copy's registry row (`secrets/secret_rotation.yml:entries.promote_token.tier`) is on the
   `external-90d` tier with `source: record`, so the audit flags it before the token expires
   (`scripts/secrets_mgmt/tests/test_secret_registry.py::test_the_live_registry_marks_exactly_the_three_record_keys`).
