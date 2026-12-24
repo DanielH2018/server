@@ -11,7 +11,7 @@ from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "sonarr-verify"
 
-# Sized from boots measured on 2026-12-17: 21-31 s from pod start to Ready,
+# Sized from measured boots: 21-31 s from pod start to Ready,
 # none of them after an image bump. The budget is `servarr.deployment`'s 180s startupProbe
 # window plus 180s for what precedes the container: Recreate's 30s termination grace, Longhorn
 # detaching and reattaching the RWO claim, and a cold pull of the rebuilt image after a bump.
