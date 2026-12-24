@@ -22,8 +22,6 @@ claude_code_pipeline_timeline_enabled: true
 # Posts the previous week's triage runs and Renovate ticks every Monday.
 # False removes the timer and its units; the posted-week record stays.
 claude_code_weekly_summary_enabled: true
-# Updates the Claude Code that fan-out and the phone host start, every Sunday.
-claude_code_update_enabled: true
 # homelab-claude-restart@<name>.service: root restarts one allowlisted Deployment. False removes the unit, the script and the config.
 claude_code_restart_enabled: true
 # Switching to `claude_code_agent_user` restarts the host on first apply, dropping live sessions,

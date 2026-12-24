@@ -16,10 +16,12 @@ unit therefore runs this file as its command, in front of `claude -p`:
 import json
 import os
 import sys
+import time
 from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 
+from dev.fanout_lib.update_wait import wait_for_update
 from lib.cli_help import answer_help
 
 ATTRIBUTES_ENV = "OTEL_RESOURCE_ATTRIBUTES"
@@ -104,12 +106,18 @@ def labelled(argv: list[str], assignment: str) -> list[str]:
 
 
 def main(
-    argv: list[str], execvp: Callable[[str, list[str]], object] = os.execvp
+    argv: list[str],
+    execvp: Callable[[str, list[str]], object] = os.execvp,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> None:
-    """Replace this process with `argv[1:]`, labelled as plain batch `argv[0]`."""
+    """Replace this process with `argv[1:]`, labelled as plain batch `argv[0]`.
+
+    It first waits out a Claude Code update (`update_wait.wait_for_update`).
+    """
     answer_help(__doc__, argv[:1])
     batch, *command = argv
     labelled_argv = labelled(command, batch_attributes(batch))
+    wait_for_update(sleep)
     execvp(labelled_argv[0], labelled_argv)
 
 

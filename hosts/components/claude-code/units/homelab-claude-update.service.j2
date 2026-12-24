@@ -9,6 +9,10 @@ Type=oneshot
 User={{ sys_user }}
 Environment=HOME=/home/{{ sys_user }}
 Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+{% if claude_code_update_after %}
+Environment=CLAUDE_UPDATE_AFTER={{ claude_code_update_after }}
+Environment="CLAUDE_UPDATE_PROM_URLS={{ claude_code_triage_prom_urls | join(' ') }}"
+{% endif %}
 # The script gives up before this, so a hung download still leaves a verdict.
 TimeoutStartSec=5min
 ExecStart=/usr/lib/homelab/claude-update

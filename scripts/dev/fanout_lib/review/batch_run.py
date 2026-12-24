@@ -31,6 +31,7 @@ from dev.fanout_lib.review.held_hooks import (
 )
 from dev.fanout_lib.review.processes import Runner, run_process
 from dev.fanout_lib.telemetry import labelled, otel_attributes
+from dev.fanout_lib.update_wait import wait_for_update
 from dev.fanout_lib.review.review_prompts import (
     FINDINGS_SCHEMA,
     anti_patterns,
@@ -198,6 +199,7 @@ class BatchRun:
             f"{'review' if name.startswith('review') else name}\n"
         )
         (fanout / "stop-blocks").write_text("0\n")
+        wait_for_update(self.sleep)
         started = self.clock()
         proc = self.run(labelled(argv, otel_attributes(self.batch, name)), stdin)
         try:

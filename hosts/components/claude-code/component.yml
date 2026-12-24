@@ -123,7 +123,7 @@ files:
   - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
   - {src: files/claude-update.sh, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
   - {src: units/homelab-claude-update.service.j2, dst: /usr/lib/systemd/system/homelab-claude-update.service, when: "claude_code_update_enabled"}
-  - {src: units/homelab-claude-update.timer, dst: /usr/lib/systemd/system/homelab-claude-update.timer, when: "claude_code_update_enabled"}
+  - {src: units/homelab-claude-update.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-update.timer, when: "claude_code_update_enabled"}
   - {src: files/claude-cgroup-metrics.sh, dst: /usr/local/bin/claude-cgroup-metrics.sh, mode: "0755"}
   - {src: templates/claude-cgroup-metrics.service.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.service}
   - {src: templates/claude-cgroup-metrics.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.timer}
