@@ -129,8 +129,8 @@
 {%- endmacro -%}
 
 {# Wake-ramp brightness %: a long gentle dawn that STAYS DIM through the alarm and the ~20 min after,
-   then climbs steeply to FULL brightness in the last stretch so the hand-off to Adaptive Lighting at
-   window end is still seamless (no sudden jump to AL's daytime target). Three segments: 1% at window start (e=0) -> a low mid at the alarm (e=15)
+   then climbs steeply in the last stretch, so that Adaptive Lighting takes over from a bright room at
+   window end (in_wake_window ends before e=45, so the last frame is 92%). Three segments: 1% at window start (e=0) -> a low mid at the alarm (e=15)
    -> a still-dim knee at alarm+20 (e=35) -> 100% at alarm+30 (e=45). The steep run is deliberately
    pushed into the final 10 min: you get a soft, non-jarring alarm (~3%) and it only gets bright once
    you should already be up. Re-evaluated once a minute by bedroom_wake_ramp, so a single call
