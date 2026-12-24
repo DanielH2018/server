@@ -351,6 +351,23 @@ def test_scrape_seconds_matches_the_kube_state_metrics_job():
     assert soak.prometheus_seconds(match.group(1)) == soak.SCRAPE_SECONDS
 
 
+def test_eval_seconds_matches_every_rule_group():
+    text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
+    match = re.search(r"^  evaluation_interval: (\S+)$", text, re.MULTILINE)
+    assert match, "the global evaluation_interval moved"
+    assert soak.prometheus_seconds(match.group(1)) == soak.EVAL_SECONDS
+    groups = [
+        group
+        for path in sorted(soak.RULES.glob("*.yaml"))
+        for group in as_object_list(
+            as_object(yaml_fast.safe_load(path.read_text()), path.name)["groups"],
+            path.name,
+        )
+    ]
+    assert "pods" in [group["name"] for group in groups]
+    assert [group["name"] for group in groups if "interval" in group] == []
+
+
 def test_scrape_and_eval_seconds_matches_the_job_script():
     text = soak.SCRIPT.read_text()
     found = re.search(r"^SCRAPE_AND_EVAL_SECONDS = (\d+)$", text, re.MULTILINE)

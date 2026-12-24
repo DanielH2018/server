@@ -94,8 +94,9 @@ STORES = (
 STORES_LOOKBACK_SECONDS = 3600
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
-# The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
-SCRAPE_AND_EVAL_SECONDS = 120
+# What W adds to the longest `for:`: a kube-state-metrics scrape, and one evaluation each of a
+# recording rule and the alert that reads it.
+SCRAPE_AND_EVAL_SECONDS = 90
 POLL_SECONDS = 15
 # Both alert legs read through the filter of the C7 health gate, less the rules
 # labelled `soak="false"`, which page but judge no revision; `soak.longest_for` must skip the same.

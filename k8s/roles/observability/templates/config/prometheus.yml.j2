@@ -16,6 +16,8 @@
 {%- endmacro %}
 global:
   scrape_interval: 15s
+  # Each deploy's soak waits two of these, so a longer one slows every landing.
+  evaluation_interval: 15s
 # The role's own Alertmanager (builder.py:alertmanager), by its in-namespace Service name.
 alerting:
   alertmanagers:

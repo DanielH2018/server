@@ -828,8 +828,8 @@ groups:
       # `check` and `origin` (templates/config/alertmanager.yml.j2) mutes it wherever a pair exists. It
       # pages alone only for a producer with no pair, and so it carries no `shadow`.
       # The `for: 2m` lets the pair fire first. Most pairs sit in another group, which Prometheus
-      # evaluates at its own offset inside the 1m evaluation interval, so a pair can start up to
-      # a minute after this rule crosses. Without the hold, this rule's page would flush after
+      # evaluates at its own offset inside the evaluation interval, so a pair can start up to
+      # one interval after this rule crosses. Without the hold, this rule's page would flush after
       # group_wait, before the inhibit's source exists. A pair with a `for:` longer than this
       # hold is still pending then, and Prometheus sends no pending alert, so this rule skips a
       # check whose pair is pending and fires 2m after the pair does, by when the pair holds it.
