@@ -57,9 +57,6 @@ def test_health_resolves_a_vendored_workload_as_a_target(tmp_path):
         ("homelab", "Deployment", "controller"),
         ("vend-system", "DaemonSet", "speaker"),
     ]
-    assert health.role_scalable_targets(_FIXTURE_ROLE, "homelab", tmp_path) == [
-        ("homelab", "Deployment", "controller"),
-    ]
 
 
 def test_health_fails_a_vendored_role_that_resolves_no_workload(tmp_path, capsys):

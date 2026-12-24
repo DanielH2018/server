@@ -279,7 +279,6 @@ ignore_imports = [
   "lib.guard_jinja_env -> renderer.template_filters.service_tier",
   "lib.role_installs -> renderer.renderer_lib.host_sources",
   "lib.service_tiers -> renderer.template_filters.longhorn_groups",
-  "lib.service_tiers -> renderer.template_filters.service_tier",
   # The landing grades a deploy with probe's builder, checkout and verdict readers.
   "deploy_tools.land_lib.health_gate -> diagnostics.probe_lib.health_checkout",
   "deploy_tools.land_lib.host_published -> diagnostics.probe_lib.builder",

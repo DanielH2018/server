@@ -40,7 +40,6 @@ EXPECTED_MODULES = frozenset(
         "qbit",
         "queue_wait",
         "readonly_rbac",
-        "shed_set",
         "stray_claims",
         "uptime_robot",
         "usage",
@@ -75,7 +74,7 @@ def test_list_flag_prints_every_subcommand_with_a_description(capsys):
     assert probe.main(["--list"]) == 0
     out = capsys.readouterr().out
     lines = out.strip().splitlines()
-    assert len(lines) == len(subcommands.SUBCOMMANDS) == 31
+    assert len(lines) == len(subcommands.SUBCOMMANDS) == 30
     for subcommand in subcommands.SUBCOMMANDS:
         assert any(
             line.startswith(subcommand.name) and subcommand.summary in line
@@ -108,10 +107,10 @@ def test_parser_registry_comparison_catches_an_unregistered_subcommand():
 
 def test_main_dispatches_a_handler_subcommand_through_the_registry(monkeypatch):
     calls = []
-    entry = subcommands.REGISTRY.get("shed-set")
+    entry = subcommands.REGISTRY.get("vip-placement")
     monkeypatch.setattr(entry, "func", lambda ns: calls.append(ns.cmd) or 7)
-    assert probe.main(["shed-set"]) == 7
-    assert calls == ["shed-set"]
+    assert probe.main(["vip-placement"]) == 7
+    assert calls == ["vip-placement"]
 
 
 def test_every_subcommand_routed_in_main_has_a_callable():

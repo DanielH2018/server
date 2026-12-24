@@ -280,6 +280,7 @@ observability_rule_groups:
   - edge
   - storage
   - hosts
+  - smart
   - extra-probes
   - pod-producers
   - pods

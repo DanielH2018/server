@@ -609,7 +609,7 @@ What happens without any action:
 - **Pods with a Longhorn RWO volume stay Terminating.** Longhorn's
   `node-down-pod-deletion-policy` is `do-nothing`, and the `DECIDED:` comment on
   `k3s_longhorn_node_down_pod_deletion_policy` in `k8s/roles/longhorn/defaults/main.yml`
-  says why. Their volumes stay attached to the dead node until step 2 below.
+  says why. Their volumes stay attached to the dead node until step 3 below.
 - **`nut` cannot move.** It is pinned to daniel-server because the UPS is USB-attached there.
   While daniel-server is down, daniel-box gets no power-loss shutdown signal and runs to battery
   end on a power cut.
@@ -617,10 +617,11 @@ What happens without any action:
 Steps:
 
 1. Confirm daniel-server is down rather than cut off. Check its console or power. If it is
-   still running but unreachable from daniel-box, fix the network instead: step 2 would start a
+   still running but unreachable from daniel-box, fix the network instead: step 3 would start a
    second copy of each stateful pod against the other replica.
-2. Shed load first, per *one node is down and the survivor runs short of memory* below.
-   daniel-box does not have the memory for daniel-server's whole load.
+2. Stop nothing first. daniel-box takes the pods that fit, and the rest wait by priority
+   class. If daniel-box runs short of memory, or a pod waits, follow *one node is down and the
+   survivor runs short of memory* below.
 3. Force-delete each stuck pod that you still need, using the k3s admin kubeconfig, because plain
    `kubectl` is read-only: `sudo k3s kubectl -n <ns> delete pod <pod> --force --grace-period=0`.
    The replacement can then report a Multi-Attach error for up to about 6 minutes, until
@@ -638,9 +639,8 @@ Steps:
       the entry still exists**. If the disk survived, never delete the entry;
     - after the join, it checks the node's `podCIDR` and Longhorn's own status for the disk.
 
-   Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Bring back each shed
-   service by the shed scenario's step 4, below: it reads `DEPLOY_HOLD` first, then resumes
-   each flux-owned service.
+   Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Resume any tag
+   you suspended, by *Before you clear `DEPLOY_HOLD` or resume a suspended tag* below.
 6. Once daniel-server is Ready, move the rescheduled pods back. They stay on daniel-box until
    something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
    [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
@@ -794,64 +794,56 @@ rebuild.
 
 ### Scenario: one node is down and the survivor runs short of memory
 
-k3s reschedules the lost node's pods onto the survivor, which may not hold every workload.
-The home-critical chain is pinned to `k8s_primary_node`, so it stays Pending while
-daniel-box is down, whatever this step frees.
+k3s reschedules the lost node's stateless pods onto the survivor, so you stop nothing first.
+Priority classes rank the services (`k8s/roles/cluster-base/builder.py:priority_classes`), and
+when the survivor cannot hold every pod, the lower classes wait. These steps cover daniel-box as
+the survivor. The home-critical chain is pinned to `k8s_primary_node`, so it stays Pending while
+daniel-box is down, whatever you free.
 
-Every step below is **operator-only**. Each needs the k3s admin kubeconfig or a write to the
-`DEPLOY_HOLD` repository variable, and an agent session has neither. A flux-owned service
-needs more than a scale: Flux's drift correction restores the rendered `replicas`, and no
-local script applies a k8s workload, because `promote` and Flux do. So a flux-owned service is
-suspended before it is scaled and resumed rather than redeployed.
+Act only on what you see:
 
-1. Print the shed set: `uv run python scripts/diagnostics/probe.py shed-set`. It lists the
-   Deployments and StatefulSets of every service with no `tier:` in `containers_list`. Every
-   tiered service is left off it, and so is the cluster plumbing that
-   `scripts/renderer/template_filters/service_tier.py:NEVER_SHED` names. Every k8s service is flux-owned,
-   so for each one it also prints the suspend and resume commands used below.
-2. If the set holds a flux-owned service, set the promotion hold first:
-   `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`. Note the reason you
-   set. A hand suspend is not in `digests.json`, so when a suspended tag is in a later
-   revision's changed set, `promote`'s `verify` would wait on it until it timed out.
-    - **When GitHub cannot be reached**, skip this step and record the reason and the time in
-      a local file on daniel-box. Step 3 needs only the LAN, so it runs as written. Once the
-      WAN returns, run this step's `gh variable set DEPLOY_HOLD` first, before any resume and
-      before step 4, because a queued `promote` run can start as soon as GitHub answers.
-3. For each flux-owned service in the set, suspend its tag, then scale it to zero. Use the
-   field manager `homelab-operator`, so Flux leaves the field alone:
+- **daniel-box is short of memory.** Close Claude sessions and test runs first. That frees used
+  memory. It does not help a pod that waits with `Insufficient memory`, because the scheduler
+  counts requests, not use.
+- **A pod waits with `Insufficient memory`.** Priority classes already keep the important
+  services running. Leave the pod waiting, or stop one large app.
+- **To stop one app**, use the hand suspend in
+  [Stopping one service](../deploy/flux-deploy-plane.md#stopping-one-service-flux_suspend). It
+  is **operator-only**.
+- **A pod stays Terminating.** Force-delete only the stuck pods you need, by step 3 of
+  *daniel-server is dead* above, after its step 1 confirms that the node is down. It is
+  **operator-only**.
+- **A scheduled job waits.** daniel-box allows 110 pods, and with daniel-server down it runs
+  close to that, so a job can wait for a free slot.
+
+### Before you clear `DEPLOY_HOLD` or resume a suspended tag
+
+Every write below is **operator-only**. To read the hold first, run
+`gh variable get DEPLOY_HOLD -R DanielH2018/server`, and compare it with the reason you set.
+
+Setting the hold does not stop a `promote` run that was already past `decide`, because `decide`
+reads the hold only before it moves `prod`. If that run's `verify` failed, it wrote its
+revision's SHA over your reason, and it may have reset `prod` to `last-good`. A reset moves
+every tag that is not suspended to `last-good` at once, and each suspended tag applies
+`last-good` when it resumes.
+
+- **The hold names a SHA.** It records a failed revision, so do not clear it here. Work it by
+  the revert runbook's *Choosing the branch* in `docs/recovery/drills/volume-snapshot-drills.md`,
+  and resume any tag you suspended after that branch's own resume step; the branch's last step
+  clears the hold. A hold the revert runbook does not cover, one that names no `stateful=`
+  roles, is worked by `docs/deploy/flux-deploy-plane.md`'s *Verification* instead, then resume
+  as below.
+- **The hold still reads the reason you set.** Resume each tag you suspended, with the k3s
+  admin kubeconfig:
 
     ```bash
     sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
-      --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
+      --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
     ```
 
-   A suspend frees the reconcile worker that the tag holds only when that worker's current
-   wait ends, which can take up to the tag's `timeout`. Start with the largest, and use the k3s
-   admin kubeconfig, because plain `kubectl` on daniel-box is read-only.
-4. Once the node is back, and before any resume, read the hold with
-   `gh variable get DEPLOY_HOLD -R DanielH2018/server` and compare it with step 2's reason.
-   Step 2 does not stop a `promote` run that was already past `decide`, because `decide`
-   reads the hold only before it moves `prod`. If that run's `verify` failed, it wrote its
-   revision's SHA over the reason, and it may have reset `prod` to `last-good`. A reset moves
-   every tag that is not suspended to `last-good` at once, and each suspended tag applies `last-good`
-   when it resumes.
-    - **The hold names a SHA.** It records a failed revision, so do not clear it here. Work
-      it by the revert runbook's *Choosing the branch* in `docs/recovery/drills/volume-snapshot-drills.md`,
-      and resume the shed tags after that branch's own resume step; the branch's last step
-      clears the hold. A hold the revert runbook does not cover, one that names no
-      `stateful=` roles, is worked by `docs/deploy/flux-deploy-plane.md`'s *Verification* instead,
-      then resume as below.
-    - **The hold still reads step 2's reason.** Resume each suspended tag with the same patch
-      and `false`:
-
-        ```bash
-        sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
-          --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
-        ```
-
-      Flux's next reconcile restores the rendered replica count. Wait until each tag reads
-      Ready, then clear the hold with
-      `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
+  Flux's next reconcile restores the rendered replica count. Wait until each resumed tag reads
+  Ready, then clear the hold with
+  `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
 
 ### Scenario: a planned shutdown of the whole lab
 
@@ -1006,8 +998,8 @@ power-off, while someone can still press the power button.
     - **The hold still reads the reason you set.** Clear it with
       `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
     - **The hold names a SHA.** A promotion failed while the nodes were down or booting, so
-      do not clear it here. Work it by step 4 of *one node is down and the survivor runs short
-      of memory*.
+      do not clear it here. Work it by *Before you clear `DEPLOY_HOLD` or resume a suspended
+      tag*, above.
 7. If a planned shutdown set the wake hold, clear it once both nodes are up:
    `ssh daniel-pi /usr/lib/homelab/pi-power-wake release`. `PiPowerWakeHeld` fires for a hold that
    is more than a day old.
