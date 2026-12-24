@@ -681,9 +681,26 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ip -br link
     ```
 
-    If the name differs, change `k3s_node_static_link` through a merged PR, and pull the merge into
-    `<clone>` before you go on. The script builds the package from a green commit of master, so an
-    uncommitted edit does not count.
+    If the name differs, change every place that names daniel-box's port in one PR. To list them,
+    run this in `<clone>`. Some matches are only sample data in tests:
+
+    ```bash
+    git grep -nw eno1 -- hosts k8s
+    ```
+
+    These must change together:
+    - `k3s_node_static_link` in `hosts/daniel-box/vars.yml`, and the assertion on it in
+      `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py`, which fails CI otherwise;
+    - `k3s_node_dns_dhcp_links` in `hosts/components/k3s-host-dns/defaults/main.yml`;
+    - the wired-link alerts in `k8s/roles/observability/files/rules/host-checks.yaml` and their
+      cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`. An alert left on the
+      old name stops covering the port.
+
+    `hosts/daniel-box/network/50-homelab-eno1.link` turns flow control off for the old network
+    card, which it matches by PCI path. Compare that path with the new port's too.
+
+    Merge the PR and pull the merge into `<clone>` before you go on. The script builds the package
+    from a green commit of master, so an uncommitted edit does not count.
 
 1. Install the k3s binary. The installer neither enables nor starts the unit:
 
