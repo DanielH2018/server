@@ -383,7 +383,7 @@ def run_dump_check(pod, tmp_path, checker_exit):
     script = pod["initContainers"][0]["command"][-1].replace("/data", str(tmp_path))
     stubs = {}
     if checker_exit is not None:
-        stubs["redis-check-rdb"] = f"echo a-key-name\nexit {checker_exit}\n"
+        stubs["redis-check-rdb"] = f"echo checker-output\nexit {checker_exit}\n"
     bin_dir = fake_bin(tmp_path / "bin", **stubs)
     (bin_dir / "mv").symlink_to("/bin/mv")
     (tmp_path / "dump.rdb").write_text("dump")
@@ -391,13 +391,11 @@ def run_dump_check(pod, tmp_path, checker_exit):
     return run(["/bin/sh", "-c", script], env={"PATH": str(bin_dir)}, check=True)
 
 
-def test_a_damaged_dump_is_set_aside_and_its_keys_stay_out_of_the_log(
-    redis_pod, tmp_path
-):
+def test_a_damaged_dump_is_set_aside_and_the_checker_stays_quiet(redis_pod, tmp_path):
     proc = run_dump_check(redis_pod[0], tmp_path, checker_exit=1)
     assert not (tmp_path / "dump.rdb").exists()
     assert (tmp_path / "dump.rdb.damaged").exists()
-    assert "a-key-name" not in proc.stdout + proc.stderr
+    assert "checker-output" not in proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("checker_exit", [0, None], ids=["sound", "no-checker"])

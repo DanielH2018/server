@@ -348,7 +348,7 @@ def check_redis_dump(
         resources: The redis container's resources.
     """
     # An image without `redis-check-rdb` keeps the dump: a missing tool is no verdict on it.
-    # The checker can print key names, which do not belong in a pod log.
+    # Only the exit status is read, so the checker's output is discarded.
     script = (
         "cd /data || exit 0\n"
         f"if [ -f {REDIS_DUMP} ] && command -v redis-check-rdb >/dev/null "
