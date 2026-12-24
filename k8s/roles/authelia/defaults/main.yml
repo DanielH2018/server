@@ -44,17 +44,17 @@ authelia_k8s_smtp_notifier: true
 authelia_k8s_cookie_name: authelia_session_k8s
 
 # Without a `session.redis` block sessions are in-memory, so every pod roll logs everyone out.
-# Set false to roll back to memory sessions; flipping either way logs everyone out once.
+# Set false to roll back to memory sessions. Turning it off signs everyone out once; turning
+# it back on signs out whoever signed in while it was off.
 authelia_k8s_redis_sessions: true
 
 # repo:tag with no digest — the same shape as authelia_k8s_image above, so Renovate's docker
 # manager tracks it.
 authelia_k8s_redis_image: redis:8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
 
-# Sessions are a CACHE with a one-month ceiling, not a record, so redis runs on an emptyDir and
-# persists nothing. A node reboot, an eviction or a Renovate bump of the image still logs
-# everyone out; a roll of THIS role does not. A Longhorn PVC would buy back the remaining cases
-# at the price of a backed-up volume holding live session credentials.
+# Sessions are a CACHE with a one-month ceiling, not a record, so redis keeps them on a claim
+# in no backup. They survive a restart of the store, a node reboot included, and a lost or
+# damaged volume costs one new sign-in.
 authelia_k8s_redis_cpu_limit: "0.5"
 authelia_k8s_redis_mem_limit: 128Mi
 authelia_k8s_redis_cpu_request: 10m
@@ -76,6 +76,11 @@ k8s_claims:
   - name: authelia-config
     storage_class: "{{ authelia_k8s_storage_class }}"
     size: "{{ authelia_k8s_storage }}"
+  - name: authelia-redis-data
+    storage_class: longhorn-nobackup
+    no_backup_reason: >-
+      sign-in sessions, a cache that a new sign-in rebuilds
+    size: 1Gi
 
 # "1", not "1.0": Kubernetes canonicalises quantities, so 1.0 reports "configured" on every apply.
 authelia_k8s_cpu_limit: "1"

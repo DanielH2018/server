@@ -15,7 +15,8 @@ the builder embeds in the `authelia-config` Secret.
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `authelia/authelia`
   (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
 - **Route:** `auth.<domain>` · `auth.local.<domain>`, no Authelia
-- **Claim:** `authelia-config` (daily -> R2)
+- **Claims:** `authelia-config` (daily -> R2), `authelia-redis-data` (no backup (StorageClass
+  longhorn-nobackup))
 <!-- /generated_from -->
 
 ## Four boot-breaking traps: `disable_startup_check` level, `{{`, cookie order, redirect URL
@@ -172,14 +173,18 @@ session, remember-me included.
 - **`authelia-redis` restarts on its own Secret only.** The restart checksum the renderer stamps
   on it hashes the `authelia-redis` Secret, which is all its pod reads. Its pod must name none
   of the portal's ConfigMaps or
-  Secrets, or a portal config change would roll the session store and hand back the original
-  bug.
+  Secrets, or a portal config change would roll the session store and stop sign-in while the new
+  pod starts.
   `tests/services/authelia/test_authelia_redis_sessions.py` pins that, the provider block, the
   `wait-for-redis` gate and the 6379 agreement.
-- **The store is an emptyDir and persists nothing**, so a node reboot or an image bump still logs
-  everyone out — and a Longhorn volume here would be a backed-up disk of session credentials.
+- **The store keeps sessions on `authelia-redis-data`, a claim in no backup.** A node reboot, an
+  image bump or a redis roll keeps everyone signed in. Redis saves each minute that had a write,
+  and `stop-writes-on-bgsave-error no` keeps a full volume from refusing a sign-in. The
+  `check-dump` init container renames a dump redis cannot load. A volume that does not attach
+  stops sign-in until it does, or until the rollback lever lands.
 - **Rotating `authelia_redis_password` or editing redis.conf rolls redis** through its
-  restart checksum, which logs everyone out once. **The rollback lever** is `authelia_k8s_redis_sessions: false` plus a redeploy.
+  restart checksum. To sign everyone out, rotate `authelia_secret`, because a redis restart does
+  not. **The rollback lever** is `authelia_k8s_redis_sessions: false` plus a redeploy.
 - **Verify by surviving a restart, not by a health gate.** `probe.py health authelia` reads green on
   the in-memory version: log in with remember-me ticked, roll the Deployment, reload a route.
 
