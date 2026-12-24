@@ -111,12 +111,10 @@ rules below.
 - **Host:** daniel-box (k3s), pinned by a required node affinity · **Port:** 8443
 - `k8s_autodeploy: false` stops Renovate's automerge of a base-image or build-pin bump.
 - **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` is a
-  `${<key>}` placeholder in the published render. Flux
-  substitutes the value from the `homelab-cluster-vars` Secret, which it decrypts from the
-  SOPS cluster file in `secrets/`. The Kustomization depends on `cluster-vars`, so a
-  rotated value is live before code-server reconciles. A rotation reaches the cluster only
-  through `cluster_vars.py write`. The renderer stamps a restart checksum on the Deployment, so
-  a changed value rolls the pod.
+  `${<key>}` placeholder in the published render. Flux substitutes the value from the
+  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
+  value is live before code-server reconciles, and the restart checksum rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **The new image is pulled before the old pod stops**, by the `code-server-prepull`
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
   leaves the pod unschedulable instead of moving it to daniel-server (operator ruling). `docs/services/code-server-image-and-volumes.md`, *Why the image is

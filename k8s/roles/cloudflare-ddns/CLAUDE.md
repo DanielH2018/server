@@ -20,11 +20,9 @@ conventions.
   Kustomization's `wait` reads a pod Ready as soon as its container starts.
 - **The Secret substitutes from `homelab-cluster-vars`.** The key above is a `${<key>}`
   placeholder in the published render. Flux substitutes the values from the
-  `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
-  The Kustomization depends on `cluster-vars`, so a rotated value is live before
-  cloudflare-ddns reconciles. A rotation reaches the cluster only through `cluster_vars.py
-  write`. The renderer stamps a restart checksum on both Deployments, so a changed token rolls
-  both pods.
+  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
+  value is live before cloudflare-ddns reconciles, and the restart checksum rolls both pods.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **Its rollout.** The Kustomization's `wait` holds both Deployments' rollout. The restart
   checksum the renderer stamps on each (below) rolls the pods.
 

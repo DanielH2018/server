@@ -347,8 +347,7 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   - InfluxDB holds `scrutiny_influxdb_admin_password` and `scrutiny_influxdb_token` in its own
     database. It reads both from its `INIT_*` env only at first-run setup, and the rotation does
     not roll it. Change the password in InfluxDB with `influx user password`. InfluxDB issues
-    the token itself, so create the new one with `influx auth create` before `sops set` stores
-    it.
+    the token itself, so create the new one with `influx auth create` before you store it.
   - The CrowdSec LAPI holds `crowdsec_k8s_bouncer_api_key` and `crowdsec_k8s_agent_password`
     in its registrations. The CrowdSec bullet below gives the wait that lets the new
     bouncer key register, and the deletes that let the agents re-register.
@@ -384,7 +383,7 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   `--force` and has no update path. A deleted machine comes back only when the engine pod next
   starts.
   Flux owns the `crowdsec`, `traefik` and `authelia` roles, and no local script applies them.
-  For either value, run `sops set` with the new value, run `cluster_vars.py write`, and open the
+  For either value, take the steps of *Rotating a value the cluster reads*, above, up to the open
   PR. Then follow the value's own steps below, and land the PR with `land.sh`, without `--tags`.
   Flux applies all three roles, and the `checksum/restart` annotation the renderer stamps
   rolls each pod that reads the key, the sidecars included (`docs/deploy/flux-deploy-plane.md`, *Restart
@@ -507,7 +506,7 @@ Without the `record`, run `sync` once the new value is committed. Examples:
 - `authelia_secret` / `authelia_jwt`: rotating forces all users to re-login (not breaking).
 - `authelia_oidc_hmac_secret`: Authelia signs its opaque OIDC tokens with it, so a rotation
   invalidates every refresh token, authorization code and opaque access token. Store a new
-  random value with `sops set`, run `cluster_vars.py write`, and land the PR. The only refresh
+  random value as *Rotating a value the cluster reads*, above, shows. The only refresh
   tokens are the vault connector's: the `grafana` and `headlamp` clients each list only the
   `authorization_code` grant and request no `offline_access`, so their users at most redo a
   sign-in that was in flight. Jellyfin has no OIDC client.
@@ -623,7 +622,8 @@ registry and add its mechanism bullet above.
 
 ## `external` — provider consoles (audit-only)
 
-Mint a new value in the provider, then `sops set` + redeploy the consumer:
+Mint a new value in the provider, then store it as *Rotating a value the cluster reads*, above,
+shows:
 - `cloudflare_dns_token`: Cloudflare dashboard → API Tokens (keep it **zone-scoped**: DNS
   edit + Zone read for the one zone — audit this scope when rotating).
 - `*_discord_webhook*`: Discord → channel → Integrations → Webhooks → regenerate.
@@ -632,12 +632,10 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
       A rotation re-sets that secret too, with `gh secret set DEPLOY_DISCORD_WEBHOOK -R
       DanielH2018/server` reading the new value from stdin (**operator-only**). A stale copy
       fails the next stateful hold's post red, with the hold already written.
-    - A key that a host file carries needs one more step after `sops set`: the operator runs
-      `uv run python scripts/secrets_mgmt/host_secrets.py sync <host>` (**operator-only**,
-      because it decrypts) and commits the host file in the same PR. `monitor_discord_webhook_url`
-      is such a key since H5.7: autoheal on `daniel-pi` reads it through the package's Compose
-      env file. `secret_rotation.py consumers <name>` names the host package and prints the
-      `sync` command, and the Pi installs the new value when the package's next version lands.
+    - A host reads some of them too, such as `monitor_discord_webhook_url`, which autoheal on
+      `daniel-pi` reads through the package's Compose env file. *Rotating a value the cluster
+      reads*, above, has the step for a host, and the host installs the new value when its
+      package's next version lands.
 - `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its
   own, `qbittorrent-mullvad-account`, which `k8s/roles/qbittorrent/builder.py:pod_secret`
   writes. A rotation changes
@@ -658,8 +656,8 @@ Mint a new value in the provider, then `sops set` + redeploy the consumer:
   GitHub caps the display name at 40 characters, so it differs from the SOPS key. The
   deploy-pipeline exporter in monitor-bridge reads `DEPLOY_HOLD`, `PROD_DIGEST`
   and master's CI runs with it. It holds no write scope, so a leaked copy can neither clear a
-  hold nor move a tag. Flux owns monitor-bridge, so run `cluster_vars.py write` and land the
-  change without `--tags`.
+  hold nor move a tag. *Rotating a value the cluster reads*, above, has the steps that carry a
+  new token to monitor-bridge.
 
 ## `pinned` — DANGER, never `sops set` blindly
 

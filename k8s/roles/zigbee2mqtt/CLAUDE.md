@@ -31,8 +31,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   the image bump.
 - **The network key and MQTT credentials substitute from `homelab-cluster-vars`.**
   `zigbee_network_key`, `mqtt_username` and `mqtt_password` are `${<key>}` placeholders in the
-  published render. Flux substitutes the values from the `homelab-cluster-vars` Secret. A
-  rotation reaches the cluster only through `cluster_vars.py write`.
+  published render. Flux substitutes the values from the `homelab-cluster-vars` Secret.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps for a
+  new value.
 - **Its snapshot and rollout.** The `zigbee2mqtt-snapshot` Job takes the pre-apply snapshot,
   and the Kustomization's `wait` holds the rollout.
 
