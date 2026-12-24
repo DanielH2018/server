@@ -181,7 +181,7 @@ groups:
             {{ $labels.container }} restarted more than 3 times in the last hour, at least once in
             the last 30 minutes. Readiness can pass between restarts, so the replica alerts may
             stay quiet.
-      # 5m does not page a DaemonSet rollout, which a 1-minute evaluation would.
+      # Without the 5m hold, a DaemonSet rollout would page.
       - alert: K8sDaemonSetUnavailable
         expr: |
           (

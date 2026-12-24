@@ -130,9 +130,9 @@ POLL_S = 30
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
 _TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + OCI_INTERVAL_S + 2 * 60
-# W is 4m: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
-# + 2m scrape-and-eval.
-PROMOTE_TIMEOUT_S = _TAGS_S + 4 * 60 + 2 * 60 + OCI_INTERVAL_S + 2 * 60
+# W is 210s: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
+# + 90s scrape-and-eval.
+PROMOTE_TIMEOUT_S = _TAGS_S + 210 + 2 * 60 + OCI_INTERVAL_S + 2 * 60
 LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 
 # How long M's `decide` waits on an earlier commit's verification before it gives up as

@@ -12,7 +12,7 @@ expanding `%s` to the user's shell.
 The deadline is two timer periods plus `slack_s` plus 300s
 (docs/monitoring/alerting/alert-plane-rules.md, *The producer metric contract*). One period is the normal gap, the
 second covers one failed or skipped run, `slack_s` is the longest legitimate run, and the 300s
-covers the 1m `node` scrape and the 1m rule evaluation. `period` is an `<N>min` timespan. Any
+covers the 1m `node` scrape and the rule evaluation. `period` is an `<N>min` timespan. Any
 other shape fails the render rather than publish a guessed deadline.
 `hosts/tests/host_checks/test_rule_deadline_literals.py` pins each rule's literals to the render.
 -#}
