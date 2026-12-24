@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 
 import yaml
+import pytest
 
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
@@ -557,3 +558,19 @@ def test_an_alert_whose_rendered_scrape_job_sets_no_service_is_flagged(tmp_path)
     assert (
         "selects job 'x', which has a target whose labels set no service" in problems[0]
     )
+
+
+@pytest.mark.parametrize("every_rule", [False, True])
+def test_the_rule_tests_read_whole_rule_files_only_with_every_rule(every_rule):
+    whole = []
+
+    def run(argv: list[str]) -> tuple[int, str]:
+        if argv[-1].endswith("host-checks.part0.test.yaml"):
+            doc: dict = as_object(yaml_fast.safe_load(Path(argv[-1]).read_text()), "")
+            whole.append(
+                doc["rule_files"] == [str(alert_rules.RULES_DIR / "host-checks.yaml")]
+            )
+        return _tools_pass(argv)
+
+    assert alert_rules.check_tree(run=run, every_rule=every_rule) == []
+    assert whole == [every_rule]

@@ -16,8 +16,10 @@ so every secret is its stub. It extracts each rendered file `RENDERED` names and
   the config names its template by that relative path. The credentials are `*_file` paths,
   which amtool does not open.
 - `promtool check rules` on every rule file in the role's `files/rules/`.
-- `promtool test rules` on every test file in the role's `tests/rules/`, each split into one
-  part per CPU (`validate_lib/rule_test_parts.py`) so its groups run in parallel.
+- `promtool test rules` on every test file in the role's `tests/rules/`, each split into parts
+  that run in parallel and evaluate only the rules their groups can observe
+  (`validate_lib/rule_test_parts.py`). `--every-rule` evaluates every rule in every group, which
+  the nightly sweep does.
 - `amtool template render` of each notification define in `homelab.tmpl` against each group
   under the role's `tests/alertmanager/`, compared with its expected text
   (`scripts/validate/notification_renders.py`).
@@ -591,6 +593,7 @@ def check_tree(
     render_alloy: Callable[[], str] | None = None,
     jobs: int = os.process_cpu_count() or 1,
     passes_dir: Path | None = None,
+    every_rule: bool = False,
 ) -> list[str]:
     """Render the role, apply the floors and the rule conventions, and run every tool check.
 
@@ -607,11 +610,13 @@ def check_tree(
         render_cases: The alert groups and expected text of the notification renders.
         render_alloy: Returns loki-homelab's rendered Alloy config; `rendered_alloy_config`
             unless a test passes another.
-        jobs: The most tool calls to run at once, and the most parts a rule-test file is
-            split into (`validate_lib/rule_test_parts.py`). `run` must be safe to call from
+        jobs: The most tool calls to run at once, which also sets how finely a rule-test file
+            is split (`validate_lib/rule_test_parts.py`). `run` must be safe to call from
             that many threads.
         passes_dir: Where the rule-test files that passed are remembered. None runs every
             test and remembers nothing.
+        every_rule: Evaluate every rule in every test group, not only the ones the group can
+            observe.
     """
     try:
         found = (render or rendered_files)()
@@ -655,7 +660,7 @@ def check_tree(
                 skipped += 1
                 continue
             test_passed[test_file] = True
-            parts = split_rule_test(test_file, jobs, parts_dir)
+            parts = split_rule_test(test_file, jobs, parts_dir, every_rule=every_rule)
             for part, groups in parts:
                 label = " ".join(argv)
                 if len(parts) > 1:
@@ -746,6 +751,12 @@ def main(argv: list[str] | None = None) -> int:
         help="skip each rule-test file that passed and whose inputs are unchanged; "
         "ignored where CI is set",
     )
+    parser.add_argument(
+        "--every-rule",
+        action="store_true",
+        help="evaluate every rule in every rule-test group, not only the ones the group can "
+        "observe; several times slower",
+    )
     args = parser.parse_args(argv)
     if args.write_renders:
         problems = render_problems(run_tool, write=True)
@@ -753,7 +764,8 @@ def main(argv: list[str] | None = None) -> int:
         problems = prove_red()
     else:
         problems = check_tree(
-            passes_dir=remembered_passes_dir(args.skip_passed, os.environ)
+            passes_dir=remembered_passes_dir(args.skip_passed, os.environ),
+            every_rule=args.every_rule,
         )
     for problem in problems:
         print(f"[FAIL] {problem}", file=sys.stderr)

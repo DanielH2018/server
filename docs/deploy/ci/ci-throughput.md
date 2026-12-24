@@ -236,8 +236,8 @@ dependency the module gained, which no selected run is told to run.
 - **It reports through three issues.** `scripts/dev/scheduled_report.py` opens an issue titled
   `Nightly pytest sweep is red` that names the failed modules, comments on it while the
   sweep stays red, and closes it on the next green sweep. A sweep cancelled at its time
-  limit counts as red and names no module. The duplicated-block check runs in its own
-  `checks` job and the table rebuild in its `tables` job, and each result keeps an issue of
+  limit counts as red and names no module. The two checks that are not pytest modules run in
+  the `checks` job and the table rebuild in its `tables` job, and each result keeps an issue of
   its own, so a red check never holds the test issue open.
 - **Its report job watches the other schedules.** Every scheduled workflow's report job also
   reads each reported workflow's newest scheduled run on master. A workflow whose run is
@@ -260,6 +260,10 @@ dependency the module gained, which no selected run is told to run.
   `scripts/dev/duplicate_blocks.py` grades the report, and its docstring has the two
   commands that rewrite the baseline. A red run writes that baseline to the step
   summary, so a false hit or an accepted copy is added from there.
+- **It runs the alert-rule tests with every rule in every group.** A pull request's run gives
+  each test group only the rules it can observe. A second step of the `checks` job runs
+  `scripts/validate/alert_rules.py --every-rule`, which also finds a rule that fails to
+  evaluate on another alert's input.
 - **It runs the suite in random order.** `uv run --with pytest-randomly` adds the plugin
   to this run only, so a test that depends on an earlier test's state fails here and in no
   leg. The log's header prints `Using --randomly-seed=N`. The seed fixes the collection
@@ -404,6 +408,13 @@ group sits in `host-checks.weekly.test.yaml`, which steps once an hour.
 `MAX_GROUP_EVALUATIONS` rule evaluations, its steps times its rule file's rules, so the next
 days-long case goes to a weekly file too. On four CPUs of daniel-server, under the same load,
 the hook fell from 163 s to 110 s, and its longest `promtool` call from 150 s to 69 s.
+
+**A test group evaluates only the rules it can observe.** A 26 h group of
+`host-checks.test.yaml` names one alert, and its rule file holds 122 rules. `promtool` evaluated
+all 122 at each of the group's steps. `split_rule_test` gives each part a copy of the rule file
+that holds the alerts its groups name and the recording rules those read. Over the 30 test files
+that is 0.17 million rule evaluations instead of 2.57 million. Four `promtool` calls at a time on
+daniel-box ran the 524 groups in 14 s instead of 53 s on 2026-12-24.
 
 The updater cases' group wall times on the 26.04 legs of runs 46065308899, 46070619651,
 46077939789 and 46082772420 were these:

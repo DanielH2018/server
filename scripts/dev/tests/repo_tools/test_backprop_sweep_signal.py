@@ -66,7 +66,7 @@ def _jobs_doc(sweep: str, checks: str) -> JsonValue:
             {"id": 30, "name": sweep_signal.SWEEP_JOB, "conclusion": sweep},
             {
                 "id": 31,
-                "name": "duplicated blocks (nightly sweep)",
+                "name": "duplicated blocks and whole-file alert tests (nightly sweep)",
                 "conclusion": checks,
             },
         ],

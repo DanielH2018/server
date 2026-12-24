@@ -104,9 +104,9 @@ jobs:
             | cut -d' ' -f2 | sort -u | head -n 40 | tr '\n' ' ')
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
 
-  # The checks that are not tests. The report files their result under its own issue.
+  # The checks that are not pytest modules. The report files their result under its own issue.
   checks:
-    name: duplicated blocks (nightly sweep)
+    name: duplicated blocks and whole-file alert tests (nightly sweep)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -151,6 +151,13 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+      # The commit hook gives a rule-test group only the rules it can observe
+      # (scripts/validate/validate_lib/rule_test_parts.py). This run gives it every rule in the
+      # file, so a rule that fails to evaluate on another alert's input is found within a day.
+      - name: Run the alert-rule tests with every rule in every group
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/validate/alert_rules.py --every-rule
 
   # Its own job, so a red test or a suite that hits its time limit still leaves fresh tables.
   # `record` runs every module alone under `strace`, which took 1,768 to 3,537s at four jobs here.
