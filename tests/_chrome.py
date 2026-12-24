@@ -1,7 +1,8 @@
 """Loads a page in a real headless Chrome, for the guards over layout and CSS selectors.
 
-A GitHub runner has Chrome. A host may have only Playwright's headless shell, or neither, so a
-guard built on this carries `needs_chrome`.
+GitHub's x64 runners have Chrome and its arm64 ones, which run CI's pytest legs, have none. A host
+may have only Playwright's headless shell, or neither. A guard built on this therefore carries
+`needs_chrome`, and CI's `hooks` job runs every module that imports it.
 """
 
 import html

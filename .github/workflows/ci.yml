@@ -179,7 +179,8 @@ jobs:
   # tests + secrets)".
   #
   # Two legs: `validate-alert-rules` alone, and every other hook. That hook is the sweep's longest,
-  # and it already spreads its tool calls over the runner's CPUs. A hook added to
+  # and it already spreads its tool calls over the runner's CPUs. Its leg also runs the tests that
+  # load a page in Chrome, which the arm64 `pytest` legs skip. A hook added to
   # prek.toml runs in the second leg. `matrix.checks` puts the same text in both legs' `name:`, so
   # they share the check-run name `ci_verdict.py` lists; a `name:` with no matrix expression would
   # get the leg's values appended.
@@ -315,6 +316,15 @@ jobs:
         env:
           ALERT_TOOLS_ARCHIVES: ${{ runner.temp }}/pinned/archives
         run: uv run python scripts/validate/alert_rules.py --prove-red
+
+      # GitHub's arm64 image ships no Chrome, so these modules skip in the `pytest` legs.
+      - name: Run the tests that load a page in Chrome
+        if: matrix.hooks == 'validate-alert-rules'
+        run: |
+          set -euo pipefail
+          google-chrome --version
+          mapfile -t files < <(git grep -l 'from _chrome import' -- '*.py')
+          uv run python -m pytest -n2 "${files[@]}"
 
       # A PR run is the full sweep, so its green covers what the push run would check; a
       # changed-file scope would leave files unchecked.
@@ -620,8 +630,8 @@ jobs:
     if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true }}
     # No leg count in the name: a run starts only the legs its plan names.
     name: pytest (shard ${{ matrix.shard }})
-    # GitHub's x64 runners come at two speeds, one 1.6 times the other, and the slowest leg ends the
-    # run. The arm64 runners all match the faster one. The nightly sweep runs every module on x64.
+    # The slowest leg ends the run, and GitHub's slowest arm64 CPU matches its fastest x64 one. The
+    # nightly sweep runs every module on x64, and the `hooks` job the ones that need Chrome.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     # Every leg computes `scope` from the same diff and table, so whichever writes last writes the

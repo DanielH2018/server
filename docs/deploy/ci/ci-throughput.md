@@ -283,6 +283,32 @@ with no host change used a median 1,414 slot-seconds, about 1,020 of them in the
 its push run skips as proven. The nightly sweep costs one runner for 31 to 45 minutes a
 day, measured on 2026-12-11 to 2026-12-16, under a 90-minute `timeout-minutes`. `scripts/dev/ci_slot_cost.py --recent 20` prints the measured figure.
 
+**The pytest legs run on arm64, because the x64 runners differ too much.** GitHub gives an
+`ubuntu-26.04` job one of several CPUs, and the slowest leg ends the run. On 2026-12-24, run
+51639844309 ran the whole suite's six legs once on each architecture:
+
+| Leg | x64 | arm64 |
+|---|---|---|
+| 1 | 161 s, EPYC 9V74 | 118 s, Neoverse-N2 |
+| 2 | 193 s, EPYC 9V74 | 135 s, Neoverse-N2 |
+| 3 | 142 s, `Xeon 6975P-C` | 89 s, Neoverse-V3 |
+| 4 | 255 s, EPYC 9V74 | 161 s, Neoverse-N2 |
+| 5 | 126 s, EPYC 9V45 | 80 s, Neoverse-V3 |
+| 6 | 200 s, `Xeon 8370C` | 131 s, Neoverse-N2 |
+
+In run 51637288107 one leg took 122, 128 and 128 s on three Neoverse-N2 runners, 133 s on an EPYC
+9V45 and 215 s on an EPYC 7763. A `host_tools_arm64` job waited a median 5 s for its runner and a
+`pytest` leg on x64 7 s, over the 44 and 510 jobs of the week before. Three rules come with it:
+
+- **The x64 run is nightly.** daniel-box and daniel-server are x64, and `pytest-sweep.yml` runs
+  every module there. Of about 25,000 tests, the two architectures disagreed on 12.
+- **Tests that need Chrome run in the `hooks` job.** Eleven of the 12 skipped, because the arm64
+  image ships no Chrome (the `ci-runs-the-chrome-tests-where-there-is-a-chrome` row of
+  `tests/repo/census_rows/test_census_rows_workflows.py`). The twelfth took process 1 for a dead
+  one by its start time, which is a different number on each kind of runner.
+- **A tool the legs fetch needs an arm64 pin.** `.github/actions/pytest-tools` reads the block of
+  the runner's architecture in `hosts/packages/homelab-tools/package.yml`.
+
 **A pytest leg's setup is spread over many short steps, and the apt cache is not one of the
 costs.** On 2026-11-22, `ci_slot_cost.py --recent 10` read a median 26.0s per leg outside
 `Run the test suite` over 41 master legs, and `--pull-requests` read 25.0s over 35 legs. The
@@ -381,7 +407,8 @@ as `cancelled`. `ci_verdict` drops a cancelled run only beside a decided run of 
 another check suite, so a timed-out leg holds the verdict at pending beside a sibling that
 passed.
 
-- **`hooks` runs `validate-alert-rules` in one leg and every other hook in the other.** The
+- **`hooks` runs `validate-alert-rules` in one leg and every other hook in the other.** The first
+  leg also runs the tests that load a page in Chrome. The
   matrix's `hooks` value is the leg's hook selection. A hook added to `prek.toml` runs in the
   second leg. The `ci-hooks-legs-run-each-hook-once` row of
   `tests/repo/census_rows/test_census_rows_workflows.py` fails when a hook runs in no leg or
