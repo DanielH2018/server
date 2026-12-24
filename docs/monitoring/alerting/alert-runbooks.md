@@ -1019,7 +1019,8 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
   `requestURI` holds the command.
 - Each session logs two lines, one when it opens and one when it closes, so the count in the
   alert is about twice the number of sessions. The alert clears 15 minutes after the last line, and
-  a longer session fires it again when it closes.
+  a longer session fires it again when it closes. It is critical, so a hand-run session also sends
+  an email and mentions in Discord.
 
 ### `KubernetesRbacChangedOutsideFlux`
 

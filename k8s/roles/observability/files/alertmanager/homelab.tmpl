@@ -19,11 +19,19 @@
   to its shared alert name and service, or to the escalated warning's for a WarningUnresolved
   group.
 
+  homelab.mention is the Discord message's `content`, the only part a mention notifies from. It
+  is `@everyone` when at least one firing alert is critical and empty otherwise, so a channel set
+  to notify on mentions alone stays quiet for warnings and for resolved messages.
+
   Discord renders <t:UNIX:R> as a relative time in the reader's own timezone. Email cannot,
   so homelab.email prints UTC. k8s/roles/observability/tests/alertmanager/ holds the
   rendered output for seven groups, which scripts/validate/alert_rules.py compares against
   amtool's render of this file.
 */}}
+{{ define "homelab.mention" -}}
+{{ $critical := false }}{{ range .Alerts.Firing }}{{ if eq .Labels.severity "critical" }}{{ $critical = true }}{{ end }}{{ end }}{{ if $critical }}@everyone{{ end }}
+{{- end }}
+
 {{ define "homelab.title" -}}
 [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}]
 {{- $key := "service" }}
