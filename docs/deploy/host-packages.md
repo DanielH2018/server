@@ -624,8 +624,8 @@ this section is **operator-only**.
 `homelab-daniel-box` holds the server's whole host half since H7.35. `homelab-daniel-server`
 holds the agent's join rules, the Longhorn host prerequisites, the `multipathd` blacklist and
 the static LAN address since H7.34. The address pin takes effect at the next boot, so
-*Rebuilding daniel-server* reboots before it starts the agent. Neither package touches LVM. The
-Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`, and step 2 below grows it.
+*Rebuilding daniel-box* and *Rebuilding daniel-server* each reboot before k3s starts. Neither
+package touches LVM. The Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`, and step 2 below grows it.
 No other LVM volume exists on either node.
 
 ### Preparing the installer on either node
@@ -672,6 +672,18 @@ No other LVM volume exists on either node.
 
 daniel-box serves the repository, so it builds its own packages from the clone.
 
+1. Check that the wired network port has the name that `k3s_node_static_link` holds in
+   `hosts/daniel-box/vars.yml`. The package pins the LAN address to that name, and new hardware
+   can name its port differently:
+
+    ```bash
+    ip -br link
+    ```
+
+    If the name differs, change `k3s_node_static_link` through a merged PR, and pull the merge into
+    `<clone>` before you go on. The script builds the package from a green commit of master, so an
+    uncommitted edit does not count.
+
 1. Install the k3s binary. The installer neither enables nor starts the unit:
 
     ```bash
@@ -700,6 +712,29 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```bash
     sudo -u homelab-signer gpg --homedir /var/lib/homelab-signer/gnupg --batch --import <key copy>
     sudo -u homelab-signer gpgconf --homedir /var/lib/homelab-signer/gnupg --kill gpg-agent
+    ```
+
+1. To bring up the static LAN address, reboot before anything starts k3s. The package's netplan
+   pin activates only at boot, and k3s binds etcd's listener to `server_ip`, which the package sets
+   as [`node-ip`](https://docs.k3s.io/cli/server#networking). Without the address, k3s exits and
+   restarts every few seconds. That kept the cluster down for about 70 hours in
+   [#3882](https://github.com/DanielH2018/server/issues/3882). `k3s.service` is not enabled at
+   this point, so the reboot does not start it:
+
+    ```bash
+    sudo reboot
+    ```
+
+    Reconnect at `server_ip` from `hosts/daniel-box/vars.yml`, then check two things:
+    - the first read shows `server_ip` on the wired port. If it does not, do not start k3s.
+      Compare the port's name with `k3s_node_static_link` again;
+    - the second prints `rendered`. The reboot empties `/run`, where `homelab-secrets` writes the
+      file that an etcd restore reads. If it prints nothing, read
+      `journalctl -u homelab-secrets.service`.
+
+    ```bash
+    ip -4 addr show <k3s_node_static_link>
+    sudo test -s /etc/rancher/k3s/etcd-s3.env && echo rendered
     ```
 
 1. To restore etcd as well, do it now, while k3s is still stopped. Always restore it when
@@ -860,6 +895,27 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo reboot
     ```
 
+1. Delete the cluster's old entry for daniel-server **only if both conditions hold**:
+    - The disk was replaced. **If daniel-server's disk survived, never run this delete**, because
+      Longhorn's records tie the volume copies on that disk to this node.
+    - The old entry still exists. On daniel-box, this read prints the entry, or `NotFound` when
+      there is nothing to delete:
+
+        ```bash
+        sudo k3s kubectl get node daniel-server
+        ```
+
+    When both hold, delete the entry on daniel-box, before the agent starts:
+
+    ```bash
+    sudo k3s kubectl delete node daniel-server
+    ```
+
+    The node's password was on the old disk, and the cluster keeps a hash of it. k3s requires the
+    same password from a node that returns under the same name, and deleting the node also deletes
+    the hash ([k3s's page on node passwords](https://docs.k3s.io/architecture#node-password-secrets)).
+    Nobody has rebuilt a node here, so the refused join is inferred from that page, not seen.
+
 1. Check that the node holds `server_ip` on `k3s_node_static_link`, which
    `hosts/daniel-server/vars.yml` names. Then start the agent, for the same
    reason as on daniel-box, and read the node from daniel-box:
@@ -892,6 +948,36 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io daniel-server --type=merge \
         -p '{"spec":{"allowScheduling":true}}'
     ```
+
+1. From daniel-box, check the node's pod range. It must print `10.42.1.0/24`, because
+   `k3s_cni0_gateways` and `k3s_flannel_node_ips` in `k8s/vars.yml` name daniel-server's addresses
+   in that range. The cluster gives each node a range out of
+   [`cluster-cidr`](https://docs.k3s.io/cli/server#networking) when it registers, so a node that
+   was deleted and rejoined can get another one:
+
+    ```bash
+    sudo k3s kubectl get node daniel-server -o jsonpath='{.spec.podCIDR}'
+    ```
+
+    If it prints another range, the network policies and routes that name those addresses do not
+    admit daniel-server. List the addresses with `git grep -nF '10.42.1.' k8s` in a clone, and
+    change the ones that name the node through a merged PR.
+
+1. From daniel-box, check that Longhorn accepts the disk. `allowScheduling` above is only a
+   setting, and it can read `true` while Longhorn refuses the disk. This read is Longhorn's own
+   status, and it must print `/var/lib/longhorn/ True`. Repeat it until it prints a line, because
+   Longhorn fills the status in after the node joins:
+
+    ```bash
+    sudo k3s kubectl -n longhorn-system get nodes.longhorn.io daniel-server \
+        -o jsonpath='{range .status.diskStatus.*}{.diskPath}{" "}{.conditions[?(@.type=="Ready")].status}{" "}{.conditions[?(@.type=="Ready")].message}{"\n"}{end}'
+    ```
+
+    If a replaced disk stays `False` and the message names a disk UUID, Longhorn still holds the
+    old disk's ID. That can happen even after the delete above, because Longhorn refuses to drop
+    its own record of a node that has replicas. Remove the old disk from the node and add it back,
+    by [Longhorn's page for a replaced node that reuses its name](https://longhorn.io/docs/1.13.1/maintenance/maintenance/#reusing-the-node-name).
+    Never do this to a disk that survived.
 
 1. As the operator, apply the dotfiles. They install the per-user uv, `prek` and the pinned Python,
    which the host's `uv` units read because they run with `--no-python-downloads`. The chezmoi
