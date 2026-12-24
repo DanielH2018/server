@@ -178,7 +178,9 @@ def test_every_ci_prek_sweep_skips_every_ratchet_hook_by_its_exact_id():
     """prek's `--skip` takes exact ids, so `--skip static-ratchet-tests` leaves a sibling on."""
     ids = [hook["id"] for hook in _ratchet_hooks()]
     assert HOOK_ID in ids
-    assert _unskipped_ids(_sweeps(CI_WORKFLOW.read_text()), ids) == []
+    sweeps = _sweeps(CI_WORKFLOW.read_text())
+    assert any("--all-files" in line for line in sweeps)
+    assert _unskipped_ids(sweeps, ids) == []
 
 
 def test_a_sweep_skipping_only_the_main_hook_is_flagged():

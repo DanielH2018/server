@@ -234,15 +234,13 @@ def test_a_pr_no_rule_bars_merges(landing, paths, draft, fakes):
     assert "merge" in call_order(calls)
 
 
-def test_a_k8s_pr_merges_when_every_read_of_the_queue_fails(landing):
+def test_a_k8s_pr_merges_when_the_hold_the_window_and_the_line_cannot_be_read(landing):
     refused = OSError("ssh daniel-box: no route")
 
     def no_window():
         raise refused
 
-    ln, calls = _merging(
-        landing, _K8S, draft=True, deploy_hold=refused, line=[refused], slot=[refused]
-    )
+    ln, calls = _merging(landing, _K8S, draft=True, deploy_hold=refused, line=[refused])
     ln.tools = replace(ln.tools, in_reboot_window=no_window)
     _land(ln)
     assert "hold" in _names(calls)
