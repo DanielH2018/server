@@ -11,10 +11,12 @@ the passes that stamp restarts and swap in placeholders.
 
 import contextlib
 import functools
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Iterator, Mapping
+from types import ModuleType
 from typing import Any
 
 import jinja2
+import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -166,6 +168,35 @@ def rendered_tags() -> dict[str, RenderedTag]:
     """
     rendered_docs()
     return dict(_TAGS)
+
+
+@contextlib.contextmanager
+def sharing_tag_renders(*modules: ModuleType) -> Generator[None]:
+    """Inside the block, each of `modules` serves a role's stub render from the shared render.
+
+    For a test that drives production code which renders every role itself. The block patches
+    `render_tag` in each module's namespace, as `render_share.sharing_placeholder_renders`
+    does. A call with other stubs, another role tree or an unknown role renders directly.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        for module in modules:
+            patch.setattr(module, "render_tag", tag_renderer(module.render_tag))
+        yield
+
+
+def tag_renderer(real: Callable[..., RenderedTag]) -> Callable[..., RenderedTag]:
+    """A drop-in for `render_tag` that reads the shared render for the arguments it holds."""
+    shared_stubs = stub_vars()
+
+    def render(
+        tag: str, stubs: Mapping, *rest: object, **kwargs: object
+    ) -> RenderedTag:
+        same = not rest and kwargs in ({}, {"roles": K8S_ROLES})
+        if same and stubs == shared_stubs and tag in (tags := rendered_tags()):
+            return tags[tag]
+        return real(tag, stubs, *rest, **kwargs)
+
+    return render
 
 
 @functools.cache

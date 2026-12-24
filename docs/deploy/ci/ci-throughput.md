@@ -1484,6 +1484,27 @@ The decisions, all the operator's:
   daniel-server has 8 cores and 22 GiB of 30 available, and ran the suite four times slower.
   C2 would measure one run on each node.
 
+## Compare two versions of a step
+
+A timing on a shared runner or a busy host moves by a third between two runs of the same code.
+So compare on fixed inputs, and prefer a count or a replay of recorded runs to one stopwatch
+reading.
+
+| Step | Command | What is fixed |
+|---|---|---|
+| A CI run, a promotion | `ci_slot_cost.py --chain <run ids>` | The run ids. A finished run's job times never change. |
+| The test suite | `pytest_shard.py --leg-spread <run id>` | The run id. Each leg's wall is divided by its runner's speed, which the module weights give. |
+| The render | `homelab_render.py cluster --out <dir> --revision <sha>`, then `shadow_diff.py digest <dir>` | The tree and the revision. The two digests must be equal before the times are compared. |
+| The commit hooks | `prek run --files <the same files>` | The file list. Run it once first, so both versions start with warm caches. |
+
+To judge a change to a workflow, chain the runs before it and the runs after it. Read the
+family that is `critical` in most of them: a cut to any other family leaves the wall time as
+it was.
+
+A test that guards a speed-up counts work, never seconds
+(`scripts/lib/tests/script_census/test_script_classify_reads_once.py`), so it gives the same
+answer on every machine.
+
 ## See also
 
 - [Landing a merged PR](../landing/landing.md) holds the turn, the line and the batch as built.

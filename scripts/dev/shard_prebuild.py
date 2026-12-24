@@ -19,17 +19,16 @@ from lib.repo_paths import REPO
 
 # Each value is a render's wall alone, fitted with `SECOND_RENDER_SHARE` to the median
 # `prebuilt` minus `collected` that `tests/phase_timing.py` prints over green CI legs, grouped by
-# the kinds a leg holds. The fleet render's is read off the fleet, k8s and published legs.
-K8S_RENDER_WALL_SECONDS = 12.9
-FLEET_RENDER_WALL_SECONDS = 9.0
-PUBLISHED_RENDER_WALL_SECONDS = 20.3
+# the kinds a leg holds. The fleet render's is read off the fleet and k8s legs.
+K8S_RENDER_WALL_SECONDS = 7.5
+FLEET_RENDER_WALL_SECONDS = 7.8
+PUBLISHED_RENDER_WALL_SECONDS = 10.2
 # The fraction of the second-longest render's wall a leg waits beyond the longest; a third
 # render on the leg's four cores adds its whole wall.
 SECOND_RENDER_SHARE = 0.15
-# The census rows' pass `render_share` runs, split over a leg's workers. Census-only
-# legs wait a median 17.8s (6 legs) and census-plus-k8s legs 31.1s less the k8s render (8 legs),
-# so one constant fits both and the pass costs no more beside a render.
-CENSUS_PASS_WALL_SECONDS = 18.3
+# The census rows' pass `render_share` runs, split over a leg's workers: what a leg holding it
+# beside the fleet and k8s renders waits beyond a leg holding those two.
+CENSUS_PASS_WALL_SECONDS = 6.9
 CENSUS_FILE_PREFIX = "scripts/tests/test_census_rows_test_"
 # The module whose import makes a leg build each shared render, by prebuild kind.
 RENDER_MODULES = {"k8s": "_k8s_render", "published": "_published_render"}
