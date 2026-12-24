@@ -163,6 +163,7 @@ regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	diges
 regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	ghcr.io/mrusse/soularr	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-
+regex	k8s/roles/smartctl-exporter/defaults/main.yml	prometheuscommunity/smartctl-exporter	docker	digest	-
 regex	k8s/roles/speedtest/defaults/main.yml	lscr.io/linuxserver/speedtest-tracker	docker	digest	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	k3s-io/k3s	github-releases	-	-
 regex	k8s/roles/system-upgrade/defaults/main.yml	rancher/system-upgrade-controller	docker	digest	-
