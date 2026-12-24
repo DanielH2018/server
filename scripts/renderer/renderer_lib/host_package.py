@@ -181,6 +181,8 @@ class Package:
             "version": VERSION_FIELD,
             # nfpm's default, `semver`, would build `0.<count>+g<sha>` as `0.<count>.0+g<sha>`.
             "version_schema": "none",
+            # nfpm's default, gzip, takes four times as long over homelab-tools' binaries.
+            "deb": {"compression": "zstd"},
             "maintainer": "homelab",
             "description": self.description or self.name,
             "depends": self.depends,
