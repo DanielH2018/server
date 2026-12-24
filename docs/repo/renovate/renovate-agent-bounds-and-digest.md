@@ -130,8 +130,9 @@ nomination (`files/branch_rebuild.py`):
    as for a PR in its waiting period, ends the retry.
 1. It reads the PR every minute until the head has changed and the CI gate has passed there. The wait
    ends after an hour, at the run's deadline, on red CI, or when the PR is no longer open.
-1. It ends the retry when the new head has no passed `renovate/stability-days` status that
-   `renovate[bot]` posted, or changes other lines than the refused head did.
+1. It ends the retry when the rebuild lost the refused head's `renovate/stability-days` status, when
+   the new head's status is not one that `renovate[bot]` posted as passed, or when the new head
+   changes other lines than the refused head did.
 1. It starts `renovate-agent-land@<n>` a second time. That is a fresh lander, so the stability
    status, the approval floor, the pusher check, the denylist and `DEPLOY_HOLD` are all judged on
    the new head, which the lander then pins.
@@ -154,10 +155,10 @@ passed status, and all 4 new heads had one too. Over 29 ticks from 2026-11-08 to
 came 75 to 678 seconds after the tick. The slowest of 38 successful pull request CI runs took 473
 seconds, so an hour covers both.
 
-*An absent soak status refuses a retry*, although a first landing admits a PR that never had one.
-Renovate posts none on some PRs, such as #13349 and #13355, which bump the image in a role's
-`Dockerfile.j2`. The runner still has such a PR rebuilt and reports it as refused. A later run can
-then land it on its first try.
+*A PR that never had a soak status may land on its retry* (operator ruling 2026-12-24), as it may on
+a first landing. Renovate posts none for an image whose registry gives no release date, such as one
+from GHCR or lscr.io: 27 of the last 60 merged Renovate PRs carried none on 2026-12-24. A PR that
+had the status and lost it in the rebuild is refused.
 
 *A rebuild that changes the update is left for the next session.* Renovate looks its versions up
 again when it rebuilds, and the session read the release notes of the versions it nominated. So the

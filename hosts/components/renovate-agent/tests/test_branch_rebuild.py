@@ -50,6 +50,7 @@ class _World:
         ci_at=600.0,
         ci="success",
         soak=PASSED,
+        old_soak=PASSED,
         files=None,
         state="OPEN",
         readable=True,
@@ -57,7 +58,7 @@ class _World:
     ):
         self.now, self.verdicts, self.tick_rc = 0.0, list(verdicts), tick_rc
         self.pushed_at, self.ci_at, self.ci, self.soak = pushed_at, ci_at, ci, soak
-        self.state, self.readable = state, readable
+        self.state, self.readable, self.old_soak = state, readable, old_soak
         self.files = _files("1.2") if files is None else files
         self.started, self.ticks, self.verdict = [], 0, {}
 
@@ -78,6 +79,8 @@ class _World:
             return {"files": _files("1.2")}
         if path == f"repos/o/r/compare/master...{NEW}":
             return {"files": self.files}
+        if path == f"repos/o/r/commits/{OLD}/statuses?per_page=100":
+            return list(self.old_soak)
         if path == f"repos/o/r/commits/{NEW}/statuses?per_page=100":
             return list(self.soak)
         assert path.startswith(f"repos/o/r/commits/{NEW}/check-runs?check_name=prek")
@@ -141,6 +144,13 @@ def test_a_stale_pr_lands_on_the_head_renovate_rebuilt(tmp_path):
     assert logged[80]["retried"] is False
 
 
+def test_a_pr_that_never_had_a_soak_status_lands_on_its_retry(tmp_path):
+    world = _World(old_soak=(), soak=())
+    _, logged = _carry(tmp_path, world)
+    assert world.started == [71, 71, 80]
+    assert (logged[71]["done"], logged[71]["retried"]) == (True, True)
+
+
 def test_a_second_stale_refusal_is_not_retried_again(tmp_path):
     world = _World(verdicts=(STALE, STALE.replace(OLD, NEW)))
     _, logged = _carry(tmp_path, world)
@@ -164,6 +174,7 @@ def test_a_retry_that_fails_after_its_merge_stops_the_run(tmp_path):
         ({"soak": ()}, UNSOAKED),
         ({"soak": (_soak("pending"), _soak("success"))}, UNSOAKED),
         ({"soak": (_soak("success", "DanielClaudeBot"),)}, UNSOAKED),
+        ({"old_soak": (), "soak": (_soak("pending"),)}, UNSOAKED),
         ({"files": _files("1.3")}, OTHER_UPDATE),
         ({"files": [*_files("1.2"), {"filename": "b"}]}, OTHER_UPDATE),
         ({"state": "MERGED"}, "the PR is MERGED"),

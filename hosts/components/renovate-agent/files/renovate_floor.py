@@ -302,8 +302,22 @@ class Routine:
 
 def soak_passed(statuses: list[CommitStatus]) -> bool:
     """Whether the head carries Renovate's own passed soak status; an absent one is False."""
-    present = any(status.context == SOAK_CONTEXT for status in statuses)
-    return present and not soak_problem(statuses)
+    return _has_soak(statuses) and not soak_problem(statuses)
+
+
+def soak_kept(refused: list[CommitStatus], rebuilt: list[CommitStatus]) -> bool:
+    """Whether a rebuilt head's soak status allows a retry of the head it replaced.
+
+    A status the rebuilt head carries must be Renovate's own passed one. An absent one is allowed
+    only when the refused head carried none either.
+    """
+    if _has_soak(refused) or _has_soak(rebuilt):
+        return soak_passed(rebuilt)
+    return True
+
+
+def _has_soak(statuses: list[CommitStatus]) -> bool:
+    return any(status.context == SOAK_CONTEXT for status in statuses)
 
 
 def pusher_problem(events: list[dict], head: str) -> str:

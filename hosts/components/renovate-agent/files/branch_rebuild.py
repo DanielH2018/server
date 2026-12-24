@@ -29,11 +29,12 @@ from agent_toolbox import AgentTools
 from ci_verdict import (
     CI_GATE_NAME,
     CIVerdict,
+    CommitStatus,
     ci_verdict,
     parse_check_runs,
     parse_commit_statuses,
 )
-from renovate_floor import SOAK_CONTEXT, changed_lines, soak_passed
+from renovate_floor import SOAK_CONTEXT, changed_lines, soak_kept
 
 # Covers Renovate's push and the new head's CI, so a tick Renovate ignores cannot hold the run's
 # other nominations until its deadline.
@@ -52,7 +53,7 @@ class PullState:
         head: the head SHA.
         base: the branch the PR merges into.
         ci: the CI gate's verdict on `head`; a gate that has not reported is pending.
-        soaked: whether `head` carries Renovate's own passed soak status.
+        soaked: whether `head`'s soak status allows a retry (`renovate_floor.soak_kept`).
         same_update: whether `head` changes exactly the lines the refused head changed.
     """
 
@@ -108,8 +109,8 @@ def judge(pull: PullState | None, refused_head: str) -> Step:
         return Step(True, f"CI failed on the rebuilt head {head}")
     if pull.ci is CIVerdict.PENDING:
         return Step(False, f"CI has not finished on the rebuilt head {head}")
-    # DECIDED: the operator's bound for a retry (2026-12-24) is that an absent soak status does not
-    # pass, although a first landing admits a PR that never had one.
+    # DECIDED: a PR that never had a soak status may land on its retry, as it may on a first
+    # landing, and one whose rebuild lost the status may not (operator, 2026-12-24).
     if not pull.soaked:
         return Step(True, f"the rebuilt head {head} has no passed {SOAK_CONTEXT}")
     if not pull.same_update:
@@ -165,6 +166,12 @@ def _pull(pr: int, repo: str, tools: AgentTools) -> PullState:
     return PullState(state, head, base)
 
 
+def _statuses(answer: object) -> list[CommitStatus]:
+    if not isinstance(answer, list):
+        raise ValueError("the answer lists no statuses")
+    return parse_commit_statuses(answer)
+
+
 def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState | None:
     """The PR as `judge` needs it, or None when any answer cannot be read.
 
@@ -185,9 +192,10 @@ def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState
         ci = ci_verdict(parse_check_runs(runs["check_runs"]), {CI_GATE_NAME})
         if ci is not CIVerdict.PASS:
             return replace(pull, ci=ci)
-        statuses = api(f"{commit}/statuses?per_page=100")
-        if not isinstance(statuses, list):
-            raise ValueError("the answer lists no statuses")
+        old_soak, new_soak = (
+            _statuses(api(f"commits/{head}/statuses?per_page=100"))
+            for head in (refused_head, pull.head)
+        )
         nominated, rebuilt = (
             update_lines(api(f"compare/{pull.base}...{head}"))
             for head in (refused_head, pull.head)
@@ -195,7 +203,7 @@ def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState
         return replace(
             pull,
             ci=ci,
-            soaked=soak_passed(parse_commit_statuses(statuses)),
+            soaked=soak_kept(old_soak, new_soak),
             same_update=nominated is not None and nominated == rebuilt,
         )
     except ValueError:
