@@ -63,9 +63,9 @@ DOCS = discover_docs()
 # index, so the affected-test table selected this module for every added file. A language
 # adopted later needs an entry here before its citations are checked.
 # DECIDED: no `go` -- the only
-# Go here is the traefik role's local plugin (files/cloudflare-realip/), while the docs cite
+# Go here is the source of the traefik role's plugins, while the docs cite
 # UPSTREAM Go by basename (`docs/adr/background/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`,
-# `s3.go:88`), which counting the plugin would turn into missing-file failures.
+# `s3.go:88`), which counting the plugins would turn into missing-file failures.
 _REPO_EXTENSIONS = frozenset(
     {
         "2", "alloy", "asc", "conf", "crt", "css", "ds", "env", "gpg", "hcl", "html",

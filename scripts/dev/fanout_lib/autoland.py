@@ -68,7 +68,7 @@ from pathlib import Path
 from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.gh_calls import load_issues
 from dev.findings_lib.issue_model import Issue
-from dev.fanout_lib import coordinators, operator_waits, own_surface
+from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surface
 from deploy_tools.land_lib.detach import result_fields
 from dev.fanout_lib.clean import sweep_runs
 from dev.fanout_lib.land_result import another_has_it
@@ -213,7 +213,11 @@ def problems(
     pr: dict,
     pyproject_ok: Callable[[str], bool] = own_surface.never,
 ) -> str:
-    """Why this PR may not land unattended, or "" when it may. First reason wins.
+    """Why this PR may not land unattended, or "" when it may.
+
+    The first reason wins, except that a PR that waits on the operator says so first
+    (`operator_hold.first`). A batch that did not end `pr` keeps its outcome as the reason,
+    because the gauge counts a daniel-box batch by it (`operator_waits.counted_reason`).
 
     `rec` is the batch's review record, `pr` the PR as GitHub reads it now. `pyproject_ok`
     answers `Boundaries.testpaths_only`. The default holds every PR that touches
@@ -221,6 +225,25 @@ def problems(
     """
     if rec.get("outcome") != "pr":
         return f"the batch ended '{rec.get('outcome')}', not 'pr'"
+    ask = str(rec.get("operator_ask") or "")
+    unfit = _record_problem(rec, pr)
+    if unfit:
+        body = pr.get("body")
+        waits = operator_hold.hold(body if isinstance(body, str) else None, ask)
+        return operator_hold.first(waits, unfit)
+    # Before the CI gate: a PR this rule holds stays a draft with no CI gate (`person_lands`).
+    held = own_surface.pr_problems(pr, str(rec.get("batch")), pyproject_ok, ask)
+    if held:
+        return held
+    if not str(rec.get("ci_gate") or "").startswith("passed"):
+        return f"the CI gate did not pass ({rec.get('ci_gate') or 'it did not run'})"
+    if pr.get("isDraft"):
+        return "the PR is a draft"
+    return ""
+
+
+def _record_problem(rec: dict, pr: dict) -> str:
+    """Why the review record does not vouch for the PR's head, or "" when it does."""
     if not rec.get("reviewed") or rec.get("review_error"):
         return f"the review did not complete ({rec.get('review_error') or 'no review phase'})"
     if rec.get("remaining"):
@@ -231,16 +254,6 @@ def problems(
     head = str(pr.get("headRefOid") or "")
     if head != reviewed:
         return f"the head moved since the review ({reviewed[:8]} -> {head[:8]})"
-    # Before the CI gate: a PR this rule holds stays a draft with no CI gate (`person_lands`).
-    held = own_surface.pr_problems(
-        pr, str(rec.get("batch")), pyproject_ok, str(rec.get("operator_ask") or "")
-    )
-    if held:
-        return held
-    if not str(rec.get("ci_gate") or "").startswith("passed"):
-        return f"the CI gate did not pass ({rec.get('ci_gate') or 'it did not run'})"
-    if pr.get("isDraft"):
-        return "the PR is a draft"
     return ""
 
 

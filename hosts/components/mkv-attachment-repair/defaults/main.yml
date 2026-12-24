@@ -1,0 +1,10 @@
+---
+mkv_attachment_repair_cron_minute: "*/15"
+# Follows the schedule: 26h against a 15-minute cron stays green through 103 missed runs.
+mkv_attachment_repair_max_age_hours: 1.2
+mkv_attachment_repair_health_cron_minute: "*/10"
+
+mkv_attachment_repair_opt_dir: /usr/lib/homelab/mkv-attachment-repair
+# A renamed directory holds no state file until the next repair, and MkvAttachmentRepairFailed fires
+# on the first such verdict.
+mkv_attachment_repair_state_dir: /var/lib/autofix-fake-remux

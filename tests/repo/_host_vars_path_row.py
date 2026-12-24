@@ -47,7 +47,7 @@ INSTRUCTIONS_NAME_NO_HOST_VARS_PATH = Census(
     must_find=frozenset(
         {
             ".claude/skills/land-after-merge/SKILL.md",
-            "hosts/components/fake-remux/CLAUDE.md",
+            "hosts/components/mkv-attachment-repair/CLAUDE.md",
         }
     ),
 )

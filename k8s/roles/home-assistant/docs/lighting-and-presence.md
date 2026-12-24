@@ -358,9 +358,10 @@ and the bedtime/wake routines that drive them.
   republishes the MQTT-discovery configs and clears the state while the sensor only reports on change.
   Observed for 3.5 min on install day, cleared by the next brightness change. Anything that consumes
   this sensor must tolerate `unknown` — in a stable room that is a normal steady state, not a fault.
-  `probe.py ha verify-entities` is unaffected either way: it compares entity_ids against
-  `/api/states` and never reads state values, so an `unavailable` or `unknown` entity still counts as
-  present.
+  `probe.py ha verify-entities` never reads state values, so an `unavailable` or `unknown` entity
+  counts as present while its integration provides it. An entity Home Assistant only restored
+  (`restored: true` in its attributes) counts as gone, and that covers every MQTT entity until the
+  broker answers after a restart.
 
 ## Manual override, bedtime and wake
 - **Manual light detect (since 2026-06-21).** `automation.bedroom_manual_light_detect` makes a

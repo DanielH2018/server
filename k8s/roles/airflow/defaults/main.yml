@@ -143,7 +143,7 @@ render_secrets:
       # Every component must share one value, or every task fails its first API call with a 403.
       AIRFLOW__API_AUTH__JWT_SECRET: airflow_api_jwt_secret
       # A Home Assistant long-lived access token, made in HA's UI under the operator's
-      # profile. Task pods read history with it (ha_daily_rollup).
+      # profile. Only ha_daily_rollup's `load` holds it, through its `executor_config`.
       HA_TOKEN: airflow_ha_token
       GITHUB_TOKEN: airflow_github_token
       HC_PING_KEY: healthchecks_ping_key

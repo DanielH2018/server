@@ -178,7 +178,7 @@ def _ended(tmp_path, **kwargs):
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     run.conflicts = FILES
-    request = {"pr": PR, "line": CONFLICT}
+    request = {"pr": PR, "line": CONFLICT, "landed": ""}
     (tmp_path / RESUME_REQUEST).write_text(json.dumps(request))
     return pipeline, run
 
@@ -197,6 +197,30 @@ def test_a_resumed_unit_resumes_the_first_session_for_the_conflict_place_resume_
     assert pipeline.record.resumed
 
 
+@pytest.mark.parametrize(
+    "why",
+    [
+        {"review_error": "the review session failed (error)"},
+        {"remaining": [_finding("Drops the lock")]},
+    ],
+    ids=["a-failed-review", "a-confident-finding"],
+)
+def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
+    tmp_path, why
+):
+    pipeline, run = _ended(tmp_path, heads=("bbb",))
+    run.given.append("aaa")
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "aaa", "blocker": "needs input: the first hold.", **why}
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: the first hold.")
+    assert _phases(run) == [] and not _landings(run)
+    # A record of this run would be the newest, and would hold nothing.
+    assert len(list(state.iterdir())) == 1
+
+
 def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path):
     pipeline, run = _ended(tmp_path, host="daniel-server")
     run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
@@ -210,3 +234,19 @@ def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path)
         f"cc-wait land 4000`.\n{PR}"
     )
     assert _phases(run) == ["conflict", "review"] and not _landings(run)
+
+
+def test_a_resumed_pr_with_an_open_question_names_the_operator_step_not_land_sh(
+    tmp_path,
+):
+    pipeline, run = _ended(tmp_path, host="daniel-server", heads=("bbb",))
+    run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "aaa", "operator_ask": "Rule on the grant."}
+    run.given.append("aaa")
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: pass its operator step to the operator")
+    assert result.index("Rule on the grant.") < result.index("own surface")
+    assert "land.sh --pr" not in result and not _landings(run)

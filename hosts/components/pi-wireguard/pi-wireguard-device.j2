@@ -64,7 +64,7 @@ def main():
         )
         config = (
             f"[Interface]\nPrivateKey = {private}\nAddress = {address}/{interface.network.prefixlen}\n"
-            f"DNS = {{ dns_k8s_vip }}\nMTU = {field('MTU', server)}\n\n"
+            f"DNS = 1.1.1.1\nMTU = {field('MTU', server)}\n\n"
             f"[Peer]\nPublicKey = {wg('pubkey', field('PrivateKey', server))}\n"
             f"PresharedKey = {shared}\nAllowedIPs = {{ lan_subnet }}, {interface.network}\n"
             f"PersistentKeepalive = 25\n"

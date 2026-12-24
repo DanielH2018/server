@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 
 Renovate opens PRs here that are **deliberately incomplete**. Many package rules carry
 `automerge: false` and a group name ending in a parenthetical — `(manual — finish the targetAbi
-+ MD5, raise jellyfin with it)`, `(manual — finish any paired digest: asset_pins.py --refresh
++ MD5, raise jellyfin with it; k8s_autodeploy: false)`, `(manual — finish any paired digest: asset_pins.py --refresh
 getsops/sops)`,
 `(manual — append each resolved version to base-pin-history.tsv; lockstep: app + task runners; k8s_autodeploy: false)`.
 That parenthetical is a **work order**, not a label. Merging such a PR on green CI ships half a
@@ -24,7 +24,7 @@ A daily timer runs this same skill unattended where it is armed —
 Dependency Dashboard's **Pending Status Checks** section (issue #3), and they are supposed to
 leave it within their `minimumReleaseAge` — 3 days for a digest bump, 7 for a version one
 (`hosts/components/renovate-notify/files/pending_logic.py:DIGEST_SOAK_DAYS`, `hosts/components/renovate-notify/files/pending_logic.py:VERSION_SOAK_DAYS`). The
-one exception is the nginx alpine digests (`nginx`, `nginxinc/nginx-unprivileged`), which soak
+one exception is the nginx alpine digests (`nginx`, `nginx/nginx-unprivileged`), which soak
 1 day (the `nginx-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`): upstream re-pushes those tags about every 3.6 days, and a 3-day soak restarted on each
 re-push left an automerge window the daily Renovate run usually missed. `renovate-notify`
 measures those two rows against the 1-day soak (`hosts/components/renovate-notify/files/pending_logic.py:FAST_DIGEST_SOAK_DAYS`), so their stuck
@@ -360,8 +360,8 @@ you classified. Name the orphan list in the run's closing summary.
 ## When to stop and say so
 
 - The rule's parenthetical names work you cannot verify — an upgrade plan (`k3s control plane`),
-  a DB format migration (`meilisearch`), a WAF component needing a deliberate redeploy
-  (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
+  a DB format migration (`meilisearch`), a WAF component whose new source CI cannot prove
+  loads (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
   `; k8s_autodeploy: false` those two also carry does not change this: it is the marker that
   keeps the unattended `renovate_agent` off them
   (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),

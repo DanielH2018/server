@@ -233,17 +233,44 @@ def held_for_findings(
 
 
 class Reviewed(NamedTuple):
-    """What a saved record says the last review of a batch read and asked."""
+    """What a saved record says the last review of a batch read, asked and held.
+
+    Attributes:
+        head: the head the review read.
+        operator_ask: the ruling it asked the operator for.
+        held: the reason the batch ended on, when an unfinished review or a confident finding
+            held the PR; else "".
+        saved: the time in the record's file name.
+    """
 
     head: str = ""
     operator_ask: str = ""
+    held: str = ""
+    saved: str = ""
+
+    def landed_since(self, landed: str) -> bool:
+        """Whether a landing whose log name carries the time `landed` ran after the record.
+
+        Both are UTC to the second, and the two file names punctuate it differently.
+        """
+        return re.sub(r"\D", "", landed) > re.sub(r"\D", "", self.saved)
 
 
 def last_review(state_dir: _Path, batch: str) -> Reviewed:
-    """The head and ask of the newest record of `batch` under `state_dir` naming a head."""
-    for _, record in saved_records(state_dir, batch):
+    """The newest record of `batch` under `state_dir` naming a head, as its review left it."""
+    for name, record in saved_records(state_dir, batch):
         if record.get("head"):
-            return Reviewed(str(record["head"]), str(record.get("operator_ask") or ""))
+            held = ""
+            if record.get("review_error") or blocking(record.get("remaining") or []):
+                # A record from before the pipeline held such a PR names no blocker.
+                ended = BLOCKER.sub("", str(record.get("blocker") or "")).strip()
+                held = ended or "the last review did not pass the PR."
+            return Reviewed(
+                str(record["head"]),
+                str(record.get("operator_ask") or ""),
+                held,
+                name.rsplit("-", 1)[-1],
+            )
     return Reviewed()
 
 
@@ -256,8 +283,6 @@ def issues_section(brief: str) -> str:
 def comment_body(record: Record) -> str:
     """The PR comment: the public trail of the review, its counts and its costs."""
     lines = ["## Fan-out review", ""]
-    if record.review_error:
-        lines += [f"The review did not complete: {record.review_error}.", ""]
     if record.ci_gate:
         lines.append(f"CI gate: {record.ci_gate}.")
     if record.land_hold:

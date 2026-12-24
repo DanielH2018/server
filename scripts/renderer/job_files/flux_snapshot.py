@@ -8,6 +8,11 @@ cap before any snapshot is created, so a failing claim leaves nothing behind. Th
 creates `autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that
 claim's `autodeploy-<tag>-` snapshots down to the retention window.
 
+A claim whose newest `autodeploy-<tag>-` snapshot is ready and carries this revision's
+`<digest8>` keeps it: the Job creates and prunes nothing for that claim, and no cap can fail it.
+So a run that only a change to this script or its image started costs no recovery point. When
+the snapshot list cannot be read, every claim takes a snapshot.
+
 A claim whose PVC is absent live is new in this revision when `<tag>`'s `status.inventory`
 does not list it, because `<tag>` has never applied it and it holds no data. The Job skips it
 and logs the skip. A PVC the inventory lists and the cluster lacks fails the Job, naming it.
@@ -15,9 +20,9 @@ and logs the skip. A PVC the inventory lists and the cluster lacks fails the Job
 The Job's environment carries the inputs, and its spec digest covers them:
 `SNAPSHOT_TAG`, `SNAPSHOT_DIGEST8`, `SNAPSHOT_CLAIMS` (a JSON list of `{name, namespace}`),
 `SNAPSHOT_RETAIN`, `SNAPSHOT_TIMEOUT` and `SNAPSHOT_POLL`, the last two in seconds. It reaches
-the API server with the pod's ServiceAccount token, through `flux_job_connect`, and the API
+the API server with the pod's ServiceAccount token, through `flux_job_kube`, and the API
 server's CA reaches `urlopen` through `SSL_CERT_FILE`, which the Job sets. Standard library
-only. Exit 0 when every claim is snapshotted or skipped, 1 on the first failure, naming it.
+only. Exit 0 when every claim is snapshotted, kept or skipped, 1 on the first failure, naming it.
 
 Run: python3 flux_snapshot.py (in the Job; it takes no arguments)
      uv run pytest scripts/renderer/tests/flux_jobs/test_flux_snapshot.py
@@ -28,13 +33,12 @@ import json
 import os
 import sys
 import time
-import urllib.error
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flux_job_connect import Request, open_url
+from flux_job_kube import Kube
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -50,8 +54,6 @@ NAME_LIMIT = 63
 # `claim.yml` clamps retention to this: a rollback takes its own snapshot and prunes before
 # `volume-revert` reads the chain.
 RETAIN_FLOOR = 2
-# The seconds each API call may take.
-CALL_TIMEOUT = 10
 
 
 class Failed(Exception):
@@ -86,40 +88,37 @@ class Config:
         )
 
 
-class Kube:
-    """The API server, as one JSON call per method."""
+@dataclass(frozen=True)
+class Snapshot:
+    """One Snapshot CR.
 
-    def __init__(self, base: str, token: str) -> None:
-        self.base = base
-        self.token = token
+    Attributes:
+        name: The CR's name.
+        volume: The Longhorn volume it is a snapshot of.
+        created: Its `creationTimestamp`, which sorts as text.
+        ready: Whether Longhorn reports it `readyToUse`.
+        removed: Whether it is `markRemoved`, so Longhorn is already deleting it.
+        size: The bytes it holds.
+    """
 
-    def call(
-        self, method: str, path: str, body: Mapping | None = None
-    ) -> tuple[int, dict]:
-        """`method` on `path`; the HTTP status and the parsed body, an error status included."""
-        headers = {
-            "Authorization": f"Bearer {self.token}",
-            "Accept": "application/json",
-        }
-        data = None
-        if body is not None:
-            data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
-        request = Request(self.base + path, data=data, headers=headers, method=method)
-        try:
-            with open_url(request, timeout=CALL_TIMEOUT) as response:
-                return response.status, _parse(response.read())
-        except urllib.error.HTTPError as err:
-            with err:
-                return err.code, _parse(err.read())
+    name: str
+    volume: str
+    created: str
+    ready: bool
+    removed: bool
+    size: int
 
-
-def _parse(raw: bytes) -> dict:
-    try:
-        value = json.loads(raw or b"{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
+    @classmethod
+    def parse(cls, item: Mapping) -> "Snapshot":
+        meta, status = item["metadata"], item.get("status") or {}
+        return cls(
+            meta["name"],
+            str((item.get("spec") or {}).get("volume")),
+            meta.get("creationTimestamp") or "",
+            status.get("readyToUse") is True,
+            bool(status.get("markRemoved")),
+            _bytes(status.get("size")),
+        )
 
 
 def _ok(status: int, body: dict, what: str) -> dict:
@@ -188,9 +187,51 @@ def resolve(
     return str(csi["volumeHandle"])
 
 
-def _snapshots(kube: Kube) -> list[dict] | None:
-    status, body = kube.call("GET", f"{LONGHORN}/snapshots")
-    return body.get("items") or [] if status == 200 else None
+def _snapshots(kube: Kube) -> list[Snapshot] | None:
+    """Every Snapshot CR, or None when the list cannot be read."""
+    try:
+        status, body = kube.call("GET", f"{LONGHORN}/snapshots")
+        if status != 200:
+            return None
+        return [Snapshot.parse(item) for item in body.get("items") or []]
+    except Exception:
+        # A body cut off early raises `http.client.IncompleteRead`, which is no OSError. The Job
+        # census refuses the import that would name it.
+        return None
+
+
+def newest_first(
+    snapshots: Iterable[Snapshot], volume: str, tag: str
+) -> list[Snapshot]:
+    """The `autodeploy-<tag>-` snapshots of `volume`, newest first, `markRemoved` ones included."""
+    return sorted(
+        (
+            s
+            for s in snapshots
+            if s.volume == volume and s.name.startswith(f"autodeploy-{tag}-")
+        ),
+        key=lambda s: (s.created, s.name),
+        reverse=True,
+    )
+
+
+def covering(
+    snapshots: Iterable[Snapshot], volume: str, tag: str, digest8: str, claim: str
+) -> str | None:
+    """The snapshot that already precedes `digest8` on `volume`, or None when one is due.
+
+    Only the newest one can answer. An older one of the same `digest8` predates whatever ran in
+    between, so a newest one that is unready or being deleted means a new snapshot.
+    """
+    newest = next(iter(newest_first(snapshots, volume, tag)), None)
+    if (
+        newest is None
+        or not newest.ready
+        or newest.removed
+        or not newest.name.startswith(snapshot_name(tag, digest8, claim, token=""))
+    ):
+        return None
+    return newest.name
 
 
 def _bytes(value: object) -> int:
@@ -198,7 +239,13 @@ def _bytes(value: object) -> int:
     return int(text) if text.isdigit() else 0
 
 
-def check_cap(kube: Kube, volume: str, label: str, log: Callable[[str], None]) -> None:
+def check_cap(
+    kube: Kube,
+    volume: str,
+    snapshots: Iterable[Snapshot],
+    label: str,
+    log: Callable[[str], None],
+) -> None:
     """Fail only when the volume's numbers positively say its snapshot-space cap is full.
 
     A reached cap latches, because Longhorn refuses new snapshots rather than pruning, so
@@ -216,11 +263,9 @@ def check_cap(kube: Kube, volume: str, label: str, log: Callable[[str], None]) -
     if not cap:
         return
     used = sum(
-        _bytes((s.get("status") or {}).get("size"))
-        for s in _snapshots(kube) or []
-        if (s.get("spec") or {}).get("volume") == volume
-        and s["metadata"]["name"] != "volume-head"
-        and not (s.get("status") or {}).get("markRemoved")
+        s.size
+        for s in snapshots
+        if s.volume == volume and s.name != "volume-head" and not s.removed
     )
     if used >= cap:
         raise Failed(
@@ -289,32 +334,17 @@ def prune(
 
     A `markRemoved` CR is already being deleted, so it never counts toward the window.
     """
-    items = _snapshots(kube)
-    if items is None:
+    snapshots = _snapshots(kube)
+    if snapshots is None:
         raise Failed(
             f"listing the snapshots of volume {volume} failed; nothing was deleted"
         )
-    prefix = f"autodeploy-{cfg.tag}-"
-    live = sorted(
-        (
-            s
-            for s in items
-            if (s.get("spec") or {}).get("volume") == volume
-            and s["metadata"]["name"].startswith(prefix)
-            and not (s.get("status") or {}).get("markRemoved")
-        ),
-        key=lambda s: (
-            s["metadata"].get("creationTimestamp") or "",
-            s["metadata"]["name"],
-        ),
-        reverse=True,
-    )
-    names = [s["metadata"]["name"] for s in live]
+    names = [s.name for s in newest_first(snapshots, volume, cfg.tag) if not s.removed]
     if name not in names:
         raise Failed(
             f"the snapshot listing for volume {volume} lacks {name}, which this run just "
             f"created and waited for. The listing is the input to a delete, so nothing was "
-            f"deleted. It read {len(names)} live snapshot(s) with prefix {prefix}"
+            f"deleted. It read {len(names)} live snapshot(s) with prefix autodeploy-{cfg.tag}-"
         )
     for old in names[max(cfg.retain, RETAIN_FLOOR) :]:
         status, body = kube.call("DELETE", f"{LONGHORN}/snapshots/{old}")
@@ -333,9 +363,13 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = print,
 ) -> None:
-    """Snapshot every claim of `cfg`; raise `Failed` on the first check that fails."""
+    """Snapshot every claim of `cfg` that lacks one; raise `Failed` on the first failed check."""
     token = now().strftime(TOKEN_FORMAT)
     listed = inventory(kube, cfg.tag)
+    snapshots = _snapshots(kube)
+    if snapshots is None:
+        log("the snapshot list could not be read, so every claim takes a snapshot")
+        snapshots = []
     planned = []
     for claim in cfg.claims:
         label = f"{claim.namespace}/{claim.name}"
@@ -348,7 +382,11 @@ def run(
         volume = resolve(kube, claim, listed, log)
         if volume is None:
             continue
-        check_cap(kube, volume, label, log)
+        kept = covering(snapshots, volume, cfg.tag, cfg.digest8, claim.name)
+        if kept:
+            log(f"{label}: kept {kept}, taken before this same version")
+            continue
+        check_cap(kube, volume, snapshots, label, log)
         planned.append((name, volume, label))
     for name, volume, label in planned:
         create(kube, name, volume)

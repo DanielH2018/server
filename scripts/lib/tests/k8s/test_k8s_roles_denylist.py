@@ -211,13 +211,14 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
         "zigbee2mqtt",
     ):
         assert role in denied
+    # A restart ends every playback, so a person picks the time.
+    assert "jellyfin" in denied
     # The promoted roles, checked by name so a regression reads as
     # a specific assertion failure rather than a shrunk floor further down.
     for role in (
         "bazarr",
         "freshrss",
         "home-assistant",
-        "jellyfin",
         "prowlarr",
         "radarr",
         "sonarr",

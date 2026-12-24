@@ -792,6 +792,12 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   merged or closed PR, a PR whose landing lock is held
   (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is neither a conflict nor a red CI run,
   and a PR with no landing log whose branch merges cleanly.
+- **A PR its review held.** When the batch's last record holds the PR for a review that did
+  not complete or for a confident finding, the unit runs nothing until a landing newer than
+  that record has run. The batch ends `needs input:` with the same hold, pages nobody, and
+  the resume does not count towards the bound below. Review the diff
+  and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
+  (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
   landing log directory (*A batch's landing log*), the logs in the directory this session's
@@ -809,7 +815,8 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   batch, or a daniel-server PR that passes `server_lands`. It does not land a PR that check
   holds, which includes every PR the own-surface rule holds. That batch ends
   `needs input:` with the reviewed head and the `land.sh` command, and its sub-coordinator
-  lands it.
+  lands it. While the PR waits on the operator, the report names the operator step in place of
+  the command (`scripts/dev/fanout_lib/review/review_land.py:left_reviewed`).
 - **The bound.** `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes per batch, counted
   in the run manifest as `conflict_resumes` whichever verdict each one answered. Past it
   the command refuses and names the conflicting files, and the branch is a person's to
@@ -947,10 +954,10 @@ and `scripts/dev/fanout_lib/lander_read.py:lander_rulings` takes the newest pass
   land #N`, followed by the next step and the ruling.
   `scripts/dev/fanout_lib/operator_waits.py:reason_of` decides which rulings those are. Four
   wait on a person: the surface the lander itself runs from, an operator step in the PR body,
-  findings left after the fix round, and a batch that ended `needs-input`. Three wait on the
-  batch's coordinator, because the lander judges the same review record on every pass: a
-  head that moved since the review, a CI gate that did not pass, and a review that did not
-  complete. `place runs` lists the batch the same way, and `cc-wait fanout` names it as a
+  findings left after the fix round, and a batch that ended `needs-input`, which includes one
+  whose review did not complete. Three wait on the batch's coordinator, because the lander
+  judges the same review record on every pass: a head that moved since the review, a CI gate
+  that did not pass, and a record that ended `pr` with no completed review. `place runs` lists the batch the same way, and `cc-wait fanout` names it as a
   batch that needs a hand.
 - Any other ruling, such as a draft, stays `done (awaiting the server lander: <ruling>)`.
 - A PR the newest pass did not name reads `done (awaiting the server lander)`. The lander
@@ -1215,12 +1222,24 @@ It holds a PR in four cases:
 On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
 PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
-with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+with that reason. When something else holds the PR too, such as the own-surface rule or a head
+that moved since the review, the operator reason comes first and the other follows it as
+`(also held: <reason>)` (`scripts/dev/fanout_lib/operator_hold.py:first`). A long question is
+shortened in `place status`, so read the whole of it in the PR's review comment. The sub-coordinator puts either one under
+`asks:`, not under failures.
 
 The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
 stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
 push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
 the same way. On daniel-server `server_lands` makes that comparison.
+
+The pipeline lands no PR whose first review or delta review did not complete, on either host
+(`scripts/dev/fanout_lib/review/review.py:Pipeline._unreviewed`). The batch ends `needs input:
+the review did not complete`, naming the head to review and the `land.sh` command that comes
+after it, and the PR stays a draft with no CI. When the PR is not at that head, the line says
+to push the worktree first. While the PR waits on an operator ruling, this
+line and the unpushed one open `pass its operator step to the operator` and name no `land.sh`
+command.
 
 | Server batch outcome | Who acts |
 |---|---|
@@ -1229,7 +1248,7 @@ the same way. On daniel-server `server_lands` makes that comparison.
 | A PR the lander rules ineligible for a reason it clears itself (a draft) | Nobody yet. `place status` reads `done (awaiting the server lander: <ruling>)`, for 30 minutes at most. |
 | A PR whose head moved since the review | The sub-coordinator. It reads the commits pushed since the review, then lands the PR with `land.sh`. |
 | A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
-| A PR whose review did not complete | The sub-coordinator. It reviews the diff, then lands the PR with `land.sh`. |
+| A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
 | A PR that awaited the lander for 30 minutes with no landing started | The sub-coordinator. `place status` reads `needs-input: the server lander has not taken #N in 30 minutes`; it runs `probe.py lander`, then lands the PR with `land.sh`. |
 | A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
 | A `--no-review` batch that qualifies for the server lander | The server lander. The sub-coordinator never lands it. |

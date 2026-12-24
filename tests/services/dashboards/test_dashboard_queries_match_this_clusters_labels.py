@@ -19,6 +19,9 @@ nothing.
              Grafana provisions as uid `loki`. The `loki-homelab` uid holds the fleet's syslog —
              the Deploys ANNOTATION belongs there, and every log PANEL does not.
 
+One more rule reads every board. A count over `[$__interval]` needs a panel minimum that holds
+two scrapes, because `increase()` over one sample returns nothing.
+
 Paired, per the repo's red-proof rule: each rule has one input it must accept and one it must
 reject, plus a non-vacuity assertion, because all three rules walk a glob and an empty glob
 passes an `all()`.
@@ -26,11 +29,15 @@ passes an `all()`.
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
 
+import functools
 import json
 import re
 from pathlib import Path
 
 from _helpers import K8S_ROLES
+from _k8s_render import rendered_role_docs
+from lib import prom_duration, yaml_fast
+from lib.json_types import as_object
 
 DASHBOARDS = K8S_ROLES / "observability" / "files" / "dashboards"
 SECURITY = DASHBOARDS / "Security"
@@ -464,6 +471,92 @@ def test_a_tile_that_can_never_go_green_is_flagged(tmp_path):
         [{"color": "red"}, {"color": "green", "value": 1}],
     )
     assert up_count_panels_gated_on_a_fleet_size_constant(ratio) == []
+
+
+# A step-wide window, in either of Grafana's spellings.
+STEP_WINDOW = re.compile(r"\[\$(?:__interval|\{__interval\})\]")
+
+
+@functools.cache
+def scrape_interval_s() -> float:
+    """The Prometheus data source's `timeInterval`, in seconds."""
+    [text] = [
+        doc["data"]["datasources.yaml"]
+        for _role, _template, doc in rendered_role_docs("observability")
+        if doc.get("kind") == "ConfigMap"
+        and doc["metadata"]["name"] == "grafana-provisioning"
+    ]
+    doc: dict = as_object(yaml_fast.safe_load(text), "datasources.yaml")
+    [interval] = [
+        source["jsonData"]["timeInterval"]
+        for source in doc["datasources"]
+        if source["type"] == "prometheus" and "timeInterval" in source["jsonData"]
+    ]
+    seconds = prom_duration.seconds(interval)
+    assert seconds, f"not a Prometheus duration: {interval!r}"
+    return seconds
+
+
+def step_window_panels(board: Path) -> dict[str, float]:
+    """Each panel with a PromQL `[$__interval]` window, mapped to its minimum step in seconds.
+
+    A panel with no readable `interval` maps to 0. The data source type decides what is PromQL,
+    because a LogQL query has the same window.
+    """
+    minimums = {}
+    for panel in _panels(json.loads(board.read_text())):
+        for target in panel.get("targets", []):
+            source = target.get("datasource") or panel.get("datasource") or {}
+            if source.get("type") == "prometheus" and STEP_WINDOW.search(
+                target.get("expr", "")
+            ):
+                minimum = prom_duration.seconds(panel.get("interval") or "") or 0
+                title = panel.get("title", "<untitled>")
+                minimums[title] = min(minimum, minimums.get(title, minimum))
+    return minimums
+
+
+def step_windows_under_two_scrapes(board: Path) -> list[str]:
+    """Titles of the panels whose `[$__interval]` window can hold fewer than two samples."""
+    needed = 2 * scrape_interval_s()
+    return [t for t, minimum in step_window_panels(board).items() if minimum < needed]
+
+
+def test_every_step_window_holds_two_scrapes_is_clean():
+    windows = {b.name: step_window_panels(b) for b in DASHBOARDS.rglob("*.json")}
+    assert {name for name, panels in windows.items() if panels} >= {
+        "crowdsec-details-per-machine.json",
+        "crowdsec-overview.json",
+    }
+    offenders = {
+        b.name: step_windows_under_two_scrapes(b) for b in DASHBOARDS.rglob("*.json")
+    }
+    assert {k: v for k, v in offenders.items() if v} == {}
+
+
+def test_a_step_window_of_one_scrape_is_flagged(tmp_path):
+    def panel(title, source, interval=None):
+        window = "increase(cs_parser_hits_total[$__interval])"
+        return {
+            "title": title,
+            "datasource": {"type": source},
+            "targets": [{"expr": window}],
+        } | ({"interval": interval} if interval else {})
+
+    board = tmp_path / "steps.json"
+    board.write_text(
+        json.dumps(
+            {
+                "panels": [
+                    panel("one scrape", "prometheus", "1m"),
+                    panel("no minimum", "prometheus"),
+                    panel("four scrapes", "prometheus", "4m"),
+                    panel("a log count", "loki"),
+                ]
+            }
+        )
+    )
+    assert step_windows_under_two_scrapes(board) == ["one scrape", "no minimum"]
 
 
 def test_the_boards_the_rules_read_are_all_still_there():

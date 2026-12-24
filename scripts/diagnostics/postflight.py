@@ -60,11 +60,19 @@ def host_cluster() -> str:
 
 
 def service_ip(name: str) -> str:
-    """The workload's k8s Service ClusterIP, or Skip if there is no Service to read."""
+    """The workload's k8s Service ClusterIP.
+
+    Raises:
+        Skip: the Service does not exist, or this host is a node of no known cluster.
+        RuntimeError: any other failed read. `resolve_service_ip` raises a SystemExit, which
+            the runner does not catch.
+    """
     try:
         return health_docker.resolve_service_ip(name, host_cluster())
     except SystemExit as exc:
-        raise Skip(str(exc)) from exc
+        if "(NotFound)" in str(exc):
+            raise Skip(str(exc)) from exc
+        raise RuntimeError(str(exc)) from exc
 
 
 def secret(name: str) -> tuple[str, str]:
@@ -277,7 +285,11 @@ def check_ha_token(name: str) -> tuple[str, str]:
     )
     if status == 200:
         return OK, "token accepted"
-    return FAIL, f"HTTP {status} — re-mint under Profile → Security"
+    if status in (401, 403):
+        return FAIL, f"HTTP {status} — re-mint under Profile → Security"
+    if status == 0 or status >= 500:
+        return FAIL, "Home Assistant did not answer, token not checked"
+    return FAIL, f"HTTP {status} — not a verdict on the token, token not checked"
 
 
 # The role asserts the OIDC material exists, not that the running instance came up with it.
@@ -354,7 +366,7 @@ def build_parser() -> ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run every §9 check, print a line for each FAIL or SKIP, and exit non-zero on any FAIL.
 
-    An OK check prints no line of its own; the closing line counts it.
+    An OK check prints no line of its own; the closing lines count it and the skipped ones.
 
     A check that raises is caught and reported as FAIL rather than aborting the run, so
     one broken check never hides the checks after it.
@@ -363,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     decrypt, which is the whole point of the parser.
     """
     build_parser().parse_args(argv)
-    failures = passed = 0
+    failures = passed = skipped = 0
     width = max(len(name) for _, name, _ in CHECKS)
     for item, name, check in CHECKS:
         try:
@@ -374,9 +386,12 @@ def main(argv: list[str] | None = None) -> int:
             status, detail = FAIL, f"{type(exc).__name__}: {exc}"
         failures += status == FAIL
         passed += status == OK
+        skipped += status == SKIP
         if status != OK:
             print(f"[{status:4}] §{item}  {name:<{width}}  {detail}")
     print(f"{passed} of {len(CHECKS)} §9 checks OK.")
+    if skipped:
+        print(f"{skipped} §9 check(s) skipped, so not verified.")
 
     if failures:
         print(
@@ -384,7 +399,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    print("\nAll §9 post-deploy steps verified.")
+    if not skipped:
+        print("\nAll §9 post-deploy steps verified.")
     return 0
 
 

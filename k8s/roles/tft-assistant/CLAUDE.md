@@ -137,5 +137,6 @@ uv run tft dev --port 8767 --source http://<clusterIP>:8080
   `scripts/renderer/builders/edge.py:default_ingressroutes`, off the `containers_list` entry.
 - Image pin, Renovate stance, resources, node, uid and the claim:
   `k8s/roles/tft-assistant/defaults/main.yml`.
-- Rotating the key: `sops set` of `riot_api_key`, then `cluster_vars.py write`, committed
-  together. Both are operator-only.
+- Rotating the key: store `riot_api_key` as `docs/deploy/secret-rotation.md`, *Storing a value
+  from a prompt*, shows, then run `cluster_vars.py write`, and commit both together. Both are
+  operator-only.

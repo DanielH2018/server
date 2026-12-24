@@ -70,9 +70,6 @@ POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT = Census(
         "k8s/roles/zot/files/zot_tagger.py": (
             "one client serves the API server and zot, whose replies it reads as bytes and headers"
         ),
-        "scripts/renderer/job_files/flux_snapshot.py": (
-            "#12955: an edit renames every snapshot Job in the fleet"
-        ),
         "scripts/renderer/job_files/soak_reads.py": (
             "one read serves the API server and Prometheus, and sorts errors into transient "
             "and final"

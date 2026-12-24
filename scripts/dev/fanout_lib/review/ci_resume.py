@@ -15,7 +15,13 @@ The in-pipeline resume (`review_ci.ci_gate`) skips one because the next CI run j
 fix. Here the batch has ended and nobody watches the fix land, and a fix that makes a check
 pass by weakening a test is green in CI. A fresh reviewer reads the fix as the
 `review-ci-fix` phase, told that CI judges the failed checks, and a confident finding of
-medium severity or worse holds the PR, as one left after the fix round does.
+medium severity or worse holds the PR, as one left after the fix round does. A PR head
+that cannot be read after the fix holds it too, and one that cannot be read before the fix
+ends the batch with no resume, because the range to review is unknown.
+
+A HELD FIX STAYS PUSHED. `run_resume` therefore runs nothing for a PR the last record's
+review held, until a person has started a landing. A second resume would otherwise land the
+fix unread once its CI is green.
 
 THE BOUND. One resume, and only with `LAND_MARGIN_S` of run time left, checked before the
 resume and again before the re-land. A second `pr-ci-red` ends `needs input:` with the
@@ -25,14 +31,15 @@ failed checks named.
 from functools import partial
 
 
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.brief import lands
-from dev.fanout_lib.land_result import reland_command
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.delta_confirm import split_confirmed
 from dev.fanout_lib.review.review_ci import (
     ci_fix,
     failing_checks,
     land_draft,
+    left_to_a_person,
     pr_head,
     server_lands,
 )
@@ -40,6 +47,7 @@ from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
     PR_CI_RED,
     Landing,
+    left_reviewed,
     out_of_time,
 )
 from dev.fanout_lib.review.review_prompts import ci_fix_review_prompt
@@ -70,8 +78,9 @@ def _review(
     left, error = findings_of(delta, record)
     if left is None:
         record.review_error = f"CI fix review: {error}"
-        why = f"the review of the CI fix did not complete ({error}), so the PR was not landed again"
-        return _needs_input(record.pr, why)
+        why = f"the review of the CI fix did not complete ({error})"
+        step = f"A person must review the fix, {before[:8]}..{after[:8]}"
+        return left_to_a_person(pipe, why, step)
     confirmed, unverified = split_confirmed(
         actionable(left), partial(pipe._read_at, after)
     )
@@ -102,20 +111,26 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
         if pipe.time_left() < LAND_MARGIN_S:
             return landing, out_of_time(record.pr)
         before = pr_head(pipe.run, record.pr, repo)
+        if not before:
+            why = (
+                "the PR's head could not be read before the CI fix, so the implementer was "
+                "not resumed. Run `fanout.py place resume <run-id> <batch>` again"
+            )
+            return landing, {**_needs_input(record.pr, why), RAN_NOTHING: True}
         ci_fix(pipe, landing.line, failures)
         after = pr_head(pipe.run, record.pr, repo)
-        if after and after != before:
+        if not after:
+            why = "the PR's head could not be read after the CI fix, so no review read the fix"
+            record.review_error = f"CI fix review: {why}"
+            step = f"A person must review the PR's commits after {before[:8]}"
+            return landing, left_to_a_person(pipe, why, step)
+        if after != before:
             held = _review(pipe, landing.line, checks, before, after)
             if held:
                 return landing, held
     head = pr_head(pipe.run, record.pr, repo)
     if not lands(pipe.host, repo) and not server_lands(pipe, head):
-        why = (
-            f"the CI fix of {record.pr} passed its review at head {head[:8]}, and the "
-            f"pipeline did not land it: {record.land_hold}. Land it with "
-            f"`{reland_command(number)}`"
-        )
-        return landing, _needs_input(record.pr, why)
+        return landing, left_reviewed(record.pr, "CI fix", head, record.land_hold)
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     record.ci_resumed = True

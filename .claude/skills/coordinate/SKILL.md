@@ -217,16 +217,27 @@ from you. `place status` names the ones that do.
   *Who lands a daniel-server batch's PR*).
 - **A PR the lander's rule held** reads `needs-input: the server lander will not land #N`
   in `place status`, with the next step and the lander's ruling. An operator step goes
-  under `asks:`. Every other such PR is yours to land, by the step the line names: one held
+  under `asks:`, and you land that PR only after the operator rules. Its ruling can end
+  `(also held: <reason>)`, which never makes the PR yours before then
+  (`scripts/dev/fanout_lib/operator_hold.py:first`). Every other such PR is yours to land, by the step the line names: one held
   for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
-  ready, one whose head moved since the review, one whose CI gate did
-  not pass, and one whose review did not complete. `done (awaiting the server lander:
+  ready, one whose head moved since the review, and one whose CI
+  gate did not pass. `done (awaiting the server lander:
   <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
   `needs-input: the server lander has not taken #N`, and the PR is yours.
-- **A batch ending `needs-input: operator ruling asked` waits on the operator, not on you.**
+- **A batch ending `needs-input: the review did not complete` is yours, on either host.** Its
+  PR is a draft with no CI. Push the worktree first when the line says to, review the diff
+  at the head it names, then run the `land.sh` command it gives. If you find a defect, do
+  not land the PR. Post the defect on the issue, `place abandon` the batch, and relaunch the
+  same issues, which continues the open PR and reviews it again (issue-fanout, *A relaunch
+  finishes an open PR on the batch's branch*). `place resume` runs nothing for such a PR until your
+  `land.sh` has run.
+- **A batch ending `needs-input: operator ruling asked` or `needs-input: pass its operator
+  step to the operator` waits on the operator, not on you.**
   Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
   Put it under `asks:` with the reason the line names, and land it only after the operator
-  rules.
+  rules. When the line also names a push or a review of the diff, do that before you land
+  it.
 - **Re-land each `parked` PR.** Run `cc-wait landing-clear`, then the `land.sh` command the
   park line names. A park line that opens `another landing has it` is the exception: run
   the `cc-wait land` command it quotes and read that landing's verdict. A park line ending
@@ -238,7 +249,9 @@ from you. `place status` names the ones that do.
   this session, then `cc-wait fanout <run-id>`. It restarts the batch's implementer to
   rebase, has a fresh reviewer read the resolution, and lands the PR. A PR the
   lander's rule holds ends `needs-input: the conflict resolution of <PR> passed its
-  review`: land it with the `land.sh` command that line names. A refusal
+  review`: land it with the `land.sh` command that line names. With a question for the
+  operator open, the line reads `needs-input: pass its operator step to the operator` and
+  names no command: put it under `asks:`. A refusal
   names its reason and the command that fits. Past
   `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes of one batch it names the
   conflicting files: put the PR under `asks:` (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A

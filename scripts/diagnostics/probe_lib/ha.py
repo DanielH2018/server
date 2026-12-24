@@ -12,7 +12,7 @@ import os
 import re
 import socket
 import ssl
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Sequence
 
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag, verdict_help
@@ -148,10 +148,26 @@ def snapshot_entity_ids(text: str) -> set[str]:
     return set(_SNAPSHOT_ENTITY_RE.findall(text))
 
 
+def provided_entity_ids(states: Iterable[JsonObject]) -> set[str]:
+    """The ids in an `/api/states` list that something still provides.
+
+    After an entity is removed, Home Assistant keeps listing it as `unavailable` with
+    `restored: true`. An entity whose integration only reports it unavailable has no such
+    attribute.
+    """
+    return {
+        str(s["entity_id"])
+        for s in states
+        if _attributes(s).get("restored") is not True
+    }
+
+
 def vanished_snapshot_entities(
     snapshot_ids: Iterable[str], live_entity_ids: Iterable[str]
 ) -> list[str]:
-    """Ids present in state/external_entities.yml that no longer exist live, sorted.
+    """Ids present in state/external_entities.yml that nothing provides live, sorted.
+
+    `live_entity_ids` is `provided_entity_ids`'s answer.
 
     The snapshot is what validate_ha_config.py resolves config references against, and it is
     only rewritten by an explicit `ha_state_model.py refresh`. That makes the resolution guard
@@ -163,6 +179,39 @@ def vanished_snapshot_entities(
     """
     live = set(live_entity_ids)
     return sorted(e for e in set(snapshot_ids) if e not in live)
+
+
+def format_vanished(gone: Sequence[str], listed: Collection[str], total: int) -> str:
+    """The `verify-entities` report on the ids `vanished_snapshot_entities` found.
+
+    Args:
+        gone: the snapshot ids nothing provides.
+        listed: every id Home Assistant lists, a restored one included.
+        total: how many ids the snapshot holds.
+    """
+    restored = [e for e in gone if e in listed]
+    absent = [e for e in gone if e not in listed]
+    lines = [
+        f"{len(gone)} of {total} snapshot entities have no provider: "
+        f"{len(absent)} absent, {len(restored)} restored"
+    ]
+    if absent:
+        lines += ["Absent, so Home Assistant does not list them:"]
+        lines += [f"  {e}" for e in absent]
+        lines += [
+            "  Re-point the config that reads them, then run `ha_state_model.py refresh` + "
+            "`generate`."
+        ]
+    if restored:
+        lines += ["Restored, so Home Assistant lists them but nothing provides them:"]
+        lines += [f"  {e}" for e in restored]
+        lines += [
+            "  If an integration or the MQTT broker is down, or Home Assistant has just "
+            "started: fix it or wait, run this again, and do not refresh.",
+            "  If the entity was removed on purpose: drop its line from "
+            "external_entities.yml.",
+        ]
+    return "\n".join(lines)
 
 
 def automation_load_errors(
@@ -410,7 +459,7 @@ def run_ha(ns: argparse.Namespace) -> int:
 
     Returns:
         0 on success, 1 when the check itself found a problem (e.g. an automation not
-        found, a vanished entity, an unparseable body).
+        found, an entity nothing provides, an unparseable body).
     """
     if ns.ha_cmd in ("trace", "why"):
         if ns.dry_run:
@@ -462,24 +511,18 @@ def run_ha(ns: argparse.Namespace) -> int:
         if ns.dry_run:
             print(
                 " ".join(ha_curl_argv(ha_get_url("<ha-ip>", "states")))
-                + f"   # + Bearer; compare live entity_ids against {EXTERNAL_ENTITIES_YAML}"
+                + f"   # + Bearer; compare the entity_ids not marked restored against {EXTERNAL_ENTITIES_YAML}"
             )
             return 0
         states = ha_states(ha_token())
         with open(EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
             snapshot = snapshot_entity_ids(f.read())
-        gone = vanished_snapshot_entities(
-            snapshot, [str(s.get("entity_id", "")) for s in states]
-        )
+        gone = vanished_snapshot_entities(snapshot, provided_entity_ids(states))
         if gone:
-            for e in gone:
-                print(f"{e} is in external_entities.yml but no longer exists live")
-            print(
-                f"{len(gone)} vanished; re-point the config that reads them, then run "
-                "`ha_state_model.py refresh` + `generate`"
-            )
+            listed = {str(s["entity_id"]) for s in states}
+            print(format_vanished(gone, listed, len(snapshot)))
             return 1
-        print(f"all {len(snapshot)} snapshot entities still exist")
+        print(f"all {len(snapshot)} snapshot entities have a provider")
         return 0
     if ns.dry_run:
         argv = ha_curl_argv(_ha_url("<ha-ip>", ns))
@@ -585,9 +628,10 @@ def _ha_arguments(parser: argparse.ArgumentParser) -> None:
     hasub.add_parser(
         "verify-entities",
         **verdict_help(
-            "assert every entity in state/external_entities.yml still exists live",
-            "every entity exists",
-            "an entity has vanished",
+            "assert something still provides every entity in state/external_entities.yml; an "
+            "entity Home Assistant only restored has no provider",
+            "every entity has a provider",
+            "an entity is absent or only restored",
         ),
     )
 

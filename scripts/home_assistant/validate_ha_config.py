@@ -22,8 +22,8 @@ an automation's own exclusion list, and `| float(0)` latches a zero the curve tr
 normal night.
 
 Only live HA can see a disappearance: `uv run python scripts/diagnostics/probe.py ha
-verify-entities` diffs the snapshot against live state and exits non-zero on anything that went
-away. It is a post-deploy gate in `ha-edit-automation` step 5, deliberately not a step here — this
+verify-entities` diffs the snapshot against live state and exits non-zero on anything that nothing
+provides, an entity Home Assistant only restored included. It is a post-deploy gate in `ha-edit-automation` step 5, deliberately not a step here — this
 script has no HA dependency by design, and acquiring one to close the gap would cost more than
 the gate does. A green run of this file is not evidence an entity is alive.
 

@@ -61,7 +61,7 @@ CRITICAL_RECEIVERS = ["discord", "email"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        25,
+        26,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",

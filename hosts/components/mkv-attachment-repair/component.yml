@@ -1,0 +1,34 @@
+# The mkv attachment repair on daniel-box as a packaged timer. CLAUDE.md beside this file holds the
+# rules and the contract.
+#
+# The services carry no OnFailure= alert: the state file's verdict is what pages. The repair keeps
+# `policy: manual`, so reconcile never restarts it in the middle of a header rewrite.
+units:
+  homelab-mkv-attachment-repair.service: {policy: manual}
+depends:
+  - ffmpeg
+  # mkvpropedit, which renames a font attachment in an mkv header without re-encoding.
+  - mkvtoolnix
+outputs:
+  - src: templates/mkv-attachment-repair.config.env.j2
+    path: /etc/autofix-fake-remux/config.env
+    owner: ubuntu
+    group: ubuntu
+    mode: "0600"
+    keys: [arr_discord_webhook_url]
+    persist: false
+    link: true
+files:
+  - {src: files/state_push.py, dst: /usr/lib/homelab/mkv-attachment-repair/state_push.py, mode: "0755"}
+  - {src: files/mkv_attachment_repair.py, dst: /usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py, mode: "0755"}
+  - {src: files/mkv_attachment_logic.py, dst: /usr/lib/homelab/mkv-attachment-repair/mkv_attachment_logic.py}
+  - {src: templates/mkv-attachment-repair-health.sh.j2, dst: /usr/lib/homelab/mkv-attachment-repair-health, mode: "0755"}
+  - {src: units/homelab-mkv-attachment-repair.service.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair.service}
+  - {src: units/homelab-mkv-attachment-repair.timer.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair.timer}
+  - {src: units/homelab-mkv-attachment-repair-health.service.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair-health.service}
+  - {src: units/homelab-mkv-attachment-repair-health.timer.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair-health.timer}
+enable:
+  homelab-mkv-attachment-repair.timer: timers.target
+  homelab-mkv-attachment-repair-health.timer: timers.target
+checks:
+  mkv-attachment-repair: {timer: homelab-mkv-attachment-repair-health.timer}

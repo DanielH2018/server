@@ -254,8 +254,9 @@ the code, so scan it before you close the terminal. Then land the changed file u
 `secrets/values/`. The device connects once the Pi has installed the new package, and the restart
 drops the other devices for a few seconds.
 
-The new config sends LAN traffic alone through the tunnel. Its DNS server is Pi-hole, which runs
-on the cluster. While the cluster is down, delete the `DNS` line in the app and use addresses.
+The new config sends LAN traffic alone through the tunnel. Its DNS server is `1.1.1.1`, because
+Pi-hole runs on the cluster and this VPN is for when the cluster is down. Public DNS holds the
+`.local` names too. While connected, the device gets no ad blocking from Pi-hole.
 
 ### Remove a device
 
