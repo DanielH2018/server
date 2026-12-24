@@ -1040,6 +1040,38 @@ healthy.
 - Scale the workload to 0, wait for the volume to read `detached`, and scale back. A rollout
   restart does not clear it.
 
+### `LonghornReplicasDisagree`
+
+Longhorn hashes every snapshot on both copies of a volume, on the schedule in
+`k3s_longhorn_snapshot_data_integrity_cronjob`. This fires when the hashes of one snapshot
+differ. One message lists every volume the check found.
+
+Do not delete or revert a snapshot, replica or volume. Report each volume to the operator.
+
+- Read which line each volume logged:
+  `uv run python scripts/diagnostics/probe.py loki-query '{namespace="longhorn-system"} |~ "FailedSnapshotDataIntegrityCheck|Detected corrupted replica"' --since 24h --limit 200 --timeout 30`
+- `FailedSnapshotDataIntegrityCheck` means that Longhorn could not tell which copy is right. It
+  marks neither copy bad and repairs nothing.
+- `Detected corrupted replica` means that Longhorn decided which copy is wrong. It marks that
+  copy bad and rebuilds it from the other one.
+- To find the app, run `kubectl get pv <volume>`. The CLAIM column names it.
+- The alert clears 6 hours after the last line. That says nothing about the copies: a volume
+  Longhorn did not repair can still disagree.
+
+### `LonghornVolumeDetachedWhileUnmounting`
+
+A pod on the other node waited for a volume, so Longhorn deleted the old pod's volume
+attachment. The old node may still have been unmounting the volume, and then the last writes
+are lost ([#13273](https://github.com/DanielH2018/server/issues/13273)). The alert names the
+old pod.
+
+Do not delete or revert a snapshot, replica or volume. Report the volume to the operator.
+
+- Read the volume's name from the line Longhorn logs just before the delete:
+  `uv run python scripts/diagnostics/probe.py loki-query '{namespace="longhorn-system"} |= "cleaning up volume attachment"' --since 24h --timeout 30`
+- Check the app's data, above all what it wrote just before the old pod stopped.
+- The alert clears 6 hours after the line. That does not mean the data is intact.
+
 ### `LonghornVolumesMissing`
 
 Either no `up{job="longhorn"}` series exists, so the scrape job is gone from `prometheus.yml`,
