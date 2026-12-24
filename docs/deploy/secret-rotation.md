@@ -98,9 +98,6 @@ operator runs it (**operator-only**). A hand edit breaks the file's SOPS MAC. CI
 refuses a hand-edited file, and a `.source` hash that no longer matches `secrets.yml`. A
 value changed with `sops set` therefore reaches the cluster only after `write` runs.
 
-The add-secret skill, `.claude/skills/add-secret/SKILL.md`, *Which stores the secret touches*,
-lists every store a secret can touch.
-
 ### Rotating a value the cluster reads
 
 A value can have several consumers Flux applies, as `peanut_password` does for homepage and
@@ -520,16 +517,15 @@ Each Authelia user has two SOPS keys: the plaintext password and its argon2 dige
 `authelia_password` pairs with `authelia_password_argon2`, and `authelia_claude_password` and
 `authelia_agent_password` pair with their `_argon2` keys the same way.
 `k8s/roles/authelia/templates/config/configuration.yml.j2` reads only the digests. A changed
-plaintext alone therefore changes no login. `scripts/secrets_mgmt/cluster_vars.py write`
-refuses a malformed or duplicated `_argon2` digest and a `:` in `mqtt_password_hash`, and names
-the key only. It cannot check that a digest matches its plaintext. This procedure does.
+plaintext alone therefore changes no login. `secret.py set` refuses a malformed `_argon2` digest
+and a `:` in `mqtt_password_hash`, and names the key only. It cannot check that a digest matches
+its plaintext. This procedure does.
 
 Each step handles a plaintext password, so the whole procedure is **operator-only**. Run it in a
 worktree on a branch, never in the primary checkout. Below, `KEY` stands for the plaintext's
 SOPS name.
 
-1. Set the new plaintext with `secret.py set "$KEY"`. Each plaintext has a file of its own, and
-   its digest is in `secrets.yml`.
+1. Set the new plaintext with `secret.py set "$KEY"`.
 2. Mint and validate the digest in a one-shot pod, because daniel-box has no Docker. The
    plaintext travels over stdin, so it never reaches the pod spec. The flags match the hashing
    block in `configuration.yml.j2`, and
@@ -547,21 +543,16 @@ SOPS name.
        authelia crypto hash validate --password "$pw" -- "$d" \
          | grep -qx "The password matches the digest." && printf "%s\n" "$d"' \
      | grep -x '\$argon2id\$v=19\$m=65536,t=3,p=4\$[A-Za-z0-9+/]*\$[A-Za-z0-9+/]*' \
-     | jq -R . \
-     | sops set --value-stdin secrets/secrets.yml "[\"${KEY}_argon2\"]"
+     | uv run python scripts/secrets_mgmt/secret.py set "${KEY}_argon2"
    ```
 
-   The pipeline prints nothing on success. A failed validation emits no digest, so `sops set`
-   receives nothing and changes nothing.
-3. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write`. The three `_argon2` keys
-   are in the cluster file, so a changed digest leaves its `.source` hash stale, and CI's
-   `cluster_vars.py check` refuses the PR until `write` runs. `write` also refuses a malformed
-   or duplicated digest, naming the key only. Commit the plaintext's file, `secrets.yml` and the
-   cluster files `write` rewrote in one commit, then open the PR.
-4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. The PR changes the cluster file, so `land.sh` waits on the `cluster-vars`
-   Kustomization and on every Kustomization that depends on it, as step 5 of *Rotating a
-   value the cluster reads* describes. The renderer stamps a `checksum/restart` annotation
-   on the authelia pod, which hashes the `.source` line of each key its Secret references.
+   A failed validation emits no digest, so `secret.py set` receives an empty value, refuses it
+   and changes nothing.
+3. Commit the plaintext's file and the digest's file in one commit, then open the PR.
+4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. `land.sh`
+   waits on the `cluster-vars` Kustomization, which carries each secret's file, and on every
+   Kustomization that depends on it. The renderer stamps a `checksum/restart` annotation
+   on the authelia pod, which hashes the ciphertext of each key its Secret references.
    The portal therefore rolls in the revision that carries the new value.
    For a `claude-agent` rotation, the same landing ships both halves: Flux applies the digest,
    and daniel-box's host package installs the plaintext. The two do not apply together. The
@@ -571,11 +562,10 @@ SOPS name.
 5. Log in as the rotated user.
 
 **To roll back a rotation,** revert the rotation commit, which restores both encrypted values
-and the cluster files together. The revert is a secrets-only PR too, so land it as
-in step 4.
+together. The revert is a secrets-only PR too, so land it as in step 4.
 
 **`authelia_claude_totp_secret` follows the same path without the minting step.** Set it with
-`sops set`, run `cluster_vars.py write`, and land as in step 4. The changed `authelia-config`
+`secret.py set`, and land as in step 4. The changed `authelia-config`
 Secret rolls the portal, and the `seed-claude-totp` init container re-seeds claude-ui's TOTP row
 on the new pod's start. Then run `uv run pytest -m ui -k two_factor`; a code derived from the
 new secret has to pass. The seed fails open, so a portal that is up does not prove the row

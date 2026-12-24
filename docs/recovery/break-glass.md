@@ -373,18 +373,18 @@ The decision recorded with H7.24b on 2026-10-30, and the ruling of 2026-11-09 (#
   [`docs/deploy/host-packages.md`](../deploy/host-packages.md#adding-a-host) gives it a
   creation rule for its own file only.
 - **daniel-box's two keys are one keypair.** H6.2 copied its user-home key to
-  `/etc/homelab/age.key`, so the public key that every rule names as daniel-box's opens both
-  `secrets.yml` and `secrets/hosts/daniel-box.sops.yaml`.
+  `/etc/homelab/age.key`, so the public key that every rule names as daniel-box's opens
+  `secrets.yml` and every file under `secrets/values/`.
 
 #### Re-keying a rebuilt daniel-box
 
 A rebuilt daniel-box with no copy of its old key gets a fresh one at script step 3. Until the
 fresh key is a recipient, the host decrypts nothing: `homelab-secrets` cannot render
-`/etc/rancher/k3s/etcd-s3.env` from its host file, and the operator cannot edit
-`secrets.yml`. Every step below is **operator-only**. Do them between the two script runs of
+`/etc/rancher/k3s/etcd-s3.env` from the files under `secrets/values/`, and the operator cannot
+edit any secret. Every step below is **operator-only**. Do them between the two script runs of
 [Rebuilding daniel-box](../deploy/host-packages.md#rebuilding-daniel-box). The second run builds
-`homelab-daniel-box` from the clone, and that package carries the host file, so the clone must
-already hold the re-keyed files.
+`homelab-daniel-box` from the clone, and that package carries the files of the secrets the host
+reads, so the clone must already hold the re-keyed files.
 
 1. Read the fresh public key, which script step 3 printed. To print it again, run
    `sudo age-keygen -y /etc/homelab/age.key`.

@@ -571,7 +571,7 @@ templated.
 Deriving a code puts the second factor under the same age key as the first. The dedicated
 identity makes that acceptable: the operator's enrollment is untouched, revoking Claude's reach
 into those services is deleting one block from the rendered `users_database.yml`, and
-rotating either credential is a `sops set` plus a deploy.
+rotating either credential is a `secret.py set` plus a deploy.
 
 `ui_login.py --totp <code>` still accepts a typed code, as break-glass for a seeded secret that
 has drifted from Authelia's own row.

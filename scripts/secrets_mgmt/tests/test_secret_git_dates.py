@@ -313,8 +313,7 @@ def test_a_new_value_in_its_own_file_is_a_rotation(moved_tools):
 def test_a_move_a_rename_and_a_new_reader_are_not_rotations(moved_tools):
     """Each one writes the file again, and the credential is the same one."""
     dates = derived_rotation_dates(moved_tools)
-    assert dates["moved"] == dt.date(2026, 1, 1)
-    assert "longhorn_b2_key_id" not in dates
+    assert not dates.keys() & {"moved", "longhorn_b2_key_id"}
     assert dates["fresh"] == dt.date(2026, 3, 1)
 
 

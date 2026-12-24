@@ -33,9 +33,9 @@ HOST_FILE = f"secrets/hosts/{HOST}.sops.yaml"
 SECRETS = "secrets/secrets.yml"
 PACKAGE = f"hosts/{HOST}/package.yml"
 
-# The equality fails until a new member is named, so the live check can never pass over an empty
-# set.
-LIVE_HOST_FILES: frozenset[str] = frozenset({"daniel-box"})
+# Empty while every host secret has a file of its own. The equality fails until a new member is
+# named.
+LIVE_HOST_FILES: frozenset[str] = frozenset()
 
 
 def enc(tag: str) -> str:

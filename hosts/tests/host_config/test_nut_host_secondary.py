@@ -50,17 +50,7 @@ SHUTDOWN_RESERVE_S = 300
 BLIP_RIDE_OUT_S = 300
 
 
-def daniel_box_package(tmp_path):
-    """daniel-box's package rendered against a stand-in ciphertext file.
-
-    The real `secrets/hosts/daniel-box.sops.yaml` is operator-written, so the render
-    reads a placeholder here; only the rendered templates are under test.
-    """
-    (tmp_path / "daniel-box.sops.yaml").write_text("placeholder: ENC[AES256_GCM,x]\n")
-    return host_mode.render_host("daniel-box", sops_dir=tmp_path)
-
-
-def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
+def test_daniel_boxs_package_names_the_pinned_clusterip():
     """A cross-node secondary cannot use the pod's loopback hostPort; it names the pinned Service.
 
     This pins the rendered Service and the rendered MONITOR line to `nut_k8s_cluster_ip`.
@@ -75,7 +65,7 @@ def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
         "nut service.yaml",
     )
     assert service["spec"]["clusterIP"] == "10.43.0.9"
-    package = daniel_box_package(tmp_path)
+    package = host_mode.render_host("daniel-box")
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     monitor = [
         ln
@@ -87,25 +77,22 @@ def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
 
 
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
-def test_a_ups_last_seen_in_alarm_or_off_is_not_presumed_dead(tmp_path, host):
+def test_a_ups_last_seen_in_alarm_or_off_is_not_presumed_dead(host):
     """upsmon's defaults power a host off at once when upsd goes away after either status.
 
     A restart of the nut pod drops the connection, so a worn-battery alarm would power off both
     nodes with mains on.
     """
-    if host == "daniel-box":
-        package = daniel_box_package(tmp_path)
-    else:
-        package = host_mode.render_host(host)
+    package = host_mode.render_host(host)
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     directives = package.files[template][0].decode().splitlines()
     assert "ALARMCRITICAL 0" in directives
     assert "OFFDURATION -1" in directives
 
 
-def test_daniel_boxs_watchdog_unit_loads_no_credential(tmp_path):
+def test_daniel_boxs_watchdog_unit_loads_no_credential():
     """M6 batch B4's Cutover-2 dropped the Kuma push, the only reader of the token."""
-    package = daniel_box_package(tmp_path)
+    package = host_mode.render_host("daniel-box")
     unit = package.files["/usr/lib/systemd/system/homelab-ups-watchdog.service"][0]
     assert b"LoadCredential=" not in unit
     # B4's token PR retired the token.

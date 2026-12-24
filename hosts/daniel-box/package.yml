@@ -1,10 +1,9 @@
 # daniel-box's host package. The secrets unit decrypts `k3s_readonly_token` into /run/credstore,
 # and homelab-k3s-restart loads it to read the API. Each secret this tree names is in its own file
-# under secrets/values/, or in secrets/hosts/daniel-box.sops.yaml, which
-# `host_secrets.py sync daniel-box` rewrites (operator-only).
+# under secrets/values/, which `secret.py set` writes.
 #
 # The UPS secondary (hosts/components/nut-secondary): its upsmon.conf output reads
-# `nut_monitor_password` from the same SOPS file. Listing the component is what arms this host.
+# `nut_monitor_password`. Listing the component is what arms this host.
 # daniel-box draws from daniel-server's UPS: a 16-core burn here moved `upsc` ups.load by ~5
 # points (~45 W). Without the secondary, a power cut hard-cuts etcd, Longhorn's primary
 # replicas, Traefik, Prometheus and LAN DNS at battery end. Arming a further host is not a lone
@@ -18,7 +17,7 @@
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
 # purge and, as `has_fwupd` is true only here, the firmware update; this host has no Docker) and
 # ufw (ssh-firewall). The scans and the reboot read one more credential,
-# `healthchecks_ping_key` (`host_secrets.py sync daniel-box`, operator-only).
+# `healthchecks_ping_key`.
 #
 # The host baseline is the same components as daniel-pi and daniel-server: `host-hardening` ships
 # the sudo cache, auditd's rules, the module blacklist, the core-dump drop-in, the apport drop-in,
@@ -28,8 +27,7 @@
 # The k3s server's host half: `k3s-server` carries Longhorn's packages, the read-only
 # kubeconfig, the inotify key, the join rules declared `keep` and the address pin, whose wifi half
 # reads `wifi_ssid` and `wifi_password`. `k3s-host-dns` holds the resolver and the host forwarder, and
-# `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`
-# (`host_secrets.py sync daniel-box`, operator-only).
+# `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`.
 #
 # The Renovate pair, mkv-attachment-repair and the two GitHub checks (their components) read three
 # more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url.
