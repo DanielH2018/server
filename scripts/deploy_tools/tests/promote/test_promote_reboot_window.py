@@ -8,6 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_reboot_window
 """
 
 import dataclasses
+import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -244,7 +245,9 @@ def test_a_merge_inside_the_window_gives_up_from_its_end_not_from_the_merge(caps
 
     outside = Sim(polls=[at(P)])
     assert outside.wait().verdict == "gave-up"
-    assert outside.sleeps * promote_wait.POLL_S == promote_wait.LAND_WAIT_TIMEOUT_S
+    assert outside.sleeps == math.ceil(
+        promote_wait.LAND_WAIT_TIMEOUT_S / promote_wait.POLL_S
+    )
 
 
 def test_land_waits_live_window_is_the_widest_any_t_has():

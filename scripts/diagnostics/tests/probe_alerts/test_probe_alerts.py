@@ -1,6 +1,7 @@
 """`probe.py alerts`, firing history from `ALERTS`, and the Loki transport `loki-query` uses."""
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -124,6 +125,27 @@ def test_run_query_sends_the_step_to_loki():
     )
     assert metrics.run_query(ns, seen.client) == 0
     assert _query_params(seen[0])["step"] == ["5m"]
+
+
+def test_a_step_as_long_as_a_fixed_day_asks_for_one_value_at_its_end():
+    seen = _Seen()
+    argv = ["loki-query", 'count_over_time({job="k8s"}[1d])', "--step", "1d"]
+    argv += ["--since", "2026-12-22T06:30", "--until", "2026-12-23T06:30"]
+    assert (
+        metrics.run_query(subcommands.build_parser().parse_args(argv), seen.client) == 0
+    )
+    assert "/loki/api/v1/query?" in seen[0]
+    end = datetime(2026, 12, 23, 6, 30, tzinfo=UTC).timestamp()
+    assert _query_params(seen[0])["time"] == [str(int(end * 1e9))]
+
+
+def test_a_log_query_with_a_long_step_still_reads_a_range():
+    seen = _Seen()
+    argv = ["loki-query", '{job="k8s"} |= "x"', "--since", "1h", "--step", "1h"]
+    assert (
+        metrics.run_query(subcommands.build_parser().parse_args(argv), seen.client) == 0
+    )
+    assert "/loki/api/v1/query_range?" in seen[0]
 
 
 def test_run_query_without_since_sends_no_window():

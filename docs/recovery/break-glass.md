@@ -652,7 +652,10 @@ Steps:
    and *Preparing the installer on either node* grows it. No drill has run this procedure on hardware. Once
    daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Bring back each shed
    service by the shed scenario's step 4, below: it reads `DEPLOY_HOLD` first, then resumes
-   each flux-owned service. The rescheduled pods stay on daniel-box until their next rollout.
+   each flux-owned service.
+6. Once daniel-server is Ready, move the rescheduled pods back. They stay on daniel-box until
+   something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
+   [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
 
 ### Scenario: daniel-pi must be rebuilt from a blank SD card
 
@@ -1021,6 +1024,9 @@ power-off, while someone can still press the power button.
 7. If a planned shutdown set the wake hold, clear it once both nodes are up:
    `ssh daniel-pi /usr/lib/homelab/pi-power-wake release`. `PiPowerWakeHeld` fires for a hold that
    is more than a day old.
+8. If daniel-server went down first or came back last, its pods may have moved to daniel-box, and
+   they stay there. Once both nodes are Ready, move them back by
+   [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
 
 #### Images damaged by the power loss
 

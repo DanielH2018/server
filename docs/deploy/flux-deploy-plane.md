@@ -125,17 +125,28 @@ reconcile is an apply that changes nothing.
 
 **Dependency requeues add more reconcile attempts than the applies do.** When `prod` moves,
 a Kustomization whose dependency has not yet applied the new revision reads
-`DependencyNotReady`. It requeues every 30 seconds, the `--requeue-dependency` default, until
-the dependency is Ready (*The timeout follows the chain*). Each attempt patches the
+`DependencyNotReady`. It requeues every 10 seconds, the `--requeue-dependency` the flux role
+sets, until the dependency is Ready (*The timeout follows the chain*). Each attempt patches the
 Kustomization's status, but it builds nothing and applies nothing. The deepest chain ends
 requeue most, and a Kustomization with no `dependsOn` never requeues. The requeues are
 accepted too. A longer `--requeue-dependency` would cut them, but each `dependsOn` hop of
-every rollout could then wait up to that longer interval. `chained_timeout.py` also sizes `verify`'s wait from
-the default, and `scripts/deploy_tools/tests/promote/test_chained_timeout.py` fails a vendored install
-or role default that sets the flag.
+every rollout could then wait up to that longer interval. The role gives the controller a
+2-CPU limit to pay for the short interval. The controller's throttled share is the share of its
+CPU periods that hit the limit. If that share goes above 20% over a day, return the flag to 30
+seconds. This prints the share, from 0 to 1:
+
+```bash
+uv run python scripts/diagnostics/probe.py metric \
+  'sum(increase(container_cpu_cfs_throttled_periods_total{namespace="flux-system",pod=~"kustomize-controller.*",container="manager"}[1d])) / sum(increase(container_cpu_cfs_periods_total{namespace="flux-system",pod=~"kustomize-controller.*",container="manager"}[1d]))'
+```
+
+`chained_timeout.py` sizes `verify`'s wait from the same interval, and
+`scripts/deploy_tools/tests/promote/test_chained_timeout.py` fails when it differs from the flag
+the role renders.
 
 The rate follows the merge rate on master, so it has no fixed value. One hour of
-the Kustomize controller's log on 2026-11-14, from 07:51Z to 08:51Z, held 8 `prod` revisions:
+the Kustomize controller's log on 2026-11-14, from 07:51Z to 08:51Z, held 8 `prod` revisions.
+The interval was 30 seconds in that hour:
 
 - 1062 `Reconciliation finished` lines, about 8.5 per Kustomization: one per revision, plus
   one interval pass after a 10-minute gap.
@@ -1301,7 +1312,7 @@ only after its dependencies finish, so the wait sums four terms, with the soak b
   name. A changed name on the path counts its own `timeout`. An unchanged ancestor counts no
   `timeout`: Flux still waits for it to reconcile T, but its apply changes nothing, and a
   healthy one passes its health check at once. Each edge on the path counts one
-  `--requeue-dependency` interval, 30 seconds by default. A Kustomization whose dependency is
+  `--requeue-dependency` interval, 10 seconds. A Kustomization whose dependency is
   not Ready requeues after that interval and no sooner. The walk covers every Kustomization in
   the bundle, so `cluster-vars` counts whenever it sits on the path.
 - **The queueing term.** The smaller of two bounds on when the last changed name, dependents
@@ -1324,10 +1335,10 @@ only after its dependencies finish, so the wait sums four terms, with the soak b
 - **The `OCIRepository` interval**, 1 minute.
 - **The largest `retryInterval`**, 2 minutes on every Kustomization the renderer writes.
 
-The root `homelab`'s 5-minute `timeout` is the floor of the first two terms. The flux role
-leaves `--requeue-dependency` at its default, and
-`scripts/deploy_tools/tests/promote/test_chained_timeout.py` fails a vendored install or role default
-that sets it. `tests/k8s/workloads/test_flux_role.py` holds `chained_timeout.CONCURRENT` equal to
+The root `homelab`'s 5-minute `timeout` is the floor of the first two terms.
+`scripts/deploy_tools/tests/promote/test_chained_timeout.py` holds
+`chained_timeout.REQUEUE_DEPENDENCY_S` equal to the `--requeue-dependency` the flux role
+renders. `tests/k8s/workloads/test_flux_role.py` holds `chained_timeout.CONCURRENT` equal to
 the `--concurrent` the role renders, less the soak's worker.
 A `dependsOn` naming a Kustomization the bundle does not hold, or a cycle, fails `verify`
 with no verdict, and `settle` holds it as `<T> unverified`.

@@ -349,6 +349,45 @@ groups:
             homelab-claude-weekly-summary.timer` and `journalctl -t claude-weekly-summary`. If
             you disabled the timer on purpose, delete this rule.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeweeklysummarynotreporting
+      # 612000s is a week plus two hours. The absent arm carries the 28-day history guard, because no
+      # file exists until the first Sunday after a host's package installs the timer.
+      - alert: ClaudeUpdateFailed
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="claude-update",origin="${host}"} == 0
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: the weekly Claude Code update failed.'
+          description: >-
+            claude-update on ${host} ended with status=down: `claude update` failed, ran past its
+            limit, or left a version that does not start. Batches keep the version from before
+            the run. Read `journalctl -t claude-update` on ${host}.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
+      - alert: ClaudeUpdateNotReporting
+        hosts: [daniel-box]
+        expr: |
+          (
+              time() - homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"} > 612000
+            or
+              (
+                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"}[612000s])
+                and on ()
+                  present_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"}[2419200s])
+              )
+          )
+          unless on (origin) (up{job="${job}"} == 0)
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: the weekly Claude Code update has stopped reporting.'
+          description: >-
+            No claude-update verdict newer than 170 hours from ${host}, so nothing confirms that
+            its Claude Code is still updated. Read `systemctl status homelab-claude-update.timer`
+            and `journalctl -t claude-update`. If you disabled the timer on purpose, delete this
+            rule.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatenotreporting
       # These rules are the pager for the two k3s crons. Each check has the DiskHealth pair:
       # `Failed` reads the verdict, and `NotReporting` reads the file's age. The deadline
       # literal in a NotReporting rule equals the DEADLINE_S its producer renders, and

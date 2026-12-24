@@ -152,6 +152,15 @@ def hardened_security_context(
     }
 
 
+def go_heap_cap(mem_limit_mib: int) -> Manifest:
+    """The `env` entry that caps a Go container's heap at three quarters of its memory limit.
+
+    Go grows the heap to twice what is live before it collects, and it does not read the
+    container's limit. The other quarter is for memory the runtime does not count.
+    """
+    return {"name": "GOMEMLIMIT", "value": f"{mem_limit_mib * 3 // 4}MiB"}
+
+
 def container_resources(
     cpu_limit: object,
     mem_limit: object,
