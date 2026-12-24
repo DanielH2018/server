@@ -100,6 +100,7 @@ on:
       - "scripts/secrets_mgmt/cluster_vars_check.py"
       - "scripts/validate/render_lib/shell.py"
       - "scripts/validate/validate_lib/host_specs.py"
+      - "scripts/validate/validate_lib/scratch.py"
       - "scripts/validate/validate_lib/shell_lint.py"
       - "scripts/validate/validate_lib/shipped_render.py"
   workflow_dispatch:
