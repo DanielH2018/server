@@ -17,6 +17,7 @@ Typical usage example:
     rows = sensor_rows(day, history)
 """
 
+import logging
 import time
 import urllib.error
 import urllib.parse
@@ -26,6 +27,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from .prom_rollup import read_json
+
+log = logging.getLogger(__name__)
 
 HA_URL = "http://home-assistant.homelab.svc.cluster.local:8123"
 # The recorder's purge_keep_days (k8s/roles/home-assistant/files/configuration.yaml).
@@ -64,13 +67,14 @@ class Sensor:
       entity_id: The HA entity.
       bounds: The range every value must fall in, inclusive, in the entity's own unit.
       total: Whether the state is a cumulative counter, whose daily increase is kept.
-      max_unavailable_s: The most a day may spend `unavailable` or `unknown`.
+      offline_detector: The HA detector that alerts when the sensor's device is offline. The
+        check logs an outage of every sensor that shares it, instead of failing on it.
     """
 
     entity_id: str
     bounds: tuple[float, float]
     total: bool = False
-    max_unavailable_s: int = 4 * 3600
+    offline_detector: str | None = None
 
 
 FAHRENHEIT = (30.0, 110.0)
@@ -78,15 +82,47 @@ PERCENT = (0.0, 100.0)
 WATTS = (0.0, 3000.0)
 KWH = (0.0, 1_000_000.0)
 
+# The most a day may spend `unavailable` or `unknown` before the sensor counts as out.
+MAX_UNAVAILABLE_S = 4 * 3600
+
+AIRGRADIENT_OFFLINE = "binary_sensor.bedroom_airgradient_offline"
+FP300_OFFLINE = "binary_sensor.bedroom_fp300_offline"
+
 SENSORS = (
-    Sensor("sensor.bedroom_airgradient_one_temperature", FAHRENHEIT),
-    Sensor("sensor.bedroom_airgradient_one_humidity", PERCENT),
-    Sensor("sensor.bedroom_airgradient_one_carbon_dioxide", (300.0, 10000.0)),
-    Sensor("sensor.bedroom_airgradient_one_pm2_5", (0.0, 1000.0)),
-    Sensor("sensor.bedroom_airgradient_one_voc_index", (0.0, 500.0)),
-    Sensor("sensor.aqara_fp300_temperature", FAHRENHEIT),
-    Sensor("sensor.aqara_fp300_humidity", PERCENT),
-    Sensor("sensor.aqara_fp300_illuminance", (0.0, 100000.0)),
+    Sensor(
+        "sensor.bedroom_airgradient_one_temperature",
+        FAHRENHEIT,
+        offline_detector=AIRGRADIENT_OFFLINE,
+    ),
+    Sensor(
+        "sensor.bedroom_airgradient_one_humidity",
+        PERCENT,
+        offline_detector=AIRGRADIENT_OFFLINE,
+    ),
+    Sensor(
+        "sensor.bedroom_airgradient_one_carbon_dioxide",
+        (300.0, 10000.0),
+        offline_detector=AIRGRADIENT_OFFLINE,
+    ),
+    Sensor(
+        "sensor.bedroom_airgradient_one_pm2_5",
+        (0.0, 1000.0),
+        offline_detector=AIRGRADIENT_OFFLINE,
+    ),
+    Sensor(
+        "sensor.bedroom_airgradient_one_voc_index",
+        (0.0, 500.0),
+        offline_detector=AIRGRADIENT_OFFLINE,
+    ),
+    Sensor(
+        "sensor.aqara_fp300_temperature", FAHRENHEIT, offline_detector=FP300_OFFLINE
+    ),
+    Sensor("sensor.aqara_fp300_humidity", PERCENT, offline_detector=FP300_OFFLINE),
+    Sensor(
+        "sensor.aqara_fp300_illuminance",
+        (0.0, 100000.0),
+        offline_detector=FP300_OFFLINE,
+    ),
     Sensor("sensor.outdoor_pm2_5", (0.0, 1000.0)),
     Sensor("sensor.air_purifier_power", WATTS),
     Sensor("sensor.airgradient_lamp_power", WATTS),
@@ -226,23 +262,39 @@ def quality_problems(
 ) -> list[str]:
     """Every reason the day's `sensor_daily` rows are not trustworthy; empty when they are.
 
+    An outage of every sensor that shares an `offline_detector` is logged, not returned, because
+    HA alerts on the device. The detector does not see one sensor out while its device still
+    reports, so that fails the day. A broken import does too, because it also loses the
+    sensors that have no detector.
+
     Args:
       day: The day checked.
       rows: The day's rows, read back from the warehouse.
       sensors: The sensors the day must hold.
     """
     by_entity = {row["entity_id"]: row for row in rows}
-    problems = []
+    outages = {}
     for sensor in sensors:
         row = by_entity.get(sensor.entity_id)
         name = sensor.entity_id
         if row is None:
-            problems.append(f"{day}: no row for {name}")
+            outages[name] = f"{day}: no row for {name}, so it was unavailable all day"
+        elif row["unavailable_s"] > MAX_UNAVAILABLE_S:
+            minutes = row["unavailable_s"] // 60
+            outages[name] = f"{day}: {name} was unavailable for {minutes} minutes"
+    reporting = {s.offline_detector for s in sensors if s.entity_id not in outages}
+    problems = []
+    for sensor in sensors:
+        row = by_entity.get(sensor.entity_id)
+        name = sensor.entity_id
+        outage = outages.get(name)
+        detector = sensor.offline_detector
+        if outage and detector and detector not in reporting:
+            log.warning("%s; %s covers its device", outage, detector)
+        elif outage:
+            problems.append(outage)
+        if row is None:
             continue
-        if row["unavailable_s"] > sensor.max_unavailable_s:
-            problems.append(
-                f"{day}: {name} was unavailable for {row['unavailable_s'] // 60} minutes"
-            )
         low, high = sensor.bounds
         if not low <= row["min"] <= row["max"] <= high:
             problems.append(

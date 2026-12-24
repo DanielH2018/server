@@ -331,8 +331,8 @@ def jellyfin(ctx: Context) -> Manifest:
 def loki_homelab(ctx: Context) -> Manifest:
     """The homelab loki's callers, not the observability `loki` (`loki_callers`); both listen on 3100.
 
-    Callers beyond the baseline: airflow-task, alloy (both nodes), homelab-mcp,
-    monitor-bridge, valheim-stats, and grafana from the observability namespace.
+    Callers beyond the baseline: alloy (both nodes), homelab-mcp, monitor-bridge,
+    valheim-stats, and grafana from the observability namespace.
     """
     # DECIDED: loki-homelab admits grafana from the observability namespace, so this fence
     # stays bespoke.
@@ -348,7 +348,6 @@ def loki_homelab(ctx: Context) -> Manifest:
         [
             rule(
                 [
-                    app("airflow-task"),
                     app("alloy"),
                     app("homelab-mcp"),
                     app("monitor-bridge"),

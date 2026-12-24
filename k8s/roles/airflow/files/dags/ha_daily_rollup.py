@@ -1,9 +1,10 @@
 """Daily Home Assistant sensor history: air quality, temperatures and plug power and energy.
 
 One run per UTC day. `load` replaces the day's rows in `ha.sensor_daily`, one per declared
-sensor; `check` reads them back and fails the run on a missing sensor, a long outage or a value
-out of bounds. The recorder keeps seven days, so a day older than that is skipped, and an
-outage of the DAG longer than that loses days for good.
+sensor; `check` reads them back and fails the run on a value out of bounds, or on a missing
+sensor or a long outage, unless every sensor of a device Home Assistant alerts on is out. The
+recorder keeps seven days, so a day older than that is skipped, and an outage of the DAG longer
+than that loses days for good.
 """
 
 import os

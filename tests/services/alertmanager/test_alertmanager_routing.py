@@ -123,7 +123,7 @@ ROUTED = [
     ("pi-checks.yaml", 14, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
     (
         "pod-producers.yaml",
-        8,
+        7,
         {
             "CrowdSecAppSecVerifyFailed",
             "CrowdSecJobStale",

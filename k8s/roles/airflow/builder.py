@@ -1,4 +1,4 @@
-"""airflow's manifests: four Deployments, the task pod template, a CronJob and their fences."""
+"""airflow's manifests: four Deployments, the task pod template and their fences."""
 
 from collections.abc import Mapping, Sequence
 
@@ -16,7 +16,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     callers = netpol_callers(entry)
     return {
         "admission-policy.yaml": task_pod_policy(ctx),
-        "cronjob-db-clean.yaml": [db_clean_cronjob(ctx)],
         "deployment-dag-processor.yaml": [dag_processor_deployment(ctx)],
         "deployment-scheduler.yaml": [scheduler_deployment(ctx, health["port"])],
         "deployment.yaml": [api_deployment(ctx)],
@@ -30,7 +29,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                     "airflow-scheduler",
                     "airflow-dag-processor",
                     "airflow-task",
-                    "airflow-db-clean",
                 ],
                 postgres.upgrade(ctx, "airflow_k8s"),
             )
@@ -334,48 +332,6 @@ def dag_processor_deployment(ctx: Context) -> Manifest:
     return _platform_deployment(ctx, "RollingUpdate", init, container)
 
 
-def db_clean_cronjob(ctx: Context) -> Manifest:
-    uid = ctx["airflow_k8s_uid"]
-    keep_days = ctx["airflow_k8s_db_clean_keep_days"]
-    cutoff = f"$(date -u -d '{keep_days} days ago' +%Y-%m-%dT%H:%M:%S+00:00)"
-    # --skip-archive: without it the deleted rows move to `_airflow_deleted__*` tables in
-    # the same database.
-    clean = f'exec airflow db clean --clean-before-timestamp "{cutoff}" --skip-archive --yes'
-    resources = workload.container_resources("1", "768Mi", "50m", "256Mi")
-    container = _container(ctx, "airflow-db-clean", ["bash", "-c", clean], resources)
-    shell = _pod_shell(uid)
-    labels = {"app": "airflow-db-clean", "netpol-baseline": "enforced"}
-    pod = {
-        "restartPolicy": "Never",
-        **shell,
-        "containers": [container],
-        "volumes": _volumes(),
-    }
-    suspend = {"suspend": True} if _postgres_migrating(ctx) else {}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "airflow-db-clean", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **suspend,
-            "schedule": ctx["airflow_k8s_db_clean_schedule"],
-            "timeZone": "UTC",
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 1,
-            "jobTemplate": {
-                "spec": {
-                    "activeDeadlineSeconds": 1800,
-                    "ttlSecondsAfterFinished": 86400,
-                    "backoffLimit": 0,
-                    "template": {"metadata": {"labels": labels}, "spec": pod},
-                }
-            },
-        },
-    }
-
-
 def pod_template_configmap(ctx: Context) -> Manifest:
     """The ConfigMap holding the Pod the KubernetesExecutor starts each task from."""
     uid = ctx["airflow_k8s_uid"]
@@ -598,15 +554,10 @@ def _account(ctx: Context, name: str, automount: bool | None = None) -> Manifest
     }
 
 
-def _grant(
-    ctx: Context, name: str, rules: list[Manifest], namespace: str | None = None
-) -> list[Manifest]:
-    """A Role `name` holding `rules`, bound to the ServiceAccount `name`.
-
-    `namespace` is where the grant applies, and the account's own for None.
-    """
+def _grant(ctx: Context, name: str, rules: list[Manifest]) -> list[Manifest]:
+    """A Role `name` holding `rules`, bound to the ServiceAccount `name`."""
     group = "rbac.authorization.k8s.io"
-    metadata = {"name": name, "namespace": namespace or ctx["k8s_namespace"]}
+    metadata = {"name": name, "namespace": ctx["k8s_namespace"]}
     subject = {
         "kind": "ServiceAccount",
         "name": name,
@@ -636,7 +587,6 @@ def _rule(group: str, resource: str, *verbs: str) -> Manifest:
 def rbac(ctx: Context) -> list[Manifest]:
     pod_log = _rule("", "pods/log", "get")
     launch = _rule("", "pods", "create", "get", "list", "watch", "patch", "delete")
-    volumes = _rule("longhorn.io", "volumes", "list")
     return [
         _account(ctx, "airflow-scheduler"),
         *_grant(
@@ -648,6 +598,4 @@ def rbac(ctx: Context) -> list[Manifest]:
         *_grant(ctx, "airflow-api", [_rule("", "pods", "get", "list"), pod_log]),
         # Task pods: no Kubernetes grant, and the pod template mounts no token.
         _account(ctx, "airflow-task", automount=False),
-        _account(ctx, "airflow-longhorn-reader", automount=False),
-        *_grant(ctx, "airflow-longhorn-reader", [volumes], namespace="longhorn-system"),
     ]

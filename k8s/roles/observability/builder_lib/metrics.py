@@ -212,7 +212,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         read("", "services"),
         # For the soak, snapshot and verify Job durations a landing waits on.
         read("batch", "jobs"),
-        # For kube_cronjob_status_last_successful_time alone, pi-peer-backup's run clock.
+        # For the two kube_cronjob_status_* run clocks that files/rules/pods.yaml reads.
         read("batch", "cronjobs"),
         # For kube_configmap_annotations alone, and one annotation of it: the
         # `homelab/check-verdict` pi-peer-backup patches onto its verdict ConfigMap. A list

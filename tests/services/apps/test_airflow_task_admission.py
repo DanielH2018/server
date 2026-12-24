@@ -24,8 +24,6 @@ from renderer.renderer_lib.images import GHCR
 
 DAGS = K8S_ROLES / "airflow" / "files" / "dags"
 SCHEDULER = "system:serviceaccount:homelab:airflow-scheduler"
-# It lists Longhorn volumes, so its pod mounts a token and runs as a ServiceAccount of its own.
-OUTSIDE_THE_POLICY = {"backup_spend_rollup"}
 
 
 def _doc(kind: str, name: str) -> dict:
@@ -122,8 +120,8 @@ def test_every_pod_a_dag_asks_for_is_admitted(overrides: dict[str, list[dict]]) 
     # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     assert {"ha_daily_rollup", "sports_dbt", "nfl_pbp"} <= overrides.keys()
     assert all(overrides.values()), overrides
-    for dag in overrides.keys() - OUTSIDE_THE_POLICY:
-        for override in overrides[dag]:
+    for dag, tasks in overrides.items():
+        for override in tasks:
             pod = _merged(override)
             for operation, new, old in (
                 ("CREATE", pod, None),
