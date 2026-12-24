@@ -561,13 +561,18 @@ cases both as two shards and as three. The table gives the median of three runs:
 
 The third shard therefore costs one more runner and about 72 runner-seconds on a run with a
 host change, and saves about 28 s of it. A run with no host change skips the job and pays
-nothing. No layout was measured beside a full run's other jobs.
+nothing.
 
-**The 30 s settle is the largest step left in each node group.** `SETTLE_SECONDS` in
+**`host_packages` still ends the run.** Dispatched run 51656904229 had both changes and ran
+every job. Its last `host_packages` leg ended 250 s in, its last `pytest` leg 174 s in, and the
+build job, which every cases leg waits for, 92 s in. In run 51642766071, before both changes,
+the last leg ended 299 s in. The slowest leg's cases took 105 s, on daniel-box's install.
+
+**The 30 s settle is the largest fixed step left in each node group.** `SETTLE_SECONDS` in
 `node_package_case.py` waits for a forked service that dies, or for a restart loop, to show.
 A shorter wait gives up part of that check, so changing it needs the operator's ruling
-([#13427](https://github.com/DanielH2018/server/issues/13427)). `by_hand` ran 92 to 101 s on
-the third shard, so a shorter settle alone moves the job's end by only a few seconds.
+([#13427](https://github.com/DanielH2018/server/issues/13427)). `by_hand` bounds the third shard
+at 72 to 101 s over the four runs with the exclusion, so it limits what a shorter settle saves.
 
 ### A pull-request run with a host change, measured
 
