@@ -21,7 +21,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   channel and major, so a 3.x stable or nightly tag is never offered, and a bump waits for a
   tick on the dependency dashboard. Lidarr cannot move from develop, nightly or the plugins
   branch back to an older stable without restoring its database, so a branch change is a
-  decision, not an image bump. *Rolling back Lidarr* below has the way back to 3.x.
+  decision, not an image bump. *Rolling back Lidarr* below says until when 3.x can come back.
 - **The API key comes from SOPS.** `lidarr_api_key` reaches the pod through the
   `lidarr-exportarr` Secret (`k8s/roles/lidarr/defaults/main.yml:render_secrets`), and the
   `api_key_secret` argument of `scripts/renderer/builders/servarr.py:deployment` sets
@@ -197,18 +197,19 @@ the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py
 
 ## Rolling back Lidarr
 
-**The last way back to Lidarr 3 is Lidarr's own zip of 2026-12-18, and Lidarr deletes it about
-2027-01-15.** The operator must download it before then: System, Backup, the file whose name holds
-`v3.1.6.5079` and `2026.12.18`. Lidarr wrote it at 13:31 UTC, hours before the move to 4.0 merged.
-No snapshot of a 3.x `lidarr-config` is left, because the `lidarr-snapshot` Job keeps the newest
-three and all three hold a 4.0 database. The Saturday backups of `lidarr-backups` also hold the
-zip, and B2 prunes the last of them about 2027-01-23. After that, a 3.x Lidarr starts empty.
+**After about 2027-01-15 there is no way back to Lidarr 3 with its data.** The operator chose on
+2026-12-24 to keep no copy. Lidarr's own zip of 2026-12-18 is the last 3.x database, and
+Lidarr deletes it about 2027-01-15. Its name holds `v3.1.6.5079` and `2026.12.18`. B2 prunes the
+last Saturday backup that holds it about 2027-01-23. No 3.x snapshot of `lidarr-config` is left.
+From then on, a 3.x Lidarr starts empty, so fix a fault in 4.x forward.
+
+The steps below work only while that zip exists.
 
 Lidarr 4 migrates `lidarr.db` one way, so a 3.x image needs an empty `lidarr-config` and then the
 zip. Every step is operator-only, and nobody has run them:
 
-1. Download the zip, as above. To be able to return to 4.0, also take a zip with Backup Now and
-   download it, because step 3 destroys the 4.0 database.
+1. Download the zip: System, Backup, the file named above. To be able to return to
+   4.0, also take a zip with Backup Now and download it, because step 3 destroys the 4.0 database.
 
 2. Suspend `lidarr-snapshot`, then `lidarr`, with the command in step 1 of
    `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*.
