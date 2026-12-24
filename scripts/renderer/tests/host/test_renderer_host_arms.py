@@ -69,7 +69,7 @@ ACCEPTED = [
     "modules-load",
     "reboot",
     "reload:ssh.service",
-    "try-restart:fail2ban.service",
+    "try-restart:rsyslog.service",
     "manual:docker.service",
 ]
 REFUSED = [

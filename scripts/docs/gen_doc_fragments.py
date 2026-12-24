@@ -66,14 +66,12 @@ from docs.fragment_readers import (
     container_udp_port,
     hosts_listing_component,
     module_constant,
-    parse_jails,
 )
 from docs.fragment_renderers import (
     render_autodeploy_coverage,
     DeadmanInputs,
     render_deadman_cadences,
     render_etcd_offbox_retention,
-    render_fail2ban_jails,
     render_lan_addresses,
     render_longhorn_tiers,
     render_record_keys,
@@ -116,14 +114,6 @@ PI_PEER_ROLE = K8S_ROLES / "pi-peer-backup"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
 PI_DOCKER = REPO / "hosts" / "components" / "pi-docker"
 WORKTREE_SWEEP = REPO / "hosts" / "components" / "worktree-sweep"
-FAIL2BAN_CONF = (
-    REPO
-    / "hosts"
-    / "components"
-    / "fail2ban"
-    / "templates"
-    / "fail2ban_homelab.conf.j2"
-)
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
 K3S_SERVER_COMPONENT = REPO / "hosts" / "components" / "k3s-server" / "component.yml"
@@ -238,12 +228,6 @@ def _deadman() -> tuple[str, list[str]]:
     ]
 
 
-def _fail2ban() -> tuple[str, list[str]]:
-    return render_fail2ban_jails(parse_jails(FAIL2BAN_CONF.read_text())), [
-        "hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2"
-    ]
-
-
 def _lan() -> tuple[str, list[str]]:
     estate = Estate()
     group = estate.group_vars
@@ -288,7 +272,6 @@ FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "secret-tiers": _secrets,
     "record-keys": _record_keys,
     "deadman-cadences": _deadman,
-    "fail2ban-jails": _fail2ban,
     "lan-addresses": _lan,
 }
 

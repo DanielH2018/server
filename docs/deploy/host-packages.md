@@ -173,7 +173,7 @@ carries `activate:`, and reconcile runs that action in step 3b when the installe
 changes. The grammar and the validations are the docstring of
 `hosts/lib/reconcile_lib/activate.py`.
 
-- **A validation failure is a fault.** `sshd -t` or `fail2ban-client -t` fails, or reconcile
+- **A validation failure is a fault.** `sshd -t` or `rsyslogd -N1` fails, or reconcile
   cannot parse a sysctl or journald file. The running service stays as it was, the run exits 1,
   the host holds, and reconcile writes `/run/homelab/validate-failed`. The next run that passes
   every validation removes the flag. `homelab-reboot.timer`, which H7.7 adds, refuses to reboot
