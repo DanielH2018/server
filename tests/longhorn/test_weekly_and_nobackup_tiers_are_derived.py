@@ -41,12 +41,12 @@ _REPLACED_WEEKLY = {
     "homelab/maintainerr-data": 1,
     "homelab/qui-config": 4,
     "homelab/jupyterlab-work": 1,
+    "homelab/jellyfin-config": 1,
 }
 
 _REPLACED_NOBACKUP = frozenset(
     {
         "homelab/scrutiny-influxdb-data",
-        "homelab/jellyfin-config",
         "homelab/lidarr-config",
         "homelab/crowdsec-db",
         "homelab/code-server-config",

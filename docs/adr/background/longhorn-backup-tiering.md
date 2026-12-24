@@ -75,12 +75,13 @@ listed here.
 - `code-server-workspace`: replaced `code-server-config` on 2026-08-16 (see below).
 - `code-server-config` (no backup): the deviation below was reversed once its cost was
   measured.
-- `jellyfin-config` (no backup since 2026-12-05): `transcodes/` was already an emptyDir, and
+- `jellyfin-config`: `transcodes/` was already an emptyDir, and
   `metadata/People/` moved to a `media-data` subPath on 2026-12-03. The rest still uploaded
   0.74 to 0.84 GB a week from scattered database writes on a 0.43 GB filesystem, and B2 stayed
   above 75% of its storage cap. The operator ruled on 2026-12-05 that a library rescan is an
-  acceptable rebuild. Moving it off the weekly tier strands its existing B2 backups under no
-  retain, so the operator deletes its BackupVolume by hand.
+  acceptable rebuild, and took the claim off backup. The operator reversed that on 2026-12-24,
+  because B2 held 4.80 GB of 10 GB: the claim is on the Monday shard, so users, watch history
+  and plugin settings survive a lost volume.
 - `sonarr-config`, `radarr-config`, `prowlarr-config`, `bazarr-config`, `qbittorrent-config`:
   MediaCover, logs and Definitions stay, because the weekly cadence bounds them.
 - `lidarr-config` (no backup since 2026-12-06): `MediaCover/` moved to a `media-data` subPath
