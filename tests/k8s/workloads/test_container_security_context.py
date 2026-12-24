@@ -170,11 +170,6 @@ _HOST_OR_NETWORK_ROOT = {
 _ROOT_BY_DESIGN = {
     ("code-server", "seed-workspace-claim"),
     ("wg-easy", "config-chown"),
-    ("traefik", "crowdsec-data-install"),
-    ("authelia", "crowdsec-data-install"),
-    # Copies the root-only hub tree into /etc/crowdsec world-readable for the non-root sidecar.
-    ("traefik", "crowdsec-hub-install"),
-    ("authelia", "crowdsec-hub-install"),
     # The server itself runs as uid 0, so root here is the owner writing its own files.
     ("valheim", "mods"),
 }

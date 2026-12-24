@@ -17,7 +17,7 @@ A PR is landed only when all of these hold:
   the denylist names. The title is never read, because the session can edit it.
 - It changes no shared variables file: nothing under `estate/`, and no
   `k8s/vars.yml`, `hosts/vars.yml` or `hosts/<host>/vars.yml`. A pin there, such as
-  `crowdsec_k8s_image`, reaches every role that reads it, denylisted ones included, and no path
+  `k8s_alpine_image`, reaches every role that reads it, denylisted ones included, and no path
   check can see which those are. An interactive session lands that class.
 - Its `renovate/stability-days` status, when it carries one, reads success and was posted by
   `renovate[bot]`. GitHub's auto-merge waits only on the required checks, so without this a PR

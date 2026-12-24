@@ -415,7 +415,7 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   AppSec checks that key against the LAPI and answers 401, and the bouncer turns any AppSec
   answer other than 200 or 500 into a 403. The plugin's `bouncer.go` at
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec
-  `config.go` at the `crowdsec_k8s_image` tag. A Traefik pod that rolled onto such a key would
+  `config.go` at the release the `crowdsec` role's `Dockerfile.j2` pins. A Traefik pod that rolled onto such a key would
   refuse every request, and the roll is `Recreate`, so no old pod would serve meanwhile.
   The `traefik-precheck` Job prevents that (#6095, switched on by #6157). It runs after `crowdsec`
   and before `traefik`, sends the new key to the LAPI, and fails on a 403, so Flux holds

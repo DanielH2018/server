@@ -1,5 +1,10 @@
+# Renovate's dockerfile manager bumps the tag and digest together. The bump moves the content tag,
+# so it also bakes the hub's rules afresh.
 FROM crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42
 
+# cscli installs into /etc/crowdsec and /var/lib/crowdsec, so the rules are fetched there and then
+# moved under /staging, where /docker_start.sh looks for them. The two directories go again: each
+# pod mounts volumes over them. The readers run as a non-root uid, so /staging is world-readable.
 RUN set -eu; \
     cs() { cscli -c /staging/etc/crowdsec/config.yaml "$@"; }; \
     mkdir -p /var/lib/crowdsec; \
@@ -7,10 +12,8 @@ RUN set -eu; \
     cp -a /staging/var/lib/crowdsec/data /var/lib/crowdsec/data; \
     cs hub update --with-content; \
     cs hub upgrade; \
-    cs collections install crowdsecurity/linux crowdsecurity/traefik LePresidente/authelia \
-      crowdsecurity/http-cve crowdsecurity/whitelist-good-actors \
-      crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules; \
-    cs parsers install crowdsecurity/docker-logs crowdsecurity/cri-logs crowdsecurity/jellyfin-whitelist; \
+    cs collections install {{ crowdsec_k8s_collections }}; \
+    cs parsers install crowdsecurity/docker-logs crowdsecurity/cri-logs {{ crowdsec_k8s_baked_parsers }}; \
     rsync -a --delete /etc/crowdsec/hub/ /staging/etc/crowdsec/hub/; \
     rsync -a --delete /var/lib/crowdsec/data/ /staging/var/lib/crowdsec/data/; \
     rm -r /etc/crowdsec /var/lib/crowdsec; \

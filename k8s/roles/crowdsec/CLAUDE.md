@@ -4,17 +4,46 @@ CrowdSec LAPI plus remote agents. The LAPI pod's `lapi-register` initContainer r
 agent machines and creates the two operator allowlists before the LAPI serves.
 
 This file holds the rules; `docs/edge/crowdsec-waf-record.md` holds the record behind them: the
-stalled bouncer pull, the partial-line measurements, the removed Metabase
-dashboard and the dashboard findings.
+stalled bouncer pull, the partial-line measurements, the start without the internet, the removed
+Metabase dashboard and the dashboard findings.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
-- **Images:** `python` (`k8s_python_image`), `alpine/k8s` (`k8s_kubectl_image`),
-  `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
+- **Images:** `ghcr.io/danielh2018/crowdsec` (built here), `python` (`k8s_python_image`),
+  `alpine/k8s` (`k8s_kubectl_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
+
+## One image runs every CrowdSec container, and its baked rules let it start with no internet
+
+The engine, the node agents and the traefik and authelia sidecars run the image
+`k8s/roles/crowdsec/templates/Dockerfile.j2` builds: the upstream release its `FROM` line pins,
+with the hub's rules and data files baked in. `k8s/roles/crowdsec/files/crowdsec-start.sh` is
+its entrypoint. Its header describes the start, and
+`k8s/roles/crowdsec/tests/test_jobs_image.py::test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet`
+runs it on a network with no way out.
+
+- **An online start runs the hub's newest rules**, as upstream's entrypoint does. When a call
+  fails or runs past its time limit, the container starts on the rules it holds and tries again
+  each minute. A later success reloads CrowdSec, which stops the LAPI for about 2 seconds.
+- **To run another collection or parser, bake it too.** The names are
+  `k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_collections` and
+  `k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_baked_parsers`. A container that names a rule
+  the image lacks exits when it starts offline, so
+  `tests/services/crowdsec/test_crowdsec_image_bakes_every_rule.py` holds each container's list
+  inside those two.
+- **The baked rules are as old as the image.** The content tag does not cover what the hub
+  serves, so they age until the next Renovate bump of the `FROM` line. Only an offline start
+  runs them. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
+  *A package refresh that no pin moves*).
+- **An image change rolls Traefik and Authelia too**, because both name the image through
+  `image_builder_uses`. A PR that edits only this role's files derives the `crowdsec` tag alone,
+  so land it with `--tags=crowdsec,traefik,authelia`.
+- **Read which rules a start took** with
+  `probe.py loki-query '{container=~"crowdsec.*"} |= "crowdsec_start"'`: one line says
+  `offline`, and one says `online again`. An online start prints neither.
 
 ## The `lapi-register` initContainer holds the LAPI down if it fails
 
@@ -82,8 +111,8 @@ was one request the WAF never saw, about 0.05% of traffic, and the syslog source
 
 Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
 file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
-`acquis.yaml` key, so nothing in this repo can set it. `crowdsec_k8s_image` (set in
-`k8s/vars.yml`) pins a release carrying the fix.
+`acquis.yaml` key, so nothing in this repo can set it. The `FROM` line of
+`k8s/roles/crowdsec/templates/Dockerfile.j2` pins a release carrying the fix.
 A recurrence therefore means the pinned image lost the fix, not that a config changed.
 `docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
 `probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
@@ -120,9 +149,11 @@ renamed route fails there rather than exempting nothing.
   entrypoint's `cscli machines add`. `crowdsec-db` is on the no-backup tier because decisions
   expire and re-derive from logs.
 - **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
-  `Recreate`**, so the LAPI serves through a 510 MB Docker Hub pull (`flux_prepull_timeout` in
+  `Recreate`**, so the LAPI serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
-  Job copies that pin, so the images land on the node the pod runs on.
+  Job copies that pin, so the images land on the node the pod runs on. The traefik and authelia
+  pods are pinned to the same node and apply after `crowdsec`, so they find the image there. The
+  node agent rolls one node at a time and pulls the image on daniel-server itself.
 
 ## The `crowdsec-jobs` sidecar runs four jobs beside the LAPI
 
@@ -133,14 +164,14 @@ and the home allowlist every 5 minutes from minute 1. No daniel-box cron runs th
 chose the sidecar over a `pods/exec` grant.
 
 - **cscli in the sidecar is a copy of the engine's own**, made by the `jobs-cscli` initContainer
-  from `crowdsec_k8s_image`. It reads the shared `/etc/crowdsec` (read-only) and `crowdsec-db`, so
+  from the engine's image. It reads the shared `/etc/crowdsec` (read-only) and `crowdsec-db`, so
   it sees the same database as the LAPI. It is statically linked at the pinned digest; recheck
-  with `file` on the next `crowdsec_k8s_image` bump.
-- **`crowdsec-db` holds links into the engine image's `/staging`**, which the entrypoint makes
-  on every start, and the sidecar's image has no `/staging`. cscli creates its trace directory
-  through the `trace` link on every call, so the sidecar mounts an emptyDir at
+  with `file` on the next bump of the image's `FROM` line.
+- **`crowdsec-db` holds a `trace` link into the engine image's `/staging`**, which upstream's
+  entrypoint makes, and the sidecar's image has no `/staging`. cscli creates its trace directory
+  through that link on every call, so the sidecar mounts an emptyDir at
   `/staging/var/lib/crowdsec/data/trace`. Without it, every job failed with `mkdir
-  /var/lib/crowdsec/data/trace: file exists`. The other links name data files no job opens.
+  /var/lib/crowdsec/data/trace: file exists`.
 - **The scheduler is the jobs' wrapper.** It runs each job as a child process, kills one past its
   timeout, skips a slot whose previous run is still going, and prints `<UTC time> <pod>
   <tag>: status=<up|down> <summary>` to the container log, flushed per line. It exports the
@@ -237,7 +268,7 @@ nothing re-proves the ban against that roll.
   `k8s/roles/crowdsec/files/crowdsec_verify.py` reads an `up` series, and while that series is
   absent every run waits out its grace and fails. An edit to the script renames the Job, so it
   runs in the promotion that carries the edit.
-- **The gate's hop 2, the bouncer's pull, has no Job form.** The pinned LAPI (`crowdsec_k8s_image`) serves no bouncer
+- **The gate's hop 2, the bouncer's pull, has no Job form.** The pinned LAPI serves no bouncer
   route to a machine, so a missing 403 names both causes, a pull that never came and an edge
   that does not consult the bouncer. To tell the two apart,
   read the LAPI log's `GET /v1/decisions/stream` lines from the traefik pod. They are absent
@@ -271,9 +302,10 @@ nothing re-proves the ban against that roll.
 ## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
 The engine, the node agent and the agent sidecar in traefik and authelia
-(`scripts/renderer/builders/crowdsec.py`) run the image's `docker_start.sh`. It rsyncs the
-staged config into `/etc/crowdsec`, links data files and downloads hub data into
-`/var/lib/crowdsec/data`, and edits YAML with `yq -i`, which writes its temp file to `/tmp`.
+(`scripts/renderer/builders/crowdsec.py`) run the image's `crowdsec_start.sh`, which ends in
+upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` and the data files
+into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
+which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
 the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all four workloads
 (`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_ENTRYPOINTS`,

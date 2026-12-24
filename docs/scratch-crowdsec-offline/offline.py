@@ -88,16 +88,9 @@ def documents(tag):
 
 
 def built_ref():
-    """The rendered name of the built image, or a scratch name while the roles pin upstream."""
+    """The rendered name of the built image."""
     text = (BUNDLE / "cluster/crowdsec/deployment.yaml").read_text()
-    found = re.search(r"ghcr\.io/danielh2018/crowdsec:\S+", text)
-    return found[0] if found else "crowdsec-offline:scratch"
-
-
-def swap(doc, ref):
-    text = json.dumps(doc)
-    text = text.replace(UPSTREAM, ref).replace("/docker_start.sh", "/crowdsec_start.sh")
-    return json.loads(text)
+    return re.search(r"ghcr\.io/danielh2018/crowdsec:\S+", text)[0]
 
 
 def web(name):
@@ -181,7 +174,6 @@ def full_name(image):
 def setup():
     ref = built_ref()
     context = BUNDLE / "images/crowdsec"
-    context = context if context.is_dir() else HERE / "image"
     old = pathlib.Path("/tmp/old-context")
     sh("cp", "-r", str(context), str(old))
     text = (old / "Dockerfile").read_text()
@@ -189,6 +181,8 @@ def setup():
     pin = f"RUN yq -i '.cscli.hub_branch = \"v1.8.2\"' {config}\n"
     text = re.sub(r"^RUN", lambda m: pin + "RUN", text, count=1, flags=re.M)
     text += f"RUN yq -i 'del(.cscli.hub_branch)' {config}\n"
+    # cscli checks a data file again once it is a week old.
+    text += "RUN find /staging -type f -exec touch -d '2026-10-25 00:00:00' {} +\n"
     (old / "Dockerfile").write_text(text)
     say(f"building {context} as it is, then with the older hub branch as {ref}")
     sh("docker", "build", "-t", "fresh", str(context))
@@ -215,7 +209,7 @@ def setup():
 
     docs = []
     for tag in ("crowdsec", "traefik", "authelia"):
-        kept = [tailored(tag, swap(doc, ref)) for doc in documents(tag)]
+        kept = [tailored(tag, doc) for doc in documents(tag)]
         docs += [doc for doc in kept if doc]
     docs += [helper(n) for n in ("good", "bad", "backend")]
     text = json.dumps(docs)

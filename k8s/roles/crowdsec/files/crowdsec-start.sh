@@ -26,18 +26,25 @@ hub() {
   timeout "$1" cscli -c "$BAKED/config.yaml" "${@:2}"
 }
 
-# Installs the newest version of every rule this container runs, or leaves a set that loads.
+# Installs every rule this container runs, from the index in /etc/crowdsec/hub. It starts from the
+# image's own few, because cscli does not upgrade an installed collection whose older version the
+# index no longer lists.
+install_rules() {
+  find /etc/crowdsec -path /etc/crowdsec/hub -prune -o -type l -exec rm {} +
+  rsync -a --ignore-existing "$BAKED"/* /etc/crowdsec
+  # shellcheck disable=SC2086  # COLLECTIONS and PARSERS are space-separated lists.
+  hub "$1" collections install $COLLECTIONS &&
+    hub "$1" parsers install crowdsecurity/docker-logs crowdsecurity/cri-logs ${PARSERS:-}
+}
+
+# Fetches and installs the newest rules, or leaves the baked ones installed.
 fetch_rules() {
   hub "$1" hub update --with-content || return 1
-  # shellcheck disable=SC2086  # COLLECTIONS and PARSERS are space-separated lists.
-  if hub "$1" hub upgrade &&
-    hub "$1" collections install $COLLECTIONS &&
-    { [ -z "${PARSERS:-}" ] || hub "$1" parsers install $PARSERS; }; then
+  if install_rules "$1" && hub "$1" hub upgrade; then
     return 0
   fi
-  # The index is newer than some of the rules, and /docker_start.sh would try to fetch the rest.
   rsync -a --delete "$BAKED/hub/" /etc/crowdsec/hub/
-  find -L /etc/crowdsec -type l -delete
+  install_rules "$1"
   return 1
 }
 
@@ -70,10 +77,9 @@ keep_trying() {
 
 rsync -a --ignore-existing "$BAKED"/* /etc/crowdsec
 chmod 600 /etc/crowdsec/*_credentials.yaml
-# The links /docker_start.sh would make, so that the hub commands find the baked data files.
-for file in /staging/var/lib/crowdsec/data/*; do
-  [ -e "/var/lib/crowdsec/data/${file##*/}" ] || ln -s "$file" /var/lib/crowdsec/data/
-done
+# /docker_start.sh would link the baked data files, and cscli cannot refresh a file through a link
+# into the read-only image.
+rsync --times --update /staging/var/lib/crowdsec/data/* /var/lib/crowdsec/data/
 # A named branch stops cscli asking upstream for one, and a credentials path stops
 # /docker_start.sh registering.
 CAPI="$CAPI" yq -i '.cscli.hub_branch = "master" | .api.server.online_client.credentials_path = strenv(CAPI)' "$CONFIG"

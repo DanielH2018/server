@@ -86,6 +86,9 @@ authelia_k8s_mem_request: 144Mi
 # Raise with `-e authelia_k8s_log_level=debug`: per-provider startup failures surface only at debug.
 authelia_k8s_log_level: info
 
+# The agent sidecar runs the image the crowdsec role builds.
+image_builder_uses: [crowdsec]
+
 # The machine NAME is crowdsec_k8s_sidecar_agents.authelia in k8s/vars.yml, which the crowdsec role
 # registers.
 authelia_k8s_agent_collections: LePresidente/authelia

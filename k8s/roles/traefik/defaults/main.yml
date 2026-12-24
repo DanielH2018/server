@@ -112,6 +112,9 @@ traefik_k8s_mem_limit: 512Mi
 traefik_k8s_cpu_request: "100m"
 traefik_k8s_mem_request: 192Mi
 
+# The agent sidecar runs the image the crowdsec role builds.
+image_builder_uses: [crowdsec]
+
 # The CrowdSec bouncer plugin and the log-tailing agent sidecar. The sidecar parses this pod's
 # access log locally and ships signals to the in-cluster LAPI, so its collections are the
 # HTTP-side subset; the syslog/authelia parsers stay with the agents that read those logs.
@@ -133,6 +136,7 @@ traefik_k8s_realip_plugin_name: cloudflarerealip
 traefik_k8s_realip_plugin_module: homelab/cloudflarerealip
 traefik_k8s_agent_collections: >-
   crowdsecurity/traefik crowdsecurity/http-cve crowdsecurity/whitelist-good-actors
+# The crowdsec role's image bakes these in; its `crowdsec_k8s_baked_parsers` must hold every one.
 # jellyfin-whitelist drops the 403 on playback progress POSTs and the 404 on missing thumbnails.
 traefik_k8s_agent_parsers: crowdsecurity/jellyfin-whitelist
 traefik_k8s_agent_cpu_limit: "0.5"

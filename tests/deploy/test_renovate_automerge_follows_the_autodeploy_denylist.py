@@ -45,7 +45,7 @@ FIRST_PER_PACKAGE_MANUAL_GROUP_PREFIX = "crowdsec bouncer plugin (manual"
 
 # Images the census must find, each with a role that must be found running it.
 KNOWN_SHARED_IMAGES = {
-    "crowdsecurity/crowdsec": "traefik",
+    "alpine": "traefik",
     "ghcr.io/onedr0p/exportarr": "sonarr",
     "python": "gpu-exporter",
 }

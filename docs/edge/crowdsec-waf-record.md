@@ -1,9 +1,9 @@
-# CrowdSec record — the incidents, the measurements and the sidecar agent seeding
+# CrowdSec record — the incidents, the measurements and the start without the internet
 
 Working-out moved off `k8s/roles/crowdsec/CLAUDE.md`, which a session reads on
 every touch of the WAF. The role doc keeps the rules; this page keeps the incident each rule was
-written after, the measurements behind the numbers, how the traefik and authelia sidecar agents are
-seeded, and what the removed Metabase dashboard showed.
+written after, the measurements behind the numbers, how CrowdSec starts without the internet, and
+what the removed Metabase dashboard showed.
 
 This page is the one home for CrowdSec provenance: its issue tags and dates stay here so that the
 role doc and the other edge docs can drop theirs.
@@ -157,71 +157,50 @@ reach pod stdout (verified over 7 days against a DB holding 424 alerts younger t
 `crowdsecurity/grafana-dashboards` is Prometheus-only and ships the same panel set this repo
 already carries, so it cannot fill the gap either.
 
-## Sidecar agent seeding
+## How CrowdSec starts without the internet (#13245)
 
-The traefik pod and the authelia pod each run a `crowdsec-agent` sidecar and three seeding init
-containers, in the order `crowdsec-hub-install`, `crowdsec-config-install`, `crowdsec-data-install`.
-The traefik pod renders them from `scripts/renderer/builders/crowdsec.py`, and authelia's builder
-takes the same shapes from `scripts/renderer/builders/crowdsec.py`, so the order and the
-tolerances hold for both, and a change to one is a change to both (#3741). Authelia's pod adds
-`wait-for-redis` after these three, which `docs/edge/authelia-sessions-and-crowdsec-init.md` covers.
+Upstream's entrypoint, `/docker_start.sh`, makes three kinds of call at every start, and exits 1
+when one fails: it asks `version.crowdsec.net` which hub branch matches its release, it fetches
+the hub's index, rules and data files, and it registers the engine at `api.crowdsec.net`. Every
+pod that runs CrowdSec mounts an empty `/etc/crowdsec`, so every pod start made all three.
 
-The image entrypoint opens with a "Populating configuration directory" step, an
-`rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec` that runs under `set -e` and only
-while `/etc/crowdsec/config.yaml` is absent. About twenty staged files are root-only: the LAPI and
-online credentials and the bundled hub tree. A non-root agent therefore exits 23 on that rsync, and
-its next start finds `config.yaml` and skips the block. That one failed start loses detection on
-every roll. **HISTORY —** while the kubelet restarted the sidecar, it also failed every authelia
-deploy's health gate, because `probe.py health` fails closed on any container restart inside its
-180s window (#1173; traefik hit it first as #976). Each init container below works around one half
-of that staging behaviour.
+`k8s/roles/crowdsec/templates/Dockerfile.j2` bakes the rules and data files into the image, and
+`k8s/roles/crowdsec/files/crowdsec-start.sh` makes the calls before upstream's entrypoint runs.
+An online start therefore still runs the hub's newest rules. A start whose calls fail runs the
+rules it holds, tries again each minute, and reloads CrowdSec once they succeed. The engine joins
+the Central API in that same retry.
 
-1. **`crowdsec-hub-install` runs first, as root with `CHOWN` and `DAC_READ_SEARCH`.** The rsync
-   skips the staged hub tree, which is part of the exit 23 it tolerates, but it copies the parser
-   configs, which are symlinks into that tree. `geoip-enrich.yaml` then resolved to a hub file that
-   was never staged, and the agent dropped the parser once per parser-load pass with `Ignoring file …
-   lstat /etc/crowdsec/hub/…: no such file or directory`. GeoIP enrichment stayed dead behind a
-   healthy pod (#1211). This container copies the tree with `cp -a`, hands it to the pod uid with
-   `chown -R`, and runs `chmod -R a+rX,u+w`. The agent's entrypoint writes into the tree on every
-   start, so a root-owned copy fails with `permission denied` and exits the sidecar. The container
-   ends in `exit 0`.
-2. **`crowdsec-config-install` runs as the pod uid, never as root.** It runs the entrypoint's rsync
-   itself so the sidecar finds `config.yaml` already present, then installs `acquis.yaml` and the
-   whitelist parsers over the staged copies, and creates the log file the app must write. Root with
-   `ALL` dropped cannot `chown`, so owning the file by creating it as the pod uid sidesteps the
-   capability.
-3. **`crowdsec-data-install` runs as root with `DAC_READ_SEARCH`.** The image ships its datafiles at
-   `/staging/var/lib/crowdsec/data` mode 0600 root:root, and the entrypoint symlinks them into the
-   data volume instead of copying. The non-root agent cannot read through the link, so GeoIP never
-   initialises (`unable to open GeoLite2-City.mmdb: permission denied`) behind a 2/2 Running pod
-   (#1177; traefik hit it first as #990). This container copies the files in world-readable, which
-   defeats the symlink because the entrypoint's `[ ! -e ]` guard skips a name that already exists.
-   It copies per file and ends in `exit 0`, so an unreadable file leaves that one name on the
-   symlink path.
+**What the runs measured.** Each ran on a throwaway `kind` cluster in GitHub Actions, on
+2026-12-24, with Traefik and its shipped plugin in front:
 
-Hub-install and data-install are the pod's two `runAsUser: 0` containers. Each ends in `exit 0`
-because both host pods roll under `Recreate`: the old pod is already gone, so a failing init
-container takes the edge or SSO down for the whole homelab (the #986 outage) instead of costing one
-parser.
+- **Internet dropped** ([run 51584357363](https://github.com/DanielH2018/server/actions/runs/51584357363)):
+  the engine and the three readers ran and parsed 80 to 113 s after a cold start. The edge
+  answered 200, a banned address 403 and an AppSec probe 403 for 13 minutes.
+- **No DNS, then the internet back** ([run 51592778999](https://github.com/DanielH2018/server/actions/runs/51592778999)):
+  the engine was up in 27 s and the readers in 38 to 65 s. Once the internet returned, every
+  container reloaded onto the newest rules within 72 s and the engine joined the Central API.
+  The edge kept answering, and the LAPI missed one sample.
 
-**Hub-install must run before the rsync, or it no-ops silently.** The rsync recurses from the parent
-listing, so it creates `/etc/crowdsec/hub` owned by the pod uid before it fails to read into it.
-Root with `ALL` dropped cannot write into another uid's directory, because `DAC_READ_SEARCH` is
-the read half of the override and `DAC_OVERRIDE` the write half. The copy would fail, `exit 0` would
-swallow it, and the pod would come up with the warning intact. Going first, hub-install creates the
-directory while the emptyDir is still empty, and the rsync's `--ignore-existing` then leaves those
-files alone.
+**Two faults the runs found**, each with the line of the script that answers it:
 
-**Exit 23 is the only rsync status config-install tolerates.** A blanket `|| true` would start an
-agent on a half-populated config with nothing saying so. The files exit 23 skips are the LAPI and
-online credentials, which the agent regenerates on start. The `DECIDED:` marker on that tolerance in
-the template was amended by #1211, not reversed: the skipped hub tree is not all re-downloaded by
-`cscli hub update` before the parser load, which is why hub-install exists.
+- **An older baked collection blocks the upgrade.** `cscli` calls an installed collection
+  `tainted` when the newest index no longer lists its version, and then leaves it alone. The
+  engine ran 222 in-band AppSec rules where a fresh start ran 231. `install_rules` therefore
+  removes the installed links and installs from the newest index.
+- **An image more than a week old could not refresh its data files.** Upstream's entrypoint
+  links them out of the image. `cscli` re-checks a data file older than that, and failed with
+  `chtimes /var/lib/crowdsec/data/GeoLite2-City.mmdb: read-only file system`, which kept the
+  start on the baked rules. The script copies the data files into the volume instead. The copy
+  is also what lets a non-root reader open them.
 
-Three tests hold both pods to this:
-`tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
-`tests/services/crowdsec/test_crowdsec_optional.py` and
-`tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
+**What the image replaced.** The traefik and authelia pods each ran two root init containers,
+`crowdsec-hub-install` and `crowdsec-data-install`, because the upstream image's hub tree and data
+files are root-only. The first printed `chmod: /etc/crowdsec/hub: Operation not permitted` and
+`hub stage incomplete` on every start, so a real partial copy would have looked the same. The
+image makes both trees world-readable, and the two containers are gone. `crowdsec-config-install`
+stays: it writes the acquisition, the whitelists and the log file, all as the pod uid. It ends in
+no `exit 0`, because a missing seed is a reader that watches nothing.
+
 To verify a deploy of either host role, read `up{job="crowdsec-traefik-agent"}` or
 `up{job="crowdsec-authelia-agent"}`. Pod readiness and the restart count both read healthy while the
 agent keeps failing, for the reason in the next section.
@@ -268,7 +247,7 @@ restarted 6 times.
 
 The restart alerts and the deploy's health gate do not see a reader that keeps failing.
 `ScrapeTargetDown` does, by its rule and the scrape config rather than by this test. An agent whose
-start fails before `crowdsec` runs, as it does offline, serves nothing on 6060. So `up` reads 0 for
+start fails before `crowdsec` runs serves nothing on 6060. So `up` reads 0 for
 the jobs `crowdsec-traefik-agent` and `crowdsec-authelia-agent`, and the rule fires after 10
 minutes. With the engine down, `crowdsec` runs briefly before it exits and may answer a scrape. The
 engine's own `ScrapeTargetDown` pages for that case.

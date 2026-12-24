@@ -271,7 +271,7 @@ def deployment(ctx: Context) -> Manifest:
         # mount widens it.
         init.append(_fix_acme_permissions(ctx))
     if crowdsec_on:
-        init += crowdsec.init_containers(ctx, LOG, uid, uid)
+        init.append(crowdsec.config_install(ctx, LOG))
     containers = [_edge_container(ctx, acme, crowdsec_on, gate)]
     if crowdsec_on:
         # Traefik leaves its Service while any container here is down, so the agent restarts

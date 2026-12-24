@@ -2,7 +2,7 @@
 
 Authelia guards most public routes as a Traefik forward-auth middleware. The second factors, the
 redis incident, the notifier's history and the OIDC derivations are in
-`docs/edge/authelia-sessions-and-crowdsec-init.md`; the CrowdSec seeding containers are in
+`docs/edge/authelia-sessions-and-crowdsec-init.md`; how the CrowdSec sidecar starts is in
 `docs/edge/crowdsec-waf-record.md`.
 
 `builder.py` renders the role's manifests (`docs/deploy/homelab-render.md`, *A role's builder*).
@@ -12,13 +12,13 @@ the builder embeds in the `authelia-config` Secret.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=authelia` gates the rollout
-- **Images:** `authelia/authelia` (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`),
-  `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
+- **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `authelia/authelia`
+  (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
 - **Route:** `auth.<domain>` · `auth.local.<domain>`, no Authelia
 - **Claim:** `authelia-config` (daily -> R2)
 <!-- /generated_from -->
 
-## Five boot-breaking traps: `disable_startup_check` level, `{{`, cookie order, redirect URL, init containers
+## Four boot-breaking traps: `disable_startup_check` level, `{{`, cookie order, redirect URL
 
 - **`disable_startup_check: true` is deliberate, and it belongs to `notifier`, not to
   `notifier.smtp`** — one level deeper is valid YAML that renders and lints clean and then fails to
@@ -38,12 +38,9 @@ the builder embeds in the `authelia-config` Secret.
   Cloudflare arrives from a public IP and is forced to two_factor.
 - **A cookie whose `default_redirection_url` equals its `authelia_url` crash-loops Authelia**,
   which refuses that config at boot.
-- **Three init containers seed the crowdsec-agent sidecar, not its entrypoint**, running hub →
-  config → data. `crowdsec-hub-install` going FIRST is load-bearing, and **exit 23 is the only
-  status the rsync tolerates**. The sidecar restarts its agent inside the container, so verify by
-  `up{job="crowdsec-authelia-agent"}`, never by the restart count. ENFORCED:
-  `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
-  `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
+
+The pod's crowdsec-agent sidecar restarts its agent inside the container, so verify it by
+`up{job="crowdsec-authelia-agent"}`, never by the restart count.
 
 ## A 431 behind SSO is Authelia's read buffer, and `authelia_session*` is a cookie name, not a secret
 

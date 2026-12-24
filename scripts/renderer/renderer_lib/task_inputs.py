@@ -1,10 +1,10 @@
-"""The image builds a role's `defaults/main.yml` gives the renderer, and the facts they derive.
+"""The image builds a role's `defaults/main.yml` gives the renderer, and the tags they derive.
 
-`image_builder_sites` reads a role's builds.
+`image_builder_sites` reads a role's builds, and `used_builders` the roles whose images it runs.
 
-`derived_facts` computes the one value a template reads that no file states,
-`k8s_built_image_tags`, with each tag by `derived.content_tag`.
-A build's paths come from `role_file()`, so a lookup reads the calling role's files.
+`built_image_tags` computes a role's part of the one value a template reads that no file
+states, `k8s_built_image_tags`, with each tag by `derived.content_tag`.
+A build's paths come from `role_file()`, so a lookup reads the building role's files.
 
 No value a template reads comes from live state, so the renderer pins no fact. Target slice
 R3 removed the last live reads, and `dialect.py` refuses every lookup that could add one.
@@ -31,6 +31,8 @@ BUILT_IMAGE_TAGS = "k8s_built_image_tags"
 # The role default listing the images a role builds, one mapping of `image_builder_*` vars per
 # build, with an optional `when`.
 IMAGE_BUILDS = "image_builder_builds"
+# The role default listing the other roles whose built images a role runs.
+IMAGE_USES = "image_builder_uses"
 
 
 def _parsed(path: Path) -> object:
@@ -92,6 +94,13 @@ def image_builder_sites(role_dir: Path) -> list[BuildSite]:
         )
         for build in _defaults(role_dir).get(IMAGE_BUILDS) or []
     ]
+
+
+def used_builders(role_dir: Path) -> tuple[str, ...]:
+    """The roles whose built images `role_dir`'s builder names, as its `image_builder_uses` lists."""
+    if not (role_dir / "defaults" / "main.yml").is_file():
+        return ()
+    return tuple(_defaults(role_dir).get(IMAGE_USES) or ())
 
 
 def _template(env: jinja2.Environment, value: object, variables: dict) -> object:
@@ -171,34 +180,9 @@ def image_contexts(role_dir: Path, ctx: dict) -> dict[str, ImageContext]:
 
 
 def built_image_tags(role_dir: Path, ctx: dict) -> dict[str, str]:
-    """`k8s_built_image_tags` after `role_dir`'s builds: each image's name mapped to its tag.
+    """Each image `role_dir` builds, mapped to its content tag.
 
-    The map starts empty for each role, and each build adds its own image, so a role that
-    builds nothing reads an empty map. A build whose `when:` is false
-    adds nothing, and a builder that names its image fails the render.
+    A build whose `when:` is false adds nothing, and a builder that names its image fails the
+    render.
     """
     return {name: c.tag for name, c in image_contexts(role_dir, ctx).items()}
-
-
-def derived_facts(
-    role_dir: Path, ctx: dict, built: dict[str, str] | None = None
-) -> dict:
-    """The values `role_dir`'s builder and templates read that no file states.
-
-    That is `k8s_built_image_tags`, for every role.
-
-    Args:
-        role_dir: The role directory, `k8s/roles/<tag>`.
-        ctx: The role's play-time context, the stub file's variables included.
-        built: `k8s_built_image_tags` as the caller already computed it from `ctx`, so a
-            render's `DIR/images/tags.json` and its consumers' refs share one computation.
-            None computes it here.
-
-    Raises:
-        jinja2.TemplateError: A build's context will not render.
-    """
-    return {
-        BUILT_IMAGE_TAGS: (
-            built if built is not None else built_image_tags(role_dir, ctx)
-        )
-    }

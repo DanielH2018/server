@@ -4,8 +4,8 @@ Working-out moved off `k8s/roles/authelia/CLAUDE.md` (#2997), which a session re
 every touch of the SSO gate. The role doc keeps the access-control rule, the OIDC client list and
 the traps a session must not break; this page keeps the second-factor account, the redis session
 incident and its init-container gate, the identity-verification notifier's history, the
-cookie-name-versus-secret-name rule and the `claude-ui` user. The three CrowdSec seeding init containers
-are in `docs/edge/crowdsec-waf-record.md`.
+cookie-name-versus-secret-name rule and the `claude-ui` user. How the pod's CrowdSec sidecar
+starts is in `docs/edge/crowdsec-waf-record.md`.
 
 ## Second factors
 
@@ -92,9 +92,8 @@ programmed for the new pod. A policy-programming race recurs on any recreation o
 
 `wait-for-redis` converts that crashloop into a wait: 60 × 2s of `redis-cli -h authelia-redis
 ping`, gated on `PONG` in the output rather than on redis-cli's exit code, which is 0 on a
-NOAUTH reply. It runs **last**, after CrowdSec's three seeding steps — those write a local
-emptyDir and need no network, so running them first overlaps their work with the policy lag and
-leaves the hub → config → data ordering untouched. It uses `redis-cli` rather than the busybox
+NOAUTH reply. It runs **last**, after `crowdsec-config-install`, which writes local volumes and
+needs no network, so its work overlaps the policy lag. It uses `redis-cli` rather than the busybox
 `nc -z` the sibling gates in `crowdsec` and `n8n` use: that precedent rests on their own image
 being busybox-based, and under `Recreate` an init container failing on a missing applet is an
 SSO outage rather than a retry. `tests/services/authelia/test_authelia_redis_sessions.py` pins
@@ -170,10 +169,6 @@ The rotation state of `authelia_secret` is settled:
 `audit` advances the date in memory to the day git shows the ciphertext last changed, then
 writes nothing back — git is the source of truth, which is why `sync` leaves an existing date
 alone. Read the audit line before concluding that a registry date means a key is stale.
-
-### The `crowdsec-agent` sidecar is seeded by init containers
-
-Three init containers seed the sidecar, and the traefik pod runs the same three. `docs/edge/crowdsec-waf-record.md` (*Sidecar agent seeding*) owns the order, the tolerances and the tests. `wait-for-redis` runs after them, as the redis section above describes.
 
 ## The `claude-ui` user
 

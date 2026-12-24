@@ -144,8 +144,9 @@ Every placeholder render also writes the image contexts (D5.4a1, C1 *Cluster out
 as `scripts/renderer/builders/image_context.py:context_data` returns it. `DIR/images/tags.json`
 maps each name to its content tag, `sha-<12 hex>`, which
 `scripts/renderer/renderer_lib/derived.py:content_tag` computes over those files. The renderer
-writes the contexts of each role among the render's tags that lists `image_builder_builds`,
-because a consumer reads only the images its own role builds. A render
+writes the contexts of each role among the render's tags that lists `image_builder_builds`, and
+of each role that one of those tags' roles names in `image_builder_uses`, because a consumer reads
+only those images. A render
 without `--role` therefore writes every one. A `--role` render writes the named builders'
 contexts alone, and no `DIR/images/` when it names none (#5374). `--all-images` renders every
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
@@ -463,6 +464,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
 A role's builder holds what the render needs to know about the role, as its entry points and
 constants (*A role's builder*). `image_builder_builds` in `defaults/main.yml` lists the images
 the role builds. `image_builder_sites` reads that file only, and raises on a role without it.
+`image_builder_uses` lists the other roles whose images the role's pods run.
 
 The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
 
@@ -527,7 +529,7 @@ the renderer renders with.
 ### Derived values
 
 One value a builder or a template reads is stated by no file. `k8s_built_image_tags`, which
-`scripts/renderer/renderer_lib/task_inputs.py:derived_facts` returns, maps each built image to
+`scripts/renderer/renderer_lib/cluster.py:role_context` adds, maps each built image to
 its content tag:
 
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes the tag: `sha-` and the first
@@ -550,7 +552,7 @@ its content tag:
 - An entry whose `when:` is false adds no tag, as valheim's does without mods. Every role reads
   the map as `{}` when it builds nothing.
 
-`scripts/renderer/builders/workload.py:built_image` returns the ref of an image the role builds,
+`scripts/renderer/builders/workload.py:built_image` returns the ref of an image the role builds or uses,
 from the map. No role default reads the map, because the context resolves in one pass before
 the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
@@ -935,7 +937,7 @@ Two checks hold this:
   A `vars` lookup reads only the variable layers, and every layer comes from the tree.
 
 A value a template needs from the cluster has no way in. Move it into the tree instead: a SOPS
-key, a committed file, or a value `task_inputs.derived_facts` computes from the tree.
+key, a committed file, or a value `task_inputs.built_image_tags` computes from the tree.
 
 ## Stub output is never published
 

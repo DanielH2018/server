@@ -29,5 +29,11 @@ jobs:
       - run: |
           uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/stubs.yml
           uv run python scripts/renderer/homelab_render.py cluster --out /tmp/bundle --role crowdsec traefik traefik-crds authelia cluster-base --secret-stubs /tmp/stubs.yml
-      - run: kind create cluster --name scratch --image "$KIND_NODE_IMAGE" --wait 120s
-      - run: uv run python docs/scratch-crowdsec-offline/offline.py /tmp/bundle --no-dns-only
+          uv run python scripts/renderer/homelab_render.py cluster --out /tmp/contexts --role crowdsec
+          mv /tmp/contexts/images /tmp/bundle/images
+      - run: docker logout
+      - run: uv run pytest -n 0 -s -m image k8s/roles/crowdsec/tests/test_jobs_image.py
+      - if: ${{ !cancelled() }}
+        run: kind create cluster --name scratch --image "$KIND_NODE_IMAGE" --wait 120s
+      - if: ${{ !cancelled() }}
+        run: uv run python docs/scratch-crowdsec-offline/offline.py /tmp/bundle

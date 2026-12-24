@@ -705,6 +705,7 @@
       "matchFileNames": [
         "k8s/roles/airflow/templates/Dockerfile*.j2",
         "k8s/roles/code-server/templates/Dockerfile*.j2",
+        "k8s/roles/crowdsec/templates/Dockerfile*.j2",
         "k8s/roles/jupyterlab/templates/Dockerfile*.j2",
         "k8s/roles/karakeep/templates/Dockerfile*.j2",
         "k8s/roles/n8n/templates/Dockerfile*.j2",
@@ -724,17 +725,17 @@
       "automerge": false
     },
     {
-      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). It must follow the denylist rule, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
+      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). It must follow both denylist rules, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
       "matchManagers": [
-        "custom.regex"
+        "custom.regex",
+        "dockerfile"
       ],
       "matchDatasources": [
         "docker"
       ],
       "matchFileNames": [
-        "k8s/vars.yml",
         "k8s/roles/authelia/defaults/main.yml",
-        "k8s/roles/crowdsec/defaults/main.yml",
+        "k8s/roles/crowdsec/templates/Dockerfile*.j2",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/traefik/defaults/main.yml"
       ],
