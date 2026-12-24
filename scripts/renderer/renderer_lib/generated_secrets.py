@@ -7,7 +7,7 @@ Secrets a bundle holds, so the entry's shape lives here alone.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from lib.json_types import JsonObject, JsonValue, object_or_empty
+from lib.json_types import JsonObject, object_or_empty
 
 
 @dataclass(frozen=True)
@@ -58,9 +58,9 @@ class GeneratedSecret:
         }
 
 
-def _texts(value: JsonValue) -> dict[str, str]:
-    """A label or annotation map with each value as text."""
-    return {key: str(text) for key, text in object_or_empty(value).items()}
+def _texts(options: JsonObject, field: str) -> dict[str, str]:
+    """The map `field` of an entry's `options`, with each value as text."""
+    return {key: str(text) for key, text in object_or_empty(options.get(field)).items()}
 
 
 def generated_secrets(index: Mapping) -> list[GeneratedSecret]:
@@ -79,8 +79,8 @@ def generated_secrets(index: Mapping) -> list[GeneratedSecret]:
                 namespace=str(entry.get("namespace") or index.get("namespace") or ""),
                 secret_type=str(entry.get("type") or "Opaque"),
                 files=tuple(str(source) for source in entry.get("files") or []),
-                labels=_texts(options.get("labels")),
-                annotations=_texts(options.get("annotations")),
+                labels=_texts(options, "labels"),
+                annotations=_texts(options, "annotations"),
             )
         )
     return found
