@@ -86,6 +86,7 @@ RESUME_SNAPSHOT_PATHS = (
     ".claude/agents",
     "hosts",
     "CLAUDE.md",
+    "prek.toml",
 )
 
 
