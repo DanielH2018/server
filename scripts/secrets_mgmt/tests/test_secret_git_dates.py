@@ -3,13 +3,12 @@
 Every test drives a synthetic history through `RotationTools.git`, or a scratch repository, so
 nothing here reads the real repository or the encrypted store. The two halves that matter are the derivation itself
 (a value changed, versus a file merely reordered) and `advance_last_rotated`'s advance-only
-rule, which is what stops the derivation ever CREATING an overdue secret.
+rule, which is what stops `sync` ever CREATING an overdue secret.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_git_dates.py
 """
 
 import datetime as dt
-import subprocess
 from dataclasses import replace
 
 import pytest
@@ -211,13 +210,6 @@ def test_advance_ignores_secrets_git_has_no_date_for():
     reg = Registry({"tok": Entry("assisted", dt.date(2025, 8, 24))})
     assert advance_last_rotated(reg, {}) == []
     assert reg.entries["tok"].last_rotated == dt.date(2025, 8, 24)
-
-
-def test_derivation_failure_degrades_to_recorded_dates():
-    """A cron that cannot read git must fall back, not fail — a broken derivation taking
-    the monitor down would be a worse outage than the drift it corrects."""
-    tools = build_tools(Fakes(git_error=subprocess.CalledProcessError(128, "git")))[0]
-    assert derived_rotation_dates(tools) == {}
 
 
 # Departed names: the tables RENAMED_FROM and RETIRED must cover

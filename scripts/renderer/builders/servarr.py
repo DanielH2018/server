@@ -17,6 +17,7 @@ from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import digest_job, secret_lines
 
 METRICS_PORT = 9707
+EXPORTARR_MOUNT = "/opt/exportarr"
 WEBHOOK_KEY = "arr_discord_webhook_url"
 # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
 PROBE_HOST_HEADER = [{"name": "Host", "value": "localhost"}]
@@ -48,7 +49,7 @@ def deployment(
 
     The root filesystem is read-only, where the LSIO init skips its `PUID` usermod and every
     `DOCKER_MODS` entry. So the pod runs the role's built image, which bakes the estate's
-    uid and gid into abc and carries any mod's payload.
+    uid and gid into abc.
 
     Args:
         ctx: The role's render context. The port is its entry's.
@@ -103,6 +104,7 @@ def deployment(
         # kubelet makes it root-owned, which keeps the LSIO init out of its non-root mode.
         {"name": f"{app}-run", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
         {"name": f"{app}-tmp", "emptyDir": {}},
+        exportarr_volume(ctx),
     ]
     init: Manifest = {}
     if mediacover_dest is not None:
@@ -262,9 +264,14 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
     """The exportarr metrics sidecar of `app`, which reads the app over `localhost`.
 
     It shares the pod's network namespace, so it needs no entry in the app's caller fence,
-    and the baseline admits Prometheus to its port. It has no readiness probe on purpose: a
-    sidecar that is not ready takes the whole pod out of its Service, so an exporter outage
-    would become an application outage.
+    and the baseline admits Prometheus to its port.
+
+    exportarr exits at every start on an API key that is not 20 to 32 letters and digits, and at
+    every scrape when the app's queue API answers with no `pageSize`. So it restarts inside its
+    container (`workload.restart_in_place`), which leaves the app in its Service, and it carries
+    no probe. `ScrapeTargetDown` on the job `exportarr` reports one that stays down or hangs. Its
+    own image holds no shell, so the container runs the alpine image and mounts exportarr's as
+    `exportarr_volume`, which the pod must carry.
 
     Args:
         ctx: The role's render context. The app's port is its entry's.
@@ -276,8 +283,14 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
     """
     return {
         "name": "exportarr",
-        "image": ctx["k8s_exportarr_image"],
+        "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
+        "command": [
+            "/bin/sh",
+            "-c",
+            workload.restart_in_place("exportarr", f'{EXPORTARR_MOUNT}/exportarr "$@"'),
+            "exportarr",
+        ],
         "args": [app, *(["--enable-additional-metrics"] if additional_metrics else [])],
         "ports": [{"name": "metrics", "containerPort": METRICS_PORT}],
         "securityContext": workload.hardened_security_context(
@@ -294,11 +307,9 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
             # At info it logs one line per API request of every scrape.
             {"name": "LOG_LEVEL", "value": "warn"},
         ],
-        "livenessProbe": {
-            "httpGet": {"path": "/healthz", "port": METRICS_PORT},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-        },
+        "volumeMounts": [
+            {"name": "exportarr", "mountPath": EXPORTARR_MOUNT, "readOnly": True}
+        ],
         "resources": {
             "requests": {"cpu": "5m", "memory": "24Mi"},
             # Without a CPU limit the namespace LimitRange default of 2 CPUs applies.
@@ -308,7 +319,21 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
             # is 10ms of CPU per 100ms period and sonarr's scrape costs 25-86ms, so it
             # spills across 4-7 periods and is throttled. 500m is 50ms per period, so most
             # sonarr scrapes fit in one. It is a limit, so an idle sidecar costs no more.
-            "limits": {"cpu": "500m", "memory": "64Mi"},
+            #
+            # Memory: twice the 49Mi peak of lidarr's, because an OOM kill ends the container
+            # and takes the app out of its Service.
+            "limits": {"cpu": "500m", "memory": "128Mi"},
+        },
+    }
+
+
+def exportarr_volume(ctx: Context) -> Manifest:
+    """The volume that holds exportarr's image, for the pod `exportarr` runs in."""
+    return {
+        "name": "exportarr",
+        "image": {
+            "reference": ctx["k8s_exportarr_image"],
+            "pullPolicy": "IfNotPresent",
         },
     }
 

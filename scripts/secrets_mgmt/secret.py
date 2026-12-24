@@ -68,7 +68,11 @@ from secrets_mgmt.cluster_vars_check import (
     rule_recipients,
 )
 from secrets_mgmt.consumers import tree_hosts, tree_keys
-from secrets_mgmt.git_dates import advance_last_rotated, ciphertext_rotation_dates
+from secrets_mgmt.git_dates import (
+    advance_last_rotated,
+    ciphertext_rotation_dates,
+    is_shallow,
+)
 from secrets_mgmt.host_secrets import host_files
 from secrets_mgmt.rotation_tools import RotationTools
 
@@ -399,7 +403,7 @@ def move(
         raise Refused(
             f"{', '.join(own)}: already under {secret_store.VALUES_PATH} as well"
         )
-    if tools.git("rev-parse", "--is-shallow-repository").strip() == "true":
+    if is_shallow(tools):
         raise Refused("the clone is shallow, so git cannot date a value's last change")
     registry_path = tree.secrets_dir / _REGISTRY
     registry = tools.load_registry(registry_path)

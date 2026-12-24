@@ -84,13 +84,21 @@ def _env(tmp_path: Path, gh: str = _GH_STUB) -> dict[str, str]:
 
 
 def _run(tmp_path: Path, *flags: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    """Run the shim, and return once any landing it detached has ended.
+
+    pytest deletes a passing test's `tmp_path`, and the stubs in it. A detached landing that
+    outlives its test then calls the real `busctl`, which leakguard blames on the next test.
+    """
+    result = subprocess.run(
         ["bash", str(_LAND_SH), "--pr", "939", *flags],
         env=_env(tmp_path),
         capture_output=True,
         text=True,
         timeout=180,
     )
+    for log in _logs(tmp_path):
+        assert _recorded(log) is not None, log.read_text()
+    return result
 
 
 def _git_argv(tmp_path: Path) -> list[str]:

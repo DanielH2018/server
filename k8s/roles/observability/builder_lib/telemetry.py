@@ -98,6 +98,7 @@ def _store(
     config_key: str,
     data_path: str,
     port: int,
+    mem_limit_mib: int,
     extra_ports: Sequence[tuple[str, int]] = (),
 ) -> list[Manifest]:
     """Loki or Tempo: its config, its Deployment on a claim and its pinned Service.
@@ -114,6 +115,7 @@ def _store(
         "imagePullPolicy": "IfNotPresent",
         "args": [f"-config.file=/etc/{name}/{config_key}"],
         "securityContext": workload.hardened_security_context(non_root=True),
+        "env": [workload.go_heap_cap(mem_limit_mib)],
         "ports": [
             {
                 "name": "http",
@@ -136,7 +138,10 @@ def _store(
             ready, port, 30, 30, timeoutSeconds=5, failureThreshold=6
         ),
         "resources": workload.container_resources(
-            cpu_limit="1", mem_limit="1Gi", cpu_request="50m", mem_request="128Mi"
+            cpu_limit="1",
+            mem_limit=f"{mem_limit_mib}Mi",
+            cpu_request="50m",
+            mem_request="128Mi",
         ),
     }
     pod = {
@@ -171,7 +176,15 @@ def _store(
 
 
 def loki(ctx: Context) -> list[Manifest]:
-    return _store(ctx, "loki", ctx["k8s_loki_image"], "loki.yaml", "/loki", 3100)
+    return _store(
+        ctx,
+        "loki",
+        ctx["k8s_loki_image"],
+        "loki.yaml",
+        "/loki",
+        3100,
+        mem_limit_mib=2048,
+    )
 
 
 def tempo(ctx: Context) -> list[Manifest]:
@@ -182,5 +195,6 @@ def tempo(ctx: Context) -> list[Manifest]:
         "config.yaml",
         "/var/tempo",
         3200,
-        [("otlp-grpc", 4317)],
+        mem_limit_mib=1024,
+        extra_ports=[("otlp-grpc", 4317)],
     )

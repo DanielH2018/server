@@ -62,11 +62,11 @@ def load_registry(path: str | os.PathLike = REGISTRY_FILE) -> Registry:
 _HEADER = """\
 # Secret rotation registry — MANAGED by scripts/secrets_mgmt/secret_rotation.py.
 # Plaintext on purpose (names + dates + tiers only, never values); lives outside vars/ so
-# SOPS does not encrypt it. Run `secret_rotation.py sync` after adding/removing a secret.
+# SOPS does not encrypt it. Run `secret_rotation.py sync` after adding or removing a secret, and
+# after committing a rotation: it moves a row to the date git shows the value last changed.
 # You MAY edit a `tier` to override classification (sync preserves it); don't hand-edit
 # `last_rotated` — `record` sets it to a date only the operator knows (a rename's
-# carry-over, an app-side rotation), and `audit` reads the real date out of the git history
-# when a value changed later than this file records.
+# carry-over, an app-side rotation). The audit and the Secrets page read dates from here alone.
 # Tiers: assisted|internal|external|external-90d|pinned|ignore. `audit --check` refuses any other.
 # `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
 # nothing in the tree writes it there, so `sops set` alone rotates nothing and the deploy reads

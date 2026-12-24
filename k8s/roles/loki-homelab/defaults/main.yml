@@ -30,6 +30,7 @@ loki_homelab_rule_groups:
   - homelab-logs
 
 loki_homelab_cpu_limit: "1"
-loki_homelab_mem_limit: 1024Mi
+# The builder derives GOMEMLIMIT from this number.
+loki_homelab_mem_limit_mib: 1024
 loki_homelab_cpu_request: "100m"
 loki_homelab_mem_request: 576Mi

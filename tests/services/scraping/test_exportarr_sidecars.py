@@ -6,11 +6,10 @@ everything AROUND the invocation — the Service port, the Secret, the scrape jo
 of those is per-role and silently omissible: leave one out and that *arr alone goes unmonitored
 while the other two prove the pattern works.
 
-WHAT THIS FILE DELIBERATELY DOES NOT ASSERT. The sidecars carry a livenessProbe and no
+WHAT THIS FILE DELIBERATELY DOES NOT ASSERT. The sidecars carry no livenessProbe and no
 readinessProbe, and both rules live in `tests/k8s/workloads/test_readiness_coverage.py` alone: each
-sidecar is a row in its `_NO_READINESS` record and a member of `_LIVENESS_REQUIRED`. Asserting
-either here as well would split one rule's rationale across two files. Do not add it here; add a
-row there.
+sidecar is a row in its `_NO_READINESS` and `_NO_LIVENESS` records. Asserting either here as well
+would split one rule's rationale across two files. Do not add it here; add a row there.
 """
 
 from _helpers import REPO

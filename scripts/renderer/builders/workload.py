@@ -23,6 +23,40 @@ def built_image(ctx: Context, name: str) -> str:
     return f"{ctx['k8s_ghcr_pull_host']}/{name}:{ctx['k8s_built_image_tags'][name]}"
 
 
+def restart_in_place(name: str, start: str) -> str:
+    """The shell script that runs a sidecar's process, and runs it again 30s after each exit.
+
+    A container that is not Running is not Ready, with or without a readinessProbe, and one such
+    container takes the whole pod out of its Service. With this script as the container's
+    command, a process that keeps failing leaves the container Running. The container's restart
+    count then stays at 0, so the sidecar needs an alert that reads something else, such as
+    `up`. It also needs to carry no livenessProbe on the process, because that would restart the
+    container for the same failure.
+
+    An OOM kill still ends the container: the kubelet has the kernel kill every process in it.
+
+    Args:
+        name: What the log line calls the process.
+        start: The command that starts it. The script's own arguments are its `"$@"`.
+    """
+    # `$x` and never `${x}`: Flux substitutes the braced form.
+    #
+    # The trap is what ends the container: a shell that is PID 1 ignores a TERM it does not
+    # handle, and each Recreate roll would then wait out the grace period with the app down. It
+    # reads `$!`, because a TERM can land before a variable holding the new process's ID is
+    # assigned.
+    return f"""\
+trap 'kill $! 2>/dev/null; wait $!; exit 0' TERM INT
+while true; do
+  {start} &
+  wait $!
+  echo "{name} exited $?, starting it again in 30s" >&2
+  sleep 30 &
+  wait $!
+done
+"""
+
+
 def spec_shell(
     strategy: str, max_surge: int | None = None, max_unavailable: int | None = None
 ) -> Manifest:
@@ -150,6 +184,15 @@ def hardened_security_context(
         **({"runAsGroup": run_as_group} if run_as_group is not None else {}),
         "capabilities": {**({"add": list(add)} if add else {}), "drop": ["ALL"]},
     }
+
+
+def go_heap_cap(mem_limit_mib: int) -> Manifest:
+    """The `env` entry that caps a Go container's heap at three quarters of its memory limit.
+
+    Go grows the heap to twice what is live before it collects, and it does not read the
+    container's limit. The other quarter is for memory the runtime does not count.
+    """
+    return {"name": "GOMEMLIMIT", "value": f"{mem_limit_mib * 3 // 4}MiB"}
 
 
 def container_resources(
