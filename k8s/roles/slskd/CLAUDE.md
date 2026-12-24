@@ -16,7 +16,7 @@ into `media/music`.
   Longhorn (media-local))
 <!-- /generated_from -->
 
-- **slskd shares nothing.** The operator ruled it on 2026-12-24 (#13388). The pod names no shared
+- **slskd shares nothing.** The operator ruled it on 2026-12-24. The pod names no shared
   directory and mounts no library path, so `torrents/` is all it reaches of the media volume.
   - **The cost:** some Soulseek users refuse an account that shares nothing, so an album only
     they hold fails to download.
