@@ -144,7 +144,7 @@ def session_bytes(log: Path, since: datetime) -> list[SessionBytes]:
 
     Two kinds of row are left out. A row tagged ``agent=`` is a subagent's load into its own
     context window, though it carries its parent's session id. A row with no ``bytes=`` field
-    predates the field, and a session with no sized row at all is not listed rather than
+    predates the field or marks a compaction rather than a load, and a session with no sized row at all is not listed rather than
     listed as 0. A ``bash_path_match`` row counts the block the hook injected, which for a doc
     over its budget is the head rather than the whole file.
     """

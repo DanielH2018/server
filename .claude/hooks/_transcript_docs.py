@@ -5,7 +5,7 @@
 
 `hook_contexts(transcript_path, agent_id, prefix)` returns every PreToolUse
 `additionalContext` string that opens with `prefix` and still sits in the context window of
-the session or subagent the payload names. `inject-nested-docs` calls it once per context,
+the session or subagent the payload names. `inject-nested-docs` calls it for a context
 when it holds no state file, so a context that inherited an injection is not given the doc
 again. Two contexts start with injections they never received under their own state key:
 
@@ -18,7 +18,8 @@ again. Two contexts start with injections they never received under their own st
   records into the new one, so the new id has no state file and no `instructions.log` row.
 
 A `compact_boundary` record discards everything before it, as the compaction discarded it
-from the context.
+from the context. `session-health.py` deletes a compacted context's state file, so that context
+is read here again.
 
 Every failure reads as nothing found: a missing or unreadable transcript, a line that is not
 JSON. The cost of a miss is one repeat injection.

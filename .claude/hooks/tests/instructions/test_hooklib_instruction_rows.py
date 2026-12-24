@@ -12,6 +12,7 @@ import json
 import os
 import sys
 
+import pytest
 from lib.git_testing import git, init_repo
 
 sys.path.insert(
@@ -82,3 +83,25 @@ def test_a_linked_worktree_rows_its_primary_checkouts_memory_md(tmp_path, monkey
     assert rows == [
         ["AutoMem", str(primary_dir / "memory" / "MEMORY.md"), "bytes=3000"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("agent_id", "tail"),
+    [("a1b2c3", ["agent=a1b2c3", "bytes=3000"]), (None, ["bytes=3000"])],
+)
+def test_a_compact_row_is_tagged_only_for_a_subagent(
+    tmp_path, monkeypatch, agent_id, tail
+):
+    primary = init_repo(tmp_path / "primary", initial_commit="i").resolve()
+    memory = _home(tmp_path, monkeypatch, "builtin-style") / "projects"
+    memory = memory / _slug(primary) / "memory" / "MEMORY.md"
+    memory.parent.mkdir(parents=True)
+    memory.write_bytes(b"m" * 3000)
+    log = tmp_path / "instructions.log"
+    monkeypatch.setenv(INSTRUCTIONS_LOG_ENV, str(log))
+    payload = {"session_id": "dddd4656", "cwd": str(primary), "agent_id": agent_id}
+
+    instruction_rows.log_unevented_loads(parse_payload(payload), "compact")
+
+    (row,) = log.read_text(encoding="utf-8").splitlines()
+    assert row.split()[2:] == ["compact", "AutoMem", str(memory), *tail]

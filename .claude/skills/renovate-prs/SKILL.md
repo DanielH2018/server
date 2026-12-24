@@ -233,13 +233,13 @@ trigger, then dispatch CI on it:
 
 ```bash
 uv run python scripts/dev/renovate_rebase.py <n>            # wait for Renovate to refresh the branch
-gh pr view <n> --json headRefName -q .headRefName           # prints the branch name
+ghread pr view <n> --json headRefName -q .headRefName       # prints the branch name
 gh workflow run ci.yml --ref <branch>                        # paste the branch printed above
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1
 ```
 
-The branch is read and pasted in two commands because a command substitution never
-auto-approves (`docs/claude/claude-shell-permissions.md`).
+The branch is read and pasted in two commands because claude-guard approves no command
+substitution in an argument to `gh workflow run` (`docs/claude/claude-shell-permissions.md`).
 
 A CI-toolchain pin inherits `minimumReleaseAge` from the catch-all rule in `renovate.json`,
 because the `{{depName}}` rule sets no age of its own. The first line therefore exits 3 while
