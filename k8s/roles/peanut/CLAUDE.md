@@ -20,18 +20,16 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 - **Secrets:** `peanut_username`, `peanut_password` (web UI login), `nut_ha_password`
   (upsd's read-only login, shared with Home Assistant, which PeaNUT uses to poll `upsd`) —
   see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for
-  each, and Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
-  decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
-  `cluster-vars`, so a rotated value is live before peanut reconciles.
+  each, and Flux substitutes the values from the `homelab-cluster-vars` Secret. The
+  Kustomization depends on `cluster-vars`, so a rotated value is live before peanut reconciles.
 - **A changed value rolls the pod.** The builder writes no annotation for it:
   the renderer stamps a restart checksum on the Deployment of every flux-owned role, a hash
   of the ciphertext, never of a value (`docs/deploy/flux-deploy-plane.md`).
-- **Rotating `peanut_password` or `peanut_username`** is operator-only at the source: `sops
-  set`, then `cluster_vars.py write`, committed together. homepage's PeaNUT widget renders
-  the same login. homepage substitutes it from the same
-  `homelab-cluster-vars` Secret, so the next promotion carries the rotation to both roles,
-  and no hand deploy follows. `secret_rotation.py consumers peanut_password` prints both
-  halves.
+- **Rotating `peanut_password` or `peanut_username`** is operator-only.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
+  homepage's PeaNUT widget renders the same login from the same `homelab-cluster-vars` Secret,
+  so the next promotion carries the rotation to both roles, and no hand deploy follows.
+  `secret_rotation.py consumers peanut_password` prints both halves.
 
 ## Notable
 

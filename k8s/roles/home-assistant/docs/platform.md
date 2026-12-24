@@ -261,8 +261,9 @@ end the window sooner.
   the role off the denylist, so the Renovate agent's lander may land it.
 - **The Google project id in `secrets.yaml` and the Google service-account Secret substitute from
   `homelab-cluster-vars`.** Their values are `${<key>}` placeholders in the published
-  render, and Flux substitutes the values from the `homelab-cluster-vars` Secret. A rotation
-  reaches the cluster only through `cluster_vars.py write`.
+  render, and Flux substitutes the values from the `homelab-cluster-vars` Secret.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps for a
+  new value.
 - **Its snapshot and rollout.** The `home-assistant-snapshot` Job takes the pre-apply
   snapshot, and the Kustomization's `wait` holds the rollout.
 - **Port 8123, no Authelia**, so the companion app works unchanged. MQTT goes via the

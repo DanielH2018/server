@@ -43,11 +43,9 @@
   replicas, because a parked claim has no mounting pod and the kubelet reports no volume stats.
 - **The join-password Secret substitutes from `homelab-cluster-vars`.** `valheim_server_pass`
   is a `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
-  The Kustomization depends on `cluster-vars`, so a rotated value is live before valheim
-  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`, which the
-  operator runs after a hand rotation. The renderer stamps a restart checksum on the
-  Deployment, so a changed value rolls the pod.
+  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
+  value is live before valheim reconciles, and the restart checksum rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **Its image build and rollout.** The `images` job builds the mods image and pushes
   `ghcr.io/danielh2018/valheim:<content tag>`. The `mods` initContainer pulls it with `imagePullPolicy:
   IfNotPresent`. The server image is third-party and
