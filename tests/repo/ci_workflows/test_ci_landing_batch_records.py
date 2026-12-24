@@ -180,6 +180,7 @@ def _beside_the_gate() -> dict[str, dict]:
         for job in jobs(load(path.relative_to(REPO))).values()
         if job.get("name") in wanted
     }
+    assert {"pull + boot changed images", "flux-deletion-drill"} <= wanted
     assert found.keys() == wanted
     return found
 

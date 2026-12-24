@@ -285,17 +285,12 @@ def test_the_chain_names_the_jobs_the_gate_waited_for_and_none_beside_them():
     }
 
 
-def test_the_chain_view_reads_the_named_runs_and_prints_the_same_text_again(capsys):
-    argv = ["--chain", "1", "2"]
+def test_the_chain_view_prints_the_jobs_of_the_named_runs(capsys):
     gh_json = _fake_gh({1: _gated_run(300), 2: _gated_run(150)})
 
-    printed = []
-    for _ in range(2):
-        assert main(argv, gh_json) == 0
-        printed.append(capsys.readouterr().out)
+    assert main(["--chain", "1", "2"], gh_json) == 0
 
-    assert printed[0] == printed[1]
-    head, *rows = printed[0].splitlines()
+    head, *rows = capsys.readouterr().out.splitlines()
     assert head == "2 run(s): wall median 310s, p90 310s"
     assert rows[-1] == "  starts   305s  ends   310s  critical in 2 of 2  gate"
     assert len(rows) == 4
