@@ -55,8 +55,8 @@ until `flux/longhorn` has read `success` for a grace, or `longhorn` overruns its
 (`storage_rollout.py`).
 
 THE CONTROLLER ROLLOUT. While `flux` is expected, a failure of `flux` or `soak` is provisional:
-a later `success` on the same name ends it, and none inside a fixed grace turns it final
-(`controller_rollout.py`).
+a later `success` on the same name ends it. With none, `flux`'s turns final after a fixed grace
+and `soak`'s at the timeout (`controller_rollout.py`).
 
 THE OTHER TWO HALVES `decide` calls:
   - `wait_settled`, the wait on a verification in flight (the DECIDED marker below);
