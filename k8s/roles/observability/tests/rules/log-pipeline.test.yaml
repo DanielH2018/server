@@ -270,15 +270,21 @@ tests:
         alertname: OtelCollectorExportFailing
         exp_alerts: []
 
-  # A new pod whose first scrape already carries a loss.
+  # The container restarts and loses data at once, so its counter returns two minutes later at the
+  # value it had. A process that has run for 100 minutes with that counter is quiet.
   - interval: 1m
     input_series:
       - series: 'otelcol_exporter_send_failed_log_records_total{job="otel-collector-internal", instance="c:8888", exporter="otlp_http/loki"}'
-        values: '_x30 5x40'
+        values: '5x29 _ 5x40'
+      - series: 'otelcol_process_uptime{job="otel-collector-internal", instance="c:8888"}'
+        values: '6000+60x29 _ 0+60x40'
       - series: 'up{job="otel-collector-internal", instance="c:8888"}'
-        values: '_x30 1x40'
+        values: '1x29 0 1x40'
     alert_rule_test:
-      - eval_time: 36m
+      - eval_time: 25m
+        alertname: OtelCollectorExportFailing
+        exp_alerts: []
+      - eval_time: 37m
         alertname: OtelCollectorExportFailing
         exp_alerts:
           - exp_labels:
@@ -314,18 +320,23 @@ tests:
                 unsearchable and retention deletes nothing. Read the Tempo pod's log for the
                 poll error, and restart the pod once the object store answers.
 
-  # The first failed poll after a restart creates the counter at 1, where it stays.
+  # Tempo is down for 25 minutes and its first poll fails, so the counter returns at the 1 it had.
   - interval: 1m
     input_series:
       - series: 'tempodb_blocklist_tenant_index_errors_total{job="tempo-internal", instance="t:3200", tenant="single-tenant"}'
-        values: '_x30 1x40'
+        values: '1x20 _x25 1x40'
+      - series: 'process_start_time_seconds{job="tempo-internal", instance="t:3200"}'
+        values: '-6000x20 _x25 2700x40'
       - series: 'up{job="tempo-internal", instance="t:3200"}'
-        values: '1x27 0x1 1x40'
+        values: '1x20 0x24 1x40'
     alert_rule_test:
-      - eval_time: 34m
+      - eval_time: 18m
         alertname: TempoBlocklistPollFailing
         exp_alerts: []
-      - eval_time: 36m
+      - eval_time: 50m
+        alertname: TempoBlocklistPollFailing
+        exp_alerts: []
+      - eval_time: 52m
         alertname: TempoBlocklistPollFailing
         exp_alerts:
           - exp_labels:
@@ -337,7 +348,7 @@ tests:
                 Tempo's blocklist poll failed in the last 15 minutes, so stored traces are
                 unsearchable and retention deletes nothing. Read the Tempo pod's log for the
                 poll error, and restart the pod once the object store answers.
-      - eval_time: 60m
+      - eval_time: 75m
         alertname: TempoBlocklistPollFailing
         exp_alerts: []
 

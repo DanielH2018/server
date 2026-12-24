@@ -26,26 +26,9 @@ def oci_repository(name, revision):
     return {"metadata": {"name": name}, "status": status}
 
 
-def kustomization(revision, source="homelab", suspended_by=None):
-    suspend = {"suspend": True} if suspended_by else {}
-    managed = [
-        {
-            "manager": "kustomize-controller",
-            "operation": "Apply",
-            "fieldsV1": {"f:spec": {"f:sourceRef": {}}},
-        }
-    ]
-    if suspended_by:
-        managed.append(
-            {
-                "manager": suspended_by,
-                "operation": "Apply",
-                "fieldsV1": {"f:spec": {"f:suspend": {}}},
-            }
-        )
+def kustomization(revision, source="homelab", suspend=False):
     return {
-        "metadata": {"managedFields": managed},
-        "spec": {"sourceRef": {"name": source}, **suspend},
+        "spec": {"sourceRef": {"name": source}, "suspend": suspend},
         "status": {"lastAppliedRevision": revision} if revision else {},
     }
 
@@ -322,10 +305,10 @@ LAST_GOOD = oci_repository("last-good", f"last-good@{digest(1)}")
                 [oci_repository("homelab", OLD), LAST_GOOD],
                 [
                     kustomization(OLD),
-                    kustomization(NEW, suspended_by="homelab-operator"),
+                    kustomization(NEW, suspend=True),
                 ],
             ),
-            id="a hand suspend holds a failed release after the reset",
+            id="a suspended Kustomization is on another release",
         ),
         pytest.param(
             ([oci_repository("homelab", OLD)], [kustomization(OLD)]),
@@ -354,21 +337,9 @@ def test_an_image_only_last_good_names_stays_held_until_the_cluster_is_on_it(
     assert "the sweep is skipped" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    "other",
-    [
-        pytest.param(
-            kustomization(NEW, source="other"), id="it follows another source"
-        ),
-        pytest.param(
-            kustomization(NEW, suspended_by="kustomize-controller"),
-            id="flux_suspend holds it",
-        ),
-    ],
-)
-def test_a_kustomization_that_does_not_follow_releases_does_not_hold_the_sweep(other):
+def test_a_kustomization_of_another_source_does_not_hold_the_sweep():
     repositories, kustomizations = SETTLED
-    flux = (repositories, [*kustomizations, other])
+    flux = (repositories, [*kustomizations, kustomization(NEW, source="other")])
     zot = FakeZot()
     zot.hold("ghcr/a/b", digest(120), tags=[keep(120)])
     zot.hold("ghcr/a/b", digest(121))

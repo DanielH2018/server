@@ -92,21 +92,25 @@ groups:
             {{ $labels.reason }}, so Claude Code's logs are being lost. Read
             loki_discarded_samples_total by reason.
       # The collector and Tempo create an error counter at its first error, so the series starts
-      # above zero and increase() reads 0. This counts a series absent 15 minutes ago, for those
-      # 15 minutes. It leaves out a target that was scraped before then and not up at that moment,
-      # because an old counter that returns after a scrape outage is no new error.
+      # above zero and increase() reads 0. This holds each error counter of a process younger than
+      # 15 minutes, and each one that a target up 15 minutes ago did not have then. A counter that
+      # returns after a scrape outage of an older process matches neither: its errors may be old.
       - record: homelab:first_error:count15m
         expr: >-
           sum by (job, instance, exporter) (
             {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"}
+            and on(job, instance)
+            (
+              process_start_time_seconds{job="tempo-internal"} > time() - 900
+              or
+              otelcol_process_uptime{job="otel-collector-internal"} < 900
+            )
+            or
+            {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"}
             unless on(__name__, job, instance, exporter)
             {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"} offset 15m
-            unless on(job, instance)
-            (
-              last_over_time(up{job=~"otel-collector-internal|tempo-internal"}[6h] offset 15m)
-              unless on(job, instance)
-              up{job=~"otel-collector-internal|tempo-internal"} offset 15m == 1
-            )
+            and on(job, instance)
+            up{job=~"otel-collector-internal|tempo-internal"} offset 15m == 1
           )
       # The collector's export arm. Any failed export is loss, so the threshold is 0, over
       # OTELCOL_SEND_FAILED_WINDOW (15m). The `up` conjunct gives the expression a metric name

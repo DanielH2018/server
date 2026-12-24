@@ -788,6 +788,8 @@ three checks hold it there (D5.1d):
 - **It takes hold only once `last-good` carries it.** A hold-and-reset applies `last-good`'s
   bundle, which un-suspends a role whose suspend landed after it. Land the suspend PR alone,
   then check that `probe.py landing` shows `last-good` at or past it.
+- **It stops zot's cleanup of old images.** `zot-tagger` deletes no `keep-` tag while a
+  Kustomization is off the last-good release, so zot's store grows until the resume.
 - **The way back and the way to see it.** A PR that removes the key resumes the role.
   `probe.py landing` prints a `suspended (Flux):` line naming every suspended Kustomization
   and `OCIRepository`, the root included, with the field manager of each `spec.suspend`. A

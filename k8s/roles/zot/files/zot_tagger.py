@@ -29,10 +29,9 @@ things:
    repositories under an upstream's prefix, so a local repository such as break-glass's is
    never read. It skips a repository in which any ref failed or waited, so a digest such a
    ref still protects is never untagged. It skips the whole sweep when step 1 found no ref, and
-   until every Kustomization not suspended in git has applied the last-good release. A promotion
-   that is still being verified, or that failed, runs other images than last-good names, and a
-   reset goes back to last-good's. Their `keep-` tags date from when they ran, so leaving the
-   tags alone holds them.
+   until every Kustomization has applied the last-good release. A promotion that is still being
+   verified, or that failed, runs other images than last-good names, and a reset goes back to
+   last-good's. Their `keep-` tags date from when they ran, so leaving the tags alone holds them.
 
 Every connection goes through `flux_job_connect`. The API server's CA reaches `urlopen`
 through `SSL_CERT_FILE`, which the CronJob sets.
@@ -248,24 +247,13 @@ def revision_digest(revision: str | None) -> str:
     return (revision or "").partition("@")[2]
 
 
-def suspended_in_git(kustomization: Mapping) -> bool:
-    """Whether a role's `flux_suspend` holds this Kustomization, and not a hand suspend."""
-    return bool(kustomization["spec"].get("suspend")) and any(
-        entry["manager"] == "kustomize-controller"
-        and "f:suspend" in entry.get("fieldsV1", {}).get("f:spec", {})
-        for entry in kustomization["metadata"]["managedFields"]
-    )
-
-
 def on_last_good(
     repositories: Iterable[Mapping], kustomizations: Iterable[Mapping]
 ) -> bool:
     """Whether every Kustomization that follows SOURCE has applied the last-good release.
 
-    An absent repository, or one with no artifact, reads as False. A Kustomization suspended in
-    git is left out: it applies nothing, and the promote gates refuse a change to its render, so it
-    runs the images last-good names. A hand suspend is not left out, because it can hold a failed
-    release's images while last-good names others.
+    An absent repository, or one with no artifact, reads as False. So does a suspended
+    Kustomization a release behind, because last-good can name an image it never applied.
     """
     fetched = {
         item["metadata"]["name"]: revision_digest(
@@ -276,7 +264,7 @@ def on_last_good(
     applied = {
         revision_digest((item.get("status") or {}).get("lastAppliedRevision"))
         for item in kustomizations
-        if item["spec"]["sourceRef"]["name"] == SOURCE and not suspended_in_git(item)
+        if item["spec"]["sourceRef"]["name"] == SOURCE
     }
     good = fetched.get(LAST_GOOD)
     return bool(good) and fetched.get(SOURCE) == good and applied == {good}
