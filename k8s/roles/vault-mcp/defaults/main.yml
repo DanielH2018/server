@@ -53,7 +53,8 @@ image_builder_builds:
       # The transport allowlist; an edit there rebuilds this image too.
       "{{ role_file('files/safe_reads.py', role='homelab-mcp') }}": safe_reads.py
 
-# Both claims rebuild from CouchDB. The vault claim holds the decrypted vault, so a backup of it
+# Both claims rebuild from CouchDB, but only when both start empty: CLAUDE.md has the rule for a lost
+# one. The vault claim holds the decrypted vault, so a backup of it
 # would put plaintext on B2; `livesync-data`, which is ciphertext, is the copy worth backing up.
 vault_mcp_k8s_storage_class: longhorn-nobackup
 k8s_claims:

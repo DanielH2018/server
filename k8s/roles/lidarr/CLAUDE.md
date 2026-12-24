@@ -48,18 +48,20 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `lidarr-config` off backup (`k8s/services.yml`, `no_backup_claims`). The `lidarr-backups`
   claim (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_backups_claim`) is mounted at
   `/config/Backups` and backed up on Saturday. Lidarr writes a zip of `lidarr.db` and
-  `config.xml` there every seven days, Thursday at about 13:30 UTC, and keeps 28 days of them.
+  `config.xml` there every seven days, Friday at about 13:30 UTC, and keeps 28 days of them.
   To restore, start Lidarr on an empty `lidarr-config` and use System, Backup, Restore with a
   zip from a restored `lidarr-backups`. The pre-apply snapshot above still covers a bad
   deploy.
-- **The newest `lidarr.db` in B2 can be nine days old.** The Saturday backup takes Thursday's
-  zip, and the next Saturday backup comes seven days later. A shorter `backupInterval` cuts
-  the bound only to about eight days, because the weekly backup sets the rest. At one day,
-  the 28-day retention also keeps about 28 zips of 45 MB, which overflows the 1 GiB claim
-  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_backups_size`). Moving the claim's shard
-  in `k8s/services.yml` to Friday also gains one day. Only a daily backup of the claim,
-  with a daily zip and a shorter retention, brings the bound under a week. That is the
-  operator's decision under the ruling above.
+- **The newest `lidarr.db` in B2 can be nearly eight days old.** The Saturday backup runs at
+  04:30 UTC and takes Friday's zip, which is 15 hours old, and the next backup comes seven
+  days later. A shorter `backupInterval` gains hours at most, because the weekly backup sets
+  the rest. At one day, the 28-day retention also keeps about 28 zips of 45 MB, which
+  overflows the 1 GiB claim
+  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_backups_size`). Do not move the claim's shard
+  in `k8s/services.yml` to Friday: that backup would run nine hours before the day's zip, and
+  the bound would grow to two weeks. Only a daily backup of the claim, with a daily zip and a
+  shorter retention, brings the bound under a week. That is the operator's decision under the
+  ruling above.
 
 ## Edit the manifest through the shared arr shape and the settings in `defaults/main.yml`
 
@@ -195,31 +197,37 @@ the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py
 
 ## Rolling back Lidarr
 
-Lidarr 4 migrates `lidarr.db` one way, so a rollback to 3.x puts back the volume and the
-image together. Every step is operator-only.
+**The last way back to Lidarr 3 is Lidarr's own zip of 2026-12-18, and Lidarr deletes it about
+2027-01-15.** The operator must download it before then: System, Backup, the file whose name holds
+`v3.1.6.5079` and `2026.12.18`. Lidarr wrote it at 13:31 UTC, hours before the move to 4.0 merged.
+No snapshot of a 3.x `lidarr-config` is left, because the `lidarr-snapshot` Job keeps the newest
+three and all three hold a 4.0 database. The Saturday backups of `lidarr-backups` also hold the
+zip, and B2 prunes the last of them about 2027-01-23. After that, a 3.x Lidarr starts empty.
 
-1. Suspend `lidarr-snapshot`, then `lidarr`, with the command in step 1 of
-   `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow
-   that runbook instead of the steps below.
+Lidarr 4 migrates `lidarr.db` one way, so a 3.x image needs an empty `lidarr-config` and then the
+zip. Every step is operator-only, and nobody has run them:
 
-2. Take the digest8 from the name of the snapshot the move to 4.0 applied behind. The
-   `lidarr-snapshot` Job names each snapshot after the revision it precedes, so it is the
-   first `autodeploy-lidarr-*` snapshot taken after the v4 pin merged. List the names
-   with `kubectl -n longhorn-system get snapshots.longhorn.io | grep autodeploy-lidarr`. The
-   Job keeps the newest three, so three later lidarr revisions prune it.
+1. Download the zip, as above. To be able to return to 4.0, also take a zip with Backup Now and
+   download it, because step 3 destroys the 4.0 database.
 
-3. Revert the volume. Drop `--apply` first to see which snapshot the run names:
+2. Suspend `lidarr-snapshot`, then `lidarr`, with the command in step 1 of
+   `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*.
+
+3. Scale Lidarr to zero, and delete the `lidarr-config` claim once its pod is gone:
 
     ```bash
-    sudo .venv/bin/python -B scripts/backup/volume_revert.py --service lidarr --namespace homelab \
-      --sha <digest8> --claim lidarr-config --apply
+    sudo k3s kubectl -n homelab scale deployment/lidarr --replicas=0
+    sudo k3s kubectl -n homelab delete pvc lidarr-config
     ```
 
 4. Land a revert of the pin to `3.1.6.5079-ls53`
    (`sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9`), with the
    renovate.json rule reverted too.
 
-5. Once `homelab` holds that revision, resume `lidarr-snapshot`, then `lidarr`.
+5. Once `homelab` holds that revision, resume `lidarr-snapshot`, then `lidarr`. Flux creates the
+   claim again, empty.
 
-If the snapshot is gone, restore a pre-v4 zip from `lidarr-backups` through System, Backup,
-Restore on a 3.x image (*At a glance*, the B2 bullet). A v4 zip restores only on a v4 image.
+6. Restore the zip through System, Backup, Restore. A 4.0 zip restores only on a 4.0 image.
+
+A bad 4.x deploy is a different case: the pre-apply snapshot covers it, through
+`docs/recovery/drills/volume-snapshot-drills.md`.

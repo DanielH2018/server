@@ -28,9 +28,10 @@ and the decisions behind them.
 - **The newest plugin release is routinely the wrong one**, because **picking the wrong asset
   installs cleanly and never loads**. The docs page, *How the installers sweep and hold plugin
   versions*, has each plugin's tag scheme.
-- **The 12 image line migrated the database one way.** An image revert alone cannot take the
-  pod back to 10.11: the rollback also restores `jellyfin-config` from the pre-12 snapshot.
-  `docs/services/media/jellyfin-plugins.md`, *Moving to a new Jellyfin line*, has the steps.
+- **There is no way back to 10.11 with the library database.** The 12 image line migrated it one
+  way, and no 10.11 copy is left: the snapshots that predate the move are pruned, and B2 holds no
+  backup of `jellyfin-config`. A 10.11 image would need an empty claim and a full rescan, which
+  loses users, watch history and plugin settings.
 
 ## `auth_exempt` leaves Jellyfin's local accounts as the only authentication; re-raising it is a decision
 

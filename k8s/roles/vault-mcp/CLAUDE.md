@@ -29,8 +29,19 @@ See repo-root `CLAUDE.md` for shared conventions.
   `depends_on: [livesync]` makes Flux apply livesync first. The passphrase is a SOPS
   manifest of its own (`k8s/roles/vault-mcp/builder.py:passphrase_secret`), because Flux can type
   free text as a non-string.
-- **`/vault` is plaintext, so neither claim is backed up.** Both rebuild from CouchDB. A
-  backup of the vault belongs on `livesync-data`, whose documents are ciphertext.
+- **`/vault` is plaintext, so neither claim is backed up.** A backup of the vault belongs on
+  `livesync-data`, whose documents are ciphertext.
+- **If either volume is lost, empty both together, and never pass
+  `--ignore-offline-deletion-limit`.** The daemon rebuilds both from CouchDB only when both start
+  empty. `vault-mcp-db` remembers every note the daemon has seen in `/vault`.
+  - With only `vault-mcp-vault` lost, the daemon reads each missing note as deleted. Above ten
+    notes, or a tenth of the vault if that is more, it exits 1 before it syncs. Its message
+    suggests `--ignore-offline-deletion-limit`, which records every one of those deletions and
+    sends them to every Obsidian device. Below that limit it records them without asking.
+  - With only `vault-mcp-db` lost, the daemon does not stop. It stores every file in `/vault` as
+    a new note, so a note that a device changed or deleted meanwhile can conflict or come back.
+  - Source: livesync-cli 1.0.57's README, *Start-up stops because many files are missing*, and
+    `offlineScanner` in its `livesync-commonlib` 0.11.0. Nobody has tried either loss here.
 - **livesync's entry lists `vault-mcp` under `netpol_from`.** Without that fence the
   default-deny baseline drops the bridge's connections to CouchDB. Renaming this role or its
   pod label means moving that entry in the same change.

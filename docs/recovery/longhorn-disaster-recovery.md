@@ -144,9 +144,12 @@ the per-volume map and each exclusion's rationale:
 - **No-backup** (the listed volumes plus every `longhorn-nobackup` PV): rebuilt, not
   restored. The notable rebuild paths:
   `scrutiny` (TSDB refills from collector runs),
-  Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `livesync` (a client
-  runs "Rebuild everything" — the vault's source of truth is the markdown on each
-  Obsidian device), registry/caches/TSDBs (repopulate on use).
+  Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `vault-mcp` (syncs
+  again from `livesync`, but only with both of its volumes empty: see
+  `k8s/roles/vault-mcp/CLAUDE.md`), registry/caches/TSDBs (repopulate on use).
+- **`livesync-data` is backed up to B2 every Sunday.** It is the CouchDB store behind Obsidian
+  LiveSync. Without a usable backup, run *Rebuild everything* from a client, because every Obsidian
+  device holds the whole vault as markdown.
 - **The media library has no backup.** `media-data` is not a Longhorn volume, so the tier
   table above does not list it. The `media-volume` role declares it as a local
   PersistentVolume at `/srv/media` on daniel-box's root disk, and no job copies that directory
