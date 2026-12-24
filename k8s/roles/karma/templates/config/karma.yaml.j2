@@ -32,6 +32,13 @@ grid:
 {% for sev in karma_severities %}
           {{ sev.value }}: {{ loop.index }}
 {% endfor %}
+history:
+  rewrite:
+{# Prometheus stamps its pod name on each alert's source link, and cluster DNS answers no pod
+   name. Loki's /explore links match no rule on purpose: an empty uri skips the lookup but
+   draws an empty graph, which reads as "never fired". #}
+    - source: 'http://prometheus-[a-z0-9]+-[a-z0-9]+:9090'
+      uri: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
 labels:
   order:
     - severity

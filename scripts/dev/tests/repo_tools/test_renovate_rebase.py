@@ -30,24 +30,26 @@ CI_RUN = {
     "conclusion": "SUCCESS",
 }
 SOAK_PENDING = {
-    "__typename": "StatusContext",
     "context": SOAK_CONTEXT,
-    "state": "PENDING",
-    "startedAt": "2026-09-24T01:31:18Z",
-    "targetUrl": "https://docs.renovatebot.com/key-concepts/minimum-release-age/",
+    "state": "pending",
+    "created_at": "2026-09-24T01:31:18Z",
+    "target_url": "https://docs.renovatebot.com/key-concepts/minimum-release-age/",
 }
-SOAK_DONE = {**SOAK_PENDING, "state": "SUCCESS"}
+SOAK_DONE = {**SOAK_PENDING, "state": "success"}
+HEAD = "a" * 40
+STATUS_PATH = f"repos/{{owner}}/{{repo}}/commits/{HEAD}/status?per_page=100"
 
 
-def _gh(body: str, edit_fails: bool = False, rollup: list[dict] | None = None):
+def _gh(body: str, edit_fails: bool = False, statuses: list[dict] | None = None):
     """A `gh` whose `pr view` answers `body` and whose `pr edit` records what it was handed."""
     calls: list[tuple[str, str]] = []
 
     def gh(*args, **kwargs):
         if args[:2] == ("pr", "view"):
-            payload = json.dumps(
-                {"body": body, "statusCheckRollup": [CI_RUN, *(rollup or [])]}
-            )
+            payload = json.dumps({"body": body, "headRefOid": HEAD})
+            return subprocess.CompletedProcess(args, 0, payload, "")
+        if args == ("api", STATUS_PATH):
+            payload = json.dumps({"statuses": statuses or []})
             return subprocess.CompletedProcess(args, 0, payload, "")
         if args[:2] == ("pr", "edit"):
             if edit_fails:
@@ -138,10 +140,10 @@ def test_a_pr_with_no_soak_status_is_not_soaking():
     assert soaking(parse_rollup([])) is False
 
 
-def test_a_lowercase_state_still_counts_as_pending():
+def test_an_uppercase_state_still_counts_as_pending():
     """The commit-status API answers `pending`; the rollup answers `PENDING`."""
     assert (
-        soaking(parse_rollup([{"context": SOAK_CONTEXT, "state": "pending"}])) is True
+        soaking(parse_rollup([{"context": SOAK_CONTEXT, "state": "PENDING"}])) is True
     )
 
 
@@ -154,7 +156,7 @@ def test_another_pending_status_is_not_the_soak():
 
 def test_main_refuses_to_tick_a_soaking_pr():
     # fact: .claude/skills/renovate-prs/SKILL.md#5. A stale merge base needs a rebase before landing
-    gh, calls = _gh(BODY, rollup=[SOAK_PENDING])
+    gh, calls = _gh(BODY, statuses=[SOAK_PENDING])
     out = io.StringIO()
     assert main(["123"], gh=gh, out=out) == 3
     assert calls == []
@@ -166,7 +168,7 @@ def test_main_names_the_soak_on_a_pr_whose_box_is_already_ticked():
     """A soaking PR's state: the box was ticked, Renovate answered 'Rebase not applied', and exit 0
     would read as 'the rebase is coming'."""
     # fact: .claude/skills/renovate-prs/SKILL.md#5. A stale merge base needs a rebase before landing
-    gh, calls = _gh(BODY.replace(UNTICKED, TICKED), rollup=[SOAK_PENDING])
+    gh, calls = _gh(BODY.replace(UNTICKED, TICKED), statuses=[SOAK_PENDING])
     out = io.StringIO()
     assert main(["123"], gh=gh, out=out) == 3
     assert calls == []
@@ -175,14 +177,14 @@ def test_main_names_the_soak_on_a_pr_whose_box_is_already_ticked():
 
 
 def test_a_finished_soak_ticks_normally():
-    gh, calls = _gh(BODY, rollup=[SOAK_DONE])
+    gh, calls = _gh(BODY, statuses=[SOAK_DONE])
     assert main(["123"], gh=gh, out=io.StringIO()) == 0
     assert calls == [("123", BODY.replace(UNTICKED, TICKED))]
 
 
 def test_a_soaking_pr_with_no_box_is_still_a_no_box_error():
     """The box check comes first: a non-Renovate PR is exit 1 whatever its statuses say."""
-    gh, calls = _gh("hand-written PR body", rollup=[SOAK_PENDING])
+    gh, calls = _gh("hand-written PR body", statuses=[SOAK_PENDING])
     assert main(["123"], gh=gh, out=io.StringIO()) == 1
     assert calls == []
 
@@ -201,7 +203,7 @@ def test_retick_unticks_then_reticks_a_spent_box_after_the_soak():
     """Two separate edits, because one write of an unchanged body changes nothing."""
     # fact: .claude/skills/renovate-prs/SKILL.md#5. A stale merge base needs a rebase before landing
     ticked = BODY.replace(UNTICKED, TICKED)
-    gh, calls = _gh(ticked, rollup=[SOAK_DONE])
+    gh, calls = _gh(ticked, statuses=[SOAK_DONE])
     out = io.StringIO()
     assert main(["--retick", "123"], gh=gh, out=out) == 0
     assert calls == [("123", BODY), ("123", ticked)]
@@ -210,7 +212,7 @@ def test_retick_unticks_then_reticks_a_spent_box_after_the_soak():
 
 def test_retick_refuses_a_pr_still_soaking():
     # fact: .claude/skills/renovate-prs/SKILL.md#5. A stale merge base needs a rebase before landing
-    gh, calls = _gh(BODY.replace(UNTICKED, TICKED), rollup=[SOAK_PENDING])
+    gh, calls = _gh(BODY.replace(UNTICKED, TICKED), statuses=[SOAK_PENDING])
     assert main(["123", "--retick"], gh=gh, out=io.StringIO()) == 3
     assert calls == []
 
@@ -224,7 +226,7 @@ def test_retick_refuses_a_pr_with_no_soak_status():
 
 
 def test_retick_on_an_unticked_box_ticks_it_once():
-    gh, calls = _gh(BODY, rollup=[SOAK_DONE])
+    gh, calls = _gh(BODY, statuses=[SOAK_DONE])
     assert main(["--retick", "123"], gh=gh, out=io.StringIO()) == 0
     assert calls == [("123", BODY.replace(UNTICKED, TICKED))]
 
@@ -236,7 +238,10 @@ def test_retick_names_the_unticked_box_when_the_second_edit_fails():
 
     def gh(*args, **kwargs):
         if args[:2] == ("pr", "view"):
-            payload = json.dumps({"body": ticked, "statusCheckRollup": [SOAK_DONE]})
+            payload = json.dumps({"body": ticked, "headRefOid": HEAD})
+            return subprocess.CompletedProcess(args, 0, payload, "")
+        if args == ("api", STATUS_PATH):
+            payload = json.dumps({"statuses": [SOAK_DONE]})
             return subprocess.CompletedProcess(args, 0, payload, "")
         edits.append(Path(args[4]).read_text())
         if len(edits) == 2:

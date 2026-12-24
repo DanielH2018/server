@@ -16,6 +16,7 @@ import pytest
 import renovate_agent
 import renovate_session
 import run_requests
+from ci_verdict import CI_GATE_NAME
 
 REPO = "o/r"
 CLONE = "/clone"
@@ -288,11 +289,30 @@ def test_a_refresh_the_script_refuses_is_logged_as_not_done(tmp_path):
     assert "exited 3" in json.loads(logged)["detail"]
 
 
+# What GitHub's REST API answers about a head that changes what the refused one did, and passed.
+REBUILT = {
+    "/check-runs?": {
+        "check_runs": [
+            {"name": CI_GATE_NAME, "status": "completed", "conclusion": "success"}
+        ]
+    },
+    "/statuses?": [
+        {
+            "context": "renovate/stability-days",
+            "state": "success",
+            "creator": {"login": "renovate[bot]"},
+        }
+    ],
+    "/compare/": {"files": [{"filename": "f", "patch": "@@ -1 +1 @@\n-a\n+b"}]},
+}
+
+
 class _Tick:
     """Every process one tick reaches: #71 is open until its landing merges it.
 
     The session writes one request for #71 per entry of `actions` and ends in `session_result`.
-    With `census_lost`, the listing of open PRs fails once #71 has merged.
+    With `census_lost`, the listing of open PRs fails once #71 has merged. With `stale_first`, the
+    first landing is refused for a stale base and Renovate has rebuilt the branch by the next read.
     """
 
     def __init__(
@@ -302,7 +322,9 @@ class _Tick:
         census_lost=False,
         session_result="success",
         actions=("land",),
+        stale_first=False,
     ):
+        self.stale, self.stale_first = False, stale_first
         self.calls, self.session_result, self.actions = [], session_result, actions
         self.merged, self.posts = False, []
         self.state, self.output = tmp_path / "exchange", output
@@ -331,6 +353,8 @@ class _Tick:
 
     def read(self, path):
         if path.endswith("/71.verdict"):
+            if self.stale:
+                return f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (stale)\n"
             return SETTLED + "\n" if self.merged else ""
         return agent_toolbox.read_file(path)
 
@@ -353,7 +377,13 @@ class _Tick:
             )
             return 0, json.dumps(prs)
         if argv[:3] == ["gh", "pr", "view"]:
-            return 0, json.dumps({"state": "MERGED"})
+            if self.merged:
+                return 0, json.dumps({"state": "MERGED"})
+            view = {"state": "OPEN", "headRefOid": "b" * 40, "baseRefName": "master"}
+            return 0, json.dumps(view)
+        if argv[:2] == ["gh", "api"]:
+            (answer,) = [v for k, v in REBUILT.items() if k in argv[2]]
+            return 0, json.dumps(answer)
         if argv == ["systemctl", "start", renovate_agent.SESSION_UNIT]:
             for action in self.actions:
                 request = {"action": action, "pr": 71, "body": "Superseded."}
@@ -362,7 +392,8 @@ class _Tick:
             (self.state / "out" / renovate_session.OUTPUT_FILE).write_text(self.output)
             return 0, ""
         if argv[:2] == ["systemctl", "start"]:
-            self.merged = True
+            self.stale = self.stale_first and not self.stale
+            self.merged = not self.stale
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             ours = argv[-1] == renovate_agent.SESSION_UNIT
@@ -390,6 +421,13 @@ def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     assert summary == "> Nominated #71."
     assert tick.record()["landed"] == [71]
     assert tick.gauge() == "0"
+
+
+def test_the_digest_says_a_pr_landed_on_a_retry(tmp_path):
+    tick = _Tick(tmp_path, NOMINATED, stale_first=True)
+    assert tick.main() == 0
+    assert "landed on a retry after a stale base: #71\n" in tick.posts[0]
+    assert tick.record()["landed"] == [71]
 
 
 def test_a_failed_read_after_the_landings_keeps_the_report(tmp_path):
