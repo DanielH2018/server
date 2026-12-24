@@ -512,6 +512,7 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
    (item 8). That page's steps run in this order:
     1. `hosts/bootstrap-host.sh`, which installs the host package and the k3s binary;
     1. the server token (item 2) and the archive signing key (item 9);
+    1. a reboot, which brings up the static LAN address k3s needs;
     1. the etcd restore from the R2 snapshot (item 3), only when you want back the objects the
        repo does not declare. [The etcd restore doc](k3s-etcd-restore.md) says when that is.
        A restore needs the token;
@@ -649,8 +650,13 @@ Steps:
    `docs/deploy/host-packages.md`. `homelab-daniel-server` ships the agent's firewall rules, its Longhorn
    prerequisites and the static LAN address, and *Rebuilding daniel-server* reboots before it starts
    the agent so that the address is live. The Ubuntu installer creates the node's one LVM volume,
-   and *Preparing the installer on either node* grows it. No drill has run this procedure on hardware. Once
-   daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Bring back each shed
+   and *Preparing the installer on either node* grows it. No drill has run this procedure on hardware.
+   *Rebuilding daniel-server* also handles what the cluster remembers of the old machine:
+    - before the agent starts, it deletes the old node entry, **only if the disk was replaced and
+      the entry still exists**. If the disk survived, never delete the entry;
+    - after the join, it checks the node's `podCIDR` and Longhorn's own status for the disk.
+
+   Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Bring back each shed
    service by the shed scenario's step 4, below: it reads `DEPLOY_HOLD` first, then resumes
    each flux-owned service.
 6. Once daniel-server is Ready, move the rescheduled pods back. They stay on daniel-box until
