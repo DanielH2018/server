@@ -25,7 +25,7 @@ CONFIDENCE_FLOOR = 0.5
 HOLD_CONFIDENCE = 0.8
 # A record's `blocker` keeps this much of the line, enough to read why the batch stopped.
 BLOCKER_CHARS = 500
-# The name `review.Pipeline._save` gives a record, `<batch>-<saved>.json`, as its readers parse it.
+# The name `batch_run.BatchRun.save` gives a record, `<batch>-<saved>.json`, as its readers parse it.
 SAVED_FORMAT = "%Y%m%dT%H%M%SZ"
 RECORD_NAME = re.compile(r"^(?P<batch>\d+)\S*-(?P<saved>\d{8}T\d{6}Z)\.json$")
 # A `scaffold` finding is mostly a duplicate of a stronger test, so only `vacuous` bypasses the

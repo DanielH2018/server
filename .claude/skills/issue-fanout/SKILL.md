@@ -442,7 +442,9 @@ that host `done` needs a `VERDICT:` line too — in the final text, or in the ba
 and nothing says it merged or deployed, so the line exits 1 and carries the PR URL to land by
 hand. A `failed` line names systemd's `Result` whenever the unit did not succeed:
 `result=oom-kill` means the kernel killed the batch at its memory limit, and `result=timeout`
-means `RuntimeMaxSec=` stopped it. A `failed` batch keeps its worktree — `status` already
+means `RuntimeMaxSec=` stopped it. A unit killed before its review ended leaves its PR
+unreviewed, and `place resume` runs nothing for that PR until a person has reviewed the diff
+and run `land.sh`. A `failed` batch keeps its worktree — `status` already
 shows the last 300 bytes of `<worktree>/.fanout/stderr.log`; read the full file there for more
 before deciding what to do.
 
