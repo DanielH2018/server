@@ -393,7 +393,10 @@ def ciphertext_rotation_commits(
 def _rotation_walk(
     tools: RotationTools, path: str, renamed_from: Mapping[str, str] = RENAMED_FROM
 ) -> dict[str, tuple[str, str]]:
-    """name -> (SHA, "YYYY-MM-DD") of the newest commit that changed the key in `path`."""
+    """name -> (SHA, "YYYY-MM-DD") of the newest commit that changed the key in `path`.
+
+    Only a key that the newest revision of `path` holds has an entry.
+    """
     # DECIDED: the whole-file re-encrypt guard runs for `secrets.yml` only. Every
     # `host_secrets.py sync` rewrites each value of a host file, and that commit is the event
     # the host-file check looks for. With the guard, a host file of `_REENCRYPT_MIN_SHARED`
@@ -410,7 +413,7 @@ def _rotation_walk(
         current = ciphertext_at(rev, tools, at)
         reencrypt = guard and _is_whole_file_reencrypt(newer, current)
         for name, value in newer.items():
-            if name in found:
+            if name in found or name not in tracked:
                 continue
             if reencrypt and name in current:
                 # Every shared key changed here because the whole file was re-encrypted, not because
@@ -424,7 +427,7 @@ def _rotation_walk(
         newer, newer_rev, newer_day = current, rev, day
     # Whatever never changed existed back to the oldest revision, the best evidence of when its
     # value was set.
-    for name in newer:
+    for name in tracked & newer.keys():
         found.setdefault(name, (newer_rev, newer_day))
     return found
 
