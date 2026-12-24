@@ -3,7 +3,8 @@
 
 A command `problem()` refuses stays refused, with the same message, once it is joined to other
 stages, prefixed by a shell keyword or wrapped in a command substitution, up to three wrappers
-deep. A harmless command stays allowed under the same wrappers.
+deep. A harmless command stays allowed under the same wrappers. gh's short form of a command
+gets the verdict of its full form.
 
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_footguns_wrappers.py
 """
@@ -19,6 +20,8 @@ _HOOK = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "block-footguns.py",
 )
+# `gh pr create` is judged only in a checkout whose landing marks drafts ready.
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(_HOOK)))
 sys.path.insert(0, os.path.dirname(_HOOK))
 _spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
 assert _spec and _spec.loader, "spec_from_file_location found no loader"
@@ -36,7 +39,15 @@ _DENIED = {
     "pyright_without_slot_problem": "uv run pyright",
 }
 
+# gh's short form of a command a rule names in full, and that full form.
+_GH_ALIASES = {
+    "gh issue new --title x": "gh issue create --title x",
+    "gh pr new --title x": "gh pr create --title x",
+    "gh variable remove DEPLOY_HOLD": "gh variable delete DEPLOY_HOLD",
+}
+
 _ALLOWED = (
+    "gh issue artifact new",
     "kubectl rollout status deploy/x",
     "kubectl get pods -n homelab",
     "ssh daniel-server 'cd /home/ubuntu/server; git status'",
@@ -107,3 +118,10 @@ def test_a_wrapped_footgun_is_still_refused(bare, wrappers):
 @given(st.sampled_from(_ALLOWED), _WRAPPER_CHAINS)
 def test_a_wrapped_harmless_command_stays_allowed(command, wrappers):
     assert _mod.problem(_wrap(command, wrappers)) is None
+
+
+@given(st.sampled_from(sorted(_GH_ALIASES)), _WRAPPER_CHAINS)
+def test_a_gh_alias_gets_the_verdict_of_its_full_form(short, wrappers):
+    verdict = _mod.decide(_wrap(short, wrappers), cwd=_REPO)
+    assert verdict == _mod.decide(_wrap(_GH_ALIASES[short], wrappers), cwd=_REPO)
+    assert verdict != (None, None)

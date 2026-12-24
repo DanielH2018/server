@@ -18,14 +18,25 @@ import pytest
 _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _HERE)
 
-from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload  # noqa: E402  (after the path insert)
-
-_spec = importlib.util.spec_from_file_location(
-    "inject_nested_docs", os.path.join(_HERE, "inject-nested-docs.py")
+from _hook_common import (  # noqa: E402  (after the path insert)
+    INSTRUCTIONS_LOG_ENV,
+    append_instructions_row,
+    parse_payload,
 )
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(
+        name.replace("-", "_"), os.path.join(_HERE, f"{name}.py")
+    )
+    assert spec and spec.loader, "spec_from_file_location found no loader"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_mod = _load("inject-nested-docs")
+_health = _load("session-health")
 
 ROLE = "k8s/roles/foo/CLAUDE.md"
 READ = "cat k8s/roles/foo/templates/deployment.yaml.j2"
@@ -151,3 +162,91 @@ def test_a_header_quoted_inside_a_line_does_not_split_a_block():
     head = f"===== {ROLE} (applies to `k8s/roles/foo`) ====="
     text = f"{head}\nSee `===== other.md (applies to `x`) =====` for the shape.\n"
     assert [doc for doc, _ in _mod.blocks(text)] == [ROLE]
+
+
+MEMORY = "/home/u/.claude/projects/-home-u-server/memory/MEMORY.md"
+COMPACTED = {"type": "system", "subtype": "compact_boundary", "uuid": "u-compact"}
+
+
+def _compact_row(mtype, path, extra=""):
+    append_instructions_row("compact", mtype, path, "sess-new", f"{extra} bytes=9")
+
+
+def _run_compact_hook(repo, agent_id=None):
+    """Run session-health's `main` on a compaction's payload, with every probe faked."""
+    payload = {
+        "source": "compact",
+        "cwd": str(repo),
+        "session_id": "sess-new",
+        "agent_id": agent_id,
+    }
+    _health.main(
+        read_payload=lambda: parse_payload(payload),
+        target_problems=lambda: [],
+        master_moved_problems=lambda: [],
+        dirty_primary_problems=lambda: [],
+        other_live_sessions=lambda cwd: [],
+        unlabelled_worktree_lines=lambda cwd: [],
+        stale_worktree_lines=lambda repo: [],
+        remote_fanout_lines=lambda: [],
+    )
+
+
+def test_a_live_session_gets_a_doc_again_after_a_compaction(repo, tmp_path):
+    transcript = tmp_path / "proj/sess-new.jsonl"
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": READ},
+        "cwd": str(repo),
+        "session_id": "sess-new",
+        "transcript_path": str(transcript),
+    }
+    call = parse_payload(payload).bash()
+    first = _mod.context(call)
+    assert first and _mod.context(call) is None
+
+    attachment = {"type": "hook_additional_context", "content": [first]}
+    injected = {"type": "attachment", "uuid": "u1", "attachment": attachment}
+    _write(transcript, [injected, COMPACTED])
+    _compact_row("AutoMem", MEMORY)
+    _run_compact_hook(repo)
+
+    assert _mod.context(call) == first
+    assert _mod.context(call) is None
+
+
+def test_a_subagents_compaction_leaves_its_parents_state(repo, tmp_path):
+    transcript = _write(tmp_path / "proj/sess-new.jsonl", [])
+    assert _docs(repo, READ, transcript) == [ROLE]
+    assert _docs(repo, READ, transcript, agent_id="a1") == [ROLE]
+    _run_compact_hook(repo, agent_id="a1")
+    assert _docs(repo, READ, transcript) == []
+    assert _docs(repo, READ, transcript, agent_id="a1") == [ROLE]
+
+
+def test_a_subagents_compact_row_leaves_the_parents_doc_loaded(repo):
+    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
+    _compact_row("AutoMem", MEMORY, " agent=a1")
+    assert _mod.loaded_by_harness("sess-new", ROLE)
+
+
+def test_the_sessions_own_compact_row_releases_the_doc(repo):
+    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
+    _compact_row("AutoMem", MEMORY)
+    assert not _mod.loaded_by_harness("sess-new", ROLE)
+
+
+def test_a_doc_the_compaction_reloaded_counts_as_loaded(repo):
+    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
+    _compact_row("AutoMem", MEMORY)
+    _compact_row("Project", ROLE)
+    _compact_row("User", "/home/u/.claude/CLAUDE.md")
+    assert _mod.loaded_by_harness("sess-new", ROLE)
+
+
+def test_a_compaction_after_a_log_rotation_releases_the_doc(repo, tmp_path):
+    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
+    log = tmp_path / "instructions.log"
+    log.rename(tmp_path / "instructions.log.1")
+    _compact_row("AutoMem", MEMORY)
+    assert not _mod.loaded_by_harness("sess-new", ROLE)

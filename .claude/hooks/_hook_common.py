@@ -300,8 +300,15 @@ def stage_argvs(
     return stages
 
 
+# gh's own aliases for the subcommand words the hooks name in full.
+_GH_ALIASES = {"new": "create", "remove": "delete"}
+
+
 def invokes(stage: list[str], prefix: tuple[str, ...]) -> bool:
     """True when `stage` invokes `prefix`, allowing global flags before the subcommand.
+
+    `prefix` names a gh subcommand in full (`gh issue create`), and gh's own short form of it
+    (`gh issue new`) matches too.
 
     `gh run watch` and `gh --repo o/r run watch` are the same command. Dropping every flag
     instead would drop a flag's VALUE with it (`--repo o/r` leaves a bare `o/r` that shifts
@@ -313,6 +320,8 @@ def invokes(stage: list[str], prefix: tuple[str, ...]) -> bool:
     words, rest = list(prefix[1:]), stage[1:]
     if not words:
         return True
+    if prefix[0] == "gh":
+        rest = [_GH_ALIASES.get(word, word) for word in rest]
     return any(rest[i : i + len(words)] == words for i in range(len(rest)))
 
 
@@ -580,6 +589,19 @@ def session_state_path(name: str, session_id: str) -> str:
     """
     safe = re.sub(r"[^A-Za-z0-9_-]", "", session_id) or "unknown"
     return os.path.join(tempfile.gettempdir(), f"claude-{name}-{safe}")
+
+
+def nested_docs_state_path(session_id: str, agent_id: str | None = None) -> str:
+    """The file where `inject-nested-docs` records what it gave one context.
+
+    A context is the session, or one subagent inside it. A subagent's payload carries its
+    parent's `session_id` plus its own `agent_id`, and its context window starts empty unless
+    it is a fork. Keyed on the session alone, a doc the parent (or a sibling subagent) already
+    received would never be given to the subagent. `session-health` deletes the file when the
+    context is compacted.
+    """
+    key = f"{session_id}-agent-{agent_id}" if agent_id else session_id
+    return session_state_path("nested-docs", key)
 
 
 def gh_repo(words: list[str]) -> str | None:

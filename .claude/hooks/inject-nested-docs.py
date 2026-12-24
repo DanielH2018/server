@@ -20,9 +20,11 @@ WHAT. Every token in the command that names a path on disk inside a git checkout
 the docs the harness would have loaded for it: a `CLAUDE.md` in any ancestor directory below
 the checkout root, and every `.claude/rules/*.md` whose `paths:` frontmatter matches. Each
 doc is returned as PreToolUse `additionalContext` ONCE per session, and once more per
-subagent (its payload's `agent_id`). A context the hook holds no state for (a fork, a resumed
-session, a session after a reboot) is first credited with every block its transcript shows
-it already holds (`inherited_state`). Every injection is logged
+subagent (its payload's `agent_id`). A compaction discards those docs from the context, so
+`session-health.py` deletes the context's state file and each doc can arrive once more. A
+context the hook holds no state for (a fork, a resumed session, a session after a reboot or a
+compaction) is first credited with every block its transcript shows it already holds
+(`inherited_state`). Every injection is logged
 to `instructions.log` with reason `bash_path_match`, so the same log that measured the gap
 grades the fix. Each row ends in `bytes=<n>`, the UTF-8 size of the block injected for its
 doc, and the row of a doc delivered as a head, an outline or a pointer carries `form=head`,
@@ -83,8 +85,8 @@ from _hook_common import (
     append_instructions_row,
     emit_pretooluse_context,
     instructions_log_path,
+    nested_docs_state_path,
     read_payload,
-    session_state_path,
     tagged,
 )
 from _inline_budget import blocks, inline_margins, print_report, rule_globs
@@ -283,26 +285,11 @@ def docs_for(root: str, rel: str) -> list[str]:
     return docs
 
 
-def context_key(session_id: str, agent_id: str | None = None) -> str:
-    """The id that "once" is counted against: the session, or one subagent inside it.
-
-    A subagent's payload carries its parent's `session_id` plus its own `agent_id`, and its
-    context window starts empty unless it is a fork. Keyed on the session alone, a doc the
-    parent (or a sibling subagent) already received would never be given to the subagent.
-    A fork's inherited docs come from its transcript instead (`inherited_state`).
-    """
-    return f"{session_id}-agent-{agent_id}" if agent_id else session_id
-
-
-def _state_path(session_id: str) -> str:
-    return session_state_path("nested-docs", session_id)
-
-
 class SessionState(NamedTuple):
-    """What this hook has already given one session or subagent.
+    """What this hook has already given one session or subagent since its last compaction.
 
     Attributes:
-        docs: the docs injected, or loaded by the harness, so never injected again.
+        docs: the docs injected, or loaded by the harness, so not injected again.
         spent: UTF-8 bytes of the blocks charged to `SESSION_BUDGET_BYTES`.
         preambled: whether the full `_PREAMBLE` has been sent.
     """
@@ -313,16 +300,16 @@ class SessionState(NamedTuple):
 
 
 def injected_this_session(
-    session_id: str, now: float | None = None
+    state_path: str, now: float | None = None
 ) -> SessionState | None:
-    """This session's `SessionState`, or None when no state file younger than the TTL exists.
+    """The `SessionState` in `state_path`, or None when the file is absent or past the TTL.
 
     The first line is `<stamp> <spent> <preambled>`. A file holding only the stamp predates
     the budget, and reads as nothing spent.
     """
     now = time.time() if now is None else now
     try:
-        with open(_state_path(session_id), encoding="utf-8") as fh:
+        with open(state_path, encoding="utf-8") as fh:
             first, *paths = fh.read().splitlines()
         stamp, *rest = first.split()
         if now - float(stamp) < _STATE_TTL_S:
@@ -338,7 +325,8 @@ def inherited_state(transcript_path: str, agent_id: str | None = None) -> Sessio
     """The `SessionState` that the context's transcript shows this hook already gave it.
 
     A fork inherits its parent's injections, and a resumed session its earlier id's, under a
-    state key that has no file yet; a reboot also empties the temp dir that holds the file.
+    state key that has no file yet; a reboot also empties the temp dir that holds the file, and
+    `session-health.py` deletes the file on a compaction, whose discarded blocks do not count.
     Every block found is charged to the budget, and a pointer block records its
     `_POINTER_KEY` entry, so the doc itself still arrives with the first write.
     """
@@ -352,11 +340,11 @@ def inherited_state(transcript_path: str, agent_id: str | None = None) -> Sessio
     return SessionState(docs, spent, bool(texts))
 
 
-def remember(session_id: str, state: SessionState, now: float | None = None) -> None:
+def remember(state_path: str, state: SessionState, now: float | None = None) -> None:
     now = time.time() if now is None else now
     first = f"{now} {state.spent} {int(state.preambled)}"
     try:
-        with open(_state_path(session_id), "w", encoding="utf-8") as fh:
+        with open(state_path, "w", encoding="utf-8") as fh:
             fh.write("\n".join([first, *sorted(state.docs)]))
     except OSError:
         # An unwritable temp dir must not break the session; the cost is a repeat injection.
@@ -369,11 +357,17 @@ def loaded_by_harness(
     log_path: str | None = None,
     agent_id: str | None = None,
 ) -> bool:
-    """True if `instructions.log` already holds a row for this session naming `doc`.
+    """True if `instructions.log` shows `doc` loaded in this session since its last compaction.
 
     The harness loads a doc itself when Read/Edit/Write touched the role earlier in the
     session; re-injecting it then is pure waste. The log and its one rotated backup are
-    bounded at 256 KB each, and this runs at most once per doc per session.
+    bounded at 256 KB each, and are read oldest row first, so the last word wins.
+
+    A compaction discards what was loaded, and it writes one `compact` row per file Claude
+    Code reloads. Only the row of the auto-memory `MEMORY.md` resets the answer: a reset at
+    every row would let one file's row erase another's reload. Any other `compact` row counts
+    as a load of the file it names. The rows share one second and their order can vary, which
+    costs at most one repeat of a doc.
 
     A row carries only the 8-char session prefix, so the parent and every subagent share
     it. A row tagged `agent=` belongs to a subagent and never counts for the parent. A
@@ -387,21 +381,24 @@ def loaded_by_harness(
         return False
     marker = f"[{sid:8}]"
     log = log_path or instructions_log_path()
-    for path in (log, log + ".1"):
+    loaded = False
+    for path in (log + ".1", log):
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 for line in fh:
-                    fields = line.split()
-                    if (
-                        marker in line
-                        and doc in fields
-                        and not any(f.startswith(AGENT_FIELD) for f in fields)
-                        and f"form={_POINTER_FORM}" not in fields
+                    # A padded session id splits in two, so the fields are read after it.
+                    fields = line.partition(marker)[2].split()
+                    if any(f.startswith(AGENT_FIELD) for f in fields):
+                        continue
+                    if fields[:2] == ["compact", "AutoMem"] and any(
+                        f.endswith("/MEMORY.md") for f in fields
                     ):
-                        return True
+                        loaded = False
+                    elif doc in fields and f"form={_POINTER_FORM}" not in fields:
+                        loaded = True
         except OSError:
             continue
-    return False
+    return loaded
 
 
 def _outline(lines: list[str]) -> list[str]:
@@ -614,15 +611,15 @@ def build_context(
 
     Every byte of the returned text is charged to `SESSION_BUDGET_BYTES`. A block outside
     `ALWAYS_WHOLE` that would take the session past it is replaced by the doc's
-    `_outline_block`, which is recorded and never re-sent. A `POINTER_RULES` rule on a read
+    `_outline_block`, which is recorded and not re-sent. A `POINTER_RULES` rule on a read
     is recorded under `_POINTER_KEY`, so its doc stays unsent for the first write.
     """
-    key = context_key(session_id, agent_id)
-    state = injected_this_session(key)
+    state_path = nested_docs_state_path(session_id, agent_id)
+    state = injected_this_session(state_path)
     if state is None:
         # Written even when empty, so the transcript is read once per context, not per call.
         state = inherited_state(transcript_path, agent_id)
-        remember(key, state)
+        remember(state_path, state)
     already = state.docs
     written = written_targets(command, cwd)
     # doc -> (root, rel, floor, pointer); a write of the doc replaces a pointer to it.
@@ -692,12 +689,12 @@ def build_context(
         chosen.append((doc, rel, block))
     if not chosen:
         if already:
-            remember(key, state._replace(docs=already))
+            remember(state_path, state._replace(docs=already))
         return "", []
     sent = {
         (_POINTER_KEY if _form(b) == _POINTER_FORM else "") + d for d, _, b in chosen
     }
-    remember(key, SessionState(already | sent, spent, True))
+    remember(state_path, SessionState(already | sent, spent, True))
     return preamble + "\n".join(blocks), chosen
 
 

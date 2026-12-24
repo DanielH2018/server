@@ -10,8 +10,9 @@ package's `readonly.py`) auto-approves Bash it can **prove is read-only**, so th
 without a permission prompt. It applies only when the session's cwd is `$HOME` itself or
 inside this repo or the dotfiles checkout, because `git` runs a repo's own `core.fsmonitor`
 and pager config; the same rule refuses `git -C`, `--git-dir` or a `cd` that points git
-anywhere else. Write exploratory and read-only commands to fit it. Anything that writes or
-executes still prompts, by design.
+anywhere else. Write exploratory and read-only commands to fit it. On anything else the hook
+makes no decision, and the permission mode decides (*What the hook leaves undecided*, below).
+A few shapes it denies in every mode.
 
 **Auto-approves (no prompt):**
 - Single read-only commands and pipelines: `grep … | sort | head`
@@ -20,7 +21,7 @@ executes still prompts, by design.
 - Read-only stages sequenced with `;`, `&&`, `||`, or newlines: `cd dir && grep … *.j2`
 - Write-free redirects: `… 2>/dev/null`, `>/dev/null 2>&1`
 - Read-only `git`/`docker`/`find` (no `-exec`/`-delete`) and read-only `awk`/`sed`.
-  `printenv`, `docker inspect` and `systemctl show`/`cat` prompt: each prints environment
+  `printenv`, `docker inspect` and `systemctl show`/`cat` are denied: each prints environment
   values (dotfiles #628).
 - Read-only host/package queries: `apt list`/`apt show`/`apt policy`, `apt-cache …`,
   `dpkg -l`/`-L`/`-s`/`-S`, `dpkg-query …`, `apt-mark showmanual`, `pipx list`,
@@ -32,17 +33,49 @@ executes still prompts, by design.
   cluster node does, so use `kubectl logs` locally for cluster logs.) Connection flags (`-i`,
   `-p`, `-l`, `-q`, `-o` with a connection-only key) are fine; forwarding/proxying (`-L`/`-R`/`-D`/`-A`/`-F`,
   `-o ProxyCommand=…`), a second hop, any other host, and remote reads of secret paths or
-  globs still prompt.
+  globs get no approval from this hook.
 
-**Forces a prompt — restructure, or just accept the one-off prompt:**
-- **Command substitution** `$(…)`, backticks, `${…}` — rejected outright. Replace
-  `svc=$(echo "$d" | cut -d/ -f4)` with a substitution-free pipeline, or split the step out.
-- **Shell control flow** — `for`/`while` loops, `if/then/else/fi`. Prefer one `grep`/`find`/`awk`
-  over a loop: for example, `grep -L "limits:" …/*.j2` (files missing a pattern) + `grep -l "limits:" …`
-  (files with it) instead of looping `if grep -q …; then …; fi`.
-- **Writes/exec** — `> file`, `tee`, `sed -i`, `sed s///e|w`, `awk 'system()'`/`print > "f"`,
-  subshells `(…)`, backgrounding `&`. (Note: `awk` programs containing `>` — even as a
-  numeric comparison — are conservatively rejected; use a different test or accept the prompt.)
+**What the hook leaves undecided.** `readonly.py` makes no decision on a command that holds a
+substitution, a `${…}`, a loop, an `if`, a `(…)` group, a `&`, a write redirect or a writing verb.
+What happens next depends on the permission mode:
+
+- **In auto mode, the auto-mode classifier decides.** It reads the whole line, so a construct
+  forces no prompt by itself: a loop over read-only commands runs. claude-guard's judge takes no
+  part.
+- **In Manual mode, claude-guard's judge decides**, through the PermissionRequest hook. It judges
+  each command inside the construct against the allow list, and the operator gets the prompt for
+  whatever it does not approve.
+
+The judge's verdict on each construct, as `claude-guard replay <file> --judge` prints it:
+
+| Construct | In Manual mode |
+|---|---|
+| A `for`, `while` or `until` loop: `for f in docs/*.md; do wc -l "$f"; done` | Approved when each command inside is |
+| `while read …` | Prompts: `read` is not on the allow list |
+| `if … fi`, `case`, `[[ … ]]`, `{ …; }`, a function | Prompts |
+| `$(…)` assigned to a variable, or as an argument to a command that can only read or print, such as `echo`, `ls` or `grep` | Approved when the inner command is |
+| `$(…)` as an argument to any other command, such as `sed`, `find` or `kubectl` | Prompts |
+| Backticks | Prompts: write `$(…)` |
+| `${…}` | Approved |
+| A `(…)` group | Prompts |
+| `&` at the end of the line | Approved when the command is |
+| `&` between two commands | Prompts |
+| `>` or `>>` to a file under `/tmp` | Approved when the command is |
+| `>` or `>>` to any other file | Prompts |
+| `tee <file>`, under `/tmp` too | Prompts |
+| `sed -i`, `sed 's/…/…/w <file>'` | Approved, because the allow list holds `sed` |
+| `awk '$1 > 3'`, a comparison | Approved |
+| `awk '{print > "f"}'` | Prompts in both modes: the PreToolUse hook answers `ask` |
+
+Three shapes are denied in every mode: `sed 's/…/…/e'`, `awk 'system(…)'`, and a `while` or
+`until` loop around `sleep`, which `cc-wait` replaces.
+
+To check a construct, write it as a JSONL `{"command": "…", "cwd": "…"}` record and replay it.
+`--judge` prints what the judge approves, and a command it does not print prompts. `--deny` runs
+the deny rules alone, so its silence is not an approval.
+
+One command often replaces a loop around an `if`: `grep -L "limits:" …/*.j2` lists the files that
+lack a pattern, and `grep -l` lists the files that have it.
 
 Source of truth: the dotfiles `claude_guard` package, deployed to
 `~/.local/share/claude-guard`. `claude_guard/readonly.py` holds the stage walk, the redirect
