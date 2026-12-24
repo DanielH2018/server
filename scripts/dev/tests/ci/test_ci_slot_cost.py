@@ -9,6 +9,8 @@ from dev.ci_slot_cost import (
     NO_STEP,
     FamilyCost,
     Job,
+    Place,
+    chain,
     empty_leg_line,
     head_line,
     main,
@@ -254,3 +256,46 @@ def test_a_failing_gh_prints_one_stderr_line_and_exits_1(argv, named, capsys):
     assert main(argv, gh_json, retry_pause=0) == 1
     err = capsys.readouterr().err
     assert err == f"ci_slot_cost: gh could not read {named}: secondary rate limit\n"
+
+
+# `gate` needs both legs, and `leg` needs `plan`. `hooks` starts first and ends before the slow leg.
+def _gated_run(slow_leg_ends: int) -> list[dict]:
+    return [
+        _job("plan", 0, 4, 10),
+        _job("hooks", 0, 5, 200),
+        _job("skipped", 0, 0, 0, conclusion="skipped"),
+        _job("leg (1)", 10, 15, 100),
+        _job("leg (2)", 10, 20, slow_leg_ends),
+        _job("gate", max(200, slow_leg_ends), 305, 310),
+    ]
+
+
+def test_the_chain_names_the_jobs_the_gate_waited_for_and_none_beside_them():
+    slow_leg, slow_hooks = (
+        [Job.from_row(row) for row in _gated_run(ends)] for ends in (300, 150)
+    )
+
+    places = chain([slow_leg, slow_hooks, []])
+
+    assert places == {
+        "plan": Place(runs=2, start_s=4, end_s=10, critical=1),
+        "hooks": Place(runs=2, start_s=5, end_s=200, critical=1),
+        "leg": Place(runs=2, start_s=15, end_s=225, critical=1),
+        "gate": Place(runs=2, start_s=305, end_s=310, critical=2),
+    }
+
+
+def test_the_chain_view_reads_the_named_runs_and_prints_the_same_text_again(capsys):
+    argv = ["--chain", "1", "2"]
+    gh_json = _fake_gh({1: _gated_run(300), 2: _gated_run(150)})
+
+    printed = []
+    for _ in range(2):
+        assert main(argv, gh_json) == 0
+        printed.append(capsys.readouterr().out)
+
+    assert printed[0] == printed[1]
+    head, *rows = printed[0].splitlines()
+    assert head == "2 run(s): wall median 310s, p90 310s"
+    assert rows[-1] == "  starts   305s  ends   310s  critical in 2 of 2  gate"
+    assert len(rows) == 4

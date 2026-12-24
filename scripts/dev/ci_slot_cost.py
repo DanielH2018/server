@@ -4,6 +4,7 @@
 Run: uv run python scripts/dev/ci_slot_cost.py RUN_ID [RUN_ID ...]
      uv run python scripts/dev/ci_slot_cost.py --recent 20   # newest green master runs
      uv run python scripts/dev/ci_slot_cost.py --recent 20 --pull-requests
+     uv run python scripts/dev/ci_slot_cost.py --chain RUN_ID [RUN_ID ...]   # any workflow's
 
 WHY. The account runs at most 20 hosted jobs at once, and a full sweep of ci.yml asks for 25.
 One run's wall in isolation therefore misses what an extra job costs: every job holds a runner
@@ -32,6 +33,13 @@ slot-seconds count and their waits are left out.
 `--recent N` reads the newest N green `push` runs on master that ran at least one pytest leg,
 then prints one line per run and a pooled block over all of them; `--all` prints each run's
 full block instead of its line. `--pull-requests` reads green `pull_request` runs instead.
+
+`--chain` prints how long the runs took, not what they cost: for each job family, the median
+seconds from the run's first job being created to the family's first start and last end, and
+how many runs it was critical in. The critical jobs are the last one to end, the one it waited
+for, and so on back to the start, so a cut to any other family saves no time. It reads any
+workflow's runs, `promote.yml`'s included. A finished run's jobs never change, so the same
+RUN_IDs always print the same numbers.
 
 AN EMPTY LEG is one whose `Run the test suite` step concluded `skipped`: the selection packed
 nothing into it, so it ran the checkout, the setup and the select step, then ended green. The
@@ -262,6 +270,91 @@ def job_times(jobs: list[Job]) -> JobTimes:
         ci_wall_min=round(
             (max(s.finished for s in spans) - min(s.queued for s in spans)) / 60, 1
         ),
+    )
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where one job family sits in a run's wall time, over several runs.
+
+    Attributes:
+        runs: how many of the runs it ran in.
+        start_s: the median seconds from the run's first job being created to its first start.
+        end_s: the median seconds from there to the end of its last job.
+        critical: how many of the runs `critical_path` holds one of its jobs in.
+    """
+
+    runs: int
+    start_s: float
+    end_s: float
+    critical: int
+
+
+def critical_path(spans: list[Span]) -> list[Span]:
+    """The jobs that set a run's wall time, last first.
+
+    GitHub creates a job once the jobs it needs have ended, so the job a span waited for is the
+    last one to end by the span's creation. Another job that ends in that same second or two can
+    be named in its place.
+    """
+    path: list[Span] = []
+    waiting = spans
+    while waiting:
+        path.append(max(waiting, key=lambda s: (s.finished, s.name)))
+        waiting = [
+            s for s in waiting if s is not path[-1] and s.finished <= path[-1].queued
+        ]
+    return path
+
+
+def chain(runs: Sequence[list[Job]]) -> dict[str, Place]:
+    """Each job family's place in `runs`. A run in which no job held a runner counts for nothing."""
+    starts: dict[str, list[float]] = {}
+    ends: dict[str, list[float]] = {}
+    critical: list[str] = []
+    for jobs in runs:
+        spans = job_spans(jobs)
+        if not spans:
+            continue
+        began = min(s.queued for s in spans)
+        for family in {s.family for s in spans}:
+            members = [s for s in spans if s.family == family]
+            starts.setdefault(family, []).append(
+                min(s.started for s in members) - began
+            )
+            ends.setdefault(family, []).append(max(s.finished for s in members) - began)
+        critical += {s.family for s in critical_path(spans)}
+    return {
+        family: Place(
+            runs=len(starts[family]),
+            start_s=statistics.median(starts[family]),
+            end_s=statistics.median(ends[family]),
+            critical=critical.count(family),
+        )
+        for family in starts
+    }
+
+
+def render_chain(runs: Sequence[list[Job]]) -> str:
+    """The runs' median and p90 wall time, then one line per job family in order of its end."""
+    walls = [
+        max(s.finished for s in spans) - min(s.queued for s in spans)
+        for jobs in runs
+        if (spans := job_spans(jobs))
+    ]
+    if not walls:
+        return "no job held a runner"
+    rows = sorted(chain(runs).items(), key=lambda kv: (kv[1].end_s, kv[0]))
+    return "\n".join(
+        [
+            f"{len(walls)} run(s): wall median {statistics.median(walls):.0f}s, "
+            f"p90 {p90(walls):.0f}s"
+        ]
+        + [
+            f"  starts {place.start_s:5.0f}s  ends {place.end_s:5.0f}s  "
+            f"critical in {place.critical} of {place.runs}  {family}"
+            for family, place in rows
+        ]
     )
 
 
@@ -568,6 +661,11 @@ def main(
         action="store_true",
         help="with --recent, read green pull-request runs instead of master pushes",
     )
+    parser.add_argument(
+        "--chain",
+        action="store_true",
+        help="print where each job family starts and ends in the runs' wall time instead",
+    )
     args = parser.parse_args(argv)
     if bool(args.run_ids) == bool(args.recent):
         parser.error("name RUN_IDs or pass --recent N, not both or neither")
@@ -585,6 +683,9 @@ def main(
     except RuntimeError as error:
         print(f"ci_slot_cost: {error}", file=_sys.stderr)
         return 1
+    if args.chain:
+        print(render_chain(list(runs.values())))
+        return 0
     costs = {run_id: run_cost(jobs) for run_id, jobs in runs.items()}
     if len(costs) == 1 or args.all:
         print("\n\n".join(render(run_id, cost) for run_id, cost in costs.items()))
