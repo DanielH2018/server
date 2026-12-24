@@ -122,3 +122,12 @@ def test_only_daniel_box_ships_the_update():
     timer = f"{UNITS}/homelab-claude-update.timer"
     assert timer in package("daniel-box").files
     assert timer not in package("daniel-server").files
+
+
+def test_the_update_covers_the_copy_the_phone_host_runs():
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    update, phone = (
+        re.findall(r"^User=(.+)$", shipped_text("daniel-box", f"{UNITS}/{unit}"), re.M)
+        for unit in ("homelab-claude-update.service", "homelab-claude-rc.service")
+    )
+    assert update == phone != []

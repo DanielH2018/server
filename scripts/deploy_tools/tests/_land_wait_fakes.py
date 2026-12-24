@@ -50,6 +50,15 @@ def at(commit: str, *names: str, ready: bool = True) -> list[dict]:
     ]
 
 
+def soak_at(commit: str, status: str, reason: str, message: str) -> dict:
+    """The `soak` Kustomization applied at `commit`, with this `Ready` condition."""
+    item = kustomization("soak", f"master@sha1:{commit}")
+    item["status"]["conditions"] = [
+        {"type": "Ready", "status": status, "reason": reason, "message": message}
+    ]
+    return item
+
+
 def digests(**footprints: str) -> dict:
     return {
         name.replace("_", "-"): {"own": f"own-{v}", "footprint": v}
