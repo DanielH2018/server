@@ -5,7 +5,7 @@
 #   order: 10
 """SessionStart health banner: surfaces what's already broken before work starts.
 
-Usage: Claude Code runs this hook on the SessionStart event. It takes no stdin payload. It
+Usage: Claude Code runs this hook on the SessionStart event with a JSON payload on stdin. It
 prints one SessionStart JSON object to stdout, or nothing when everything is green, and it
 exits 0. A bug that escapes the per-probe guards raises and exits 1, which `run-hook.sh` turns
 into one `[session-health] failed: <cause>` line while still exiting 0. `-h` or `--help` prints this text and exits 0. `--sessions` prints every other live
@@ -24,13 +24,18 @@ It also appends one `session_start` row to the instructions log for the auto-mem
 event for either, so without these rows `fact_status.py report` under-counts each session's
 at-start bytes (#4656).
 
+On a compaction it prints nothing. It rows `MEMORY.md` again and makes `inject-nested-docs`
+forget what it gave this context (`_hook_common.forget_nested_docs`), because the compaction
+discarded those docs. The next Bash call that names a role then gives its doc again.
+
 Design contract (mirrors the other hooks here):
   - SILENT when all-green: prints nothing, so it adds zero context noise on a
     healthy day. Set SESSION_HEALTH_VERBOSE=1 to force an all-clear line (demo/test).
-  - READ-ONLY and NEVER BLOCKS: every external call is timeout-bounded and wrapped;
-    a probe's failure degrades to a quiet skip, and a probe that timed out is named.
-    `run-hook.sh` exits 0 whatever this does. The one write is the worktree survey's
-    cache under `~/.cache`, which a detached refresh fills.
+  - CHANGES NOTHING IT REPORTS ON and NEVER BLOCKS: every external call is timeout-bounded
+    and wrapped; a probe's failure degrades to a quiet skip, and a probe that timed out is
+    named. `run-hook.sh` exits 0 whatever this does. It writes three things: the instructions
+    log rows, the compaction's delete of that hook's state file, and the worktree survey's cache
+    under `~/.cache`, which a detached refresh fills.
   - The Prometheus check
     goes through `uv run probe.py` (one subprocess, bounded) — SessionStart fires
     once per session, so the small cost is paid rarely; it's skipped on any error so
@@ -49,8 +54,9 @@ fan-out batches running on another host.
 # DECIDED: return [] on any error, so a broken health read never blocks a session start;
 # SESSION_HEALTH_VERBOSE=1 forces output.
 # DECIDED: the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`,
-# where `main` rows `MEMORY.md`: Claude Code reloads it with no InstructionsLoaded event. A
-# separate `compact`-only entry saves nothing, since the interpreter start is the whole cost.
+# where `main` rows `MEMORY.md`, which Claude Code reloads with no InstructionsLoaded event, and
+# deletes the nested-docs state. A separate `compact`-only entry saves nothing, since the
+# interpreter start is the whole cost.
 
 import functools
 import json
@@ -527,7 +533,8 @@ def main(
 ) -> int:
     """Print the SessionStart health banner for a genuine session open, then exit 0.
 
-    Prints nothing for a mid-session compaction. Combines Prometheus-target, parked-checkout and
+    A mid-session compaction prints nothing, and makes `inject-nested-docs` give this
+    context its docs again. Combines Prometheus-target, parked-checkout and
     stale-branch problems into one banner, then adds the unlabelled-worktree prompt and the
     other live sessions in this repo to the agent's context, cut to `BANNER_BUDGET_BYTES` so
     what asks for an action comes before what only informs. Worktrees ready to remove and
@@ -553,6 +560,10 @@ def main(
         pass
     # Don't re-banner on mid-session compaction — only on a genuine open/resume/clear.
     if compact:
+        if event.session_id:
+            from _hook_common import forget_nested_docs
+
+            forget_nested_docs(event.session_id, event.agent_id)
         return 0
 
     # Every probe at once under one deadline: run in turn, their caps summed past the hook's budget

@@ -147,7 +147,7 @@ def rule_expr(stem: str, alert: str, service: str | None = None) -> str:
     [expr] = [
         r["expr"]
         for r in group["rules"]
-        if r["alert"] == alert and service in (None, r["labels"]["service"])
+        if r.get("alert") == alert and service in (None, r["labels"]["service"])
     ]
     return str(expr)
 

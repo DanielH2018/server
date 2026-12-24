@@ -41,8 +41,9 @@ Traefik verified the download against the plugin registry's hash. `tree_sha256` 
 `scripts/dev/vendor_manifest.py --check` holds the files to it in CI.
 
 The pod's `crowdsec-agent` sidecar still reads CrowdSec's hub over the internet at every start
-(#13245). It has no readinessProbe, but a sidecar that keeps exiting leaves the pod NotReady, and
-the Service then drops the edge. So this section covers the traefik container alone.
+(#13245). While that fails, the sidecar tries again inside its running container, so Traefik stays in
+its Service and only detection is lost (`docs/edge/crowdsec-waf-record.md`, *A sidecar that
+crash-loops takes its host app out of the Service*).
 
 ## A wrong mount disables every plugin, and `/ping` stays green
 

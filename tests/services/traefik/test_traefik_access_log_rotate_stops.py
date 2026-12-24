@@ -1,4 +1,4 @@
-"""The access-log-rotate sidecar exits when the kubelet stops the pod, and rotation still works.
+"""The access-log-rotate sidecar exits when the kubelet stops the pod, and for no other reason.
 
 The script is its container's PID 1, where an untrapped SIGTERM is ignored and the rollout waits
 out the whole grace period with every site down. A test process is not PID 1, so without the trap
@@ -8,17 +8,12 @@ the two apart.
 
 import os
 import signal
-import subprocess
-import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
+from _container_script import running, wait_until
 from _k8s_render import pod_spec, rendered_role_docs
 
 LOG = "/var/log/traefik/access.log"
-# Bounds the waits for setup and cleanup, loose enough for a loaded host.
-DEADLINE = 15
 # The script drains for one second; the rest is slack for a loaded host.
 STOP_DEADLINE = 3
 
@@ -40,11 +35,10 @@ def _edited(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _await(met: Callable[[], bool], what: str) -> None:
-    deadline = time.monotonic() + DEADLINE
-    while not met():
-        assert time.monotonic() < deadline, f"timed out waiting until {what}"
-        time.sleep(0.05)
+def _fast(log: Path) -> str:
+    """The script with a 100-byte threshold and a 1s pass."""
+    script = _edited(_script(log), "sleep 60", "sleep 1")
+    return _edited(script, "* 1024 * 1024 ))", "* 0 + 100 ))")
 
 
 def _members(group: int) -> dict[int, str]:
@@ -62,60 +56,70 @@ def _members(group: int) -> dict[int, str]:
     return found
 
 
-@contextmanager
-def _running(script: str, out: Path) -> Iterator[subprocess.Popen]:
-    with out.open("w") as stream:
-        proc = subprocess.Popen(
-            ["sh", "-c", script],
-            stdout=stream,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    try:
-        yield proc
-    finally:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        proc.wait()
-
-
 def test_a_stop_request_during_the_sleep_ends_the_script_and_its_children(tmp_path):
     log, out = tmp_path / "access.log", tmp_path / "out"
     log.write_text("first\n")
-    with _running(_script(log), out) as proc:
-        _await(lambda: "first" in out.read_text(), "tail ships the log")
-        _await(
+    with running(["sh", "-c", _script(log)], out) as proc:
+        wait_until(lambda: "first" in out.read_text(), "tail ships the log")
+        wait_until(
             lambda: "sleep" in _members(proc.pid).values(), "the script is in its sleep"
         )
         proc.send_signal(signal.SIGTERM)
         assert proc.wait(timeout=STOP_DEADLINE) == 0
-        _await(lambda: not _members(proc.pid), "no tail or sleep is left running")
+        wait_until(lambda: not _members(proc.pid), "no tail or sleep is left running")
 
 
 def test_a_dead_tail_is_restarted(tmp_path):
     log, out = tmp_path / "access.log", tmp_path / "out"
     log.write_text("first\n")
-    with _running(_edited(_script(log), "sleep 60", "sleep 1"), out) as proc:
-        _await(lambda: "first" in out.read_text(), "tail ships the log")
+    script = _edited(_script(log), "sleep 60", "sleep 1")
+    with running(["sh", "-c", script], out) as proc:
+        wait_until(lambda: "first" in out.read_text(), "tail ships the log")
         tail = next(p for p, name in _members(proc.pid).items() if name == "tail")
         os.kill(tail, signal.SIGKILL)
-        _await(lambda: out.read_text().count("first") == 2, "a new tail reads the log")
+        wait_until(
+            lambda: out.read_text().count("first") == 2, "a new tail reads the log"
+        )
         assert "tail exited, restarting" in out.read_text()
 
 
 def test_a_full_log_is_rotated_and_later_lines_still_ship(tmp_path):
     log, out = tmp_path / "access.log", tmp_path / "out"
     log.write_text("first\n" * 20)
-    script = _edited(_script(log), "sleep 60", "sleep 1")
-    script = _edited(script, "* 1024 * 1024 ))", "* 0 + 100 ))")
-    with _running(script, out):
-        _await(
+    with running(["sh", "-c", _fast(log)], out):
+        wait_until(
             lambda: (tmp_path / "access.log.1").exists() and not log.stat().st_size,
             "the log is rotated",
         )
         with log.open("a") as stream:
             stream.write("second\n")
-        _await(lambda: "second" in out.read_text(), "the new tail ships the next line")
+        wait_until(
+            lambda: "second" in out.read_text(), "the new tail ships the next line"
+        )
     assert (tmp_path / "access.log.1").read_text() == "first\n" * 20
+
+
+def test_a_log_that_cannot_be_copied_is_still_truncated_and_shipped(tmp_path):
+    log, out = tmp_path / "logs" / "access.log", tmp_path / "out"
+    log.parent.mkdir()
+    log.write_text("first\n" * 20)
+    log.parent.chmod(0o555)
+    with running(["sh", "-c", _fast(log)], out) as proc:
+        wait_until(lambda: not log.stat().st_size, "the log is truncated")
+        with log.open("a") as stream:
+            stream.write("second\n")
+        wait_until(
+            lambda: "second" in out.read_text(), "the new tail ships the next line"
+        )
+        assert proc.poll() is None
+    assert "could not copy" in out.read_text()
+
+
+def test_a_log_that_cannot_be_truncated_is_tried_again(tmp_path):
+    log, out = tmp_path / "access.log", tmp_path / "out"
+    log.write_text("first\n" * 20)
+    log.chmod(0o444)
+    with running(["sh", "-c", _fast(log)], out):
+        wait_until(lambda: "could not truncate" in out.read_text(), "the failure logs")
+        log.chmod(0o644)
+        wait_until(lambda: not log.stat().st_size, "a later pass truncates the log")

@@ -1,8 +1,8 @@
 """A dead blackbox_exporter pages once: `BlackboxExporterDown` inhibits `ScrapeTargetDown`.
 
 M6 batch A3's Cutover-b makes `BlackboxExporterDown` live (critical, 5m) beside the
-`ScrapeTargetDown` rule that covers `job="blackbox-ingress"` (warning, 10m). When the exporter
-dies, every ingress target's scrape fails at once and both rules fire. The inhibit in
+`ScrapeTargetDown` rule that covers both blackbox jobs (warning, 10m). When the exporter
+dies, every target's scrape in both jobs fails at once and both rules fire. The inhibit in
 `alertmanager.yml.j2` keeps that to the one page. One dead target still pages through
 `ScrapeTargetDown`, because `BlackboxExporterDown` fires only when every target reads 0.
 
@@ -21,6 +21,13 @@ from test_alertmanager_routing import RULES_DIR, ingress_set
 
 SCRAPE_DOWN = "ScrapeTargetDown"
 INGRESS_JOB = "blackbox-ingress"
+NAMED_JOBS = re.compile(r'^up\{job(?:=~|=)"([^"]+)"\} == 0$')
+
+
+def jobs(rule: dict) -> list[str]:
+    """The jobs a `ScrapeTargetDown` rule's matcher names; none for the catch-all rule."""
+    found = NAMED_JOBS.match(rule["expr"])
+    return found.group(1).split("|") if found else []
 
 
 def scrape_down_rule(job: str) -> dict:
@@ -30,12 +37,6 @@ def scrape_down_rule(job: str) -> dict:
         "scrape-targets.yaml",
     )
     [group] = doc["groups"]
-    named = re.compile(r'^up\{job(?:=~|=)"([^"]+)"\} == 0$')
-
-    def jobs(rule: dict) -> list[str]:
-        found = named.match(rule["expr"])
-        return found.group(1).split("|") if found else []
-
     [rule] = [r for r in group["rules"] if r["alert"] == SCRAPE_DOWN and job in jobs(r)]
     return rule
 
@@ -73,12 +74,19 @@ def equal_problems(rule: dict, source: dict) -> list[str]:
     return [label for label in rule.get("equal", []) if label not in source]
 
 
-def test_a_dead_exporter_holds_the_scrape_target_page_for_its_job():
-    for instance in (
-        "https://homepage.local.example.com",
-        "https://auth.local.example.com",
-    ):
-        assert inhibited(target_alert(INGRESS_JOB, instance), [exporter_alert()])
+def test_a_dead_exporter_holds_the_scrape_target_page_for_every_probe_job():
+    # test_scrape_target_rule_jobs.py holds this rule's jobs to the ones prometheus.yml renders.
+    probe_jobs = jobs(scrape_down_rule(INGRESS_JOB))
+    assert {INGRESS_JOB, "blackbox-extra"} <= set(probe_jobs)
+    for job in probe_jobs:
+        alert = target_alert(job)
+        escalated = {
+            **alert,
+            "alertname": "WarningUnresolved",
+            "escalated_from": SCRAPE_DOWN,
+        }
+        assert inhibited(alert, [exporter_alert()]), job
+        assert inhibited(escalated, [exporter_alert()]), job
 
 
 def test_one_dead_target_still_pages_while_the_exporter_rule_is_quiet():
@@ -87,7 +95,7 @@ def test_one_dead_target_still_pages_while_the_exporter_rule_is_quiet():
 
 def test_another_jobs_scrape_target_page_is_not_held():
     # RED if the target matchers drop `job`: a dead node exporter would be silenced too.
-    for job in ("node", "blackbox-extra", "prometheus"):
+    for job in ("node", "prometheus"):
         assert not inhibited(target_alert(job), [exporter_alert()])
 
 

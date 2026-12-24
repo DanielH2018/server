@@ -52,7 +52,9 @@ The rules below shaped those memberships.
   outcome cached, because the fault it detects is a transaction cap. A
   failure that never reached B2 takes the short `B2_TRANSPORT_RETRY_S` TTL.
 - **`wan_reachable`**: the gate reads two provider URLs by hostname and is DOWN only when
-  NEITHER answers, so one provider's outage cannot silence a dependent reading the other. It
+  NEITHER answers, so one provider's outage cannot silence a dependent reading the other. Its
+  rule and its dependents' rules carry `for: 10m`, two bridge cycles, because the first cycle
+  after a daniel-box boot can run before DNS answers. It
   never probes a shared-anycast IP, because the 2026-09-18 outage included DNS failure.
 - **`check.EXPORTER_DEPENDENT`** — `node` → `host_packages`. The disk, memory, host temperature and
   UPS checks left in M6 batch A1: the `hosts` rules start every missing-data arm from

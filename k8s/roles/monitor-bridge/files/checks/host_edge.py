@@ -44,7 +44,7 @@ def check_speedtest(cfg: Config, src: Sources) -> tuple[bool, str]:
     # created-at, age or timestamp series, so the
     # staleness arm — the one SPEEDTEST_MAX_AGE_H exists for, and the only arm whose failure mode
     # (the scheduler dying while the pod stays Ready) nothing else sees — could only be inferred
-    # from when `speedtest_tracker_result_id` last changed over an 8h window. (2)
+    # from when `speedtest_tracker_result_id` last changed over a 14h window. (2)
     # SPEEDTEST_FLOOR_CONSECUTIVE counts RESULTS, which the REST history hands back in one fetch;
     # Prometheus samples a 6-hourly result every 5 min, so the same arm would mean grouping
     # samples by result id before it could count anything. (3) The scrape itself depends on a

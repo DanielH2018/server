@@ -160,10 +160,11 @@ inhibit_rules:
     target_matchers: ['alertname="HostCheckOverdue"']
     equal: [check, origin]
   # One dead blackbox_exporter pages once. A single dead target still pages through
-  # ScrapeTargetDown, since BlackboxExporterDown fires only when every target reads 0.
+  # ScrapeTargetDown, since BlackboxExporterDown fires only when every ingress target reads 0.
+  # Both probe jobs scrape that one exporter.
   # No `equal` list: the source is a `max()` carrying neither `job` nor `instance`.
   - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job="blackbox-ingress"']
+    target_matchers: ['alertname="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
   # `equal` keeps the other controllers paging, and keeps the absent() arm (no `instance`) from
   # holding any scrape page.
   - source_matchers: ['alertname="FluxControllerDown"']
@@ -187,7 +188,7 @@ inhibit_rules:
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
     equal: [check, origin]
   - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="blackbox-ingress"']
+    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
   - source_matchers: ['alertname="FluxControllerDown"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="flux"']
     equal: [job, instance]

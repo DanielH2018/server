@@ -7,8 +7,7 @@ malware-signature classes), tracks a consecutive-cycle streak in-process for a g
 caps the per-cycle blast radius, then — unless DRY_RUN — DELETEs the item with blocklist=true
 (removes from client + blocklists the release) and fires a series/movie re-search so the *arr
 grabs a clean replacement. The Lidarr actuator (`lidarr_stalls.py`) does the same for a music
-torrent qBittorrent reports dead, on its own streaks (`run_lidarr`), and `lidarr_backlog.py`
-searches Lidarr's indexers for a few missing albums every few hours (`run_backlog`), and
+torrent qBittorrent reports dead, on its own streaks (`run_lidarr`), and
 `lidarr_imports.py` imports or blocklists Lidarr's failed imports (`run_imports`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
 action -> the *arr Discord webhook. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
 
@@ -30,8 +29,6 @@ Environment (all optional; builder.py:deployment sets them, the credentials from
     SONARR_URL, SONARR_API_KEY, RADARR_URL, RADARR_API_KEY   the *arr endpoints
     LIDARR_URL, LIDARR_API_KEY, QBT_URL, QBT_API_KEY         the Lidarr actuators' endpoints;
                               an empty key turns the actuators that use it off
-    BACKLOG_INTERVAL          seconds between Lidarr backlog searches (default 21600)
-    BACKLOG_BATCH             missing albums per backlog search; 0 turns it off (default 10)
     ARR_DISCORD_WEBHOOK_URL    Discord webhook for each action
     HEARTBEAT_FILE            file touched after every cycle (default /tmp/heartbeat)
     CHECK_EXPORTER_PORT       port that serves the cycle's verdict as `homelab_check_*` gauges
@@ -49,7 +46,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import bridge.common
-import lidarr_backlog
 import lidarr_imports
 import lidarr_stalls
 from lib import check_exporter
@@ -69,8 +65,6 @@ LIDARR_URL = _env("LIDARR_URL", "http://lidarr:8686").rstrip("/")
 LIDARR_API_KEY = _env("LIDARR_API_KEY", "")
 QBT_URL = _env("QBT_URL", "http://qbittorrent:8080").rstrip("/")
 QBT_API_KEY = _env("QBT_API_KEY", "")
-BACKLOG_INTERVAL = int(_env("BACKLOG_INTERVAL", "21600"))
-BACKLOG_BATCH = int(_env("BACKLOG_BATCH", "10"))
 
 
 def _dry_run_enabled(val: object) -> bool:
@@ -346,8 +340,6 @@ class CycleState:
         lidarr_streaks: the same for the Lidarr actuator, which no Sonarr or Radarr hold stops.
         posted_hold: the held item keys the last hold alert named. A cycle that holds nothing
           empties it, so a hold that recurs alerts again.
-        backlog_after: epoch seconds before which this process sends no backlog search, even
-          if Lidarr's search times have not moved.
         import_streaks: the same as `streaks`, for Lidarr's failed imports.
         import_turns: item_key -> its place in the order of Lidarr's errors on failed imports,
           higher for a later error and 0 when the last attempt met none.
@@ -357,7 +349,6 @@ class CycleState:
         self.streaks = {} if streaks is None else streaks
         self.lidarr_streaks: dict[str, int] = {}
         self.posted_hold: frozenset[str] = frozenset()
-        self.backlog_after = 0.0
         self.import_streaks: dict[str, int] = {}
         self.import_turns: dict[str, int] = {}
 
@@ -430,30 +421,6 @@ class LidarrActuator:
 
 
 @dataclass(frozen=True)
-class BacklogActuator:
-    """Where the Lidarr backlog search reads and writes, how often it runs and how much it asks.
-
-    Attributes:
-        lidarr: Lidarr's (base URL, API key).
-        interval: Seconds between searches, measured from Lidarr's latest album search.
-        batch: Missing albums per search; 0 turns the actuator off.
-        dry_run: report what it would search and search nothing.
-        post: delivers one report; a test passes a recorder.
-    """
-
-    lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
-    interval: int = BACKLOG_INTERVAL
-    batch: int = BACKLOG_BATCH
-    dry_run: bool = DRY_RUN
-    post: Callable[[str], object] = post_discord
-
-    @property
-    def enabled(self) -> bool:
-        """Whether the Lidarr key is set and the batch is above 0."""
-        return bool(self.lidarr[1]) and self.batch > 0
-
-
-@dataclass(frozen=True)
 class ImportsActuator:
     """Where the Lidarr failed-import actuator reads and writes, and where its reports go.
 
@@ -478,7 +445,6 @@ class ImportsActuator:
 def run_once(
     state: CycleState,
     lidarr: LidarrActuator = LidarrActuator(),
-    backlog: BacklogActuator = BacklogActuator(),
     imports: ImportsActuator = ImportsActuator(),
 ) -> tuple[bool, str]:
     """One cycle of every actuator over `state`, the `CycleState` the loop carries between cycles.
@@ -493,11 +459,6 @@ def run_once(
             state, lambda s: (True, run_lidarr(s, time.time(), lidarr))
         )
         ok, msg = ok and lidarr_ok, "%s; %s" % (msg, lidarr_msg)
-    if backlog.enabled:
-        backlog_ok, backlog_msg = cycle_verdict(
-            state, lambda s: (True, run_backlog(s, time.time(), backlog))
-        )
-        ok, msg = ok and backlog_ok, "%s; %s" % (msg, backlog_msg)
     if imports.enabled:
         imports_ok, imports_msg = cycle_verdict(
             state, lambda s: run_imports(s, imports)
@@ -552,34 +513,6 @@ def run_imports(state: CycleState, actuator: ImportsActuator) -> tuple[bool, str
         ", ".join("%d %s" % (n, action) for action, n in done.items()),
     )
     return not errors, "; ".join([summary, *errors])
-
-
-def run_backlog(state: CycleState, now: float, actuator: BacklogActuator) -> str:
-    """One backlog cycle: searches the next batch of missing albums once the interval is up.
-
-    Returns the cycle's summary clause. Raises on an unreachable Lidarr or a failed search,
-    which cycle_verdict() converts to a descriptive `down`.
-    """
-    if now < state.backlog_after:
-        return "backlog next in %dm" % ((state.backlog_after - now) // 60)
-    chosen = lidarr_backlog.pick(
-        _request, actuator.lidarr, now, actuator.interval, actuator.batch
-    )
-    if not chosen.albums:
-        return chosen.summary(now)
-    if not actuator.dry_run:
-        lidarr_backlog.search(_request, actuator.lidarr, chosen.albums)
-    state.backlog_after = now + actuator.interval
-    report = "%s [%s] %d of %d missing albums: %s" % (
-        "WOULD search" if actuator.dry_run else "Searched",
-        lidarr_backlog.APP,
-        len(chosen.albums),
-        chosen.missing,
-        "; ".join(a.name for a in chosen.albums),
-    )
-    bridge.common.log(report)
-    actuator.post(report)
-    return chosen.summary(now)
 
 
 def run_lidarr(state: CycleState, now: float, actuator: LidarrActuator) -> str:

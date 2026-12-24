@@ -51,8 +51,7 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="host_packages", fn=host_packages.check_host_packages, gate="prometheus", runbook="deploy/host-packages"),
     PushCheck(name="scrutiny", fn=host_thermal.check_scrutiny, gate="startup_grace", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
-    # Its own row, not an arm of cloudflare_ips_drift: a WAN-family rule has no `for:`, so a read
-    # landing in an HA restart would page at once.
+    # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
     # The producer is the bridge re-reading the newest result each cycle, not the 6-hourly run; the
     # staleness arm catches a dead scheduler.

@@ -132,21 +132,35 @@ def parse_torrents(rows: object) -> list[Torrent]:
     ]
 
 
+def full_records(page: object, what: str) -> list[dict]:
+    """The records of one full Lidarr page.
+
+    Raises:
+        ValueError: The answer is not a page, or the page holds fewer records than Lidarr's
+            total.
+    """
+    if not isinstance(page, dict):
+        raise ValueError("Lidarr's %s answered no page" % what)
+    records = page["records"]
+    if page["totalRecords"] > len(records):
+        raise ValueError(
+            "Lidarr's %s holds %d records and returned %d"
+            % (what, page["totalRecords"], len(records))
+        )
+    return records
+
+
 def queue_ids(page: object) -> dict[str, int]:
     """{lowercase info-hash: queue record id} from one page of Lidarr's `queue`.
 
     Raises:
-        ValueError: The answer is not a page, or the page holds fewer records than Lidarr's
-            total, so a dead torrent's record could be missing from it.
+        ValueError: The answer is not a full page, so a dead torrent's record could be missing.
     """
-    if not isinstance(page, dict):
-        raise ValueError("Lidarr's queue answered no page")
-    records = page["records"]
-    if page["totalRecords"] > len(records):
-        raise ValueError(
-            f"Lidarr's queue holds {page['totalRecords']} records and returned {len(records)}"
-        )
-    return {r["downloadId"].lower(): r["id"] for r in records if r.get("downloadId")}
+    return {
+        r["downloadId"].lower(): r["id"]
+        for r in full_records(page, "queue")
+        if r.get("downloadId")
+    }
 
 
 # DECIDED: the actuator reads qBittorrent for `time_active`, not Lidarr's queue alone. Lidarr's

@@ -40,8 +40,8 @@ the builder embeds in the `authelia-config` Secret.
   which refuses that config at boot.
 - **Three init containers seed the crowdsec-agent sidecar, not its entrypoint**, running hub →
   config → data. `crowdsec-hub-install` going FIRST is load-bearing, and **exit 23 is the only
-  status the rsync tolerates**. Verify by the sidecar's restart count, because one restart fails the
-  deploy's health gate. ENFORCED:
+  status the rsync tolerates**. The sidecar restarts its agent inside the container, so verify by
+  `up{job="crowdsec-authelia-agent"}`, never by the restart count. ENFORCED:
   `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
   `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
 

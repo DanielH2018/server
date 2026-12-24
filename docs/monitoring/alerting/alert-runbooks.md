@@ -98,8 +98,8 @@ or fewer rows export `homelab_check_success` than `homelab_check_rows` counts.
 
 ### `WANUnreachable`
 
-Both WAN probe providers failed from monitor-bridge, so the house has no working link or no
-DNS.
+Both WAN probe providers failed from monitor-bridge for 10 minutes, so the house has no working
+link or no DNS. One failed cycle, such as the first one after a reboot, does not page.
 
 - Check the router and the modem first.
 - Read the probe's errors: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
@@ -1073,7 +1073,14 @@ its snapshot headroom is unmonitored, which is not the same as empty.
 
 A claim is over 85% full. A claim cannot borrow space.
 
-- Expand the volume in its role's PVC template, then let `promote` apply it.
+- For `zot-data`, first read the newest `zot-tagger` Job's log for `the sweep is skipped`. When
+  every run prints it, a Kustomization is suspended or not ready, so no old `keep-` tag is
+  deleted and the count does not bound the store. Find it with `kubectl get kustomizations -A`
+  and resume or repair it.
+- If the sweep runs, lower `zot_k8s_keep_versions` in `k8s/roles/zot/defaults/main.yml`, then let
+  `promote` apply it. zot fills the claim with old image versions, and its hourly garbage
+  collection removes the ones past the count. The images the cluster runs do not count.
+- For any other claim, expand the volume in its role's PVC template, then let `promote` apply it.
 
 ### `PVCBelowFreeFloor`
 
