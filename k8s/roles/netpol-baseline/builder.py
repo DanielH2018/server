@@ -482,7 +482,6 @@ def pihole(ctx: Context) -> Manifest:
                 [
                     app("airflow-task"),
                     app("traefik"),
-                    app("homepage"),
                     app("pihole-exporter"),
                     app("pihole-gravity"),
                 ],

@@ -4,7 +4,7 @@ Split out of the role's `CLAUDE.md` on 2026-08-15; the content is unchanged.
 The threshold-alert engine, the `bedroom_notify` routing script, and every automation
 that reports rather than actuates.
 
-- **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines nineteen
+- **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines the
   built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst)
   stops an alert from bouncing. ALL feed ONE automation `bedroom_threshold_alert`
   (files/automations/alerts.yaml) in **categories** — air quality (CO2/PM2.5/VOC/NOx, `upper`),
@@ -113,9 +113,12 @@ that reports rather than actuates.
   reliable than the friendly status string). Triggers on every `status_data` change and derives the
   edge from `from_state`/`to_state`, **requiring BOTH sides valid (not `unavailable`)** so the
   `unavailable→OL` reconnect on each HA restart can't fire a spurious "Power restored" (same startup-spam
-  trap as the sensor-offline recovery; verified `last_triggered=None` post-deploy). Three edges:
-  on-battery (`watch`), low-battery (`watch`+`pierce` — server may shut down), restored (routine), one
-  coalescing `ups_power` tag. Routes through `bedroom_notify`. The on-battery message says when the
+  trap as the sensor-offline recovery; verified `last_triggered=None` post-deploy). The
+  power edges: on-battery (`watch`), low battery while on battery (`watch`+`pierce` — server may shut
+  down), restored (routine), and low battery with mains on (`watch` — it says the battery is
+  recharging, because NUT shuts the servers down on `LB` only together with `OB`). An outage that
+  starts with the battery already low sends the critical message. All share one coalescing `ups_power`
+  tag. Routes through `bedroom_notify`. The on-battery message says when the
   servers shut down, not how long the battery lasts: NUT powers both nodes off after
   `nut_onbatt_shutdown_delay` (`k8s/roles/nut/defaults/main.yml`), well before the battery is empty.
   The message holds a copy of that number, and `tests/test_lux_gate_sync.py` fails when the two

@@ -140,8 +140,6 @@ class Landing:
         # The head its landing stands in the line with while it waits for the turn; "" once the
         # PR is marked ready, or for a head that is no draft.
         self.line_head = ""
-        # The draft head `turn._wait` started a host test run for, so a head gets one run.
-        self.host_tests_head = ""
         # Whether the landing stands in the bulk lane of the line, once `lane.bulk` decided.
         self.bulk: bool | None = None
         self.hand_over_turn: Callable[[str], None] | None = None

@@ -1,5 +1,5 @@
-"""bedroom_sensor_offline_alert holds its 5 min in a template sensor's delay_on, which HA re-arms
-at every start, not in a trigger `for:`, which a restart cancels for good."""
+"""bedroom_sensor_offline_alert and zigbee_bridge_offline hold their wait in a template sensor's
+delay_on, which HA re-arms at every start, not in a trigger `for:`, which a restart cancels for good."""
 
 import re
 from datetime import UTC, datetime, timedelta
@@ -16,6 +16,8 @@ WATCHED = {
     "binary_sensor.aqara_fp300_presence",
     "fan.tower_fan",
 }
+BRIDGE_DETECTOR = "binary_sensor.zigbee_bridge_offline"
+BRIDGE = "binary_sensor.zigbee2mqtt_bridge_connection_state"
 
 
 def _alert() -> dict:
@@ -23,8 +25,13 @@ def _alert() -> dict:
     return next(a for a in automations if a.get("id") == "bedroom_sensor_offline_alert")
 
 
-def _triggers() -> dict[str, dict]:
-    return {t["id"]: t for t in _alert()["trigger"]}
+def _bridge_alert() -> dict:
+    automations = yaml.safe_load((FILES / "automations" / "system.yaml").read_text())
+    return next(a for a in automations if a.get("id") == "zigbee_bridge_offline")
+
+
+def _triggers(alert: dict) -> dict[str, dict]:
+    return {t["id"]: t for t in alert["trigger"]}
 
 
 def _detectors() -> dict[str, dict]:
@@ -48,21 +55,21 @@ def _is_on(detector: dict, source_state: str) -> bool:
 
 
 def test_the_offline_trigger_holds_no_timer_and_fires_from_unknown():
-    offline = _triggers()["offline"]
+    offline = _triggers(_alert())["offline"]
     assert "for" not in offline
     assert offline["to"] == "on"
     assert "from" not in offline
 
 
 def test_recovery_fires_only_after_a_reported_outage():
-    triggers = _triggers()
+    triggers = _triggers(_alert())
     assert (triggers["recovery"]["from"], triggers["recovery"]["to"]) == ("on", "off")
     assert triggers["recovery"]["entity_id"] == triggers["offline"]["entity_id"]
 
 
 def test_every_watched_device_has_a_five_minute_detector():
     detectors = _detectors()
-    entities = _triggers()["offline"]["entity_id"]
+    entities = _triggers(_alert())["offline"]["entity_id"]
     assert all(e in detectors for e in entities)
     assert {_watched_entity(detectors[e]) for e in entities} == WATCHED
     assert {detectors[e]["delay_on"] for e in entities} == {"00:05:00"}
@@ -74,7 +81,7 @@ def test_every_watched_device_has_a_five_minute_detector():
 )
 def test_a_detector_is_on_only_while_its_device_is_unavailable(source_state, offline):
     detectors = _detectors()
-    for entity in _triggers()["offline"]["entity_id"]:
+    for entity in _triggers(_alert())["offline"]["entity_id"]:
         assert _is_on(detectors[entity], source_state) is offline
 
 
@@ -95,5 +102,41 @@ def test_every_recovery_edge_sends_a_recovery_push(minutes_on):
     )
     assert rendered == "True"
     notify = recovery["then"][0] if "if" in recovery else recovery
+    assert notify["service"] == "script.bedroom_notify"
+    assert notify["data"]["recovery"] is True
+
+
+def test_the_bridge_trigger_is_the_detector_turning_on_with_no_timer():
+    offline = _triggers(_bridge_alert())["offline"]
+    assert offline["entity_id"] == BRIDGE_DETECTOR
+    assert offline["to"] == "on"
+    assert "for" not in offline
+    assert "from" not in offline
+
+
+def test_bridge_recovery_fires_only_on_the_detector_turning_off_from_on():
+    recovery = _triggers(_bridge_alert())["recovery"]
+    assert recovery["entity_id"] == BRIDGE_DETECTOR
+    assert (recovery["from"], recovery["to"]) == ("on", "off")
+
+
+def test_the_bridge_detector_holds_the_bridge_state_for_two_minutes():
+    detector = _detectors()[BRIDGE_DETECTOR]
+    assert _watched_entity(detector) == BRIDGE
+    assert detector["delay_on"] == "00:02:00"
+
+
+@pytest.mark.parametrize(
+    ("bridge_state", "offline"),
+    [("off", True), ("unavailable", True), ("unknown", True), ("on", False)],
+)
+def test_the_bridge_detector_is_on_whenever_the_bridge_is_not_connected(
+    bridge_state, offline
+):
+    assert _is_on(_detectors()[BRIDGE_DETECTOR], bridge_state) is offline
+
+
+def test_every_bridge_recovery_edge_sends_a_recovery_push():
+    notify = next(s for s in _bridge_alert()["action"] if "choose" in s)["default"][0]
     assert notify["service"] == "script.bedroom_notify"
     assert notify["data"]["recovery"] is True
