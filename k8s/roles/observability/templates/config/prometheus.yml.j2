@@ -270,6 +270,21 @@ scrape_configs:
         target_label: origin
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: instance
+  # One pod per node, so discovery, as for `gpu`. No `origin` label: ScrapeTargetsMissing counts
+  # the `origin="daniel-server"` series against a floor.
+  - job_name: smartctl
+    scrape_interval: 1m
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: smartctl-exporter
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        action: keep
+        regex: "{{ services | entry_port('smartctl-exporter') }}"
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
   # `origin` carries the node name so monitor-bridge's origin="daniel-server" checks keep their
   # scope.
   - job_name: node

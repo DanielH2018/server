@@ -1,0 +1,17 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Docker Hub rather than quay.io, because zot
+# mirrors docker.io.
+smartctl_exporter_k8s_image: prometheuscommunity/smartctl-exporter:v0.15.0@sha256:a76e08dbf5db4781fefd1ed81c65ad46ae8d2849dae6b6d3acebcde2fc4e59d6
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "privileged root on both nodes, and no rollout gate proves it still reads the drive: a Ready pod serves its port whatever smartctl returns"
+
+# How often the exporter runs smartctl. A scrape inside the interval gets the last reading.
+# DriveReadingsFrozen compares readings 3h apart, so this stays well under that.
+smartctl_exporter_k8s_poll_interval: 15m
+
+smartctl_exporter_k8s_cpu_limit: "200m"
+smartctl_exporter_k8s_mem_limit: 64Mi
+smartctl_exporter_k8s_cpu_request: "5m"
+smartctl_exporter_k8s_mem_request: 16Mi

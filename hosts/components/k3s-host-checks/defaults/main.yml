@@ -10,8 +10,9 @@ k3s_cron_fired_stamp_dir: /var/lib/longhorn-cron-fired
 k3s_longhorn_restore_drill_max_age_days: 3
 # Slack on top of one rotation cycle: check 8's window is (candidate count + this) days.
 # It catches a volume that always fails, which check 7's global stamp hides, and absorbs retry
-# nights.
-k3s_longhorn_restore_drill_coverage_slack_days: 5
+# nights. It also absorbs volumes joining the rotation: an untested volume goes first, so each
+# one delays every other volume's turn by a night.
+k3s_longhorn_restore_drill_coverage_slack_days: 10
 
 # Lookback for checks 9 and 10: 26h spans the last daily run under either DST offset.
 # Faults stay RED this long; check 10's no-cron-line alarm needs it above 24h and reuses it as

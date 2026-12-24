@@ -50,6 +50,8 @@ BORN_FENCED_ROLES = {
     "pihole-exporter",
     "karma",
     "gpu-exporter",
+    # Prometheus is its one caller: no route, and it makes no outbound connection.
+    "smartctl-exporter",
     "failed-pod-reaper",
     "blackbox-exporter",
     "lidarr",

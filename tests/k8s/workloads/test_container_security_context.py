@@ -27,6 +27,8 @@ _PRIVILEGED = {
     ("nut", "nut"),
     ("dri-device-plugin", "generic-device-plugin"),
     ("scrutiny", "collector"),
+    # Opens /dev/nvme0 for SMART, which the device cgroup refuses an unprivileged container.
+    ("smartctl-exporter", "smartctl-exporter"),
 }
 
 
