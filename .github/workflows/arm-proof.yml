@@ -1,0 +1,35 @@
+name: arm proof (throwaway)
+on:
+  pull_request:
+    types: [opened]
+permissions: {}
+jobs:
+  leg:
+    name: leg (${{ matrix.os }}, ${{ matrix.rep }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        rep: [1, 2, 3]
+        exclude:
+          - os: ubuntu-26.04
+            rep: 3
+    env:
+      UV_NO_GROUP: lint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Run one full sweep leg's modules
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
+          uv run python scripts/dev/pytest_shard.py --shard 3 --out "$RUNNER_TEMP/shard.txt"
+          mapfile -t files < "$RUNNER_TEMP/shard.txt"
+          uv run python -m pytest --durations=0 "${files[@]}" || true
