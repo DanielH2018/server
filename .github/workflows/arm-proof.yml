@@ -4,33 +4,25 @@ on:
     types: [opened, synchronize]
 permissions: {}
 jobs:
-  leg:
-    name: leg (${{ matrix.os }}, ${{ matrix.shard }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  browser:
+    name: browser on arm
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-        os: [ubuntu-26.04-arm, ubuntu-26.04]
     env:
       UV_NO_GROUP: lint
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: $/.github/actions/setup
       - uses: $/.github/actions/pytest-tools
-      - name: Run one full sweep leg's modules
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
-          uv run python scripts/dev/pytest_shard.py --shard "$SHARD" --out "$RUNNER_TEMP/shard.txt"
-          mapfile -t files < "$RUNNER_TEMP/shard.txt"
-          uv run python -m pytest --github-report --durations=0 -rA "${files[@]}" || true
+      - run: |
+          time uv run playwright install --only-shell chromium
+          du -sh ~/.cache/ms-playwright/*
+          ls ~/.cache/ms-playwright/chromium_headless_shell-*/*
+          ldd ~/.cache/ms-playwright/chromium_headless_shell-*/*/*headless* | grep 'not found' || echo all libraries present
+          uv run python -m pytest -n0 -rs tests/services/homepage/test_homepage_calendar_shows_two_weeks.py hosts/components/deploy-ui/tests/test_deploy_ui_page_phone.py
