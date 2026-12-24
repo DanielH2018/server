@@ -36,4 +36,4 @@ packages that configure each host.
 - Use Jinja2 templating (`{{ var }}`) for variables.
 - **Encryption**: Use `sops` with `age` for encrypting sensitive files. Per the `.sops.yaml` configuration, any `.yml` or `.yaml` file under `secrets/` is encrypted.
 - **Editing Secrets**: To edit an encrypted file, use the command `sops path/to/encrypted/file.yml`.
-- **Decryption**: Flux decrypts the cluster's own SOPS file with the cluster's age key, and each host decrypts its own per-host file under `secrets/hosts/` with that host's key (ADR 0022, ADR 0029).
+- **Decryption**: Flux decrypts the secrets the cluster reads with the cluster's age key, and each host decrypts the secrets it reads with that host's key (ADR 0022, ADR 0029).

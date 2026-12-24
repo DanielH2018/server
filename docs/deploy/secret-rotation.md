@@ -98,9 +98,6 @@ operator runs it (**operator-only**). A hand edit breaks the file's SOPS MAC. CI
 refuses a hand-edited file, and a `.source` hash that no longer matches `secrets.yml`. A
 value changed with `sops set` therefore reaches the cluster only after `write` runs.
 
-The add-secret skill, `.claude/skills/add-secret/SKILL.md`, *Which stores the secret touches*,
-lists every store a secret can touch.
-
 ### Rotating a value the cluster reads
 
 A value can have several consumers Flux applies, as `peanut_password` does for homepage and
