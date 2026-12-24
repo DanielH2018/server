@@ -18,8 +18,8 @@ from lib.json_types import as_object
 
 from secrets_mgmt import secret_rotation as sr
 from _rotation_fakes import Fakes, build_tools, named_calls
-from secrets_mgmt.secrets_lib.registry_model import parse_registry
-from secrets_mgmt.secrets_lib.secret_registry import audit
+from secrets_mgmt.secrets_lib.registry_model import Entry, parse_registry
+from secrets_mgmt.secrets_lib.secret_registry import audit, due_date
 
 
 def _plain(*entries):
@@ -57,9 +57,7 @@ def test_audit_summary_clean_when_nothing_overdue():
 
 
 def _audit_verdict_args():
-    return argparse.Namespace(
-        verdict=True, check=False, no_derive=True, extra_down=None, all=False
-    )
+    return argparse.Namespace(verdict=True, check=False, extra_down=None, all=False)
 
 
 def test_audit_verdict_exits_nonzero_on_a_down_audit(capsys):
@@ -109,9 +107,7 @@ entries:
 
 
 def _audit_check_args():
-    return argparse.Namespace(
-        verdict=False, check=True, no_derive=True, extra_down=None, all=False
-    )
+    return argparse.Namespace(verdict=False, check=True, extra_down=None, all=False)
 
 
 def test_audit_check_refuses_a_row_whose_tier_has_no_cadence(capsys):
@@ -144,10 +140,10 @@ def _record_args(key: str, last_rotated: str):
 
 
 def test_record_moves_the_date_backward_and_saves(capsys):
-    """The rename carry-over replaces a fresher seed with the true older date.
+    """The rename carry-over replaces a fresher date with the true older one.
 
     `advance_last_rotated` may only clear an overdue; this must be allowed to create one,
-    or a renamed credential keeps the fictional freshness `sync` seeded it with.
+    or a renamed credential keeps the day `sync` added its new name.
     """
     tools, recorded = build_tools(
         Fakes(registry=_plain(("tok", "assisted", "2026-08-01")))
@@ -164,7 +160,7 @@ def test_record_moves_the_date_backward_and_saves(capsys):
 def test_record_moves_a_renamed_row_to_its_new_name(capsys):
     """A RENAMED_FROM target the registry lacks takes over its source's row, tier and all.
 
-    Whether or not a `sync` already seeded the new name: the source row carries the
+    Whether or not a `sync` already added the new name: the source row carries the
     operator's tier override, so it is the one that survives.
     """
     reg = _plain(("kopia_b2_key_id", "pinned", "2026-05-29"))
@@ -228,3 +224,54 @@ def test_audit_check_names_the_repair_for_a_departed_key_retired_does_not_list(c
     err = capsys.readouterr().err
     assert "stale registry rows unlisted_push_token" in err
     assert "RETIRED (scripts/secrets_mgmt/git_dates.py)" in err
+
+
+# A rotation git shows and the registry does not hold
+
+
+ROTATED = [
+    ("b", "2026-06-20", {"app_api_key": "ENC[new]"}),
+    ("a", "2026-01-20", {"app_api_key": "ENC[old]"}),
+]
+
+
+def _behind(recorded: str) -> Fakes:
+    return Fakes(
+        registry=_plain(("app_api_key", "assisted", recorded)),
+        names=["app_api_key"],
+        history=ROTATED,
+    )
+
+
+def test_sync_writes_the_date_git_shows_and_the_check_then_passes(capsys):
+    tools, recorded = build_tools(_behind("2025-10-03"))
+    assert sr.cmd_sync(argparse.Namespace(), tools) == 0
+    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
+    assert saved["entries"]["app_api_key"]["last_rotated"] == "2026-06-20"
+    assert "2025-10-03 -> 2026-06-20" in capsys.readouterr().out
+
+    check, _ = build_tools(
+        Fakes(registry=saved, names=["app_api_key"], history=ROTATED)
+    )
+    assert sr.cmd_audit(_audit_check_args(), check) == 0
+
+
+def test_the_check_refuses_a_row_that_trails_git_and_names_the_repair(capsys):
+    tools, recorded = build_tools(_behind("2025-10-03"))
+    assert sr.cmd_audit(_audit_check_args(), tools) == 1
+    err = capsys.readouterr().err
+    assert "app_api_key" in err and "secret_rotation.py sync" in err
+    assert "save_registry" not in named_calls(recorded)
+
+
+def test_the_check_passes_a_rotation_merged_days_after_it_was_recorded():
+    tools, _ = build_tools(_behind("2026-06-12"))
+    assert sr.cmd_audit(_audit_check_args(), tools) == 0
+
+
+def test_the_audit_prints_the_due_date_the_registry_gives(capsys):
+    """The Secrets page reads the registry alone, so an audit that read git would disagree."""
+    tools, _ = build_tools(_behind("2025-10-03"))
+    sr.cmd_audit(argparse.Namespace(), tools)
+    due = due_date("app_api_key", Entry("assisted", dt.date(2025, 10, 3)))
+    assert f"due {due} " in capsys.readouterr().out

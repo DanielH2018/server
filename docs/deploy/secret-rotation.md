@@ -19,12 +19,20 @@ pulls a due date **earlier** than the tier cadence below, never later. The
 ## Daily use
 
 ```bash
-uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after adding/removing a secret — registers it, drops a RETIRED key's row
+uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after adding, rotating or removing a secret
 uv run python scripts/secrets_mgmt/secret_rotation.py audit    # what's due / overdue, by tier
 ```
 
-`sync` edits the (git-tracked) registry — **commit it**. The audit cron never writes the
-registry, so git stays the source of truth.
+`sync` edits the (git-tracked) registry — **commit it**. It registers a new secret with
+today's date, drops a `RETIRED` key's row, and moves a row forward to the date git shows the
+secret's ciphertext last changed. Git shows a rotation only once it is committed, so run `sync`
+after that commit. The audit and the [Secrets reference](../reference/secrets.md) both read
+their dates from the registry alone, and neither writes it.
+
+`audit --check`, which the `secret-rotation-registry-sync` hook runs, fails when a row is more
+than 30 days older than the date git shows
+(`scripts/secrets_mgmt/git_dates.py:MERGE_GRACE`). The allowance is there because a squash merge
+dates the change to the day it merges.
 
 ## Renaming a secret (not a rotation, but the audit cannot tell)
 
@@ -33,8 +41,8 @@ though the plaintext never changes. `ciphertext_rotation_dates` compares stored 
 so a plain rename reads as a fresh rotation and resets that secret's clock — which is how a
 genuinely overdue credential goes green without anyone touching it. Rename in four steps:
 
-1. Read what git says the secret's date is now:
-   `uv run python scripts/secrets_mgmt/secret_rotation.py audit | grep '<old name>'`.
+1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`, then read the secret's
+   date: `grep -A1 '^  <old name>:' secrets/secret_rotation.yml`.
 2. Rename in the store: `EDITOR="sed -i s/^<old>/<new>/" sops secrets/secrets.yml`.
 3. Add `"<new name>": "<old name>"` to `RENAMED_FROM` in
    `scripts/secrets_mgmt/git_dates.py`.
@@ -42,7 +50,7 @@ genuinely overdue credential goes green without anyone touching it. Rename in fo
    `uv run python scripts/secrets_mgmt/secret_rotation.py record --key <new name> --last-rotated <date from step 1>`.
    `record` moves the old name's registry row to the new name, tier and all, and sets its
    `last_rotated`. A `sync` run before it does no harm: `record` still takes the old row over
-   the seeded one, and its fictional backdate goes with it.
+   the one `sync` added.
 
 Prove it with `secret_rotation.py audit --check` (registry drift) and `audit` (the date
 held). `scripts/secrets_mgmt/tests/test_departed_secrets_are_accounted_for.py` is the
@@ -284,14 +292,12 @@ result, run `grep -c '^<name>: ENC\[' secrets/secrets.yml`, which prints `1`.
 An `internal` secret is rotated the same way.
 
 General shape: rotate/regenerate the credential **in the app**, store the new value as
-*Storing a value from a prompt* below shows, update the registry date (`sync` won't,
-since the value already existed — `secret_rotation.py record --key <name> --last-rotated
-<date>` sets it), then
+*Storing a value from a prompt* below shows, set the registry date with
+`secret_rotation.py record --key <name> --last-rotated <date>`, then
 run `host_secrets.py sync <host>` (**operator-only**) for each host file that carries the key
 (*Per-host SOPS files*, above), then
-redeploy the app **and** every consumer (for example, Homepage, monitor-bridge, configarr). A
-date left behind is not fatal: `audit` advances it to the commit that changed the ciphertext
-before deciding what is due. Examples:
+redeploy the app **and** every consumer (for example, Homepage, monitor-bridge, configarr).
+Without the `record`, run `sync` once the new value is committed. Examples:
 - `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
   **Bazarr is a consumer of `sonarr_api_key` and `radarr_api_key` that no deploy reaches**, so
   `stale_copies.OUTSIDE_THE_TREE` lists both, and a landing that rotates either ends

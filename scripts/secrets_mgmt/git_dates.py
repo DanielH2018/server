@@ -1,11 +1,10 @@
 """When each secret's ciphertext last changed, read out of git.
 
 A real rotation changes a value in `secrets/secrets.yml`, or in the secret's own file under
-`secrets/values/`. It leaves the registry's `last_rotated` behind, because `sync` deliberately
-will not touch an existing row's date. An app-side rotation nobody recorded is then invisible
-and ages into a false OVERDUE. These functions read the date back out of the git history and
-advance the registry IN MEMORY only, so git stays the source of truth and the audit stays
-read-only.
+`secrets/values/`. It leaves the registry's `last_rotated` behind, and a rotation nobody
+recorded then ages into a false OVERDUE. These functions read the date back out of the git
+history. `secret_rotation.py sync` writes it into the registry, where every reader takes its
+dates from, and `audit --check` fails on a row left far behind.
 
 Nothing here decrypts. Every read goes through `tools.git`, so a test drives the whole
 derivation off a synthetic history.
@@ -469,35 +468,49 @@ def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
         return {}
 
 
+# DECIDED: `audit --check` lets a row trail git by this many days instead of none. A squash
+# merge dates the change to the day it merges, which can be after the day `sync` wrote on the
+# branch, so an exact check would fail every PR once such a merge lands. A row that trails only
+# brings a reminder forward by as many days, and never delays one.
+MERGE_GRACE = dt.timedelta(days=30)
+
+
+def _behind(
+    reg: Registry, dates: Mapping[str, dt.date]
+) -> dict[str, tuple[dt.date, dt.date]]:
+    """name -> (recorded, git's date) for each row git shows a later change for."""
+    return {
+        name: (entry.last_rotated, dates[name])
+        for name, entry in reg.entries.items()
+        if entry.last_rotated and name in dates and entry.last_rotated < dates[name]
+    }
+
+
+def rows_left_behind(reg: Registry, dates: Mapping[str, dt.date]) -> list[str]:
+    """The rows whose date is more than `MERGE_GRACE` older than git's, sorted."""
+    behind = _behind(reg, dates).items()
+    return sorted(name for name, (old, new) in behind if new - old > MERGE_GRACE)
+
+
 def advance_last_rotated(
-    reg: Registry, dates: dict[str, dt.date]
+    reg: Registry, dates: Mapping[str, dt.date]
 ) -> list[tuple[str, str, str]]:
     """Move `last_rotated` forward where git shows a later change.
 
-    Returns (name, old, new) for each row advanced. Mutates `reg` in memory only — the caller never
-    saves it, which is what keeps the audit read-only and git the source of truth.
+    Returns (name, old, new) for each row advanced. Mutates `reg`; the caller saves it.
 
-    Advance-only, for two reasons. Seed dates are deliberately staggered and backdated
-    (`secret_registry.seed_last_rotated`) and most secrets predate this file's git history, so
-    taking the derived date unconditionally would collapse them onto the same introduction
-    commit and un-stagger every due-date. It also means this can only ever clear an overdue secret that a real
-    rotation already fixed, never create one.
+    Advance-only, so it can clear an overdue secret that a real rotation already fixed and never
+    create one. A date `record` set for an app-side rotation can be later than git's, and stays.
     """
-    # DECIDED: git evidence beats the seed even though it can overstate freshness for a
-    # credential minted before this file's first commit (2026-01-17) — such a secret dates
-    # to when it was committed, not when it was created. The seed it replaces is not a
-    # better reading: `seed_last_rotated` backdates by a hash of the NAME, so it is
-    # fiction for every secret nobody has rotated since registration. That fiction is what
+    # DECIDED: git evidence beats an older recorded date even though it can overstate freshness
+    # for a credential minted before this file's first commit (2026-01-17) — such a secret dates
+    # to when it was committed, not when it was created. The older row is not a better reading:
+    # rows registered before 2026-12-24 took an invented, backdated date. That fiction is what
     # aged calendar_1 into a false OVERDUE and took the monitor down on 2026-08-25.
-    advanced = []
-    for name, entry in reg.entries.items():
-        derived = dates.get(name)
-        recorded = entry.last_rotated
-        if derived is None or recorded is None or recorded >= derived:
-            continue
-        entry.last_rotated = derived
-        advanced.append((name, recorded.isoformat(), derived.isoformat()))
-    return advanced
+    behind = _behind(reg, dates)
+    for name, (_old, new) in behind.items():
+        reg.entries[name].last_rotated = new
+    return [(n, old.isoformat(), new.isoformat()) for n, (old, new) in behind.items()]
 
 
 def historical_names(tools: RotationTools) -> set[str]:

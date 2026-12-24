@@ -3,7 +3,7 @@
 Every test drives a synthetic history through `RotationTools.git`, or a scratch repository, so
 nothing here reads the real repository or the encrypted store. The two halves that matter are the derivation itself
 (a value changed, versus a file merely reordered) and `advance_last_rotated`'s advance-only
-rule, which is what stops the derivation ever CREATING an overdue secret.
+rule, which is what stops `sync` ever CREATING an overdue secret.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_git_dates.py
 """

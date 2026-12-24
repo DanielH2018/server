@@ -3,7 +3,7 @@
 ## Autonomous-role contract (the audit only reads and reports; it changes no credential)
 
 - **Scope / exclusions:** the audit reads `secrets/secret_rotation.yml`, the key list of
-  `secrets/secrets.yml`, those files' git history, the `gh` token's auth status, and the
+  `secrets/secrets.yml`, the `gh` token's auth status, and the
   off-site recovery kit's refresh stamp `secrets/recovery_kit.yml`. It writes only its journal lines and its two textfiles, and stages nothing.
 - **Mode (explicit and reversible):** the timer's and the boot unit's enable links in this package
   arm them. Dropping a link from a package version, or reverting this component, stops that unit
