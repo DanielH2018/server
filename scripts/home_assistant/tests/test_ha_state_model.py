@@ -1,6 +1,10 @@
 """Hermetic tests for the HA state-model extractor + checks (no live HA / Docker / network)."""
 
+import shutil
+
+import pytest
 from home_assistant import ha_state_model as hsm
+from home_assistant.validate_ha_config import HAConfigError
 from diagnostics.probe_lib import ha
 from lib import yaml_fast
 from lib.json_types import JsonObject, as_object
@@ -248,6 +252,15 @@ def test_config_entities_includes_runtime_created_scenes():
         }
     }
     assert "scene.bedroom_pre_alert" in hsm.config_entities(config, [])
+
+
+def test_load_role_assembles_the_config_on_disk(tmp_path):
+    # A structural error names the assembled file it was read from.
+    role = tmp_path / "role"
+    shutil.copytree(hsm.ROLE_DIR, role)
+    (role / "files/configuration.yaml").write_text("x: 1\nx: 2\n")
+    with pytest.raises(HAConfigError, match="at /var/tmp/"):
+        hsm.load_role(role)
 
 
 def test_load_role_returns_real_automation_list():
