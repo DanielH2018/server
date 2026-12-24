@@ -16,7 +16,7 @@ reset*, is the operator's view, and contracts.md C2 states it as *A hold without
     readable `digests.json` counts as every tag changed.
   - A tag is a SNAPSHOT ROLE when R's bundle holds `cluster/<tag>-snapshot/job.yaml`, the Job
     D5.2a renders. Its `digest8` and claims come from that Job's `SNAPSHOT_DIGEST8` and
-    `SNAPSHOT_CLAIMS`, so the post names exactly the snapshots the Job took.
+    `SNAPSHOT_CLAIMS`, so the post names exactly the snapshots the Job took or kept.
   - The TRIGGER is a changed snapshot role, not a failed one. A revision that changes a
     snapshot role and breaks traefik holds without a reset too, because a reset would roll the
     snapshot role back onto data R may have migrated.
