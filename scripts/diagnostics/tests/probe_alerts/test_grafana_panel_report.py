@@ -34,7 +34,7 @@ UNMOUNTED = {
     "pluginNotFound": False,
 }
 
-# `crowdsec-details-per-machine`: 4 panels, every one of them a `row`.
+# `crowdsec-details-per-machine`: every panel a `row`.
 ROW_ONLY = {
     "ready": "complete",
     "path": "/d/6L2GdB47z/crowdsec-details-per-machine",

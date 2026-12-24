@@ -11,11 +11,10 @@ from _property_table import Property
 from _workload_property_rows import POD_KINDS, unwritable_paths_offence
 
 # The workloads whose container runs the crowdsec image's entrypoint, by workload name: the
-# engine, the node agent, and the two host pods that carry the agent sidecar.
+# engine and the two host pods that carry the agent sidecar.
 CROWDSEC_ENTRYPOINTS = MappingProxyType(
     {
         "crowdsec": "crowdsec",
-        "crowdsec-node-agent": "crowdsec-agent",
         "traefik": "crowdsec-agent",
         "authelia": "crowdsec-agent",
     }
@@ -194,7 +193,7 @@ READ_ONLY_PATH_PROPERTIES = (
     Property(
         name="crowdsec-entrypoint-write-paths-are-emptydirs",
         reason=(
-            "The crowdsec engine, the node agent and the agent sidecar in traefik and authelia "
+            "The crowdsec engine and the agent sidecar in traefik and authelia "
             "run the image's crowdsec_start.sh on a read-only root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
             "`yq -i`, which writes its temp file to `/tmp` before renaming it over the target, "
             "so every `conf_set` fails without a writable `/tmp`. The LAPI's notification "
@@ -207,13 +206,13 @@ READ_ONLY_PATH_PROPERTIES = (
         red=(
             "crowdsec",
             _read_only_workload(
-                "crowdsec-node-agent", "crowdsec-agent", {"/etc/crowdsec": _EMPTY_DIR}
+                "traefik", "crowdsec-agent", {"/etc/crowdsec": _EMPTY_DIR}
             ),
         ),
         green=(
             "crowdsec",
             _read_only_workload(
-                "crowdsec-node-agent",
+                "traefik",
                 "crowdsec-agent",
                 {"/etc/crowdsec": _EMPTY_DIR, "/tmp": _EMPTY_DIR},
             ),

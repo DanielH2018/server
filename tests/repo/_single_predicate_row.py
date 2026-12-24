@@ -281,6 +281,10 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the alert rules against the docs pages and headings they link, "
             "the inventory hosts, the group vars' domain and the promtool cases"
         ),
+        "tests/services/alert_rules/test_longhorn_log_rules.py": (
+            "a join of each Longhorn log rule's line filter, capture, grouping and "
+            "summary against the lines longhorn-manager writes"
+        ),
         "tests/services/alert_rules/test_storage_rule_literals.py": (
             "a join of storage.yaml against the Longhorn robustness allow-list, the "
             "roles' snapshot caps and transients, and the host checks' disk floor"

@@ -52,7 +52,6 @@ MUST_RECORD = frozenset(
         "homelab/pihole/pihole",
         "homelab/pihole-2/pihole",
         "homelab/traefik/traefik",
-        "homelab/crowdsec-node-agent/crowdsec-agent",
         "homelab/zigbee2mqtt/zigbee2mqtt",
     }
 )

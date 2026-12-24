@@ -49,8 +49,8 @@ files or deploy. You are read-only.
   `AllowedIPs`. Cloudflare IPs are deliberately **not** in `AllowedIPs`.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
-- **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster with a
-  per-node agent DaemonSet tailing each node's auth.log. Trusted remotes are whitelisted in
+- **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster, fed by
+  an agent sidecar in the traefik and authelia pods. Trusted remotes are whitelisted in
   `k8s/roles/crowdsec/files/crowdsec-trusted-remote-whitelist.yaml`.
   RFC1918 / the WG gateway are exempt by design. Don't flag the whitelist as WAF-weakening.
   Note burst-testing a **public** hostname can self-ban the homelab's own IPv6 — burst

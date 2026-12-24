@@ -157,7 +157,6 @@ def volumes(app: str) -> list[Manifest]:
         {"name": "crowdsec-data", "emptyDir": {}},
         # DECIDED: `crowdsec-agent-tmp` in every host pod (#3741). Authelia's copy called it
         # `crowdsec-tmp`; the longer name says which container mounts it, in a pod where the
-        # app has a /tmp volume of its own, and it stays distinct from the node-agent
-        # DaemonSet's `crowdsec-tmp`.
+        # app has a /tmp volume of its own.
         {"name": "crowdsec-agent-tmp", "emptyDir": {}},
     ]

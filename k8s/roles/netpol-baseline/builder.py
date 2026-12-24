@@ -279,10 +279,9 @@ def crowdsec(ctx: Context) -> Manifest:
             # LAPI (8080) and AppSec (7422): the Traefik bouncer plugin.
             rule([app("traefik")], [port(8080), port(7422)]),
             # Own `from` item: sibling peers share the rule's ports list, which would hand
-            # node agents AppSec.
+            # these callers AppSec.
             rule(
                 [
-                    app("crowdsec-node-agent"),
                     # A crowdsec-agent SIDECAR inherits its pod's labels, so authelia's
                     # traffic arrives as `app: authelia`.
                     # Omitting it crash-loops the sidecar, unreadies authelia and breaks SSO.
