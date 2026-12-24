@@ -24,9 +24,10 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
   `jellyfin-config` snapshot the `jellyfin-snapshot` Job took before it, restored with
   `scripts/backup/volume_revert.py` (`docs/recovery/drills/volume-snapshot-drills.md`, *The entry point*), and a
   revert of the image and plugin pins. Watch history recorded after the upgrade is lost. The Job
-  keeps the newest three snapshots, so three later revisions prune it. That has happened to the
-  10.11 snapshot, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps the
-  library database.
+  keeps that snapshot until the next change of the Jellyfin image, a rebuild of the same version
+  included (`k8s/roles/volume-snapshot/CLAUDE.md`). The 10.11 snapshot was pruned before
+  the Job had that rule, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps
+  the library database.
 - **A full library scan is required after the upgrade.** 12.0 removes alternate versions that
   were auto-resolved rather than merged by hand, and the scan restores them. The first scan
   takes much longer than usual.
@@ -162,7 +163,13 @@ not survive a restart.
 The rules are in the role doc, *The snapshot-space cap on `jellyfin-config`*: Longhorn accepts
 no cap smaller than `Volume.Spec.Size` × 2, and a reached cap refuses rather than prunes. This
 page keeps the headroom measurement. About 1.9 GiB of live snapshots on 2026-09-10 sat against
-the 16 GiB cap, so the latch in #1560 is unreachable at that headroom. `actualSize` was not used
+the 16 GiB cap.
+
+The latch in #1560 is still reachable over a long time. One of the three copies is from before
+the last change of the Jellyfin image, it has no age limit, and it grows while Jellyfin stays on
+one image. The operator accepted that on 2026-12-24. When the cap fills, `jellyfin-snapshot`
+fails and names the numbers. To clear it, delete one of the volume's snapshots, then the failed
+Job, and Flux creates the Job again. Both deletes are operator-only. `actualSize` was not used
 to size the cap, because it counts allocated blocks including the snapshot chain, so it
 overshoots what the filesystem holds.
 

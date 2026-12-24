@@ -14,7 +14,7 @@ import dataclasses
 
 import pytest
 from _promote_fakes import NOW, World, bundle_files, digest_of
-from renderer.renderer_lib.snapshot import snapshot_files
+from renderer.renderer_lib.snapshot import SnapshotClaim, snapshot_files
 
 from deploy_tools import promote
 
@@ -157,7 +157,7 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
     snapshot = snapshot_files(
         "sonarr",
         "1111aaaa",
-        {"sonarr-config": "media"},
+        {"sonarr-config": SnapshotClaim("media", "sonarr:5")},
         "img:1",
         3,
         600,

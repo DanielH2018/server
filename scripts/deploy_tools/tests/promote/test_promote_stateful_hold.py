@@ -18,14 +18,15 @@ from deploy_tools.promote_lib import stateful
 from deploy_tools.promote_lib.decision import Decision
 from lib.exit_codes import USAGE_ERROR
 from lib.repo_paths import REPO
-from renderer.renderer_lib.snapshot import snapshot_files
+from renderer.renderer_lib.snapshot import SnapshotClaim, snapshot_files
 
 SONARR, RADARR = "1111aaaa", "2222bbbb"
 
 
 def _snapshot(tag: str, digest8: str, claims: dict[str, str]) -> dict[str, bytes]:
+    held = {name: SnapshotClaim(ns, "app:1") for name, ns in claims.items()}
     files = snapshot_files(
-        tag, digest8, claims, "img:1", 3, 600, 5, 540, {"flux_snapshot.py": "script"}
+        tag, digest8, held, "img:1", 3, 600, 5, 540, {"flux_snapshot.py": "script"}
     )
     return {f"cluster/{tag}-snapshot/{n}": t.encode() for n, t in files.items()}
 

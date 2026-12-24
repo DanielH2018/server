@@ -5,7 +5,7 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from renderer.renderer_lib.prepull import prepull_files
-from renderer.renderer_lib.snapshot import snapshot_files
+from renderer.renderer_lib.snapshot import SnapshotClaim, snapshot_files
 from renderer.renderer_lib.soak import soak_files
 
 R = "1" * 40
@@ -15,7 +15,7 @@ def _snapshot() -> dict[str, str]:
     return snapshot_files(
         "sonarr",
         "1111aaaa",
-        {"sonarr-config": "media"},
+        {"sonarr-config": SnapshotClaim("media", "sonarr:5")},
         "img:1",
         3,
         600,

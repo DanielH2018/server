@@ -80,7 +80,9 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   (`tests/longhorn/test_jellyfin_snapshot_max_size.py::test_the_cap_stays_legal_when_the_pvc_is_raised`).
 - **A reached cap refuses, it does not prune**, and `k8s/volume-snapshot` snapshots before it
   prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
-  together, so the cap stays loose.
+  together, so the cap stays loose. The copy from before the last image change never expires and
+  counts toward the cap; the docs page, *Why the snapshot cap is 16 GiB and deliberately loose*,
+  has the way out of a full one.
 - **The pre-apply snapshot stays armed.** A failed image bump can leave the library database
   unreadable by the old image, and the snapshot is the way back.
 
