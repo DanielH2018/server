@@ -213,7 +213,7 @@ def pull_policy_offences(directories: Mapping[str, Mapping[str, str]]) -> list[s
         for file, text in sorted(files.items()):
             if not GHCR_REF.search(text):
                 continue
-            for doc in yaml.compose_all(text, Loader=yaml.SafeLoader):
+            for doc in yaml.compose_all(text, Loader=yaml_fast.Loader):
                 for _, keys in _containers(doc):
                     image = str(keys["image"][1].value)
                     policy = keys.get("imagePullPolicy")

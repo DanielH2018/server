@@ -239,7 +239,7 @@ def _stray_lines(label: str, text: str, dotenv: bool) -> list[str]:
 def _repeated_yaml_keys(label: str, text: str) -> list[str]:
     """Each mapping key a manifest repeats, by line number; the loader keeps only the last."""
     try:
-        root = yaml.compose(text, Loader=yaml.SafeLoader)
+        root = yaml.compose(text, Loader=yaml_fast.Loader)
     except yaml.YAMLError:
         return []  # `_load_manifest` reports it.
     out, stack = [], [root]
