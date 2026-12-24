@@ -28,15 +28,12 @@ guard reads the pre-repair state. Every other order is safe.
   read the regenerated output. It runs no tests, and CI tests the PR it opens. Not deadlocked. A
   generator that FAILS leaves stale output for the fragment guard to reject in CI, which is the
   guard doing its job; the next run reports the red PR.
-- `scripts/deploy_tools/land_lib/host_tests.py`. Runs a draft's affected tests in a
-  throwaway checkout and writes only a log line outside the repo. It repairs nothing and no
-  write waits on its verdict. Not deadlocked.
 
 The guard: a first-party script that runs pytest as a subprocess must appear in `RULINGS`
 above-by-name, so a NEW repair command cannot land without someone writing down why it cannot
 deadlock. Found by AST rather than by text, so a `subprocess.run([...])` spread over lines
-still counts and a docstring mentioning pytest does not. The non-vacuity floor is the walk:
-it must reach `KNOWN_SCRIPTS`.
+still counts and a docstring mentioning pytest does not. No script in the tree runs the suite,
+so `RULINGS` is empty and the non-vacuity floor is the walk: it must reach `KNOWN_SCRIPTS`.
 
 Run: uv run pytest tests/repo/ratchets/test_repair_commands_cannot_deadlock_on_their_own_guard.py
 """
@@ -51,9 +48,7 @@ SCRIPT_ROOTS = ("scripts", "k8s/roles", "evals")
 _SUBPROCESS_CALLS = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 
 # The module docstring carries the full ruling for each.
-RULINGS: dict[str, str] = {
-    "scripts/deploy_tools/land_lib/host_tests.py": "writes only a log, gates nothing",
-}
+RULINGS: dict[str, str] = {}
 # One script under each of two roots, which a walk that reads the tree must reach.
 KNOWN_SCRIPTS = frozenset(
     {"scripts/dev/pytest_shard.py", "k8s/roles/crowdsec/files/bouncer_prune.py"}

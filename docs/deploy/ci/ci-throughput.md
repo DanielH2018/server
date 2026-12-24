@@ -163,17 +163,17 @@ on and `tests/xdist_width.py` sizes `-n auto` by.
   test passed first. Three recordings of about 1,700 modules took 1,768, 2,449 and 3,537s at
   four jobs (2026-12-22 and 2026-12-23). A recording that gives rows to under 90% of the census
   is not stored (`scripts/dev/affected_tests.py:MIN_ROW_SHARE`).
-- **The store.** An artifact, not an Actions cache, because a landing on daniel-box reads it
-  with `gh` and a cache is readable only inside Actions. A reader takes only what a run of
-  this repository's own master stored, since a fork can upload the same name from a branch
-  also called `master`.
+- **The store.** An artifact, not an Actions cache, because `affected_tests.py select` reads
+  it on a host with `gh` and a cache is readable only inside Actions. A reader takes only
+  what a run of this repository's own master stored, since a fork can upload the same name
+  from a branch also called `master`.
 - **The fetch.** `scripts/lib/suite_tables.py` copies them into the gitignored
   `scripts/dev/suite_tables/`. One fetch is three REST calls. A fetch that fails or times out
   says so in one line and leaves no table, so every test runs and the legs split evenly.
 - **One fetch a CI run.** `pytest_plan` fetches, then hands the files to the legs as the run's
   own artifact `pytest-plan-tables`, with their digest as a job output. A leg that cannot take
   them, or holds other ones, fails: legs packed from different tables would leave modules in
-  no leg. A landing fetches once for each host test run it starts.
+  no leg.
 - **The stored form.** The affected-tests table holds `missing`, the import probes a module
   did not find, factored into import roots and dotted names
   (`scripts/dev/affected_lib/table.py:Missing`,

@@ -1,7 +1,7 @@
 """Take a test slot for every pytest run on daniel-box, and say how long the run waited.
 
 Registered as a plugin from `addopts` in pyproject.toml, so it covers each run of this repo's
-suite: a session's, a commit hook's, a fan-out batch's, a landing's host tests and a cron's.
+suite: a session's, a commit hook's, a fan-out batch's and a cron's.
 `scripts/lib/run_slots.py` owns the slots and the rule.
 
 The wait is on stderr as it happens. The summary repeats it, because a session often pipes a run

@@ -356,7 +356,9 @@ have caught most of the reds, and neither spends a runner slot or changes D9:
    on #10521 proposes. CI's own selection held each failing test, so a host run of the same
    selection holds all seven. Its false-red rate is unmeasured, so the first build only logs
    its verdict beside the hosted one, and at most about 2 such runs go at once
-   ([ADR-0032](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)).
+   ([ADR-0032](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)). It was built, measured
+   and removed on 2026-12-24; `docs/deploy/landing/landing-architecture.md`, *Tried and
+   removed: a waiting draft's tests on daniel-box*, has the result.
 
 ### The day's red landings, by cause
 
