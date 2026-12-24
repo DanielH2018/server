@@ -2,17 +2,23 @@
 
 `pr_gates` stacks the members beside the tests and hands the gate one record per member; the
 gate posts them once every job has passed. Each step's `run:` is executed with its tools
-stubbed, so what it hands on is checked, not read.
+stubbed, so what it hands on is checked, not read. The required checks beside the gate then
+ask whether the batch passed them, through `.github/actions/batch-check`.
 
 Run: uv run pytest tests/repo/ci_workflows/test_ci_landing_batch_records.py
 """
 
+import re
 import subprocess
 
 import pytest
 from _ci_conditions import ci_jobs, evaluate
+from _helpers import REPO
+from _workflow_rows import jobs, load
+from ci_verdict import CI_GATE_NAME
 from dev import tested_tree
-from lib.json_types import JsonValue
+from lib import yaml_fast
+from lib.json_types import JsonValue, as_list, as_object
 from lib.proc_testing import fake_bin, path_with
 
 STACK_STEP = "Stack the batch's members"
@@ -157,3 +163,74 @@ def test_the_gate_posts_nothing_when_a_record_is_malformed(tmp_path):
     good = f"7:{'1' * 40}:{'3' * 40}"
     assert _post(tmp_path / "malformed", f"{good} 8:main:{'4' * 40}") == []
     assert _post(tmp_path / "empty", "") == []
+
+
+ASK = "$/.github/actions/batch-check"
+RULESET = REPO / "hosts/components/github-checks/defaults/main.yml"
+
+
+def _beside_the_gate() -> dict[str, dict]:
+    """Each required check outside ci.yml's gate, with the job that reports it."""
+    key = "github_expected_ruleset_contexts"
+    ruleset = as_object(yaml_fast.safe_load(RULESET.read_text()), RULESET.name)
+    wanted = {str(name) for name in as_list(ruleset[key], key)} - {CI_GATE_NAME}
+    found = {
+        job["name"]: job
+        for path in sorted((REPO / ".github/workflows").glob("*.yml"))
+        for job in jobs(load(path.relative_to(REPO))).values()
+        if job.get("name") in wanted
+    }
+    assert found.keys() == wanted
+    return found
+
+
+def test_every_required_check_beside_the_gate_asks_the_batch_for_its_own_name():
+    for name, job in _beside_the_gate().items():
+        [ask] = [s for s in job["steps"] if s.get("uses") == ASK]
+        assert ask["with"]["check"] == name
+        granted = {k for k, v in job["permissions"].items() if v == "read"}
+        assert {"actions", "checks", "statuses"} <= granted, name
+
+
+def _runs(job: dict, passed: str) -> set[str]:
+    """The steps after the ask that run on a PR, when the ask answers `passed`.
+
+    Every other step's output is empty, which is what a skipped step leaves.
+    """
+    ask = next(i for i, s in enumerate(job["steps"]) if s.get("uses") == ASK)
+    answer = f"steps.{job['steps'][ask]['id']}.outputs.passed"
+    running = set()
+    for step in job["steps"][ask + 1 :]:
+        condition = str(step.get("if", "True")).replace(answer, repr(passed))
+        condition = re.sub(r"steps\.\w+\.outputs\.\w+", "''", condition)
+        condition = condition.replace("failure()", "False")
+        if evaluate(condition, "pull_request"):
+            running.add(step.get("name") or step["uses"])
+    return running
+
+
+def test_a_check_the_batch_passed_does_no_work_and_any_other_answer_scopes_it():
+    for name, job in _beside_the_gate().items():
+        assert _runs(job, "true") == set(), name
+        assert _runs(job, "false") and _runs(job, ""), name
+
+
+def test_the_ask_hands_the_script_a_command_it_answers(tmp_path, monkeypatch):
+    [ask] = load(".github/actions/batch-check/action.yml")["runs"]["steps"]
+    assert evaluate(ask["if"], "pull_request", labelled=True) is True
+    assert evaluate(ask["if"], "pull_request", labelled=False) is False
+    assert evaluate(ask["if"], "pull_request", labelled=True, same_repo=False) is False
+    seen = tmp_path / "argv"
+    stubs = fake_bin(
+        tmp_path / "bin",
+        python3=f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > {seen}\n",
+    )
+    env = {"PATH": path_with(stubs), "GITHUB_REPOSITORY": "o/r"}
+    env |= {"PR_HEAD": "1" * 40, "CHECK": "pull + boot changed images"}
+    subprocess.run(["bash", "-c", ask["run"]], env=env, timeout=30, check=True)
+    script, *argv = seen.read_text().splitlines()
+    assert script == "scripts/dev/tested_tree.py"
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert tested_tree.main(argv, _serving([])) == 0
+    assert output.read_text().startswith("proven=false\n")
