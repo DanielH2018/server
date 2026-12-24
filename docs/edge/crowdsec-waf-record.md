@@ -242,6 +242,10 @@ or no engine:
 | Traefik's reader, restarted in its container, with a `livenessProbe` on `cscli lapi status` | 61% | 6 |
 | Either reader, restarted in its container, with no `livenessProbe` | every sample after the first | 0 |
 
+The live cluster showed the same effect once: a crash-looping reader took Authelia out of its
+Service and broke SSO for about 17 minutes
+(`docs/adr/background/networkpolicy-slice-answers.md`).
+
 The Service had no ready endpoint whenever the pod was not Ready. The share falls the longer a
 failure lasts, because the kubelet's backoff grows to 5 minutes.
 
@@ -256,8 +260,11 @@ their heartbeats resumed after the engine was gone for two and a half minutes. A
 gone within 2s.
 
 The restart alerts and the deploy's health gate do not see a reader that keeps failing.
-`ScrapeTargetDown` does: a failing agent serves nothing on 6060, so `up` reads 0 for the jobs
-`crowdsec-traefik-agent` and `crowdsec-authelia-agent`, and the rule fires after 10 minutes.
+`ScrapeTargetDown` does, by its rule and the scrape config rather than by this test. An agent whose
+start fails before `crowdsec` runs, as it does offline, serves nothing on 6060. So `up` reads 0 for
+the jobs `crowdsec-traefik-agent` and `crowdsec-authelia-agent`, and the rule fires after 10
+minutes. With the engine down, `crowdsec` runs briefly before it exits and may answer a scrape. The
+engine's own `ScrapeTargetDown` pages for that case.
 
 ## What a sidecar scrape job needs, and three dashboard findings
 
