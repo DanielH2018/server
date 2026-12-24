@@ -230,8 +230,8 @@ def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its
     assert [m.get("tip") for m in moves if m["to"] != "testing"] == [None] * 5
 
 
-def test_a_landing_that_adopts_a_handed_over_turn_names_its_tip(landing):
-    # It enters no Holding: it holds the turn from Armed.
+def test_a_tip_published_from_armed_is_named_by_the_next_state(landing):
+    # A landing handed the turn enters no Holding: it holds the turn from Armed.
     ln, calls = landing()
     ln.transitions.enter(State.ARMED)
     next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))

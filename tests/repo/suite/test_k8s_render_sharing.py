@@ -30,7 +30,7 @@ def test_a_plain_stub_render_is_served_and_equals_a_direct_one(extra):
     assert served == render_tag(ROLE, stub_vars())
 
 
-def test_a_render_with_another_stub_or_another_role_tree_is_not_served(tmp_path):
+def test_a_render_with_another_stub_role_tree_or_argument_is_not_served(tmp_path):
     calls = []
     render = _recording(calls)
     roles = tmp_path / "roles"

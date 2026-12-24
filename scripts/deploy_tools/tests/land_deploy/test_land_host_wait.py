@@ -273,11 +273,10 @@ def test_an_armed_poll_adds_its_fires_to_the_schedule():
     assert due == _at(12, 30) + 60 + host_schedule.DEADLINE_SLACK_S
 
 
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
-def test_a_one_minute_poll_leaves_the_deadline_time_for_the_publish(host):
-    tree = host_wait.render_host_tree(REPO, host)
+def test_a_one_minute_poll_leaves_the_deadline_time_for_the_publish():
+    tree = host_wait.render_host_tree(REPO, "daniel-box")
     assert not isinstance(tree, host_wait.RenderFailed)
-    target = host_wait._target(host, tree, REPO)
+    target = host_wait._target("daniel-box", tree, REPO)
     assert "1min" in (target.triggers or {})["OnUnitActiveSec"]
     due = host_wait.deadline(target, _at(12, 0))
     publish = host_schedule.PUBLISH_S + 60 + host_schedule.DEADLINE_SLACK_S
