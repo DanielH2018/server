@@ -625,6 +625,7 @@ extraPaths = [
   "hosts/tests",
   "scripts/docs/tests",
   "k8s/roles/airflow/tests/stubs",
+  "k8s/roles/home-assistant/tests",
   "scripts/deploy_tools/tests/land",
   "scripts/deploy_tools/tests/land_deploy",
   "scripts/deploy_tools/tests/land_merge",

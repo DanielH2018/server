@@ -1,6 +1,6 @@
 """`threshold_held` over generated readings, with source dropouts and HA restarts between them.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_threshold_held_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/alerts/test_threshold_held_properties.py
 """
 
 from hypothesis import given

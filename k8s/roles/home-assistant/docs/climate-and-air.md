@@ -127,7 +127,7 @@ advisor.
   2026-07-01 after a relative margin then a relative floor both leaked). Objectively-safe air (under
   the caps) is fine to bring in — so it can never advise ventilating into unsafe air. Notify is
   routine via `script.bedroom_notify` (`tag: window_advice`). Macro math unit-tested in
-  `tests/test_ventilation_macros.py`; the HA `round` returns an int at precision 0
+  `tests/climate/test_ventilation_macros.py`; the HA `round` returns an int at precision 0
   (`forgiving_round`), so the "N° cooler" message renders cleanly. Dashboard:
   `weather.forecast_home` card + an outdoor-AQI glance (US AQI/PM2.5/PM10/ozone) next to the
   indoor AirGradient card in `ui-lovelace.yaml`.

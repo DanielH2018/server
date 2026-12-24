@@ -1,6 +1,6 @@
 """Guard: every macro in custom_templates/*.jinja must be exercised by a render_macro() call.
 
-Coverage is scoped to this tests/ directory and is deterministic (covered: yes/no) — the replacement
+Coverage is scoped to this role's tests/ directory, every group in it, and is deterministic (covered: yes/no) — the replacement
 for a fuzzy 'is this logic too complex' judgment. Matches the macro name as the 2nd positional arg
 to render_macro(FILE, "<name>", ...), NOT a bare substring (a comment/docstring can't satisfy it).
 """
@@ -8,7 +8,7 @@ to render_macro(FILE, "<name>", ...), NOT a bare substring (a comment/docstring 
 import re
 from pathlib import Path
 
-TESTS_DIR = Path(__file__).resolve().parent
+TESTS_DIR = Path(__file__).resolve().parents[1]
 MACRO_DIR = TESTS_DIR.parent / "files" / "custom_templates"
 
 _MACRO_DEF = re.compile(r"{%-?\s*macro\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(")
@@ -26,7 +26,7 @@ def _defined_macros() -> set[str]:
 
 def _tested_macros() -> set[str]:
     invoked: set[str] = set()
-    for test in TESTS_DIR.glob("test_*.py"):
+    for test in TESTS_DIR.rglob("test_*.py"):
         invoked |= set(_RENDER_CALL.findall(test.read_text()))
     return invoked
 

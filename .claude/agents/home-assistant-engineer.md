@@ -108,7 +108,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
    sleep mode ↔ fan caps). `state/STATE.md` tells you who already writes the actuator you're
    about to touch.
 2. **Locate the right file** (above). If it's math, it goes in a `*.jinja` macro + a test
-   (`k8s/roles/home-assistant/tests/test_macro_coverage.py::test_every_macro_has_a_test`).
+   (`k8s/roles/home-assistant/tests/harness/test_macro_coverage.py::test_every_macro_has_a_test`).
    If it's a new config file, add it to its `home_assistant_*_files` list in `defaults/main.yml`
    (`scripts/home_assistant/tests/test_validate_ha_config.py::test_automation_file_list_flags_unlisted_file`).
 3. **Make the change** following the conventions. Keep the lux gate single-sourced in

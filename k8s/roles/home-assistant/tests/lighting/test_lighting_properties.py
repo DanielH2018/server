@@ -1,6 +1,6 @@
 """Properties of the wake ramp, hand-set levels, the ambient fill and the bedtime prompt in custom_templates/lighting.jinja.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_lighting_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/lighting/test_lighting_properties.py
 """
 
 from hypothesis import example, given

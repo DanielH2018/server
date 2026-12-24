@@ -1,6 +1,6 @@
 """What each change of the UPS's NUT flags sends to the phone, by scenario and over every pair.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_ups_power_event_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/alerts/test_ups_power_event_properties.py
 """
 
 import pytest
