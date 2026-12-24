@@ -13,7 +13,7 @@ import ast
 from pathlib import Path
 
 from _inventory_path_rules import _chain, _local_anchors
-from _row_table import parse
+from _row_table import nodes, parse
 
 # Calls that take a path without opening it.
 _NOT_READS = frozenset(
@@ -73,11 +73,11 @@ def inventory_reads(source: str, module: Path | None = None) -> list[str]:
     tree = parse(source)
     names = _local_anchors(tree, module, {})
     # A parameter shadows a module name, as `def f(host_vars: dict)` does `Inventory.host_vars`.
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.arg):
             names.pop(node.arg, None)
     found = []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defaults = [*node.args.defaults, *filter(None, node.args.kw_defaults)]
             if any(_inventory(d, names, module) for d in defaults):

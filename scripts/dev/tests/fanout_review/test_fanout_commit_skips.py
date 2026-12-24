@@ -41,7 +41,7 @@ def _skips(tmp_path, host, target):
 
 def test_only_the_implementer_on_daniel_server_skips_the_static_tests(tmp_path):
     ids = _static_test_ids()
-    assert "static-ratchet-tests-python" in ids
+    assert "static-ratchet-tests" in ids
     (first, *later) = _skips(tmp_path, "daniel-server", SERVER_TARGET)
     assert first == ("implement", ",".join(ids))
     assert [skip for _, skip in later] == [None, None, None]

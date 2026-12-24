@@ -41,7 +41,7 @@ def _plain_scalars_that_are_not_strings(text: str) -> list[str]:
     """Each string value `text` holds unquoted that a cluster-side reader would retype."""
     return [
         node.value
-        for document in yaml.compose_all(text)
+        for document in yaml.compose_all(text, Loader=yaml_fast.Loader)
         for _, node in document.value
         if not node.style
         and node.tag == "tag:yaml.org,2002:str"

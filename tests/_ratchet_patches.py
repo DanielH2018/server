@@ -48,7 +48,9 @@ What the heuristic counts, and what it misses:
 """
 
 import ast
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
+
+from _row_table import nodes
 
 # Both bind a module to a plain name, which no import statement records.
 DYNAMIC_IMPORTS = frozenset({"module_from_spec", "import_module"})
@@ -70,10 +72,12 @@ def first_party_module_names(tracked: Iterable[str]) -> frozenset[str]:
     return frozenset(names)
 
 
-def _bound_module_names(tree: ast.AST, first_party: Collection[str]) -> set[str]:
-    """The local names in `tree` that hold a first-party module."""
+def _bound_module_names(
+    walked: Sequence[ast.AST], first_party: Collection[str]
+) -> set[str]:
+    """The local names in the tree of `walked` nodes that hold a first-party module."""
     bound: set[str] = set()
-    for node in ast.walk(tree):
+    for node in walked:
         match node:
             case ast.Import(names=aliases):
                 for alias in aliases:
@@ -147,7 +151,7 @@ def _assigned_attributes(node: ast.AST) -> list[ast.Attribute]:
     return found
 
 
-def _restore_nodes(tree: ast.AST) -> set[int]:
+def _restore_nodes(walked: Sequence[ast.AST]) -> set[int]:
     """The `id` of every node inside a `finally:` block.
 
     A hand-rolled patch saves the attribute, assigns a double and puts the original back in
@@ -156,7 +160,7 @@ def _restore_nodes(tree: ast.AST) -> set[int]:
     """
     return {
         id(inner)
-        for node in ast.walk(tree)
+        for node in walked
         if isinstance(node, ast.Try | ast.TryStar)
         for stmt in node.finalbody
         for inner in ast.walk(stmt)
@@ -169,22 +173,23 @@ def count_module_patches(source: str, first_party: Collection[str]) -> int:
     A patch is a `monkeypatch.setattr` call, or an assignment to an attribute of a name bound
     to a first-party module (`mod.attr = double`, `mod.sub.attr = double`). The module docstring lists what this deliberately does not see.
     """
-    tree = ast.parse(source)
-    bound = _bound_module_names(tree, first_party)
-    restores = _restore_nodes(tree)
+    walked = nodes(ast.parse(source))
+    bound = _bound_module_names(walked, first_party)
+    restores = _restore_nodes(walked)
 
     counted = 0
-    for node in ast.walk(tree):
+    for node in walked:
         match node:
             case ast.Call(
                 func=ast.Attribute(value=ast.Name(id="monkeypatch"), attr="setattr"),
                 args=[target, *_],
             ):
-                if _targets_a_first_party_module(target, bound, first_party):
-                    counted += 1
-        if id(node) not in restores:
-            counted += sum(
-                _targets_a_first_party_module(attribute, bound, first_party)
-                for attribute in _assigned_attributes(node)
-            )
+                counted += _targets_a_first_party_module(target, bound, first_party)
+            case ast.Assign() | ast.AugAssign() | ast.AnnAssign() if (
+                id(node) not in restores
+            ):
+                counted += sum(
+                    _targets_a_first_party_module(attribute, bound, first_party)
+                    for attribute in _assigned_attributes(node)
+                )
     return counted

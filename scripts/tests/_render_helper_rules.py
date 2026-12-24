@@ -13,7 +13,7 @@ import ast
 from pathlib import Path
 from typing import NamedTuple
 
-from _row_table import parse
+from _row_table import nodes, parse
 
 from lib.repo_paths import REPO
 
@@ -33,7 +33,7 @@ def bare_jinja_envs(source: str) -> list[str]:
     tree = parse(source)
     bound: set[str] = set()
     modules: set[str] = set()
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.ImportFrom) and node.module in _JINJA_MODULES:
             bound.update(
                 a.asname or a.name for a in node.names if a.name in _ENV_CLASSES
@@ -43,7 +43,7 @@ def bare_jinja_envs(source: str) -> list[str]:
                 a.asname or a.name for a in node.names if a.name in _JINJA_MODULES
             )
     found = []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -104,7 +104,7 @@ def local_repo_roots(source: str, module: Path, repo: Path = REPO) -> list[str]:
     if "__file__" not in source:
         return []
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -156,7 +156,7 @@ def _resolver_returning_fixtures(tree: ast.Module) -> dict[str, str]:
     `@fixture` and the parametrised `@pytest.fixture(scope="module")` alike.
     """
     found: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if not any("fixture" in ast.unparse(d) for d in node.decorator_list):
@@ -183,7 +183,7 @@ def _resolver_fed_names(tree: ast.Module) -> dict[str, str]:
     resolver.
     """
     held: dict[str, str] = _resolver_returning_fixtures(tree)
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -195,7 +195,7 @@ def _resolver_fed_names(tree: ast.Module) -> dict[str, str]:
                 if isinstance(target, ast.Name):
                     held[target.id] = call
     bound: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if not isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
             continue
         iterable = node.iter
@@ -260,7 +260,7 @@ def _is_shell_template_path(value: ast.expr) -> bool:
 def _shell_template_paths(tree: ast.Module) -> dict[str, str]:
     """The names `tree` binds to a path that ends in a `*.sh.j2` file."""
     bound: dict[str, str] = {}
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -315,7 +315,7 @@ def _reading_helpers(tree: ast.Module) -> dict[str, _ReadingHelper]:
     `_source(path=_CHECK)` is otherwise a one-word way out of the clause.
     """
     found: dict[str, _ReadingHelper] = {}
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         args = node.args
@@ -407,7 +407,7 @@ def _mentions_a_shell_template(tree: ast.Module) -> bool:
     ~1400 modules. It reads the parsed constants rather than the source text, because
     `"drill.sh" ".j2"` is one `.sh.j2` constant that no substring of the text spells.
     """
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if ".sh.j2" in node.value:
                 return True

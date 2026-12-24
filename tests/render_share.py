@@ -70,11 +70,16 @@ render when a collected module is a consumer. Every worker runs it, and `build_e
 each render to the first worker free to take it. On a leg that reads several, each renders on
 its own worker, so the workers wait about the longest render rather than each in turn (#7710).
 
-`spread` runs `build_each` and returns every value. `scripts/tests/conftest.py` hands it the
-census rows' slices of `_row_table.Sharing.prebuild`, so each worker judges a share of the
-census and reads the rest.
+The census rows' slices (`_row_table.Sharing.builds`) join the same queue after the renders, so
+a worker with no render to take judges a share of the census meanwhile. `spread` runs
+`build_each` and returns every value, which is how each worker then reads the slices.
 
 ## Who pays for the render
+
+DECIDED: the census pass leaves `--durations` too. The `test_census_rows_test_*.py` files share
+one pass over about 2800 modules, and the first to run paid 8-11s of it while its sibling paid
+0.05s. The serial `pytest_shard.py --record` charged it to one file and CI measured it on the
+other, which failed the shard-weight gate. `pytest_shard.py` packs it per shard.
 
 DECIDED: every shared render leaves `--durations`, on purpose. Charged to a test instead, a render
 landed on whichever module asked first, which varied by shard and by run, while the serial
@@ -310,12 +315,13 @@ def prebuilds(
     modules: Mapping[str, Any] = sys.modules,
     fleet: Callable[[], tuple[list, Callable[[], object]]] = fleet_build,
 ) -> list[tuple[object, Callable[[], object]]]:
-    """The shared renders a run that collected the test modules `paths` reads.
+    """The shared values a run that collected the test modules `paths` reads, longest first.
 
     The k8s render when a collected module imported `_k8s_render`, and the published render
     when one imported `_published_render`. Each is looked up in `modules`, not imported: a
     run that collected nothing reading it pays nothing. The fleet render, as `fleet`
-    returns it, when any module in `paths` is a consumer.
+    returns it, when any module in `paths` is a consumer. The census slices when a collected
+    module shared its rows through `_row_table`.
     """
     builds = []
     for name in ("_k8s_render", "_published_render"):
@@ -323,20 +329,25 @@ def prebuilds(
             builds.append((module.SHARE_KEY, module.render))
     if any(is_consumer(path) for path in paths):
         builds.append(fleet())
+    if (row_table := modules.get("_row_table")) is not None:
+        builds += row_table.shared_row_builds()
     return builds
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Build the shared renders the run reads before any test's timed phases.
+    """Build the shared renders and census slices before any test's timed phases.
 
     Under xdist this runs in each worker, which all collect every module, and `build_each`
-    spreads the renders over them. Each worker then loads the k8s render into its own cache.
+    spreads the builds over them. Each worker then loads the k8s render and the census hits
+    into its own cache.
     """
     if session.config.option.collectonly:
         return
     build_each(prebuilds({item.path for item in session.items}))
     if (k8s_render := sys.modules.get("_k8s_render")) is not None:
         k8s_render.prebuild()
+    if (row_table := sys.modules.get("_row_table")) is not None:
+        row_table.prebuild_shared_rows(spread)
 
 
 @pytest.hookimpl(wrapper=True)

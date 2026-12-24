@@ -9,7 +9,7 @@ render that `render_share.build_each` starts on another worker once collection e
 
 import ast
 
-from _row_table import parse
+from _row_table import nodes, parse
 
 RENDER_MODULES = frozenset({"_k8s_render", "_host_packages"})
 # Their functions that take a doc they are given and render nothing.
@@ -29,7 +29,7 @@ def render_imports(source: str) -> list[str]:
     if not any(module in source for module in RENDER_MODULES):
         return []
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if isinstance(node, ast.ImportFrom) and node.module in RENDER_MODULES:
             found += [a.asname or a.name for a in node.names if _renders(a.name)]
         elif isinstance(node, ast.Import):
