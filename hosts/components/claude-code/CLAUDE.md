@@ -544,16 +544,20 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 `homelab-claude-update.timer` runs `hosts/components/claude-code/files/claude-update.sh` as
 `sys_user` every Sunday at 09:30 UTC.
 
-- **Scope:** the copy `~/.local/bin/claude` starts, which fan-out batches and
-  `homelab-claude-rc.service` run. The agent user, triage, the Renovate agent and the desktop
+- **Scope:** the operator's `~/.local/bin/claude`, which `homelab-claude-rc.service` and the
+  fan-out batches the operator launches run. The agent user, triage, the Renovate agent and the desktop
   app each have a copy of their own, which this run never touches.
-- **The agent user's copy may stay old.** No unattended session runs it. Prometheus held no
+- **The agent user's copy may stay old while that user runs no sessions.** Prometheus held no
   session of that user from 2026-12-03 to 2026-12-24. `claude-agent-browser` only registers an
-  MCP server with it, and a session opened by hand as `claude` updates the copy itself. A
-  second weekly run would add a unit, a check file and two alert rules for a copy nothing
-  depends on. Setting `claude_code_user` to the agent ends that: the phone host then runs the
-  agent's copy, so the same PR makes this unit update it
-  (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_copy_the_phone_host_runs`).
+  MCP server with the copy, and a session opened by hand as `claude` updates it. A second
+  weekly run would add a unit, a check file and two alert rules for a copy with no use on
+  record. Either of two changes ends the exemption, and the update then has to cover the copy:
+  - `claude_code_user` is set to the agent, so the phone host runs the copy. The same PR
+    extends the update
+    (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_copy_the_phone_host_runs`).
+  - Fan-out batches are launched as `claude`. A batch runs the launching user's copy
+    (`scripts/dev/fanout_lib/launch.py:unit_path`), and no check notices this. Before you make
+    a practice of it, extend the update on each host those batches run on.
 - **Mode:** `claude_code_update_enabled`, true only in `hosts/daniel-box/vars.yml`. False drops
   the timer, its unit and its script from the next package version, and the toggle-gated
   `legacy:` entry removes the check file. The PR that sets it false deletes the two alert rules.
