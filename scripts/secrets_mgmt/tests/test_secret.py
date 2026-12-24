@@ -41,12 +41,28 @@ def _file(fixture, name: str):
 
 
 def _keys_of(fixture, name: str) -> set[str]:
-    held = file_recipients(_file(fixture, name).read_text(), dotenv=True)
+    path = _file(fixture, name)
+    text = secret_store.dotenv_form(path.read_text(), path.name)
+    held = file_recipients(text, dotenv=True)
     return {owner for owner, public in fixture.public.items() if public in held}
 
 
 def _plain(fixture, name: str) -> str:
     return fixture.decrypt(_file(fixture, name)).removeprefix(f"{name}=")
+
+
+def _bytes(fixture, name: str) -> bytes:
+    """What Flux gets from `name`'s file, with no newline translated."""
+    argv = ["sops", "decrypt", str(_file(fixture, name))]
+    return fixture.run(argv, capture_output=True, check=True).stdout
+
+
+def _add_credential(fixture, host: str, name: str) -> None:
+    """Make `host`'s package read `name`."""
+    package = fixture.tree.root / "hosts" / host / "package.yml"
+    spec = as_object(yaml_fast.safe_load(package.read_text()), "package.yml")
+    spec["credentials"] = [*as_list(spec["credentials"], "credentials"), name]
+    package.write_text(yaml.safe_dump(spec))
 
 
 def _recorded_dates(fixture) -> dict[str, str]:
@@ -76,10 +92,7 @@ def test_set_encrypts_to_exactly_the_readers_the_tree_names(
     if "cluster" in owners:
         fixture.referenced.add(name)
     for host in packages:
-        package = fixture.tree.root / "hosts" / host / "package.yml"
-        spec = as_object(yaml_fast.safe_load(package.read_text()), "package.yml")
-        spec["credentials"] = [*as_list(spec["credentials"], "credentials"), name]
-        package.write_text(yaml.safe_dump(spec))
+        _add_credential(fixture, host, name)
 
     assert _run(fixture, monkeypatch, "set", name, stdin="s3cretzq\n") == 0
 
@@ -107,6 +120,52 @@ def test_a_value_set_for_a_host_reads_back_as_it_was_given(fixture, monkeypatch,
     assert _run(fixture, monkeypatch, "set", "new_ui_login", stdin=value) == 0
     path = _file(fixture, "new_ui_login")
     assert decrypt(fixture.tree, path, fixture.run) == {"new_ui_login": value}
+
+
+# What no substitution can carry: line breaks, a literal `\n`, and digits alone.
+BLOCK = "-----BEGIN FIXTURE-----\nab\\ncd\r\n\n-----END FIXTURE-----\n"
+
+
+@pytest.mark.parametrize("value", [BLOCK, "0123", "9007199254740993", '{"a": "$b"}'])
+def test_a_value_a_secret_takes_whole_reads_back_byte_for_byte(
+    fixture, monkeypatch, value
+):
+    fixture.whole.add("new_key")
+    assert _run(fixture, monkeypatch, "set", "new_key", stdin=value) == 0
+    assert _file(fixture, "new_key").name == "new_key.sops.bin"
+    assert _bytes(fixture, "new_key") == value.encode()
+    assert _keys_of(fixture, "new_key") == {"recovery", "daniel-box", "cluster"}
+    assert _run(fixture, monkeypatch, "check") == 0
+
+
+def test_a_secret_whose_use_changed_is_flagged_until_set_rewrites_it(
+    fixture, monkeypatch, capsys
+):
+    fixture.referenced.add("new_key")
+    assert _run(fixture, monkeypatch, "set", "new_key", stdin="x") == 0
+    fixture.referenced.remove("new_key")
+    fixture.whole.add("new_key")
+    assert _run(fixture, monkeypatch, "check") == 1
+    assert "the tree reads it as new_key.sops.bin" in capsys.readouterr().err
+    assert _run(fixture, monkeypatch, "set", "new_key", stdin="x") == 0
+    assert _run(fixture, monkeypatch, "check") == 0
+    names = {p.name for p in _file(fixture, "new_key").parent.iterdir()}
+    assert names == {"new_key.sops.bin"}
+
+
+@pytest.mark.parametrize("reader", ["placeholder", "daniel-server"])
+def test_a_whole_secret_that_something_else_reads_too_is_refused(
+    fixture, monkeypatch, capsys, reader
+):
+    fixture.whole.add("new_key")
+    if reader == "placeholder":
+        fixture.referenced.add("new_key")
+    else:
+        _add_credential(fixture, reader, "new_key")
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "set", "new_key", stdin="x") == 1
+    assert f"{reader}, which cannot read a .sops.bin file" in capsys.readouterr().err
+    assert fixture.snapshot() == before
 
 
 def _render_failing_until_named(fixture, name: str, message: str):
@@ -228,6 +287,24 @@ def test_check_flags_a_file_its_readers_cannot_take(
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ('{"data": "plaintext", "sops": {}}', "new_key is not SOPS ciphertext"),
+        ("[]", "is not a JSON object"),
+        ("new_key=x", "is not a JSON object"),
+    ],
+)
+def test_check_flags_a_whole_file_that_holds_no_ciphertext(
+    fixture, monkeypatch, capsys, text, message
+):
+    fixture.whole.add("new_key")
+    _file(fixture, "new_key").parent.mkdir()
+    secret_store.whole_file("new_key", fixture.tree.secrets_dir).write_text(text)
+    assert _run(fixture, monkeypatch, "check") == 1
+    assert message in capsys.readouterr().err
+
+
 def test_check_flags_a_plaintext_value_and_a_name_in_both_places(
     fixture, monkeypatch, capsys
 ):
@@ -292,6 +369,18 @@ def test_move_leaves_one_copy_that_reads_back_the_same(fixture, monkeypatch, cap
         in out
     )
     assert not [v for v in VALUES.values() if str(v) in out]
+
+
+def test_a_whole_secret_moves_byte_for_byte(tmp_path, monkeypatch, capsys):
+    fixture = make_secret_tree(tmp_path, VALUES | {"block": BLOCK, "pin": 123456789012})
+    fixture.whole |= {"block", "pin"}
+    assert _run(fixture, monkeypatch, "move", "block", "pin") == 0
+    assert _bytes(fixture, "block") == BLOCK.encode()
+    assert _bytes(fixture, "pin") == b"123456789012"
+    assert secret_store.whole_names(fixture.tree.secrets_dir) == {"block", "pin"}
+    assert secret_store.parse(fixture.tree.secrets.read_text()).keys() == VALUES.keys()
+    assert "BEGIN" not in capsys.readouterr().out
+    assert _run(fixture, monkeypatch, "check") == 0
 
 
 def test_a_renamed_secret_moves_and_keeps_its_recorded_date(fixture, monkeypatch):

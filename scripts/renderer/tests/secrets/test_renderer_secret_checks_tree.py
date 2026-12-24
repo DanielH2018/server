@@ -41,12 +41,17 @@ def keys():
 
 
 @pytest.fixture(scope="module")
+def whole():
+    return secret_store.whole_names()
+
+
+@pytest.fixture(scope="module")
 def var_result(keys):
     return var_violations(keys)
 
 
-def test_the_fleet_passes_with_no_violation_is_clean(render, keys, var_result):
-    report = check(render, keys, var_result)
+def test_the_fleet_passes_with_no_violation_is_clean(render, keys, whole, var_result):
+    report = check(render, keys, whole, var_result)
     assert report.lines() == []
     assert report.violations == []
 
@@ -61,15 +66,15 @@ def _one_document(kind: str):
     )
 
 
-def test_a_render_with_no_violation_passes_the_check_is_clean(keys, var_result):
+def test_a_render_with_no_violation_passes_the_check_is_clean(keys, whole, var_result):
     render = _one_document("Secret")([], keys)
-    report = check(render, keys, var_result)
+    report = check(render, keys, whole, var_result)
     assert (report.lines(), report.ok()) == ([], True)
 
 
-def test_one_violation_alone_fails_the_check_is_flagged(keys, var_result):
+def test_one_violation_alone_fails_the_check_is_flagged(keys, whole, var_result):
     render = _one_document("ConfigMap")([], keys)
-    report = check(render, keys, var_result)
+    report = check(render, keys, whole, var_result)
     violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)
     assert report.lines() == [f"secret check: violation: {violation.line()}"]
     assert not report.ok()

@@ -20,7 +20,7 @@ You are a security auditor for a k3s homelab whose workloads Flux deploys (`k8s/
 | **Medium** | Increases attack surface or violates defence-in-depth | Unnecessary port exposed on host, missing resource limits, overly broad volume mount |
 | **Low** | Best-practice gap with limited direct impact | Missing healthcheck, unpinned image tag, a Job or script that echoes a non-secret config value it reads from a Secret |
 
-Secrets live in `secrets/secrets.yml`, encrypted with SOPS + age, and never appear as an inline value: a k8s builder reads one from `ctx`, a payload template as `{{ name }}`, and a Pi Compose file as `${name}` through `compose.env`.
+Each secret has a file of its own under `secrets/values/`, encrypted with SOPS + age, and never appears as an inline value: a k8s builder reads one from `ctx`, a payload template as `{{ name }}`, and a Pi Compose file as `${name}` through `compose.env`.
 
 ## Scope
 

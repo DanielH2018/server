@@ -70,12 +70,11 @@ def _as_moved(
     A key that then differs at `new` was rotated after its move. A move rotates nothing,
     because `secret.py move` reads the new file back and compares the two values.
     """
-    moved = secret_store.value_names_at(read, new) - secret_store.value_names_at(
-        read, old
-    )
+    own_before = secret_store.value_names_at(read, old)
     out = dict(before)
-    for name in moved & before.keys():
-        path = f"{secret_store.VALUES_PATH}{name}{secret_store.SUFFIX}"
+    for name, path in secret_store.value_paths_at(read, new).items():
+        if name in own_before or name not in before:
+            continue
         added = read(
             "log", "--no-renames", "--diff-filter=A", "--format=%H",
             f"{old}..{new}", "--", path,

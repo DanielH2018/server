@@ -36,7 +36,7 @@ def test_a_render_of_kinded_objects_is_clean():
 
 
 def test_a_render_with_no_kind_is_flagged():
-    # homepage's services.yaml.j2 rendered a list; crowdsec-discord.yaml.j2 a kind-less dict.
+    # App config renders as a list or as a dict with no `kind`.
     assert non_manifest_documents([[{"Services": []}], {"type": "http"}]) == [
         [{"Services": []}],
         {"type": "http"},

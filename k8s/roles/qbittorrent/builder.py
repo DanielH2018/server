@@ -28,8 +28,8 @@ TMP = "qbittorrent-tmp"
 # surrounding whitespace: init-envfile does not strip a trailing newline.
 POD_SECRETS = {
     "qbittorrent-mullvad": {"key": "wireguard_interface_private_key"},
-    # A Secret of its own: Flux would type an all-digit value as a number, so it ships as
-    # the SOPS manifest `mullvad-account-secret.yaml`.
+    # A Secret of its own: Flux would type an all-digit value as a number, so it ships
+    # whole (`render_sops_manifests`).
     "qbittorrent-mullvad-account": {"account": "mullvad_account"},
 }
 

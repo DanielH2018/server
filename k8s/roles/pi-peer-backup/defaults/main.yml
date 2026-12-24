@@ -20,7 +20,7 @@ pi_peer_backup_k8s_verdict_configmap: pi-peer-backup-verdict
 # The Pi account the job connects as, which holds the pull key's forced command.
 pi_peer_backup_ssh_user: ubuntu
 
-# No Flux placeholder can carry a multi-line private key, so it ships as a SOPS-encrypted manifest.
+# No Flux placeholder can carry a multi-line private key, so its Secret ships whole.
 render_sops_manifests: [ssh-key-secret.yaml]
 
 k8s_claims:

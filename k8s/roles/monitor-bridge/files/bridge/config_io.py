@@ -1,7 +1,7 @@
 """The outbound half of monitor-bridge's configuration: object storage, logs and alerting.
 
 Backblaze B2, Cloudflare R2, the Loki ingestion and log-pattern arms, the log-shipper drop
-counters, the four Discord webhooks and the SMTP backstop.
+counters, the three Discord webhooks and the SMTP backstop.
 
 Two probe intervals here are deliberately opposite in kind and the comments say why:
 `B2_PROBE_INTERVAL_S` caches BOTH outcomes because the fault it detects is a spend cap that
@@ -63,7 +63,6 @@ class IoConfig:
     UPTIME_ROBOT_MONITORS: tuple[dict, ...]
     UPTIME_ROBOT_PROBE_INTERVAL_S: float
     DISCORD_WEBHOOK_URL: str = field(repr=False)
-    DISCORD_CROWDSEC_WEBHOOK_URL: str = field(repr=False)
     DISCORD_GITOPS_WEBHOOK_URL: str = field(repr=False)
     DISCORD_ARR_WEBHOOK_URL: str = field(repr=False)
     DISCORD_CONSECUTIVE: int
@@ -236,10 +235,7 @@ def io_config(
         # no test message reaches the channel.
         # Empty URL disables the check; the streak hysteresis rides out a transient blip.
         DISCORD_WEBHOOK_URL=_env("DISCORD_WEBHOOK_URL"),
-        # CrowdSec's own webhook. No CrowdSec profile names a notification, so nothing posts to
-        # it. Empty = not checked.
-        DISCORD_CROWDSEC_WEBHOOK_URL=_env("DISCORD_CROWDSEC_WEBHOOK_URL"),
-        # The GitOps/Renovate webhook is a THIRD independent hop: it delivers both the
+        # The GitOps/Renovate webhook is a SECOND independent hop: it delivers both the
         # gitops-deploy rollback alert AND every renovate_notify manual-action digest, neither
         # via Alertmanager, so a rotated/revoked webhook here drops every digest silently.
         # Verify it too. Empty = not checked.

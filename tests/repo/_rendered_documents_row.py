@@ -19,7 +19,7 @@ OWN_WALKS = {
         "skips a bundle file it cannot read, and `K8sObject.from_item` raises on a mapping "
         "whose `metadata` or `status` is a scalar, which would abort the render instead"
     ),
-    ("scripts/renderer/renderer_lib/sops_entries.py", "sops_manifest_entries"): (
+    ("scripts/renderer/renderer_lib/sops_entries.py", "_generated"): (
         "counts every non-null document, so a scalar beside the Secret is a problem; "
         "`parse_documents` would drop it"
     ),

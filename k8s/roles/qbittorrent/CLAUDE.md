@@ -72,16 +72,16 @@ the pod's default route.
 - **The reset does not fetch the mod or bring the tunnel up.** A start whose API call still fails
   restarts every ~5 minutes on the startup probe, gate holding.
 
-## How the role deploys: Flux applies it, and the Mullvad account arrives as a SOPS manifest
+## How the role deploys: Flux applies it, and the Mullvad account arrives as an encrypted file
 
 - **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
   cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
   shared claim — mounted here, owned elsewhere.
 - `k8s_autodeploy: false` stops Renovate's automerge of a pin bump.
-- **The Mullvad account reaches the pod through a SOPS manifest.** `mullvad_account` is all
-  digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
-  `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`
-  Kustomization renders `decryption`.
+- **The Mullvad account reaches the pod without a placeholder.** `mullvad_account` is all
+  digits, which no Flux placeholder can carry as a string. `render_sops_manifests` therefore
+  lists `mullvad-account-secret.yaml`, the bundle carries the account as an encrypted file, and
+  the `qbittorrent` Kustomization renders `decryption`.
 - **The qbittorrent container's root filesystem is read-only, and the image sets abc's uid.**
   On a read-only root the LinuxServer init skips the `usermod` that applies `PUID`. The
   torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so

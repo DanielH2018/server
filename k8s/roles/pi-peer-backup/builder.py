@@ -190,7 +190,7 @@ def secret(ctx: Context) -> Manifest:
 
 
 def ssh_key_secret(ctx: Context) -> Manifest:
-    """The pull key, which ships as a SOPS-encrypted manifest (`render_sops_manifests`).
+    """The pull key, which ships whole (`render_sops_manifests`).
 
     Flux strips the newlines from a substituted value, so no placeholder can carry a PEM
     block.
