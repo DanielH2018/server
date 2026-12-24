@@ -80,7 +80,11 @@ from lib.summary import grouped
 
 from deploy_tools import forge
 from deploy_tools import forge_state
-from deploy_tools.chained_timeout import OCI_INTERVAL_S, seconds
+from deploy_tools.chained_timeout import (
+    OCI_INTERVAL_S,
+    REQUEUE_DEPENDENCY_S,
+    seconds,
+)
 from renderer.job_files.deploy_event import deploy_event
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
 from lib.tag_kinds import split_kind
@@ -120,7 +124,7 @@ POLL_S = 30
 # `retryInterval`.
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
-_TAGS_S = 10 * 60 + 30 + 10 * 60 + 10 * 60 + 60 + 2 * 60
+_TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + 60 + 2 * 60
 # W is 4m: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
 # + 2m scrape-and-eval.
 PROMOTE_TIMEOUT_S = _TAGS_S + 4 * 60 + 2 * 60 + 60 + 2 * 60

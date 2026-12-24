@@ -420,6 +420,42 @@ groups:
         -t claude-weekly-summary`. If you disabled the timer on purpose, delete this rule.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeweeklysummarynotreporting
+  - alert: ClaudeUpdateFailed
+    expr: homelab_check_success{check="claude-update",origin="daniel-box"} == 0
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the weekly Claude Code update failed.'
+      description: >-
+        claude-update on daniel-box ended with status=down: `claude update` failed, ran past its limit,
+        or left a version that does not start. Batches keep the version from before the run. Read `journalctl
+        -t claude-update` on daniel-box.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
+  - alert: ClaudeUpdateNotReporting
+    expr: |
+      (
+          time() - homelab_check_last_run_timestamp_seconds{check="claude-update",origin="daniel-box"} > 612000
+        or
+          (
+              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="daniel-box"}[612000s])
+            and on ()
+              present_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="daniel-box"}[2419200s])
+          )
+      )
+      unless on (origin) (up{job="node"} == 0)
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: 'daniel-box: the weekly Claude Code update has stopped reporting.'
+      description: >-
+        No claude-update verdict newer than 170 hours from daniel-box, so nothing confirms that its Claude
+        Code is still updated. Read `systemctl status homelab-claude-update.timer` and `journalctl -t
+        claude-update`. If you disabled the timer on purpose, delete this rule.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatenotreporting
   - alert: LonghornBackupHealthFailed
     expr: |
       homelab_check_detail{check="longhorn-backup-health",origin="daniel-box"} == 1
