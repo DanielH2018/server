@@ -32,7 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 def zot_config(ctx: Context) -> Manifest:
     """zot's `config.json`: storage and retention, auth, and one sync registry per upstream."""
-    built_repositories = "ghcr/" + ctx["k8s_ghcr_pull_host"].split("/", 1)[1] + "/**"
+    newest = {"mostRecentlyPushedCount": ctx["zot_k8s_keep_versions"]}
     return {
         "distSpecVersion": "1.1.1",
         "storage": {
@@ -42,11 +42,16 @@ def zot_config(ctx: Context) -> Manifest:
             "gcInterval": ctx["zot_k8s_gc_interval"],
             "retention": {
                 "delay": ctx["zot_k8s_retention_delay"],
-                # zot applies the first policy whose pattern matches, so the built images'
-                # longer tag count comes first.
                 "policies": [
-                    _retention(ctx, built_repositories, ctx["zot_k8s_keep_built_tags"]),
-                    _retention(ctx, "**", ctx["zot_k8s_keep_tags"]),
+                    {
+                        "repositories": ["**"],
+                        "deleteReferrers": False,
+                        "deleteUntagged": True,
+                        # A tag files under the first rule it matches, so a held tag takes no
+                        # count slot only while the `keep-` rule comes first.
+                        "keepTags": [{"patterns": ["^keep-"]}, newest],
+                        "keepUntagged": newest,
+                    }
                 ],
             },
         },
@@ -90,20 +95,6 @@ def zot_config(ctx: Context) -> Manifest:
                 ],
             }
         },
-    }
-
-
-def _retention(ctx: Context, repositories: str, keep_tags: int) -> Manifest:
-    """One retention policy: every `keep-` tag, then the newest `keep_tags` tag names."""
-    return {
-        "repositories": [repositories],
-        "deleteReferrers": False,
-        "deleteUntagged": True,
-        "keepTags": [
-            {"patterns": ["^keep-"]},
-            {"mostRecentlyPushedCount": keep_tags},
-        ],
-        "keepUntagged": {"mostRecentlyPushedCount": ctx["zot_k8s_keep_untagged"]},
     }
 
 
@@ -284,7 +275,7 @@ def _service(ctx: Context) -> Manifest:
 
 
 def _tagger_rbac(ctx: Context) -> list[Manifest]:
-    """The tagger's identity, read-only over the six workload kinds in every namespace.
+    """The tagger's identity, read-only over the six workload kinds and Flux's two.
 
     It reads the images every workload names, so the grant is a ClusterRole.
     `tests/k8s/rbac/test_rbac_against_rest_script.py` runs the script's main with a
@@ -310,6 +301,16 @@ def _tagger_rbac(ctx: Context) -> list[Manifest]:
                 {
                     "apiGroups": ["batch"],
                     "resources": ["cronjobs", "jobs"],
+                    "verbs": ["list"],
+                },
+                {
+                    "apiGroups": ["source.toolkit.fluxcd.io"],
+                    "resources": ["ocirepositories"],
+                    "verbs": ["list"],
+                },
+                {
+                    "apiGroups": ["kustomize.toolkit.fluxcd.io"],
+                    "resources": ["kustomizations"],
                     "verbs": ["list"],
                 },
             ],

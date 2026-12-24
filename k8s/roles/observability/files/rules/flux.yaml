@@ -139,10 +139,10 @@ groups:
           summary: >-
             flux: the Kustomization {{ $labels.name }} has been suspended for more than 24 hours.
           description: >-
-            The Kustomization {{ $labels.name }} in {{ $labels.exported_namespace }} has been
-            suspended for 24 hours, so Flux applies nothing it owns. If its role sets
-            flux_suspend, land the PR that removes it; otherwise the suspend was made by hand,
-            and its resume is in docs/deploy/flux-deploy-plane.md.
+            Flux applies nothing that {{ $labels.name }} in {{ $labels.exported_namespace }} owns,
+            and zot deletes no old image meanwhile. If its role sets flux_suspend, land the PR that
+            removes it; otherwise it was suspended by hand, and its resume is in
+            docs/deploy/flux-deploy-plane.md.
           runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/
       # Every kustomize-controller worker is busy and more work is waiting, so applies queue,
       # the fix for a failing one included. An unchanged Kustomization that is unhealthy holds a

@@ -11,32 +11,38 @@ rule_files:
   - ../../files/rules/bridge-exporter.yaml
 evaluation_interval: 1m
 tests:
-  # THE WAN FAMILY (A6-3). Every gauge is 0 from the first sample, so the gate and its seven
-  # dependents all fire at once, with no `for:`. promtool does not run Alertmanager's inhibit
-  # rule, so all eight reach exp_alerts; monitor-bridge's tests/bridge_core/test_bridge_row_rules.py holds the
+  # THE WAN FAMILY (A6-3). Every gauge is 0 from the first sample, so the gate and its eight
+  # dependents all fire at once, after the shared 10m hold. promtool does not run Alertmanager's inhibit
+  # rule, so all nine reach exp_alerts; monitor-bridge's tests/bridge_core/test_bridge_row_rules.py holds the
   # inhibit against the rule labels. Each dependent carries `requires: wan`, the gate does not.
   - interval: 1m
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="wan_reachable"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="discord"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="r2_usage"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="r2_etcd_lock"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="cloudflare_ips_drift"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="healthchecks_drift"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="domain_registration"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="dotfiles_mac_test"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="uptime_robot_monitors"}
-        values: "0x5"
+        values: "0x12"
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 9m
+        alertname: WANUnreachable
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: DiscordDeliveryFailing
+        exp_alerts: []
+      - eval_time: 10m
         alertname: WANUnreachable
         exp_alerts:
           - exp_labels:
@@ -53,7 +59,7 @@ tests:
                 held. The probe's errors: `kubectl -n homelab logs deploy/monitor-bridge | grep
                 'DOWN wan_reachable '`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wanunreachable
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: DiscordDeliveryFailing
         exp_alerts:
           - exp_labels:
@@ -71,7 +77,7 @@ tests:
                 SMTP backstop login. The monitor-bridge log names which: `kubectl -n homelab logs
                 deploy/monitor-bridge | grep 'DOWN discord '`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#discorddeliveryfailing
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: R2FreeTierHeadroomLow
         exp_alerts:
           - exp_labels:
@@ -88,7 +94,7 @@ tests:
                 multipart uploads passed 80% of the free tier. Cloudflare offers no cap on R2, so
                 this is the only boundary.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: R2EtcdLockNotHolding
         exp_alerts:
           - exp_labels:
@@ -105,7 +111,7 @@ tests:
                 them, or refused the canary. The monitor-bridge log names which:
                 `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_etcd_lock '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: CloudflareIPRangesDrifted
         exp_alerts:
           - exp_labels:
@@ -124,7 +130,7 @@ tests:
                 allow-list. Update it and redeploy traefik, netpol-baseline and monitor-bridge,
                 then set Home Assistant's trusted proxies to match. A failed fetch is retried
                 every cycle; a match is re-checked daily.
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: HealthchecksConsoleDrifted
         exp_alerts:
           - exp_labels:
@@ -143,7 +149,7 @@ tests:
                 monitor-bridge. Its DOWN line: `kubectl -n homelab logs
                 deploy/monitor-bridge | grep 'DOWN healthchecks_drift '`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: DotfilesMacTestOwed
         exp_alerts:
           - exp_labels:
@@ -160,7 +166,7 @@ tests:
                 fix main. If it says the test has not run, read the runs of its mac-retry.yml, which asks
                 for it again.
                 The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: UptimeRobotMonitorMissing
         exp_alerts:
           - exp_labels:
@@ -180,7 +186,7 @@ tests:
                 `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
                 uptime_robot_monitors '`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: DomainRegistrationUnreadable
         exp_alerts:
           - exp_labels:
@@ -198,6 +204,34 @@ tests:
                 after a restart. The monitor-bridge log names the error. Its DOWN
                 line: `kubectl -n homelab logs
                 deploy/monitor-bridge | grep 'DOWN domain_registration '`.
+
+  # One down cycle, as after a host restart: the gauges read 0 until the next cycle, 8 minutes
+  # later, and nothing pages.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="wan_reachable"}
+        values: "0x8 1x12"
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="discord"}
+        values: "0x8 1x12"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: WANUnreachable
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: DiscordDeliveryFailing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: WANUnreachable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: DiscordDeliveryFailing
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: WANUnreachable
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: DiscordDeliveryFailing
+        exp_alerts: []
 
   - interval: 1m
     input_series:
@@ -247,29 +281,29 @@ tests:
   - interval: 1m
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="wan_reachable"}
-        values: "1x5"
+        values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="discord"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="r2_usage"}
-        values: "1x5"
+        values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="cloudflare_ips_drift"}
-        values: "1x5"
+        values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="healthchecks_drift"}
-        values: "1x5"
+        values: "1x12"
     alert_rule_test:
-      - eval_time: 3m
+      - eval_time: 10m
         alertname: WANUnreachable
         exp_alerts: []
-      - eval_time: 3m
+      - eval_time: 10m
         alertname: R2FreeTierHeadroomLow
         exp_alerts: []
-      - eval_time: 3m
+      - eval_time: 10m
         alertname: CloudflareIPRangesDrifted
         exp_alerts: []
-      - eval_time: 3m
+      - eval_time: 10m
         alertname: HealthchecksConsoleDrifted
         exp_alerts: []
-      - eval_time: 3m
+      - eval_time: 10m
         alertname: DiscordDeliveryFailing
         exp_alerts:
           - exp_labels:
@@ -810,7 +844,7 @@ tests:
               service: speedtest
             exp_annotations:
               summary: 'speedtest: the newest result is stale, incomplete or under 100 Mbps.'
-              description: "The last speedtest-tracker run is older than 8 h, did not complete, or downloaded under 100 Mbps. Open the speedtest UI and check its scheduler and last result."
+              description: "The last speedtest-tracker run is older than 14 h, did not complete, or downloaded under 100 Mbps. Open the speedtest UI and check its scheduler and last result."
       - eval_time: 10m
         alertname: HomeAssistantTrustedProxiesDrifted
         exp_alerts:
@@ -1162,17 +1196,17 @@ tests:
   - interval: 1m
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="dotfiles_mac_test"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="dotfiles_mac_test",detail="1111aaaa Fix x"}
-        values: "1x5"
+        values: "1x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="dotfiles_mac_test",detail="2222bbbb Add y"}
-        values: "1x5"
+        values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="uptime_robot_monitors"}
-        values: "0x5"
+        values: "0x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="uptime_robot_monitors",detail="Auth Health"}
-        values: "1x5"
+        values: "1x12"
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: DotfilesMacTestOwed
         exp_alerts:
           - exp_labels:
@@ -1189,7 +1223,7 @@ tests:
                 fix main. If it says the test has not run, read the runs of its mac-retry.yml, which asks
                 for it again.
                 The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
-      - eval_time: 1m
+      - eval_time: 10m
         alertname: UptimeRobotMonitorMissing
         exp_alerts:
           - exp_labels:

@@ -900,8 +900,8 @@ It *adds context* and never makes a decision. A role's `CLAUDE.md` and a `.claud
 load only when Read/Edit/Write touches a matching path. A `cat`/`sed -n` through Bash — the form
 auto mode instructs — loads neither (#2125). `.claude/hooks/inject-nested-docs.py` reads the paths a
 command names, returns each ancestor `CLAUDE.md` and matching rule as `additionalContext` once
-per session, and logs the row to `.claude/logs/instructions.log` as `bash_path_match` so the
-same log grades it. Every checkout writes that log in the primary checkout, because a log in a
+per session, and once more after a compaction. It logs the row to
+`.claude/logs/instructions.log` as `bash_path_match` so the same log grades it. Every checkout writes that log in the primary checkout, because a log in a
 worktree is deleted with the worktree. `instructions_log_path` in
 `.claude/hooks/_hook_common.py` finds the primary checkout through `primary_checkout`, the
 parent of `git rev-parse --git-common-dir`. A doc the hook cannot fit arrives as its HEAD up to the budget, then the
@@ -942,7 +942,8 @@ charges every byte it injects to that budget: the preamble, the newlines between
 every block, whatever its form (#8998). It inlines role `CLAUDE.md` files and editing rules,
 whole or as a head, while their blocks fit what is left. After that, a doc arrives as its
 outline: its headings and a read pointer, logged `form=outline`. The hook records an outlined
-doc as injected, so it does not return when budget frees. The rules in `ALWAYS_WHOLE`,
+doc as injected, so the doc returns only after a compaction, which also resets the budget. The
+rules in `ALWAYS_WHOLE`,
 `secrets.md` and `generated-docs.md`, are charged but never outlined, because a read-only grep
 is where the secrets rule matters. Only a session's first injection carries the full preamble;
 later ones carry a one-line tag. The payload arithmetic still charges the full preamble, so
@@ -966,12 +967,13 @@ the hook keys its once-only state on the `agent_id` as well. It also tags that s
 rows `agent=<id>`, so a row the subagent caused never suppresses the parent. A small doc that no
 longer fits the budget left by earlier docs in the same command waits for the next command.
 
-A context can hold docs its state key never received. Three cases reach the hook with no state
-file:
+Four cases reach the hook with no state file. In the first three, the context can hold docs its
+state key never received:
 
 - A fork subagent inherits its parent's context under a fresh `agent_id`.
 - A resumed session gets a new session id, and its transcript copies the earlier id's records.
 - A session runs on after a reboot, which empties `/tmp`.
+- A context runs on after a compaction, on which `session-health` deletes the file.
 
 For such a context, `inherited_state` reads the context's own transcript once: the payload's
 `transcript_path`, or `<session>/subagents/agent-<id>.jsonl` for a subagent. Every
@@ -980,6 +982,14 @@ For such a context, `inherited_state` reads the context's own transcript once: t
 transcript, up to the last record the fork inherited. It also drops what a `compact_boundary`
 discarded. The 2026-11-11 to 2026-11-18 transcripts held three repeats, two from forks and one
 from a resume (#9015).
+
+A compaction removes the injected docs from the context (#13145), so nothing before the
+`compact_boundary` counts when the next Bash call rebuilds the state. The log keeps its older rows, so
+`loaded_by_harness` reads the rotated log and then the log itself, and takes the last word. On
+each compaction of a session, `session-health` writes a `compact Session` row, and that row resets
+the answer. A `compact` row that names a file counts as a load of that file, because Claude Code
+writes one for each file it reloads. A subagent's compaction writes no `compact Session` row, so
+it does not reset its parent.
 
 A path inside a git object resolves too. `git show origin/master:k8s/roles/foo/
 tasks/main.yml` names a path only after its `<ref>:` prefix is stripped, (#2651), a common read form in review sessions and subagents. `path_tokens` emits both
@@ -1031,8 +1041,12 @@ how often they load, and to total the instruction bytes each session loads.
 
 ### `session-health` (SessionStart)
 
-On opening a session here, it prints a health banner. It is silent when all-green, read-only
-and timeout-bounded. Its probes run at the same time, in `hooklib/sections.py`, under one
+On opening a session here, it prints a health banner. It is silent when all-green and
+timeout-bounded, and it changes nothing it reports on. It writes the `MEMORY.md` and output-style
+rows of the instructions log. On a compaction it prints nothing, and deletes the state file of
+`inject-nested-docs`, so that the compacted context gets its role docs again.
+
+Its probes run at the same time, in `hooklib/sections.py`, under one
 `TOTAL_DEADLINE_S` inside the hook's 15s budget. A probe still running at that deadline
 prints a `⚠ … did not finish` line rather than nothing. The banner's problem lines come in three groups, in this order:
 

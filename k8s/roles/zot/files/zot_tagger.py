@@ -3,7 +3,7 @@
 
 zot's retention keeps a `keep-` tag with no count (`builder.py:zot_config`), and
 removes any other untagged manifest once it is past `retention.delay` and outside the newest
-`keepUntagged`. A digest-pinned image is cached untagged, so without a `keep-` tag zot deletes it
+`zot_k8s_keep_versions`. A digest-pinned image is cached untagged, so without a `keep-` tag zot deletes it
 while a pod still runs it. A node cold-starting during a WAN outage could then not pull it.
 
 Each run first waits for zot to answer `GET /v2/`, for up to `ZOT_WAIT_SECONDS`. A run the
@@ -24,11 +24,14 @@ things:
    rest wait for a later run. Docker Hub allows 100 anonymous manifest GETs an hour, and a
    sync spends two, from the quota the nodes' own pulls share.
 3. Deletes each `keep-` tag whose digest is not in step 2's set for its repository. zot keeps
-   the manifest while it is among the newest `keepUntagged` untagged ones, or younger than
+   the manifest while it is among the newest untagged ones it counts, or younger than
    `retention.delay` counted from when the repository first stored it. The sweep touches only
    repositories under an upstream's prefix, so a local repository such as break-glass's is
    never read. It skips a repository in which any ref failed or waited, so a digest such a
-   ref still protects is never untagged. It skips the whole sweep when step 1 found no ref.
+   ref still protects is never untagged. It skips the whole sweep when step 1 found no ref, and
+   until every Kustomization has applied the last-good release. A promotion that is still being
+   verified, or that failed, runs other images than last-good names, and a reset goes back to
+   last-good's. Their `keep-` tags date from when they ran, so leaving the tags alone holds them.
 
 Every connection goes through `flux_job_connect`. The API server's CA reaches `urlopen`
 through `SSL_CERT_FILE`, which the CronJob sets.
@@ -86,6 +89,10 @@ WORKLOADS = (
     "/apis/batch/v1/cronjobs",
     "/apis/batch/v1/jobs",
 )
+OCI_REPOSITORIES = "/apis/source.toolkit.fluxcd.io/v1/ocirepositories"
+KUSTOMIZATIONS = "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+# The OCIRepository every Kustomization applies, and the one that follows the last-good release.
+SOURCE, LAST_GOOD = "homelab", "last-good"
 # docker.io's other names; containerd reports `docker.io`.
 DOCKER_HUB_ALIASES = {
     "index.docker.io": "docker.io",
@@ -227,15 +234,40 @@ class Http:
             raise Failed(f"{method} {path} failed: {err}") from err
 
 
-def workloads(kube: Http) -> dict[str, list[dict]]:
-    """The items of each list in WORKLOADS, by its path."""
-    lists = {}
-    for path in WORKLOADS:
-        status, _, body = kube.call("GET", path)
-        if status != 200:
-            raise Failed(f"listing {path} answered HTTP {status}")
-        lists[path] = list(json.loads(body).get("items") or [])
-    return lists
+def listed(kube: Http, path: str) -> list[dict]:
+    """The items of the list at `path`."""
+    status, _, body = kube.call("GET", path)
+    if status != 200:
+        raise Failed(f"listing {path} answered HTTP {status}")
+    return list(json.loads(body).get("items") or [])
+
+
+def revision_digest(revision: str | None) -> str:
+    """The digest of a Flux revision such as `prod@sha256:<hex>`, or "" when it has none."""
+    return (revision or "").partition("@")[2]
+
+
+def on_last_good(
+    repositories: Iterable[Mapping], kustomizations: Iterable[Mapping]
+) -> bool:
+    """Whether every Kustomization that follows SOURCE has applied the last-good release.
+
+    An absent repository, or one with no artifact, reads as False. So does a suspended
+    Kustomization a release behind, because last-good can name an image it never applied.
+    """
+    fetched = {
+        item["metadata"]["name"]: revision_digest(
+            ((item.get("status") or {}).get("artifact") or {}).get("revision")
+        )
+        for item in repositories
+    }
+    applied = {
+        revision_digest((item.get("status") or {}).get("lastAppliedRevision"))
+        for item in kustomizations
+        if item["spec"]["sourceRef"]["name"] == SOURCE
+    }
+    good = fetched.get(LAST_GOOD)
+    return bool(good) and fetched.get(SOURCE) == good and applied == {good}
 
 
 @dataclass
@@ -431,7 +463,9 @@ def tag_cluster(
 ) -> Run:
     """One run's three steps; the module docstring has what each does."""
     run = Run({prefix: new_per_run for prefix in upstreams.values()})
-    lists = workloads(kube)
+    lists = {path: listed(kube, path) for path in WORKLOADS}
+    # Read after the workloads: a promotion between the two reads then skips the sweep.
+    settled = on_last_good(listed(kube, OCI_REPOSITORIES), listed(kube, KUSTOMIZATIONS))
     resolved = pod_digests(lists["/api/v1/pods"], upstreams)
     refs = {ref for image in images(lists) if (ref := parse_ref(image, upstreams))}
     for ref in sorted(refs, key=lambda r: (r.repo, r.tag or "", r.digest or "")):
@@ -446,7 +480,10 @@ def tag_cluster(
     if not refs:
         run.fail(None, "no workload names an upstream image; the sweep is skipped")
         return run
-    sweep(zot, run, upstreams.values())
+    if settled:
+        sweep(zot, run, upstreams.values())
+    else:
+        print("the cluster is not on the last-good release; the sweep is skipped")
     return run
 
 

@@ -91,6 +91,27 @@ groups:
             The telemetry Loki discarded more than 3000 entries in an hour for the reason
             {{ $labels.reason }}, so Claude Code's logs are being lost. Read
             loki_discarded_samples_total by reason.
+      # The collector and Tempo create an error counter at its first error, so the series starts
+      # above zero and increase() reads 0. This holds each error counter of a process younger than
+      # 15 minutes, and each one that a target up 15 minutes ago did not have then. A counter that
+      # returns after a scrape outage of an older process matches neither: its errors may be old.
+      - record: homelab:first_error:count15m
+        expr: >-
+          sum by (job, instance, exporter) (
+            {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"}
+            and on(job, instance)
+            (
+              process_start_time_seconds{job="tempo-internal"} > time() - 900
+              or
+              otelcol_process_uptime{job="otel-collector-internal"} < 900
+            )
+            or
+            {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"}
+            unless on(__name__, job, instance, exporter)
+            {__name__=~"otelcol_exporter_send_failed_.*|tempodb_blocklist_tenant_index_errors_total"} offset 15m
+            and on(job, instance)
+            up{job=~"otel-collector-internal|tempo-internal"} offset 15m == 1
+          )
       # The collector's export arm. Any failed export is loss, so the threshold is 0, over
       # OTELCOL_SEND_FAILED_WINDOW (15m). The `up` conjunct gives the expression a metric name
       # for scripts/validate/alert_conventions.py, which a bare `__name__` selector lacks, and
@@ -98,7 +119,11 @@ groups:
       # The `__name__` regex stays, so a send-failed family a new signal adds is covered.
       - alert: OtelCollectorExportFailing
         expr: >-
-          sum(increase({__name__=~"otelcol_exporter_send_failed_.*"}[15m])) > 0
+          (
+            sum(increase({__name__=~"otelcol_exporter_send_failed_.*"}[15m])) > 0
+            or
+            sum(homelab:first_error:count15m{job="otel-collector-internal"}) > 0
+          )
           and on() (up{job="otel-collector-internal"} == 1)
         for: 5m
         labels:
@@ -107,7 +132,8 @@ groups:
         annotations:
           summary: >-
             observability: the OTel collector failed to export through {{ range $i, $s := query "sum
-            by (exporter) (increase({__name__=~'otelcol_exporter_send_failed_.*'}[15m])) > 0" |
+            by (exporter) (increase({__name__=~'otelcol_exporter_send_failed_.*'}[15m])) > 0 or sum
+            by (exporter) (homelab:first_error:count15m{job='otel-collector-internal'}) > 0" |
             sortByLabel "exporter" }}{{ if $i }}, {{ end }}{{ $s.Labels.exporter }}{{ else }}an
             unnamed exporter{{ end }}.
           description: >-
@@ -117,7 +143,10 @@ groups:
       # A failed poll leaves the blocklist empty after a restart, so every stored trace is
       # unsearchable while the pod stays Ready.
       - alert: TempoBlocklistPollFailing
-        expr: sum(increase(tempodb_blocklist_tenant_index_errors_total[15m])) > 0
+        expr: >-
+          sum(increase(tempodb_blocklist_tenant_index_errors_total[15m])) > 0
+          or
+          sum(homelab:first_error:count15m{job="tempo-internal"}) > 0
         for: 5m
         labels:
           severity: warning

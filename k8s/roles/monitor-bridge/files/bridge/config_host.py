@@ -58,7 +58,7 @@ def host_config(
         # beneath it is a slow run, not a slow link;
         # the floor arm needs SPEEDTEST_FLOOR_CONSECUTIVE results.
         SPEEDTEST_DOWNLOAD_MIN_MBPS=_num("SPEEDTEST_DOWNLOAD_MIN_MBPS"),
-        # Staleness ceiling, hours: SPEEDTEST_SCHEDULE runs every 6h, so 8 allows one missed slot.
+        # Staleness ceiling, hours: SPEEDTEST_SCHEDULE runs every 6h, so 14 allows one missed slot.
         # It is what notices a dead scheduler, which still serves its UI.
         SPEEDTEST_MAX_AGE_H=_num("SPEEDTEST_MAX_AGE_H"),
         # Hysteresis for the FETCH only, never the verdict: this counts cycles, while
