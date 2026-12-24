@@ -19,14 +19,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
+from _k8s_render import rendered_tags
 from _k3s_schedule import Unparseable, calendar_fires, clock_text, cron_fires
 
 from lib.estate import Estate
 from lib.repo_paths import K8S_ROLES, has_builder
 from renderer.renderer_lib import host as host_mode
-from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.documents import parse_documents
-from renderer.shadow_diff import stub_vars
 
 # Every key the daniel-box package names: a credential outside secrets.yml fails the render.
 _KEYS = (
@@ -198,10 +197,10 @@ def job_schedules() -> tuple[list[Schedule], set[str], set[str]]:
     objects its stub-mode render writes.
     """
     estate, found, cronjobs, recurring_names = Estate(), [], set(), set()
+    tags = rendered_tags()
     for role in sorted(K8S_ROLES.iterdir()):
         if has_builder(role):
-            rendered = render_tag(role.name, stub_vars())
-            for obj, doc in parse_documents(rendered.manifest_texts()):
+            for obj, doc in parse_documents(tags[role.name].manifest_texts()):
                 spec = doc.get("spec") or {}
                 if obj.kind == "CronJob":
                     expr, tz = spec["schedule"], spec.get("timeZone", "UTC")

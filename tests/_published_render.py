@@ -1,8 +1,8 @@
 """The placeholder render of the published tags, shared by every test module of a run.
 
 `homelab_render.cluster(out, published_tags(), None)` writes the bundle the publish job
-renders. It costs about a minute of CPU on a CI runner, and two modules read it: the chained
-timeout's check of the published bundle and the landers' deadlines against the rendered soak.
+renders. Three modules read it: the chained timeout's check of the published bundle, the
+landers' deadlines against the rendered soak, and the Job census.
 `render_share` builds it when collection finishes, on a worker the k8s render does not take,
 so it stays out of both modules' timed phases and is rendered once per run.
 

@@ -61,5 +61,5 @@ def test_the_live_read_spells_claims_as_namespace_and_name():
 
 
 def test_the_render_declares_the_claims_of_roles_on_master():
-    rendered = sc.rendered_claims()
+    rendered = sc.rendered_claims(["authelia", "observability"])
     assert {"homelab/authelia-config", "observability/prometheus-data"} <= rendered

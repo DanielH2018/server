@@ -129,7 +129,7 @@ testpaths = [                        # single source of truth for WHAT runs
 ]
 # `-n auto` is set here so a bare `uv run pytest` gets it; the suite is order-independent, so fix a
 # test that writes shared state rather than dropping it.
-addopts = "-n auto --dist loadscope -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p slot_gate -p xdist_width -p render_share -p phase_timing -p named_files -p failure_report -p hypothesis_profiles"
+addopts = "-n auto --dist loadscope --no-loadscope-reorder -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p slot_gate -p xdist_width -p render_share -p phase_timing -p named_files -p heavy_first -p failure_report -p hypothesis_profiles"
 # /tmp is a tmpfs on daniel-box and daniel-server, so a kept `tmp_path` tree holds RAM.
 tmp_path_retention_policy = "failed"
 # Every warning is a failure: a DeprecationWarning from a dependency bump surfaces on the PR that

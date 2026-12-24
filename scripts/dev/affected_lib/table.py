@@ -93,6 +93,7 @@ FULL_SWEEP_PATHS = (
     "scripts/lib/suite_tables.py",
     "scripts/dev/affected_tests.py",
     "scripts/dev/affected_lib/",
+    "scripts/dev/module_weights.py",
     "scripts/dev/pytest_shard.py",
 )
 _KINDS = ("files", "dirs", "missing", "missing_roots", "missing_names", "tree")

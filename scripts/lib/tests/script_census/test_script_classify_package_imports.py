@@ -16,7 +16,7 @@ Run: uv run pytest scripts/lib/tests/script_census/test_script_classify_package_
 """
 
 from lib import script_classify as sc
-from lib.repo_paths import REPO, SCRIPTS
+from lib.repo_paths import SCRIPTS
 
 # The three shapes, one live module each. A rename here is fine; an empty census is not.
 MUST_BE_LIBRARIES = frozenset(
@@ -153,20 +153,20 @@ def test_a_path_keying_a_roles_python_table_is_not_an_invocation(tmp_path):
     assert sc.classify(repo, scripts)["leaf.py"][0] != "gate"
 
 
-def test_the_real_tree_still_classifies_each_shape_as_a_library():
-    verdicts = sc.classify(REPO, SCRIPTS)
+def test_the_real_tree_still_classifies_each_shape_as_a_library(live_verdicts):
     wrong = {
-        name: verdicts[name]
+        name: live_verdicts[name]
         for name in MUST_BE_LIBRARIES
-        if verdicts[name][0] != "library"
+        if live_verdicts[name][0] != "library"
     }
     assert not wrong, f"the census lost these to a non-library verdict: {wrong}"
 
 
-def test_no_python_module_without_a_main_guard_reads_as_something_a_person_runs():
+def test_no_python_module_without_a_main_guard_reads_as_something_a_person_runs(
+    live_verdicts,
+):
     """The invariant the three shapes were each breaking, asked of the whole tree."""
     paths = sc.by_name(SCRIPTS)
-    verdicts = sc.classify(REPO, SCRIPTS)
     guardless = [
         name
         for name, path in paths.items()
@@ -175,7 +175,9 @@ def test_no_python_module_without_a_main_guard_reads_as_something_a_person_runs(
     assert len(guardless) > 100, (
         f"only {len(guardless)} guardless modules — the scan is empty"
     )
-    runnable = {n: verdicts[n] for n in guardless if verdicts[n][0] != "library"}
+    runnable = {
+        n: live_verdicts[n] for n in guardless if live_verdicts[n][0] != "library"
+    }
     assert not runnable, (
         f"these cannot be run and are not catalogued as libraries: {runnable}"
     )
