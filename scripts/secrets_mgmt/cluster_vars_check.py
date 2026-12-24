@@ -130,17 +130,18 @@ class Expected:
     """What the cluster render requires of the cluster files.
 
     Attributes:
-        keys: The keys the cluster file must hold: every placeholder across every tag's
-            render, less `SOPS_MANIFEST_KEYS`.
+        keys: Every placeholder across every tag's render.
         standalone: The subset of `keys` with a standalone use somewhere.
         manifests: One entry per `render_sops_manifests` entry.
         placements: Each resource Flux substitutes a key of `keys` into.
+        whole: The keys a `render_sops_manifests` entry names. Each ships in the binary format.
     """
 
     keys: frozenset[str]
     standalone: frozenset[str]
     manifests: tuple[ManifestEntry, ...]
     placements: tuple[Placement, ...] = ()
+    whole: frozenset[str] = frozenset()
 
 
 def dotenv_pairs(text: str) -> dict[str, str]:
@@ -187,8 +188,8 @@ def _load_manifest(label: str, text: str) -> tuple[dict | None, list[str]]:
 
 
 def is_dotenv(path: Path | str) -> bool:
-    """Whether `path` names the dotenv kind of cluster file, by its extension."""
-    return str(path).endswith(".env")
+    """Whether `path` names a dotenv, or a value file `secret_store.dotenv_form` makes one of."""
+    return str(path).endswith((".env", secret_store.WHOLE_SUFFIX))
 
 
 # Metadata lines the pinned SOPS writes into a dotenv for a cluster creation rule, each with its

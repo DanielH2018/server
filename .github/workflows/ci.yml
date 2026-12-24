@@ -931,14 +931,16 @@ jobs:
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/defaults/main.yml \
               hosts/packages/homelab-tools/package.yml \
-              scripts/secrets_mgmt/cluster_vars.py \
-              scripts/secrets_mgmt/cluster_vars_check.py \
+              scripts/lib/secret_store.py \
+              scripts/renderer/renderer_lib/bundle.py \
+              scripts/renderer/renderer_lib/sops_entries.py \
+              scripts/secrets_mgmt/secret.py \
               scripts/secrets_mgmt/tests/_cluster_vars_fixture.py \
               scripts/secrets_mgmt/tests/_sops_type_proof.py \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/ci.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No pin, cluster_vars.py, fixture or job change, so there is nothing to measure."
+            echo "No pin, writer, fixture or job change, so there is nothing to measure."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -1030,9 +1032,8 @@ jobs:
             --source=sops-manifest-type-proof --revision="proof@sha1:$GITHUB_SHA" --insecure-registry
           kubectl apply -f "$out/flux-objects.yaml"
 
-      # "GREEN CHANGED" is the result the plan's `data:` remedy answers; a timeout before it is the
-      # cluster or the source.
-      - name: Green half — the all-digit values reach the cluster as their digits
+      # A timeout before "GREEN CHANGED" is the cluster or the source, not the value.
+      - name: Green half — each value reaches the cluster byte for byte
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
@@ -1043,21 +1044,22 @@ jobs:
             exit 1
           fi
           rc=0
-          for pair in zero_lead=0123 long_digits=9007199254740993; do
-            field=${pair%%=*} want=${pair#*=}
-            got=$(kubectl -n proof get secret proof-green -o "jsonpath={.data.$field}" | base64 -d)
-            if [ "$got" = "$want" ]; then
-              echo "GREEN: $field decodes to $got, exactly its digits"
+          for field in zero_lead long_digits block; do
+            want="$RUNNER_TEMP/proof/expected/$field"
+            [ -s "$want" ]
+            if kubectl -n proof get secret proof-green -o "jsonpath={.data.$field}" \
+                | base64 -d | cmp - "$want"; then
+              echo "GREEN: $field holds exactly its value"
             else
-              echo "::error::GREEN CHANGED: $field decodes to '$got', not $want"
+              echo "::error::GREEN CHANGED: $field differs from its value"
               rc=1
             fi
           done
           exit "$rc"
 
       # Red is judged only against the artifact green just applied, so a not-ready source cannot
-      # pass for the type failure.
-      - name: Red half — values encrypted from an int fail to apply or come back changed
+      # pass for the misread value.
+      - name: Red half — a field named as a JSON file fails to apply or comes back changed
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
@@ -1077,23 +1079,23 @@ jobs:
           case "$status" in
             False)
               echo "Ready=False at $revision: $message"
-              # A decryption failure names the Secret too, so the `stringData` field name is
-              # required as well.
-              if grep -q 'proof-red' <<<"$message" \
-                  && grep -q 'stringData' <<<"$message"; then
-                echo "RED: the int-encrypted Secret failed to apply"
+              if grep -q 'long_digits' <<<"$message"; then
+                echo "RED: the field named as a JSON file failed to apply"
               else
-                echo "::error::RED INCONCLUSIVE: the failure names neither the Secret nor its stringData"
+                echo "::error::RED INCONCLUSIVE: the failure does not name long_digits"
                 exit 1
               fi ;;
             True)
-              # 0123 has no int form, so only the 16-digit value can come back unchanged.
-              got=$(kubectl -n proof get secret proof-red -o 'jsonpath={.data.long_digits}' | base64 -d)
-              if [ "$got" = 9007199254740993 ]; then
-                echo "::error::RED PASSED: the int-encrypted value applied unchanged, so this job cannot see a type change"
+              got=$(kubectl -n proof get secret proof-red -o 'jsonpath={.data.long_digits\.json}' | base64 -d)
+              if [ -z "$got" ]; then
+                echo "::error::RED INCONCLUSIVE: proof-red has no field long_digits.json"
                 exit 1
               fi
-              echo "RED: the int-encrypted Secret applied, and long_digits came back as $got" ;;
+              if [ "$got" = 9007199254740993 ]; then
+                echo "::error::RED PASSED: the value applied unchanged, so the renderer's refusal of such a name guards nothing"
+                exit 1
+              fi
+              echo "RED: the Secret applied, and long_digits.json came back as $got" ;;
             *)
               echo "::error::RED UNJUDGED: proof-red reached no verdict at $revision: $message"
               exit 1 ;;

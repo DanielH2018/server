@@ -69,11 +69,10 @@ def configmap(ctx: Context) -> Manifest:
 
 
 def passphrase_secret(ctx: Context) -> Manifest:
-    """The vault's end-to-end passphrase, which ships SOPS-encrypted (`render_sops_manifests`).
+    """The vault's end-to-end passphrase, which ships whole (`render_sops_manifests`).
 
     It is a Secret of its own because Flux would type a substituted passphrase such as
-    `yes` or `0123` as a non-string. Store the value quoted in `secrets.yml`: SOPS types an
-    unquoted all-digit value as an int, and the field then holds a number.
+    `yes` or `0123` as a non-string.
     """
     return {
         "apiVersion": "v1",

@@ -27,7 +27,7 @@ This guide defines the security standards for this homelab. The `security-review
 
 ### Standards for this project
 
-- All secrets live in `secrets/secrets.yml`, encrypted with SOPS + age
+- Each secret has a file of its own under `secrets/values/`, encrypted with SOPS + age
 - Templates reference secrets as `{{ variable_name }}` — never inline values
 - `secrets/.sops.yaml` gives a creation rule to `.yml`/`.yaml` files under `secrets/` only. A vars
   file is never encrypted, so a secret value in one is Critical

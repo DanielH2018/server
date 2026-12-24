@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""secret: one SOPS file per secret, `secrets/values/<name>.sops.env`.
+"""secret: one SOPS file per secret, under `secrets/values/`.
 
-A file holds one `<name>=<ciphertext>` line. It is encrypted to its readers, to daniel-box and
-to the off-site recovery key. The readers come from the tree: the cluster when the cluster
-render names the secret, and each host whose package names it. Their keys come from the
-creation rules in `secrets/.sops.yaml`, so this module lists no key of its own.
+A file is encrypted to its readers, to daniel-box and to the off-site recovery key. The readers
+come from the tree: the cluster when the cluster render names the secret, and each host whose
+package names it. Their keys come from the creation rules in `secrets/.sops.yaml`, so this
+module lists no key of its own.
+
+The tree decides the file's format too (`lib.secret_store`). A secret that a role's
+`render_sops_manifests` entry names is `<name>.sops.bin`, and any other is `<name>.sops.env`.
 
 Three modes:
 
@@ -24,9 +27,12 @@ Three modes:
                    and keeps the registry's. A failure leaves every file as it was. It prints
                    names and readers only.
 
-A value may span lines when only hosts read it. The dotenv holds each line break as
-`\\n`, and `homelab-secrets` gets the line breaks back from sops. The cluster's
-transport refuses such a value.
+A `.sops.bin` file carries any text but an empty one. A `.sops.env` value may span lines when
+only hosts read it: the dotenv holds each line break as `\\n`, and `homelab-secrets` gets the
+line breaks back from sops. The cluster's substitution refuses such a value.
+
+From stdin, a value of one line loses its line ending. A value of several lines keeps its last
+one, which a PEM key needs.
 
 Exit codes: 0 done or clean; 1 refused, failed, or a problem found; 64 a usage error.
 
@@ -43,7 +49,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -111,9 +117,9 @@ class Readers:
 
 
 def readers(tree: Tree, name: str, expected: Expected) -> Readers:
-    """Who reads `name`, from the render's placeholder set and each host's tree."""
+    """Who reads `name`, from the cluster render and each host's tree."""
     return Readers(
-        name in expected.keys,
+        name in expected.keys | expected.whole,
         tuple(
             host for host in tree_hosts(tree.root) if name in tree_keys(tree.root, host)
         ),
@@ -143,10 +149,29 @@ def recipients(tree: Tree, found: Readers) -> set[str]:
     return keys
 
 
-def transport_refusals(name: str, value: str) -> list[str]:
-    """Why a SOPS dotenv cannot carry `value` to any reader, naming the secret alone."""
+def is_whole(name: str, found: Readers, expected: Expected) -> bool:
+    """Whether `name`, which `found` reads, takes the binary format.
+
+    Raises:
+        Refused: A placeholder or a host names it as well, and neither reads that format.
+    """
+    if name not in expected.whole:
+        return False
+    others = ["a placeholder"] * (name in expected.keys) + list(found.hosts)
+    if others:
+        raise Refused(
+            f"{name}: a `render_sops_manifests` entry names it, and so does "
+            f"{', '.join(others)}, which cannot read a {secret_store.WHOLE_SUFFIX} file"
+        )
+    return True
+
+
+def transport_refusals(name: str, value: str, whole: bool) -> list[str]:
+    """Why the file of `name` cannot carry `value` to any reader, naming the secret alone."""
     if not value:
-        return [f"{name}: empty, and SOPS leaves an empty dotenv value unencrypted"]
+        return [f"{name}: empty, and SOPS leaves an empty value unencrypted"]
+    if whole:
+        return []
     if "\r" in value:
         return [f"{name}: holds a carriage return"]
     if "\\n" in value:
@@ -159,19 +184,10 @@ def transport_refusals(name: str, value: str) -> list[str]:
 
 def _cluster_refusals(name: str, value: str, expected: Expected) -> list[str]:
     """What `cluster_vars.py write` would refuse about a new value of `name`."""
-    one = replace(expected, keys=expected.keys & {name}, manifests=())
+    one = replace(expected, keys=expected.keys & {name})
     values = {name: value}
     placed = placement_problems(values, one) + url_problems(values, one)
     return value_refusals(values, one) + [line for _, line in placed]
-
-
-def _refuse_manifest_keys(names: Sequence[str], expected: Expected) -> None:
-    shipped = {key for entry in expected.manifests for key in entry.keys}
-    if found := sorted(shipped & set(names)):
-        raise Refused(
-            f"{', '.join(found)}: ships as a SOPS manifest, which is built from "
-            "secrets.yml, so it cannot have its own file yet"
-        )
 
 
 def _missing_names(message: str) -> list[str]:
@@ -218,12 +234,13 @@ def _render(tree: Tree, expected: Render, *, stand_in: bool = True) -> Expected:
             path.unlink()
 
 
-def _encrypt(name: str, value: str, keys: set[str], run: Run) -> str:
-    """The dotenv SOPS writes for `name=value` to `keys`, from stdin.
+def encrypt_value(name: str, value: str, whole: bool, keys: set[str], run: Run) -> str:
+    """The file SOPS writes for `name` holding `value`, encrypted to `keys`, from stdin.
 
     Raises:
         SopsFailed: sops exited non-zero, timed out or did not start.
     """
+    kind = "binary" if whole else "dotenv"
     line = value.replace("\n", "\\n")
     # A scratch directory with no .sops.yaml above it, so `--age` alone chooses the keys.
     with tempfile.TemporaryDirectory() as scratch:
@@ -235,12 +252,12 @@ def _encrypt(name: str, value: str, keys: set[str], run: Run) -> str:
                     "--age",
                     ",".join(sorted(keys)),
                     "--input-type",
-                    "dotenv",
+                    kind,
                     "--output-type",
-                    "dotenv",
+                    kind,
                     "/dev/stdin",
                 ],
-                input=f"{name}={line}\n",
+                input=value if whole else f"{name}={line}\n",
                 capture_output=True,
                 text=True,
                 check=True,
@@ -273,8 +290,24 @@ def _replace(path: Path, text: str) -> None:
     os.replace(temporary, path)
 
 
+def _paths(tree: Tree, name: str) -> dict[bool, Path]:
+    """`name`'s path in each format, the binary one under True."""
+    whole = secret_store.whole_file(name, tree.secrets_dir)
+    return {True: whole, False: whole.with_name(f"{name}{secret_store.SUFFIX}")}
+
+
+def _write(
+    tree: Tree, name: str, value: str, whole: bool, keys: set[str], run: Run
+) -> Path:
+    """Write `name`'s one file, in the format `whole` says, and return its path."""
+    paths = _paths(tree, name)
+    _replace(paths[whole], encrypt_value(name, value, whole, keys, run))
+    paths[not whole].unlink(missing_ok=True)
+    return paths[whole]
+
+
 @contextlib.contextmanager
-def _restoring(paths: Sequence[Path]) -> Iterator[None]:
+def _restoring(paths: Iterable[Path]) -> Iterator[None]:
     """Put every one of `paths` back as it was, or absent, if the block raises."""
     before = {path: path.read_bytes() if path.is_file() else None for path in paths}
     try:
@@ -311,29 +344,37 @@ def set_value(
             f"{name}: secrets.yml holds it. Change it there, or have the operator move it "
             f"out first with `secret.py move {name}`"
         )
-    if refusals := transport_refusals(name, value):
-        raise Refused("\n".join(refusals))
     path = secret_store.value_file(name, tree.secrets_dir)
-    with _restoring([path]):
+    with _restoring(_paths(tree, name).values()):
         # The render takes the secrets' names from their files, so a new name needs a file
         # before the render can say who reads it.
-        _replace(path, _encrypt(name, value, recipients(tree, Readers()), run))
+        if not path.is_file():
+            _replace(path, f"{name}=\n")
         rendered = _render(tree, expected)
-        _refuse_manifest_keys([name], rendered)
         found = readers(tree, name, rendered)
-        if found.cluster and (refusals := _cluster_refusals(name, value, rendered)):
+        whole = is_whole(name, found, rendered)
+        refusals = transport_refusals(name, value, whole)
+        if found.cluster and not whole:
+            refusals += _cluster_refusals(name, value, rendered)
+        if refusals:
             raise Refused("\n".join(refusals))
-        _replace(path, _encrypt(name, value, recipients(tree, found), run))
+        _write(tree, name, value, whole, recipients(tree, found), run)
     return found
 
 
 def _file_problems(tree: Tree, path: Path) -> list[str]:
     """What is wrong with one file under `secrets/values/`, short of who it is encrypted to."""
     label = tree.rel(path)
-    name = path.name.removesuffix(secret_store.SUFFIX)
-    if not path.name.endswith(secret_store.SUFFIX) or not _NAME.fullmatch(name):
-        return [f"{label} is not named <name>{secret_store.SUFFIX}"]
-    text = path.read_text()
+    name = secret_store.name_of(path.name) or ""
+    if not _NAME.fullmatch(name):
+        return [
+            f"{label} is not named <name>{secret_store.SUFFIX} or "
+            f"<name>{secret_store.WHOLE_SUFFIX}"
+        ]
+    try:
+        text = secret_store.dotenv_form(path.read_text(), path.name)
+    except ValueError:
+        return [f"{label} is not a JSON object"]
     problems = ciphertext_problems(label, text, dotenv=True)
     if (held := dotenv_names(text)) != {name}:
         listed = ", ".join(sorted(held)) or "no key"
@@ -363,15 +404,22 @@ def check(tree: Tree, expected: Render) -> list[str]:
     except Refused as exc:
         return [f"{exc}, so no reader is known"]
     for path in files:
-        name = path.name.removesuffix(secret_store.SUFFIX)
+        name = secret_store.name_of(path.name) or ""
         try:
-            _refuse_manifest_keys([name], rendered)
             found = readers(tree, name, rendered)
+            right = _paths(tree, name)[is_whole(name, found, rendered)]
             want = recipients(tree, found)
         except Refused as exc:
             problems.append(str(exc))
             continue
-        have = file_recipients(path.read_text(), dotenv=True)
+        if path != right:
+            problems.append(
+                f"{tree.rel(path)}: the tree reads it as {right.name}. "
+                f"`secret.py set {name}` rewrites it"
+            )
+            continue
+        text = secret_store.dotenv_form(path.read_text(), path.name)
+        have = file_recipients(text, dotenv=True)
         if have != want:
             problems.append(
                 f"{tree.rel(path)}: its readers are {found}, so it takes {len(want)} "
@@ -414,8 +462,8 @@ def move(
         )
     dates = ciphertext_rotation_dates(tools)
     rendered = _render(tree, expected)
-    _refuse_manifest_keys(names, rendered)
     found = {name: readers(tree, name, rendered) for name in names}
+    whole = {name: is_whole(name, found[name], rendered) for name in names}
 
     values = decrypt(tree, tree.secrets, run)
     plain, refusals = {}, []
@@ -425,11 +473,10 @@ def move(
             refusals.append(f"{name}: not a string or a whole number")
             continue
         plain[name] = str(value)
-        refusals += transport_refusals(name, plain[name])
+        refusals += transport_refusals(name, plain[name], whole[name])
     if refusals:
         raise Refused("\n".join(refusals))
 
-    files = {name: secret_store.value_file(name, tree.secrets_dir) for name in names}
     hosts = list(host_files(tree.root).values())
     touched = [
         tree.secrets,
@@ -437,13 +484,14 @@ def move(
         tree.source,
         registry_path,
         *hosts,
-        *files.values(),
+        *(path for name in names for path in _paths(tree, name).values()),
     ]
     with _restoring(touched):
-        for name, path in files.items():
+        for name in names:
             keys = recipients(tree, found[name])
-            _replace(path, _encrypt(name, plain[name], keys, run))
-            if decrypt(tree, path, run) != {name: plain[name]}:
+            path = _write(tree, name, plain[name], whole[name], keys, run)
+            key = "data" if whole[name] else name
+            if decrypt(tree, path, run) != {key: plain[name]}:
                 raise Refused(f"{name}: the new file does not read back the same")
         if advance_last_rotated(registry, {n: dates[n] for n in names if n in dates}):
             tools.save_registry(registry, str(registry_path))
@@ -480,10 +528,15 @@ def _remove_copies(
 
 
 def _read_value() -> str:
-    """The value from a hidden prompt on a terminal, else from stdin less one line ending."""
+    """The value from a hidden prompt on a terminal, else from stdin.
+
+    A value of one line loses its line ending; a value of several lines keeps its last one.
+    """
     if sys.stdin.isatty():
         return getpass.getpass("value (hidden): ")
-    return sys.stdin.read().removesuffix("\n").removesuffix("\r")
+    given = sys.stdin.read()
+    line = given.removesuffix("\n").removesuffix("\r")
+    return given if "\n" in line else line
 
 
 def main(

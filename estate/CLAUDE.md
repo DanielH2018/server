@@ -36,4 +36,4 @@ A k8s role reads a host's value through `hosts[<host>].<key>`, never as a bare n
 - **A Renovate PR that changes a file here is refused** by
   `hosts/components/renovate-agent/files/land_renovate_pr.py`. A pin here reaches every role
   that reads it, denylisted ones included, so an interactive session lands it.
-- **No secret goes here.** Secrets live in `secrets/secrets.yml`.
+- **No secret goes here.** Each has a file of its own under `secrets/values/`.

@@ -33,8 +33,10 @@ from lib.json_types import as_object
 
 from deploy_tools.promote_lib.prune import ReadError
 from renderer.renderer_lib.bundle import CLUSTER_DIR
+from renderer.renderer_lib.generated_secrets import generated_secrets
 
-# The kustomize file each bundle directory carries is not an object the cluster holds.
+# The kustomize file each bundle directory carries is not an object the cluster holds, but
+# the Secrets it generates are.
 _KUSTOMIZE_API = "kustomize.config.k8s.io/"
 _DIGEST_SUFFIX = re.compile(r"-[0-9a-f]{8}$")
 PRUNE_KEY = "kustomize.toolkit.fluxcd.io/prune"
@@ -73,14 +75,18 @@ def bundle_documents(files: dict[str, bytes]) -> Iterator[tuple[str, str, dict]]
         except yaml.YAMLError as err:
             raise ReadError(f"bundle file {path} does not parse: {err}") from err
         for doc in docs:
-            if not isinstance(doc, dict) or str(doc.get("apiVersion", "")).startswith(
-                _KUSTOMIZE_API
-            ):
+            if not isinstance(doc, dict):
                 continue
-            meta = as_object(doc.get("metadata") or {}, "metadata")
-            if doc.get("kind") and meta.get("name"):
-                ident = f"{doc['kind']}/{meta.get('namespace') or ''}/{meta['name']}"
-                yield ident, parts[1], doc
+            objects = [doc]
+            if str(doc.get("apiVersion", "")).startswith(_KUSTOMIZE_API):
+                objects = [secret.document() for secret in generated_secrets(doc)]
+            for obj in objects:
+                meta = as_object(obj.get("metadata") or {}, "metadata")
+                if obj.get("kind") and meta.get("name"):
+                    ident = (
+                        f"{obj['kind']}/{meta.get('namespace') or ''}/{meta['name']}"
+                    )
+                    yield ident, parts[1], obj
 
 
 def bundle_objects(files: dict[str, bytes]) -> dict[str, str]:

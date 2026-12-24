@@ -10,7 +10,7 @@ fixture's daniel-box key and `XDG_CONFIG_HOME` on an empty directory, as
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
@@ -49,7 +49,8 @@ class SecretTree:
         public: Each key's public half, by the names in `KEYS`.
         keys: Where each key's private file is, by the same names.
         sops: The real sops binary.
-        referenced: The secrets the fixture's cluster render names.
+        referenced: The secrets the fixture's cluster render names in a placeholder.
+        whole: The secrets a `render_sops_manifests` entry of it names.
     """
 
     tree: Tree
@@ -58,13 +59,16 @@ class SecretTree:
     sops: Path
     run: partial
     referenced: set[str]
+    whole: set[str] = field(default_factory=set)
 
     def render(self) -> Expected:
         """The cluster render: it fails on a name it references that no secret holds."""
         names = set(secret_store.names(self.tree.secrets_dir))
-        if missing := sorted(self.referenced - names):
+        if missing := sorted((self.referenced | self.whole) - names):
             raise RenderError(f"'{missing[0]}' is undefined")
-        return Expected(frozenset(self.referenced), frozenset(), ())
+        return Expected(
+            frozenset(self.referenced), frozenset(), (), whole=frozenset(self.whole)
+        )
 
     def tools(self) -> RotationTools:
         return RotationTools(git=lambda *a: git(self.tree.root, *a).stdout)

@@ -272,22 +272,24 @@ SECRETS_CONFIG_ROWS = (
             "values",
             (
                 "secrets/values/a_token.sops.env",
+                "secrets/values/a_key.sops.bin",
                 f"{_PACKAGE_DIR}/values/a_token.sops.env",
             ),
             (
                 "secrets/values/a_token.sops.env.bak",
                 "secrets/values/a_token.env",
+                "secrets/values/a_key.bin",
                 "secrets/values/sub/a_token.sops.env",
                 f"{_PACKAGE_DIR}/values/a_token.env",
             ),
         ),
         red=(
             _toml(r"secrets/values/[^/]+\.sops\.env", r"values/"),
-            _toml(r"^secrets/values/[^/]+\.sops\.env$"),
+            _toml(r"^secrets/values/[^/]+\.sops\.(env|bin)$"),
         ),
         green=(
             _toml(
-                r"^secrets/values/[^/]+\.sops\.env$",
+                r"^secrets/values/[^/]+\.sops\.(env|bin)$",
                 r"^usr/lib/homelab/secrets/values/[^/]+\.sops\.env$",
             ),
         ),

@@ -85,5 +85,5 @@ vault_mcp_livesync_settings:
   usePluginSync: false
   isConfigured: true
 
-# SOPS manifest: the passphrase is free text, which a Flux placeholder can type as a non-string.
+# Ships whole: the passphrase is free text, which a Flux placeholder can type as a non-string.
 render_sops_manifests: [passphrase-secret.yaml]

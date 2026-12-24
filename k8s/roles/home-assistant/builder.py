@@ -73,7 +73,8 @@ def secret(ctx: Context) -> Manifest:
 
 def google_sa_secret(ctx: Context) -> Manifest:
     # Flux strips newlines from a substituted value, so no `${...}` placeholder can carry
-    # this JSON. It ships SOPS-encrypted (`render_sops_manifests`).
+    # this JSON, and the Secret ships whole (`render_sops_manifests`). The field's name ends in
+    # no `.json`, because Flux would then decrypt the value as a JSON document.
     return {
         "apiVersion": "v1",
         "kind": "Secret",
@@ -83,7 +84,7 @@ def google_sa_secret(ctx: Context) -> Manifest:
         },
         "type": "Opaque",
         "stringData": {
-            "google_service_account.json": ctx["google_assistant_service_account"]
+            "google_service_account": ctx["google_assistant_service_account"]
         },
     }
 
@@ -97,7 +98,7 @@ def _install_script() -> str:
     lines = [
         "install -m 644 /cm/root/* /config/",
         "install -m 600 /sec/secrets.yaml /config/secrets.yaml",
-        "install -m 600 /sec/google_service_account.json /config/google_service_account.json",
+        "install -m 600 /sec/google_service_account /config/google_service_account.json",
         "rm -f /config/automations.yaml /config/scripts.yaml",
     ]
     for _, subdir, _, pattern in TREES:

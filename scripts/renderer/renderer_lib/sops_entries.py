@@ -1,102 +1,107 @@
-"""The `sops-manifest-entries` check (target slice R2).
+"""A Secret whose values ship as encrypted files, never as placeholders.
 
-`sops_manifest_entries` holds each role's `render_sops_manifests` list, the manifests a
-placeholder render leaves out. A wrong entry would hide a whole Secret from the publish and
-from the round trip, so every placeholder render runs it and exits 1 on a problem. Each entry
-must render exactly one document, of kind `Secret`, and the secret keys that document names
-must be some of `SOPS_MANIFEST_KEYS` and nothing else. The keys are read from the entry's
-sentinel render, so a key reached through an alias counts.
+Flux deletes every newline from a substitution value and types a standalone value by its text,
+so a multi-line or all-digit value cannot pass through a placeholder. A role lists the Secret
+that holds such a value in `render_sops_manifests`, and a placeholder render leaves that file
+out. `sops_manifest_entries` holds each entry to one Secret, each field of which is exactly one
+secret with a `<name>.sops.bin` file (`lib.secret_store`). A wrong entry would hide a whole
+Secret from the publish and from the round trip, so every placeholder render runs the check and
+exits 1 on a problem.
 
-`copy_sops_manifests` is the other half: a published tag's directory gets a byte copy of each
-manifest `cluster_vars.py write` keeps for those entries (D3.3c).
+`attach_secret_files` is the other half. A published tag's directory gets a byte copy of each
+file, and its `kustomization.yaml` a `secretGenerator` that makes the Secret from the copies.
+kustomize-controller decrypts each copy first, and the generator carries the bytes unread.
 
 `docs/deploy/homelab-render.md` is the operator's page.
 """
 
-from collections.abc import Iterable
+import re
+from collections.abc import Collection, Iterable
 from dataclasses import replace
 from pathlib import Path
 
 import yaml
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_object
-from renderer.renderer_lib.bundle import (
-    KUSTOMIZATION,
-    SUBSTITUTE_OPT_OUT,
-    kustomization_text,
-)
+from lib.k8s_objects import K8sObject
+from renderer.renderer_lib.bundle import KUSTOMIZATION, kustomization_text
 from renderer.renderer_lib.cluster import RenderedTag, RenderError, RenderRefused
-from renderer.renderer_lib.placeholders import PlaceholderRender, Sentinels
-from secrets_mgmt.cluster_vars_check import ManifestEntry
+from renderer.renderer_lib.generated_secrets import GeneratedSecret
+from renderer.renderer_lib.placeholders import PlaceholderRender, sentinel_key
 
 SOPS_MANIFEST_ENTRIES = "sops-manifest-entries"
 
-# Flux deletes every newline from a substitution value and types a standalone value by its text, so
-# a multi-line or all-digit value cannot pass through a placeholder.
-# DECIDED: no check reads a template's source for one of these keys. Every role has a builder, so
-# a payload template that names one ships its placeholder, and rule 4 of `secret_checks.py` refuses
-# that placeholder in any render that reaches the template. A branch no render reaches goes
-# unchecked, one of the losses ADR-0046 accepts. The operator ruled on 2026-12-17 (#11188) that
-# rule 5's scan of the templates, and this check's third clause with it, goes.
-SOPS_MANIFEST_KEYS = frozenset(
-    {
-        # qbittorrent's Mullvad account number, all digits and standalone in its field.
-        "mullvad_account",
-        # pi-peer-backup's SSH private key, a PEM block.
-        "pi_peer_backup_ssh_key",
-        # Authelia's OIDC signing key, a PEM block under `jwks`.
-        "authelia_oidc_rsa_key_content",
-        # Home Assistant's Google service account, a JSON document.
-        "google_assistant_service_account",
-        # The Flux GitHub App's credentials: two all-digit IDs and a PEM block.
-        "flux_github_app_id",
-        "flux_github_app_installation_id",
-        "flux_github_app_private_key",
-        # vault-mcp's LiveSync E2EE passphrase: free text, which Flux can type as a non-string.
-        "livesync_e2ee_passphrase",
-    }
-)
+# kustomize-controller takes a generator file's SOPS format from the field's name, not the
+# file's, and any other format than binary yields something other than the value.
+_READ_AS_ANOTHER_FORMAT = re.compile(r"\.(ya?ml|json|env|ini|dockerconfigjson)$")
 
 
-def sops_manifest_problem(name: str, text: str) -> str | None:
-    """Why the SOPS manifest `name` cannot be copied into a tag's directory, or None.
-
-    The copy is byte for byte, because SOPS's MAC covers the plaintext fields too, so the
-    renderer cannot add the substitute opt-out itself; it refuses a manifest without it.
-    """
+def _generated(where: str, text: str) -> tuple[GeneratedSecret, list[str], list[str]]:
+    """What one entry's sentinel render becomes: the Secret, its secrets, and the problems."""
+    nothing = GeneratedSecret("", "")
     try:
-        obj = yaml_fast.safe_load(text)
+        docs = [d for d in yaml_fast.safe_load_all(text) if d is not None]
     except yaml.YAMLError as exc:
-        return f"the SOPS manifest {name} does not parse: {exc}"
-    meta = as_object(
-        (obj.get("metadata") if isinstance(obj, dict) else None) or {}, "metadata"
-    )
-    if (
-        as_object(meta.get("annotations") or {}, "annotations").get(SUBSTITUTE_OPT_OUT)
-        != "disabled"
-    ):
+        return nothing, [], [f"{where} does not parse: {exc}"]
+    kinds = [d.get("kind") if isinstance(d, dict) else None for d in docs]
+    if kinds != ["Secret"]:
         return (
-            f"the SOPS manifest {name} lacks the annotation {SUBSTITUTE_OPT_OUT}: disabled "
-            "in its plaintext metadata, so Flux would substitute into its decrypted values. "
-            "cluster_vars.py write (operator-only) writes it before encrypting"
+            nothing,
+            [],
+            [
+                f"{where} renders {len(docs)} documents of kinds {kinds}; an entry renders "
+                "exactly one Secret"
+            ],
         )
-    return None
+    secret = as_object(docs[0], where)
+    fields, problems = {}, []
+    values = {
+        **as_object(secret.get("data") or {}, "data"),
+        **as_object(secret.get("stringData") or {}, "stringData"),
+    }
+    for field, value in values.items():
+        if (key := sentinel_key(str(value))) is None:
+            problems.append(
+                f"{where} field {field} is not the whole value of one secret"
+            )
+        elif _READ_AS_ANOTHER_FORMAT.search(field):
+            problems.append(
+                f"{where} field {field} ends like a file kustomize-controller decrypts in "
+                "that file's own format; rename the field"
+            )
+        else:
+            fields[field] = key
+    if not values:
+        problems.append(f"{where} holds no field")
+    shape = K8sObject.from_item(secret)
+    generated = GeneratedSecret(
+        name=shape.name,
+        namespace=shape.namespace,
+        secret_type=str(secret.get("type") or "Opaque"),
+        files=tuple(
+            f"{field}={key}{secret_store.WHOLE_SUFFIX}"
+            for field, key in sorted(fields.items())
+        ),
+        labels=shape.labels,
+        annotations=shape.annotations,
+    )
+    return generated, sorted(set(fields.values())), problems
 
 
+# DECIDED: no check reads a template's source for the name of such a secret. Every role has a
+# builder, so a payload template that names one ships its placeholder, and rule 4 of
+# `secret_checks.py` refuses that placeholder in any render that reaches the template. A branch
+# no render reaches goes unchecked, one of the losses ADR-0046 accepts.
 def sops_manifest_entries(
-    render: PlaceholderRender,
-    keys: Iterable[str],
-    sops_keys: frozenset[str] = SOPS_MANIFEST_KEYS,
+    render: PlaceholderRender, whole: Collection[str]
 ) -> list[str]:
     """The `sops-manifest-entries` problems of `render`, one line each; empty when clean.
 
     Args:
         render: A placeholder render; only its rendered tags' entries are read.
-        keys: The key names of `secrets/secrets.yml`.
-        sops_keys: The keys an entry may name.
+        whole: The secrets that have a `.sops.bin` file (`secret_store.whole_names`).
     """
-    sentinels = Sentinels(keys)
     problems = []
     for tag, entries in sorted(render.sops_manifests.items()):
         for entry, text in sorted(entries.items()):
@@ -104,64 +109,58 @@ def sops_manifest_entries(
             if text is None:
                 problems.append(f"{where} is listed, and the role renders no such file")
                 continue
-            try:
-                docs = [d for d in yaml_fast.safe_load_all(text) if d is not None]
-            except yaml.YAMLError as exc:
-                problems.append(f"{where} does not parse: {exc}")
-                continue
-            kinds = [d.get("kind") if isinstance(d, dict) else None for d in docs]
-            if kinds != ["Secret"]:
-                problems.append(
-                    f"{where} renders {len(docs)} documents of kinds {kinds}; an entry "
-                    "renders exactly one Secret"
-                )
-                continue
-            named = sentinels.key_set({entry: text})
-            outside = sorted(named - sops_keys)
-            if outside:
-                problems.append(
-                    f"{where} names {outside}, which are not in SOPS_MANIFEST_KEYS"
-                )
-            if not named & sops_keys:
-                problems.append(f"{where} names no key in SOPS_MANIFEST_KEYS")
+            _, keys, found = _generated(where, text)
+            problems += found
+            problems += [
+                f"{where} names {key}, which has no {secret_store.WHOLE_SUFFIX} file; "
+                f"`secret.py set {key}` writes one"
+                for key in keys
+                if key not in whole
+            ]
     return problems
 
 
-def copy_sops_manifests(
+def attach_secret_files(
     rendered: list[RenderedTag],
     entries: dict[str, dict[str, str | None]],
-    published: list[str],
-    manifests_dir: Path,
+    published: Iterable[str],
+    secrets_dir: Path,
 ) -> list[RenderedTag]:
-    """`rendered` with each published tag's SOPS manifests copied byte for byte into it.
+    """`rendered` with each published tag's encrypted files copied in, and their generators.
 
-    The copy keeps the name `cluster_vars.py write` gives it, `<tag>.<entry>.sops.yaml`,
-    and the tag's `kustomization.yaml` lists it.
+    Args:
+        rendered: The tags to write.
+        entries: Each tag's entries with their sentinel renders, which
+            `sops_manifest_entries` found clean.
+        published: The tags the bundle publishes.
+        secrets_dir: The `secrets/` directory whose `values/` holds the files.
 
     Raises:
-        RenderRefused: A manifest cannot be read.
-        RenderError: A manifest lacks the substitute-disabled annotation.
+        RenderRefused: A file cannot be read.
+        RenderError: An entry is not one Secret of whole secrets.
     """
-    copied = []
+    attached, published = [], set(published)
     for tag in rendered:
-        names = sorted(entries.get(tag.tag) or {}) if tag.tag in published else []
-        if not names:
-            copied.append(tag)
+        held = entries.get(tag.tag) if tag.tag in published else None
+        if not held:
+            attached.append(tag)
             continue
         files = {k: v for k, v in tag.files.items() if k != KUSTOMIZATION}
-        for entry in names:
-            name = ManifestEntry(tag.tag, entry, "", frozenset()).name
-            try:
-                text = (manifests_dir / name).read_text()
-            except OSError as exc:
-                raise RenderRefused(
-                    f"{tag.tag} cannot copy its SOPS manifest: {exc}. cluster_vars.py "
-                    "write (operator-only) writes it"
-                ) from exc
-            problem = sops_manifest_problem(name, text)
-            if problem:
-                raise RenderError(f"{tag.tag}: {problem}")
-            files[name] = text
-        files[KUSTOMIZATION] = kustomization_text(list(files))
-        copied.append(replace(tag, files=files))
-    return copied
+        copies, generators = {}, []
+        for entry, text in sorted(held.items()):
+            secret, keys, problems = _generated(f"{tag.tag}/{entry}", text or "")
+            if problems:
+                raise RenderError("\n".join(problems))
+            generators.append(secret)
+            for key in keys:
+                path = secret_store.whole_file(key, secrets_dir)
+                try:
+                    copies[path.name] = path.read_text()
+                except OSError as exc:
+                    raise RenderRefused(
+                        f"{tag.tag} cannot copy {path.name}: {exc}. "
+                        f"`secret.py set {key}` writes it"
+                    ) from exc
+        files[KUSTOMIZATION] = kustomization_text(files, generators)
+        attached.append(replace(tag, files={**files, **copies}))
+    return attached
