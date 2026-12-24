@@ -106,7 +106,8 @@ The role's builder passes the file through `flux_components`
   so Flux reconciles as many tags at once as the deploy play rolls workloads, and the
   soak holds the extra worker from the start of a rollout.
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
-  the width alone;
+  the width alone. Its `--requeue-dependency` equals
+  `scripts/deploy_tools/chained_timeout.py:REQUEUE_DEPENDENCY_S`, so move the two together;
 - mounts a memory-backed emptyDir at a controller's `TUF_ROOT`, which upstream sets to
   `/tmp/.sigstore` on source-controller. Sigstore's TUF cache lives there. On the disk-backed
   `tmp` emptyDir, a file truncated by an unclean reboot survived the container's restart, and
@@ -153,8 +154,12 @@ or a rotation of either Secret in the builder's `secret.yaml` or of the SOPS man
 **kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
 of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)
 raises kustomize-controller's request to 192Mi, which covers the peak with about 15
-percent headroom. The limit stays at 1Gi. source-controller and notification-controller keep
+percent headroom. The memory limit stays at 1Gi. source-controller and notification-controller keep
 64Mi, because the full-load measurement covered only kustomize-controller.
+
+**kustomize-controller's CPU limit goes with its short `--requeue-dependency`.** Each requeue
+costs CPU, so `flux_controller_resources` raises its limit to 2 CPUs. Never lower the limit
+without returning the flag to 30 seconds.
 
 The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy-plane.md`, *Flux controller memory, measured*.
 

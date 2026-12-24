@@ -14,10 +14,9 @@ read the rendered Deployments, and upstream's differ from them in four ways.
 - each generic volume name (`data`, `tmp`, `temp`) is prefixed with its Deployment's name, in
   `volumes` and in every container's `volumeMounts`;
 - each flag in `controller_args` is set on its Deployment's first container, replacing any
-  value upstream passes for the same flag. kustomize-controller's `--concurrent` is the one
-  the role sets (D5.1c);
+  value upstream passes for the same flag;
 - each Deployment's entry in `controller_resources` is merged into its first container's
-  `resources`, so one controller's request moves without a hand edit to the vendored file;
+  `resources`, so one controller's request or limit moves without a hand edit to the vendored file;
 - a first container whose env sets `TUF_ROOT` gets a memory-backed emptyDir mounted at that
   path, and `SIGSTORE_NO_CACHE=true`. source-controller keeps Sigstore's TUF cache there. On
   the disk-backed `tmp` emptyDir, a file truncated by an unclean node shutdown survives the

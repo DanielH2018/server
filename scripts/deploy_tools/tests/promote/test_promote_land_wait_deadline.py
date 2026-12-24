@@ -7,6 +7,7 @@ test_promote_land_wait.py.
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait_deadline.py
 """
 
+import math
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -156,7 +157,9 @@ def test_only_an_earlier_commit_in_flight_moves_the_deadline(in_flight):
     """The base timeout already covers a verification of M or of a commit after it."""
     sim = Sim(polls=[at(P)], in_flight=[in_flight])
     assert sim.wait().verdict == "gave-up"
-    assert sim.sleeps == promote_wait.LAND_WAIT_TIMEOUT_S // promote_wait.POLL_S
+    assert sim.sleeps == math.ceil(
+        promote_wait.LAND_WAIT_TIMEOUT_S / promote_wait.POLL_S
+    )
 
 
 def _prod_transport(prod: str, last_good: str, revision: str | None) -> FakeTransport:
