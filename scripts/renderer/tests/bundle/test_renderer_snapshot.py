@@ -21,11 +21,15 @@ from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
+from renderer.renderer_lib.derived import content_tag
 from renderer.renderer_lib.environment import RenderError
+from renderer.renderer_lib.images import GHCR, BuiltImage
+from renderer.renderer_lib.manifest_yaml import dump_all
 from renderer.renderer_lib.ordering import Ordering
 from renderer.renderer_lib.snapshot import (
     NAME_LIMIT,
-    claim_namespaces,
+    SnapshotClaim,
+    snapshot_claims,
     snapshot_files,
     snapshot_name,
 )
@@ -91,13 +95,13 @@ def test_a_snapshot_role_gets_snapshot_kustomization_with_its_upstream_edge(rend
     assert snapshot["wait"] is True and "deletionPolicy" not in snapshot
 
 
-def test_the_job_embeds_the_digest8_that_digests_json_records(rendered):
+def test_the_job_embeds_the_digest8_and_the_app_image_of_each_claim(rendered):
     own = json.loads((rendered / "digests.json").read_text())[TAG]["own"]
     env = _env(_job(rendered))
     assert env["SNAPSHOT_DIGEST8"] == own[:8]
-    assert json.loads(env["SNAPSHOT_CLAIMS"]) == [
-        {"name": "speedtest-config", "namespace": "homelab"}
-    ]
+    [claim] = json.loads(env["SNAPSHOT_CLAIMS"])
+    assert claim.pop("image").startswith("lscr.io/linuxserver/speedtest-tracker:")
+    assert claim == {"name": "speedtest-config", "namespace": "homelab"}
 
 
 def test_the_snapshot_directory_passes_the_job_census_and_check_bundle(rendered):
@@ -107,11 +111,18 @@ def test_the_snapshot_directory_passes_the_job_census_and_check_bundle(rendered)
     assert report(rendered, [TAG]) == OK
 
 
-def _files(digest8: str = "0a1b2c3d", script: str = "print('a')\n", **claims) -> dict:
+CLAIM = SnapshotClaim("homelab", "app:1")
+
+
+def _files(
+    digest8: str = "0a1b2c3d",
+    script: str = "print('a')\n",
+    claim: str = "speedtest-config",
+) -> dict:
     return snapshot_files(
         TAG,
         digest8,
-        claims or {"speedtest-config": "homelab"},
+        {claim: CLAIM},
         "python:3.14-alpine",
         3,
         120,
@@ -159,13 +170,73 @@ def test_every_snapshot_roles_longest_name_stays_within_63_bytes():
 
 def test_a_snapshot_name_over_63_bytes_fails_the_render():
     with pytest.raises(RenderError, match="over Longhorn's 63-byte delete limit"):
-        _files(**{"speedtest-" + "x" * 30: "homelab"})
+        _files(claim="speedtest-" + "x" * 30)
+
+
+def _workload(*containers: dict, init: dict | None = None) -> dict[str, str]:
+    """A render of the claim `speedtest-config` and a Deployment that mounts it."""
+    pvc = {
+        "kind": "PersistentVolumeClaim",
+        "metadata": {"name": "speedtest-config", "namespace": "homelab"},
+    }
+    pod = {
+        "volumes": [
+            {
+                "name": "config",
+                "persistentVolumeClaim": {"claimName": "speedtest-config"},
+            }
+        ],
+        "initContainers": [init] if init else [],
+        "containers": list(containers),
+    }
+    deployment = {
+        "kind": "Deployment",
+        "metadata": {"name": TAG, "namespace": "homelab"},
+        "spec": {"template": {"spec": pod}},
+    }
+    return {"all.yaml": dump_all([pvc, deployment])}
+
+
+def _container(image: str, *, read_only: bool = False) -> dict:
+    mount = {"name": "config", "mountPath": "/config", "readOnly": read_only}
+    return {"name": "c", "image": image, "volumeMounts": [mount]}
 
 
 def test_a_snapshot_claim_the_tag_renders_no_pvc_for_fails_the_render():
-    claim = "kind: PersistentVolumeClaim\nmetadata:\n  name: speedtest-config\n  namespace: homelab\n"
-    assert claim_namespaces(TAG, {"c.yaml": claim}, ["speedtest-config"]) == {
-        "speedtest-config": "homelab"
+    files = _workload(_container("app:1"))
+    assert snapshot_claims(TAG, files, ["speedtest-config"], {}) == {
+        "speedtest-config": CLAIM
     }
     with pytest.raises(RenderError, match=r"\['speedtest-data'\]"):
-        claim_namespaces(TAG, {"c.yaml": claim}, ["speedtest-data"])
+        snapshot_claims(TAG, files, ["speedtest-data"], {})
+
+
+def test_a_helper_containers_image_is_not_the_apps():
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
+    files = _workload(
+        {"name": "exporter", "image": "exporter:1"},
+        _container("reader:1", read_only=True),
+        _container("app:1"),
+        init=_container("python:3"),
+    )
+    assert snapshot_claims(TAG, files, ["speedtest-config"], {}) == {
+        "speedtest-config": CLAIM
+    }
+
+
+@pytest.mark.parametrize("dockerfile", ["FROM app:1\n", "# why\nFROM app:1\nRUN x\n"])
+def test_a_built_images_app_is_its_base_image(dockerfile):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
+    tag = content_tag({"Dockerfile": dockerfile})
+    built = {"speedtest": BuiltImage(TAG, {"Dockerfile": dockerfile}, tag)}
+    files = _workload(_container(f"{GHCR}/speedtest:{tag}"))
+    assert snapshot_claims(TAG, files, ["speedtest-config"], built) == {
+        "speedtest-config": CLAIM
+    }
+
+
+@pytest.mark.parametrize("images", [["app:1", "other:1"], []])
+def test_a_claim_with_no_one_app_image_fails_the_render(images):
+    files = _workload(*(_container(image) for image in images))
+    with pytest.raises(RenderError, match=f"containers of {len(images)} app images"):
+        snapshot_claims(TAG, files, ["speedtest-config"], {})

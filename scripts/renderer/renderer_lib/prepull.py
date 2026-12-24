@@ -93,7 +93,8 @@ COMMAND = ["sh", f"{MOUNT}/{SCRIPT_NAME}"]
 BACKOFF_LIMIT = 3
 
 
-def _pod_specs(files: Mapping[str, str]) -> list[tuple[str, dict]]:
+def pod_specs(files: Mapping[str, str]) -> list[tuple[str, dict]]:
+    """Each Deployment and StatefulSet in `files`: its name and its pod spec."""
     return [
         (obj.name, (obj.spec.get("template") or {}).get("spec") or {})
         for obj, _ in parse_documents(files.values())
@@ -166,7 +167,7 @@ def targets(
         RenderError: The render holds no Deployment or StatefulSet, holds none of a name in
             `workloads`, or holds one to pull for that names no node.
     """
-    named = _pod_specs(files)
+    named = pod_specs(files)
     if not named:
         raise RenderError(
             f"{tag} sets flux_prepull_timeout, and its render holds no Deployment or "

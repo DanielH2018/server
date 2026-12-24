@@ -1929,12 +1929,16 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
   ready and carries this `digest8`, the Job keeps it, and creates and prunes nothing for that
   claim. A change to the Job's own script or image therefore runs every Job once and costs no
   recovery point. When the snapshot list cannot be read, every claim takes a snapshot.
+- **One copy is from before the app's last update.** Each snapshot records the app image of the
+  revision it precedes in the annotation `homelab/app-image`, and the prune spares the copy at
+  the last change of it. `k8s/roles/volume-snapshot/CLAUDE.md` has the rule and how the app's
+  image is chosen. A kept snapshot that lacks the annotation gets it.
 - **The checks.** The Job resolves every claim, and reads the snapshot-space cap of each one
   that needs a snapshot, before it creates any. A cap fails the Job only when the volume's
   numbers say it is full; an empty or `"0"` cap, or a failed read, counts as uncapped. Then,
   per claim, it creates the snapshot, waits up to `volume_snapshot_timeout` for `readyToUse`,
   checks the listing holds the snapshot it created, and prunes the claim's `autodeploy-<tag>-`
-  snapshots to `volume_snapshot_retain`, floor 2. A `markRemoved` CR never counts toward the
+  snapshots to `volume_snapshot_retain`, floor 3. A `markRemoved` CR never counts toward the
   window.
 - **An existing CR of the same name fails the Job.** The Job never adopts it, because it is
   another run's recovery point or a `markRemoved` one. The one retry (`backoffLimit: 1`)
@@ -1950,8 +1954,8 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
   role's next revision, which renames the Job, or deleting the failed Job once its cause is
   fixed, after which Flux creates it again (operator-only, because the agent's `kubectl` is
   read-only).
-- **RBAC.** The ServiceAccount `snapshot-<tag>` may create, list and delete Snapshots and read
-  Volumes in `longhorn-system`, and read the `<tag>` Kustomization. A ClusterRole lets it read
+- **RBAC.** The ServiceAccount `snapshot-<tag>` may create, list, patch and delete Snapshots and
+  read Volumes in `longhorn-system`, and read the `<tag>` Kustomization. A ClusterRole lets it read
   the claims' PVCs by name and every PV. The PVC grant is cluster-wide because a Role in a
   namespace `<tag>` creates would fail the snapshot's apply on the tag's first revision.
 

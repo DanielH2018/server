@@ -24,9 +24,10 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
   `jellyfin-config` snapshot the `jellyfin-snapshot` Job took before it, restored with
   `scripts/backup/volume_revert.py` (`docs/recovery/drills/volume-snapshot-drills.md`, *The entry point*), and a
   revert of the image and plugin pins. Watch history recorded after the upgrade is lost. The Job
-  keeps the newest three snapshots, so three later revisions prune it. That has happened to the
-  10.11 snapshot, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps the
-  library database.
+  keeps that snapshot until the next change of the Jellyfin image, a rebuild of the same version
+  included (`k8s/roles/volume-snapshot/CLAUDE.md`). The 10.11 snapshot was pruned before
+  the Job had that rule, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps
+  the library database.
 - **A full library scan is required after the upgrade.** 12.0 removes alternate versions that
   were auto-resolved rather than merged by hand, and the scan restores them. The first scan
   takes much longer than usual.
