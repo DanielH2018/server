@@ -48,6 +48,7 @@ from lib.kubectl import kubectl_argv
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.shadow_diff import stub_file_text
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 DEFAULT_KUBECONFIG = Path.home() / ".kube" / "dryrun-config"
 FIELD_MANAGER = "homelab-dryrun"
@@ -152,7 +153,9 @@ def render_selection(roles: list[str] | None) -> Selection:
     Raises:
         RenderFailed: the render refused or failed.
     """
-    with tempfile.TemporaryDirectory(prefix="cluster-dry-run-") as scratch:
+    with tempfile.TemporaryDirectory(
+        prefix="cluster-dry-run-", dir=SCRATCH_ROOT
+    ) as scratch:
         root = Path(scratch)
         stubs = root / "stubs.yml"
         stubs.write_text(stub_file_text())

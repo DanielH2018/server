@@ -411,3 +411,31 @@ def test_gate_runs_arm_6(tmp_path, capsys, head_tags, expected):
 def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):
     assert set(ROLES) <= set(head_snapshot.tags)
     assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)
+
+
+# /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
+def test_a_side_is_rendered_to_a_directory_on_disk(monkeypatch):
+    out: list[Path] = []
+
+    def fake_run(cmd, **_):
+        out.append(Path(cmd[cmd.index("--out") + 1]))
+        return subprocess.CompletedProcess(cmd, 1, "", "stop here")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(gate.RenderFailed):
+        gate.snapshot(gate.REPO, roles=["bento-pdf"])
+    assert out[0].is_relative_to("/var/tmp")
+
+
+def test_gate_unpacks_both_trees_on_disk(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Base")
+    dests: list[Path] = []
+
+    def render(sha, dest, repo):
+        dests.append(dest)
+        return gate.Snapshot(renders={}, deps={}, tags={"flux"})
+
+    gate.gate("HEAD", "HEAD", repo=tmp_path, render=render)
+    assert len(dests) == 2
+    assert all(d.is_relative_to("/var/tmp") for d in dests)
