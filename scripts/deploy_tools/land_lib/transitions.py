@@ -17,7 +17,8 @@ Each state change writes two records:
   state rewrites the record and writes no transition line. The record stays
   after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
   are "", an empty list and "" in every other state. A record whose `pid` is gone and whose
-  state is not `verdict` is a landing that died. A PR landed by two users has a record from
+  state is not `verdict` is a landing that died. A landing stopped before it entered a state or
+  read whether its PR had merged writes none (`land._record`), so an earlier landing's stands. A PR landed by two users has a record from
   each, and the newest `since` is the live one.
 - **A transition line**, logfmt through `Tools.logger`:
   `event=land_transition pr=<n> from=<state> to=<state> at=<epoch seconds> verdict=<v>`.

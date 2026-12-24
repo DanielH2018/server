@@ -1,4 +1,4 @@
-"""Rendered-manifest property rows that join a container's resources with recorded usage.
+"""Rendered-manifest property rows over a container's memory request and limit.
 
 `test_rendered_properties.py` runs these rows beside its own. The p95 figures come from
 `docs/assets/generated/critical-memory-p95.json`, which the docs-refresh cron regenerates from
@@ -26,7 +26,7 @@ _p95_table = functools.cache(read_table)
 
 def _mib(quantity: str) -> float:
     match = _QUANTITY.fullmatch(str(quantity))
-    assert match, f"memory request {quantity!r} is not a Ki/Mi/Gi quantity"
+    assert match, f"memory quantity {quantity!r} is not in Ki, Mi or Gi"
     return int(match[1]) * _MIB[match[2]]
 
 
@@ -60,7 +60,55 @@ def _under_requested_offence(role: str, usage: dict) -> str | None:
     )
 
 
+_STORE_IMAGE = re.compile(r"grafana/(loki|tempo)[:@]")
+# The share of its memory limit that a store's Go heap may fill.
+_GO_HEAP_SHARE = 0.8
+
+
+def _log_and_trace_stores(role: str, tpl: str, doc: dict):
+    if doc.get("kind") not in POD_KINDS:
+        return
+    for container in pod_spec(doc)["containers"]:
+        if _STORE_IMAGE.search(container["image"]):
+            yield f"{role}/{doc['metadata']['name']}", container
+
+
+def _go_heap_offence(role: str, container: dict) -> str | None:
+    env = {item["name"]: item["value"] for item in container.get("env", [])}
+    if "GOMEMLIMIT" not in env:
+        return "sets no GOMEMLIMIT"
+    heap = _mib(env["GOMEMLIMIT"].removesuffix("B"))
+    limit = _mib(container["resources"]["limits"]["memory"])
+    if heap < _GO_HEAP_SHARE * limit:
+        return None
+    return f"GOMEMLIMIT {heap:.0f}MiB is not under {_GO_HEAP_SHARE:.0%} of its {limit:.0f}Mi limit"
+
+
+def _go_container(limit: str, **env: str) -> dict:
+    return {
+        "env": [{"name": name, "value": value} for name, value in env.items()],
+        "resources": {"limits": {"memory": limit}},
+    }
+
+
 MEMORY_PROPERTIES = (
+    Property(
+        name="log-or-trace-store-caps-its-go-heap-under-its-limit",
+        reason=(
+            "Go collects only when the heap has doubled, and it does not read the container's "
+            "limit. A wide query then fills the limit with memory that is already free to "
+            "collect, and the store stalls or is OOM-killed. A cap under 80% of the limit "
+            "leaves room for what the runtime does not count."
+        ),
+        select=_log_and_trace_stores,
+        offence=_go_heap_offence,
+        red=("observability", _go_container("1Gi")),
+        more_red=(("observability", _go_container("1024Mi", GOMEMLIMIT="921MiB")),),
+        green=("observability", _go_container("1024Mi", GOMEMLIMIT="768MiB")),
+        must_find=frozenset(
+            {"observability/loki", "observability/tempo", "loki-homelab/loki-homelab"}
+        ),
+    ),
     Property(
         name="tier-memory-request-covers-half-its-p95",
         reason=(

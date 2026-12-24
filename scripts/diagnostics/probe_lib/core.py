@@ -13,19 +13,21 @@ monkeypatch these helpers, and a name bound into another module's globals by
 `scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py` refuses one.
 """
 
+import argparse
 import getpass
 import os
 import re
 import shlex
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 from zoneinfo import ZoneInfo
 
 import sys as _sys
 
-from lib import estate, observability, secret_store
+from lib import estate, observability, prom_duration, secret_store
+from lib.obs_api import loki_query_url, prom_query_url
 from lib.prom_duration import UNIT_SECONDS
 from lib.exit_codes import PROBE_USAGE_ERROR
 from lib.repo_paths import SECRETS
@@ -34,6 +36,9 @@ from lib.ssh import ssh_argv
 
 # Local time: the operator reads these windows next to `journalctl`.
 _CHICAGO = ZoneInfo("America/Chicago")
+
+# The window Loki reads when a query names no start.
+_LOKI_DEFAULT_WINDOW_S = 3600
 
 
 def ha_host() -> str:
@@ -130,34 +135,74 @@ def parse_duration_seconds(text: str) -> float:
     return int(m.group(1)) * UNIT_SECONDS[m.group(2)]
 
 
+def _window_edge_s(text: str, now: float) -> float:
+    """A `--since`/`--until` value as an epoch: an ISO date or time, else a duration before `now`.
+
+    An ISO value with no offset is UTC.
+    """
+    try:
+        at = datetime.fromisoformat(text.strip())
+    except ValueError:
+        return now - parse_duration_seconds(text)
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)).timestamp()
+
+
 def since_window_ns(
     since: str | None, until: str | None = None
 ) -> tuple[int | None, int | None]:
     """`--since`/`--until` -> the (start_ns, end_ns) pair Loki's query_range takes.
 
-    Both are parsed as durations before now: `--since 8d --until 3d` is the window from 8 days
-    ago to 3 days ago. (None, None) when neither is set. `--until` alone leaves the start to
-    Loki, which reads an hour back from the end.
-
-    ONE helper because two call sites need the same window and diverged when they each had
-    their own copy: `plan()` builds the argv that `--dry-run`/`--json` run, while `run_query()`
-    builds the URL the default formatted path fetches. `run_query()` passed no window at all,
-    so the default path silently inherited Loki's server-side one-hour default while `--json`
-    honoured `--since` — a 3d query returned a 60-minute slice and printed `no logs` for
-    anything older. Keep both paths on this function rather than reintroducing the copy.
+    Each is a duration before now, or an ISO date or time: `--since 8d --until 3d` is the
+    window from 8 days ago to 3 days ago, and `--since 2026-12-22 --until 2026-12-23` is one
+    fixed UTC day. (None, None) when neither is set. `--until` alone leaves the start to Loki,
+    which reads an hour back from the end.
     """
     if not since and not until:
         return None, None
     now = datetime.now(_CHICAGO).timestamp()
-    end_s = now - (parse_duration_seconds(until) if until else 0)
+    end_s = _window_edge_s(until, now) if until else now
     if not since:
         return None, int(end_s * 1e9)
-    start_s = now - parse_duration_seconds(since)
+    start_s = _window_edge_s(since, now)
     if start_s >= end_s:
         raise UsageError(
             f"--since {since} must reach further back than --until {until}"
         )
     return int(start_s * 1e9), int(end_s * 1e9)
+
+
+def step_covers_window(step: str | None, start: int | None, end: int | None) -> bool:
+    """Whether one `step` spans the whole window, given as `since_window_ns` returns it.
+
+    False for an unset step, and for one this cannot read, which Loki then judges.
+    """
+    if not step:
+        return False
+    step_s = float(step) if step.isdecimal() else prom_duration.seconds(step)
+    if step_s is None:
+        return False
+    if start is None or end is None:
+        return step_s >= _LOKI_DEFAULT_WINDOW_S
+    # The nanoseconds came through a float, so two windows of one length differ by a few hundred.
+    return step_s >= round((end - start) / 1e9, 3)
+
+
+def loki_request_url(base: str, ns: argparse.Namespace) -> str:
+    """The URL that answers the parsed `loki-query` arguments `ns` on the Loki at `base`.
+
+    A metric query whose step covers the window is one instant query at the window's end. Loki
+    moves both ends of a stepped query out to a multiple of the step, so it would answer with
+    several values, none of them the window's own. A log query always takes `query_range`,
+    because Loki refuses one as an instant query.
+    """
+    start, end = since_window_ns(ns.since, ns.until)
+    is_log_query = ns.logql.lstrip("( \t\n").startswith("{")
+    if is_log_query or not step_covers_window(ns.step, start, end):
+        return loki_query_url(
+            base, ns.logql, ns.limit, start=start, end=end, step=ns.step
+        )
+    url = prom_query_url(f"{base}/loki", ns.logql)
+    return url if end is None else f"{url}&{urlencode({'time': end})}"
 
 
 def scrutiny_url(base: str) -> str:

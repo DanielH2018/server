@@ -7,28 +7,27 @@ Four subcommands:
            poses and `audit` does not: who is still holding the old value? Setup-plane roles
            and host packages are called out separately, each with its own apply command.
   sync   — reconcile the registry (secrets/secret_rotation.yml) with the live secret
-           names. New secrets are classified into a tier and given a STAGGERED seed
-           date so their rotations never all fall due on the same day. A removed secret's
+           names and the dates git holds for them. A new secret is classified into a tier
+           and dated today. A row older than the commit that last changed the secret's
+           ciphertext moves to that commit's date, and no row moves back. A removed secret's
            row is deleted when git_dates.RETIRED lists it, and reported stale otherwise,
-           since a renamed key's row waits for `record`. Existing entries (tier overrides + real rotation dates) are
-           preserved.
-  audit  — compute which secrets are due / overdue per tier and print a report. Dates
-           come from the registry, advanced to the date git shows the secret's ciphertext
-           last changed — an app-side rotation that `sync` cannot date is otherwise
-           invisible and ages into a false OVERDUE. Nothing is written: the registry is
-           adjusted in memory only, so git stays the source of truth. A row whose tier
+           since a renamed key's row waits for `record`. Tier overrides are preserved.
+  audit  — compute which secrets are due / overdue per tier and print a report. Dates come
+           from the registry alone, as the generated Secrets page's do, and nothing is
+           written. A row whose tier
            has no cadence (an unknown or retired tier) reads down: nothing would ever audit
            it. With --verdict, exit 1 when the audit reads down, which the daily audit
-           wrapper turns into its textfile verdict; --check fails on drift and unknown tiers.
+           wrapper turns into its textfile verdict; --check fails on drift, on unknown tiers
+           and on a row that trails git (`git_dates.rows_left_behind`). `sync` and --check
+           exit 1 when git cannot date the secrets, as in a shallow clone.
   record — set one row's `last_rotated` to a date only the operator knows, and save. The
            carry-over after a SOPS rename (`git` cannot date a renamed key past its rename)
-           and the date of an app-side rotation nothing in the tree performed. `sync` never
-           touches an existing row's date and `audit` advances dates in memory only, so
-           without this the registry could be moved only by hand.
+           and the date of an app-side rotation nothing in the tree performed. `sync` writes
+           only dates git holds, so without this those two would need a hand edit.
 
 This file is the CLI. The logic each subcommand runs on lives in modules that import nothing
 from here. `secrets_lib/` holds the two libraries only this tool and its generated page use:
-`secret_classify` (tier by name) and `secret_registry` (seeding, sync, due dates, drift).
+`secret_classify` (tier by name) and `secret_registry` (sync, due dates, drift).
 Beside this file are `consumers` (who holds a copy), `git_dates` (when a ciphertext last
 changed) and `rotation_tools` (every process boundary, injectable).
 
@@ -58,8 +57,10 @@ from lib.exit_codes import SECRET_ROTATION_BAD_ARGS
 from secrets_mgmt.consumers import HOST_PLANE, consumer_commands, tree_consumers
 from secrets_mgmt.git_dates import (
     RENAMED_FROM,
+    GitDatesUnavailable,
     advance_last_rotated,
     derived_rotation_dates,
+    rows_left_behind,
 )
 from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
@@ -115,20 +116,23 @@ def cmd_consumers(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(_args: argparse.Namespace, tools: RotationTools) -> int:
-    """Reconcile the registry with secrets.yml, save it, and print what changed."""
+    """Reconcile the registry with secrets.yml and git, save it, and print what changed."""
     reg = tools.load_registry()
     added, dropped, stale = sync(
         reg, tools.sops_names(), tools.today(), tools.tier_days
     )
+    advanced = advance_last_rotated(reg, derived_rotation_dates(tools))
     tools.save_registry(reg)
     print(
-        "sync: %d added, %d retired dropped, %d stale"
-        % (len(added), len(dropped), len(stale))
+        "sync: %d added, %d retired dropped, %d dated from git, %d stale"
+        % (len(added), len(dropped), len(advanced), len(stale))
     )
     for n in added:
         print("  + %-40s %s" % (n, reg.entries[n].tier))
     for n in dropped:
         print("  - %s" % n)
+    for name, old, new in advanced:
+        print("  ~ %-40s %s -> %s" % (name, old, new))
     for n in stale:
         print("  ! stale (in registry, not in secrets.yml): %s" % n)
     if stale:
@@ -180,8 +184,9 @@ def audit_summary(
 def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     """Print each secret's rotation status and its summary line, and gate on drift.
 
-    Exits 1 when `--check` is given and the registry is out of sync with secrets.yml or a row
-    carries a tier `tier_days` has no entry for (`unknown_tiers`), and 1
+    Exits 1 when `--check` is given and the registry is out of sync with secrets.yml, a row
+    carries a tier `tier_days` has no entry for (`unknown_tiers`) or a row trails the date git
+    shows for its secret (`rows_left_behind`), and 1
     when `--verdict` is given and the audit reads down — the daily audit runs under a systemd
     timer whose `Restart=on-failure` reruns it every 30 min until it exits 0
     (homelab-secret-rotation-audit.service), and its wrapper writes the exit code as
@@ -192,15 +197,6 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     reg = tools.load_registry()
     # Registry drift: warn by default (so a forgotten `sync` is visible); --check fails on it.
     missing, stale = registry_drift(set(reg.entries), set(tools.sops_names()))
-    # A real rotation changes the ciphertext but leaves `last_rotated` behind, because `sync` never
-    # touches an existing date; reading the date out of git closes the gap.
-    advanced = (
-        []
-        if args.no_derive
-        else advance_last_rotated(reg, derived_rotation_dates(tools))
-    )
-    for name, old, new in advanced:
-        print("  rotated in git, date advanced: %-30s %s -> %s" % (name, old, new))
     res = audit(reg, tools.today(), tools.tier_days)
     n_over = len(res["overdue"])
     for name, tier, d, days_left in res["all"]:
@@ -241,16 +237,24 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
             % (", ".join(unknown), ", ".join(tools.tier_days))
         )
         return 1
+    if getattr(args, "check", False) and (
+        behind := rows_left_behind(reg, derived_rotation_dates(tools))
+    ):
+        error(
+            "git shows a later rotation than the registry records for %s — run "
+            "`uv run python scripts/secrets_mgmt/secret_rotation.py sync` and commit."
+            % ", ".join(behind)
+        )
+        return 1
     return 0
 
 
 def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
     """Set `args.key`'s `last_rotated` to `args.last_rotated` and save the registry.
 
-    Moves the date in EITHER direction, unlike `advance_last_rotated`: that overlays git
-    evidence on a seed and may only clear an overdue, where here the operator is the
-    evidence, and the rename carry-over moves the date BACKWARD on purpose — git dates a
-    renamed key to its rename commit at best, and `sync` would seed it fresher still.
+    Moves the date in EITHER direction, unlike `advance_last_rotated`, which may only clear an
+    overdue. Here the operator is the evidence, and the rename carry-over moves the date
+    BACKWARD on purpose: `sync` dates a renamed key to the day it ran.
 
     A key the registry lacks is refused (exit 2) unless it is a `RENAMED_FROM` target whose
     source row exists: then the row moves to the new name, keeping its tier and `source`,
@@ -267,7 +271,7 @@ def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
     was = RENAMED_FROM.get(args.key)
     if was is not None and was in entries:
         # The source row carries the operator's tier and `source`, so it wins over a name `sync`
-        # already seeded.
+        # already added.
         entries[args.key] = entries.pop(was)
         moved_from = was
     if args.key not in entries:
@@ -319,12 +323,8 @@ def build_parser() -> ArgumentParser:
     pa.add_argument(
         "--check",
         action="store_true",
-        help="exit non-zero if the registry is out of sync with secrets.yml (CI gate)",
-    )
-    pa.add_argument(
-        "--no-derive",
-        action="store_true",
-        help="trust last_rotated as recorded; skip reading rotation dates out of git",
+        help="exit non-zero if the registry is out of sync with secrets.yml or trails its "
+        "git history (CI gate)",
     )
     pa.set_defaults(func=cmd_audit)
     prec = sub.add_parser(
@@ -346,13 +346,16 @@ def build_parser() -> ArgumentParser:
     return p
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, tools: RotationTools | None = None) -> int:
     """Dispatch to the `sync`/`consumers`/`audit`/`record` subcommand and return its exit code."""
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args, RotationTools())
+        return args.func(args, tools or RotationTools())
     except RegistryError as e:
         error("%s is malformed: %s" % (REGISTRY_FILE, e))
+        return 1
+    except GitDatesUnavailable as e:
+        error("git cannot date the secrets: %s" % e)
         return 1
 
 

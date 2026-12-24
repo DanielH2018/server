@@ -56,7 +56,7 @@ def read_route(ctx: Context) -> Manifest:
     # Those two gave every pod the whole API of an `auth_enabled: false` Loki: its config,
     # every log line, push and delete. A NetworkPolicy cannot contain it, because a request
     # through this route carries Traefik's identity, not the sender's. probe.py runs on a
-    # host and reads only /loki/api/v1/labels and /loki/api/v1/query_range, hence the prefix.
+    # host and reads only labels, query and query_range under /loki/api/v1/, hence the prefix.
     #
     # The sources are the nodes' cni0 gateways and flannel.1 addresses. A host process
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
@@ -87,12 +87,14 @@ def push_route(ctx: Context) -> Manifest:
 
 def deployment(ctx: Context) -> Manifest:
     ready = {"path": "/ready", "port": 3100}
+    mem_limit_mib = ctx["loki_homelab_mem_limit_mib"]
     container = {
         "name": "loki",
         "image": ctx["k8s_loki_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": ["-config.file=/etc/loki/loki.yaml"],
         "securityContext": workload.hardened_security_context(non_root=True),
+        "env": [workload.go_heap_cap(mem_limit_mib)],
         "ports": [{"name": "http", "containerPort": 3100}],
         "volumeMounts": [
             {"name": "loki-homelab-config", "mountPath": "/etc/loki"},
@@ -117,7 +119,7 @@ def deployment(ctx: Context) -> Manifest:
         },
         "resources": workload.container_resources(
             cpu_limit=ctx["loki_homelab_cpu_limit"],
-            mem_limit=ctx["loki_homelab_mem_limit"],
+            mem_limit=f"{mem_limit_mib}Mi",
             cpu_request=ctx["loki_homelab_cpu_request"],
             mem_request=ctx["loki_homelab_mem_request"],
         ),

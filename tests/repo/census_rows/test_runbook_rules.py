@@ -29,6 +29,7 @@ from _runbook_rule import (
 FLUX = "docs/deploy/flux-deploy-plane.md"
 SNAPSHOT_DRILLS = "docs/recovery/drills/volume-snapshot-drills.md"
 BREAK_GLASS = "docs/recovery/break-glass.md"
+ALERT_RUNBOOKS = "docs/monitoring/alerting/alert-runbooks.md"
 
 RECOVERY = "## Recovering Flux by hand"
 UPGRADE = "### A broken controller upgrade"
@@ -40,6 +41,7 @@ SHED = "### Scenario: one node is down and the survivor runs short of memory"
 PLANNED_SHUTDOWN = "### Scenario: a planned shutdown of the whole lab"
 POWER_RETURN = "### Scenario: power returns after both nodes went down"
 DAMAGED_IMAGES = "#### Images damaged by the power loss"
+UNBALANCED = "### `K8sNodesUnbalanced`"
 
 OPERATOR_MANAGER = "--field-manager=homelab-operator"
 KUSTOMIZE_MANAGER = "--field-manager=kustomize-controller"
@@ -202,6 +204,20 @@ ROWS = (
             ),
         )
         for scenario, heading in (("shed", SHED), ("power-return", POWER_RETURN))
+    ),
+    RunbookRule(
+        name="unbalanced-restart-names-the-operator-manager",
+        reason=(
+            "Flux takes over each field manager whose name starts with `kubectl` and drops the "
+            "restart annotation it wrote, so a restart under the default manager rolls the pod "
+            "twice."
+        ),
+        doc=ALERT_RUNBOOKS,
+        heading=(UNBALANCED,),
+        unit=LINES,
+        select=re.compile(r"\bkubectl\b.*\brollout restart\b"),
+        require=(OPERATOR_MANAGER,),
+        red=(edit(f" {OPERATOR_MANAGER}", ""),),
     ),
     RunbookRule(
         name="planned-shutdown-sets-the-hold-before-the-poweroff",

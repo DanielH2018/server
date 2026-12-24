@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys as _sys
+import time
 
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
@@ -17,15 +18,15 @@ from diagnostics.probe_lib import core
 from lib import observability
 from lib import prom_duration
 from lib.exit_codes import PROBE_UNREADABLE
-from lib.json_types import JsonObject, as_list, as_object
+from lib.json_types import JsonObject, JsonValue, as_list, as_object
 from diagnostics.probe_lib.core import (
     LOKI_STORE_HELP,
     LOKI_STORES,
-    since_window_ns,
+    loki_request_url,
     pick_loki_store,
 )
 from lib.observability import loki_endpoint, prom_endpoint
-from lib.obs_api import loki_query_url, prom_query_url
+from lib.obs_api import prom_query_url
 
 
 # A range selector wider than what Prometheus holds silently returns the shorter span; `metric`
@@ -102,6 +103,12 @@ def truncation_warning(
     )
 
 
+def _label_text(series: JsonObject) -> str:
+    """A series' labels as `a=1, b=2`, without `__name__`. Empty for a label-less series."""
+    metric = as_object(series.get("metric") or {}, "metric")
+    return ", ".join(f"{k}={v}" for k, v in sorted(metric.items()) if k != "__name__")
+
+
 def format_metric(data: JsonObject) -> str:
     """Human view of a Prometheus /api/v1/query result.
 
@@ -121,9 +128,7 @@ def format_metric(data: JsonObject) -> str:
     lines = []
     for raw_series in result:
         series = as_object(raw_series, "series")
-        metric = as_object(series.get("metric") or {}, "metric")
-        labels = {k: v for k, v in metric.items() if k != "__name__"}
-        key = ", ".join(f"{k}={v}" for k, v in sorted(labels.items()))
+        key = _label_text(series)
         if "value" in series:  # instant vector
             val = as_list(series["value"], "value")[1]
         else:  # matrix -> latest point
@@ -133,17 +138,36 @@ def format_metric(data: JsonObject) -> str:
     return "\n".join(lines)
 
 
-def format_loki(data: JsonObject) -> str:
-    """Human view of a Loki query_range result: just the log lines.
-
-    Sorted oldest -> newest across all streams (nanosecond-epoch timestamps), so the newest sits
-    nearest the prompt. An empty result renders 'no logs'.
-
-    Replaces the recurring `… | python3 -c "…for v in r['values']: print(v[1])"`.
-    """
+def format_steps(result: list[JsonValue]) -> str:
+    """One `<UTC time> <labels> = <value>` line for each value of a stepped query, oldest first."""
     rows = []
-    result = as_object(data.get("data") or {}, "data").get("result") or []
-    for stream in as_list(result, "result"):
+    for raw_series in result:
+        series = as_object(raw_series, "series")
+        key = _label_text(series)
+        for point in as_list(series.get("values") or [], "values"):
+            ts, value = as_list(point, "point")
+            rows.append((float(str(ts)), f"{key} = {value}" if key else str(value)))
+    rows.sort(key=lambda row: row[0])
+    return "\n".join(
+        f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(ts))} {text}"
+        for ts, text in rows
+    )
+
+
+def format_loki(data: JsonObject) -> str:
+    """Human view of a Loki result: log lines, a stepped query's timed values, or one value.
+
+    Rows are sorted oldest -> newest across all streams or series, so the newest sits nearest
+    the prompt. An empty log query renders 'no logs', and an empty metric query 'no data'.
+    """
+    found = as_object(data.get("data") or {}, "data")
+    result = as_list(found.get("result") or [], "result")
+    if found.get("resultType") in ("vector", "scalar"):
+        return core.redact_log_secrets(format_metric(data))
+    if found.get("resultType") == "matrix":
+        return core.redact_log_secrets(format_steps(result) or "no data")
+    rows = []
+    for stream in result:
         values = as_object(stream, "stream").get("values") or []
         for entry in as_list(values, "values"):
             ts, line = as_list(entry, "value")
@@ -193,17 +217,11 @@ def run_query(
         if note:
             print(note, file=_sys.stderr)
         base, pin = loki_endpoint(store)
-        # `metric` shares this function and its subparser declares no --since, so read the
-        # attribute defensively. No `direction`: Loki's default `backward` is what makes
+        # No `direction`: Loki's default `backward` is what makes
         # --limit return the NEWEST N lines, which format_loki then sorts oldest-first.
         # run_alerts asks for the same end explicitly (`direction=backward`), since `forward`
         # spends a capped window's whole limit on its oldest lines.
-        start, end = since_window_ns(
-            getattr(ns, "since", None), getattr(ns, "until", None)
-        )
-        url = loki_query_url(
-            base, ns.logql, ns.limit, start=start, end=end, step=ns.step
-        )
+        url = loki_request_url(base, ns)
         formatter = format_loki
     data, err = client.json_object(
         url, resolve=pin, timeout=getattr(ns, "timeout", None)
@@ -246,14 +264,15 @@ def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--since",
-        help="how far back to look, e.g. 30m/6h/2d/1w. Loki defaults to ONE HOUR, and "
+        help="how far back to look, e.g. 30m/6h/2d/1w, or an ISO date or time such as "
+        "2026-12-22, read as UTC unless it names an offset. Loki defaults to ONE HOUR, and "
         "anything older simply returns nothing — an empty result reads as 'no logs' rather "
         "than 'you did not ask far enough back'.",
     )
     parser.add_argument(
         "--until",
-        help="where the window ends, parsed like --since: how far back from now, e.g. "
-        "3h/2d. `--since 8d --until 3d` reads from 8 days ago to 3 days ago. Unset, the "
+        help="where the window ends, parsed like --since. `--since 8d --until 3d` reads from "
+        "8 days ago to 3 days ago, and two dates name the same window on every run. Unset, the "
         "window ends now. A long metric range is slow, so read it in chunks of this.",
     )
     parser.add_argument(
@@ -264,8 +283,11 @@ def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--step",
-        help="evaluation step of a metric query, e.g. 5m. Unset, Loki picks range/250, so "
-        "--since 7d samples once every 2419s and steps over anything shorter.",
+        help="evaluation step of a metric query, e.g. 5m. Each value prints after the UTC time "
+        "it was evaluated at, and Loki moves the window's ends out to a multiple of the step. "
+        "A step as long as the window asks for one value, at the window's end. Unset, Loki "
+        "picks range/250, so --since 7d samples once every 2419s and steps over anything "
+        "shorter.",
     )
     flag(parser, "--json", "print raw JSON instead of the log lines")
 

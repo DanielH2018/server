@@ -34,6 +34,7 @@ class Fakes:
     # store.
     history: list[tuple[str, str, dict[str, str]]] = field(default_factory=list)
     git_error: BaseException | None = None
+    shallow: bool = False
 
 
 def build_tools(f: Fakes) -> tuple[RotationTools, list]:
@@ -46,6 +47,8 @@ def build_tools(f: Fakes) -> tuple[RotationTools, list]:
         calls.append(("git", args, {}))
         if f.git_error is not None:
             raise f.git_error
+        if args == ("rev-parse", "--is-shallow-repository"):
+            return "true\n" if f.shallow else "false\n"
         # No secret in this history has its own file.
         if VALUES_PATH in args:
             return ""

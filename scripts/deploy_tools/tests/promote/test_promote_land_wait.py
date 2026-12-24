@@ -8,6 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait.py
 """
 
 import io
+import math
 import os
 import json
 import tarfile
@@ -175,7 +176,9 @@ def test_no_promotion_within_the_timeout_gives_up():
     sim = Sim(polls=[at(P)])
     result = sim.wait()
     assert (result.verdict, result.cause) == ("gave-up", "promote-timeout")
-    assert sim.sleeps == promote_wait.LAND_WAIT_TIMEOUT_S // promote_wait.POLL_S
+    assert sim.sleeps == math.ceil(
+        promote_wait.LAND_WAIT_TIMEOUT_S / promote_wait.POLL_S
+    )
     assert "publish" in result.detail
 
 
