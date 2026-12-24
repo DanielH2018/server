@@ -195,7 +195,7 @@ READ_ONLY_PATH_PROPERTIES = (
         name="crowdsec-entrypoint-write-paths-are-emptydirs",
         reason=(
             "The crowdsec engine, the node agent and the agent sidecar in traefik and authelia "
-            "run the image's docker_start.sh on a read-only root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
+            "run the image's crowdsec_start.sh on a read-only root. It rsyncs the staged config into `/etc/crowdsec` and edits it there with "
             "`yq -i`, which writes its temp file to `/tmp` before renaming it over the target, "
             "so every `conf_set` fails without a writable `/tmp`. The LAPI's notification "
             "plugins also open their sockets in `/tmp`. `/var/lib/crowdsec/data` is left out: "

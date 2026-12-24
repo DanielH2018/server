@@ -5,6 +5,7 @@
 dockerfile	k8s/roles/airflow/templates/Dockerfile.j2	apache/airflow	docker	digest	-
 dockerfile	k8s/roles/bazarr/templates/Dockerfile.j2	lscr.io/linuxserver/bazarr	docker	digest	-
 dockerfile	k8s/roles/code-server/templates/Dockerfile.j2	lscr.io/linuxserver/code-server	docker	digest	-
+dockerfile	k8s/roles/crowdsec/templates/Dockerfile.j2	crowdsecurity/crowdsec	docker	digest	-
 dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/homeassistant	docker	digest	-
 dockerfile	k8s/roles/homelab-mcp/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/ical-proxy/templates/Dockerfile.j2	python	docker	digest	-
@@ -186,7 +187,6 @@ regex	k8s/templates/Dockerfile-sports-python.j2	nflreadpy	pypi	-	-
 regex	k8s/templates/Dockerfile-sports-python.j2	polars	pypi	-	-
 regex	k8s/vars.yml	alpine	docker	digest	-
 regex	k8s/vars.yml	alpine/k8s	docker	digest	-
-regex	k8s/vars.yml	crowdsecurity/crowdsec	docker	digest	-
 regex	k8s/vars.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
 regex	k8s/vars.yml	grafana/loki	docker	digest	-
 regex	k8s/vars.yml	lscr.io/linuxserver/wireguard	docker	digest	-

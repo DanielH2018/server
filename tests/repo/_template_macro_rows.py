@@ -65,7 +65,7 @@ _WRITABLE_ROOT_STATES_ITS_REASON = Census(
     ),
     count=lambda s: len(_ROOT_FILESYSTEM.findall(s.text)),
     must_find=frozenset(
-        {"scripts/renderer/builders/crowdsec.py", "k8s/roles/loki-homelab/builder.py"}
+        {"k8s/roles/code-server/builder.py", "k8s/roles/loki-homelab/builder.py"}
     ),
 )
 

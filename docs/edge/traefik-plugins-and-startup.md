@@ -40,10 +40,8 @@ Traefik verified the download against the plugin registry's hash. `tree_sha256` 
 `k8s/roles/traefik/defaults/main.yml` pins the copy instead, and
 `scripts/dev/vendor_manifest.py --check` holds the files to it in CI.
 
-The pod's `crowdsec-agent` sidecar still reads CrowdSec's hub over the internet at every start
-(#13245). While that fails, the sidecar tries again inside its running container, so Traefik stays in
-its Service and only detection is lost (`docs/edge/crowdsec-waf-record.md`, *A sidecar that
-crash-loops takes its host app out of the Service*).
+The pod's `crowdsec-agent` sidecar needs no internet either: its image carries CrowdSec's rules
+(`docs/edge/crowdsec-waf-record.md`, *How CrowdSec starts without the internet*).
 
 ## A wrong mount disables every plugin, and `/ping` stays green
 
@@ -107,10 +105,6 @@ A Yaegi error appears only when Traefik starts, as `Plugins are disabled because
 occurred`. Before a change to either plugin's source lands, run it under the release binary of
 `traefik_k8s_image`'s version, with the source in a local `plugins-local/src/<module>/` tree.
 
-## The CrowdSec init containers
-
-The traefik pod runs three CrowdSec init containers ahead of its agent sidecar, and their order is load-bearing. `docs/edge/crowdsec-waf-record.md` (*Sidecar agent seeding*) holds what each one works around, for this pod and for authelia's.
-
 ## The access log's `ClientHost` is a chain, and readers take its rightmost entry
 
 The access-log handler wraps outside the entrypoint middlewares, so it records `ClientHost`
@@ -121,7 +115,7 @@ address it saw, so only the rightmost entry is not client-chosen. From any other
 
 Two readers take that rightmost entry. The CrowdSec agent sidecar's
 `crowdsecurity/traefik-logs` parser does from hub version 1.5 (hub PR #1665), and the
-sidecar's `hub upgrade` floats that version at every start rather than pinning it.
+sidecar floats that version at every online start rather than pinning it.
 `k8s/roles/crowdsec/files/remote_allowlist.py:authenticated_clients` takes the same
 entry, so the allowlist holds the address CrowdSec bans.
 

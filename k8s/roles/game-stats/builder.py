@@ -40,10 +40,10 @@ def deployment(ctx: Context, port: int) -> Manifest:
         # stats_lib.py, gpu_exporter.py, scripts/lib/check_exporter.py, monitor-bridge's
         # deploy_pipeline.py and verdict_export.py) keep their stdlib exposition rather than
         # prometheus_client. The library removes about 75 net lines across them, but it needs one
-        # built image that six pods share (crowdsec and autofix-bridge ship check_exporter.py),
-        # and `images.py:role_tags` hands a role only the images it builds. That costs a
-        # render-contract change, a Dockerfile and a uv.lock pin test, more than it removes.
-        # Revisit only when a second reason needs a shared built image.
+        # built Python image that six pods share (crowdsec and autofix-bridge ship
+        # check_exporter.py). That costs a Dockerfile, an `image_builder_uses` entry in each role
+        # and a uv.lock pin test, more than it removes.
+        # Revisit only when a second reason needs that shared image.
         "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python", "/app/valheim_stats.py"],

@@ -1,4 +1,4 @@
-"""The crowdsec-jobs sidecar's modules and cscli, run inside the pinned images with `docker run`.
+"""The crowdsec-jobs sidecar's modules, and the CrowdSec image, run in containers with `docker run`.
 
 The other tests run the modules under the repo's interpreter. These run them where the pod
 does: in `k8s_python_image`, with the rendered `/jobs` volume mounted read-only,
@@ -6,21 +6,25 @@ the root filesystem read-only, and every capability dropped, as `builder_lib/eng
 runs the sidecar. The AppSec verify and the home allowlist run end to end against stub `cscli`
 and `kubectl` binaries, and the home-ips discovery answers `--help` under the same confinement
 its CronJob gives it. The real `cscli`,
-copied out of `crowdsec_k8s_image` as the `jobs-cscli` initContainer copies it, must run in the
+copied out of the CrowdSec image as the `jobs-cscli` initContainer copies it, must run in the
 python image too, which is the linkage this test checks.
 
+The CrowdSec image is built here from the context the renderer writes, so these legs run what
+`promote` publishes. One leg starts the engine and a non-root log reader from it on a Docker
+network with no way out, where the hub, the version lookup and the Central API all fail.
+
 The `lapi-register` initContainer's script, taken from the rendered Deployment, runs in
-`crowdsec_k8s_image` twice with no network, so no LAPI can answer it. Its database directory
+that image twice with no network, so no LAPI can answer it. Its database directory
 holds the entrypoint's links into the image's read-only `/staging` and no database yet. The
 legs check that `cscli machines add` and `cscli allowlists create` work with no LAPI running.
 
-No leg reaches a LAPI. What the sidecar's `cscli` reads from the live engine's
+What the sidecar's `cscli` reads from the live engine's
 `/etc/crowdsec` and database is checked by the post-landing `--run` in the role's CLAUDE.md.
 
 The `lapi-register` leg records what each cscli run printed as its `job_log` property, which
 `k8s/roles/conftest.py` prints to CI's job log when the leg passes.
 
-The four Docker legs carry the `image` marker, so the pytest shards deselect them and
+The Docker legs carry the `image` marker, so the pytest shards deselect them and
 `.github/workflows/image-leg.yml` runs them. That workflow is no required check: a red run shows
 on the pull request and blocks no merge. The legs skip when `docker` is missing and `CI` is
 unset, and fail when `CI` is set. tests/leakguard.py hands an `image`-marked test the real
@@ -30,10 +34,12 @@ Run: uv run pytest -m image k8s/roles/crowdsec/tests/test_jobs_image.py
 """
 
 import importlib.util
+import json
 import os
 import shutil
 import sqlite3
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -41,9 +47,11 @@ from _helpers import K8S_ROLES
 from lib.proc_testing import write_exec
 from lib.estate import shared_vars
 from _jobs_layout import write_jobs_dir
-from _k8s_render import render_role_template
+from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
+from renderer.renderer_lib.images import render_images
+from renderer.shadow_diff import stub_vars
 
 # The conftest whose summary hook prints a passed leg's `job_log` property to the job log.
 _SPEC = importlib.util.spec_from_file_location(
@@ -77,7 +85,26 @@ def docker() -> str:
 
 
 JOBS_IMAGE = shared_vars()["k8s_python_image"]
-CROWDSEC_IMAGE = shared_vars()["crowdsec_k8s_image"]
+CROWDSEC_IMAGE = "crowdsec-under-test"
+# The build downloads the rules and their data files, about 60 MB.
+_BUILD_TIMEOUT_S = 600
+
+
+@pytest.fixture(scope="module")
+def crowdsec_image(docker, tmp_path_factory) -> str:
+    """The CrowdSec image, built from its rendered context."""
+    context = tmp_path_factory.mktemp("crowdsec-context")
+    built = render_images(stub_vars(), tags=["crowdsec"])["crowdsec"]
+    for name, text in built.data.items():
+        (context / name).write_text(text)
+    done = subprocess.run(
+        [docker, "build", "-t", CROWDSEC_IMAGE, str(context)],
+        capture_output=True,
+        text=True,
+        timeout=_BUILD_TIMEOUT_S,
+    )
+    assert done.returncode == 0, done.stderr[-3000:]
+    return CROWDSEC_IMAGE
 
 
 # The leg cannot set the container's clock, so it passes a stale-after far past this fixed stamp.
@@ -177,11 +204,13 @@ def test_the_home_allowlist_runs_in_the_jobs_image_against_stub_tools(
 
 
 @pytest.mark.image
-def test_the_engines_cscli_runs_in_the_jobs_image(docker, jobs, tmp_path):
+def test_the_engines_cscli_runs_in_the_jobs_image(
+    docker, crowdsec_image, jobs, tmp_path
+):
     tools = tmp_path / "tools"
     tools.mkdir()
     created = subprocess.run(
-        [docker, "create", CROWDSEC_IMAGE],
+        [docker, "create", crowdsec_image],
         capture_output=True,
         text=True,
         timeout=_DOCKER_TIMEOUT_S,
@@ -306,7 +335,7 @@ def _run_in_engine_image(docker, data, etc, *command) -> subprocess.CompletedPro
 
 @pytest.mark.image
 def test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi(
-    docker, tmp_path, record_property
+    docker, crowdsec_image, tmp_path, record_property
 ):
     # fact: k8s/roles/crowdsec/CLAUDE.md#The `lapi-register` initContainer holds the LAPI down if it fails
     # The pod's /etc/crowdsec holds the seed and no config.yaml when lapi-register runs; cscli opens
@@ -362,6 +391,151 @@ def test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi(
         f"machines list -o raw rc={listed.returncode}\n{listed.stdout}"
         f"allow_lists: {sorted(allowlists)}",
     )
+
+
+_START_DEADLINE_S = 180
+_SSHD_LINE = "Dec 24 12:00:00 host sshd[1]: Failed password for root from 203.0.113.7 port 22 ssh2\n"
+
+
+@pytest.fixture
+def cut_off_network(docker):
+    """A Docker network whose containers reach each other and nothing else."""
+    name = "crowdsec-cut-off"
+    subprocess.run(
+        [docker, "network", "create", "--internal", name], check=True, timeout=60
+    )
+    yield name
+    subprocess.run(
+        [docker, "rm", "-f", "crowdsec", "reader"], capture_output=True, timeout=60
+    )
+    subprocess.run([docker, "network", "rm", name], check=True, timeout=60)
+
+
+def _rendered_env(workload: str, container: str) -> dict[str, str]:
+    """The literal env of one container of the role's own workloads."""
+    for _role, _file, doc in rendered_role_docs("crowdsec"):
+        if doc["kind"] in ("Deployment", "DaemonSet"):
+            for c in doc["spec"]["template"]["spec"]["containers"]:
+                if (doc["metadata"]["name"], c["name"]) == (workload, container):
+                    return {e["name"]: e["value"] for e in c["env"] if "value" in e}
+    raise AssertionError(f"{workload}/{container} did not render")
+
+
+def _start_offline(docker, network, name, etc, env, *args) -> None:
+    """Start the image's own entrypoint as container `name`, on a read-only root."""
+    subprocess.run(
+        [
+            docker,
+            "run",
+            "-d",
+            f"--name={name}",
+            f"--network={network}",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--tmpfs=/tmp:mode=1777",
+            "--tmpfs=/var/lib/crowdsec/data:mode=1777",
+            "-v",
+            f"{etc}:/etc/crowdsec",
+            *(arg for k, v in env.items() for arg in ("-e", f"{k}={v}")),
+            *args,
+            CROWDSEC_IMAGE,
+        ],
+        capture_output=True,
+        check=True,
+        timeout=_DOCKER_TIMEOUT_S,
+    )
+
+
+def _exec(docker, name, *command) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [docker, "exec", name, *command], capture_output=True, text=True, timeout=60
+    )
+
+
+def _wait_until(docker, name, *command) -> str:
+    """What `command` prints in container `name`, once it exits 0."""
+    deadline = time.monotonic() + _START_DEADLINE_S
+    while True:
+        done = _exec(docker, name, *command)
+        if done.returncode == 0:
+            return done.stdout
+        if time.monotonic() > deadline:
+            logs = subprocess.run(
+                [docker, "logs", name], capture_output=True, text=True, timeout=60
+            )
+            pytest.fail(f"{name}: {done.stderr}\n{(logs.stdout + logs.stderr)[-3000:]}")
+        time.sleep(2)
+
+
+@pytest.mark.image
+def test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet(
+    docker, crowdsec_image, cut_off_network, tmp_path
+):
+    # fact: k8s/roles/crowdsec/CLAUDE.md#One image runs every CrowdSec container, and its baked rules let it start with no internet
+    machine = {"AGENT_USERNAME": "reader", "AGENT_PASSWORD": "a-test-password-0"}
+    configs = {}
+    for name in ("engine", "reader"):
+        configs[name] = tmp_path / name
+        configs[name].mkdir()
+        configs[name].chmod(0o777)
+    log = tmp_path / "auth.log"
+    log.write_text("")
+    log.chmod(0o644)
+    (configs["engine"] / "acquis.yaml").write_text(
+        "source: appsec\nlisten_addr: 0.0.0.0:7422\n"
+        "appsec_config: crowdsecurity/appsec-default\nlabels:\n  type: appsec\n"
+    )
+    (configs["reader"] / "acquis.yaml").write_text(
+        "source: file\nfilenames: [/logs/auth.log]\nlabels:\n  type: syslog\n"
+    )
+
+    _start_offline(
+        docker,
+        cut_off_network,
+        "crowdsec",
+        configs["engine"],
+        {
+            "COLLECTIONS": _rendered_env("crowdsec", "crowdsec")["COLLECTIONS"],
+            **machine,
+        },
+        *("--cap-add=CHOWN", "--cap-add=DAC_OVERRIDE"),
+        *("--cap-add=SETUID", "--cap-add=SETGID"),
+    )
+    _wait_until(docker, "crowdsec", "cscli", "lapi", "status")
+    reader = _rendered_env("crowdsec-node-agent", "crowdsec-agent")
+    _start_offline(
+        docker,
+        cut_off_network,
+        "reader",
+        configs["reader"],
+        {
+            **{
+                k: reader[k]
+                for k in ("COLLECTIONS", "DISABLE_LOCAL_API", "LOCAL_API_URL")
+            },
+            **machine,
+        },
+        *("--user=65532:65532", "-v", f"{log}:/logs/auth.log:ro"),
+    )
+    _wait_until(docker, "reader", "wget", "-qO-", "http://127.0.0.1:6060/metrics")
+    with log.open("a") as f:
+        f.write(_SSHD_LINE)
+
+    _wait_until(
+        docker,
+        "reader",
+        *(
+            "sh",
+            "-c",
+            "wget -qO- http://127.0.0.1:6060/metrics | grep cs_parser_hits_ok",
+        ),
+    )
+    rules = json.loads(
+        _exec(docker, "crowdsec", "cscli", "appsec-rules", "list", "-o", "json").stdout
+    )["appsec-rules"]
+    assert "crowdsecurity/base-config" in {rule["name"] for rule in rules}
+    assert _exec(docker, "crowdsec", "cscli", "capi", "status").returncode != 0
 
 
 def test_a_passed_legs_job_log_is_printed_under_its_node_id():

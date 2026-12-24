@@ -112,6 +112,26 @@ def test_a_build_role_pulls_in_the_workload_that_runs_its_image():
     assert tags == ["n8n"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "k8s/roles/crowdsec/templates/Dockerfile.j2",
+        "k8s/roles/crowdsec/files/crowdsec-start.sh",
+        "k8s/roles/crowdsec/defaults/main.yml",
+    ],
+)
+def test_an_input_of_a_shared_image_names_every_role_that_runs_it(path):
+    declared = {"authelia", "crowdsec", "sonarr", "traefik"}
+    derived = land_tags.derive([path], changed_files=1, declared=declared)
+    assert derived.tags == ["authelia", "crowdsec", "traefik"]
+
+
+def test_a_file_outside_the_shared_image_names_its_own_role_alone():
+    path = "k8s/roles/crowdsec/files/crowdsec_jobs.py"
+    declared = {"authelia", "crowdsec", "traefik"}
+    assert land_tags.derive([path], 1, declared=declared).tags == ["crowdsec"]
+
+
 def test_an_ordinary_role_is_not_widened():
     """The reject half. A deriver that widened everything would pass the test above."""
     tags, source = land_tags.derive(

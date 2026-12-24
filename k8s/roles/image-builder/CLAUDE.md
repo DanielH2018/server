@@ -18,7 +18,8 @@ this role.
 
 - **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
   `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`, `bazarr`,
-  `sonarr`, `radarr`, `lidarr`, `qbittorrent`
+  `sonarr`, `radarr`, `lidarr`, `qbittorrent`, `crowdsec`,
+  `jupyterlab`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.
 - **Renovate does not automerge here**
@@ -36,6 +37,9 @@ this role.
   - The renderer computes `k8s_built_image_tags` (name → tag) for the roles that deploy these
     images. **`scripts/renderer/builders/workload.py:built_image` puts it in every built image's ref**
     (`tests/k8s/flux/test_built_images_name_the_content_tag.py` requires it).
+- **A role runs another role's image by naming that role in `image_builder_uses`** in its own
+  `defaults/main.yml` (`scripts/renderer/renderer_lib/task_inputs.py:used_builders`), as
+  `traefik` and `authelia` name `crowdsec`. `built_image` then returns that image's ref too.
 
 ## Flux-owned roles
 

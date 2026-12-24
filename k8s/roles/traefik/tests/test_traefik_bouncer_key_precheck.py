@@ -97,6 +97,9 @@ def _render_copy(tmp_path, stubs, switch: str = "true", rotate: bool = False):
     tree = tmp_path
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
+    # The pod runs crowdsec's image, whose tag hashes the Dockerfile and its inputs.
+    for part in ("defaults", "templates"):
+        shutil.copytree(K8S_ROLES / "crowdsec" / part, role.parent / "crowdsec" / part)
     # The traefik-crowdsec Secret embeds crowdsec's whitelists.
     shutil.copytree(
         K8S_ROLES / "crowdsec" / "files", role.parent / "crowdsec" / "files"
