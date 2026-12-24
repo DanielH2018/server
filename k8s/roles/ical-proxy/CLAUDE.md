@@ -30,12 +30,10 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   the same way.
 - **The calendar-feed Secret substitutes from `homelab-cluster-vars`.** `calendar_1`,
   `calendar_2` and `calendar_4` are `${<key>}` placeholders in the published render. Flux
-  substitutes the values from the `homelab-cluster-vars` Secret, which it decrypts from
-  `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
-  rotated value is live before ical-proxy reconciles. A rotation reaches the cluster only
-  through `cluster_vars.py write`, which the operator runs after the hand rotation: all three
-  keys are `assisted`-tier in `secrets/secret_rotation.yml`. The rotation rolls the pod through
-  the restart checksum.
+  substitutes the values from the `homelab-cluster-vars` Secret. The Kustomization depends on
+  `cluster-vars`, so a rotated value is live before ical-proxy reconciles, and the restart
+  checksum rolls the pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
+  reads*, has the steps.
 - **Its image build and rollout.** Promote's `images` job builds the image and pushes it to
   GHCR. The Kustomization's `wait` holds the Deployment's rollout, and the renderer stamps the
   restart checksum on it.
