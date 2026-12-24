@@ -87,7 +87,10 @@ A push is proven, and runs nothing, when a pull-request run tested its tree on a
 
 - **The table.** The affected-tests table holds, for each test module, the tracked files its
   own run resolved, the directories it listed, the paths it asked for and did not find, and
-  the pathspecs through which it read git's index. `scripts/dev/affected_tests.py record`
+  the pathspecs through which it read git's index or a revision. A file that a git command
+  such as `git show HEAD:<path>` could have read at a revision counts as a file the run
+  resolved, because git takes it from the object store and no file open names it
+  (`scripts/dev/affected_lib/pathspec.py:read_at_revision`). `scripts/dev/affected_tests.py record`
   measures a row by running the module alone under `strace`. The nightly job below records
   every row. The table is not in git ([below](#where-the-two-tables-are-kept)).
 - **The selection.** `scripts/dev/pytest_shard.py --changed-since HEAD^1` diffs the merge
@@ -95,8 +98,9 @@ A push is proven, and runs nothing, when a pull-request run tested its tree on a
   the diff reaches. A module with no row always runs. A module edited on master since its row
   was recorded keeps that row until the nightly job records it again, and the nightly sweep is
   the net for a dependency the edit added. An added or deleted file selects a module that read
-  git's index only when the path matches one of the module's pathspecs. A read the recorder
-  could not narrow to pathspecs matches every path. The whole census runs when the diff
+  git's index or a revision only when the path matches one of the module's pathspecs. A read
+  the recorder could not narrow to pathspecs matches every path, so a module that made one at
+  a revision runs on every pull request. The whole census runs when the diff
   touches a path that decides what a run is, such as `pyproject.toml`, `uv.lock`, a
   `conftest.py` or `ci.yml`, and when a changed file is in no row. It also runs when there is
   no usable table: none was fetched, or the file is truncated, of another schema version or
