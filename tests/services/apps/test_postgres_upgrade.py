@@ -57,7 +57,6 @@ ROLES = [
             "airflow-scheduler",
             "airflow-dag-processor",
             "airflow-task",
-            "airflow-db-clean",
         ),
     ),
 ]
@@ -239,7 +238,6 @@ def test_airflow_runs_no_writer_while_its_postgres_migrates():
     assert {
         name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
     } == dict.fromkeys(AIRFLOW_WRITERS, 0)
-    assert docs[("CronJob", "airflow-db-clean")]["spec"]["suspend"] is True
 
 
 @pytest.mark.parametrize("phase", ["off", "cutover"])
@@ -249,4 +247,3 @@ def test_airflow_runs_its_writers_outside_the_migrate_phase(phase):
     assert {
         name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
     } == dict.fromkeys(AIRFLOW_WRITERS, 1)
-    assert "suspend" not in docs[("CronJob", "airflow-db-clean")]["spec"]

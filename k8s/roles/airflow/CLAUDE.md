@@ -129,8 +129,8 @@ the catalogue of what each DAG loads.
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.
-  `airflow-postgres-callers` (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the four Airflow apps,
-  the `airflow-db-clean` CronJob's pods and observability's Grafana to 5432. A source a DAG reads needs an allow for
+  The Postgres fence (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the four Airflow apps
+  and observability's Grafana to 5432. A source a DAG reads needs an allow for
   `app: airflow-task` in its own fence, after a caller census (ADR 0009). Prometheus's is
   netpol-baseline's `prometheus-callers`. A grant for a source in another role is a PR of its
   own whenever this role's PR also changes its `containers_list` entry's edges: the
@@ -266,25 +266,6 @@ the catalogue of what each DAG loads.
   The rule waits 10 minutes, so the weekly reboot does not page.
 
 ## Autonomous-role contract
-
-The `airflow-db-clean` CronJob deletes rows from the metadata database with no human in the
-loop (`k8s/roles/airflow/builder.py:db_clean_cronjob`).
-
-- **Scope.** At 04:00 UTC on the 1st of each month it runs `airflow db clean
-  --skip-archive --yes` on the `airflow` database, before a cutoff
-  `k8s/roles/airflow/defaults/main.yml:airflow_k8s_db_clean_keep_days` back. Airflow keeps each DAG's newest run, so `catchup`
-  queues nothing again. It never connects to the `warehouse` database. A run older than the
-  cutoff can no longer be cleared from the UI; its warehouse rows stay.
-- **Mode and arming.** Armed in every Postgres phase except `migrate`, which renders it suspended so nothing writes during the dump. To stop it otherwise, remove `cronjob-db-clean.yaml` from the builder. It has no per-revision gate Job: the role has Deployments, so the census does
-  not require one, and its first scheduled run is the evidence.
-- **Abort valves.** `activeDeadlineSeconds` (1800) bounds a hung run, and `backoffLimit: 0`
-  stops a failed one from retrying.
-- **Required evidence.** `AirflowDbCleanFailed`
-  (`k8s/roles/observability/files/rules/pod-producers.yaml`) fires an hour after a scheduled run
-  that has not succeeded. The run's log is in loki-homelab under `pod=~"airflow-db-clean-.+"`.
-- **Next-run review.** After the first run, compare the size of the `airflow` database in
-  Postgres with the month before; a run that frees nothing means the cutoff or the tables are
-  wrong.
 
 The `nfl_player_week` DAG's `drop_warehouse_copy` task drops a warehouse schema with no
 human in the loop (`k8s/roles/airflow/files/dags/nfl_player_week.py`).

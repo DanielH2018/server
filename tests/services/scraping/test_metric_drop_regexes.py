@@ -158,8 +158,8 @@ MUST_KEEP = [
     (
         "kube-state-metrics",
         "kube_cronjob_status_last_schedule_time",
-        "AirflowDbCleanFailed in observability's files/rules/pod-producers.yaml compares it "
-        "with kube_cronjob_status_last_successful_time",
+        "KarakeepArchivePrunerFailed and LonghornSeedFailed in observability's "
+        "files/rules/pods.yaml compare it with kube_cronjob_status_last_successful_time",
     ),
     (
         "kube-state-metrics",
