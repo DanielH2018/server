@@ -10,6 +10,7 @@ Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_rules.py
 
 import re
 import threading
+from pathlib import Path
 
 import yaml
 
@@ -19,6 +20,7 @@ from lib.json_types import as_object
 from lib.k8s_roles import k8s_entries
 
 from lib.k8s_yaml import install_lookup
+from lib.proc_testing import fake_bin
 from lib.render_context import render_context
 from lib.render_guard import render_or_error
 from lib.repo_paths import REPO
@@ -95,6 +97,34 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
 
 def test_the_tree_with_tools_that_pass_is_clean():
     assert alert_rules.check_tree(run=_tools_pass) == []
+
+
+def test_a_tool_gets_a_scratch_directory_on_disk_that_ends_with_it(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("TMPDIR", "/nonexistent")
+    tools = fake_bin(
+        tmp_path, tools='#!/bin/sh\ntouch "$TMPDIR/tsdb"\necho "$TMPDIR"\n'
+    )
+    monkeypatch.setattr(alert_rules, "TOOLS", tools / "tools")
+    code, output = alert_rules.run_tool(["promtool", "test", "rules", "x.yaml"])
+    scratch = Path(output.strip())
+    assert (code, scratch.parent) == (0, Path("/var/tmp"))
+    assert not scratch.exists()
+
+
+def test_the_rendered_inputs_are_written_on_disk():
+    configs = []
+
+    def run(argv: list[str]) -> tuple[int, str]:
+        if argv[:2] in (["promtool", "check"], ["alloy", "run"]):
+            configs.append(Path(argv[-1]))
+        return _tools_pass(argv)
+
+    assert alert_rules.check_tree(run=run) == []
+    rendered = [p for p in configs if not p.is_relative_to(REPO)]
+    assert {p.name for p in rendered} >= {"prometheus.yml", "config.alloy"}
+    assert {p.parent.parent for p in rendered} == {Path("/var/tmp")}
 
 
 def test_the_rule_tests_run_concurrently():
