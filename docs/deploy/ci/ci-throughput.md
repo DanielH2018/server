@@ -298,7 +298,7 @@ day, measured on 2026-12-11 to 2026-12-16, under a 90-minute `timeout-minutes`. 
 
 In run 51637288107 one leg took 122, 128 and 128 s on three Neoverse-N2 runners, 133 s on an EPYC
 9V45 and 215 s on an EPYC 7763. A `host_tools_arm64` job waited a median 5 s for its runner and a
-`pytest` leg on x64 7 s, over the 44 and 510 jobs of the week before. Three rules come with it:
+`pytest` leg on x64 7 s, over the 44 and 510 jobs of the week before. Four rules come with it:
 
 - **The x64 run is nightly.** daniel-box and daniel-server are x64, and `pytest-sweep.yml` runs
   every module there. Of about 25,000 tests, the two architectures disagreed on 12.
@@ -308,6 +308,12 @@ In run 51637288107 one leg took 122, 128 and 128 s on three Neoverse-N2 runners,
   one by its start time, which is a different number on each kind of runner.
 - **A tool the legs fetch needs an arm64 pin.** `.github/actions/pytest-tools` reads the block of
   the runner's architecture in `hosts/packages/homelab-tools/package.yml`.
+- **`arm-caches.yml` keeps the legs' caches warm.** A pull request restores its own caches and
+  master's, and no other master run sets the test toolchain up on arm64. In run 51642734713 the
+  legs had no cache, and `setup` took 24 to 38 s of each: `common-expression-language` ships no
+  arm64 wheel for Python 3.15, so `uv sync` compiled it. The workflow runs on every push to
+  master, and the `arm-caches-saves-what-the-pytest-legs-restore` row of
+  `tests/repo/census_rows/test_census_rows_workflows.py` holds its keys equal to the legs'.
 
 **A pytest leg's setup is spread over many short steps, and the apt cache is not one of the
 costs.** On 2026-11-22, `ci_slot_cost.py --recent 10` read a median 26.0s per leg outside

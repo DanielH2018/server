@@ -14,8 +14,9 @@ runs:
   steps:
     # `cluster_vars.py write`'s tests (target slice D3) run the real sops against a throwaway
     # age key, and they fail rather than skip without it. The step reads the hosts' pin, the
-    # `version` and `sha256` of `sops` for the runner's architecture in homelab-tools' package.yml, so a sops bump has no CI copy to move. Renovate moves
-    # the version and the digest together there. age comes from apt, as the hosts install it.
+    # `version` and `sha256` of `sops` for the runner's architecture in homelab-tools'
+    # package.yml, so a sops bump has no CI copy to move. Renovate moves the version and the
+    # digest together there. age comes from apt, as the hosts install it.
     # apt-utils is for the repository signer's tests, which drive apt-ftparchive as the
     # signer does on daniel-box (hosts/lib/tests/package_builder/test_repo_signer.py).
     # busybox-static is for the node-exporter mirror-pull tests, which run busybox's wget as
@@ -30,8 +31,9 @@ runs:
     # The download runs once per runner image version: an apt-get install took a median 4.1s
     # of a leg's 28s outside `Run the test suite`. The unpacked binaries are cached
     # under a key that carries the image version and the architecture, because they link against
-    # the image's own libraries, and the package list, because a cache hit is never saved again. A copy that
-    # does not run falls back to the download, as does a runner that sets no `ImageVersion`.
+    # the image's own libraries, and the package list, because a cache hit is never saved again.
+    # A copy that does not run falls back to the download, as does a runner that sets no
+    # `ImageVersion`.
     - name: Read the runner image version
       id: image
       shell: bash
@@ -61,7 +63,7 @@ runs:
         version: ${{ steps.sops.outputs.version }}
         sha256: ${{ steps.sops.outputs.sha256 }}
     # The tree-diff tests run the real dyff, so they check its output and not a stand-in's.
-    # The pin is the hosts' amd64 one in homelab-tools' package.yml, as for sops.
+    # The pin is the hosts' own for the runner's architecture, as for sops.
     - name: Read the dyff pin
       id: dyff
       shell: bash
