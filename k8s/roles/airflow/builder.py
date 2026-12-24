@@ -598,15 +598,10 @@ def _account(ctx: Context, name: str, automount: bool | None = None) -> Manifest
     }
 
 
-def _grant(
-    ctx: Context, name: str, rules: list[Manifest], namespace: str | None = None
-) -> list[Manifest]:
-    """A Role `name` holding `rules`, bound to the ServiceAccount `name`.
-
-    `namespace` is where the grant applies, and the account's own for None.
-    """
+def _grant(ctx: Context, name: str, rules: list[Manifest]) -> list[Manifest]:
+    """A Role `name` holding `rules`, bound to the ServiceAccount `name`."""
     group = "rbac.authorization.k8s.io"
-    metadata = {"name": name, "namespace": namespace or ctx["k8s_namespace"]}
+    metadata = {"name": name, "namespace": ctx["k8s_namespace"]}
     subject = {
         "kind": "ServiceAccount",
         "name": name,
@@ -636,7 +631,6 @@ def _rule(group: str, resource: str, *verbs: str) -> Manifest:
 def rbac(ctx: Context) -> list[Manifest]:
     pod_log = _rule("", "pods/log", "get")
     launch = _rule("", "pods", "create", "get", "list", "watch", "patch", "delete")
-    volumes = _rule("longhorn.io", "volumes", "list")
     return [
         _account(ctx, "airflow-scheduler"),
         *_grant(
@@ -648,6 +642,4 @@ def rbac(ctx: Context) -> list[Manifest]:
         *_grant(ctx, "airflow-api", [_rule("", "pods", "get", "list"), pod_log]),
         # Task pods: no Kubernetes grant, and the pod template mounts no token.
         _account(ctx, "airflow-task", automount=False),
-        _account(ctx, "airflow-longhorn-reader", automount=False),
-        *_grant(ctx, "airflow-longhorn-reader", [volumes], namespace="longhorn-system"),
     ]

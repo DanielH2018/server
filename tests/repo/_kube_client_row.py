@@ -61,7 +61,6 @@ POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT = Census(
         }
     ),
     allow={
-        "k8s/roles/airflow/files/dags/homelab_warehouse/backup_spend.py": _OWN_IMAGE,
         "k8s/roles/homelab-mcp/files/app.py": _OWN_IMAGE,
         "k8s/roles/netpol-baseline/files/netpol_baseline_verify.py": (
             "asks for PartialObjectMetadata with its own Accept header, because a pods list "

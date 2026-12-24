@@ -154,7 +154,6 @@ the catalogue of what each DAG loads.
   expression that errors, to its audit log under `validation.policy.admission.k8s.io/validation_failure`.
   To read them, run
   `probe.py loki-query '{job="k8s-audit"} |= "validation_failure" |= "airflow-task-pods"'`.
-  `backup_spend_rollup`'s `load` is the one expected entry, because it mounts a token.
 
 ## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 

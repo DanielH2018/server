@@ -16,7 +16,6 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 | Scrutiny SMART history | daily for about six days, then sparser; on `scrutiny-influxdb-data`, which is not backed up |
 | GitHub PRs and CI runs | kept by GitHub, but costly to query live |
 | Traefik and CrowdSec counters | Prometheus, as above |
-| Longhorn's backup log | `loki-homelab`, 31 days |
 | Pi-hole query DB | FTL default 91 days; the pihole role sets no `database.maxDBdays` |
 
 ## Decisions
@@ -96,13 +95,6 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   `check` fails a day with fewer than
   `k8s/roles/airflow/files/dags/homelab_warehouse/edge_counts.py:MIN_DAILY_REQUESTS` Traefik
   requests or no bouncer requests, since both run all day.
-- **`backup_spend_rollup`** loads `longhorn.backup_daily`: per volume and day, the backups
-  Longhorn ran, the blocks each walked and the blocks it uploaded. Each walked block is one
-  HeadObject, so `class_b` is the backup's Class B transaction count. The lines come from
-  `loki-homelab`, which task pods reach through netpol-baseline's `loki-homelab` fence, and the
-  `catchup` reaches back 30 days. A volume's claim and backup target come from its Longhorn
-  Volume object, read when the day loads, so a volume moved between tiers counts wholly
-  under its new target. B2's target is named `default`.
 - **`smart_daily_rollup`** loads `smart.attribute_daily`, one row per day, disk and SMART
   attribute, from Scrutiny by ClusterIP through the `scrutiny` entry's `netpol_from` entry. Scrutiny keeps a
   reading for each day only for about the last
@@ -138,10 +130,8 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   replaces `nfl_model.predictions` whole. Each `check` records its pass in this warehouse's
   `meta.check_log`, so `warehouse_freshness` watches them beside the warehouse DAGs.
   `docs/services/sports-analytics.md` holds the sports milestone and what each DAG loads.
-- **Only `backup_spend_rollup`'s `load` task holds a Kubernetes token.** Its
-  `executor_config` runs it as `airflow-longhorn-reader`, whose one grant is `list` on
-  Longhorn volumes (`k8s/roles/airflow/builder.py:rbac`). Every other task pod runs as
-  `airflow-task`, which mounts no token.
+- **No task pod holds a Kubernetes token.** Every one runs as `airflow-task`, which mounts no
+  token and has no grant (`k8s/roles/airflow/builder.py:rbac`).
 - **Grafana's "Homelab history" board**
   (`k8s/roles/observability/files/dashboards/Infrastructure/homelab-history.json`) reads every
   DAG's tables through the `Warehouse` datasource.
