@@ -526,6 +526,7 @@ def test_loki_sets_name_every_m5_rule():
         "ConfigarrSyncLoggedError",
         "TftAssistantCrawlFailing",
         "KarakeepTaggingFailing",
+        "CrowdsecRefreshFailing",
     }
     assert loki_sets(shadow=True) == {}
     assert "LokiHomelabDown" not in loki_sets(shadow=True) | loki_sets(shadow=False)

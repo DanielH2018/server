@@ -166,9 +166,9 @@ pod that runs CrowdSec mounts an empty `/etc/crowdsec`, so every pod start made 
 
 `k8s/roles/crowdsec/templates/Dockerfile.j2` bakes the rules and data files into the image, and
 `k8s/roles/crowdsec/files/crowdsec-start.sh` makes the calls before upstream's entrypoint runs.
-An online start therefore still runs the hub's newest rules. A start whose calls fail runs the
-rules it holds, tries again each minute, and reloads CrowdSec once they succeed. The engine joins
-the Central API in that same retry.
+An online start therefore still runs the hub's newest rules. The hub and the Central API fail
+and recover apart: the container starts without the one that fails, tries it again each minute, and
+reloads CrowdSec when it succeeds.
 
 **What the test measured.** It ran the rendered roles and Traefik with its shipped plugin on a
 throwaway `kind` cluster on 2026-12-24
@@ -185,7 +185,7 @@ held rules and data files two months old.
 The engine joined the Central API on its own in the last row. Its reload stopped the LAPI for one
 sample. The readers peaked at 187 MiB of their 256 MiB limit.
 
-**Two faults earlier runs found**, each with the line of the script that answers it:
+**Faults that running it found**, each with what the script does about it:
 
 - **An older baked collection blocks the upgrade.** `cscli` calls an installed collection
   `tainted` when the newest index no longer lists its version, and then leaves it alone. The
@@ -196,6 +196,10 @@ sample. The readers peaked at 187 MiB of their 256 MiB limit.
   `chtimes /var/lib/crowdsec/data/GeoLite2-City.mmdb: read-only file system`, which kept the
   start on the baked rules. The script copies the data files into the volume instead. The copy
   is also what lets a non-root reader open them.
+- **A joined engine could not restart offline.** CrowdSec exits with `api server init: unable to
+  run local API: authenticate watcher` when it holds Central API credentials and cannot log in. A
+  container restart keeps `/etc/crowdsec`, so an engine that had joined kept them. The script hands
+  CrowdSec the credentials only after a login has worked.
 
 **HISTORY — what the image replaced.** The traefik and authelia pods each ran two root init
 containers, `crowdsec-hub-install` and `crowdsec-data-install`, because the upstream image's hub

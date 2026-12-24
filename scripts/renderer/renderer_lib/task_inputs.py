@@ -12,6 +12,7 @@ R3 removed the last live reads, and `dialect.py` refuses every lookup that could
 
 import copy
 import functools
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -20,6 +21,7 @@ import jinja2
 
 from lib import yaml_fast
 from lib.repo_paths import K8S_ROLES
+from lib.role_paths import role_of
 from lib import secret_store
 from renderer.renderer_lib.derived import content_tag
 from renderer.builders.image_context import context_data
@@ -101,6 +103,27 @@ def used_builders(role_dir: Path) -> tuple[str, ...]:
     if not (role_dir / "defaults" / "main.yml").is_file():
         return ()
     return tuple(_defaults(role_dir).get(IMAGE_USES) or ())
+
+
+def image_users(path: str, roles: Path = K8S_ROLES) -> frozenset[str]:
+    """The other roles whose pods run an image that the repo file `path` is an input of.
+
+    An input is the building role's `defaults/main.yml`, which holds the build's variables, or
+    a file its `image_builder_builds` reads through `role_file()`.
+    """
+    at = role_of(path)
+    if at is None or not (roles / at.role / "defaults" / "main.yml").is_file():
+        return frozenset()
+    inputs = {"defaults/main.yml"} | {
+        name
+        for site in image_builder_sites(roles / at.role)
+        for name in re.findall(r"role_file\('([^']+)'\)", str(site.vars))
+    }
+    if path.removeprefix(f"k8s/roles/{at.role}/") not in inputs:
+        return frozenset()
+    return frozenset(
+        role.name for role in roles.iterdir() if at.role in used_builders(role)
+    )
 
 
 def _template(env: jinja2.Environment, value: object, variables: dict) -> object:

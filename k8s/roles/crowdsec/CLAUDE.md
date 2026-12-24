@@ -25,9 +25,17 @@ its entrypoint. Its header describes the start, and
 `k8s/roles/crowdsec/tests/test_jobs_image.py::test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet`
 runs it on a network with no way out.
 
-- **An online start runs the hub's newest rules**, as upstream's entrypoint does. When a call
-  fails or runs past its time limit, the container starts on the rules it holds and tries again
-  each minute. A later success reloads CrowdSec, which stops the LAPI for about 2 seconds.
+- **An online start runs the hub's newest rules**, as upstream's entrypoint does. When the hub
+  or the Central API fails, or runs past its time limit, the container starts without it and tries
+  that one again each minute. Each success reloads CrowdSec, which stops the LAPI for about 2
+  seconds (`tests/services/crowdsec/test_crowdsec_start_goes_online.py`).
+- **CrowdSec exits when it holds Central API credentials and cannot log in with them.** The script
+  therefore keeps the engine's registration in `central_api_credentials.yaml`, and copies it to
+  `online_api_credentials.yaml`, the file CrowdSec reads, only after a login has worked.
+- **`CrowdsecRefreshFailing` pages after 2 hours of failed retries.** Loki's ruler reads the
+  script's `still missing` line
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), because a container on old rules still
+  serves its metrics.
 - **To run another collection or parser, bake it too.** The names are
   `k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_collections` and
   `k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_baked_parsers`. A container that names a rule
@@ -39,11 +47,11 @@ runs it on a network with no way out.
   while a call fails or runs past its limit. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
   *A package refresh that no pin moves*).
 - **An image change rolls Traefik and Authelia too**, because both name the image through
-  `image_builder_uses`. A PR that edits only this role's files derives the `crowdsec` tag alone,
-  so land it with `--tags=crowdsec,traefik,authelia`.
+  `image_builder_uses`. `land.sh` derives all three tags from a change to a file the image is
+  built from (`scripts/renderer/renderer_lib/task_inputs.py:image_users`).
 - **Read which rules a start took** with
-  `probe.py loki-query '{container=~"crowdsec.*"} |= "crowdsec_start"'`: one line says
-  `offline`, and one says `online again`. An online start prints neither.
+  `probe.py loki-query '{container=~"crowdsec.*"} |= "crowdsec_start"'`. Each start prints one
+  line, which says `the hub's newest rules` or `the rules it holds` and names what is `missing`.
 
 ## The `lapi-register` initContainer holds the LAPI down if it fails
 
