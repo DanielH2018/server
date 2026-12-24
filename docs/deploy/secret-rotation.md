@@ -32,7 +32,8 @@ their dates from the registry alone, and neither writes it.
 `audit --check`, which the `secret-rotation-registry-sync` hook runs, fails when a row is more
 than 30 days older than the date git shows
 (`scripts/secrets_mgmt/git_dates.py:MERGE_GRACE`). The allowance is there because a squash merge
-dates the change to the day it merges.
+dates the change to the day it merges. When git cannot date the secrets, as in a shallow clone,
+`sync` and `audit --check` exit 1 and `sync` writes nothing. The daily audit reads no git history.
 
 ## Renaming a secret (not a rotation, but the audit cannot tell)
 

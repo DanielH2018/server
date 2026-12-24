@@ -49,7 +49,11 @@ from lib.repo_paths import REPO
 from secrets_mgmt.cluster_vars import Run, SopsFailed, decrypt, encrypt
 from secrets_mgmt.cluster_vars_check import Tree
 from secrets_mgmt.consumers import PLAIN_NAME, load_mapping, tree_hosts, tree_keys
-from secrets_mgmt.git_dates import SECRETS_GIT_PATH, ciphertext_rotation_commits
+from secrets_mgmt.git_dates import (
+    SECRETS_GIT_PATH,
+    ciphertext_rotation_commits,
+    is_shallow,
+)
 from secrets_mgmt.rotation_tools import RotationTools
 
 HOSTS_GIT_DIR = "secrets/hosts"
@@ -106,7 +110,7 @@ def _freshness_problems(
 
     A key in `own` has its own file, so it has no value in `secrets.yml` to be a copy of.
     """
-    if tools.git("rev-parse", "--is-shallow-repository").strip() == "true":
+    if is_shallow(tools):
         return [
             "the clone is shallow, so the walk would date every key at one commit and pass "
             "a stale copy: fetch full history (`git fetch --unshallow`)"

@@ -12,6 +12,10 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_rotation.py
 import argparse
 import copy
 import datetime as dt
+import subprocess
+from dataclasses import replace
+
+import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -275,3 +279,38 @@ def test_the_audit_prints_the_due_date_the_registry_gives(capsys):
     sr.cmd_audit(argparse.Namespace(), tools)
     due = due_date("app_api_key", Entry("assisted", dt.date(2025, 10, 3)))
     assert f"due {due} " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv", [["sync"], ["audit", "--check"]])
+@pytest.mark.parametrize(
+    ("broken", "reason"),
+    [
+        ({"shallow": True}, "the clone is shallow"),
+        (
+            {
+                "git_error": subprocess.CalledProcessError(
+                    128, "git", stderr="bad object"
+                )
+            },
+            "bad object",
+        ),
+        (
+            {"history": [("a", "2026-01-20", ["not a mapping"])]},
+            "a:secrets/secrets.yml",
+        ),
+    ],
+    ids=["shallow", "git-failed", "unparseable-revision"],
+)
+def test_a_history_git_cannot_date_fails_and_saves_nothing(
+    argv, broken, reason, capsys
+):
+    tools, recorded = build_tools(replace(_behind("2025-10-03"), **broken))
+    assert sr.main(argv, tools) == 1
+    err = capsys.readouterr().err
+    assert "git cannot date the secrets" in err and reason in err
+    assert "save_registry" not in named_calls(recorded)
+
+
+def test_the_daily_verdict_needs_no_git():
+    tools, _ = build_tools(replace(_behind("2026-06-20"), shallow=True))
+    assert sr.main(["audit", "--verdict"], tools) == 0

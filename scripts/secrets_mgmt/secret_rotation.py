@@ -18,7 +18,8 @@ Four subcommands:
            has no cadence (an unknown or retired tier) reads down: nothing would ever audit
            it. With --verdict, exit 1 when the audit reads down, which the daily audit
            wrapper turns into its textfile verdict; --check fails on drift, on unknown tiers
-           and on a row that trails git (`git_dates.rows_left_behind`).
+           and on a row that trails git (`git_dates.rows_left_behind`). `sync` and --check
+           exit 1 when git cannot date the secrets, as in a shallow clone.
   record — set one row's `last_rotated` to a date only the operator knows, and save. The
            carry-over after a SOPS rename (`git` cannot date a renamed key past its rename)
            and the date of an app-side rotation nothing in the tree performed. `sync` writes
@@ -56,6 +57,7 @@ from lib.exit_codes import SECRET_ROTATION_BAD_ARGS
 from secrets_mgmt.consumers import HOST_PLANE, consumer_commands, tree_consumers
 from secrets_mgmt.git_dates import (
     RENAMED_FROM,
+    GitDatesUnavailable,
     advance_last_rotated,
     derived_rotation_dates,
     rows_left_behind,
@@ -344,13 +346,16 @@ def build_parser() -> ArgumentParser:
     return p
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, tools: RotationTools | None = None) -> int:
     """Dispatch to the `sync`/`consumers`/`audit`/`record` subcommand and return its exit code."""
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args, RotationTools())
+        return args.func(args, tools or RotationTools())
     except RegistryError as e:
         error("%s is malformed: %s" % (REGISTRY_FILE, e))
+        return 1
+    except GitDatesUnavailable as e:
+        error("git cannot date the secrets: %s" % e)
         return 1
 
 

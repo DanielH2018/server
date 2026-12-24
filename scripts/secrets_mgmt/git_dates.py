@@ -456,16 +456,36 @@ def value_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
     return {name: day for name, day in found.items() if day is not None}
 
 
-def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
-    """Git-derived dates, or {} when git cannot answer (no checkout, shallow clone, git missing).
+class GitDatesUnavailable(Exception):
+    """Git cannot say when a secret's value last changed; the message says why."""
 
-    The daily cron degrades to the recorded dates instead of failing — a broken derivation must not
-    take the monitor down on its own.
+
+def is_shallow(tools: RotationTools) -> bool:
+    """Whether the clone lacks history, so a walk would date a value at the wrong commit."""
+    return tools.git("rev-parse", "--is-shallow-repository").strip() == "true"
+
+
+def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
+    """name -> date git shows the secret's value last changed, wherever the store holds it.
+
+    Raises:
+        GitDatesUnavailable: The clone is shallow, git failed, or a revision does not parse.
+            An empty result would read as "no row trails git".
     """
     try:
+        if is_shallow(tools):
+            raise GitDatesUnavailable(
+                "the clone is shallow: fetch full history (`git fetch --unshallow`)"
+            )
         return ciphertext_rotation_dates(tools) | value_rotation_dates(tools)
-    except subprocess.CalledProcessError, OSError, yaml.YAMLError, ValueError:
-        return {}
+    except subprocess.CalledProcessError as exc:
+        raise GitDatesUnavailable((exc.stderr or "").strip() or str(exc)) from exc
+    except yaml.YAMLError as exc:
+        # The error text quotes the file, so only its type is safe to print.
+        reason = f"a committed revision does not parse ({type(exc).__name__})"
+        raise GitDatesUnavailable(reason) from exc
+    except (OSError, ValueError) as exc:
+        raise GitDatesUnavailable(str(exc)) from exc
 
 
 # DECIDED: `audit --check` lets a row trail git by this many days instead of none. A squash
