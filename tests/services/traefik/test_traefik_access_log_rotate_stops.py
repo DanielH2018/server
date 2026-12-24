@@ -12,7 +12,6 @@ from pathlib import Path
 
 from _container_script import running, wait_until
 from _k8s_render import pod_spec, rendered_role_docs
-from lib.proc_testing import fake_bin, path_with
 
 LOG = "/var/log/traefik/access.log"
 # The script drains for one second; the rest is slack for a loaded host.
@@ -101,10 +100,11 @@ def test_a_full_log_is_rotated_and_later_lines_still_ship(tmp_path):
 
 
 def test_a_log_that_cannot_be_copied_is_still_truncated_and_shipped(tmp_path):
-    log, out = tmp_path / "access.log", tmp_path / "out"
+    log, out = tmp_path / "logs" / "access.log", tmp_path / "out"
+    log.parent.mkdir()
     log.write_text("first\n" * 20)
-    path = path_with(fake_bin(tmp_path / "bin", cp="exit 1\n"))
-    with running(["env", f"PATH={path}", "sh", "-c", _fast(log)], out) as proc:
+    log.parent.chmod(0o555)
+    with running(["sh", "-c", _fast(log)], out) as proc:
         wait_until(lambda: not log.stat().st_size, "the log is truncated")
         with log.open("a") as stream:
             stream.write("second\n")
