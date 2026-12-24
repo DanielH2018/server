@@ -230,6 +230,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             "isDraft,state,mergeable,headRefOid", [{"isDraft": False, **polls[0]}]
         )
     views.setdefault("headRefOid", [{"headRefOid": list(f.record.heads)[-1]}])
+    # What `first_attempt.record` reads.
+    views.setdefault("headRefOid,state", [{"state": "OPEN", **views["headRefOid"][0]}])
     views.setdefault("commits", [{"commits": []}])
     views.setdefault("body,commits", [{"body": "", "commits": []}])
     # What a wait for the serial landing reads (`slots._conflict_reads`).

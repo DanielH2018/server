@@ -23,9 +23,13 @@ the operator's view.
                    (D5.3b3). One `deploy-annotation` line records it.
     deploy-failed  DEPLOY_HOLD holds a value other than `none`. Cause `promote-held`. Or
                    R carries a `flux/soak` `failure` or `error`, read before `verify` writes
-                   the hold. Cause `soak-failed`. A soak failure read once `homelab` has
-                   moved to a descendant of R keeps the wait going instead: a later
+                   the hold. Cause `soak-failed`. Two failures keep the wait going instead.
+                   One is read once `homelab` has moved to a descendant of R: a later
                    revision superseded R's soak (D7.2), and R's own verdict comes from it.
+                   The other is one the `soak` Kustomization does not confirm
+                   (`kustomizations.health_check_failed`): a kustomize-controller that is
+                   replaced posts `failure` as it stops, and the new one waits on the same
+                   Job.
     gave-up        LAND_WAIT_TIMEOUT_S passed, or the later deadline below. Cause
                    `promote-timeout`. Or the first Kustomization read found no kubectl
                    or no readable kubeconfig, a setup fault no later poll outlasts, so
@@ -80,7 +84,11 @@ from lib.summary import grouped
 
 from deploy_tools import forge
 from deploy_tools import forge_state
-from deploy_tools.chained_timeout import OCI_INTERVAL_S, seconds
+from deploy_tools.chained_timeout import (
+    OCI_INTERVAL_S,
+    REQUEUE_DEPENDENCY_S,
+    seconds,
+)
 from renderer.job_files.deploy_event import deploy_event
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
 from lib.tag_kinds import split_kind
@@ -93,6 +101,7 @@ from deploy_tools.changed_set import (
     suspended_tags,
 )
 from deploy_tools.kustomizations import (
+    health_check_failed,
     is_ready,
     kustomization_graph,
     kustomization_name as _name,
@@ -120,7 +129,7 @@ POLL_S = 30
 # `retryInterval`.
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
-_TAGS_S = 10 * 60 + 30 + 10 * 60 + 10 * 60 + 60 + 2 * 60
+_TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + 60 + 2 * 60
 # W is 4m: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
 # + 2m scrape-and-eval.
 PROMOTE_TIMEOUT_S = _TAGS_S + 4 * 60 + 2 * 60 + 60 + 2 * 60
@@ -488,14 +497,13 @@ def land_wait(
                 deadline = max(deadline, started + soak_deadline_s(items))
             if not pending and not all_paused and SOAK in cs.names:
                 soak = _soak_state(reads, revision)
-                moved = (
-                    _moved_past(reads, revision) if soak in SOAK_FAILED_STATES else ""
+                no_verdict = (
+                    _soak_no_verdict(reads, revision)
+                    if soak in SOAK_FAILED_STATES
+                    else ""
                 )
-                if moved:
-                    waiting = (
-                        f"{SOAK_CONTEXT} on {revision[:8]} ({soak}, superseded by "
-                        f"{moved[:8]})"
-                    )
+                if no_verdict:
+                    waiting = f"{SOAK_CONTEXT} on {revision[:8]} ({soak}, {no_verdict})"
                 elif soak in SOAK_FAILED_STATES:
                     return WaitResult(
                         WaitVerdict.DEPLOY_FAILED,
@@ -590,22 +598,23 @@ def soak_deadline_s(items: list[dict]) -> int:
         return 0
 
 
-def _moved_past(reads: WaitReads, revision: str) -> str:
-    """`homelab`'s commit when it has moved to a descendant of R, else "".
+def _soak_no_verdict(reads: WaitReads, revision: str) -> str:
+    """Why a `flux/soak` failure on R is no verdict on R, or "" when it is one.
 
-    A later revision that supersedes R ends R's soak with `failure`, so a soak failure
-    read after `homelab` moved past R is a supersession, not a verdict on R (D7.2). A read
-    that fails counts as not moved, so the failure stands.
+    The read is a fresh one, because the caller's Kustomizations predate the status. A read
+    that fails confirms nothing, so the wait goes on: `verify` holds a failure that is real.
     """
     try:
         items = reads.kustomizations()
-    except READ_ERRORS:
-        return ""
-    root = next((i for i in items if _name(i) == ROOT), None)
-    commit = origin_commit(root) if root is not None else None
-    if not commit or commit == revision or not reads.is_ancestor(revision, commit):
-        return ""
-    return commit
+    except READ_ERRORS as err:
+        return f"unconfirmed: the Kustomizations could not be read: {err}"
+    by_name = {_name(item): item for item in items}
+    commit = origin_commit(by_name.get(ROOT, {}))
+    if commit and commit != revision and reads.is_ancestor(revision, commit):
+        return f"superseded by {commit[:8]}"
+    if not health_check_failed(by_name.get(SOAK, {})):
+        return "not confirmed by the soak Kustomization"
+    return ""
 
 
 def _soak_state(reads: WaitReads, revision: str) -> str:

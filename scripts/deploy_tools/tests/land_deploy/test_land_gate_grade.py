@@ -141,7 +141,7 @@ def test_a_landing_that_cannot_record_its_attempt_ends_before_it_does_anything(
     rc, out, _, calls, _ = land_run(["--arm-merge", "--await-merge"], fakes)
     assert (rc, _verdict(out)) == (1, "refused"), out
     assert "could not record this landing attempt" in out
-    assert {name for name, _, _ in calls} <= {"gh:headRefOid", "logger", "record"}
+    assert {name for name, _, _ in calls} <= {"gh:headRefOid,state", "logger", "record"}
 
 
 def test_a_declared_outage_still_leaves_a_plane_to_apply_by_hand(land_run):

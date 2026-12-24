@@ -133,8 +133,9 @@ tag of the PR is suspended; the landing prints `nothing-to-deploy` and exits 0, 
 package or a plane owed a hand decides the verdict. The suspend PR itself ends this way,
 before a promotion applies it: check that `probe.py landing` shows `last-good` at or past M.
 `settled` also needs R's `flux/soak` status to read `success` once the PR changes a tag; a
-`failure` there ends the landing `deploy-failed` with cause `soak-failed`, and the detail
-prints the read-only kubectl command that names the services the soak failed.
+`failure` there that the `soak` Kustomization confirms ends the landing `deploy-failed` with
+cause `soak-failed`, and the detail prints the read-only kubectl command that names the
+services the soak failed.
 `ci-unproven` means GitHub never ran CI for the merge commit and no later master commit can
 stand in for it, so a re-run alone never converges; the detail names the tip and the way out.
 `merge-conflict` and `pr-ci-red` are the merge wait ending early on the two states an armed
@@ -510,14 +511,25 @@ def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, str]:
 
 
 def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> None:
-    """Write the landing's verdict file, its verdict record, its last transition and its annotation."""
+    """Write the landing's verdict file, its verdict record, its last transition and its annotation.
+
+    A landing stopped before it entered a state or read whether its PR merged writes no
+    transition, so the state record of the PR's earlier landing keeps its `next` action.
+    """
     if opts.verdict_file:
         with contextlib.suppress(OSError):
             VerdictFile(line, ln.ledger.cause).write(opts.verdict_file)
     # `probe.py landing-verdicts` reads this, so a caller never greps a task's output.
     with contextlib.suppress(OSError):
         tools.record_verdict(opts.pr, rc, line, ln.ledger.cause)
-    ln.transitions.end(ln.ledger.verdict or "aborted", ln.ledger.ending(rc))
+    ledger = ln.ledger
+    if (
+        ledger.verdict
+        or ledger.continues
+        or ledger.t_merged is not None
+        or ln.transitions.state
+    ):
+        ln.transitions.end(ledger.verdict or "aborted", ledger.ending(rc))
     # Fire-and-forget: a landing that succeeded must never report failure because logging it failed.
     with contextlib.suppress(Exception):
         tools.logger(annotation_line(ln.ledger, rc, tools.clock() - ln.ledger.t_start))

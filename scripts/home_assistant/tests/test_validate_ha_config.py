@@ -237,6 +237,16 @@ def test_validate_reports_structural_error(tmp_path):
     assert any("duplicate key" in e for e in errors)
 
 
+def test_validate_assembles_the_config_on_disk(tmp_path):
+    # A structural error names the assembled file it was read from.
+    role = tmp_path / "role"
+    _write_root_files(role, "x: 1\nx: 2\n")
+    (role / "files/custom_templates").mkdir(parents=True)
+    (role / "files/automations").mkdir(parents=True)
+    (role / "files/scripts").mkdir(parents=True)
+    assert any("at /var/tmp/" in e for e in validate(role))
+
+
 def _role_with_shipped_list(
     tmp_path,
     listed,

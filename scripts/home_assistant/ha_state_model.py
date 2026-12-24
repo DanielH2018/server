@@ -24,6 +24,7 @@ from lib import yaml_fast
 from lib.json_types import as_object, JsonObject, as_list, as_object_list
 
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 _TEMPLATE_MARKERS = ("{{", "{%")
 _TRIGGER_ENTITY = re.compile(r"\{\{\s*trigger\.entity_id\s*\}\}")
@@ -207,7 +208,7 @@ def load_role(role_dir: Path = ROLE_DIR) -> dict:
 
     automation/script/scene/template sub-trees are inlined via !include.
     """
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as tmp:
         dest = Path(tmp)
         assemble_config(role_dir, dest)
         with (dest / "configuration.yaml").open() as fh:

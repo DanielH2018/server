@@ -72,6 +72,7 @@ from renderer.renderer_lib.ordering import (
 )
 
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 SERVICES = Path("k8s/services.yml")
@@ -266,7 +267,7 @@ def snapshot(
     names = {e["name"] for e in k8s}
     roles_dir = tree / ROLES_DIR
     roles = list(roles) or targets(services, roles_dir)
-    with tempfile.TemporaryDirectory(prefix="cross-plane-") as out:
+    with tempfile.TemporaryDirectory(prefix="cross-plane-", dir=SCRATCH_ROOT) as out:
         # DECIDED: both sides run under the PR's interpreter, not each commit's own `uv run
         # --frozen` environment. A dependency bump that changes the render is then invisible
         # to the gate, but no plane orders on a lockfile, and a second environment per run
@@ -360,7 +361,9 @@ def gate(
         git_stdout("rev-parse", "--verify", f"{r}^{{commit}}", cwd=repo)
         for r in (base, head)
     )
-    with tempfile.TemporaryDirectory(prefix="render-diff-trees-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="render-diff-trees-", dir=SCRATCH_ROOT
+    ) as tmp:
         snaps = []
         for name, sha in (("base", base), ("head", head)):
             try:

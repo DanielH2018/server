@@ -35,6 +35,12 @@ would leave the leaking test on pytest's setup stack, and the worker's next test
 with "previous item was not torn down properly". A call a fixture makes while it finalizes
 counts against the test being torn down.
 
+**A call whose record cannot be written still fails its test.** The stub directory is under
+`/tmp`, a tmpfs with a quota per user, so another session can leave no room for the line. The
+shim or probe then creates the empty `unrecorded` file, which takes no data block, and
+teardown reports the lost record. `calls` starts with a blank line, so its first page is allocated
+before any test runs and a short record fits in it at the quota.
+
 ## Two rules that keep it from breaking CI
 
 **Only a binary that already exists gets a shim.** Several tests skip on
@@ -128,6 +134,7 @@ signing stays out. `lib.git_testing` is that helper, and the
 
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -190,10 +197,11 @@ def _runs_against_live_infra(item: pytest.Item) -> bool:
     )
 
 
-# Records the call so the failure message can name the argv.
+# Records the call so the failure message can name the argv. It runs builtins only: dash exits
+# before the `printf` when it cannot fork.
 _SHIM = """#!/bin/sh
-printf '%s %s\\n' "$(basename "$0")" "$*" >> "$LEAKGUARD_CALLS"
-echo "LEAKGUARD: $(basename "$0") is stubbed during tests - see tests/leakguard.py" >&2
+printf '%s %s\\n' "${{0##*/}}" "$*" >> "$LEAKGUARD_CALLS" || : > {unrecorded}
+echo "LEAKGUARD: ${{0##*/}} is stubbed during tests - see tests/leakguard.py" >&2
 exit 127
 """
 
@@ -285,7 +293,7 @@ def _is_loopback(address: object) -> bool:
 def _write_shim(shim: Path) -> None:
     """Write one shim, renaming it into place so a concurrent exec never sees a partial file."""
     partial = shim.with_name(f".{shim.name}.{os.getpid()}")
-    partial.write_text(_SHIM)
+    partial.write_text(_SHIM.format(unrecorded=shlex.quote(str(_state["unrecorded"]))))
     partial.chmod(0o755)
     partial.replace(shim)
 
@@ -476,10 +484,11 @@ def _install_shims(stub_dir: Path, real_path: str) -> list[str]:
 def pytest_configure(config: pytest.Config) -> None:
     stub_dir = Path(tempfile.mkdtemp(prefix=_STUB_PREFIX))
     calls = stub_dir / "calls"
-    calls.touch()
+    calls.write_text("\n")
 
     _state["stub_dir"] = str(stub_dir)
     _state["calls"] = calls
+    _state["unrecorded"] = stub_dir / "unrecorded"
     _state["real_path"] = real_path = without_stub_dirs(os.environ.get("PATH", ""))
     _state["installed"] = installed = _install_shims(stub_dir, real_path)
     _state["real_binaries"] = {
@@ -548,9 +557,23 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 def _record(line: str) -> None:
     calls = _state.get("calls")
-    if isinstance(calls, Path):
+    unrecorded = _state.get("unrecorded")
+    if not isinstance(calls, Path) or not isinstance(unrecorded, Path):
+        return
+    try:
         with calls.open("a") as handle:
             handle.write(line + "\n")
+    except OSError:
+        unrecorded.touch()
+
+
+def _take_lost_record() -> bool:
+    """True when a call since the last teardown could not be recorded; clears the marker file."""
+    unrecorded = _state.get("unrecorded")
+    if not isinstance(unrecorded, Path) or not unrecorded.exists():
+        return False
+    unrecorded.unlink()
+    return True
 
 
 def _marks() -> dict[str, int]:
@@ -587,6 +610,8 @@ def pytest_runtest_teardown(item: pytest.Item) -> Generator[None, None, None]:
     if mark is None:
         return
     new = _calls_seen()[mark:]
+    if _take_lost_record():
+        new.append("a call that could not be recorded: is the temp directory full?")
     if not new:
         return
     joined = "\n  ".join(new)

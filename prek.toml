@@ -107,7 +107,7 @@ language = "system"
 require_serial = true
 # The `scripts/lib/k8s_*.py` modules are named one by one: a rename makes an alternation fail loudly
 # and a pattern match nothing.
-files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -115,7 +115,7 @@ name = "Validate Home Assistant config"
 entry = "uv run --frozen python scripts/home_assistant/validate_ha_config.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|prom_duration|render_guard|repo_paths|role_files|role_paths|secret_store|ssh|yaml_fast)\\.py)$"
+files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/validate/validate_lib/scratch\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|prom_duration|render_guard|repo_paths|role_files|role_paths|secret_store|ssh|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-grafana-dashboards"
@@ -153,7 +153,7 @@ name = "Validate the alert plane and the Alloy and collector configs with promto
 entry = "uv run --frozen python scripts/validate/alert_rules.py"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -205,7 +205,7 @@ id = "actionlint"
 name = "Lint GitHub Actions workflows"
 entry = "uv run --frozen python scripts/validate/actionlint_dollar_refs.py"
 language = "system"
-files = "^(\\.github/(workflows/[^/]+\\.ya?ml|actions/.*|actionlint\\.yaml)|scripts/validate/actionlint_dollar_refs\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
+files = "^(\\.github/(workflows/[^/]+\\.ya?ml|actions/.*|actionlint\\.yaml)|scripts/validate/(actionlint_dollar_refs|validate_lib/scratch)\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
 pass_filenames = false
 
 # The wrapper's red proof runs the real actionlint binary, which only the `lint` group installs.
@@ -217,7 +217,7 @@ name = "The actionlint wrapper still flags an undefined input on a $/ caller"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider scripts/validate/tests/repo_checks/test_validate_actionlint_dollar_refs.py"
 language = "system"
 pass_filenames = false
-files = "^(\\.github/actions/.*|scripts/validate/(tests/repo_checks/test_validate_)?actionlint_dollar_refs\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py|uv\\.lock)$"
+files = "^(\\.github/actions/.*|scripts/validate/(tests/repo_checks/test_validate_)?actionlint_dollar_refs\\.py|scripts/validate/validate_lib/scratch\\.py|scripts/lib/(cli_help|exit_codes|git|proc_testing|repo_paths)\\.py|uv\\.lock)$"
 
 # The security half of workflow linting, which actionlint does not do: a checkout that leaves
 # the token on disk, a `${{ }}` expression injected into a `run:` shell, an unpinned action, a

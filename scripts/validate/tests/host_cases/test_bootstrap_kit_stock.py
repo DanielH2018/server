@@ -10,6 +10,7 @@ import email.message
 import hashlib
 import io
 import subprocess
+import tempfile
 import urllib.error
 from typing import ClassVar
 
@@ -232,3 +233,17 @@ def test_only_an_offline_run_turns_off_apt_s_retries(monkeypatch, tmp_path):
         ["apt-config", "-c", str(conf), "shell", "R", "Acquire::Retries"], check=True
     )
     assert parsed.stdout.strip() == "R='0'"
+
+
+def test_stock_works_in_a_directory_on_disk(tmp_path, monkeypatch):
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
+    parents = []
+
+    def record_and_stop(suffix=None, prefix=None, dir=None):
+        parents.append(dir)
+        raise RuntimeError("stop before the stock downloads anything")
+
+    monkeypatch.setattr(tempfile, "mkdtemp", record_and_stop)
+    with pytest.raises(RuntimeError, match="stop before"):
+        bootstrap_kit.main(["stock", str(tmp_path / "kit")])
+    assert parents == ["/var/tmp"]

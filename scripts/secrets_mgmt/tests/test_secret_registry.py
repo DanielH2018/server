@@ -1,6 +1,6 @@
 """Tests for the registry logic in scripts/secrets_mgmt/secrets_lib/secret_registry.py.
 
-Seeding, reconciliation, due dates and drift — all of it pure over a `Registry`, so every test
+Reconciliation, due dates and drift — all of it pure over a `Registry`, so every test
 builds its own registry rather than reading the committed one. The cadence table comes from
 `rotation_tools.DEFAULT_TIER_DAYS`, which
 `test_the_default_tier_table_is_the_one_secret_rotation_assigns` holds equal to the literal
@@ -18,7 +18,6 @@ from secrets_mgmt.secrets_lib.secret_registry import (
     is_record,
     record_names,
     registry_drift,
-    seed_last_rotated,
     stagger_span,
     sync,
     unknown_tiers,
@@ -37,51 +36,6 @@ def _reg(*entries):
             }
         }
     )
-
-
-def test_seed_is_deterministic():
-    today = dt.date(2026, 6, 11)
-    assert seed_last_rotated("x_push_token", "assisted", today) == seed_last_rotated(
-        "x_push_token", "assisted", today
-    )
-
-
-def test_seed_never_immediately_overdue_and_within_window():
-    today = dt.date(2026, 6, 11)
-    # Explicit tiers: `external` is set by a registry edit, never by `classify`.
-    for name, tier in (
-        ("a_push_token", "assisted"),
-        ("b_push_token", "assisted"),
-        ("grafana_admin_password", "assisted"),
-        ("cloudflare_dns_token", "external"),
-    ):
-        seeded, cadence = (
-            seed_last_rotated(name, tier, today),
-            DEFAULT_TIER_DAYS[tier],
-        )
-        assert seeded is not None and cadence is not None, f"{name} has no cadence"
-        due = due_date(name, Entry(tier, seeded))
-        assert due is not None
-        assert due > today  # not overdue at registration
-        assert due <= today + dt.timedelta(days=cadence)  # within one cadence
-
-
-def test_ignore_and_no_date_tiers_have_no_seed():
-    assert seed_last_rotated("authelia_user", "ignore", dt.date(2026, 6, 11)) is None
-
-
-def test_seeds_spread_due_dates_no_single_day_pileup():
-    today = dt.date(2026, 6, 11)
-    names = ["mb_%d_push_token" % i for i in range(20)]
-    due = []
-    cadence = DEFAULT_TIER_DAYS["assisted"]
-    assert cadence is not None
-    for n in names:
-        seeded = seed_last_rotated(n, "assisted", today)
-        assert seeded is not None
-        due.append(due_date(n, Entry("assisted", seeded)))
-    # 20 assisted secrets must not all fall on the same day — expect many distinct due dates.
-    assert len(set(due)) >= 12
 
 
 # Accept/reject pair: the second half proves the stagger-free formula piles up, so a stagger that
@@ -181,7 +135,13 @@ def test_sync_adds_missing_and_preserves_existing():
     assert reg.entries["kept_push_token"].last_rotated == dt.date(
         2026, 5, 5
     )  # untouched
-    assert reg.entries["new_push_token"].tier == "assisted"
+    assert reg.entries["new_push_token"] == Entry("assisted", today)
+
+
+def test_sync_gives_a_new_key_of_a_tier_without_a_cadence_no_date():
+    reg = _reg()
+    sync(reg, ["authelia_user"], dt.date(2026, 6, 11))
+    assert reg.entries["authelia_user"] == Entry("ignore", None)
 
 
 def test_sync_reports_stale_registry_entries():
@@ -240,7 +200,7 @@ def test_sync_preserves_the_record_source_field():
     sync(reg, ["bazarr_api_key", "new_push_token"], today)
     assert reg.entries["bazarr_api_key"].source == "record"
     assert reg.entries["new_push_token"].source is None, (
-        "a freshly seeded entry must not be presumed a record"
+        "a freshly added entry must not be presumed a record"
     )
 
 

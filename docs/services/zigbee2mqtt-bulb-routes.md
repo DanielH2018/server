@@ -79,7 +79,7 @@ quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
 ## Measure it
 
 The bulbs' own failures decide whether a change worked. This prints the failed commands to the
-three bulbs for each UTC day, newest last:
+three bulbs for each UTC day, newest last. The time on each row is the end of the day it counts:
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \

@@ -144,6 +144,7 @@ from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
+from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.alert_conventions import (
     RULE_TESTS_DIR,
     RULES_CONFIGMAP,
@@ -327,7 +328,7 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
     )
     if fetched.returncode != 0:
         return fetched.returncode, fetched.stdout + fetched.stderr
-    with tempfile.TemporaryDirectory(prefix="alloy-load-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="alloy-load-", dir=SCRATCH_ROOT) as tmp:
         work = Path(tmp)
         kubeconfig = work / "kubeconfig"
         kubeconfig.write_text(ALLOY_KUBECONFIG)
@@ -364,22 +365,28 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
         return proc.returncode or 1, log.read_text()
 
 
-def run_tool(argv: list[str]) -> tuple[int, str]:
-    """Run `alert_tools.sh <argv>` and return its exit code and combined output.
+def run_tool(argv: list[str], tools: Path = TOOLS) -> tuple[int, str]:
+    """Run `<tools> <argv>` and return its exit code and combined output.
 
     `alloy run <config>` is the exception: it goes through `run_alloy_load`, because the
-    process never ends on its own when the config loads.
+    process never ends on its own when the config loads. Every other tool gets a `TMPDIR` of
+    its own under `SCRATCH_ROOT`, removed when it ends.
     """
     if argv[:2] == ["alloy", "run"]:
         return run_alloy_load(Path(argv[-1]))
-    proc = subprocess.run(
-        [str(TOOLS), *argv],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
-        env={**os.environ, "NODE_NAME": "collector-config-check"},
-    )
+    with tempfile.TemporaryDirectory(prefix="alert-tool-", dir=SCRATCH_ROOT) as scratch:
+        proc = subprocess.run(
+            [str(tools), *argv],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+            env={
+                **os.environ,
+                "NODE_NAME": "collector-config-check",
+                "TMPDIR": scratch,
+            },
+        )
     return proc.returncode, proc.stdout + proc.stderr
 
 
@@ -617,7 +624,7 @@ def check_tree(
             found["alertmanager.yml"],
             found["homelab.tmpl"],
         )
-    with tempfile.TemporaryDirectory(prefix="alert-rules-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="alert-rules-", dir=SCRATCH_ROOT) as tmp:
         paths = {}
         for key, text in found.items():
             paths[key] = Path(tmp) / key

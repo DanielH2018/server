@@ -183,7 +183,7 @@ def extract(
         held = git_stdout("ls-tree", "--name-only", sha, "--", *paths, cwd=repo).split()
         if not (paths := [p for p in paths if p in held]):
             return
-    with tempfile.TemporaryDirectory(prefix="git-extract-tar-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="git-extract-tar-", dir=dest) as tmp:
         tar_path = Path(tmp) / "tree.tar"
         git("archive", "--format=tar", "-o", str(tar_path), sha, "--", *paths, cwd=repo)
         with tarfile.open(tar_path) as tar:

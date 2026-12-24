@@ -81,7 +81,6 @@ _RENOVATE_SETUP = (
     "hosts/components/renovate-agent/templates/homelab-renovate-agent-setup.service.j2"
 )
 _AGENT_SETUP = "hosts/components/claude-code/units/homelab-claude-agent.service.j2"
-_BG_RESUME = "hosts/components/claude-code/templates/claude-bg-resume.service.j2"
 
 
 # A unit with the whole bounded retry, which each red subject breaks one way.
@@ -134,14 +133,7 @@ BOOT_NETWORK_ONESHOTS_RETRY = Census(
             "hosts/components/loki-route-witness/units/homelab-loki-route-witness-boot.service"
         ),
     ),
-    min_matches=3,
-    must_find=frozenset({_RENOVATE_SETUP, _AGENT_SETUP, _BG_RESUME}),
-    allow={
-        _BG_RESUME: (
-            "bg_session_resume.py waits up to 300 s for api.anthropic.com to resolve before it "
-            "respawns anything, and a rerun after a partial respawn would start a second "
-            "supervisor in a unit that keeps its cgroup with KillMode=process"
-        ),
-    },
+    min_matches=2,
+    must_find=frozenset({_RENOVATE_SETUP, _AGENT_SETUP}),
     count=is_member,
 )

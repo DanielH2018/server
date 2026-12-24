@@ -2,12 +2,10 @@
 
 On a read-only root the LSIO init skips the usermod that applies PUID and PGID, and every
 DOCKER_MODS entry. So each role builds its image from `templates/Dockerfile.j2`, which sets
-abc's ids at build time, and sonarr's and radarr's also carry striptracks from the mod's image.
+abc's ids at build time.
 
 Run: uv run pytest tests/services/apps/test_arr_apps_run_read_only.py
 """
-
-import re
 
 import pytest
 
@@ -16,9 +14,6 @@ from _k8s_render import pod_spec, rendered_build_text, rendered_role_docs
 
 SERVARR_APPS = ("sonarr", "radarr", "lidarr")
 APPS = ("bazarr", "qbittorrent", *SERVARR_APPS)
-STRIPTRACKS_APPS = ("sonarr", "radarr")
-STRIPTRACKS_MOD = "ghcr.io/linuxserver/mods:radarr-striptracks"
-_STAGE = re.compile(r"^FROM\s+(?P<ref>\S+)\s+AS\s+(?P<name>\S+)", re.MULTILINE | re.I)
 
 
 def _container_and_pod(app: str) -> tuple[dict, dict]:
@@ -64,16 +59,3 @@ def test_the_deployment_runs_an_image_that_sets_abc_to_the_estate_ids(
     assert f"usermod -o -u {estate['puid']} abc" in rendered
     container, _ = _container_and_pod(app)
     assert f"/{app}:sha-" in container["image"]
-
-
-@pytest.mark.parametrize("app", STRIPTRACKS_APPS)
-def test_the_image_copies_from_a_digest_pinned_striptracks_stage(app: str) -> None:
-    rendered = rendered_build_text(app)
-    stages = {
-        m["name"]: m["ref"]
-        for m in _STAGE.finditer(rendered)
-        if m["ref"].startswith(f"{STRIPTRACKS_MOD}@sha256:")
-    }
-    assert stages, f"{app}'s Dockerfile has no stage built from {STRIPTRACKS_MOD}"
-    copies = re.findall(r"^COPY\s+--from=(\S+)\s", rendered, re.MULTILINE)
-    assert set(stages) & set(copies), f"{app}'s image copies nothing from {stages}"

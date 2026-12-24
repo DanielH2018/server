@@ -77,6 +77,7 @@ from lib.git import git
 from lib.json_types import as_object
 from validate.validate_lib import package_roots
 from validate.validate_lib.host_specs import NfpmSpec, load_nfpm
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 import homelab_tool_fetch
 
@@ -350,7 +351,7 @@ def fixture_changed(base: Path, head: Path) -> bool:
 
     A side with no fixture module counts as a change, so a doubt runs the cases.
     """
-    with tempfile.TemporaryDirectory() as scratch:
+    with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
         before, after = Path(scratch) / "base", Path(scratch) / "head"
         rendered = [render_fixtures(base, before), render_fixtures(head, after)]
         if not all(rendered):

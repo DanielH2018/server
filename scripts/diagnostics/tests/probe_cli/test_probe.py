@@ -176,6 +176,42 @@ def test_format_loki_empty_is_no_logs():
     assert metrics.format_loki({"data": {"result": []}}) == "no logs"
 
 
+def test_format_loki_shows_the_time_and_labels_of_each_stepped_value():
+    data: JsonObject = {
+        "data": {
+            "resultType": "matrix",
+            "result": [
+                {
+                    "metric": {"app": "a"},
+                    "values": [[1797897600, "8179"], [1797984000, "9063"]],
+                },
+                {"metric": {}, "values": [[1797897600.5, "7"]]},
+            ],
+        }
+    }
+    assert metrics.format_loki(data).splitlines() == [
+        "2026-12-22T00:00:00Z app=a = 8179",
+        "2026-12-22T00:00:00Z 7",
+        "2026-12-23T00:00:00Z app=a = 9063",
+    ]
+
+
+def test_format_loki_prints_one_value_as_one_number():
+    data: JsonObject = {
+        "data": {
+            "resultType": "vector",
+            "result": [{"metric": {}, "value": [1797984001.5, "4874"]}],
+        }
+    }
+    assert metrics.format_loki(data) == "4874"
+
+
+@pytest.mark.parametrize("result_type", ["matrix", "vector"])
+def test_format_loki_empty_metric_query_is_no_data(result_type):
+    data: JsonObject = {"data": {"resultType": result_type, "result": []}}
+    assert metrics.format_loki(data) == "no data"
+
+
 # A `docker exec <arr> curl -H "X-Api-Key: <hex>" …/api/… | python3` pipeline
 # both prompts AND leaks the key into argv / shell history / the log.
 

@@ -29,6 +29,15 @@ from _k8s_render import rendered_docs
 
 _POD_KINDS = {"Deployment", "DaemonSet", "StatefulSet"}
 
+_EXPORTARR = (
+    "metrics sidecar; readiness would let a failed scrape gate the app's Service. Its shell loop "
+    "keeps the container running through a failed start, and ScrapeTargetDown reports it"
+)
+_EXPORTARR_LIVENESS = (
+    "its shell loop restarts an exporter that exits; a liveness restart for the same failure "
+    "would take the app out of its Service, and ScrapeTargetDown reports one that hangs"
+)
+
 # (role, container) -> why this container has no readinessProbe.
 _NO_READINESS = {
     # A sidecar probe gates the whole pod's Service, since pod Ready is the AND of all containers.
@@ -54,24 +63,24 @@ _NO_READINESS = {
         "crowdsec",
         "crowdsec-jobs",
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "
-    "LAPI out of its Service, so each job pages through its own pod-producers rule instead",
-    # A readinessProbe on an exporter would pull its *arr out of its own Service, so monitoring
-    # would take down what it monitors.
-    ("sonarr", "exportarr"): "metrics sidecar; readiness would gate sonarr's Service",
-    ("radarr", "exportarr"): "metrics sidecar; readiness would gate radarr's Service",
-    ("lidarr", "exportarr"): "metrics sidecar; readiness would gate lidarr's Service",
+    "LAPI out of its Service, so each job pages through its own pod-producers rule instead. Each "
+    "job is a child process, so one that fails ends no container, but an OOM kill takes the "
+    "scheduler too: crowdsec_k8s_jobs_mem_limit is twice the peak for that reason. A start fails "
+    "only on an import or a port bind, which no key, secret or outage changes",
+    ("sonarr", "exportarr"): _EXPORTARR,
+    ("radarr", "exportarr"): _EXPORTARR,
+    ("lidarr", "exportarr"): _EXPORTARR,
+    ("prowlarr", "exportarr"): _EXPORTARR,
     (
         "slskd",
         "soularr",
-    ): "a poll loop with no port; readiness would gate slskd's Service",
+    ): "a poll loop with no port; readiness would gate slskd's Service. The image's run.sh "
+    "ignores each run's exit status and sleeps, so a bad key or an absent Lidarr ends no "
+    "container",
     (
         "tft-assistant",
         "tft-assistant-crawler",
     ): "a crawl loop with no port; the web container beside it carries the page's probe",
-    (
-        "prowlarr",
-        "exportarr",
-    ): "metrics sidecar; readiness would gate prowlarr's Service",
     # A startupProbe already gates Service publication.
     ("valheim", "valheim"): "startupProbe (grep /proc/net/udp+udp6) already gates the "
     "Service; UDP has no LISTEN state so tcpSocket is impossible anyway, and a connect "
@@ -122,12 +131,19 @@ _NO_READINESS = {
     (
         "vault-mcp",
         "livesync-cli",
-    ): "a sync daemon that serves nothing, so no Service routes to it",
+    ): "a sync daemon with no endpoint to probe. The Service does route to its pod, and a daemon "
+    "that keeps exiting takes the MCP server out of it on purpose: the server would answer from "
+    "a stale or part-empty vault and accept writes that reach no device. "
+    "K8sContainerCrashLooping reports it",
 }
 
 
 # (role, container) -> why this container has no livenessProbe.
 _NO_LIVENESS = {
+    ("sonarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("radarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("lidarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("prowlarr", "exportarr"): _EXPORTARR_LIVENESS,
     (
         "traefik",
         "crowdsec-agent",
@@ -196,10 +212,6 @@ _LIVENESS_REQUIRED = frozenset(
         ("observability", "grafana"),
         ("observability", "loki"),
         ("observability", "tempo"),
-        ("sonarr", "exportarr"),
-        ("radarr", "exportarr"),
-        ("lidarr", "exportarr"),
-        ("prowlarr", "exportarr"),
     }
 )
 

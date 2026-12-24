@@ -156,6 +156,10 @@ def test_squid_binds_the_proxy_address_logs_to_a_file_and_never_to_syslog(box):
     assert starts == [f"ExecStart=/usr/sbin/squid --foreground -YC -f {SQUID_CONF}"]
 
 
+def test_squid_waits_three_seconds_for_open_tunnels_when_it_stops(box):
+    assert "\nshutdown_lifetime 3 seconds\n" in rendered(box, SQUID_CONF)
+
+
 def test_both_sessions_send_their_traffic_through_the_proxy(box):
     host_vars: dict = as_object(
         yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"

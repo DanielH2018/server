@@ -1,4 +1,4 @@
-"""Fields of a Kustomization as `kubectl get -o json` lists it: its origin commit, Ready, edges.
+"""Fields of a Kustomization as `kubectl get -o json` lists it: origin commit, Ready, edges.
 
 `promote.py land-wait` reads them off the live list (`wait.py`), and `verify` and the chained
 timeout read the `dependsOn` graph off a bundle's documents in the same shape. Every reader
@@ -32,6 +32,21 @@ def is_ready(kustomization: dict) -> bool:
     """Whether the Kustomization's `Ready` condition reads `True`."""
     ready = parse_conditions(kustomization).get("Ready", NO_CONDITION)
     return ready.status is ConditionStatus.TRUE
+
+
+def health_check_failed(kustomization: dict) -> bool:
+    """Whether the Kustomization's last health check ran to an end and failed.
+
+    A kustomize-controller that stops mid-check reports `context canceled`, which judges
+    nothing. The stop can cancel its last status write too, and then `Ready` stays `Unknown`,
+    as it does while the next controller runs the check again.
+    """
+    ready = parse_conditions(kustomization).get("Ready", NO_CONDITION)
+    return (
+        ready.status is ConditionStatus.FALSE
+        and ready.reason == "HealthCheckFailed"
+        and not ready.message.endswith("context canceled")
+    )
 
 
 def kustomization_name(kustomization: dict) -> str:

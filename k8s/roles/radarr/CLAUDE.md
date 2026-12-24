@@ -8,8 +8,8 @@ when both paths share one mount.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/radarr` (built here), `ghcr.io/onedr0p/exportarr`
-  (`k8s_exportarr_image`)
+- **Images:** `ghcr.io/danielh2018/radarr` (built here), `alpine` (`k8s_alpine_image`),
+  `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
 - **Route:** `radarr.<domain>` · `radarr.local.<domain>`, Authelia one_factor
 - **Claims:** `radarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -20,12 +20,9 @@ when both paths share one mount.
 - **Port:** 7878
 - **Persists:** `radarr-config` PVC (`longhorn`, ~30Mi) — `radarr.db` holds the library and
   absolute root-folder paths. Also mounts `media-data` (`radarr_k8s_media_claim`), shared RWX.
-- **striptracks** strips unwanted audio and subtitle tracks on import. The image built from
-  `templates/Dockerfile.j2` carries its scripts and packages, because a read-only root skips
-  `DOCKER_MODS`.
-- **The root filesystem is read-only, and the image sets abc's uid** to the estate's, so
-  radarr can import into the estate-owned movie folders. `k8s/roles/sonarr/CLAUDE.md` has the
-  detail, since the Deployment shape is shared.
+- **The root filesystem is read-only, and the image built from `templates/Dockerfile.j2` sets
+  abc's uid** to the estate's, so radarr can import into the estate-owned movie folders.
+  `k8s/roles/sonarr/CLAUDE.md` has the detail, since the Deployment shape is shared.
 - Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
   Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `radarr-snapshot` Job snapshots `radarr-config` before each revision applies**.

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-23 18:17 UTC
-generated_sha: a2fc21714
+generated_at: 2026-12-24 06:17 UTC
+generated_sha: acf487ed1
 ---
 
 !!! warning "Generated file — do not edit"
@@ -33,8 +33,8 @@ Raspberry Pi, and the only remaining Docker host. LAN-only utilities.
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.139` |
-| Host package | `homelab-daniel-pi` (25 components) |
-| Services declared | 2 |
+| Host package | `homelab-daniel-pi` (26 components) |
+| Services declared | 1 |
 | Has Docker | yes |
 
 ## daniel-server

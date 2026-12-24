@@ -29,6 +29,7 @@ from pathlib import Path
 from lib.cli_help import ArgumentParser
 from lib.git import git
 from lib.repo_paths import REPO
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 DOLLAR_REF = re.compile(r"""(\buses:[ \t]*["']?)\$/""")
 WORKFLOWS = Path(".github/workflows")
@@ -55,7 +56,7 @@ def copy_rewritten(root: Path, dest: Path) -> int:
 
 def lint(args: list[str], root: Path = REPO) -> int:
     """Run actionlint with `args` over the rewritten copy of `root`; return its exit code."""
-    with tempfile.TemporaryDirectory(prefix="actionlint-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="actionlint-", dir=SCRATCH_ROOT) as tmp:
         dest = Path(tmp)
         if not copy_rewritten(root, dest):
             print(

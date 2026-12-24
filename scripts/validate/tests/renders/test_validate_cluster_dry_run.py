@@ -4,6 +4,7 @@ Run: uv run pytest scripts/validate/tests/renders/test_validate_cluster_dry_run.
 """
 
 import subprocess
+import tempfile
 from pathlib import Path
 
 from lib import yaml_fast
@@ -103,3 +104,10 @@ def test_a_kubectl_refusal_is_the_exit_code() -> None:
 
 def test_a_refused_policy_create_is_the_exit_code() -> None:
     assert _run(returncodes=(0, 1))[0] == 1
+
+
+def test_the_render_is_written_on_disk(monkeypatch) -> None:
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill. A temporary
+    # directory made with no `dir=` fails here.
+    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
+    assert _run()[0] == 0

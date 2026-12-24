@@ -51,6 +51,7 @@ from validate.host_packages import fetch_tools
 from validate.validate_lib.bootstrap_plan import SCRIPT, kit_pins, script_value
 from validate.validate_lib.host_container import CaseFailed, expect
 from validate.validate_lib.host_fixtures import run_logged
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 import homelab_tool_fetch
 
@@ -305,7 +306,7 @@ def cmd_stock(kit: Path) -> int:
         )
         return USAGE_ERROR
     kit.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="bootstrap-kit-"))
+    work = Path(tempfile.mkdtemp(prefix="bootstrap-kit-", dir=SCRATCH_ROOT))
     try:
         stock(kit, REPO, work, ARCHES, work / "downloads", release_k3s)
     except (CaseFailed, OSError, subprocess.CalledProcessError) as exc:
