@@ -2,19 +2,21 @@
 
 A deploy tag names a ROLE, not a workload. The mapping is rendered from the role's own
 manifests rather than listed, so these tests are mostly a derived corpus over the whole k8s
-tree. `health_render.rendered_docs` renders each role once per process, so every reader of
-the full-tree render lives in this one module (`--dist loadscope` keeps a module on one xdist
-worker) and the first test pays the render for the rest.
+tree. `health_render.rendered_docs` parses each role once per process, so every reader of
+the full tree lives in this one module (`--dist loadscope` keeps a module on one xdist
+worker). The renders themselves come from the run's shared one.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py
 """
 
 import collections
 
+from _k8s_render import sharing_tag_renders
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
 from lib.k8s_roles import SKIP_ROLES
 from lib.repo_paths import K8S_ROLES
+from renderer.renderer_lib import cluster
 
 # The role to workload mapping is derived; what is pinned is the two ways it can silently SHRINK.
 
@@ -73,10 +75,11 @@ def _resolved():
     """{role: [(namespace, kind, name)]} for every k8s role the resolver handles."""
     roles = sorted(d.name for d in K8S_ROLES.iterdir() if d.is_dir())
     out = {}
-    for role in roles:
-        targets = health.role_workload_targets(role, _DEFAULT_NS)
-        if targets is not None:
-            out[role] = targets
+    with sharing_tag_renders(cluster):
+        for role in roles:
+            targets = health.role_workload_targets(role, _DEFAULT_NS)
+            if targets is not None:
+                out[role] = targets
     return out
 
 

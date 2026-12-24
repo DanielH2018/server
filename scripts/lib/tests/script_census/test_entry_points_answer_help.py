@@ -48,7 +48,7 @@ import pytest
 
 from lib.cli_help import HELP_FLAGS, answer_help, wants_help
 from lib.repo_paths import REPO, SCRIPTS
-from lib.script_classify import _has_main_guard, by_name, classify, file_text
+from lib.script_classify import _has_main_guard, by_name, file_text
 
 # Non-vacuity: the census reads the tree, so a classifier change or a directory move can empty
 # it, and `all(...)` over nothing passes. The first five are the shapes the census must keep --
@@ -94,7 +94,7 @@ def _entry_points():
     return entry_points
 
 
-def _classified_entry_points():
+def _classified_entry_points(verdicts):
     """The census as `classify` derives it: everything it does not call a library.
 
     A library with its own `__main__` guard counts too. `_has_main_guard` is the
@@ -105,7 +105,7 @@ def _classified_entry_points():
     paths = by_name(SCRIPTS)
     return {
         name: paths[name]
-        for name, (kind, _why) in classify().items()
+        for name, (kind, _why) in verdicts.items()
         if kind != "library"
         or (name in paths and _has_main_guard(file_text(paths[name])))
     }
@@ -169,9 +169,9 @@ def test_the_census_still_finds_the_entry_points_it_is_measured_against():
     assert len(ENTRY_POINTS) >= 70, len(ENTRY_POINTS)
 
 
-def test_the_census_agrees_with_the_classifier():
+def test_the_census_agrees_with_the_classifier(live_verdicts):
     """The cheap collection-time census names exactly the entry points `classify` derives."""
-    classified = _classified_entry_points()
+    classified = _classified_entry_points(live_verdicts)
     assert set(ENTRY_POINTS) == set(classified), (
         f"collected but classified a library: {sorted(set(ENTRY_POINTS) - set(classified))}; "
         f"classified an entry point but not collected: "

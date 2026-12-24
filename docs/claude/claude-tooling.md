@@ -739,10 +739,15 @@ file.
 `scripts/validate/alert_conventions.py` lists each rule in its docstring.
 
 The hook runs the tool calls in parallel, one per CPU. It splits each rule-test file into
-parts by test group, because `promtool` runs a file's groups one after another
-(`scripts/validate/validate_lib/rule_test_parts.py`). A failing part is reported under its
-source file with the 1-based numbers of the groups it held. To rerun them by hand, run the
-source file whole.
+parts by test group, because `promtool` runs a file's groups one after another. Each part gets a
+copy of the rule file with only the rules its groups can observe: the alerts they name, and the
+recording rules those read (`scripts/validate/validate_lib/rule_test_parts.py:observable_rules`).
+A failing part is reported under its source file with the 1-based numbers of the groups it held.
+To rerun them by hand, run the source file whole.
+
+A cut part can miss one fault: a rule that fails to evaluate on the input of a group that names
+another alert. The nightly sweep runs `scripts/validate/alert_rules.py --every-rule`, which
+evaluates every rule in every group.
 
 At commit, the hook skips a rule-test file that already passed. The file runs again when the
 content of one of its inputs changes: the test file, a rule file it names, the splitter or the

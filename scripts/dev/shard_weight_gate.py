@@ -18,9 +18,8 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from dev import tested_tree
+from dev import module_weights, tested_tree
 from lib import gh as gh_mod
-from lib import suite_tables
 from lib.repo_paths import REPO
 
 from lib import host_modules
@@ -229,7 +228,6 @@ _COMPILE_LINE = re.compile(
 REFERENCE_COMPILE_SECONDS_PER_FILE = 0.00085
 # A compile faster than this found its bytecode already built, so it measures no CPU.
 _COLD_COMPILE_FLOOR_SECONDS_PER_FILE = 0.0002
-RUNNER_WEIGHTS_PATH = suite_tables.weights_path()
 # A measurement within this ratio of the recorded seconds is noise.
 DRIFT_RATIO = 1.5
 # An entry within this many seconds of its measurement stays, whatever the ratio.
@@ -324,19 +322,8 @@ def runner_weights(reports: list[str]) -> dict[str, float]:
     return {m: round(statistics.median(v), 2) for m, v in sorted(seen.items())}
 
 
-def load_runner_weights(path: Path = RUNNER_WEIGHTS_PATH) -> dict[str, float]:
-    """The table at `path`, or an empty one when it is missing or is no such table.
-
-    With no weights every module costs the same, so the split is even by count.
-    """
-    try:
-        return {k: float(v) for k, v in json.loads(path.read_bytes()).items()}
-    except OSError, ValueError, TypeError, AttributeError:
-        return {}
-
-
 def write_runner_weights(
-    reports: list[str], keep: list[str], path: Path = RUNNER_WEIGHTS_PATH
+    reports: list[str], keep: list[str], path: Path = module_weights.PATH
 ) -> dict[str, float]:
     """Rewrite the runner table from `reports`, for the modules in `keep`; return it.
 
@@ -358,7 +345,7 @@ def _write_weights(table: dict[str, float], path: Path) -> None:
 
 
 def refresh_runner_weights(
-    reports: list[str], keep: list[str], path: Path = RUNNER_WEIGHTS_PATH
+    reports: list[str], keep: list[str], path: Path = module_weights.PATH
 ) -> list[str]:
     """Merge the medians in `reports` into the runner table; return the modules it wrote.
 
@@ -373,7 +360,7 @@ def refresh_runner_weights(
             "no durations line in any report, so there is nothing to record"
         )
     kept = set(keep)
-    table = {m: s for m, s in load_runner_weights(path).items() if m in kept}
+    table = {m: s for m, s in module_weights.load(path).items() if m in kept}
     moved = sorted(
         m
         for m, s in measured.items()

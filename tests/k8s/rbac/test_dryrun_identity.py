@@ -13,6 +13,7 @@ from functools import cache
 from _admission_cel import verdicts
 from _helpers import REPO, load_defaults
 from _k8s_render import render_role_template
+from render_share import placeholder_renderer
 from lib import yaml_fast
 from lib.json_types import as_object
 from validate.cluster_dry_run import (
@@ -67,7 +68,7 @@ def _ungranted(
 
 @cache
 def _full_selection() -> Selection:
-    return render_selection(None)
+    return render_selection(None, placeholder_renderer())
 
 
 def _kinds(docs: list[dict]) -> set[tuple[str, str]]:

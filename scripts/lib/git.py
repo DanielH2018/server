@@ -22,6 +22,7 @@ import subprocess
 import tarfile
 import tempfile
 from collections.abc import Collection, Iterable
+from glob import translate
 from pathlib import Path, PurePosixPath
 
 
@@ -145,6 +146,16 @@ def _ls_files_args(
     return ("ls-files", "-z", "--", *includes, *excludes)
 
 
+def _full_match(glob: str) -> re.Pattern[str]:
+    """`PurePosixPath.full_match` for `glob`, compiled once.
+
+    `full_match` keeps 512 compiled globs, so a longer list compiles every glob again for
+    every path.
+    """
+    pattern = str(PurePosixPath(glob))
+    return re.compile(translate(pattern, recursive=True, include_hidden=True, seps="/"))
+
+
 def tracked_matching(
     repo: Path, *globs: str, skip_dirs: Collection[str] = ()
 ) -> list[Path]:
@@ -160,13 +171,14 @@ def tracked_matching(
     if not globs:
         return []
     listed = git(*_ls_files_args(globs, skip_dirs), cwd=repo).stdout
-    paths = (PurePosixPath(path) for path in listed.split("\0") if path)
+    matchers = [_full_match(glob).match for glob in globs]
     return sorted(
         repo / path
-        for path in paths
-        if any(path.full_match(glob) for glob in globs)
+        for path in listed.split("\0")
+        if path
+        and any(matches(path) for matches in matchers)
         # The excludes miss a skipped name inside a glob's own literal directory.
-        and not set(skip_dirs) & set(path.parts[:-1])
+        and not set(skip_dirs) & set(path.split("/")[:-1])
     )
 
 

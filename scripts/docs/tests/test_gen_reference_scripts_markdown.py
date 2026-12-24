@@ -21,9 +21,14 @@ def _write(path, body):
 
 
 @pytest.fixture(scope="module")
-def live_page():
+def live_page(live_verdicts):
     """The page as the docs-refresh cron would write it from the tree at HEAD."""
-    return g.render_markdown(g.build_rows())
+    return g.render_markdown(g.build_rows(verdicts=live_verdicts))
+
+
+def _rows(scripts):
+    """`build_rows` over a synthetic tree, classified against that tree alone."""
+    return g.build_rows(scripts, repo=scripts)
 
 
 @pytest.mark.parametrize(
@@ -58,7 +63,7 @@ def test_the_live_page_names_a_lib_modules_family_named_test(live_page, path, te
 
 def test_markdown_opens_with_the_provenance_banner(tmp_path):
     _write(tmp_path / "probe.py", '"""Summary."""\n')
-    out = g.render_markdown(g.build_rows(tmp_path))
+    out = g.render_markdown(_rows(tmp_path))
     assert out.startswith("---\n")
     assert "generated_from: scripts/docs/reference/scripts.py" in out
 
@@ -68,7 +73,7 @@ def test_the_tests_column_credits_only_a_test_named_after_the_script(tmp_path):
     _write(tmp_path / "probe.py", '"""Summary."""\n')
     _write(tmp_path / "tested.py", '"""Summary."""\n')
     _write(tmp_path / "tests" / "test_tested.py", "import probe\nimport tested\n")
-    out = g.render_markdown(g.build_rows(tmp_path))
+    out = g.render_markdown(_rows(tmp_path))
     assert re.search(r"^\| `[^`]*/probe\.py` .*\| — \| — \|$", out, re.MULTILINE)
     assert re.search(
         r"^\| `[^`]*/tested\.py` .*\| `test_tested\.py` \|", out, re.MULTILINE
@@ -78,7 +83,7 @@ def test_the_tests_column_credits_only_a_test_named_after_the_script(tmp_path):
 def test_markdown_escapes_a_pipe_in_a_summary(tmp_path):
     """A summary is free text; a literal pipe would silently add a column."""
     _write(tmp_path / "p.py", '"""Reads a | b."""\n')
-    out = g.render_markdown(g.build_rows(tmp_path))
+    out = g.render_markdown(_rows(tmp_path))
     assert r"Reads a \| b." in out
 
 
@@ -86,7 +91,7 @@ def test_the_directory_column_is_the_top_level_subdirectory(tmp_path):
     """The page's Directory filter groups `docs/reference/x.py` with `docs/y.py`."""
     _write(tmp_path / "docs" / "reference" / "deep.py", '"""Summary."""\n')
     _write(tmp_path / "loose.py", '"""Summary."""\n')
-    rows = {r["name"]: r for r in g.build_rows(tmp_path)}
+    rows = {r["name"]: r for r in _rows(tmp_path)}
     assert rows["deep.py"]["directory"] == "docs"
     assert rows["loose.py"]["directory"] == g.TOP_LEVEL
     out = g.render_markdown(list(rows.values()))
@@ -98,6 +103,6 @@ def test_the_directory_column_is_the_top_level_subdirectory(tmp_path):
 def test_markdown_ends_with_exactly_one_newline(tmp_path):
     """A second newline makes end-of-file-fixer rewrite the page and abort the cron."""
     _write(tmp_path / "probe.py", '"""Summary."""\n')
-    out = g.render_markdown(g.build_rows(tmp_path))
+    out = g.render_markdown(_rows(tmp_path))
     assert out.endswith("\n")
     assert not out.endswith("\n\n")

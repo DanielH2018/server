@@ -190,6 +190,8 @@ def test_with_no_run_id_one_process_computes_once_and_copies_each_call(
 KNOWN_CONSUMERS = frozenset(
     {
         "scripts/renderer/tests/bundle/test_renderer_collision_census.py",
+        "scripts/renderer/tests/bundle/test_renderer_crd_census.py",
+        "tests/k8s/rbac/test_dryrun_identity.py",
         "scripts/renderer/tests/secrets/test_renderer_env_secret_restart.py",
         "scripts/renderer/tests/manifests/test_renderer_restart.py",
         "scripts/renderer/tests/secrets/test_renderer_secret_checks_tree.py",
