@@ -25,6 +25,14 @@ LAST_SUCCESS = "/var/lib/homelab-updater/last_success"
 HOLD = "/var/lib/homelab-updater/hold"
 RETRY_DELAY_DROPIN = "/etc/apt/apt.conf.d/90-test-retry-delay"
 RETRY_DELAY_CAP = 'Acquire::Retries::Delay::Maximum "1";'
+POSTINST_TRIM_CONFIG = "/etc/dpkg/dpkg.cfg.d/90-test-postinst-trim"
+AIDE_SNIPPETS = "/usr/share/aide/config/aide/aide.conf.d"
+# aide-common's postinst starts a unit that runs a 10_ snippet, so those stay.
+POSTINST_TRIM = (
+    f"path-exclude={AIDE_SNIPPETS}/*",
+    f"path-include={AIDE_SNIPPETS}/10_*",
+    "path-exclude=/usr/share/rkhunter/scripts/rkhupd.sh",
+)
 # apt options that read the test repository's homelab.sources alone, not the image's mirror.
 HOMELAB_APT = (
     "-o Dir::Etc::sourcelist=sources.list.d/homelab.sources -o Dir::Etc::sourceparts=-"
@@ -207,6 +215,17 @@ class Container:
         costs about 10, and a flaky mirror still gets all ten retries.
         """
         self.ok(f"echo {shlex.quote(RETRY_DELAY_CAP)} > {RETRY_DELAY_DROPIN}")
+
+    def trim_postinsts(self) -> None:
+        """Keep dpkg from unpacking what two Ubuntu postinsts spend half a node's install on.
+
+        aide-common's postinst registers each of its 240-odd config snippets with ucf, one at a
+        time. No homelab package reads them: aide-scan ships its own aide.conf. rkhunter's
+        postinst builds the file baseline through rkhupd.sh, and tolerates its absence.
+        homelab-rkhunter-propupd.service builds the same baseline once apt's transaction ends.
+        """
+        lines = " ".join(map(shlex.quote, POSTINST_TRIM))
+        self.ok(f"printf '%s\\n' {lines} > {POSTINST_TRIM_CONFIG}")
 
     def log_size(self) -> int:
         return int(self.ok(f"touch {SERVER_LOG}; stat -c %s {SERVER_LOG}"))

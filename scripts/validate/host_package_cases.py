@@ -280,6 +280,7 @@ class Cases:
         )
         try:
             container.boot(self.python)
+            container.trim_postinsts()
         except (CaseFailed, subprocess.SubprocessError) as exc:
             self.failed.append(f"boot {label}")
             print(f"[FAIL] {container.name}: boot: {exc}", file=sys.stderr)
