@@ -30,6 +30,10 @@ SELF = "scripts/dev/autodeploy_renovate_paths.py"
 RENOVATE = REPO / "renovate.json"
 
 # Each rule is found by the fixed prefix of its groupName.
+# DECIDED: only these two rules are generated, and the per-package `manual` rules stay hand-written
+# (operator, 2026-12-24). Each of those holds its own reason, grouping and schedule, and
+# tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py fails when one
+# lacks or wrongly carries `k8s_autodeploy: false`.
 MANUAL_GROUP_PREFIX = "k8s images (manual — k8s_autodeploy: false"
 DOCKERFILE_MANUAL_GROUP_PREFIX = "k8s base images (manual — k8s_autodeploy: false"
 
