@@ -141,8 +141,11 @@ def _apt_only_without_working_copies(run: str) -> bool:
 def _apt_cache_problems(action: Workflow) -> list[str]:
     cache = _action_step(action, CACHE_STEP)
     found = []
-    if IMAGE_VERSION not in str((cache.get("with") or {}).get("key", "")):
+    key = str((cache.get("with") or {}).get("key", ""))
+    if IMAGE_VERSION not in key:
         found.append("the cache key does not carry the runner image version")
+    if "${{ runner.arch }}" not in key:
+        found.append("the cache key does not carry the runner's architecture")
     if IMAGE_VERSION not in str(cache.get("if", "")):
         found.append("the cache step runs on a runner that names no image version")
     return found
@@ -347,14 +350,18 @@ PYTEST_SWEEP_ROWS = (
                 "A leg copies the binaries apt-get installed into `$RUNNER_TEMP/pinned/apt-tools`, "
                 "and a later leg installs those copies instead of running apt-get (#8684). The "
                 "copies link against the image's own libraries, so the cache key carries the "
-                "image version. A runner that names no image version skips the cache step."
+                "image version, and the architecture, because pull requests run on arm64 and the "
+                "nightly sweep on x64. A runner that names no image version skips the cache step."
             ),
             offence=judge(_apt_cache_problems),
             red=mutants(
                 PYTEST_TOOLS,
                 a_key_without_the_image_version=lambda a: _action_step(a, CACHE_STEP)[
                     "with"
-                ].update(key="apt-tools-${{ runner.os }}"),
+                ].update(key="apt-tools-${{ runner.arch }}"),
+                a_key_without_the_architecture=lambda a: _action_step(a, CACHE_STEP)[
+                    "with"
+                ].update(key=f"apt-tools-{IMAGE_VERSION}"),
                 a_cache_step_with_no_image_condition=lambda a: _action_step(
                     a, CACHE_STEP
                 ).pop("if"),

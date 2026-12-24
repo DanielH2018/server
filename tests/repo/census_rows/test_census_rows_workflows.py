@@ -9,6 +9,7 @@ Run: uv run pytest tests/repo/census_rows/test_census_rows_workflows.py
 """
 
 import pytest
+from _arm_cache_workflow_rows import ARM_CACHE_ROWS
 from _ci_bundle_scan_row import BUNDLE_SCAN_MATCHES_PROMOTE
 from _ci_handoff_workflow_rows import HANDOFF_ROWS
 from _ci_job_rows import CI_JOB_ROWS
@@ -31,6 +32,7 @@ from _workflow_rows import WORKFLOW_ROWS
 
 ROWS = (
     *WORKFLOW_ROWS,
+    *ARM_CACHE_ROWS,
     *PROMOTE_ROWS,
     *PROMOTE_RENDER_ROWS,
     *PROMOTE_VERIFY_ROWS,

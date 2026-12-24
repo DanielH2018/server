@@ -1,0 +1,37 @@
+name: arm-caches
+
+# Saves on master the caches that ci.yml's pytest legs restore on arm64. A pull request reads its
+# own caches and master's, and no other master run sets this toolchain up on arm64. Without them
+# every leg of every PR compiles common-expression-language, which has no arm64 wheel for this
+# Python, and fetches the test tools again.
+#
+# It runs on every push, because a warm run takes seconds and a list of the files behind each cache
+# key would go stale. It is not a ci.yml job: promote starts when that workflow ends.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: arm-caches
+  cancel-in-progress: false
+
+jobs:
+  save:
+    # A cache saved from another branch is one no pull request reads.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      UV_NO_GROUP: lint  # names the uv cache, as in ci.yml's pytest job
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: $/.github/actions/pytest-tools

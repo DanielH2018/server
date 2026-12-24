@@ -42,7 +42,10 @@ def _released(worktree=WT, created=None):
     return operator_comment(release_comment(worktree, "t", None), **fields)
 
 
-def _tree(locked=True, reason="claude session x (pid 1 start 1)", branch=WT):
+DEAD_OWNER = "claude session x (pid 999999 start 999999)"
+
+
+def _tree(locked=True, reason=DEAD_OWNER, branch=WT):
     return Worktree(
         path=PATH, head="abc1234", branch=branch, locked=locked, lock_reason=reason
     )
@@ -62,15 +65,8 @@ def test_claim_is_stale_when_its_worktree_is_gone():
     assert "no worktree" in reason
 
 
-def test_claim_is_live_when_its_worktree_exists_and_is_dirty():
-    live, reason = claim_is_live(WT, [_tree()], dirty=_always, merged=_never)
-    assert live is True
-    assert "uncommitted" in reason
-
-
 def test_claim_is_not_stale_when_its_worktree_is_dirty_with_a_dead_owner():
-    dead = _tree(reason="claude session x (pid 999999 start 999999)")
-    live, reason = claim_is_live(WT, [dead], dirty=_always, merged=_never)
+    live, reason = claim_is_live(WT, [_tree()], dirty=_always, merged=_never)
     assert live is True
     assert "uncommitted" in reason
 
@@ -257,7 +253,7 @@ def test_claim_is_stale_when_locked_with_dead_owner_clean_and_merged():
     This is the steady state of a worktree whose session died after its PR landed.
     It must be judged STALE so `reap` can release the claim.
     """
-    dead_owner = _tree(reason="claude session x (pid 999999 start 999999)", locked=True)
+    dead_owner = _tree(reason=DEAD_OWNER, locked=True)
     live, reason = claim_is_live(WT, [dead_owner], dirty=_never, merged=_always)
     assert live is False
     assert "lock owner is dead" in reason
