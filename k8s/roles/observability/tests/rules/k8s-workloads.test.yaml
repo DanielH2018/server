@@ -575,7 +575,7 @@ tests:
               description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
-  # K8sNodesUnbalanced, with the memory requests in GiB of the 2026-12-23 outage. daniel-server
+  # K8sNodesUnbalanced, with the shares a real outage left: 99% against 10%. daniel-server
   # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
   - interval: 1m
     input_series:
