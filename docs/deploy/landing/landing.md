@@ -1496,7 +1496,8 @@ Neither shows `batched`, because it is a part of `turn_wait` and would count twi
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
 only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`
 and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its three waits and
-its `batched` start at the parent's. A batch member whose grading moved to a fresh checkout therefore reads its
+its `batched` start at the parent's. It also starts from the parent's merge, so a grading landing
+stopped before its own first read of the PR still records `rerun`. A batch member whose grading moved to a fresh checkout therefore reads its
 whole time from arm to merge. Its two merge budgets and its `LAND_DEADLINE` cap still count
 from the checkout's own start, as they did before the line carried the parent's time.
 

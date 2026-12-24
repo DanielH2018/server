@@ -27,8 +27,9 @@ the lock back names the log its output goes to.
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
 and its `turn_wait`, `serial_wait`, `yield_wait`, `batch`, `batched` and `drain_wait` start at
-the parent's. Its
-`t_start` stays its own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
+the parent's. A PR the parent saw merged starts the child's `t_merged`, so a child stopped
+before its own first read of the PR still records that the PR merged. Its `t_start` stays its
+own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
 
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
@@ -71,7 +72,7 @@ TURN_FD_ENV = "LAND_TURN_FD"
 PR_LOCK_FD_ENV = "LAND_PR_LOCK_FD"
 # The detached parent's log, which a child landing names when it takes the PR lock back.
 PR_LOCK_LOG_ENV = "LAND_PR_LOCK_LOG"
-# The parent landing's elapsed seconds and waits, which the child's ledger starts from.
+# The parent landing's elapsed seconds, waits and merge, which the child's ledger starts from.
 LEDGER_ENV = "LAND_PARENT_LEDGER"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
 CHILD_ENV = "LAND_FRESH_CHILD"
@@ -149,11 +150,12 @@ class Stopped(KeyboardInterrupt):
 def parent_ledger(ledger: "Ledger", now: float) -> str:
     """`LEDGER_ENV`'s value for a child of the landing `ledger` records, at clock time `now`.
 
-    One `name=<int>` field per value, space-separated; a wait the ledger never recorded is left
-    out.
+    One `name=<int>` field per value, space-separated; a value the ledger never recorded is left
+    out. `merged` is the seconds since the merge.
     """
     fields = {
         "elapsed": int(now - ledger.t_start) + ledger.inherited_s,
+        "merged": None if ledger.t_merged is None else int(now - ledger.t_merged),
         "turn_wait": ledger.turn_wait,
         "serial_wait": ledger.serial_wait,
         "yield_wait": ledger.yield_wait,
@@ -167,8 +169,8 @@ def parent_ledger(ledger: "Ledger", now: float) -> str:
 def inherit_ledger(ledger: "Ledger") -> None:
     """Start `ledger` from the parent's that `LEDGER_ENV` carries.
 
-    Sets `inherited_s` to the parent's elapsed seconds and each wait the parent passed, and
-    leaves `t_start` alone. A field that is not a whole number is skipped, and `ledger` is left
+    Sets `inherited_s` to the parent's elapsed seconds, `t_merged` to when the parent saw the PR
+    merged, and each wait the parent passed, and leaves `t_start` alone. A field that is not a whole number is skipped, and `ledger` is left
     alone when no parent passed one. Removes the variable, so no landing this one starts counts
     them again.
     """
@@ -179,6 +181,8 @@ def inherit_ledger(ledger: "Ledger") -> None:
         if value.isdigit()
     }
     ledger.inherited_s = values.get("elapsed", ledger.inherited_s)
+    if "merged" in values:
+        ledger.t_merged = ledger.t_start - values["merged"]
     if "turn_wait" in values:
         ledger.turn_wait = values["turn_wait"]
     ledger.serial_wait = values.get("serial_wait", ledger.serial_wait)

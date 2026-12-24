@@ -370,6 +370,28 @@ def test_a_landing_stopped_once_its_fresh_checkouts_landing_runs_records_no_endi
     assert not annotations(calls)
 
 
+def test_a_grading_landing_stopped_at_its_first_read_records_that_its_pr_needs_a_rerun(
+    monkeypatch,
+):
+    from deploy_tools import land
+
+    def stopped(*args, **kwargs):
+        raise fresh.Stopped(signal.SIGTERM)
+
+    tools, calls = build_tools(Fakes(stale_code=["scripts/lib/render_guard.py"]))
+    opts = Options(pr="999", primary=PRIMARY)
+    land._land(opts, tools, None, ["--pr", "999"])
+    [handed] = [c for c in calls if c[0] == "fresh_landing"]
+    monkeypatch.setenv(fresh.LEDGER_ENV, handed[2]["parent"])
+
+    tools, calls = build_tools(Fakes())
+    tools = dataclasses.replace(tools, gh_json=stopped)
+    with pytest.raises(fresh.Stopped):
+        land._land(opts, tools, None, ["--pr", "999"])
+    [ending] = [json.loads(args[1]) for op, args, _ in calls if op == "record"]
+    assert (ending["verdict"], ending["next"]) == ("aborted", "rerun")
+
+
 def test_a_landing_stopped_before_its_fresh_checkouts_landing_starts_records_its_ending():
     from deploy_tools import land
 
