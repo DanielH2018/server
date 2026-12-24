@@ -278,6 +278,18 @@ def _manager_resources(docs: list[dict], deployment: str) -> dict:
     return doc["spec"]["template"]["spec"]["containers"][0]["resources"]
 
 
+def test_kustomize_controller_alone_has_a_two_cpu_limit():
+    docs = _flux_docs()
+    limits = {
+        name: _manager_resources(docs, name)["limits"]["cpu"] for name in CONTROLLERS
+    }
+    assert limits == {
+        "kustomize-controller": "2000m",
+        "source-controller": "1000m",
+        "notification-controller": "1000m",
+    }
+
+
 def test_kustomize_controller_requests_its_measured_peak_and_keeps_the_limit():
     docs = _flux_docs()
     kustomize = _manager_resources(docs, "kustomize-controller")

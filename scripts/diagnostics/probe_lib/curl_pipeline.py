@@ -37,14 +37,13 @@ from lib.observability import (
 from diagnostics.probe_lib.core import (
     LOKI_STORE_HELP,
     LOKI_STORES,
+    loki_request_url,
     redact_log_secrets,
     scrutiny_url,
-    since_window_ns,
     pick_loki_store,
 )
 from lib.obs_api import (
     loki_labels_url,
-    loki_query_url,
     prom_query_url,
     prom_targets_url,
 )
@@ -76,14 +75,9 @@ def plan(
         if note:
             print(note, file=_sys.stderr)
         base, pin = loki_endpoint(store, k8s_endpoint, observability_loki_ip)
-        start, end = since_window_ns(
-            getattr(ns, "since", None), getattr(ns, "until", None)
-        )
         return [
             curl_argv(
-                loki_query_url(
-                    base, ns.logql, ns.limit, start=start, end=end, step=ns.step
-                ),
+                loki_request_url(base, ns),
                 timeout=getattr(ns, "timeout", None) or DEFAULT_TIMEOUT,
                 resolve=pin,
             )
