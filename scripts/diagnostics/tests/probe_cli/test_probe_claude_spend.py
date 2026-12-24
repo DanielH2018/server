@@ -27,6 +27,13 @@ COSTS = claude_spend.parse_costs(
 )
 
 
+def test_the_cost_query_reads_each_counter_before_the_window_and_across_instances():
+    query = claude_spend.cost_query(3600)
+    assert "offset 3600s" in query
+    assert query.count("max without (instance)") == 3
+    assert query.endswith("> 0")
+
+
 def test_only_an_unlabelled_desktop_session_is_split_by_the_coordinator_join():
     kinds = {
         c.session_id: claude_spend.session_kind(c, frozenset({"root", "batch"}))

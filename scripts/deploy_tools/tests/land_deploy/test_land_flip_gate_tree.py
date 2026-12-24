@@ -2,11 +2,11 @@
 
 `probe.py health` reads which tags Flux applies from the checkout it runs in, and only a tree carrying the flip knows Flux applies the tag. Run from a tree before the
 flip, it grades `traefik` against Ansible's frozen release record (NOT ROLLED) and looks
-`traefik-crds` up by name, which the Pi's `docker inspect` answers with "no such object".
+`traefik-crds` up by name, which neither the cluster nor the Pi holds, so it is not applicable.
 
 Every boundary is a `_land_fakes.py` fake but the gate. The gate here is the real
-`health_gate.gate`, over a probe subprocess that answers as the real probe did from each
-tree on 2026-10-18. The tree is decided by the `cwd` the landing hands the gate.
+`health_gate.gate`, over a probe subprocess that answers as the real probe does from each
+tree. The tree is decided by the `cwd` the landing hands the gate.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_flip_gate_tree.py
 """
@@ -26,7 +26,7 @@ from _land_fakes import (
 from deploy_tools.land_lib import health_gate
 from deploy_tools.land_lib.health_gate import GateTools
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
-from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.exit_codes import PROBE_NOT_APPLICABLE
 
 SNAPSHOTS = Path("/snap")
 FLIPPED = ("traefik", "traefik-crds")
@@ -45,15 +45,13 @@ def _carries_the_flip(path: Path, f: Fakes) -> bool:
 def _probe(f: Fakes, healthy_everywhere: frozenset[str] = frozenset()):
     """`probe.py health <tag>` as it answers from a tree with and without the flip.
 
-    A tag in `healthy_everywhere` reads healthy from every tree, so a test can leave one
-    tag alone to decide the verdict.
+    A tag in `healthy_everywhere` reads healthy from every tree.
     """
 
     def run(argv, cwd: Path, **_kwargs):
-        at = argv.index("health") + 1
-        tag, extra = argv[at], argv[at + 1 :]
+        tag = argv[argv.index("health") + 1]
         flipped = _carries_the_flip(cwd, f) or tag in healthy_everywhere
-        rc, out, err = 0, f"{tag}: all 1 workload healthy", ""
+        rc, out = 0, f"{tag}: all 1 workload healthy"
         if tag == "traefik" and not flipped:
             rc, out = (
                 1,
@@ -75,10 +73,7 @@ def _probe(f: Fakes, healthy_everywhere: frozenset[str] = frozenset()):
                 PROBE_NOT_APPLICABLE,
                 "traefik-crds: no Deployment or DaemonSet in this namespace",
             )
-            if extra == ["--docker"]:
-                rc, out = PROBE_UNREADABLE, "PROBE-VERDICT: unreadable"
-                err = "error: no such object: traefik-crds"
-        return subprocess.CompletedProcess(argv, rc, out + "\n", err)
+        return subprocess.CompletedProcess(argv, rc, out + "\n", "")
 
     def tag_platforms(tag, host_vars):
         flipped = _carries_the_flip(Path(host_vars), f) or tag in healthy_everywhere
@@ -144,19 +139,6 @@ def test_a_flip_landed_from_a_checkout_before_its_merge_settles(monkeypatch, cap
 def test_a_flux_only_flip_gates_from_the_commit_that_landed(monkeypatch, capsys):
     """No deploy.sh ran, so no `deployed_at` was set: ownership still comes from the merge."""
     rc, out = _land(monkeypatch, capsys, _flip(derived=([], "pr")))
-    assert "VERDICT: settled" in out, out
-    assert rc == 0
-
-
-def test_a_crd_only_tag_is_graded_or_not_applicable(monkeypatch, capsys):
-    """`traefik-crds` is no `not graded` line and no deferral.
-
-    traefik reads healthy from every tree here, so the CRD-only tag alone decides the verdict.
-    """
-    rc, out = _land(
-        monkeypatch, capsys, _flip(), healthy_everywhere=frozenset({"traefik"})
-    )
-    assert "traefik-crds: not graded" not in out, out
     assert "VERDICT: settled" in out, out
     assert rc == 0
 

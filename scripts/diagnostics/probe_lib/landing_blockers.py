@@ -45,12 +45,12 @@ master CI. It is computed here rather than in the mod so that the band, the mode
 system-prompt section and this command's text view cannot disagree. A blocker line carries no
 age or other value that moves each minute: the mod puts the list in the system prompt, and a
 line that changed every read would rewrite the prompt on every turn. Because that prompt is
-every session's, a line interpolates only a value with a closed shape, such as a hex SHA or a
-setup role this checkout has. The held planes are free text from deploy-ui, so the line counts
-them and the text view lists them. A source that fails is
-named in `errors` and leaves its own field `null`; it never fails the whole read.
+every session's, a line interpolates only a value with a closed shape, such as a CI
+run's URL. A source that fails is named in `errors` and leaves its own field `null`; it never
+fails the whole read.
 
-Exit code: 0 when nothing blocks a landing, 1 when something does.
+Exit code: 1 when something blocks a landing. With no blocker, 75 when `DEPLOY_HOLD` or master CI
+was not read, because the unread one may block, and 0 when both were read.
 """
 
 import argparse
@@ -76,6 +76,7 @@ from deploy_tools.land_lib.detach import (
     verdict_in,
 )
 from deploy_tools.land_lib.serial_lock import serial_landing
+from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import LANDING_HOST, host_vars_file
 from lib.repo_paths import REPO
 
@@ -490,7 +491,13 @@ def run_landing(ns: argparse.Namespace, collect: Callable[..., dict] = collect) 
         serial=lambda: serial_landing(socket.gethostname()),
     )
     print(json.dumps(snap) if ns.json else format_text(snap))
-    return 1 if snap["blockers"] else 0
+    sources = {"DEPLOY_HOLD": snap["promote"]["deploy_hold"], "master CI": snap["ci"]}
+    unread = [name for name, value in sources.items() if value is None]
+    if unread:
+        print(f"not read: {' and '.join(unread)}", file=sys.stderr)
+    if snap["blockers"]:
+        return PROBE_FAILED
+    return PROBE_UNREADABLE if unread else PROBE_OK
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -501,7 +508,7 @@ LANDING = Subcommand(
     name="landing",
     summary="what would stop a landing now, the runs in flight and the worktrees with their "
     "claims (exit 1 when something blocks)",
-    help="what would stop a landing now (hold, red master CI, owed manual planes), the "
+    help="what would stop a landing now (hold, red master CI), the "
     "runs in flight and the worktrees with their claims",
     arguments=_arguments,
     run=run_landing,

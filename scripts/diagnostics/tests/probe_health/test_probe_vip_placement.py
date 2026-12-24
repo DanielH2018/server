@@ -14,7 +14,12 @@ lists, and a probe over an empty list reports "all zero are fine" — the
 `an-optimisation-can-land-green-and-be-inert` shape.
 """
 
+import argparse
+
+import pytest
+
 from diagnostics.probe_lib import vip_placement as ph
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject
 
@@ -229,3 +234,20 @@ def test_the_probe_only_reads():
     }, "a dropped read would leave this loop passing over fewer calls"
     for args in reads:
         assert args[0] == "get"
+
+
+def test_one_failed_read_is_unreadable_not_a_stranded_vip():
+    """An EndpointSlice read that failed would leave every VIP without an endpoint."""
+    answers: dict[str, JsonObject | None] = {
+        "svc": {"items": [_svc("pihole")]},
+        "endpointslices": None,
+        "l2advertisements.metallb.io": {"items": [{"spec": {}}]},
+        "nodes": {"items": [_node("daniel-box")]},
+        "deployments,statefulsets": {"items": []},
+    }
+
+    def read(cluster, _get, kind, *_):
+        return answers[kind]
+
+    with pytest.raises(observability.Unreadable, match="get endpointslices"):
+        ph.run_vip_placement(argparse.Namespace(), read=read)

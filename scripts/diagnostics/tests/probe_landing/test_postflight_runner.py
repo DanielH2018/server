@@ -71,6 +71,22 @@ def test_an_ok_check_prints_only_in_the_count(monkeypatch, capsys):
     assert "1 of 2 §9 checks OK." in out
 
 
+def test_a_run_with_a_skipped_check_does_not_claim_every_step_verified(
+    monkeypatch, capsys
+):
+    only_checks(
+        monkeypatch,
+        [
+            ("9.1", "x", lambda: (postflight.SKIP, "not deployed here")),
+            ("9.2", "y", lambda: (postflight.OK, "fine")),
+        ],
+    )
+    assert postflight.main([]) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[-1] == "1 §9 check(s) skipped, so not verified."
+    assert "All §9" not in out
+
+
 def test_help_exits_zero_without_running_a_single_check(capsys, monkeypatch):
     # Pin the colour setting: Python 3.14's argparse colourises help when FORCE_COLOR is set and
     # splits `usage: ` into separate escape runs.
