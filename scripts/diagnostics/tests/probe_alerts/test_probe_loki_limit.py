@@ -11,7 +11,8 @@ from lib import observability
 
 def _run(result_type, entries):
     values = [[str(n), "1"] for n in range(entries)]
-    body = {"data": {"resultType": result_type, "result": [{"values": values}]}}
+    data = {"resultType": result_type, "result": [{"values": values}]}
+    body = {"status": "success", "data": data}
     client = observability.Client(fetch=lambda url, **_: json.dumps(body))
     argv = ["loki-query", '{app="x"}', "--loki", "homelab", "--limit", "5"]
     return metrics.run_query(subcommands.build_parser().parse_args(argv), client)

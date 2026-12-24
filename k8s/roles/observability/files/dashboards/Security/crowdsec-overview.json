@@ -178,7 +178,7 @@
       },
       "hiddenSeries": false,
       "id": 8,
-      "interval": "1m",
+      "interval": "4m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -279,7 +279,7 @@
       },
       "hiddenSeries": false,
       "id": 10,
-      "interval": "1m",
+      "interval": "4m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -379,7 +379,7 @@
       },
       "hiddenSeries": false,
       "id": 12,
-      "interval": "1m",
+      "interval": "4m",
       "legend": {
         "alignAsTable": true,
         "avg": false,
@@ -832,7 +832,7 @@
             "y": 3
           },
           "id": 4,
-          "interval": "1m",
+          "interval": "4m",
           "options": {
             "legend": {
               "calcs": [
@@ -900,7 +900,7 @@
             "y": 3
           },
           "id": 6,
-          "interval": "1m",
+          "interval": "4m",
           "options": {
             "legend": {
               "calcs": [
@@ -993,7 +993,7 @@
             "y": 3
           },
           "id": 18,
-          "interval": "1m",
+          "interval": "4m",
           "options": {
             "legend": {
               "calcs": [
@@ -1059,7 +1059,7 @@
             "y": 3
           },
           "id": 20,
-          "interval": "1m",
+          "interval": "4m",
           "options": {
             "legend": {
               "calcs": [

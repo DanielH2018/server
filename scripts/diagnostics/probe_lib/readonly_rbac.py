@@ -6,13 +6,16 @@ every agent session's kubectl authenticates as
 system:serviceaccount:kube-system:homelab-readonly — this is the check that notices if that
 ever widens.
 
-A probe that only checks DENIALS passes when kubectl is broken outright — no kubeconfig, no
-cluster, wrong context — because every call fails then too. `READONLY_ALLOWED` is the positive
-control: prove the tool works before reading anything into what it refuses, the same
-control-first pattern the netpol probe Jobs use.
+A call that fails in transport exits 1, as a denial does, so `rbac_answer` reads the `yes` or
+`no` that `kubectl auth can-i` prints and never the exit code. `READONLY_ALLOWED` is the positive
+control: an account that is refused everything answers a real `no` to every denied verb, so prove
+the access works before reading anything into what it refuses. The netpol probe Jobs use the same
+control-first pattern.
 """
 
 import argparse
+import subprocess
+from collections.abc import Callable
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
 
@@ -20,6 +23,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 # never reaches.
 from diagnostics.probe_lib import core
 
+from lib import observability
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.kubectl import DEFAULT_CLUSTER, kubectl, kubectl_argv
 
@@ -32,7 +36,7 @@ READONLY_DENIED = (
     ("delete", "pods"),
 )
 
-# Positive control: a probe checking only denials passes when kubectl is broken outright.
+# Positive control: a probe checking only denials passes for an account that can do nothing.
 READONLY_ALLOWED = (("get", "pods"), ("list", "deployments"))
 
 
@@ -50,8 +54,25 @@ def can_i_args(verb: str, resource: str, namespace: str) -> list[str]:
         resource,
         "-n",
         namespace,
-        "--quiet",
     ]
+
+
+def rbac_answer(proc: subprocess.CompletedProcess[str]) -> bool:
+    """Whether a finished `kubectl auth can-i` answered `yes`.
+
+    A denial prints `no`, or `no - <reason>`, on stdout. A call that never reached RBAC exits 1
+    too, with its error on stderr and no answer.
+
+    Raises:
+        observability.Unreadable: stdout does not open with either answer.
+    """
+    answer = proc.stdout.split(maxsplit=1)[:1]
+    if answer not in (["yes"], ["no"]):
+        raise observability.Unreadable(
+            f"kubectl auth can-i gave no answer (exit {proc.returncode}): "
+            f"{proc.stderr.strip()[-300:]}"
+        )
+    return answer == ["yes"]
 
 
 def format_readonly_rbac(
@@ -80,8 +101,8 @@ def format_readonly_rbac(
     lines.append("")
     if lost:
         lines.append(
-            "INCONCLUSIVE: the control verbs were refused, so the denials below prove "
-            "nothing — a broken kubeconfig refuses everything. Fix access first: "
+            "INCONCLUSIVE: the control verbs were refused, so the denials above prove "
+            "nothing — an account with no access is refused everything. Fix access first: "
             + ", ".join(lost)
         )
         return "\n".join(lines), PROBE_UNREADABLE
@@ -96,14 +117,22 @@ def format_readonly_rbac(
     return "\n".join(lines), 0
 
 
-def run_readonly_rbac(ns: argparse.Namespace) -> int:
-    """Assert plain kubectl is still read-only (read-only itself: `auth can-i`, no writes)."""
+def run_readonly_rbac(
+    ns: argparse.Namespace,
+    run: Callable[..., subprocess.CompletedProcess[str]] = kubectl,
+) -> int:
+    """Assert plain kubectl is still read-only (read-only itself: `auth can-i`, no writes).
+
+    `run` replaces `lib.kubectl.kubectl`, for a test.
+
+    Raises:
+        observability.Unreadable: a verb got no answer, so nothing can be concluded.
+    """
     namespace = getattr(ns, "namespace", None) or core.k8s_namespace()
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
 
     def permitted(verb: str, resource: str) -> bool:
-        proc = kubectl(cluster, *can_i_args(verb, resource, namespace))
-        return proc.returncode == 0
+        return rbac_answer(run(cluster, *can_i_args(verb, resource, namespace)))
 
     if getattr(ns, "dry_run", False):
         for verb, resource in READONLY_ALLOWED + READONLY_DENIED:
@@ -127,8 +156,8 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 READONLY_RBAC = Subcommand(
     name="readonly-rbac",
     summary="assert plain kubectl is still read-only (exit 1 on privilege creep)",
-    help="assert plain kubectl is still read-only. A refused control verb means nothing can "
-    "be concluded, which is the unreadable exit. Uses `auth can-i`, writes nothing.",
+    help="assert plain kubectl is still read-only. A refused control verb, or a verb that "
+    "got no answer, is the unreadable exit. Uses `auth can-i`, writes nothing.",
     arguments=_arguments,
     run=run_readonly_rbac,
     exits=("still read-only", "privilege creep"),

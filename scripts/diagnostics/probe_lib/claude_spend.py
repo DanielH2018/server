@@ -13,6 +13,11 @@ The join undercounts coordinators in two cases. A coordinator that called neithe
 the window reads as interactive. A resumed session gets a new `session_id`, so its spend after
 the resume reads as interactive until it calls one of the two tools again.
 
+A session's cost is its counter's peak inside the window, less its last value before the window.
+`increase()` is not used, because it drops the first sample of each new session. A counter that
+resets inside the window still loses a little. A window near Prometheus' retention has no sample
+before it, so it counts a session's whole lifetime.
+
 A report, not a verdict: it exits 0 once both stores answered, and 75 when one did not.
 """
 
@@ -36,10 +41,19 @@ COORDINATOR_PARAMETERS = (
 
 
 def cost_query(window_s: float) -> str:
-    """Each session's Claude Code spend over the last `window_s` seconds."""
+    """Each session's Claude Code spend over the last `window_s` seconds.
+
+    A restarted collector exports each live session again under a new `instance`, so both halves
+    take the highest value across instances.
+    """
+    counter = "claude_code_cost_usage_USD_total"
+    peak = f"max without (instance) (max_over_time({counter}[{window_s}s]))"
+    before = (
+        f"max without (instance) (last_over_time({counter}[8d] offset {window_s}s))"
+    )
     return (
         "sum by (app_entrypoint, session_kind, session_id) "
-        f"(increase(claude_code_cost_usage_USD_total[{window_s}s])) > 0"
+        f"(({peak} - {before}) or {peak}) > 0"
     )
 
 

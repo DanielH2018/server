@@ -84,7 +84,7 @@ has its own test under `scripts/diagnostics/tests/`.
 - **`readonly-rbac`** asks live RBAC whether the SA plain `kubectl` runs as still refuses
   `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
   (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
-  prove nothing.
+  prove nothing. A verb that got no `yes` or `no` exits 75 too.
 - **`uptime-robot`** lists the account's Uptime Robot monitors through the API, and exits 1
   naming any id `docs/monitoring/alerting/uptime-robot-monitors.md` documents that no longer exists or is paused
   (`probe_lib/uptime_robot.py`). Its key is the SOPS key `uptimerobot_api_key`, which the

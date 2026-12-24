@@ -177,6 +177,10 @@ def run_targets(
     """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi.
 
     `client` reads Prometheus and `scaled_lookup` the live Deployment; a test passes fakes of both. The Deployment read runs only when a target is down.
+
+    Raises:
+        observability.Unreadable: Prometheus listed no target. It always scrapes some, so an
+            empty list is no reading.
     """
     if ns.pi:
         return run_pi_targets(ns, client)
@@ -187,6 +191,8 @@ def run_targets(
     active = as_object_list(
         object_or_empty(data.get("data")).get("activeTargets"), "activeTargets"
     )
+    if not active:
+        raise observability.Unreadable("Prometheus listed no active scrape target")
     scaled: set[str] = set()
     if any(t.get("health") != "up" for t in active):
         scaled = scaled_lookup(getattr(ns, "cluster", DEFAULT_CLUSTER))
