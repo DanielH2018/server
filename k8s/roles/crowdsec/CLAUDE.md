@@ -35,8 +35,8 @@ runs it on a network with no way out.
   `tests/services/crowdsec/test_crowdsec_image_bakes_every_rule.py` holds each container's list
   inside those two.
 - **The baked rules are as old as the image.** The content tag does not cover what the hub
-  serves, so they age until the next Renovate bump of the `FROM` line. Only an offline start
-  runs them. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
+  serves, so they age until the next Renovate bump of the `FROM` line. A start runs them only
+  while a call fails or runs past its limit. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
   *A package refresh that no pin moves*).
 - **An image change rolls Traefik and Authelia too**, because both name the image through
   `image_builder_uses`. A PR that edits only this role's files derives the `crowdsec` tag alone,

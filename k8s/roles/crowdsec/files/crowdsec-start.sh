@@ -37,14 +37,15 @@ install_rules() {
     hub "$1" parsers install crowdsecurity/docker-logs crowdsecurity/cri-logs ${PARSERS:-}
 }
 
-# Fetches and installs the newest rules, or leaves the baked ones installed.
+# Fetches the newest index within $1 seconds and installs its rules, each download within $2, or
+# leaves the baked rules installed.
 fetch_rules() {
   hub "$1" hub update --with-content || return 1
-  if install_rules "$1" && hub "$1" hub upgrade; then
+  if install_rules "$2" && hub "$2" hub upgrade; then
     return 0
   fi
   rsync -a --delete "$BAKED/hub/" /etc/crowdsec/hub/
-  install_rules "$1"
+  install_rules "$2"
   return 1
 }
 
@@ -54,11 +55,11 @@ join_central_api() {
     timeout "$1" cscli -c "$CONFIG" capi register -f "$CAPI"
 }
 
-# Makes both calls at once, so that a start without the internet waits out one time limit.
+# Makes both calls at once, so that a start without the internet waits out one time limit, $1.
 go_online() {
   local rc=0
   join_central_api "$1" &
-  fetch_rules "$1" || rc=1
+  fetch_rules "$1" "$2" || rc=1
   wait "$!" || rc=1
   return "$rc"
 }
@@ -67,7 +68,7 @@ go_online() {
 keep_trying() {
   while sleep 60 && [ -d "/proc/$$" ]; do
     [ "$(cat "/proc/$$/comm")" = crowdsec ] || continue
-    if go_online 300; then
+    if go_online 300 300; then
       echo "crowdsec_start: online again, reloading CrowdSec"
       kill -HUP "$$"
       return
@@ -84,7 +85,9 @@ rsync --times --update /staging/var/lib/crowdsec/data/* /var/lib/crowdsec/data/
 # /docker_start.sh registering.
 CAPI="$CAPI" yq -i '.cscli.hub_branch = "master" | .api.server.online_client.credentials_path = strenv(CAPI)' "$CONFIG"
 
-if ! go_online 30; then
+# 90 s takes the 57 MB of GeoIP files at 0.7 MB/s, and with the first 30 s it ends before the node
+# agent's livenessProbe restarts the container, 150 s after the start.
+if ! go_online 30 90; then
   echo "crowdsec_start: offline, so CrowdSec starts on the rules it holds"
   keep_trying &
 fi
