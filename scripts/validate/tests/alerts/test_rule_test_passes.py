@@ -2,14 +2,12 @@
 
 import os
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
 
 from validate import alert_rules
-from validate.validate_lib import rule_test_parts
-from validate.validate_lib.rule_test_passes import UNUSED_DAYS
+from validate.validate_lib.rule_test_passes import UNUSED_DAYS, RuleTestPasses
 
 
 class Tree:
@@ -107,12 +105,13 @@ def test_a_changed_promtool_runs_every_test(tree, store):
     assert tree.check(store) == {"a", "b"}
 
 
-def test_a_changed_splitter_runs_every_test(tree, store, tmp_path, monkeypatch):
+def test_a_changed_splitter_is_not_a_pass(tree, store, tmp_path):
     tree.check(store)
     splitter = tmp_path / "rule_test_parts.py"
     splitter.write_text("# another splitter\n")
-    monkeypatch.setattr(rule_test_parts, "__file__", str(splitter))
-    assert tree.check(store) == {"a", "b"}
+    test_file = tree.tests / "a.test.yaml"
+    assert RuleTestPasses(store, tree.run).has_passed(test_file)
+    assert not RuleTestPasses(store, tree.run, splitter).has_passed(test_file)
 
 
 def test_an_unknown_promtool_version_remembers_nothing(tree, store):
@@ -180,8 +179,7 @@ def test_only_an_entry_unused_past_the_limit_is_deleted(tree, store):
     tree.check(store)
     unused = store / "unused"
     unused.write_text("unused")
-    now = time.time()
-    recent = now - (UNUSED_DAYS - 1) * 86400
+    recent = unused.stat().st_mtime - (UNUSED_DAYS - 1) * 86400
     for entry in store.iterdir():
         os.utime(entry, (recent, recent))
     os.utime(unused, (0, 0))

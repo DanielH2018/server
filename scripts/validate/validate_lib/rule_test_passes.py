@@ -33,15 +33,22 @@ class RuleTestPasses:
     all of it passed.
     """
 
-    def __init__(self, root: Path, run: Callable[[list[str]], tuple[int, str]]) -> None:
+    def __init__(
+        self,
+        root: Path,
+        run: Callable[[list[str]], tuple[int, str]],
+        splitter: Path = Path(rule_test_parts.__file__),
+    ) -> None:
         """Open the store and delete the entries no run has used for `UNUSED_DAYS`.
 
         Args:
             root: The store's own directory, created when the first pass is remembered.
             run: Runs one `alert_tools.sh` argv and returns its exit code and output. When it
                 cannot name promtool's version, nothing reads as passed or is remembered.
+            splitter: The module that splits a test file into parts.
         """
         self._root = root
+        self._splitter = splitter
         code, version = run(["promtool", "--version"])
         self._promtool = version.strip() if code == 0 else ""
         self._looked_up: dict[Path, str | None] = {}
@@ -94,7 +101,7 @@ class RuleTestPasses:
                 return None
             inputs = [
                 source,
-                Path(rule_test_parts.__file__).read_bytes(),
+                self._splitter.read_bytes(),
                 *((test_file.parent / str(name)).read_bytes() for name in rule_files),
             ]
         except OSError, UnicodeDecodeError, yaml.YAMLError:
