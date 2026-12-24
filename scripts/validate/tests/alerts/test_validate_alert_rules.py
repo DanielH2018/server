@@ -106,8 +106,9 @@ def test_a_tool_gets_a_scratch_directory_on_disk_that_ends_with_it(
     tools = fake_bin(
         tmp_path, tools='#!/bin/sh\ntouch "$TMPDIR/tsdb"\necho "$TMPDIR"\n'
     )
-    monkeypatch.setattr(alert_rules, "TOOLS", tools / "tools")
-    code, output = alert_rules.run_tool(["promtool", "test", "rules", "x.yaml"])
+    code, output = alert_rules.run_tool(
+        ["promtool", "test", "rules", "x.yaml"], tools=tools / "tools"
+    )
     scratch = Path(output.strip())
     assert (code, scratch.parent) == (0, Path("/var/tmp"))
     assert not scratch.exists()

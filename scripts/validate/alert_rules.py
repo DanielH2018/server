@@ -367,8 +367,8 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
         return proc.returncode or 1, log.read_text()
 
 
-def run_tool(argv: list[str]) -> tuple[int, str]:
-    """Run `alert_tools.sh <argv>` and return its exit code and combined output.
+def run_tool(argv: list[str], tools: Path = TOOLS) -> tuple[int, str]:
+    """Run `<tools> <argv>` and return its exit code and combined output.
 
     `alloy run <config>` is the exception: it goes through `run_alloy_load`, because the
     process never ends on its own when the config loads. Every other tool gets a `TMPDIR` of
@@ -378,7 +378,7 @@ def run_tool(argv: list[str]) -> tuple[int, str]:
         return run_alloy_load(Path(argv[-1]))
     with tempfile.TemporaryDirectory(prefix="alert-tool-", dir=SCRATCH_ROOT) as scratch:
         proc = subprocess.run(
-            [str(TOOLS), *argv],
+            [str(tools), *argv],
             capture_output=True,
             text=True,
             timeout=600,
