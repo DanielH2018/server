@@ -1,11 +1,14 @@
-"""`affected_lib/pathspec.py:Spec.matches` agrees with `git ls-files` over generated trees and specs.
+"""`affected_lib/pathspec.py:Spec.matches` agrees with git over generated trees and specs.
 
 A matcher that leaves out a path git lists would leave out a module the add or delete
 affects, and only the nightly sweep would notice. So the oracle is git itself: each example
-loads its paths into a scratch index and asks `git ls-files` what one pathspec lists.
+loads its paths into a scratch index and asks git what one pathspec lists, or what one command
+reads at a tree written from that index.
 
 Run: uv run pytest scripts/dev/tests/ci/test_affected_pathspec_properties.py
 """
+
+import tarfile
 
 import pytest
 from dev.affected_lib import pathspec, trace
@@ -109,3 +112,83 @@ def test_a_parsed_command_lists_exactly_the_paths_its_recorded_specs_match(
     assume(recorded != {pathspec.WHOLE_INDEX})
     matched = {path for path in tree if any(s.matches(path) for s in recorded)}
     assert listed == matched
+
+
+_revision_specs = st.lists(
+    st.one_of(
+        _specs,
+        _specs.map(lambda spec: f":(glob){spec}"),
+        _specs.map(lambda spec: f":!{spec}"),
+    ),
+    max_size=3,
+)
+
+
+def _read_by(repo, launched_in, subcommand, tree_id, specs) -> set[str]:
+    """The paths `git <subcommand>` reads at `tree_id`, from the root; a refusal drops the example."""
+    command = {
+        "grep": ("grep", "-l", "-z", "--full-name", "-e", "x", tree_id, "--"),
+        "ls-tree": ("ls-tree", "-r", "-z", "--name-only", "--full-name", tree_id, "--"),
+        "archive": ("archive", "--format=tar", "-o", f"{repo}.tar", tree_id, "--"),
+    }[subcommand]
+    proc = git(launched_in, *command, *specs, check=False)
+    # `git grep` exits 1 when it lists nothing.
+    assume(proc.returncode == 0 or (subcommand == "grep" and proc.returncode == 1))
+    if subcommand == "archive":
+        with tarfile.open(f"{repo}.tar") as tar:
+            below = launched_in.relative_to(repo)
+            return {str(below / m.name) for m in tar.getmembers() if m.isfile()}
+    paths = proc.stdout.split("\0")
+    return {path.removeprefix(f"{tree_id}:") for path in paths} - {""}
+
+
+@given(
+    paths=st.sets(_paths, min_size=1, max_size=8),
+    where=st.sampled_from(("", "a", "a/b")),
+    subcommand=st.sampled_from(("grep", "ls-tree", "archive")),
+    specs=_revision_specs,
+)
+def test_a_command_reads_no_path_at_a_revision_that_its_recorded_specs_miss(
+    scratch_repo, paths, where, subcommand, specs
+):
+    repo, blob = scratch_repo
+    _load(repo, blob, paths)
+    tree_id = git_out(repo, "write-tree")
+    launched_in = repo / where
+    launched_in.mkdir(parents=True, exist_ok=True)
+    read = _read_by(repo, launched_in, subcommand, tree_id, specs)
+
+    argv = ("git", subcommand, tree_id, "--", *specs)
+    recorded = pathspec.read_at_revision(
+        [trace.Start(argv, str(launched_in))], str(repo)
+    )
+
+    assert {
+        path for path in read if not any(s.matches(path) for s in recorded)
+    } == set()
+
+
+@given(
+    options=st.lists(
+        st.sampled_from(
+            (("--no-pager",), ("--no-optional-locks",), ("-c", "a.b=c"), ("-C", "/r/a"))
+        ),
+        max_size=4,
+    ),
+    command=st.sampled_from(
+        (
+            ("status", "--porcelain"),
+            ("worktree", "list"),
+            ("show", "HEAD:a/b"),
+            ("cat-file", "--batch"),
+        )
+    ),
+)
+def test_options_before_a_subcommand_do_not_change_what_it_read(options, command):
+    """None of these commands takes a path from the directory `-C` names."""
+    leading = [arg for option in options for arg in option]
+
+    def read(*argv: str) -> frozenset[pathspec.Spec]:
+        return pathspec.read_at_revision([trace.Start(("git", *argv), "/r")], "/r")
+
+    assert read(*leading, *command) == read(*command)

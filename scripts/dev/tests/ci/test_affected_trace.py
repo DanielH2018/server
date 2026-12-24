@@ -88,13 +88,27 @@ def test_a_process_that_read_the_index_is_kept_with_the_program_it_started():
             '100 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
         ],
         "/",
-        "/repo/.git/index",
+        "/repo/.git",
     )
 
     assert touched.index_reads == {
         trace.Start(("git", "ls-files", "-z", "--", "*.py", 'a "b"'), "/repo"),
         None,
     }
+
+
+def test_a_process_that_opened_head_is_kept_apart_from_the_index_readers():
+    touched = trace.parse(
+        [
+            '100 execve("/usr/bin/git", ["git", "show", "HEAD:a.md"], 0x7ffc) = 0',
+            '100 openat(AT_FDCWD</repo>, ".git/HEAD", O_RDONLY) = 3</repo/.git/HEAD>',
+        ],
+        REPO,
+        "/repo/.git",
+    )
+
+    assert touched.head_reads == {trace.Start(("git", "show", "HEAD:a.md"), REPO)}
+    assert not touched.index_reads
 
 
 def test_arguments_strace_cut_short_are_not_kept():
@@ -105,7 +119,7 @@ def test_arguments_strace_cut_short_are_not_kept():
             '100 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
         ],
         REPO,
-        "/repo/.git/index",
+        "/repo/.git",
     )
 
     assert touched.index_reads == {trace.Start(None, REPO)}
@@ -122,7 +136,7 @@ def test_a_started_process_takes_the_directory_strace_prints_for_it():
             '101 openat(AT_FDCWD</repo>, ".git/index", O_RDONLY) = 3</repo/.git/index>',
         ],
         REPO,
-        "/repo/.git/index",
+        "/repo/.git",
     )
 
     assert touched.index_reads == {

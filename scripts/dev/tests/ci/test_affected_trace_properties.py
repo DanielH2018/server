@@ -13,7 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 REPO = "/repo"
-INDEX = "/repo/.git/index"
+GIT_DIR = "/repo/.git"
 _PATHS = ("docs/a.md", "lib/x.py", "*.py")
 # Each template is the syscall name, its text up to the closing parenthesis, and its result.
 _CALLS = (
@@ -71,8 +71,8 @@ def _split(events) -> list[str]:
 
 @given(_events)
 def test_a_split_call_touches_what_the_whole_call_touches(events):
-    whole = trace.parse(_whole(events), REPO, INDEX)
-    split = trace.parse(_split(events), REPO, INDEX)
+    whole = trace.parse(_whole(events), REPO, GIT_DIR)
+    split = trace.parse(_split(events), REPO, GIT_DIR)
 
     assert (split.reads, split.missing, split.index_reads) == (
         whole.reads,

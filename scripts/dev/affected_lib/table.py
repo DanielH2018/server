@@ -2,14 +2,16 @@
 
 `affected_tests.py record` writes the table and `pytest_shard.py --changed-since` reads it. A
 row says which tracked files a module's own run resolved, which directories it listed, which
-paths it asked for and did not find, and through which pathspecs it read git's index.
+paths it asked for and did not find, and through which pathspecs it read git's index or a
+revision. A file a git command could have read at a revision counts as one the run resolved.
 `record.py` has how a row is measured, and `pathspec.py` how a pathspec is read and matched.
 
 ## How a change selects a module
 
 - A modified or deleted file selects each module whose row holds it.
 - An added or deleted file selects each module that listed the nearest directory the path
-  sits in, and each module that read git's index through a pathspec the path matches. When
+  sits in, and each module that read git's index or a revision through a pathspec the path
+  matches. When
   the change creates or empties directories, each of them counts up to the first one both
   trees share.
 - An added file selects each module that asked for that path, or for a directory above it,
@@ -61,7 +63,7 @@ keeps about 550,000 path references under a megabyte. `missing_roots` and `missi
 the import roots and module names of each row's `Missing` in the same pairs, and `missing`
 holds only the paths they do not account for. Factored, `missing` takes about 2 MB where its
 paths took 19 MB (2026-12-17). `tree` holds the pathspecs through which modules read git's
-index, in the same pairs, each as a list of its positive pathspec followed by its command's
+index or a revision, in the same pairs, each as a list of its positive pathspec followed by its command's
 excludes.
 """
 
@@ -193,13 +195,14 @@ class Row:
     """What one test module depends on, as repo-relative posix paths.
 
     Attributes:
-        files: Tracked files the module's run resolved.
+        files: Tracked files the module's run resolved, or could have read through git at a
+            revision.
         dirs: Tracked directories whose entries it read; the repository root is `""`.
         missing: Paths it asked for that did not exist. A path under a tracked file is
             held as that file.
-        tree: The pathspecs through which it read git's index, which lists every tracked
-            path; empty when it never read it, and `pathspec.WHOLE_INDEX` for a read that
-            could list every path.
+        tree: The pathspecs through which it read git's index or a revision, each of which
+            lists every tracked path; empty when it read neither, and `pathspec.WHOLE_INDEX`
+            for a read that could list every path.
     """
 
     files: frozenset[str]
