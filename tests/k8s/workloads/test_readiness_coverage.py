@@ -30,9 +30,12 @@ from _k8s_render import rendered_docs
 _POD_KINDS = {"Deployment", "DaemonSet", "StatefulSet"}
 
 _EXPORTARR = (
-    "metrics sidecar; readiness would let a failed scrape gate the app's Service. It stays up "
-    "while the app starts and on a key the app refuses; the docstring of "
-    "`renderer.builders.servarr.exportarr` names the two faults that make it exit"
+    "metrics sidecar; readiness would let a failed scrape gate the app's Service. Its shell loop "
+    "keeps the container running through a failed start, and ScrapeTargetDown reports it"
+)
+_EXPORTARR_LIVENESS = (
+    "its shell loop restarts an exporter that exits; a liveness restart for the same failure "
+    "would take the app out of its Service, and ScrapeTargetDown reports one that hangs"
 )
 
 # (role, container) -> why this container has no readinessProbe.
@@ -61,8 +64,9 @@ _NO_READINESS = {
         "crowdsec-jobs",
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "
     "LAPI out of its Service, so each job pages through its own pod-producers rule instead. Each "
-    "job is a child process, so its failure ends no container. A start fails only on an import or "
-    "a port bind, which no key, secret or outage changes",
+    "job is a child process, so one that fails ends no container, but an OOM kill takes the "
+    "scheduler too: crowdsec_k8s_jobs_mem_limit is twice the peak for that reason. A start fails "
+    "only on an import or a port bind, which no key, secret or outage changes",
     ("sonarr", "exportarr"): _EXPORTARR,
     ("radarr", "exportarr"): _EXPORTARR,
     ("lidarr", "exportarr"): _EXPORTARR,
@@ -133,6 +137,10 @@ _NO_READINESS = {
 
 # (role, container) -> why this container has no livenessProbe.
 _NO_LIVENESS = {
+    ("sonarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("radarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("lidarr", "exportarr"): _EXPORTARR_LIVENESS,
+    ("prowlarr", "exportarr"): _EXPORTARR_LIVENESS,
     (
         "traefik",
         "crowdsec-agent",
@@ -201,10 +209,6 @@ _LIVENESS_REQUIRED = frozenset(
         ("observability", "grafana"),
         ("observability", "loki"),
         ("observability", "tempo"),
-        ("sonarr", "exportarr"),
-        ("radarr", "exportarr"),
-        ("lidarr", "exportarr"),
-        ("prowlarr", "exportarr"),
     }
 )
 

@@ -146,24 +146,6 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
     ]
 
 
-# The image's entrypoint, run again after each exit, so a failed start leaves the container
-# Running. `$x` and never `${x}`: Flux substitutes the braced form.
-#
-# The trap is what ends the container: a shell that is PID 1 ignores a TERM it does not handle,
-# and each Recreate roll would then wait out the grace period with the host app down. It reads
-# `$!`, because a TERM can land before a variable holding the new process's ID is assigned.
-_KEEP_RUNNING = """\
-trap 'kill $! 2>/dev/null; wait $!; exit 0' TERM INT
-while true; do
-  /bin/bash /docker_start.sh &
-  wait $!
-  echo "crowdsec-agent exited $?, starting it again in 30s" >&2
-  sleep 30 &
-  wait $!
-done
-"""
-
-
 def sidecar(
     ctx: Context,
     app: str,
@@ -174,10 +156,10 @@ def sidecar(
 ) -> Manifest:
     """The agent container: it tails `log` and ships signals to the in-cluster LAPI.
 
-    A container that is not Running is not Ready, with or without a readinessProbe, and one such
-    container takes the host app out of its Service. So the agent restarts inside its container,
-    and carries no probe. A livenessProbe on `cscli lapi status` tests the engine, not the
-    agent, so an engine outage would stop this container again and again.
+    The agent restarts inside its container (`workload.restart_in_place`), so an agent that keeps
+    failing leaves the host app in its Service, and it carries no probe. A livenessProbe on
+    `cscli lapi status` tests the engine, not the agent, so an engine outage would stop this
+    container again and again.
 
     `ScrapeTargetDown` on the job `crowdsec-<app>-agent` reports an agent that stays down. The
     container's restart count does not.
@@ -215,7 +197,11 @@ def sidecar(
         "name": "crowdsec-agent",
         "image": ctx["crowdsec_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["/bin/bash", "-c", _KEEP_RUNNING],
+        "command": [
+            "/bin/bash",
+            "-c",
+            workload.restart_in_place("crowdsec-agent", "/bin/bash /docker_start.sh"),
+        ],
         "env": env,
         # The pod uid, not root: root with ALL dropped cannot write the tree the init
         # containers hand to the pod uid.

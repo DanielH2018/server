@@ -198,6 +198,7 @@ def deployment(ctx: Context) -> Manifest:
                             "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                         },
                         {"name": TMP, "emptyDir": {}},
+                        servarr.exportarr_volume(ctx),
                     ],
                 },
             },
