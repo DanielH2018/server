@@ -7,7 +7,7 @@ landing with. None means every target settles. Each call lands in the shared `ca
 
 
 def host_fakes(f, calls: list) -> dict:
-    """The `Tools` fields that stand in for `host_wait`, and the one that starts `host_tests`."""
+    """The `Tools` fields that stand in for `host_wait`."""
 
     def host_targets(primary, merge):
         calls.append(("host_targets", (merge,), {}))
@@ -19,11 +19,4 @@ def host_fakes(f, calls: list) -> dict:
             verdict, rc, detail = f.host_wait_outcome
             ln.finish(verdict, rc, detail)
 
-    def host_tests(pr, head, primary):
-        calls.append(("host_tests", (pr, head), {}))
-
-    return {
-        "host_targets": host_targets,
-        "wait_for_hosts": wait_for_hosts,
-        "host_tests": host_tests,
-    }
+    return {"host_targets": host_targets, "wait_for_hosts": wait_for_hosts}

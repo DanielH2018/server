@@ -285,9 +285,7 @@ ignore_imports = [
   "deploy_tools.land_lib.host_published -> diagnostics.probe_lib.builder",
   "deploy_tools.land_lib.host_wait -> diagnostics.probe_lib.builder",
   "deploy_tools.land_lib.record_endings -> diagnostics.probe_lib.landing_verdicts",
-  # The landing picks host tests with CI's test selection, and a lane from the milestone's branch.
-  "deploy_tools.land_lib.host_tests -> dev.affected_lib.table",
-  "deploy_tools.land_lib.host_tests -> dev.pytest_shard",
+  # The landing picks a lane from the milestone's branch.
   "deploy_tools.land_lib.lane -> dev.findings_lib.milestone",
   # A SOPS manifest's name and shape are the check's that owns them.
   "renderer.renderer_lib.sops_entries -> secrets_mgmt.cluster_vars_check",

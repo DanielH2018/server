@@ -104,16 +104,6 @@
             icon: pi-hole.png
             href: {{ services | homepage_href('pihole', domain, '/admin') }}
             description: DNS Ad Blocker
-            widget:
-                type: pihole
-                # DECIDED: hand-written, not homepage_widget_url. pihole's fence is bespoke
-                # (netpol-baseline/builder.py:pihole names homepage), and `homepage_widget` on its
-                # entry would make the callers loop render a second `pihole` policy.
-                url: http://pihole:80
-                version: 6
-                key: {{ pihole_password }}
-                # Dropped: blocked_percent, gravity.
-                fields: [queries, blocked]
         - Home Assistant:
             icon: /icons/hass.svg
             href: {{ services | homepage_href('home-assistant', domain) }}

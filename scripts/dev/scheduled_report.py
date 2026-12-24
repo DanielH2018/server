@@ -373,8 +373,8 @@ def watch_tables(
             else "have never been stored"
         )
         body = (
-            f"The test tables {held}. CI's pytest legs and a landing's host tests select from "
-            "them, so a module that changed since runs on every pull request and a new "
+            f"The test tables {held}. CI's pytest legs select from them, so "
+            "a module that changed since runs on every pull request and a new "
             "dependency is missed. The `tables` job of `pytest-sweep.yml` stores them; "
             "`gh workflow run pytest-sweep.yml` starts it."
         )
