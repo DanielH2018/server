@@ -1,9 +1,9 @@
 """Traefik and Authelia must render without CrowdSec for a cluster that does not run it.
 
 The `crowdsec` role is not in the staging cluster's subset, so `crowdsec:8080` does not
-resolve there. An ungated agent sidecar crashloops against a LAPI that is not listening and
-the pod never reaches Ready — a false failure, which is the class docs/archive/staging-cluster.md
-Decision 5 exists to avoid.
+resolve there. An ungated agent sidecar would fail every start against a LAPI that is not there,
+and an ungated bouncer blocks requests once its LAPI pulls keep failing — a false failure, which
+is the class docs/archive/staging-cluster.md Decision 5 exists to avoid.
 
 The two surfaces are asymmetric and each has its own flag. Traefik carries the bouncer
 plugin, the entrypoint Middleware that invokes it, an agent sidecar and five volumes;

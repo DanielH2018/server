@@ -3,21 +3,17 @@
 The CrowdSec image entrypoint opens with a "Populating configuration directory" step —
 `rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec` — that runs under `set -e`
 and only while `/etc/crowdsec/config.yaml` is absent. About twenty staged files are root-only
-(the LAPI and online credentials, the bundled hub tree), so the non-root agent sidecar exits
-23 on it and the kubelet restarts the container. The second start finds `config.yaml` and
-skips the block, so the pod settles at 2/2 Running with one restart on the clock.
-
-That restart is not cosmetic: `probe.py health <svc>` fails closed on any container restart
-inside its 180s window, so `land.sh` reports `VERDICT: unhealthy` for a deploy whose gate
-runs early. Traefik avoids it by running the rsync in its init container, and so must authelia.
+(the LAPI and online credentials, the bundled hub tree), so the non-root agent exits 23 on it.
+The sidecar starts it again 30s later, and the second start finds `config.yaml` and skips the
+block. Each roll would lose that time from detection, and log a failure that is not one.
 
 Nothing about this is visible from a passing render or from pod status — both pods read
 healthy afterwards — so a guard over the rendered command text is the only cheap check. The
 paired reject cases below matter as much as the accept ones: a predicate that fires on
 everything and one that fires on nothing look identical from the passing side.
 
-What this does NOT prove: that the seed actually succeeds in the image. That evidence is the
-restart count on a live pod after a deploy.
+What this does NOT prove: that the seed actually succeeds in the image. That evidence is a
+sidecar log with no `starting it again` line after a deploy.
 """
 
 import pytest
@@ -69,7 +65,7 @@ def test_every_pod_with_the_sidecar_seeds_the_staged_tree() -> None:
     for role, command in sorted(commands.items()):
         assert _seeds_the_staged_tree(command), (
             f"{role}'s {INIT_NAME} does not pre-run the entrypoint's rsync, so the agent "
-            f"sidecar runs it, exits 23 and restarts once on every pod start (#1173)"
+            f"sidecar runs it, exits 23 and starts again on every pod start (#1173)"
         )
 
 

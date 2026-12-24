@@ -11,8 +11,7 @@ k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out ac
 
 # The CrowdSec agent sidecar that parses this pod's auth log into the in-cluster LAPI, and
 # the init container that seeds its config. False for a cluster that does not run the
-# `crowdsec` role: `crowdsec:8080` does not resolve there, the sidecar crashloops, and the
-# pod never reaches Ready — a false failure rather than a real one.
+# `crowdsec` role: `crowdsec:8080` does not resolve there, so every start of the agent fails.
 #
 # DECIDED: separate from traefik_k8s_manage_crowdsec rather than one shared variable. The
 # surfaces are asymmetric: this pod carries only an agent and PRODUCES signals, where

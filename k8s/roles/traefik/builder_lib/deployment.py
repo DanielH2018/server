@@ -156,8 +156,8 @@ def _access_log_rotate(ctx: Context) -> Manifest:
         "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         # copytruncate, not SIGUSR1: signalling needs shareProcessNamespace, unset on this pod
-        # on purpose. No readinessProbe: a sidecar's readiness would pull the whole edge out of
-        # the Service.
+        # on purpose. No readinessProbe, and a script that outlives a failed rotation: a sidecar
+        # that is not Ready, or not running, pulls the whole edge out of the Service.
         "command": ["/bin/sh", "-c", payload(ctx, "config/access-log-rotate.j2")],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [_mount("traefik-logs", LOG_DIRECTORY)],
@@ -274,7 +274,8 @@ def deployment(ctx: Context) -> Manifest:
         init += crowdsec.init_containers(ctx, LOG, uid, uid)
     containers = [_edge_container(ctx, acme, crowdsec_on, gate)]
     if crowdsec_on:
-        # The bouncer fails open, so a dead agent costs detection, not serving.
+        # Traefik leaves its Service while any container here is down, so the agent restarts
+        # inside its own.
         containers.append(_agent_sidecar(ctx))
     containers.append(_access_log_rotate(ctx))
     pod: Manifest = {

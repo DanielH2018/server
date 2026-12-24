@@ -1,4 +1,6 @@
-set -eu
+{# No `set -e`: a container that exits takes Traefik out of its Service, so a failed step is
+   logged and the loop goes on. -#}
+set -u
 LOG=/var/log/traefik/access.log
 MAX_BYTES=$(( {{ traefik_k8s_access_log_rotate_mb }} * 1024 * 1024 ))
 KEEP={{ traefik_k8s_access_log_keep }}
@@ -29,10 +31,15 @@ rotate() {
     fi
     i=$prev
   done
-  cp "$LOG" "$LOG.1"
-  : > "$LOG"
-  kill "$TAIL_PID" 2>/dev/null || true
-  wait "$TAIL_PID" 2>/dev/null || true
+  # Truncate even without a copy: a log that reaches the volume's sizeLimit evicts the pod.
+  cp "$LOG" "$LOG.1" || log "could not copy $LOG, truncating it without a copy"
+  # `true`, because a failed redirect on the special builtin `:` exits the shell.
+  if ! true > "$LOG"; then
+    log "could not truncate $LOG, trying again on the next pass"
+    return
+  fi
+  kill "$TAIL_PID" 2>/dev/null
+  wait "$TAIL_PID" 2>/dev/null
   start_tail
 
   # Without O_APPEND the file regrows to its old size, so fail loud and stop rotating.
@@ -48,7 +55,7 @@ rotate() {
 stop() {
   sleep 1
   # Unquoted, so a PID that is not set yet drops out.
-  kill $TAIL_PID $SLEEP_PID 2>/dev/null || true
+  kill $TAIL_PID $SLEEP_PID 2>/dev/null
   exit 0
 }
 trap stop TERM INT
