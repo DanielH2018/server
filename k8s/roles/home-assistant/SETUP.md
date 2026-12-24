@@ -219,8 +219,9 @@ service account, which `configuration.yaml` reads with `!include` from a file th
 installs.
 
 1. **Two SOPS secrets.** `google_assistant_service_account` holds the whole downloaded JSON
-   key, and `google_assistant_project_id` the project id (`sops secrets/secrets.yml`;
-   both registered in `secrets/secret_rotation.yml`, tier `assisted`).
+   key, and `google_assistant_project_id` the project id. `docs/deploy/secret-rotation.md`,
+   *Storing a value from a prompt*, shows how to store each. Both are registered in
+   `secrets/secret_rotation.yml`, tier `assisted`.
    No `api_key` (skipped — `request_sync` works via the service account) and no `secure_devices_pin`
    (no locks/covers exposed).
 2. **The JSON key has a Secret of its own.** `builder.py:google_sa_secret` writes
