@@ -49,16 +49,11 @@ EXEMPT = {
     ("promote.yml", "reconcile", FLUX): NO_CHECKOUT,
     ("promote.yml", "reset-move", FLUX): NO_CHECKOUT,
     ("gitleaks", "gitleaks", GITLEAKS_REPO): GITLEAKS,
-    ("promote.yml", "render", GITLEAKS_REPO): GITLEAKS,
 }
 # release repo -> the tool name an inline fetch's `pinned/<tool>` path and `<TOOL>_*` pins use.
 INLINE_TOOLS = {FLUX: "flux", COSIGN: "cosign", GITLEAKS_REPO: "gitleaks"}
-# file -> the pin the gitleaks cache key reads: prek.toml's rev in the gitleaks action, the URL
-# in promote.yml.
-GITLEAKS_PINS = {
-    "gitleaks": "steps.gitleaks.outputs.version",
-    "promote.yml": "env.GITLEAKS_URL",
-}
+# The pin the gitleaks action's cache key reads, which is prek.toml's rev.
+GITLEAKS_PIN = "steps.gitleaks.outputs.version"
 GITLEAKS_DIGEST = r"sha256sum -c --ignore-missing --strict checksums\.txt"
 # installer action -> why it stays.
 INSTALLERS = {
@@ -179,7 +174,7 @@ def fetch_problems(
     return found
 
 
-def inline_problems(workflow: dict, file: str, job: str, repo: str) -> list[str]:
+def inline_problems(workflow: dict, job: str, repo: str) -> list[str]:
     """What a job's inline fetch from `repo` lacks of the action's cache, retry and digest check."""
     tool = INLINE_TOOLS[repo]
     steps = [
@@ -188,7 +183,7 @@ def inline_problems(workflow: dict, file: str, job: str, repo: str) -> list[str]
         if f"pinned/{tool}" in str(s.get("run", "")) + str(s.get("with", ""))
     ]
     if repo == GITLEAKS_REPO:
-        return fetch_problems(steps, (GITLEAKS_PINS[file],), GITLEAKS_DIGEST)
+        return fetch_problems(steps, (GITLEAKS_PIN,), GITLEAKS_DIGEST)
     pin = tool.upper()
     return fetch_problems(
         steps,
@@ -208,7 +203,7 @@ def test_the_action_fetches_from_a_pinned_cache_with_a_retried_digest_checked_cu
 
 @pytest.mark.parametrize(("file", "job", "repo"), sorted(EXEMPT))
 def test_an_exempt_inline_fetch_has_the_actions_shape(file, job, repo):
-    assert inline_problems(_sources()[file], file, job, repo) == []
+    assert inline_problems(_sources()[file], job, repo) == []
 
 
 def test_the_census_finds_the_known_callers():
@@ -367,23 +362,24 @@ def test_a_curl_that_downloads_nothing_is_not_a_fetch(run):
 
 
 @pytest.mark.parametrize(
-    "steps",
+    ("run", "repos"),
     [
-        [{"run": "curl -fsSLo /tmp/k https://dl.k8s.io/k\n"}],
-        [
-            {
-                "run": 'curl -fsSLo a "${GITLEAKS_URL}checksums.txt"\n'
-                "curl -fsSLo /tmp/k https://dl.k8s.io/k\n"
-            }
-        ],
+        ("curl -fsSLo /tmp/k https://dl.k8s.io/k\n", {"dl.k8s.io"}),
+        (
+            'curl -fsSLo a "${NFPM_URL}checksums.txt"\n'
+            "curl -fsSLo /tmp/k https://dl.k8s.io/k\n",
+            {"dl.k8s.io", NFPM},
+        ),
     ],
-    ids=["own step", "beside the gitleaks curl"],
+    ids=["own step", "beside the release's curl"],
 )
-def test_a_download_in_a_job_whose_env_names_a_release_is_flagged(steps):
+def test_a_download_in_a_job_whose_env_names_a_release_is_flagged(run, repos):
     sources = copy.deepcopy(_sources())
-    sources["promote.yml"]["jobs"]["render"]["steps"].extend(steps)
+    render = sources["promote.yml"]["jobs"]["render"]
+    render["env"] = {"NFPM_URL": NFPM_URL}
+    render["steps"].append({"run": run})
     assert release_fetches(sources) - set(EXEMPT) == {
-        ("promote.yml", "render", "dl.k8s.io")
+        ("promote.yml", "render", repo) for repo in repos
     }
 
 
@@ -433,7 +429,6 @@ def test_a_weakened_inline_fetch_is_flagged(old, new, problem):
     assert old in text, old
     found = inline_problems(
         as_object(yaml_fast.safe_load(text.replace(old, new)), "promote.yml"),
-        "promote.yml",
         "publish",
         COSIGN,
     )
@@ -464,6 +459,6 @@ def test_a_weakened_gitleaks_fetch_is_flagged(old, new, problem):
     doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), "action.yml")
     steps = doc["runs"]["steps"]
     found = inline_problems(
-        {"jobs": {"gitleaks": {"steps": steps}}}, "gitleaks", "gitleaks", GITLEAKS_REPO
+        {"jobs": {"gitleaks": {"steps": steps}}}, "gitleaks", GITLEAKS_REPO
     )
     assert any(problem in p for p in found), found

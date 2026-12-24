@@ -3,9 +3,9 @@
 Each image a role's `image_builder_builds` lists gets `DIR/images/<name>/`, one file per file
 of its context, written byte for byte. `DIR/images/tags.json` maps each name to its content tag,
 `sha-<12 hex>` over those files as `derived.content_tag` computes it. A consumer reads only the
-images its own role builds (`role_tags`), and its ref and `tags.json` come from one computation,
-which `ref_mismatches` holds. A `--role` render writes the named builders' contexts alone, and
-`--all-images` writes every one.
+images its own role builds and those of the roles its `image_builder_uses` names (`role_tags`),
+and its ref and `tags.json` come from one computation, which `ref_mismatches` holds. A `--role`
+render writes the contexts those roles read alone, and `--all-images` writes every one.
 
 No Kustomization applies these files (`paths_into_images`). promote's `images` job builds and
 pushes them to GHCR, and a render given the digests that job settled pins each ref by its digest,
@@ -30,7 +30,11 @@ from renderer.renderer_lib.bundle import CLUSTER_DIR, FLUX_DIR, KUSTOMIZATION
 from renderer.renderer_lib.cluster import RenderedTag, RenderRefused, tag_context
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_dirs
-from renderer.renderer_lib.task_inputs import image_builder_sites, image_contexts
+from renderer.renderer_lib.task_inputs import (
+    image_builder_sites,
+    image_contexts,
+    used_builders,
+)
 
 IMAGES_DIR = "images"
 TAGS_FILE = f"{IMAGES_DIR}/tags.json"
@@ -77,12 +81,17 @@ def render_images(
 
     Args:
         overrides: The extra vars that outrank every other layer.
-        tags: The deploy tags whose roles' images to build, or None for every builder role.
+        tags: The deploy tags whose roles' images to build, those they use included, or None
+            for every builder role.
 
     Raises:
         RenderError: A context fails to render, or two builds name the same image.
     """
-    wanted = None if tags is None else set(tags)
+    wanted = (
+        None
+        if tags is None
+        else {role for tag in tags for role in (tag, *used_builders(K8S_ROLES / tag))}
+    )
     images: dict[str, BuiltImage] = {}
     for role in builder_roles():
         if wanted is not None and role not in wanted:
@@ -109,12 +118,15 @@ def pin(
     return {n: replace(image, digest=found[n]) for n, image in images.items()}
 
 
-def role_tags(images: Mapping[str, BuiltImage], role: str) -> dict[str, str]:
-    """`k8s_built_image_tags` for `role`: each image it builds, to `<tag>` or `<tag>@<digest>`."""
+def role_tags(
+    images: Mapping[str, BuiltImage], role: str, roles: Path = K8S_ROLES
+) -> dict[str, str]:
+    """`k8s_built_image_tags` for `role`: each image it builds or uses, to `<tag>[@<digest>]`."""
+    builders = {role, *used_builders(roles / role)}
     return {
         name: f"{image.tag}@{image.digest}" if image.digest else image.tag
         for name, image in images.items()
-        if image.role == role
+        if image.role in builders
     }
 
 

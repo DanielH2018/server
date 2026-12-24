@@ -5,7 +5,7 @@ running as the pod's own uid, not stronger. Root's ability to ignore file permis
 the DAC_OVERRIDE capability, so dropping ALL takes it away — and root then cannot read or write
 files owned by another uid, which is the only reason anyone reaches for root in the first place.
 
-Six containers in four templates combine `runAsUser: 0` with `drop: [ALL]`. Every one records
+Two containers in two templates combine `runAsUser: 0` with `drop: [ALL]`. Every one records
 the lesson in a comment beside the fix, which is why this guard has real accept cases rather
 than synthetic ones:
 
@@ -15,15 +15,6 @@ than synthetic ones:
   * code-server's `deployment.yaml`, which its builder writes, init container `seed-workspace-claim`, adds
     CHOWN + DAC_OVERRIDE + FOWNER — a fresh claim's root is root:root while the files being
     copied belong to the pod uid.
-  * The other four are the CrowdSec seeding init containers, one pair rendered into each of
-    authelia's `deployment.yaml`, which its builder writes from
-    `scripts/renderer/builders/crowdsec.py`, and traefik's `deployment.yaml`, which its builder
-    writes from the same module. `crowdsec-hub-install` adds CHOWN + DAC_READ_SEARCH: it reads the image's root-only staged
-    hub tree and hands the copy to the pod uid. `crowdsec-data-install` adds DAC_READ_SEARCH
-    alone, to read the 0600 data sources into a root-owned emptyDir it can already write.
-
-The third seeding container, `crowdsec-config-install`, runs as the pod's uid and so is not a
-root site.
 
 The hazard is the COMBINATION, never root by itself.
 
@@ -39,9 +30,9 @@ securityContext a shared builder function writes, or a `runAsUser` that arrives 
 WHAT THE REAL-TREE ASSERTION IS WORTH HERE. Zero violations today, so the real-tree half passing
 is not by itself evidence the rule works — a rule matching nothing would pass identically. The
 synthetic reject cases below are that evidence. What the real tree does buy is genuine accept
-coverage: six production securityContexts exercise the clean paths, both the DAC_OVERRIDE form
+coverage: two production securityContexts exercise the clean paths, both the DAC_OVERRIDE form
 and the read-only DAC_READ_SEARCH form, and
-`test_every_documented_root_site_still_renders_a_clean_root_block` names all six so a template
+`test_every_documented_root_site_still_renders_a_clean_root_block` names both so a template
 that stops rendering one fails here instead of quietly emptying the accept set. The render can
 empty it two ways a source scan could not: a `{% if %}` around a root block that is false under
 daniel-box's inventory, and a macro that emits `capabilities:` before `runAsUser:` — which
@@ -217,7 +208,7 @@ def test_the_render_reaches_every_role_template() -> None:
 
 
 def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
-    """Non-vacuity: the six accept cases the module docstring names are still in the corpus.
+    """Non-vacuity: the two accept cases the module docstring names are still in the corpus.
 
     Counted off the render, so a `{% if %}` that stopped emitting a root block, or a block
     moved into a macro that emits its capabilities first, arrives as a missing accept case
@@ -226,8 +217,6 @@ def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
     expected = {
         "k8s/roles/loki-homelab/alloy-daemonset.yaml": 1,
         "k8s/roles/code-server/deployment.yaml": 1,
-        "k8s/roles/authelia/deployment.yaml": 2,
-        "k8s/roles/traefik/deployment.yaml": 2,
     }
     texts = template_texts()
     found = {key: _dac_root_blocks(texts.get(key, "")) for key in expected}

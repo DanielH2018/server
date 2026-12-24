@@ -43,7 +43,7 @@ def test_image_vars_reads_the_role_defaults_then_a_shared_pin_its_builder_names(
 ):
     (tmp_path / "builder.py").write_text('image = ctx["k8s_python_image"]\n')
     defaults = {"crowdsec_k8s_lapi_port": 8080, "crowdsec_k8s_bouncer_image": "b:1"}
-    group_vars = {"k8s_python_image": "python:3", "crowdsec_k8s_image": "c:1"}
+    group_vars = {"k8s_python_image": "python:3", "k8s_alpine_image": "a:1"}
     assert g.image_vars(tmp_path, defaults, group_vars) == [
         ("crowdsec_k8s_bouncer_image", "b:1"),
         ("k8s_python_image", "python:3"),

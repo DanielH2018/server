@@ -7,6 +7,7 @@ guards and helpers every promote row module shares.
 import re
 
 from _promote_workflow import job
+from _row_table import Subject, tracked
 from _workflow_rows import (
     Workflow,
     condition,
@@ -17,8 +18,24 @@ from _workflow_rows import (
     uses,
 )
 
+RENDER_BUNDLE = ".github/actions/render-bundle/action.yml"
+USES_RENDER_BUNDLE = "$/.github/actions/render-bundle"
+# The image digests each rendering job settled, and the step output that says `contexts` did.
+DIGESTS = {
+    "contexts": "contexts/image-digests.json",
+    "render": "digests/image-digests.json",
+}
+REUSE = "ci_images.py reuse contexts"
+BUNDLED = "steps.reuse.outputs.bundled"
+# `publish` runs on a skipped `render` only when `contexts` itself handed the bundle on.
+PUBLISH_SOURCE = (
+    "!cancelled() && needs.contexts.result == 'success' && "
+    "(needs.contexts.outputs.bundled == 'true' || needs.render.result == 'success')"
+)
+NEEDS_A_BUILD = "needs.contexts.outputs.bundled != 'true'"
+
 CENSUS = "promote.py check-bundle out --against-prod"
-PIN_FLAG = "--image-digests digests/image-digests.json "
+PIN_FLAG = '--image-digests "$IMAGE_DIGESTS" '
 PINNED = f"cluster {PIN_FLAG}--out out"
 # The bundle records every image's digest for the next run, so both branches pass --all-images.
 SHARED_ONLY = f"homelab_render.py {PINNED} --shared-only --all-images"
@@ -45,8 +62,19 @@ DEV_GROUP_FLAG = re.compile(
 )
 
 
-def _render(wf: Workflow) -> dict:
-    return job(wf, "render")
+def bundle_row(**rows) -> dict:
+    """The arguments every row over the render-bundle action shares."""
+    return {
+        "files": lambda: tracked(RENDER_BUNDLE),
+        "must_find": frozenset({RENDER_BUNDLE}),
+        "green": (Subject(RENDER_BUNDLE),),
+        **rows,
+    }
+
+
+def _render(action: Workflow) -> dict:
+    """The action's `runs`, which holds its steps as a job does."""
+    return action.get("runs") or {}
 
 
 def _run(wf: Workflow, step_id: str) -> str:
@@ -97,11 +125,8 @@ def upload_problems(wf: Workflow) -> list[str]:
         (i for i, s in enumerate(steps(render)) if uses(s, "actions/upload-artifact")),
         None,
     )
-    needs = jobs(wf).get("publish", {}).get("needs")
-    if upload is None or "render" not in (
-        [needs] if isinstance(needs, str) else needs or []
-    ):
-        return ["render: hands out/ to no publish job that needs it"]
+    if upload is None:
+        return ["render: hands out/ on to no job"]
     checks = (
         step_index(render, name) for name in ("check-bundle", "ciphertext", "gitleaks")
     )
@@ -110,6 +135,33 @@ def upload_problems(wf: Workflow) -> list[str]:
             "render: hands out/ on before check-bundle, the ciphertext check or gitleaks runs"
         ]
     return []
+
+
+def bundle_source_problems(wf: Workflow) -> list[str]:
+    """What lets a promotion publish no bundle, two bundles, or one with an unsettled image."""
+    contexts, publish = job(wf, "contexts"), job(wf, "publish")
+    found = []
+    for name, digests in DIGESTS.items():
+        calls = [s for s in steps(job(wf, name)) if s.get("uses") == USES_RENDER_BUNDLE]
+        if [s.get("with") for s in calls] != [{"image-digests": digests}]:
+            found.append(f"{name}: does not run render-bundle once, with {digests}")
+        want = f"${{{{ {BUNDLED} == 'true' }}}}" if name == "contexts" else ""
+        if any(condition(s) != want for s in calls):
+            found.append(f"{name}: its render-bundle step's `if` is not {want!r}")
+    reuse, known = step_index(contexts, "reuse"), step_index(contexts, "known")
+    if reuse is None or REUSE not in str(steps(contexts)[reuse].get("run")):
+        found.append(f"contexts: runs no `{REUSE}` step with id `reuse`")
+    elif known is None or known > reuse:
+        found.append("contexts: reuses digests before it reads the known ones")
+    if (contexts.get("outputs") or {}).get("bundled") != f"${{{{ {BUNDLED} }}}}":
+        found.append("contexts: its `bundled` output is not the reuse step's")
+    if NEEDS_A_BUILD not in condition(job(wf, "images")):
+        found.append(f"images: its `if` lacks {NEEDS_A_BUILD}")
+    if publish.get("needs") != ["contexts", "render"]:
+        found.append("publish: does not need both jobs that can hand on the bundle")
+    if PUBLISH_SOURCE not in condition(publish):
+        found.append(f"publish: its `if` lacks {PUBLISH_SOURCE}")
+    return found
 
 
 def stub_mode_problems(wf: Workflow) -> list[str]:
@@ -200,9 +252,11 @@ def after_promote_problems(wf: Workflow) -> list[str]:
 
 
 def render_schedule_problems(wf: Workflow) -> list[str]:
-    if SCHEDULED in condition(_render(wf)):
-        return ["render: runs on the schedule, so it publishes an unchecked tip"]
-    return []
+    return [
+        f"{name}: runs on the schedule, so it publishes an unchecked tip"
+        for name in DIGESTS
+        if SCHEDULED in condition(job(wf, name))
+    ]
 
 
 def _ancestors(wf: Workflow, name: str) -> set[str]:
@@ -249,7 +303,7 @@ def uv_override_problems(wf: Workflow) -> list[str]:
 def uv_group_flag_problems(wf: Workflow) -> list[str]:
     return [
         f"{name}: a `uv` call asks for a dependency group"
-        for name, node in jobs(wf).items()
+        for name, node in (jobs(wf) or {"render-bundle": _render(wf)}).items()
         for scope in [node, *steps(node)]
         if DEV_GROUP_FLAG.search(str(scope.get("run", "")))
     ]
@@ -267,6 +321,12 @@ def replace_in_build(old: str, new: str):
     return mutate
 
 
+def render_bundle_step(wf: Workflow, name: str) -> dict:
+    return next(
+        s for s in wf["jobs"][name]["steps"] if s.get("uses") == USES_RENDER_BUNDLE
+    )
+
+
 def replace_in_condition(name: str, old: str, new: str):
     def mutate(wf: Workflow) -> None:
         wf["jobs"][name]["if"] = wf["jobs"][name]["if"].replace(old, new)
@@ -274,8 +334,15 @@ def replace_in_condition(name: str, old: str, new: str):
     return mutate
 
 
+def drop_bundle_step(step_id: str):
+    def mutate(action: Workflow) -> None:
+        steps(_render(action)).pop(index_of(_render(action), step_id))
+
+    return mutate
+
+
 def move_step_after(step_id: str, anchor_id: str | None):
-    """A mutation that moves render's `step_id` just after `anchor_id`, or to the end."""
+    """A mutation that moves the action's `step_id` just after `anchor_id`, or to the end."""
 
     def mutate(wf: Workflow) -> None:
         render = steps(_render(wf))
