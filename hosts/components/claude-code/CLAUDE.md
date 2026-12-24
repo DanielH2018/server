@@ -16,6 +16,7 @@
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
   - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
+  - `claude-update`: it runs once a week for at most 5 minutes, and a failed run leaves the launcher on the version it found.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
   - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
@@ -34,11 +35,12 @@ for what they render. `docs/claude/sessions/claude-code-rc-caps.md` holds the re
 ## The host packages own it: an edit here changes both hosts' next package version
 
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
-and `homelab-daniel-box`: the Remote Control host, the background resume, the cgroup
+and `homelab-daniel-box`: the Remote Control host, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
 server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
-The operator's own Claude Code install is the dotfiles repo's.
+The dotfiles repo installs the operator's own Claude Code, and on daniel-box
+`homelab-claude-update.timer` updates it.
 
 - **The packaged units are named `homelab-*`**, such as `homelab-claude-rc.service` and
   `homelab-claude-clone-sync.timer`. A template that names a sibling unit reads the name from a
@@ -59,7 +61,7 @@ The operator's own Claude Code install is the dotfiles repo's.
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and
   enable links carry the toggle's `when:`, so setting it false in a host's `hosts/<host>/vars.yml` drops the
   subject from the next package version. A subject every host listing the component ships, such
-  as rootq, the caps, the two alerts and the background resume, carries no `when:`; taking one
+  as rootq, the caps and the two alerts, carries no `when:`; taking one
   back means removing its entries from `component.yml`. The agent user is the one
   exception: the users arm takes no `when:`, so switching the agent off means deleting the
   host's `users:` entry, which the arm then expires. A test holds the two together.
@@ -139,12 +141,12 @@ The operator's own Claude Code install is the dotfiles repo's.
 `/remote-control` **inside a session** publishes that session to the phone. `claude rc` **from a
 shell** spawns sessions **on demand** up to `--capacity`, so only it lets the phone create one.
 
-## Activating it: stop any hand-run host before deploying, and re-check the trust dialog after an upgrade
+## Activating it: stop any hand-run host before deploying, and re-check the trust dialog when a phone session hangs
 
 `claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
 it and its restart timer, which is the rollback. `hosts/tests/claude_code/test_claude_rc_unit.py` pins both directions.
 
-One prerequisite the host package cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a Claude Code upgrade or spawn-mode change.**
+One prerequisite the host package cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a spawn-mode change, and when a phone session hangs at its start: `homelab-claude-update.timer` upgrades daniel-box every week with no such check.**
 
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
@@ -172,7 +174,7 @@ directory.
   ENFORCED: `hosts/tests/host_checks/test_rule_deadline_literals.py`. A timer's flag
   set false makes its rule fire, so the PR that disarms a timer deletes its rule.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
-  auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
+  update would page from the install until its first run. `claude-cgroup-metrics` writes
   none either, because a stopped sampler shows as a flat line on the dashboards.
 - **The agent writes only the check files the package hands it.** The agent has no write on
   `/var/lib/node-exporter-textfile/`, so it cannot replace or delete another check's verdict.
@@ -253,48 +255,13 @@ That drop-in must not be named `50-homelab.conf`: reconcile restarts a unit whos
 `50-homelab.conf` changes, and restarting a user manager ends that user's sessions.
 ENFORCED: `hosts/tests/claude_code/test_claude_fleet_slice_cap.py`.
 
-## Background sessions come back at boot
+## Reopen a `claude --bg` session by hand after a reboot
 
-`homelab-claude-bg-resume.service` runs `files/bg_session_resume.py` once at boot as
-`claude_code_bg_resume_user` (the operator). Claude Code's background supervisor runs on demand,
-and nothing starts it at boot. After a reboot it shows each background session the shutdown
-killed as failed until someone attaches, replies or runs `claude respawn`. Until then the
-session has no process, so its Remote Control entry on the phone is dead.
-
-- **What it respawns:** each worker in `~/.claude/daemon/roster.json` that
-  `claude agents --json --all` lists as a background session with no `pid`. The roster holds
-  the workers the previous supervisor last recorded as running, so a session it had already
-  stopped for idling stays stopped. A roster older than 48 hours is skipped, matching
-  upstream's own prompt before it resumes a session that old.
-- **The script reads every candidate before the first respawn.** The first `claude respawn`
-  starts a supervisor, and that supervisor rewrites the roster with only its live workers.
-- **A respawned session keeps its Remote Control entry.** Its `bridgeSessionId` is kept in
-  the job's state, so the phone shows the same session rather than a new one.
-- **An interrupted turn may continue on its own.** Upstream says a session restarted after a
-  crash "is told it was restarted". Whether it then resumes mid-task work is not verified.
-- **`KillMode=process` and `RemainAfterExit=yes` are load-bearing.** The supervisor the script
-  starts lives in this unit's cgroup, under the fleet bound on `user.slice`, and hosts every
-  later dispatch until it idles out. Under the default kill the unit would take every
-  session down when it finished or stopped.
-- **The role enables the unit and never starts it.** Its job is the next boot.
-  ENFORCED: `hosts/tests/claude_code/test_claude_bg_resume_unit.py`.
-- **To see what it would do,** run `uv run --no-project --python <host_python_version>
-  /usr/local/lib/claude-bg-resume/bg_session_resume.py --claude ~/.local/bin/claude --dry-run`. On a running box it prints 0 sessions. After a boot,
-  `journalctl -b -u homelab-claude-bg-resume` shows what it respawned.
-
-What it does not restore:
-
-- **Sessions `homelab-claude-rc.service` spawned.** The host comes back by `Restart=always` and spawns
-  new sessions. `claude rc --session-id` cannot be combined with `--spawn`.
-- **Interactive sessions that ran `/remote-control`.** They end with their process. Resume one
-  with `claude --resume <id>`, then `/remote-control`.
-- **The login environment.** The unit sets `HOME`, `PATH`, `KUBECONFIG`, the pytest cap and
-  the `session.kind=bg-resume` telemetry label.
-  A respawned session has no `SSH_AUTH_SOCK`, D-Bus session or `XDG_RUNTIME_DIR`, because no
-  one is logged in at boot. `gh` reads its token from `~/.config/gh/hosts.yml`, so it works.
-- **Monitoring.** A failed run pages nothing; `systemctl status homelab-claude-bg-resume` shows it.
-  `claude-cgroup-metrics` reads `user-<uid>.slice` and `homelab-claude-rc.service`, so it does not
-  count the sessions in this unit's cgroup.
+Nothing restarts a background session that a shutdown ended. Run `claude agents` to list them,
+then `claude respawn <id>` for each one you want back. Until then the session's phone entry is
+dead. The sessions `homelab-claude-rc.service` spawned do not come back either: the host restarts
+and spawns new ones. An interactive session that ran `/remote-control` ends with its process, so
+resume it with `claude --resume <id>`, then `/remote-control`.
 
 ## The agent user
 
@@ -571,6 +538,57 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   (`hosts/tests/host_checks/test_rule_deadline_literals.py::test_row_problems_is_clean_on_the_shipped_rules`).
 - **Next-run review:** read each week's post for an unreadable count or a harness problem.
   Either one names a source or a session to fix before the next week's post repeats it.
+
+## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+
+`homelab-claude-update.timer` runs `hosts/components/claude-code/files/claude-update.sh` as
+`sys_user` every Sunday at 09:30 UTC.
+
+- **Scope:** the copy `~/.local/bin/claude` starts, which fan-out batches and
+  `homelab-claude-rc.service` run. The agent user, triage, the Renovate agent and the desktop
+  app each have a copy of their own, which this run never touches.
+- **Mode:** `claude_code_update_enabled`, true only in `hosts/daniel-box/vars.yml`. False drops
+  the timer, its unit and its script from the next package version, and the toggle-gated
+  `legacy:` entry removes the check file. The PR that sets it false deletes the two alert rules.
+- **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
+  operator's `settings.json`, which the dotfiles repo owns.
+- **Abort valves:** `claude update` gets 240 seconds, inside the unit's 5-minute limit. After a
+  failure, a timeout or a version that does not start, the script points the launcher back at
+  the version it found
+  (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
+  A run missed while the host was off is not caught up, because names may not resolve at boot.
+- **Running sessions keep their version.** Each version is a file of its own, and the update moves
+  the launcher link. A running session keeps its own file, which the installer does not
+  delete while the session lives. A batch starts `claude` again for its review, fix and resume
+  phases, so a batch in flight can change version between two phases, never within one. The
+  phone host changes version at `homelab-claude-rc-restart.timer`, early on Monday.
+- **Evidence:** a `status=` line with both versions under `journalctl -t claude-update`, and
+  `claude-update.prom`, which `ClaudeUpdateFailed` and `ClaudeUpdateNotReporting` read. A failed
+  update stays red until a clean run: `sudo systemctl start homelab-claude-update.service`.
+- **Next-run review:** when batches fail in a new way early in the week, compare the two
+  versions in the last `status=` line before you debug the batch. Set
+  `claude_code_update_enabled` on another host only after a clean week on daniel-box.
+
+## Going back to the Claude Code version before
+
+A bad release reaches every batch on the host at once. As the operator, on that host:
+
+1. List the versions on disk with `ls -t ~/.local/share/claude/versions/`. The installer keeps
+   the two newest, so the version before is there.
+1. Point the launcher at it:
+   `ln -sfn ~/.local/share/claude/versions/<version> ~/.local/bin/claude`. For a version no
+   longer on disk, run `claude install <version>`. The next batch phase starts on it.
+1. To move the phone host too, run `sudo systemctl restart homelab-claude-rc.service`. It ends
+   the host's phone sessions.
+1. To stop the next Sunday's run from moving it forward again, run
+   `sudo systemctl mask --now homelab-claude-update.timer`. A plain `stop` does not last, because
+   reconcile starts an enabled timer again. To stay back longer than a week, set
+   `claude_code_update_enabled: false` in a PR.
+1. An interactive session updates itself in the background too. While you stay back, set
+   `DISABLE_AUTOUPDATER` to `"1"` under `env` in the dotfiles repo's `settings.base.json`.
+
+To move forward again, take back steps 4 and 5, then run
+`sudo systemctl start homelab-claude-update.service`.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
 

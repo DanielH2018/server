@@ -223,12 +223,6 @@ def test_a_components_own_defaults_file_sits_beneath_its_defaults(tmp_path):
     assert {"/x/own", "/x/both"} <= set(package.files)
 
 
-BG_RESUME = (
-    f"{UNITS}/homelab-claude-bg-resume.service",
-    "/usr/local/lib/claude-bg-resume/bg_session_resume.py",
-)
-
-
 def render_daniel_server_with(tmp_path, **overrides):
     """daniel-server rendered with `overrides` laid over its host_vars."""
     host_vars = copy_host_files(tmp_path / "hosts")
@@ -237,12 +231,6 @@ def render_daniel_server_with(tmp_path, **overrides):
     return host_mode.render_host(
         "daniel-server", inventory=Inventory(host_vars=host_vars)
     )
-
-
-def test_the_background_resume_ships_with_its_policy_and_link(package, manifest):
-    assert all(path in package.files for path in BG_RESUME)
-    assert manifest["units"]["homelab-claude-bg-resume.service"] == {"policy": "manual"}
-    assert "homelab-claude-bg-resume.service" in manifest["enable_links"]
 
 
 AUTHORIZED_KEYS = "/usr/lib/homelab/claude-agent/authorized_keys"

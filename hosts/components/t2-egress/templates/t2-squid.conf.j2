@@ -61,6 +61,8 @@ logfile_rotate 0
 via off
 forwarded_for delete
 httpd_suppress_version_string on
+# How long a stop waits for open tunnels. The default of 30 seconds holds up a host shutdown.
+shutdown_lifetime 3 seconds
 coredump_dir /var/spool/squid
 # The stock path, so the package's `squid -k rotate` signals this process.
 pid_filename /run/squid.pid

@@ -100,8 +100,8 @@ claude_code_fleet_swap_max: 2G
 # 20 ranks the fleet below system.slice and kubepods.slice. No CPUQuota: a cap would idle cores.
 claude_code_fleet_cpu_weight: 20
 
-# DECIDED: 1000, the kernel's maximum, on every fleet process: claude-rc.service, the
-# background resume, each fleet uid's user manager, the agent's login shell and every zsh the
+# DECIDED: 1000, the kernel's maximum, on every fleet process: claude-rc.service,
+# each fleet uid's user manager, the agent's login shell and every zsh the
 # operator's ssh session starts (/etc/zsh/zshenv). kubelet gives
 # a burstable pod 2-999 and a best-effort pod 1000, so any lower value lets the global OOM
 # killer prefer a pod although the fleet caused the pressure. The bias is small: the kernel's
@@ -125,16 +125,13 @@ claude_code_rc_memory_swap_max: 2G
 claude_code_rc_disable_bg_shell_pressure_reap: true
 
 # A long-lived process keeps running the version it started with, so the restart picks up
-# auto-updates.
+# what homelab-claude-update.timer installed the day before.
 claude_code_rc_restart_schedule: weekly
 
-# Respawns the shutdown-killed background sessions once at boot; CLAUDE.md says what it restores.
-
-# The operator dispatches these; claude-rc.service's sessions come back through its own
-# Restart=always.
-claude_code_bg_resume_user: "{{ sys_user }}"
-claude_code_bg_resume_home: "/home/{{ claude_code_bg_resume_user }}"
-claude_code_bg_resume_dir: /usr/local/lib/claude-bg-resume
+# homelab-claude-update.timer runs `claude update` as sys_user every Sunday at 09:30 UTC, on the
+# copy that fan-out batches and claude-rc.service start. False drops the timer, its unit and its
+# script from the next package version, and keeps the installed version.
+claude_code_update_enabled: false
 
 # claude-rc.service's caps bound only its own cgroup, not a session from an interactive SSH shell in
 # user-<uid>.slice; these caps render for claude_code_login_uids plus the agent user's.
