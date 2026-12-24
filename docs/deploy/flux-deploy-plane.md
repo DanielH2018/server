@@ -1373,10 +1373,10 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
 - a rotation that changes `cluster-vars` and the one tag that substitutes from it: the same
   32.4 minutes for the tags;
 - the soak, which every set holding a tag also holds: its `timeout` is the tags' chain with
-  every Kustomization in the bundle counted as changed, plus the fleet W and two minutes. It
-  is longer than the tags' terms, so it sets the wait. For a bundle holding that rotation's
-  two Kustomizations alone, with a 210-second W, the wait is 40.2 minutes. `land-wait` restates
-  that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
+  every Kustomization in the bundle counted as changed, plus the fleet's longest soak wait and
+  two minutes. It is longer than the tags' terms, so it sets the wait. For a bundle holding that
+  rotation's two Kustomizations alone, with a longest soak wait of 210 seconds, the wait is
+  40.2 minutes. `land-wait` restates that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
   every Kustomization in the bundle, so it grows by a 10-minute queueing round for each five
   more 10-minute ones. Once Graham's bound is the smaller, each added Kustomization no longer
   than the longest adds a fifth of its `timeout`. With the 16 tags published at `0758aa3f5`
@@ -1996,14 +1996,24 @@ from. The Job's exit is the `flux/soak` status.
 - **W.** The ConfigMap's `services.json` maps each published tag to the longest `for:` among
   the critical or `verify="true"` rules under `k8s/roles/observability/files/rules/`
   that can fire for it, and to the namespaces its tag renders into. A rule with no static
-  `service` label counts for every tag. The fleet W is the map's largest entry plus the
-  scrape and evaluation allowance.
+  `service` label counts for every tag, so the map's smallest entry is the hold that every
+  tag shares, 120 s. W is that entry plus the 90 s scrape and evaluation allowance: 210 s past
+  the last Ready pod, whatever R changes.
+- **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
+  none pending it passes. With one pending it reads them again every 15 s, and ends when one
+  fires, which fails R, or when none is pending. It then judges the pods again. An alert that
+  starts after W counts only if another is still pending. The Job stops waiting at the longest
+  entry among the changed tags plus the allowance, counted from the last Ready pod. An alert
+  pending when W ends moves that limit to the end of its own hold
+  (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
+  chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
-  changes. `activeDeadlineSeconds` adds the fleet W and a minute, and the Kustomization's
-  `timeout` adds another minute. With the eleven tags published on 2026-10-17, that is 3210s,
-  3450s and 3510s.
+  changes. `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
+  largest entry plus the allowance, and a minute. The Job stops waiting on an alert before that
+  deadline. The Kustomization's `timeout` adds another minute. With the eleven tags published on
+  2026-10-17, that is 3210s, 3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
   `flux-system`, and list its Events. The soak dates T0 from R's first store, A, by the earlier
   of two records. kube-state-metrics' `gotk_resource_info` series for `homelab` names the
@@ -2021,8 +2031,8 @@ from. The Job's exit is the `flux/soak` status.
 - **It gates promotion.** A `failure` holds, and for a revision with no snapshot role resets
   `prod` (*Verification*). To read why a soak failed, read the failed Job's termination
   message, its `failed-services:` line. A pass prints the revision, the services it judged
-  and the window, then the cluster's `event=deploy` annotation line, which Grafana reads
-  through `observability_flux_deploy_annotation_expr`.
+  and the seconds from T0 to the last alert read, then the cluster's `event=deploy` annotation
+  line, which Grafana reads through `observability_flux_deploy_annotation_expr`.
 
 #### Ending a stuck soak
 
@@ -2033,6 +2043,9 @@ holds every later promotion's `soak` behind it. The Job prints `soak: waiting fo
 ```bash
 kubectl -n flux-system logs job/soak-<digest8>
 ```
+
+A soak that prints `soak: waiting on pending: <alert> on <service>` is past W, and its own limit
+ends it (*Past W*, above).
 
 When a named Kustomization is broken, fix that. When you decide the wait cannot finish, ending
 the Job is **operator-only**, because it needs `sudo k3s kubectl`:

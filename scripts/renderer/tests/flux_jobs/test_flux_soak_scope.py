@@ -1,4 +1,4 @@
-"""The soak Job script's alert leg, scope, wait length, connection and revision check.
+"""The soak Job script's alert leg, scope, connection and revision check.
 
 Each case is D5's step 16 (D5.3b1), with the red half the plan names. `_soak_world.World` is
 the promotion every case starts from.
@@ -14,7 +14,7 @@ import threading
 import pytest
 
 import flux_soak
-from _soak_world import OTHER, R, T0, W, W_SONARR, World, alert, answered, iso, run
+from _soak_world import OTHER, R, T0, World, alert, answered, iso, run
 
 
 @pytest.fixture
@@ -93,17 +93,6 @@ def test_a_base_that_cannot_be_used_widens_the_scope_to_the_fleet(
     world.alerts = [(alert(service="sonarr"), T0 + 60)]
     break_base(world)
     assert run(world, tmp_path) == (1, "failed-services: sonarr\n")
-
-
-def test_a_long_rule_on_an_unchanged_service_leaves_w_at_the_changed_value(
-    world, tmp_path
-):
-    assert run(world, tmp_path)[0] == 0
-    assert world.now == T0 + 60 + W
-    world = World()
-    world.new["sonarr"] = {"footprint": "2"}
-    assert run(world, tmp_path)[0] == 0
-    assert world.now == T0 + 60 + W_SONARR
 
 
 def test_an_empty_changed_set_exits_0_at_once(world, tmp_path):
