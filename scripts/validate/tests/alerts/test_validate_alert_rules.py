@@ -159,14 +159,14 @@ def test_alloy_rejecting_the_rendered_config_is_flagged():
     """Alloy's match-stage parser refusing a selector Loki accepts."""
     problems = alert_rules.check_tree(
         run=lambda argv: (
-            (1, "invalid selector syntax for match stage")
+            (1, "unsupported stage in selector")
             if argv[:2] == ["alloy", "run"]
             else _tools_pass(argv)
         )
     )
     assert len(problems) == 1, problems
     assert "alloy run" in problems[0], problems
-    assert "invalid selector syntax for match stage" in problems[0], problems
+    assert "unsupported stage in selector" in problems[0], problems
 
 
 def test_the_alloy_load_finds_the_component_it_gives_a_kubeconfig():
