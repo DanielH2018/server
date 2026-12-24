@@ -186,7 +186,7 @@ def test_identity_admits_is_flagged_on_another_signer(subject):
 
 
 _PRODUCTION_HOMELAB = {
-    "interval": "1m",
+    "interval": "15s",
     "url": "oci://ghcr.io/danielh2018/homelab-manifests",
     "ref": {"tag": "prod"},
     "verify": {
