@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import jinja2
 import pytest
 
-from _helpers import copy_digest_inputs
+from _helpers import copy_digest_inputs, rotate_secret
 from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
@@ -178,26 +178,17 @@ def _verify_docs(rendered) -> list[dict]:
 
 
 def _render_tree_copy(tree, stubs, app: str, rotate: bool) -> list[dict]:
-    """`<app>-verify` rendered from a copy of the two roles and of `cluster-vars.source`.
+    """`<app>-verify` rendered from a copy of the two roles and of the digest inputs.
 
     `render_tag` sets `role_path` to the copy, so the builder's file reads read the copy. With
-    `rotate`, the copy's `arr_discord_webhook_url` digest is replaced first, as a rotation
-    replaces it, and nothing else in the tree changes.
+    `rotate`, `arr_discord_webhook_url` is rotated in the copy first, and nothing else in the
+    tree changes.
     """
     for role in (app, "arr-notification"):
         shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
     copy_digest_inputs(tree)
-    source = tree / "secrets" / "cluster-vars.source"
     if rotate:
-        lines = source.read_text().splitlines()
-        (row,) = [
-            n
-            for n, line in enumerate(lines)
-            if line.startswith("arr_discord_webhook_url ")
-        ]
-        key, _digest, *rest = lines[row].split()
-        lines[row] = " ".join([key, "0" * 64, *rest])
-        source.write_text("\n".join(lines) + "\n")
+        rotate_secret(tree, "arr_discord_webhook_url")
     return _verify_docs(cluster.render_tag(app, stubs, roles=tree / "k8s" / "roles"))
 
 

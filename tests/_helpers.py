@@ -10,7 +10,7 @@ import re
 import shutil
 from pathlib import Path
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with, run
 
@@ -57,6 +57,23 @@ def copy_digest_inputs(tree: Path) -> None:
     shutil.copy(SECRETS / "cluster-vars.source", secrets)
     if (values := SECRETS / "values").is_dir():
         shutil.copytree(values, secrets / "values", dirs_exist_ok=True)
+
+
+def rotate_secret(tree: Path, name: str) -> None:
+    """Move `name`'s restart digest in the scratch repository at `tree`, as a rotation does.
+
+    `copy_digest_inputs` filled `tree`. The secret is in its own file or in `cluster-vars.source`.
+    """
+    own = secret_store.value_file(name, tree / "secrets")
+    if own.is_file():
+        own.write_text(f"{name}=ENC[rotated]\n")
+        return
+    source = tree / "secrets" / "cluster-vars.source"
+    text, count = re.subn(
+        rf"^{name} \S+", f"{name} {'0' * 64}", source.read_text(), flags=re.M
+    )
+    assert count == 1, f"{name} is in no place a restart digest reads"
+    source.write_text(text)
 
 
 # Too generic to match on: a whole-word hit would flag every script that mentions the word.

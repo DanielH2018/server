@@ -352,7 +352,7 @@ This section and the three after it hold the full reasons behind the role doc's 
   for a different reason: it has no IngressRoute at all.
 - **The pod needs no startup hook.** The browser-tab section above has the measurement.
 
-## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
+## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
 
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
@@ -369,10 +369,8 @@ This section and the three after it hold the full reasons behind the role doc's 
   too, because the tag takes the default deletion policy.
 - **The config Secret substitutes from `homelab-cluster-vars`.** Every credential the widgets
   use is a `${<key>}` placeholder in the published render. Flux substitutes the values from
-  the `homelab-cluster-vars` Secret, which it decrypts from
-  `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
+  the `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a
   rotated value is live before homepage reconciles. The renderer stamps a restart checksum on
-  the Deployment, so a changed value or a config edit rolls the pod. A rotation of one of
-  those keys reaches homepage only through `cluster_vars.py write`. Only the operator
-  runs it, after a rotation; the new value and the cluster file land in one commit. `secret_rotation.py consumers
-  <key>` names every role that reads it.
+  the Deployment, so a changed value or a config edit rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps for a new
+  value.

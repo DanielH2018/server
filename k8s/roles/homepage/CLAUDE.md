@@ -98,12 +98,12 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   no settings: check the `homepage-config` Secret and the `seed-config` initContainer.
   `docs/services/homepage-widgets-and-layout.md` has the measurement.
 
-## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
+## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
 
 - **`k8s_autodeploy` decides only whether Renovate automerges the image bump.**
 - **Dropping the ClusterRole or ClusterRoleBinding from `k8s/roles/homepage/builder.py:rbac`
   deletes it live** at
   the next promotion.
-- **A rotated widget credential reaches homepage only through `cluster_vars.py write`.** The
-  config Secret holds `${<key>}` placeholders that Flux substitutes from
-  `homelab-cluster-vars`. `secret_rotation.py consumers <key>` names every role that reads it.
+- **The config Secret holds a `${<key>}` placeholder for each widget credential.** Flux
+  substitutes the values from `homelab-cluster-vars`. `docs/deploy/secret-rotation.md`,
+  *Rotating a value the cluster reads*, has the steps for a new value.

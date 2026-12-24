@@ -16,11 +16,10 @@ from collections.abc import Mapping, Sequence
 import pytest
 
 import pihole_sibling_guard
-from _helpers import copy_digest_inputs
+from _helpers import copy_digest_inputs, rotate_secret
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.role_files import cluster_vars_source_path
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -293,12 +292,7 @@ def _edit(name: str, old: str, new: str):
 
 
 def _rotate_the_password(role) -> None:
-    source = cluster_vars_source_path(role)
-    lines = source.read_text().splitlines()
-    (row,) = [n for n, line in enumerate(lines) if line.startswith("pihole_password ")]
-    key, _digest, *rest = lines[row].split()
-    lines[row] = " ".join([key, "0" * 64, *rest])
-    source.write_text("\n".join(lines) + "\n")
+    rotate_secret(role.parents[2], "pihole_password")
 
 
 # Each edit, and whether it rolls instance 1 under Flux.
