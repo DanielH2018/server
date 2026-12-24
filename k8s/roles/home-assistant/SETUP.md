@@ -54,17 +54,15 @@ These are **not** captured by `deploy.yml` — they're device/app/UI state:
    Right Light / Tap Dial / Aqara FP300 / Aqara T1). Z2M `availability:` is enabled in the role.
    Then re-apply the device settings in the *Zigbee device settings* table of
    [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md).
-3. **Light group** — create the **Bedroom Lights** group (HA Settings → Helpers / group) over the 3
-   bulb entities → `light.bedroom_lights`.
-4. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs
+3. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs
    only its location (`device_tracker.pixel_9_pro`) and notifications. On the watch: `bedtime_mode`,
    `next_alarm`, `do_not_disturb_sensor`. No automation reads a phone sensor.
-5. **Critical notification channel** — after the first `pierce` alert creates the **"Bedroom
+4. **Critical notification channel** — after the first `pierce` alert creates the **"Bedroom
    critical"** channel, set it to **Override Do Not Disturb** (Android → Settings → Apps → Home
    Assistant → Notifications → that channel). High importance alone does *not* pierce DND.
-6. **Set wake alarms in the phone's Clock** (the watch alarm surfaces via
+5. **Set wake alarms in the phone's Clock** (the watch alarm surfaces via
    `sensor.pixel_watch_3_next_alarm`, which the wake uses).
-7. **Default dashboard** — set "Bedroom" as default (Settings → Dashboards → ⋮) — not YAML-settable.
+6. **Default dashboard** — set "Bedroom" as default (Settings → Dashboards → ⋮) — not YAML-settable.
 
 ---
 

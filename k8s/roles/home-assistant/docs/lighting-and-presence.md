@@ -281,8 +281,8 @@ and the bedtime/wake routines that drive them.
   alarm" — the old curve hit ~12%/40% earlier and reached 40% by `alarm+15`). Ramping all the way to
   100% by window end is still deliberate (since 2026-06-29): the old pre-100% curve stopped at 40%
   then `bedroom_wake_ramp`'s hand-off to Adaptive Lighting popped the room to its full daytime
-  target all at once. Now AL takes over at 100%, so the hand-off has no upward jump — it just keeps
-  getting gradually brighter. `sensor.bedroom_wake_start` = alarm−15 min (the window open edge;
+  target all at once. From 100% the hand-off cannot jump upward. AL then sets its own level, which can
+  be lower: on 2026-12-21 it took the Lamp from 234 to 203 of 255. `sensor.bedroom_wake_start` = alarm−15 min (the window open edge;
   dynamic — see the dynamic-wake bullet below). Delegated entirely to `script.bedroom_apply_wake`
   (fixed warm 2200K, no `adaptive_lighting.apply` turn-on flash), driven per-minute by
   `automation.bedroom_wake_ramp`. Pressing button 1 mid-window with the lights off resumes the

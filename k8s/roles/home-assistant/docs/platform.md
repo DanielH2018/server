@@ -40,10 +40,11 @@ automations do.
   **A Marketplace integration or card lands in** `/config/custom_components/` or `/config/www/`,
   which are PVC state — the repo has no init pattern that declares one, so every such package is
   a one-time dashboard action and survives only because the Longhorn PVC does. Record any such
-  install in this file. Two are installed: **Adaptive Lighting** (`adaptive_lighting`, 1.34.1),
-  whose settings `configuration.yaml` declares, and **DREO** (`dreo`, 1.12.0), a UI config
-  entry listed under *Integrations that exist only as UI config entries* below. The versions
-  are what HA's `manifest/get` WebSocket command reported on 2026-12-09.
+  install in this file. Two are installed: **Adaptive Lighting** (`adaptive_lighting`),
+  whose settings `configuration.yaml` declares, and **DREO** (`dreo`), a UI config
+  entry listed under *Integrations that exist only as UI config entries* below. To read an
+  installed version, take `installed_version` from `update.adaptive_lighting_update` or
+  `update.dreo_smart_device_integration_update`.
   **A Marketplace integration whose PyPI requirement the image lacks fails to load.** The image
   sets `UV_SYSTEM_PYTHON`, so HA installs a missing requirement into the system site-packages,
   and the root filesystem is read-only. Adaptive Lighting declares no requirement, and DREO's
