@@ -81,9 +81,10 @@ later edit from widening it.
   the cluster. An unreadable workload or Flux list fails the run before any tag changes. A run
   that finds no upstream ref deletes nothing. Nor does a run that finds a Kustomization off the
   last-good release (`k8s/roles/zot/files/zot_tagger.py:on_last_good`), so a reset finds every
-  image it needs. A Kustomization that stays suspended or unready therefore stops the sweep, and
-  each run's log says `the sweep is skipped`. A repository in which any ref failed or waited
-  for budget is not swept.
+  image it needs. A Kustomization that stays unready, or suspended by hand, therefore stops the
+  sweep, and each run's log says `the sweep is skipped`. One that `flux_suspend` holds does not
+  (`k8s/roles/zot/files/zot_tagger.py:suspended_in_git`). A repository in which any ref failed
+  or waited for budget is not swept.
 - **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
   run, because Docker Hub's anonymous limit is shared with the nodes' own pulls.
 - **Evidence:** each failure is a `failed:` line in the Job log, and the last line counts the

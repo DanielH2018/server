@@ -81,7 +81,9 @@ syncs it first. The migration runs as four slices, one landing each:
   until every Kustomization has applied the digest the `last-good` tag names
   (`k8s/roles/zot/files/zot_tagger.py:on_last_good`). A promotion in progress, or one that
   failed, therefore keeps the `keep-` tags of the release a reset returns to. A Kustomization
-  that stays suspended or unready stops the sweep, so old versions add up until it recovers.
+  that stays unready, or suspended by hand, stops the sweep, so old versions add up until it
+  recovers. A role's `flux_suspend` does not: the promote gates refuse a change to a suspended
+  role's render, so that role runs the images last-good names.
 - **A newly pinned digest is safe before the tagger reaches it, however many untagged
   revisions land first.** A new digest has no `keep-` tag until the tagger's next run. A
   burst of pulls in one repository, such as two multi-arch rollouts between two runs, can
