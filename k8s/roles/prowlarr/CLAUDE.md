@@ -9,7 +9,8 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **Applied by:** Flux, through `promote`; `land.sh --tags=prowlarr` gates the rollout
 - **Images:** `lscr.io/linuxserver/prowlarr` (`prowlarr_k8s_image`),
   `ghcr.io/flaresolverr/flaresolverr` (`prowlarr_k8s_flaresolverr_image`), `python`
-  (`k8s_python_image`), `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
+  (`k8s_python_image`), `alpine` (`k8s_alpine_image`), `ghcr.io/onedr0p/exportarr`
+  (`k8s_exportarr_image`)
 - **Route:** `prowlarr.local.<domain>` (LAN only), Authelia one_factor
 - **Claim:** `prowlarr-config` (weekly -> B2 (default target))
 <!-- /generated_from -->

@@ -1,8 +1,3 @@
-# TheCaptain989's striptracks, which a read-only root's init would skip as a DOCKER_MODS entry.
-# The floating tag carries no version, so Renovate moves only the digest. Only the scripts are
-# copied: the mod's s6 oneshot would chown and chmod them at start, which a read-only root refuses.
-FROM ghcr.io/linuxserver/mods:radarr-striptracks@sha256:312037c612668ec2a19de0db4321e0c706693d50d71faf28ffd153e7a462ea6e AS striptracks
-
 # DIGEST-PINNED. The explicit -lsNN tag is what Renovate's built-in dockerfile manager tracks
 # (the linuxserver packageRule in renovate.json orders that form). The digest beside it makes
 # the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
@@ -20,9 +15,3 @@ RUN usermod -d /root abc \
     && groupmod -o -g {{ pgid }} abc \
     && usermod -o -u {{ puid }} abc \
     && usermod -d /config abc
-
-# The app's Custom Script connection names /usr/local/bin/striptracks*.sh, so the path is fixed.
-# mkvtoolnix and sqlite are the packages the mod's init adds; the base already has jq and curl.
-COPY --from=striptracks /usr/local/bin/ /usr/local/bin/
-RUN chmod 755 /usr/local/bin/striptracks*.sh \
-    && apk add --no-cache mkvtoolnix sqlite

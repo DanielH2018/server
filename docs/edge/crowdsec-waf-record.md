@@ -259,6 +259,13 @@ In the same run both readers started without a container restart once a late eng
 their heartbeats resumed after the engine was gone for two and a half minutes. A stopped pod was
 gone within 2s.
 
+The exportarr sidecar of Sonarr, Radarr, Lidarr and Prowlarr runs under the same script,
+`scripts/renderer/builders/workload.py:restart_in_place`. A second run on the same `kind` version
+([run 51518552120](https://github.com/DanielH2018/server/actions/runs/51518552120)) gave it a
+malformed API key. The pod was Ready, with a Service endpoint, in 120 of 120 samples and had no
+restart. exportarr's own image, restarted by the kubelet on the same key, was Ready in none and
+restarted 6 times.
+
 The restart alerts and the deploy's health gate do not see a reader that keeps failing.
 `ScrapeTargetDown` does, by its rule and the scrape config rather than by this test. An agent whose
 start fails before `crowdsec` runs, as it does offline, serves nothing on 6060. So `up` reads 0 for
