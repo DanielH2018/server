@@ -305,7 +305,9 @@ def _placeholder_cluster(
             label_tags(tags), result.sops_manifests, published, manifests_dir
         )
         tags = attach_vendored(tags, result.key_sets, vendored)
-        tags = attach_snapshots(tags, published, ROLLOUT_TIMEOUT_DEFAULT, vendored)
+        tags = attach_snapshots(
+            tags, published, ROLLOUT_TIMEOUT_DEFAULT, result.images, vendored
+        )
         tags = attach_prepulls(tags, published, vendored)
         tags = attach_gates(tags, published, vendored, result.key_sets)
         bundle = (

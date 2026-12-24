@@ -31,7 +31,7 @@ claude_code_user: ubuntu
 # fails the render.
 claude_code_user_uid: 900
 claude_code_lander_enabled: true
-# Needs claude_code_triage_claude_oauth_token in secrets.yml.
+# Needs the secret claude_code_triage_claude_oauth_token.
 claude_code_triage_enabled: true
 claude_code_config_render_enabled: true
 claude_code_agent_homelab_ui_enabled: true

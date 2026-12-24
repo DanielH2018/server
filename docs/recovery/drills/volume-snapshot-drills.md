@@ -291,16 +291,23 @@ roles with the `Recreate` + rendered-RWO-claim shape that did not opt in carry t
 migration risk. Widening was deferred until the create path had run live, and it has since; see
 *What is unverified* above.
 
-### The revert needs two, not one
+### The revert needs the newest two, and the third is from before the app's last update
 
-`scripts/renderer/job_files/flux_snapshot.py:RETAIN_FLOOR` holds a floor of 2, whatever
+`scripts/renderer/job_files/flux_snapshot.py:RETAIN_FLOOR` holds a floor of 3, whatever
 `volume_snapshot_retain` says. A rollback takes its own snapshot and prunes before the revert
 reads the chain. At that prune, the chain holds two snapshots that both matter: the one just
-taken, and the earlier snapshot the revert needs. A floor of 1 keeps only the newest and deletes
-the recovery point.
+taken, and the earlier snapshot the revert needs. So the prune always keeps the newest two.
+The third is the copy from before the app's last update, or the third newest when that copy is
+one of the newest two. `k8s/roles/volume-snapshot/CLAUDE.md`, *One copy is from before the app's
+last update*, has the rule. To list each copy with the app image it precedes:
 
-**The retention window holds the 3 most recent snapshots, and consecutive runs at one role
-`digest8` add one.** `scripts/renderer/job_files/flux_snapshot.py:covering` keeps the volume's
+```bash
+kubectl -n longhorn-system get snapshots.longhorn.io --sort-by=.metadata.creationTimestamp \
+  -o custom-columns='NAME:.metadata.name,IMAGE:.metadata.annotations.homelab/app-image' \
+  | grep '^autodeploy-<tag>-'
+```
+
+**Consecutive runs at one role `digest8` add one snapshot to the window.** `scripts/renderer/job_files/flux_snapshot.py:covering` keeps the volume's
 newest snapshot when it is ready and carries the `digest8` being deployed, so a run that only a
 change to the Job's script or image started prunes nothing. A `digest8` can still appear twice:
 a role that returns to an earlier revision takes a new snapshot, and so does a run that cannot

@@ -335,8 +335,8 @@ daniel-server, so that host's primary checkout is not following master.
   context set or walk bound, or a missing or refused GitHub token.
 - Read `journalctl -t homelab-checkout-sync` on that host for the run's message.
 - One untracked file parks the sync until it moves.
-- On daniel-server a refused token means its SOPS file lacks `homelab_builder_github_token`:
-  `host_secrets.py sync daniel-server` is the repair, and it is operator-only.
+- A refused token means that GitHub no longer accepts `homelab_builder_github_token`. To store a
+  replacement, run `secret.py set homelab_builder_github_token` (**operator-only**).
 
 ### `CheckoutSyncNotReporting`
 
