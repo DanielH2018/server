@@ -132,7 +132,6 @@ def test_discord_disabled_without_url(cfg):
     cfg = replace(
         cfg,
         DISCORD_WEBHOOK_URL="",
-        DISCORD_CROWDSEC_WEBHOOK_URL="",
         DISCORD_GITOPS_WEBHOOK_URL="",
     )
     ok, msg = checks.notify.check_discord(cfg, FakeSources())
@@ -145,16 +144,14 @@ def test_discord_verifies_all_configured_webhooks(cfg):
     cfg = replace(
         cfg, DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager"
     )
-    cfg = replace(
-        cfg, DISCORD_CROWDSEC_WEBHOOK_URL="https://discord.com/api/webhooks/2/crowdsec"
-    )
+    cfg = replace(cfg, DISCORD_ARR_WEBHOOK_URL="https://discord.com/api/webhooks/2/arr")
     cfg = replace(
         cfg, DISCORD_GITOPS_WEBHOOK_URL="https://discord.com/api/webhooks/3/gitops"
     )
     src = FakeSources(get_json=lambda *a, **k: {"name": "Homelab Alerts"})
     ok, msg = checks.notify.check_discord(cfg, src)
     assert ok
-    assert "Alertmanager" in msg and "CrowdSec" in msg and "GitOps/Renovate" in msg
+    assert "Alertmanager" in msg and "Arr" in msg and "GitOps/Renovate" in msg
 
 
 def test_discord_gitops_webhook_failure_pages(cfg):
@@ -164,7 +161,6 @@ def test_discord_gitops_webhook_failure_pages(cfg):
     cfg = replace(
         cfg,
         DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager",
-        DISCORD_CROWDSEC_WEBHOOK_URL="",
     )
     cfg = replace(
         cfg, DISCORD_GITOPS_WEBHOOK_URL="https://discord.com/api/webhooks/3/gitops"
@@ -180,28 +176,6 @@ def test_discord_gitops_webhook_failure_pages(cfg):
     ok, msg = checks.notify.check_discord(cfg, src)  # streak 2, pages
     assert not ok
     assert "GitOps/Renovate" in msg and "404" in msg
-
-
-def test_discord_crowdsec_webhook_failure_pages(cfg):
-    # A revoked CrowdSec webhook (no other alert covers it) pages, naming it — even though
-    # the Alertmanager webhook is fine.
-    cfg = replace(
-        cfg, DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager"
-    )
-    cfg = replace(
-        cfg, DISCORD_CROWDSEC_WEBHOOK_URL="https://discord.com/api/webhooks/2/crowdsec"
-    )
-
-    def get(url, *a, **k):
-        if "crowdsec" in url:
-            raise _http_error(url, 404, "gone")
-        return {"name": "Homelab Alerts"}
-
-    src = FakeSources(get_json=get)
-    assert checks.notify.check_discord(cfg, src)[0]  # streak 1, suppressed
-    ok, msg = checks.notify.check_discord(cfg, src)  # streak 2, pages
-    assert not ok
-    assert "CrowdSec" in msg and "404" in msg
 
 
 def test_email_backstop_disabled_without_password(cfg):
@@ -250,7 +224,6 @@ def test_check_discord_email_backstop_failure_pages(cfg):
     cfg = replace(
         cfg,
         DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager",
-        DISCORD_CROWDSEC_WEBHOOK_URL="",
         DISCORD_GITOPS_WEBHOOK_URL="",
         DISCORD_ARR_WEBHOOK_URL="",
         SMTP_PASSWORD="app-pw",

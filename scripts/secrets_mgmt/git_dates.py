@@ -59,6 +59,9 @@ RENAMED_FROM: dict[str, str] = {
 # values.
 RETIRED: frozenset[str] = frozenset(
     {
+        # CrowdSec posts no ban to Discord, and only that post fetched a map image.
+        "crowdsec_discord_webhook_url",
+        "crowdsec_mapquest_api_key",
         # The Pi's Alloy container signed in to Loki with it; the log forwarder needs no password.
         "alloy_pi_http_password",
         # The weekly eval sweep read it. A hand run of evals/cases/ takes a key made for that run.

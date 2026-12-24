@@ -293,15 +293,3 @@ def test_the_real_render_refuses_a_slash_only_where_it_places_a_key_inside_a_url
     problems = url_problems(values, expected)
     assert {key for key, _ in problems} == {"r2_bucket", "r2_account_id"}
     assert any("BackupTarget/r2" in line for _, line in problems)
-
-
-def test_the_real_render_refuses_an_ampersand_only_where_it_places_a_key_in_a_query_string():
-    """crowdsec places `crowdsec_mapquest_api_key` after the `?` of a MapQuest URL, and
-    observability places `healthchecks_ping_key` in a healthchecks URL's path."""
-    expected = fleet_expected(["crowdsec", "observability"])
-    keys = {key for placement in expected.placements for key in placement.keys}
-    assert {"crowdsec_mapquest_api_key", "healthchecks_ping_key"} <= keys
-    values = {key: f"fixture&{key}" for key in keys}
-    problems = url_problems(values, expected)
-    assert {key for key, _ in problems} == {"crowdsec_mapquest_api_key"}
-    assert any("Secret/crowdsec-config" in line for _, line in problems)

@@ -110,7 +110,7 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 ### `DiscordDeliveryFailing`
 
-One of the four Discord webhooks (Alertmanager, CrowdSec, `gitops-deploy`, *arr) no longer
+One of the three Discord webhooks (Alertmanager, `gitops-deploy`, *arr) no longer
 resolves, or the Gmail SMTP backstop login failed.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.

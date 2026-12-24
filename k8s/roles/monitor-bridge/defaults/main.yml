@@ -90,7 +90,6 @@ render_secrets:
       PROWLARR_API_KEY: prowlarr_api_key
       B2_PROBE_KEY_ID: longhorn_b2_key_id
       DISCORD_WEBHOOK_URL: monitor_discord_webhook_url
-      DISCORD_CROWDSEC_WEBHOOK_URL: crowdsec_discord_webhook_url
       DISCORD_GITOPS_WEBHOOK_URL: discord_alert_webhook
       DISCORD_ARR_WEBHOOK_URL: arr_discord_webhook_url
       SMTP_USER: email
