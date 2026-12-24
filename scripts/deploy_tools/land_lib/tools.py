@@ -329,6 +329,8 @@ class Tools:
     now: Callable[[], float] = time.time
     # None means `host_wait`'s own, which imports this module and so cannot be named here.
     host_targets: Callable[[Path, str], list[Any]] | None = None
+    # None means `bundle_moved`'s own, for the same reason.
+    bundle_moved: Callable[[Path, str], bool] | None = None
     try_turn: Callable[[], Callable[[], None] | None] | None = None
     line: Callable[..., str] | None = None
     try_slot: Callable[[Sequence[str], int], Callable[[], None] | None] | None = None

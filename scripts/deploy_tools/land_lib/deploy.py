@@ -7,7 +7,7 @@ Flux apply every tag, and a host's package reaches it through the host wait in s
 from typing import NoReturn
 
 
-from deploy_tools.land_lib import promotion
+from deploy_tools.land_lib import bundle_moved, promotion
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Cause, Verdict, host_not_waited_note, say
 from lib.path_kinds import moves_the_bundle
@@ -56,15 +56,38 @@ def no_tag_outcome(ln: Landing, scope: str = "no service tag") -> NoReturn:
     ln.finish(Verdict.NOTHING_TO_DEPLOY, 0, f"PR #{pr} touched no service")
 
 
+def _waits_on_promotion(ln: Landing) -> bool:
+    """Whether a promotion has anything of this PR's to apply, or runs code the PR changes.
+
+    A tag `--tags` named and a truncated file list always wait: the first is an operator's
+    choice, and the second cannot say which paths the PR changed.
+    """
+    if ln.flux_tags or ln.needs_diff:
+        return True
+    paths = ln.classification.pr_paths
+    if not moves_the_bundle(paths):
+        return False
+    if bundle_moved.runs_in_promotion(paths):
+        return True
+    moved = ln.tools.bundle_moved or bundle_moved.bundle_moved
+    if moved(ln.opts.primary, ln.merge_sha):
+        return True
+    say(
+        f"{ln.merge_sha[:12]} renders the same bundle as its first parent, so there is no "
+        "promotion to wait on"
+    )
+    return False
+
+
 def deploy_phase(ln: Landing) -> None:
     """Step 4, end to end: derive, split, wait on promotion, stamp the ledger.
 
     The split comes first (`promotion.split_k8s`), and a tag it leaves behind names no k8s entry,
-    so nothing can apply it. Every landing whose PR may move the bundle then waits on the
-    promotion, and land-wait's changed set names the tags the gate reads. A PR that moves no
-    bundle file, or whose changed set names no tag, ends in `no_tag_outcome`. A plane it also
-    carries, such as the rotation note for `secrets.yml`, is reported by the health step after a
-    settled wait, and by `wait_on_promotion` when the wait ends the landing.
+    so nothing can apply it. A landing whose PR moves the bundle, or changes code the promotion
+    runs, then waits on the promotion, and land-wait's changed set names the tags the gate
+    reads. Any other PR, or one whose changed set names no tag, ends in `no_tag_outcome`. A
+    plane it also carries, such as the rotation note for `secrets.yml`, is reported by the
+    health step after a settled wait, and by `wait_on_promotion` when the wait ends the landing.
     """
     if ln.needs_diff:
         derive_from_diff(ln)
@@ -78,12 +101,7 @@ def deploy_phase(ln: Landing) -> None:
             f"PR #{ln.opts.pr} — {ln.tags_csv} matched no k8s entry at "
             f"{ln.merge_sha[:12]}, so nothing applies it",
         )
-    waits = (
-        bool(ln.flux_tags)
-        or ln.needs_diff
-        or moves_the_bundle(ln.classification.pr_paths)
-    )
-    if not waits:
+    if not _waits_on_promotion(ln):
         if ln.host_targets and not ln.plane:
             return  # an empty change set, then the host wait
         no_tag_outcome(ln)

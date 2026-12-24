@@ -2,11 +2,11 @@
 
 Flux applies every k8s `containers_list` entry once `promote` moves `prod`. `split_k8s` therefore
 takes every such tag out of `resolved_tags`. A tag `--tags` named is kept for the
-wait, and a tag this PR's paths named is dropped: every landing whose PR moves the bundle
-(`lib.path_kinds.moves_the_bundle`) waits on the promotion, and land-wait's changed set,
-read from the two `digests.json` files, names the tags the health gate and the `source=promote` marker read (`WaitResult.tags`). A PR that moves no
-bundle file waits on `homelab` alone and gates no tag.
-docs/deploy/landing/landing.md, *Every landing waits on promotion*, is the operator's view.
+wait, and a tag this PR's paths named is dropped. `deploy.py` decides whether the landing waits
+at all. For one that does, land-wait's changed set, read from the two `digests.json` files,
+names the tags the health gate and the `source=promote` marker read (`WaitResult.tags`). A PR
+that changes the promotion's code and no bundle file waits on `homelab` alone and gates no tag.
+docs/deploy/landing/landing.md, *Which landings wait on promotion*, is the operator's view.
 
 `wait_on_promotion` runs `promote.py land-wait` on the merge commit. Its outcomes map to a
 landing's words:

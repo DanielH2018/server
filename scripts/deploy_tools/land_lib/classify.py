@@ -306,8 +306,8 @@ def reaches_host_inputs(ln: Landing) -> bool:
 def shortcut_if_nothing(ln: Landing) -> None:
     """A PR reaching no tag, no plane and no host candidate has nothing to wait for.
 
-    A PR whose paths may move the bundle reaches none of them and still waits on a promotion
-    (`lib.path_kinds.moves_the_bundle`), whose changed set names its tags (D6.12).
+    A PR whose paths may move the bundle (`lib.path_kinds.moves_the_bundle`) reaches none of
+    them and goes on: only a render after master CI says whether it did (`bundle_moved.py`).
     """
     cl = ln.classification
     if not (
