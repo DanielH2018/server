@@ -15,7 +15,11 @@ from test_verify_promotion_storage_rollout import timeline
 from deploy_tools.promote_lib import controller_rollout as cr
 from deploy_tools.promote_lib import verify_promotion as vp
 
-FLUX = {"flux": ks("flux"), "soak": ks("soak"), "sonarr": ks("sonarr")}
+FLUX = {
+    "flux": ks("flux"),
+    "soak": ks("soak", timeout="1h"),
+    "sonarr": ks("sonarr"),
+}
 PROD = bundle_files(digests(flux="a", soak="s", sonarr="r"), **FLUX)
 # A Flux hop that moves all three tags.
 HOP = bundle_files(digests(flux="b", soak="t", sonarr="q"), **FLUX)
@@ -59,6 +63,22 @@ def test_a_success_late_in_the_grace_still_reads_good():
     clock = Clock()
     reads = timeline(clock, [(0, REPLACED), (cr.GRACE_S - 60, RECOVERED)])
     assert vp.verify(reads, T, PRIOR, expected) == vp.Verdict(vp.VerifyVerdict.GOOD)
+
+
+def test_a_soak_that_succeeds_20_minutes_after_the_restart_reads_good():
+    expected = vp.expected_set(HOP, PROD)
+    clock = Clock()
+    reads = timeline(clock, [(0, REPLACED), (12, FLUX_UP), (20 * 60, RECOVERED)])
+    assert vp.verify(reads, T, PRIOR, expected) == vp.Verdict(vp.VerifyVerdict.GOOD)
+
+
+def test_a_soak_failure_no_success_follows_holds_at_the_timeout():
+    expected = vp.expected_set(HOP, PROD)
+    clock = Clock()
+    reads = timeline(clock, [(0, REPLACED), (12, FLUX_UP)])
+    verdict = vp.verify(reads, T, PRIOR, expected)
+    assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("soak",))
+    assert expected.timeout_s <= clock.now < expected.timeout_s + vp.POLL_S
 
 
 def test_a_flux_failure_no_success_follows_holds_when_the_grace_ends():
