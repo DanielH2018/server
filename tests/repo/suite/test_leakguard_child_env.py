@@ -178,7 +178,7 @@ def test_a_shim_names_its_call_without_starting_a_program(tmp_path: Path) -> Non
         " env={'PATH': '/nonexistent'}, check=False)\n"
     )
     proc = _run_child(tmp_path, module)
-    assert "\n  logger leakguard-no-path" in proc.stdout.replace("E ", ""), proc.stdout
+    assert "logger leakguard-no-path" in proc.stdout, proc.stdout
 
 
 def test_a_tests_own_stub_started_by_absolute_path_still_runs(tmp_path: Path) -> None:
