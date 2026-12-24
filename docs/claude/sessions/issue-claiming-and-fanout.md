@@ -859,14 +859,14 @@ comments, and the batch's review phase reads what the relaunch pushes.
 ### What a batch's commits skip on daniel-server
 
 While its implementer writes code, a review batch of this repo on daniel-server skips the
-`static-ratchet-tests*` hooks at each commit. The pipeline passes their ids to prek in `SKIP`
+`static-ratchet-tests` hook at each commit. The pipeline passes its id to prek in `SKIP`
 (`scripts/dev/fanout_lib/review/batch_run.py:BatchRun._batch_hooks`). On one day, 40 batches spent
 313 minutes on 81 commits, and `scripts/dev/repo_guards.py` ran the same tests again before each
 PR. With the skip, that run is the first one, so a failure shows up a few minutes later.
 
 Every other hook stays on. The review and fix phases, a daniel-box batch, a `--no-review` batch
 and another repo's batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
-the ids from `prek.toml`, so a new sibling hook is skipped too, and `repo_guards.py` runs its tests.
+the ids from `prek.toml` by prefix, so a sibling hook is skipped too, and `repo_guards.py` runs its tests.
 
 ### A batch's landing log
 

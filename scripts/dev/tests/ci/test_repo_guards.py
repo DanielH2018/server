@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 from dev import repo_guards
+from dev.affected_lib.table import Selection
 from dev.repo_guards import GUARDS
 from lib.repo_paths import REPO
 from lib.static_test_hooks import static_test_hooks
@@ -29,7 +30,7 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
 def test_the_guards_run_every_test_of_every_hook_a_batch_skips():
     """A daniel-server batch skips these hooks, so a test only a hook runs would run in CI alone."""
     hooks = static_test_hooks(REPO)
-    assert "static-ratchet-tests-python" in hooks
+    assert "static-ratchet-tests" in hooks
     for hook, entry in hooks.items():
         named = [word for word in entry.split() if "/" in word]
         assert named, hook
@@ -61,21 +62,14 @@ def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds
     assert guards[: len(repo_guards.LISTED)] == repo_guards.LISTED
 
 
-def fake_run(
-    pytest=0, gate=0, pyright=0, merge_base=0, changed="scripts/a.py\n", calls=None
-):
-    """A `run` that answers each step of `run_guards` with the given exit code.
-
-    `changed` is what `git diff --name-only` prints for the branch's Python files.
-    """
+def fake_run(pytest=0, gate=0, pyright=0, merge_base=0, calls=None):
+    """A `run` that answers each step of `run_guards` with the given exit code."""
 
     def run(argv, **kwargs):
         if calls is not None:
             calls.append((argv, kwargs))
         if argv[:2] == ["git", "merge-base"]:
             return subprocess.CompletedProcess(argv, merge_base, "abc123\n", "")
-        if argv[:2] == ["git", "diff"]:
-            return subprocess.CompletedProcess(argv, 0, changed, "")
         code = (
             pytest
             if "pytest" in argv
@@ -88,44 +82,57 @@ def fake_run(
     return run
 
 
+EVERYTHING = Selection([], True, "no table")
+
+
+def run_guards(run, advice=lambda: "", selection=EVERYTHING):
+    """`repo_guards.run_guards` with a fake `run`, no advice and a fixed selection."""
+    return repo_guards.run_guards(run, advice, lambda base: selection)
+
+
 @pytest.mark.parametrize("code", [0, 1])
 def test_a_run_names_every_guard_and_returns_pytests_exit_code(code):
     calls = []
-    assert (
-        repo_guards.run_guards(fake_run(pytest=code, calls=calls), lambda: "") == code
-    )
-    argv, kwargs = calls[0]
-    assert argv[1:3] == ["-m", "pytest"]
-    assert set(repo_guards.GUARDS) <= set(argv)
+    assert run_guards(fake_run(pytest=code, calls=calls)) == code
+    ((argv, kwargs),) = [(a, k) for a, k in calls if "pytest" in a]
+    assert set(GUARDS) <= set(argv)
     assert kwargs["cwd"] == REPO
+
+
+def test_a_selection_keeps_the_guards_that_hold_its_modules():
+    (node,) = [
+        g for g in GUARDS if g.endswith("::test_discover_templates_finds_the_known_set")
+    ]
+    held = "tests/repo/ratchets/test_allowlist_ratchets.py"
+    outside = "scripts/dev/tests/ci/test_repo_guards.py"
+    modules = [outside, node.split("::")[0], held]
+    assert repo_guards.affected_guards(Selection(modules, False, "")) == (held, node)
+
+
+def test_a_branch_that_affects_no_guard_runs_the_ci_checks_alone():
+    calls = []
+    nothing = Selection([], False, "")
+    assert run_guards(fake_run(pytest=1, calls=calls), selection=nothing) == 0
+    assert [argv for argv, _ in calls if argv[1].endswith("type_check.py")]
+
+
+def test_a_branch_with_no_merge_base_runs_every_guard():
+    calls = []
+    nothing = Selection([], False, "")
+    run_guards(fake_run(merge_base=128, calls=calls), selection=nothing)
+    (argv,) = [argv for argv, _ in calls if "pytest" in argv]
+    assert set(GUARDS) <= set(argv)
 
 
 def test_the_ci_checks_judge_the_branch_from_its_merge_base():
     calls = []
-    assert repo_guards.run_guards(fake_run(calls=calls), lambda: "") == 0
+    assert run_guards(fake_run(calls=calls)) == 0
     argvs = [argv for argv, _ in calls]
     assert ["git", "merge-base", "origin/master", "HEAD"] in argvs
     gate = next(a for a in argvs if a[1].endswith("render_diff_gates.py"))
     assert gate[2:] == ["--base", "abc123"]
-    diff = next(a for a in argvs if a[:2] == ["git", "diff"])
-    assert "abc123" in diff and diff[-2:] == ["--", "*.py"]
-
-
-def test_pyright_reads_only_the_python_files_the_branch_changed():
-    calls = []
-    changed = "scripts/a.py\nscripts/b.py\n"
-    assert (
-        repo_guards.run_guards(fake_run(changed=changed, calls=calls), lambda: "") == 0
-    )
-    (pyright,) = [argv for argv, _ in calls if "pyright" in argv]
-    assert pyright[-2:] == ["scripts/a.py", "scripts/b.py"]
-    assert pyright[1:3] == ["scripts/dev/run_slot.py", "--"]
-
-
-def test_a_branch_that_changed_no_python_runs_no_pyright():
-    calls = []
-    assert repo_guards.run_guards(fake_run(changed="", calls=calls), lambda: "") == 0
-    assert not [argv for argv, _ in calls if "pyright" in argv]
+    types = next(a for a in argvs if a[1].endswith("type_check.py"))
+    assert types[2:] == ["--since", "abc123"]
 
 
 @pytest.mark.parametrize(
@@ -141,18 +148,16 @@ def test_a_branch_that_changed_no_python_runs_no_pyright():
     ],
 )
 def test_a_failed_ci_check_is_flagged_while_the_guards_pass(step, line, capsys):
-    assert repo_guards.run_guards(fake_run(**step), lambda: "") == 1
+    assert run_guards(fake_run(**step)) == 1
     assert capsys.readouterr().out == f"{line}\n"
 
 
 def test_the_guards_code_wins_over_a_passing_ci_check():
-    assert repo_guards.run_guards(fake_run(pytest=2), lambda: "") == 2
+    assert run_guards(fake_run(pytest=2)) == 2
 
 
 def test_the_advice_follows_the_guards_and_changes_no_exit_code(capsys):
-    assert (
-        repo_guards.run_guards(fake_run(), lambda: "facts notice: 1 to re-read.") == 0
-    )
+    assert run_guards(fake_run(), lambda: "facts notice: 1 to re-read.") == 0
     assert capsys.readouterr().out == "facts notice: 1 to re-read.\n"
 
 
