@@ -5,5 +5,3 @@ filters:
 decisions:
   - type: ban
     duration: 4h
-notifications:
-  - discord
