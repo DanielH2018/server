@@ -212,13 +212,12 @@ def test_speedtest_fetch_failure_rides_the_streak_but_a_bad_row_does_not(cfg):
 def test_one_missed_run_is_quiet_and_a_dead_scheduler_pages(cfg):
     # The schedule runs every 6h. One missed run leaves the newest row at most about 12h old, and
     # a second one leaves it 14h old two hours after that run was due.
-    cfg = replace(cfg, SPEEDTEST_URL="http://speedtest", SPEEDTEST_TOKEN="t")
-
     def verdict(age_h: float) -> bool:
-        created = datetime.now(timezone.utc) - timedelta(hours=age_h)
-        rows = [_st_row(created_at=created.strftime("%Y-%m-%d %H:%M:%S"))]
-        src = FakeSources(get_json=lambda url, headers=None: {"data": rows})
-        return checks.host_edge.check_speedtest(cfg, src)[0]
+        created = ST_NOW - timedelta(hours=age_h)
+        row = _st_row(created_at=created.strftime("%Y-%m-%d %H:%M:%S"))
+        return verdicts.host.speedtest_verdict(
+            row, 100.0, cfg.SPEEDTEST_MAX_AGE_H, now=ST_NOW
+        )[0]
 
     assert verdict(12.5)
     assert not verdict(14.5)
