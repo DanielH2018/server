@@ -117,8 +117,7 @@ def _files(digest8: str = "0a1b2c3d", script: str = "print('a')\n", **claims) ->
         120,
         2,
         540,
-        script,
-        "helper\n",
+        {"flux_snapshot.py": script},
     )
 
 

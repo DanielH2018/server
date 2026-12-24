@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import yaml
-from home_sim import FILES, passes, run_steps
+from home_sim import FILES, as_timestamp, passes, run_steps
 
 GROUP = "light.bedroom_lights"
 AL = "switch.bedroom_adaptive_lighting_bedroom"
@@ -32,15 +32,6 @@ def _percent(attributes: dict) -> float:
     if "brightness_pct" in attributes:
         return attributes["brightness_pct"]
     return attributes.get("brightness", 0) / 2.55
-
-
-def _as_timestamp(value, default=None):
-    if isinstance(value, datetime):
-        return value.timestamp()
-    try:
-        return datetime.fromisoformat(value).timestamp()
-    except TypeError, ValueError:
-        return default
 
 
 class _TurnedOff(Exception):
@@ -258,5 +249,6 @@ class FakeHome:
             ],
             "now": lambda: self.now,
             "as_datetime": datetime.fromisoformat,
-            "as_timestamp": _as_timestamp,
+            "as_timestamp": as_timestamp,
+            "timedelta": timedelta,
         }

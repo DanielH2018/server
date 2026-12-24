@@ -79,6 +79,31 @@ containerd. Staggering by `FINALDELAY` would additionally rest on that setting a
 secondary mode, which `upsmon.conf(5)` documents for **primary** mode only. Hence the
 `# DECIDED:` marker at `FINALDELAY` in `hosts/components/nut-secondary/templates/host-upsmon.conf.j2`.
 
+### When upsd goes away
+
+A restart of the nut pod drops both hosts' connection to upsd. Each host's upsmon then judges the
+UPS by its last known status (`is_ups_critical()` in NUT 2.8.4's `clients/upsmon.c`):
+
+| Last status | With this config | With upsmon's defaults |
+|---|---|---|
+| `OL` | stays up | stays up |
+| `OB` | powers off within about 20 s (`DEADTIME` and `HOSTSYNC`, 15 s each, run together) | the same |
+| `ALARM`, such as a worn battery | stays up (`ALARMCRITICAL 0`) | powers off at once |
+| `OFF` | stays up (`OFFDURATION -1`) | powers off at once |
+| `CAL`, `BYPASS` | powers off at once | the same; upsmon has no setting for it |
+
+On 2026-12-24 the packaged upsmon 2.8.4 ran against a fake upsd that reported a status and then
+vanished. It confirmed every row except the last, which is read from the source.
+
+- **`CAL` and `BYPASS` need no handling while the pod runs NUT 2.8.0.** That version's
+  `drivers/apc-hid.c` maps no variable to either flag, so `usbhid-ups` cannot report them for this
+  UPS. Check the mapping again when the image's NUT version moves.
+- **The pod's own upsmon needs neither setting at 2.8.0**, because that version has no
+  lost-connection rule. From 2.8.1 it has one, and `ALARM` joins it in 2.8.3. The pod's upsmon
+  is the primary, so there the rule would raise FSD for both hosts. An image that moves past 2.8.0
+  therefore needs `OFFDURATION -1` in `templates/config/upsmon.conf.j2`, and `ALARMCRITICAL 0` from
+  2.8.3.
+
 ### Timer vs. safety net
 
 `nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out

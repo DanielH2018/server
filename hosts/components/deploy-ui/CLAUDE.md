@@ -782,7 +782,7 @@ them where the panel sets them.
   (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_game_control.py:GAMES_FIELD_MANAGER`),
   which Flux's takeover leaves alone.
 - **A missing credential refuses writes, not the page.** `ImportCredential=` starts the unit
-  without it, and each write answers 503 naming the operator's `host_secrets.py sync daniel-box`
+  without it, and each write answers 503 naming the operator's `secret.py set games_panel_token`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_write_without_the_token_is_unavailable_is_flagged`).
 - **A restart is a stop, then a start.** The Deployments are `Recreate` over RWO claims, so
   `finish_restart` waits on its own thread for the game's pods to go, up to `restart_wait_s`,

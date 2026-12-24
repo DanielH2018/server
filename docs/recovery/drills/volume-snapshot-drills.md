@@ -299,12 +299,13 @@ reads the chain. At that prune, the chain holds two snapshots that both matter: 
 taken, and the earlier snapshot the revert needs. A floor of 1 keeps only the newest and deletes
 the recovery point.
 
-**The retention window holds the 3 most recent Job runs, not the 3 most recent distinct
-revisions.** The per-run token gives every run its own snapshot, so three runs at one role
-`digest8` fill the window and prune whatever came before them. Without the token, a second run
-at one digest would name the same CR as the first, which could be `markRemoved`-but-not-gone.
-`create` never adopts such a CR. The token fixes that collision, and a window counted in runs is
-its cost.
+**The retention window holds the 3 most recent snapshots, and consecutive runs at one role
+`digest8` add one.** `scripts/renderer/job_files/flux_snapshot.py:covering` keeps the volume's
+newest snapshot when it is ready and carries the `digest8` being deployed, so a run that only a
+change to the Job's script or image started prunes nothing. A `digest8` can still appear twice:
+a role that returns to an earlier revision takes a new snapshot, and so does a run that cannot
+read the snapshot list. The per-run token gives that second snapshot its own name. Without it,
+the name could belong to a CR that is `markRemoved` but not gone, which `create` never adopts.
 
 **Known cost, not fixed here: renaming a service strands its old snapshots permanently.** The
 prune selects on `autodeploy-<tag>-`, and `scripts/backup/longhorn_reap.py snapshots` — the

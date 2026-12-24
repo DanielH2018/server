@@ -16,7 +16,8 @@ import pytest
 
 import flux_snapshot
 from renderer.renderer_lib.snapshot import rbac
-from flux_snapshot import Claim, Config, Failed, Kube
+from flux_job_kube import Kube
+from flux_snapshot import Claim, Config, Failed
 
 TAG = "sonarr"
 DIGEST8 = "0a1b2c3d"
@@ -25,6 +26,9 @@ LONGHORN = "/apis/longhorn.io/v1beta2/namespaces/longhorn-system"
 KUSTOMIZATION = (
     f"/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/{TAG}"
 )
+
+# An answer whose body stops short of its Content-Length.
+CUT_OFF = -1
 
 
 def _pvc_id(name: str) -> str:
@@ -44,6 +48,8 @@ class World:
         self.becomes_ready = True
         self.snapshot_read_status = 200
         self.listing_hides: set[str] = set()
+        # The answers the next snapshot listings get in place of the list.
+        self.listing_fails: list[int] = []
         self.base = ""
 
     def claim(self, name: str, listed: bool = True) -> None:
@@ -89,6 +95,8 @@ class World:
             spec = {"snapshotMaxSize": self.caps[name]} if name in self.caps else {}
             return 200, {"spec": spec, "status": {"state": "attached"}}
         if path == f"{LONGHORN}/snapshots" and method == "GET":
+            if self.listing_fails:
+                return self.listing_fails.pop(0), {"message": "unavailable"}
             items = [
                 s for n, s in self.snapshots.items() if n not in self.listing_hides
             ]
@@ -123,8 +131,9 @@ def world():
             body = json.loads(self.rfile.read(length)) if length else None
             status, answer = world.answer(self.command, self.path, body)
             raw = json.dumps(answer).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(raw)))
+            missing = 1 if status == CUT_OFF else 0
+            self.send_response(200 if missing else status)
+            self.send_header("Content-Length", str(len(raw) + missing))
             self.end_headers()
             self.wfile.write(raw)
 
@@ -204,13 +213,84 @@ def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world):
 
 def test_an_existing_snapshot_of_the_same_name_fails_and_is_not_adopted(world):
     world.claim("sonarr-config")
-    world.snapshot(_name("sonarr-config"), "pvc-sonarr-config", "2026-10-16T11:00:00Z")
+    world.snapshot(
+        _name("sonarr-config"),
+        "pvc-sonarr-config",
+        "2026-10-16T11:00:00Z",
+        removed=True,
+    )
     with pytest.raises(
         Failed,
         match=f"Snapshot CR longhorn-system/{_name('sonarr-config')} already exists",
     ):
         _run(world, "sonarr-config")
     assert f"{LONGHORN}/snapshots/{_name('sonarr-config')}" not in world.methods("GET")
+    assert world.methods("DELETE") == []
+
+
+def _same_version(world: World, claim: str) -> str:
+    """A ready snapshot of `claim` from an earlier run at `DIGEST8`, newer than every `_old` one."""
+    name = flux_snapshot.snapshot_name(TAG, DIGEST8, claim, "20261015000000")
+    world.snapshot(name, f"pvc-{claim}", "2026-10-15T00:00:00Z")
+    return name
+
+
+def test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned(world):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
+    world.claim("sonarr-config")
+    _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
+    kept = _same_version(world, "sonarr-config")
+    logged = _run(world, "sonarr-config", retain=2)
+    assert logged == [
+        f"media/sonarr-config: kept {kept}, taken before this same version"
+    ]
+    assert world.methods("POST") == world.methods("DELETE") == []
+
+
+def test_a_kept_snapshot_passes_a_volume_at_its_cap(world):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
+    world.claim("sonarr-config")
+    world.caps["pvc-sonarr-config"] = "100"
+    world.snapshots[_same_version(world, "sonarr-config")]["status"]["size"] = 100
+    _run(world, "sonarr-config")
+    assert world.methods("POST") == []
+
+
+def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
+    world.claim("sonarr-config")
+    world.claim("sonarr-logs")
+    _same_version(world, "sonarr-config")
+    _old(world, "sonarr-logs", "2026-10-01")
+    _run(world, "sonarr-config", "sonarr-logs")
+    assert _name("sonarr-config") not in world.snapshots
+    assert _name("sonarr-logs") in world.snapshots
+
+
+def test_a_newest_snapshot_that_is_not_ready_does_not_stand_in_for_a_new_one(world):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
+    world.claim("sonarr-config")
+    unready = _same_version(world, "sonarr-config")
+    world.snapshots[unready]["status"]["readyToUse"] = False
+    _run(world, "sonarr-config")
+    assert _name("sonarr-config") in world.snapshots
+
+
+@pytest.mark.parametrize("failure", [500, CUT_OFF])
+def test_an_unreadable_list_takes_a_snapshot(world, failure):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
+    world.claim("sonarr-config")
+    _same_version(world, "sonarr-config")
+    world.listing_fails = [failure]
+    _run(world, "sonarr-config")
+    assert _name("sonarr-config") in world.snapshots
+
+
+def test_a_list_still_unreadable_at_the_prune_fails_and_deletes_nothing(world):
+    world.claim("sonarr-config")
+    world.listing_fails = [500, 500]
+    with pytest.raises(Failed, match="nothing was deleted"):
+        _run(world, "sonarr-config")
+    assert _name("sonarr-config") in world.snapshots
     assert world.methods("DELETE") == []
 
 

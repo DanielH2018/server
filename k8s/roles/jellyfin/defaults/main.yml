@@ -1,8 +1,8 @@
 ---
 # 12.4 because ani-sync 4.7.0.0 and Intro Skipper 12.0.8.0 target that ABI. 12.0 migrated the
 # database one way:
-# reverting to 10.11 needs the pre-12 jellyfin-config snapshot. Not the opencl-intel DOCKER_MODS
-# variant.
+# no 10.11 copy of it is left, so going back means an empty jellyfin-config and a rescan. Not the
+# opencl-intel DOCKER_MODS variant.
 jellyfin_k8s_image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls60@sha256:b10044530553b2506f06279bf0b5223f9534f434f87a277da4b8fa8ac386cb58
 
 # Budget of the jellyfin-prepull Job: Recreate would otherwise leave jellyfin down for the whole

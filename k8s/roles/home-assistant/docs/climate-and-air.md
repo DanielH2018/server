@@ -31,7 +31,7 @@ advisor.
   caught too (the fan reports app/panel/remote changes to the DREO cloud).
   **The Tap Dial's dial steps the fan ±1 level by default** (engaging `bedroom_fan_manual`).
   **Tap Dial button 4 = reset the fan to automatic** (clear `bedroom_fan_manual` + apply, night-cap
-  aware); the morning reset clears it too. **Button 3 (fan character): tap toggles oscillation
+  aware); the morning reset clears it too, and Sleep clears it for an old "off" (below). **Button 3 (fan character): tap toggles oscillation
   (sweep↔fixed via `fan.oscillate` — orthogonal to speed, does not touch the override); hold
   force-stops the fan (engages `bedroom_fan_manual` first so the temp curve won't restart it, then
   `bedroom_fan_set` off).** Tune the fan curve (start offset / slope / caps) in
@@ -52,6 +52,29 @@ advisor.
   so a fan >1 level off was hand-set: it re-engages the override, re-arms `expected_level`, and
   re-asserts the level. Only when home + fan on + temp known; the `>1` tolerance means a legit auto level
   rarely trips it (the FP300 fallback can be 0.9 °F off, about 0.7 of a level). Does NOT recover a manual speed within 1 level of the auto ideal (accepted).
+- **Sleep ends a hand "off" on the fan that is more than 30 minutes old** (operator ruling,
+  2026-12-23), so an "off" from the afternoon does not cost the night its white noise. An "off" of 30
+  minutes or less holds for the night, and so does a speed set by hand, whatever its age.
+  - **When.** `script.bedroom_fan_end_old_off` clears `bedroom_fan_manual` only as Sleep starts:
+    `script.bedroom_bedtime` calls it while sleep mode is still off, and `bedroom_sleep_mode_fan`
+    calls it when a person switches sleep mode on. The watch can run the bedtime routine again in the
+    night, and an "off" given during Sleep must survive that.
+  - **A second Sleep in one night keeps the "off".** A Button 1 press ends Sleep, so a tap at 03:00
+    starts it again. An "off" that Sleep kept, or that was given during Sleep, therefore holds until 2
+    hours after that Sleep ends. A nap's "off" is past that by the night, so Sleep ends it. One from a nap
+    that ends within 2 hours of bedtime still holds.
+  - **The time.** `script.bedroom_fan_stamp_off` keeps the end of the hold in
+    `input_text.bedroom_fan_off_held_until`. `bedroom_fan_off_stamp` calls it for any "off" while the
+    override is on, the away shut-off of a hand-set fan included, and as Sleep ends. The B3 hold and the
+    dial call it too, because a second "off" on a fan that is already off changes no state. Each stamp is
+    saved at once, so it survives a restart.
+  - **An unavailable fan counts as off.** Sleep judges its "off" as usual, and the first temperature
+    reading after the reconnect starts it. A fan that comes back on clears the time, so a hand-set
+    speed stays.
+  - **No time means recent.** A hand-set fan that is switched off while Home Assistant is down has
+    none, so it holds for that Sleep. A fan on automatic has no override to hold, and the temperature
+    starts it again. The helper is an `input_text` because an `input_datetime` with no saved state reads
+    midnight today.
 - **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
   runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
   high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is

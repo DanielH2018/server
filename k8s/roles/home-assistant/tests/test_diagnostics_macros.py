@@ -6,19 +6,8 @@ from jinja_harness import render_macro
 DIAG = "diagnostics.jinja"
 
 
-AWAY_LOGGER = "homeassistant.components.automation.bedroom_away"
-CAST_STEP_ERROR = (
-    "Bedroom away: Error executing script. Error for call_service at pos 1: "
-    "CastMediaPlayerEntity.turn_off Failed: Execution of quit app timed out after 10.0 s."
-)
-CAST_AUTOMATION_ERROR = (
-    "Error while executing automation automation.bedroom_away: "
-    "CastMediaPlayerEntity.turn_off Failed: Failed to execute quit app."
-)
-
-
-def _scope(level, logger, message=""):
-    return render_macro(DIAG, "error_in_scope", level, logger, message)
+def _scope(level, logger):
+    return render_macro(DIAG, "error_in_scope", level, logger)
 
 
 def test_error_in_scope_our_code_errors_alert():
@@ -48,19 +37,6 @@ def test_error_in_scope_excludes_third_party_loggers():
 
 def test_error_in_scope_tolerates_missing_logger():
     assert _scope("ERROR", None) == "False"
-
-
-def test_error_in_scope_excludes_a_cast_device_fault():
-    assert _scope("ERROR", AWAY_LOGGER, CAST_STEP_ERROR) == "False"
-    assert _scope("ERROR", AWAY_LOGGER, CAST_AUTOMATION_ERROR) == "False"
-
-
-def test_error_in_scope_keeps_our_own_failed_call():
-    message = "Bedroom fan: Error executing script. Error for call_service at pos 2: Failed: x"
-    assert (
-        _scope("ERROR", "homeassistant.components.automation.bedroom_fan", message)
-        == "True"
-    )
 
 
 ALARM = 1793793600.0

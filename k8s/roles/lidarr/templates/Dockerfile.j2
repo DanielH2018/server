@@ -6,7 +6,7 @@
 # DECIDED: Lidarr runs the v4 develop channel (operator, 2026-12-18). 3.1.6.5079 compares a
 # torrent's info hash against the blocklist case-sensitively, so it re-grabs what autofix-bridge
 # blocklisted; the fix (Lidarr PR 6190) ships only in pre-releases. renovate.json's Lidarr rule
-# offers only develop-4 tags. Going back to 3.x stable needs the lidarr-config snapshot revert.
+# offers only develop-4 tags. The lidarr CLAUDE.md, *Rolling back Lidarr*, has the way back to 3.x.
 FROM lscr.io/linuxserver/lidarr:develop-4.0.0.5292-ls279@sha256:ed04f42b5bff9e1f0a82a5917162abef0e4866b1259af4186fa0746d332dfb88
 
 # abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
