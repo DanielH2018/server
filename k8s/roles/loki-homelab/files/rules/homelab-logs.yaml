@@ -9,8 +9,8 @@
 # labels and values Alloy emits, and holds each silence rule to its side of the Pi boundary.
 #
 # Every selector is a literal copied from `loki_streams` in estate/vars.yml, because this
-# file is never rendered. No annotation templates a log line's text, so no line content
-# reaches Discord or email.
+# file is never rendered. No annotation templates a log line's text. The two Longhorn rules
+# capture a volume's or a pod's name from the line, and nothing else in it reaches Discord or email.
 #
 # Each alert pages through Alertmanager; this file is the only pager for Loki log ingestion.
 groups:
@@ -151,6 +151,38 @@ groups:
             filesystem read-only" lines in the last hour; {job="syslog", program="kernel"} in
             loki-homelab names the device.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostfilesystemremountedreadonly
+      # Longhorn writes the line once per snapshot, so the 6h range is what holds the alert past a
+      # warning's 15m `group_wait`. The volume comes from the engine's name, because `Detected
+      # corrupted replica` gives only the replica's address.
+      - alert: LonghornReplicasDisagree
+        expr: >-
+          sum by (volume) (count_over_time({job="k8s", namespace="longhorn-system"} |~ `FailedSnapshotDataIntegrityCheck|Detected corrupted replica` | regexp `Name:\\"(?P<volume>[^"\\]+)-e-\w+\\"` [6h])) > 0
+        labels:
+          severity: warning
+          service: longhorn
+        annotations:
+          summary: 'longhorn: the copies of volume {{ $labels.volume }} disagree.'
+          description: >-
+            Longhorn's snapshot check found copies of a volume that hold different data. Do not
+            delete or revert a snapshot, replica or volume. Report each volume to the operator.
+            This clears 6 hours after the last log line, even if the copies still disagree.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornreplicasdisagree
+      # longhorn-manager v1.13.1 (controller/kubernetes_pod_controller.go) logs this line only after
+      # the delete succeeds; `cleaning up` and `deleting volume attachment` come before it. The line
+      # names no volume. A capture called `pod` would collide with the stream's own label.
+      - alert: LonghornVolumeDetachedWhileUnmounting
+        expr: >-
+          sum by (deleted_pod) (count_over_time({job="k8s", namespace="longhorn-system"} |~ `deleted volume attachment .+ for force-deleted pod` | regexp `force-deleted pod \\"(?P<deleted_pod>[^"\\]+)\\"` [6h])) > 0
+        labels:
+          severity: warning
+          service: longhorn
+        annotations:
+          summary: 'longhorn: detached a volume that {{ $labels.deleted_pod }} may still have been using.'
+          description: >-
+            The old node may still have been unmounting the volume, so the app's last writes may be
+            lost. Check the app's data. Do not delete or revert a snapshot, replica or volume.
+            Report the volume to the operator. This clears 6 hours after the log line.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornvolumedetachedwhileunmounting
       # The crawler prints this line once per failed hourly cycle and stays up, so `> 1` over 3h
       # pages on two failed cycles, as a dead Riot key causes, and not on one transient failure.
       - alert: TftAssistantCrawlFailing

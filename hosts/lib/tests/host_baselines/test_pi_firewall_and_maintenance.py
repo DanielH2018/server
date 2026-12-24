@@ -1,7 +1,7 @@
 """The Pi's last three `initial_setup` subjects as packaged components.
 
-`fail2ban`, `integrity-scans`, `postfix`, `accounting`, `host-maintenance` and `ssh-firewall`, with
-the Pi package's own ufw rules, replace initial_setup's fail2ban group, maintenance crons and ufw
+`integrity-scans`, `postfix`, `accounting`, `host-maintenance` and `ssh-firewall`, with
+the Pi package's own ufw rules, replace initial_setup's scans, mail, accounting, maintenance crons and ufw
 tasks on daniel-pi. These tests hold what the move must keep: rkhunter runs without AIDE and
 downloads nothing, the weekly reboot refuses after a failed validation, and reconcile adopts the
 Pi's Ansible-era firewall rules in place. `test_shared_host_baseline.py` holds the timers, the
@@ -52,11 +52,7 @@ def test_the_rkhunter_scan_downloads_no_data_files(package):
     assert "WEB_CMD" not in _text(package, "/etc/rkhunter.conf.local")
 
 
-def test_the_jail_postfix_and_sysstat_edits_restart_their_daemon(package):
-    assert package.activations["/etc/fail2ban/jail.d/homelab.conf"] == (
-        "try-restart:fail2ban.service"
-    )
-    assert "banaction = ufw" in _text(package, "/etc/fail2ban/jail.d/homelab.conf")
+def test_the_postfix_and_sysstat_edits_restart_their_daemon(package):
     assert package.activations["/etc/postfix/main.cf"] == "try-restart:postfix.service"
     assert package.activations["/etc/default/sysstat"] == "try-restart:sysstat.service"
     postfix = {e["line"] for e in package.lines if e["path"] == "/etc/postfix/main.cf"}
@@ -137,7 +133,3 @@ def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_a
     calls = [c["argv"] for c in node.calls("systemctl")]
     for job in ("homelab-reboot", "homelab-aide-check", "homelab-docker-prune"):
         assert not [c for c in calls if f"{job}.service" in c and "start" in c[1]], job
-    # The jail file changed, so fail2ban restarts, and only after its config test.
-    calls = [c["argv"] for c in node.calls()]
-    test = calls.index(["fail2ban-client", "-t"])
-    assert ["systemctl", "try-restart", "fail2ban.service"] in calls[test:]

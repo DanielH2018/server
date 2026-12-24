@@ -69,7 +69,6 @@ def test_package_entry_points_finds_run_and_main_modules():
         "qbit",
         "queue_wait",
         "readonly_rbac",
-        "shed_set",
         "stray_claims",
         "uptime_robot",
         "usage",

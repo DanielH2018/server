@@ -35,19 +35,6 @@ class State(StrEnum):
     VERDICT = "verdict"
 
 
-# The states in which a landing holds the landing turn.
-IN_TURN = frozenset(
-    {
-        State.HOLDING,
-        State.TESTING,
-        State.SPLIT,
-        State.PROVING,
-        State.MERGING,
-        State.MERGED,
-    }
-)
-
-
 class Stall(StrEnum):
     """Why a head's CI will not move without the landing."""
 
@@ -106,7 +93,7 @@ class Point(StrEnum):
     TESTED = "tested"
     REJOIN_INTERRUPTED = "rejoin-interrupted"
     OVERLAP = "overlap"
-    LOCKS = "locks"
+    PR_LOCK = "pr-lock"
     LOST = "lost"
     STEP_OUT = "step-out"
     MERGE = "merge"

@@ -70,6 +70,7 @@ BLACKLIST_WRITTEN = (
 )
 I915 = "/etc/modprobe.d/i915.conf"
 LXD_INSTALLER_DROPIN = f"{UNITS}/lxd-installer.socket.d/50-homelab.conf"
+FAIL2BAN_DROPIN = f"{UNITS}/fail2ban.service.d/50-homelab.conf"
 HOMELAB_TOOLS = ("uv", "vale", "flux", "dyff")
 
 
@@ -224,6 +225,12 @@ def test_every_host_drops_in_on_apport_and_reconcile_restarts_it(package, manife
 def test_every_host_stops_the_lxd_installer_socket(package, manifest):
     assert _text(package, LXD_INSTALLER_DROPIN).endswith("ConditionPathExists=!/\n")
     assert manifest["units"]["lxd-installer.socket"] == {}
+
+
+def test_every_host_keeps_an_installed_fail2ban_from_running(package, manifest):
+    # No policy, so reconcile's restart stops the daemon and the condition skips the start.
+    assert _text(package, FAIL2BAN_DROPIN).endswith("ConditionPathExists=!/\n")
+    assert manifest["units"]["fail2ban.service"] == {}
 
 
 @pytest.mark.parametrize("tool", HOMELAB_TOOLS)

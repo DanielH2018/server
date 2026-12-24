@@ -38,8 +38,8 @@ def write_allowed(
         key = b""
     if not key:
         return (
-            f"the route key is not loaded: the operator stores `{PROXY_KEY}` "
-            "and runs `host_secrets.py sync daniel-box`"
+            "the route key is not loaded: the operator stores it with "
+            f"`secret.py set {PROXY_KEY}` and lands the change"
         )
     if not hmac.compare_digest(h.get(KEY_HEADER.lower(), "").encode(), key):
         return "the request did not come through the page's route"

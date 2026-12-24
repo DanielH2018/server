@@ -145,16 +145,6 @@ def test_autodeploy_coverage_with_an_empty_denylist():
     assert "Denylisted (`k8s_autodeploy: false`): ." in out
 
 
-def test_crowdsec_agent_liveness_names_the_period():
-    out = renderers.render_crowdsec_agent_liveness(60)
-    assert "every 60s" in out
-    assert "cscli lapi status" in out
-
-
-def test_crowdsec_agent_liveness_with_a_different_period():
-    assert "every 30s" in renderers.render_crowdsec_agent_liveness(30)
-
-
 def test_etcd_offbox_retention_counts():
     assert "28 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(28)
     assert "7 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(7)
@@ -183,44 +173,6 @@ def test_record_keys_names_each_key_and_the_count():
 def test_a_second_run_writes_nothing(tmp_path):
     assert g.write_fragments(tmp_path) == list(g.FRAGMENTS)
     assert g.write_fragments(tmp_path) == []
-
-
-_CONF = """\
-[DEFAULT]
-bantime = 1h
-findtime = 10m
-maxretry = 5
-
-[sshd]
-enabled = true
-
-[dovecot]
-enabled = false
-
-[recidive]
-enabled = true
-bantime = 7d
-findtime = 1d
-maxretry = 3
-"""
-
-
-def test_parse_jails_resolves_defaults_and_skips_disabled():
-    jails = readers.parse_jails(_CONF)
-    assert [j["jail"] for j in jails] == ["sshd", "recidive"]
-    assert jails[0] == {
-        "jail": "sshd",
-        "maxretry": "5",
-        "findtime": "10m",
-        "bantime": "1h",
-    }
-    assert jails[1]["bantime"] == "7d"
-
-
-def test_fail2ban_table_renders_one_row_per_enabled_jail():
-    out = renderers.render_fail2ban_jails(readers.parse_jails(_CONF))
-    assert "| `sshd` | 5 failures in 10m (`maxretry 5`, `findtime 10m`) | 1h |" in out
-    assert "dovecot" not in out
 
 
 def test_container_udp_port_reads_the_named_entry():

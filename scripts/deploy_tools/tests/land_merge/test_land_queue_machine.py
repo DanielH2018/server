@@ -5,8 +5,8 @@ The machine drives `queue_machine.schedule`, the function `turn._wait`, `batch_m
 checks the predicates in `core/invariants.py` after every step. It stands in for the I/O
 around that function: one holder slot for the `flock`, a poll every `MERGE_POLL_S`, a ticket
 from the machine's clock at each arrival, a place that stays in the line for `line.FRESH_S`
-after its landing dies, one owner of the serial lock, and a landing slot for each landing
-between its merge and its verdict. Each call builds its `QueueState` the way its caller in
+after its landing dies, and a landing slot for each landing between its merge and its
+verdict. Each call builds its `QueueState` the way its caller in
 `land_lib` does, and answers each read `schedule` asks for from the machine's own state. The
 seed and the example count come from `tests/hypothesis_profiles.py`; only the sequence
 length is set here.
@@ -34,35 +34,30 @@ from deploy_tools.land_lib.core.queue_machine import MAX_STACKED
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
-    Clears,
+    FLUX_APPLIES,
     Fact,
     Grant,
     Kind,
     Merge,
+    NO_BATCH,
     Place,
     QueueState,
     Read,
     ReadKind,
     Rule,
-    SerialLock,
     Stack,
-    TakeSerialLock,
     Turn,
 )
 from deploy_tools.land_lib.options import MERGE_POLL_S
 
 STEPS = settings(stateful_step_count=40)
 BATCH_FULL = "a batch held every PR it may"
-SERIAL_LEFT = "a holder left a serial draft in the line"
+ALONE_LEFT = "a holder left a draft no batch may hold in the line"
 DEAD_STACKED = "a holder stacked a dead landing's fresh place"
 STEPPED_OUT = "a holder stepped out of the turn"
 DEFERRED_TO_DEAD = "a landing left a free turn to a dead landing's ticket"
-SERIAL_MERGED = "a serial PR merged"
-SERIAL_DRAINED = "a serial PR waited in the turn for the landings past their merge"
-SERIAL_YIELDED = "a serial PR yielded the turn to the line"
-WAITED_FOR_SERIAL = "a landing waited in line for the serial landing to end"
-QUIET_PASSED = "a quiet PR merged beside a live serial landing"
-STACK_BARRED = "a holder left a draft the serial landing bars in the line"
+MERGED_IN_WINDOW = "a k8s PR merged inside the no-promotion window"
+STACK_BARRED = "a holder left a draft the no-promotion window bars in the line"
 WINDOW_REFUSED = "a landing was refused inside the no-promotion window"
 
 Schedule = Callable[[QueueState], list[Grant]]
@@ -78,7 +73,6 @@ class Waiter:
             outside the turn. Later than the machine's clock during that wait, while the
             landing stands nowhere.
         died_at: When its process ended without leaving the line, or None while it lives.
-        yielded: Whether it spent the first of its merge budgets yielding the turn.
     """
 
     place: Place
@@ -86,7 +80,6 @@ class Waiter:
     next_poll: int
     ready_since: int
     died_at: int | None = None
-    yielded: bool = False
 
 
 class Landings:
@@ -102,8 +95,6 @@ class Landings:
         self.batches: list[list[str]] = []
         self.overtakes = 0
         self.in_window = False
-        # The PR whose landing holds the serial lock, from its take to its process's end.
-        self.serial_owner = ""
         # The PR of each landing that holds a slot, between its merge and its verdict.
         self.past_merge: list[str] = []
         self.unsafe_merges = 0
@@ -132,15 +123,8 @@ class Landings:
         return tuple(p for p in self._places() if p.head)
 
     def _bar(self, w: Waiter, stacked: bool = False) -> Barred | None:
-        """What bars `w`'s merge, as `slots._ask` asks: each read answered, the lock taken."""
-        pr = w.place.pr
-        queue = QueueState(
-            Place(pr, kind=w.kind),
-            Asks.MERGE,
-            stacked=stacked,
-            serial_lock=SerialLock.MINE if self.serial_owner == pr else None,
-        )
-        anothers = self.serial_owner not in ("", pr)
+        """What bars `w`'s merge, as `slots._ask` asks: each read answered."""
+        queue = QueueState(Place(w.place.pr, kind=w.kind), Asks.MERGE, stacked=stacked)
         while True:
             (grant,) = self.schedule(queue)
             match grant:
@@ -148,20 +132,8 @@ class Landings:
                     queue = replace(queue, hold="")
                 case Read(Fact.WINDOW):
                     queue = replace(queue, in_window=self.in_window)
-                case Read(Fact.BUDGET):
-                    queue = replace(queue, first_budget_left=0 if w.yielded else 1)
-                case Read(Fact.LINE):
-                    queue = replace(queue, places=self._drafts())
-                case Read(Fact.SERIAL_LOCK):
-                    lock = SerialLock.ANOTHERS if anothers else SerialLock.FREE
-                    queue = replace(queue, serial_lock=lock)
                 case Read(Fact.PAST_MERGE):
                     queue = replace(queue, past_merge=bool(self.past_merge))
-                case TakeSerialLock():
-                    if not anothers:
-                        self.serial_owner = pr
-                    lock = SerialLock.ANOTHERS if anothers else SerialLock.MINE
-                    queue = replace(queue, serial_lock=lock)
                 case Barred():
                     return grant
                 case _:
@@ -192,8 +164,8 @@ class Landings:
             elif isinstance(grant, Stack):
                 bar = self._bar(self.waiting[grant.place.pr], stacked=True)
                 if bar:
-                    if bar.rule is Rule.SERIAL_LIVE:
-                        self.record(STACK_BARRED)
+                    assert bar.rule is Rule.WINDOW_STACKED
+                    self.record(STACK_BARRED)
                     queue = replace(queue, unfit=queue.unfit | {grant.place.pr})
                 else:
                     members.append(grant.place)
@@ -210,8 +182,8 @@ class Landings:
         if w.place.head:
             drafts = self._drafts()
             members = self._members(w)
-            if any(self.waiting[p.pr].kind is Kind.SERIAL for p in drafts):
-                self.record(SERIAL_LEFT)
+            if any(self.waiting[p.pr].kind in NO_BATCH for p in drafts):
+                self.record(ALONE_LEFT)
             if any(self.waiting[p.pr].died_at is not None for p in members):
                 self.record(DEAD_STACKED)
             for member in members:
@@ -244,44 +216,29 @@ class Landings:
         self._poll(w)
 
     def release(self) -> None:
-        """The holder ends without a merge, and gives the turn and the serial lock up."""
-        w = self.holder
-        assert w is not None
-        if self.serial_owner == w.place.pr:
-            self.serial_owner = ""
+        """The holder ends without a merge, and gives the turn up."""
         self.holder, self.free_since = None, self.now
 
     def merge(self) -> None:
-        """The holder asks to merge, and merges, waits or ends as `slots` would on the answer."""
+        """The holder asks to merge, and merges or ends as `slots` would on the answer."""
         w = self.holder
         assert w is not None
-        pr = w.place.pr
-        bar = self._bar(w)
-        if bar is None:
-            live = self.serial_owner not in ("", pr)
-            if not invariants.serial_merges_alone(w.kind, live, len(self.past_merge)):
-                self.unsafe_merges += 1
-            if w.kind is Kind.SERIAL:
-                self.record(SERIAL_MERGED)
-            if w.kind is Kind.QUIET and live:
-                self.record(QUIET_PASSED)
-            self.past_merge += self.batches[-1]
-            self.holder, self.free_since = None, self.now
-        elif bar.clears is Clears.VERDICTS:
-            self.record(SERIAL_DRAINED)
-        elif bar.clears is Clears.NEVER:
+        if self._bar(w):
             self.record(WINDOW_REFUSED)
             self.release()
-        else:
-            w.yielded = bar.rule is Rule.YIELDS
-            self.record(SERIAL_YIELDED if w.yielded else WAITED_FOR_SERIAL)
-            self.step_out(MERGE_POLL_S)
+            return
+        if not invariants.window_merges_one_at_a_time(
+            w.kind, self.in_window, len(self.past_merge)
+        ):
+            self.unsafe_merges += 1
+        if w.kind in FLUX_APPLIES and self.in_window:
+            self.record(MERGED_IN_WINDOW)
+        self.past_merge += self.batches[-1]
+        self.holder, self.free_since = None, self.now
 
     def verdict(self, which: int) -> None:
         """A landing past its merge reaches its verdict, and its process ends."""
-        pr = self.past_merge.pop(which % len(self.past_merge))
-        if self.serial_owner == pr:
-            self.serial_owner = ""
+        self.past_merge.pop(which % len(self.past_merge))
 
     def step_out(self, wait_s: int) -> None:
         """The holder gives the turn back for a wait of `wait_s`, then asks with its head."""
@@ -320,7 +277,7 @@ class TurnQueue(RuleBasedStateMachine):
         super().__init__()
         self.landings = Landings(self.record, self.schedule)
         self.seen: set[str] = set()
-        self.serial: set[str] = set()
+        self.alone: set[str] = set()
 
     def record(self, event: str) -> None:
         """A hook for the coverage test."""
@@ -329,15 +286,13 @@ class TurnQueue(RuleBasedStateMachine):
     @rule(
         pr=st.integers(9990, 10030).map(str),
         draft=st.sampled_from([True, True, True, False]),
-        kind=st.sampled_from(
-            [Kind.K8S, Kind.OTHER, Kind.QUIET, Kind.QUIET, Kind.SERIAL, Kind.SERIAL]
-        ),
+        kind=st.sampled_from([Kind.K8S, *Kind]),
     )
     def arrive(self, pr, draft, kind):
         if pr not in self.seen:
             self.seen.add(pr)
-            if kind is Kind.SERIAL:
-                self.serial.add(pr)
+            if kind in NO_BATCH:
+                self.alone.add(pr)
             self.landings.arrive(pr, draft, kind)
 
     @rule(first=st.sampled_from(range(10500, 10700, MAX_STACKED)))
@@ -347,9 +302,9 @@ class TurnQueue(RuleBasedStateMachine):
             self.arrive(str(pr), True, Kind.K8S)
 
     @rule(pr=st.integers(9000, 9040).map(str))
-    def a_serial_pr_asks_to_merge_as_it_arrives(self, pr):
-        """A serial PR with a green head, which merges at once when the turn is free."""
-        self.arrive(pr, False, Kind.SERIAL)
+    def a_k8s_pr_asks_to_merge_as_it_arrives(self, pr):
+        """A k8s PR with a green head, which merges at once when the turn is free."""
+        self.arrive(pr, False, Kind.K8S)
         self.merge()
 
     @rule(seconds=st.sampled_from([7, 30, 45, 300]))
@@ -406,13 +361,13 @@ class TurnQueue(RuleBasedStateMachine):
         assert self.landings.overtakes == 0
 
     @invariant()
-    def a_serial_pr_merges_only_when_no_other_landing_is_past_its_merge(self):
+    def k8s_prs_merge_one_at_a_time_inside_the_window(self):
         assert self.landings.unsafe_merges == 0
 
     @invariant()
-    def a_batch_holds_no_serial_pr(self):
+    def a_batch_holds_no_pr_whose_files_were_not_read(self):
         for stacked in self.landings.batches[-1:]:
-            assert invariants.serial_lands_alone(stacked, self.serial)
+            assert invariants.lands_alone(stacked, self.alone)
 
 
 TestTurnQueue = TurnQueue.TestCase
@@ -436,13 +391,7 @@ def _reads_no_slot(queue: QueueState) -> list[Grant]:
     return queue_machine.schedule(replace(queue, past_merge=False))
 
 
-def _reads_no_serial_lock(queue: QueueState) -> list[Grant]:
-    if queue.me.kind is Kind.SERIAL:
-        return queue_machine.schedule(queue)
-    return queue_machine.schedule(replace(queue, serial_lock=SerialLock.FREE))
-
-
-class StacksASerialPr(TurnQueue):
+class StacksAnUnreadPr(TurnQueue):
     schedule = _breaks(Asks.MEMBERS, _every_kind_stacks)
 
 
@@ -456,22 +405,17 @@ class RacesForTheTurn(TurnQueue):
     schedule = _breaks(Asks.TURN, lambda queue: [Turn()])
 
 
-class MergesASerialPrBesideALandingPastItsMerge(TurnQueue):
+class MergesTwoAtATimeInsideTheWindow(TurnQueue):
     schedule = _breaks(Asks.MERGE, _reads_no_slot)
-
-
-class MergesBesideALiveSerialLanding(TurnQueue):
-    schedule = _breaks(Asks.MERGE, _reads_no_serial_lock)
 
 
 @pytest.mark.parametrize(
     "machine",
     [
-        StacksASerialPr,
+        StacksAnUnreadPr,
         NeverTakesTheTurn,
         RacesForTheTurn,
-        MergesASerialPrBesideALandingPastItsMerge,
-        MergesBesideALiveSerialLanding,
+        MergesTwoAtATimeInsideTheWindow,
     ],
 )
 def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
@@ -490,15 +434,11 @@ def test_the_generated_queues_reach_every_event():
     run_state_machine_as_test(Recording, settings=STEPS)
     assert seen == {
         BATCH_FULL,
-        SERIAL_LEFT,
+        ALONE_LEFT,
         DEAD_STACKED,
         STEPPED_OUT,
         DEFERRED_TO_DEAD,
-        SERIAL_MERGED,
-        SERIAL_DRAINED,
-        SERIAL_YIELDED,
-        WAITED_FOR_SERIAL,
-        QUIET_PASSED,
+        MERGED_IN_WINDOW,
         STACK_BARRED,
         WINDOW_REFUSED,
     }

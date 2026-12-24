@@ -105,14 +105,11 @@ A 2026-09-10 audit ran every panel's query against the live backends: 98 of 597 
 nothing. All three causes below produce a healthy pod, a passing `-m ui` suite and a blank panel,
 and all three were repaired in that pass.
 
-- **A ported board's label names are not this cluster's.** The four CrowdSec boards filtered on
-  `machine`; this cluster's CrowdSec exports `node`. A `label_values(up, machine)` variable
-  returning nothing interpolates EMPTY into every panel, so the board cannot even build a
-  query — worse than one bad panel. `crowdsec-insight` and `lapi-metrics` were 100% dead.
-  Not every rename is mechanical: **the LAPI target (`job="crowdsec"`) carries no `node` label at
-  all**, so `lapi-metrics` keys on `instance` instead, and `cs_alerts` /
-  `cs_bucket_pour_seconds_bucket` come only from the engine — a per-node board cannot filter them
-  by node.
+- **A ported board's label names are not this cluster's.** The CrowdSec boards filtered on
+  `machine`, which this cluster's CrowdSec does not export. A `label_values(up, machine)`
+  variable returning nothing interpolates EMPTY into every panel, so the board cannot even build
+  a query — worse than one bad panel. `lapi-metrics` was 100% dead. It keys on `instance`, and
+  no CrowdSec job attaches a `node` label.
 - **`[1m]` against a 1-minute scrape returns nothing.** Every application job here sets
   `scrape_interval: 1m` (`k8s/roles/observability/templates/config/prometheus.yml.j2`), so a
   `rate()`/`increase()` over a literal `[1m]` — or over `$__interval`, which is SHORTER than 1m

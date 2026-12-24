@@ -66,8 +66,7 @@ def argon2_flags(cmd: str) -> dict[str, str]:
     """The argon2 flags on a `crypto hash generate argon2` command, as {flag: value}.
 
     Only the segment after the subcommand is read, up to the first pipe, so `kubectl run`'s own
-    `--image`/`--quiet` flags and the flags of a later stage, such as `sops set --value-stdin`,
-    never reach the comparison.
+    `--image`/`--quiet` flags and the flags of a later stage never reach the comparison.
     """
     if _MARKER not in cmd:
         return {}

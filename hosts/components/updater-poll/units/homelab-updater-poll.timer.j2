@@ -1,0 +1,15 @@
+# Shipped by homelab-{{ inventory_hostname }} with its enable link. A published package installs
+# within about one `updater_poll_interval` plus one updater run. homelab-updater.timer stays the
+# fallback, and is the only trigger in the first 15 minutes after a boot.
+[Unit]
+Description=Check every {{ updater_poll_interval }} whether the builder published a newer homelab package
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec={{ updater_poll_interval }}
+# systemd may fire a timer up to its default accuracy of one minute late, which would double a
+# one-minute interval.
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

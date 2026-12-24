@@ -285,7 +285,7 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
                 # The tip the last holder published is not this landing's.
                 next_grant.publish(ln, turn.line_of(ln), None)
                 # Before the draft's run, so a PR its merge would be refused spends no run.
-                slots.refuse_before_run(ln, draft)
+                slots.refuse_before_merge(ln, draft)
                 # A rate-limit wait in those rules can end without the turn (`turn.held`).
                 in_turn = ln.holds_turn()
             if in_turn and batches and not ln.lands_alone:

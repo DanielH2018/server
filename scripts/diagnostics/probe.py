@@ -47,8 +47,6 @@ Subcommands:
     scrutiny                 Disk SMART summary              (cluster scrutiny, both nodes)
     pi containers            every Pi container: state, health, networks (one ssh)
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
-    shed-set                 untiered k8s workloads to scale down when one node is lost,
-                             derived from the containers_list `tier` field (no kubectl)
     stray-claims             live PersistentVolumeClaims that no role renders, such as
                              one a retired role left behind (exit 1 names each)
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the

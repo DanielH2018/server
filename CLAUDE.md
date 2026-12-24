@@ -33,7 +33,7 @@ A task a skill covers routes through the skill listing; this table holds the res
 |---|---|
 | Changing what a k8s role renders | `docs/deploy/homelab-render.md`, the render contract every role meets |
 | Picking up an open issue | `findings.py next` names what is free. Claim first: `findings.py claim <n> --worktree <branch>`. |
-| Recording a finding you will not fix this session | `findings.py open`; `findings.py list` is the register. |
+| Recording a finding you will not fix this session | *Review & Findings* below says which ones to file. `findings.py open` files one; `findings.py list` is the register. |
 | Starting focused work that spans several PRs or issues, or that the user asks to track | `findings.py milestone start "<title>" --worktree <branch>`, titled for the work (`scripts/dev/findings_lib/milestone_cli.py:cmd_milestone`). No other session gets a milestone. A sub-coordinator adds `--project`, for a milestone that holds a backlog (`docs/claude/sessions/issue-claiming-and-fanout.md`). |
 | Answering "what runs here / where / behind what" | `docs/reference/`. A page with a `generated_from:` banner is generated: change its generator (`scripts/docs/build_docs.py` lists them). |
 | Choosing where a new Python module or test goes | `.claude/rules/python-layout.md`, `.claude/rules/test-layout.md` |
@@ -85,10 +85,7 @@ blocks.
   operator's decision.
 - A classifier denial. Report the denied command; do not reach for a bypass flag.
 
-A live serial landing is not a reason to stop, because `land.sh` waits in line for it
-(`scripts/deploy_tools/tests/land_merge/test_land_slots.py::test_a_landing_waits_for_the_serial_landing_past_drain_s_while_its_budgets_last`).
-Re-run `land.sh` after a `refused` verdict that names one. If the weekly reboot's no-promotion
-window refused the PR, re-run it after the window.
+If the weekly reboot's no-promotion window refused the PR, re-run `land.sh` after the window.
 
 To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then re-run
 `land.sh`.
@@ -156,8 +153,13 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
 - **Mark a settled trade-off `# DECIDED:` at the line it governs.** Reviewers grep for it;
   `docs/adr/index.md` has how to write and contradict one.
 - **A decision recorded in a Claude artifact moves into `docs/` in the PR that acts on it.**
-- **A finding you will not fix this session is filed, not remembered.** Run `findings.py open`
-  before the session ends, and list the issue numbers in the end-of-job report.
+- **File a finding you will not fix this session when it affects the homelab.** It does when it
+  touches a service, its data, access, security or something the operator sees or uses, or when
+  it stopped a deploy or a landing. Run `findings.py open` before the session ends, and list the
+  issue numbers in the end-of-job report. File whatever the operator asks for.
+- **Any other fault gets one line in the end-of-job report, and no issue.** That covers a check, a
+  test, a script or a doc that serves only Claude's own work. Judge by what the fault touches,
+  never by its severity: a fault the operator sees every day can be graded low.
 - **A cleanup ends with a check.** A change that removes instances of a pattern, such as dead
   code, copied tests or stale names, adds the check that fails on the next instance. When no
   check can tell the pattern from sound code, the commit message says why.

@@ -1,6 +1,6 @@
 """Which changed paths are documentation or test-suite material that no host receives.
 
-The landing's promotion wait, its serial-lock rule and the cluster-pin gate all skip these
+The landing's promotion wait, its queue rules and the cluster-pin gate all skip these
 paths, so they share one definition here.
 """
 

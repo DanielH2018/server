@@ -20,47 +20,29 @@ from datetime import UTC, datetime
 
 from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
+from deploy_tools.promote_lib.serial import PIN_ROLES, is_serial
 from lib.path_kinds import moves_the_bundle
-from lib.role_paths import CLUSTER_VARS_PREFIX, VALUES_PATH, is_test_path, role_for
-from lib.cluster_pin import PINS
+from lib.role_paths import is_test_path, role_for
 
 QUOTA_FLOOR = 1500
 QUOTA_RESET_FAR_S = 15 * 60
 
 
-# The role holding each forward-only pin is named for it: `k3s_longhorn_version` in `longhorn`.
-SERIAL_ROLES = frozenset(
-    {key.removeprefix("k3s_").removesuffix("_version") for key in PINS} | {"flux"}
-)
-# DECIDED: every edit to the service list is serial, a field change on one service included.
-# Every tag promotes with the bundle the list declares, and one crashlooping new service fails
-# that whole promotion and sets `DEPLOY_HOLD`.
-SERIAL_PATHS = frozenset({"k8s/services.yml"})
-# What a serial PR changes, as the object of "changes" in a refusal.
-SERIAL_WHAT = (
-    "a forward-only pin, the flux role, cluster-vars, a secret's own file or "
-    + " or ".join(sorted(SERIAL_PATHS))
-)
-# The secrets the cluster reads travel as `cluster-vars`, whichever file holds one. A value
-# file's name does not say who reads it, so each one counts.
-SERIAL_PREFIXES = (CLUSTER_VARS_PREFIX, VALUES_PATH)
-
-
 def kind(paths: Iterable[str]) -> Kind:
     """What a PR changing `paths` is to the queue's rules.
 
-    `Kind.QUIET` for documents and tests alone (`lib.path_kinds.moves_the_bundle`), and
-    `Kind.OTHER` for a PR that changes no k8s role, or no path at all.
+    `Kind.QUIET` for documents and tests alone (`lib.path_kinds.moves_the_bundle`),
+    `Kind.PIN` for a PR that changes the role of a forward-only pin, whether or not it bumps
+    the pin, and `Kind.OTHER` for a PR that changes no k8s role and nothing serial, or no
+    path at all.
     """
     paths = list(paths)
     if paths and not moves_the_bundle(paths):
         return Kind.QUIET
     roles = {role_for(p) for p in paths if not is_test_path(p)}
-    if roles & SERIAL_ROLES or any(
-        p in SERIAL_PATHS or p.startswith(SERIAL_PREFIXES) for p in paths
-    ):
-        return Kind.SERIAL
-    return Kind.K8S if roles - {None} else Kind.OTHER
+    if roles & PIN_ROLES:
+        return Kind.PIN
+    return Kind.K8S if roles - {None} or is_serial(paths) else Kind.OTHER
 
 
 @dataclass(frozen=True)

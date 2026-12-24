@@ -8,9 +8,7 @@ import subprocess
 
 
 from diagnostics import landing_clear
-from diagnostics.probe_lib import landing_blockers
 import pytest
-from deploy_tools.land_lib import serial_lock, turn
 from ci_verdict import WorkflowRun
 from lib.wait_reading import Reading
 
@@ -125,61 +123,3 @@ def test_a_master_with_no_ci_run_reads_pending():
     assert state == Reading(
         landing_clear.State.CLEAR, "DEPLOY_HOLD none; master CI pending"
     )
-
-
-def _hold(directory, name):
-    release = turn.try_take(directory / name)
-    assert release is not None
-    return release
-
-
-def _serial_landing_of(directory, pr):
-    """Hold the locks a serial landing of `pr` holds in `directory`; the call that ends it."""
-    serial = _hold(directory, serial_lock.SERIAL_NAME)
-    own = _hold(directory, serial_lock.lock_name(pr))
-    serial_lock.record_holder("anywhere", pr)
-
-    def end():
-        serial()
-        own()
-
-    return end
-
-
-def test_a_held_serial_lock_names_its_pr_and_freeing_it_clears(tmp_path, monkeypatch):
-    monkeypatch.setenv(serial_lock.TURN_DIR_ENV, str(tmp_path))
-    end = _serial_landing_of(tmp_path, "9418")
-    assert serial_lock.serial_landing("anywhere") == "9418"
-    end()
-    assert serial_lock.serial_landing("anywhere") is None
-
-
-def test_a_number_left_by_an_ended_landing_names_no_holder(tmp_path, monkeypatch):
-    monkeypatch.setenv(serial_lock.TURN_DIR_ENV, str(tmp_path))
-    _serial_landing_of(tmp_path, "9386")()
-    held = _hold(tmp_path, serial_lock.SERIAL_NAME)
-    assert serial_lock.serial_landing("anywhere") == ""
-    held()
-
-
-def test_a_held_landing_slot_is_not_a_serial_landing(tmp_path, monkeypatch):
-    monkeypatch.setenv(serial_lock.TURN_DIR_ENV, str(tmp_path))
-    held = _hold(tmp_path, "homelab-land-slot-0.lock")
-    assert serial_lock.serial_landing("anywhere") is None
-    held()
-
-
-def test_the_probe_and_the_wait_agree_a_live_serial_landing_blocks_nothing(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setenv(serial_lock.TURN_DIR_ENV, str(tmp_path))
-    end = _serial_landing_of(tmp_path, "9418")
-    snap = landing_blockers.collect(
-        lambda path: {"runs": []},
-        lambda argv: "[]",
-        serial=lambda: serial_lock.serial_landing("anywhere"),
-    )
-    wait = landing_clear.read(lambda: "none", _run)
-    end()
-    assert snap["serial"] == {"live": True, "pr": "9418"}
-    assert (snap["blockers"], wait.state) == ([], landing_clear.State.CLEAR)

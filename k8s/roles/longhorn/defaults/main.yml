@@ -150,10 +150,10 @@ k3s_longhorn_concurrent_engine_upgrade: 3
 # DECIDED: `do-nothing` — keep the stateful failover a human step on this two-node cluster.
 # There is no fencing and no third node, so Longhorn cannot tell a dead daniel-server from one
 # cut off from daniel-box: an automatic delete on a partition would run a second copy of the
-# workload against the other replica. The survivor also lacks the memory for the lost node's
-# whole load until the shed set is scaled to zero (docs/recovery/break-glass.md, *daniel-server is
-# dead*), and that step is manual too. Stateless pods still reschedule on their own. Revisit
-# when a third node or a fencing mechanism exists.
+# workload against the other replica. The survivor also has little memory to spare for the lost
+# node's whole load, so which pods to restart there is the operator's choice
+# (docs/recovery/break-glass.md, *daniel-server is dead*). Stateless pods still reschedule on
+# their own. Revisit when a third node or a fencing mechanism exists.
 k3s_longhorn_node_down_pod_deletion_policy: do-nothing
 
 # DECIDED: never pruned. Under prune: true, a render that dropped the manager DaemonSet or a CRD
