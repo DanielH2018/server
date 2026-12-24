@@ -294,10 +294,10 @@ the lab is down. *The offline vault export* below is the operator's export routi
    and `docs/adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md`.
 
 11. **daniel-server's host age key.** `/etc/homelab/age.key` (root, mode 0600) is the key
-    `homelab-secrets.service` decrypts `secrets/hosts/daniel-server.sops.yaml` with. It
+    `homelab-secrets.service` decrypts the host's secrets with: each file under
+    `secrets/values/` whose secret the host reads. It
     is the same keypair that H4.2 copied from daniel-server's user-home key. The 2026-11-09
-    ruling (#6643) retired the user-home copy, so the key lives at this one path. It
-    decrypts that host file and each file under `secrets/values/` whose secret the host reads.
+    ruling (#6643) retired the user-home copy, so the key lives at this one path.
     Its public half is the first recipient of the `^hosts/daniel-server\.sops\.yaml$` rule in
     `secrets/.sops.yaml`, and of no other rule. The recovery key (item 1) is a recipient of
     every one of those files, so it is the way back when the host loses the key.
@@ -320,14 +320,13 @@ the lab is down. *The offline vault export* below is the operator's export routi
       `grep -rl --exclude=.sops.yaml <public key> secrets/`.
       Past revisions in git history still wrap `secrets.yml` and
       the cluster files to the retired user-home key, so deleting that key's private half
-      is what closes it. Rotate through `docs/deploy/secret-rotation.md`, then `host_secrets.py sync daniel-server`
-      (**operator-only**) to refresh the host file's copies.
+      is what closes it. Rotate each value through `docs/deploy/secret-rotation.md`.
    Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 12. **daniel-pi's host age key.** `/etc/homelab/age.key` (root, mode 0600) on the Pi is the
-    key `homelab-secrets.service` decrypts `secrets/hosts/daniel-pi.sops.yaml` with. The
+    key `homelab-secrets.service` decrypts the Pi's secrets with: each file under
+    `secrets/values/` whose secret the Pi reads. The
     Pi generated it at `hosts/bootstrap-host.sh` step 3 on 2026-10-24, so it exists at one
-    path on one machine and nowhere else. It also opens each file under `secrets/values/`
-    whose secret the Pi reads. Its
+    path on one machine and nowhere else. Its
     public half appears in the `^hosts/daniel-pi\.sops\.yaml$` creation rule of
     `secrets/.sops.yaml`, beside daniel-box's key and the recovery key (item 1), and in no
     other rule.
@@ -343,9 +342,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       published package keep ciphertext encrypted to the old key. The rotation list is the
       one item 11 derives: every value in every file that the Pi's public key opens. Take the
       public key from the rule, or from `age-keygen -y` on a surviving copy, and run item 11's
-      command. Rotate each through
-      `docs/deploy/secret-rotation.md`, then `host_secrets.py sync daniel-pi` (**operator-only**)
-      to refresh the host file's copies.
+      command. Rotate each through `docs/deploy/secret-rotation.md`.
    Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 
 ### The age keys
@@ -353,7 +350,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
 Each host holds up to two age keys, and they have different readers.
 
 - **The host key, `/etc/homelab/age.key`.** `hosts/bootstrap-host.sh` (step 3) creates it on
-  every host, and `homelab-secrets.service` decrypts the host's own SOPS file with it.
+  every host, and `homelab-secrets.service` decrypts the secrets the host reads with it.
 - **The operator's user-home key, `~/.config/sops/age/keys.txt`.** The operator's `sops`
   edits, the `add-secret` skill and the secret rotation timer read it. They decrypt `secrets/secrets.yml` and the cluster files.
 
@@ -368,7 +365,7 @@ The decision recorded with H7.24b on 2026-10-30, and the ruling of 2026-11-09 (#
   cluster manifest with `sops rotate -i --rm-age <key>`. Then the operator removes
   `~/.config/sops/age/keys.txt` from daniel-server. The rotation and the removal are
   **operator-only**. daniel-server keeps its host key, `/etc/homelab/age.key` (item 11),
-  which decrypts only `secrets/hosts/daniel-server.sops.yaml`.
+  which decrypts only the files under `secrets/values/` that the host reads.
 - **daniel-pi holds no user-home key**, since 2026-10-03.
 - **No script creates a user-home key.** The retired `sops_setup` role did. A new host needs
   only its host key, `/etc/homelab/age.key`, which step 3 of `hosts/bootstrap-host.sh`
@@ -545,7 +542,7 @@ The pages in `docs/recovery/drills/` cover restores from a backup and reverts to
 of them covers a rejoin or a reattach.
 
 daniel-server cannot decrypt `secrets.yml` or the cluster files. Since the 2026-11-09 ruling
-(#6643) its host key decrypts only `secrets/hosts/daniel-server.sops.yaml`, so this scenario needs
+(#6643) its host key decrypts only the secrets that daniel-server reads, so this scenario needs
 the recovery key (item 1).
 
 Every step that writes is **operator-only**. An agent can run the reads.
@@ -705,22 +702,21 @@ that role fails its `pi-peer-backup-verify` gate.
     `^hosts/daniel-pi\.sops\.yaml$` rule in `secrets/.sops.yaml`, **without removing the old
     key**. `compose-run` refuses to start the project without `compose.env`, and
     `homelab-secrets` cannot write that file until the package carries ciphertext for this key.
-    On daniel-box, run the re-encrypt from `secrets/`, commit, and merge through a PR. The merged
-    PR's host wait does not settle until step 9.
+
+    Each secret the Pi reads has its own file, and `secret.py set` encrypts it to the keys in that
+    rule. On daniel-box, from the repo root, encrypt every file that the old key opens again. The
+    value stays in the pipe:
 
     ```bash
-    sops updatekeys hosts/daniel-pi.sops.yaml
-    ```
-
-    The backup VPN's two secrets have a file each, and no rule names those files. Encrypt each
-    one again for the new key, from the repo root. The value stays in the pipe:
-
-    ```bash
-    for name in pi_wireguard_private_key pi_wireguard_peers; do
-      sops decrypt --output-type json secrets/values/$name.sops.env | jq -r ".$name" |
-        uv run python scripts/secrets_mgmt/secret.py set $name
+    for file in $(grep -rl <old key> secrets/values); do
+      name=$(basename "$file" .sops.env)
+      sops decrypt --output-type json "$file" | jq -r ".$name" |
+        uv run python scripts/secrets_mgmt/secret.py set "$name"
     done
     ```
+
+    Commit the files and merge them through a PR. The merged PR's host wait does not settle until
+    step 9. A cluster service that reads one of these secrets restarts once.
 
     Wait until `uv run python scripts/diagnostics/probe.py builder` lists a `homelab-daniel-pi`
     version built from that merge.

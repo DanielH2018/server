@@ -3,8 +3,7 @@
 # install of that link needs one hand start of homelab-updater.service.
 #
 # The secrets unit decrypts the two push tokens into /run/credstore, and the two token heartbeats
-# load them from there. secrets/hosts/daniel-pi.sops.yaml carries every key this tree names, and
-# `host_secrets.py sync daniel-pi` rewrites it (operator-only).
+# load them from there. Each secret this tree names is in its own file under secrets/values/.
 #
 # The package ships crowdsec's edge probe timer. The probe reads no secret, so `credentials:` does
 # not name one.
@@ -12,8 +11,7 @@
 # The pi-compose component ships the Pi's Compose project with its enable link. The project runs
 # autoheal and its docker-proxy-lifecycle socket proxy. autoheal reads
 # `monitor_discord_webhook_url` through the Compose env file, which the pi-compose component's
-# `outputs:` entry renders. The Pi's SOPS file must hold that key (`host_secrets.py sync daniel-pi`,
-# operator-only), and `credentials:` does not name it.
+# `outputs:` entry renders, so `credentials:` does not name it.
 #
 # pi-log-forwarder tails the containers' logs and /var/log/pi-health/ and pushes them to
 # loki-homelab. It reads no secret.
@@ -35,8 +33,7 @@
 # rkhunter, postfix and accounting), the maintenance timers (host-maintenance: the weekly reboot,
 # apt autoremove, dpkg purge and the Docker prune) and ufw (ssh-firewall and the rules below). It
 # lists no aide-scan: a whole-root AIDE scan outgrows the Pi's memory and resets it. The timers
-# read one credential, so the Pi's SOPS file must hold `healthchecks_ping_key`
-# (`host_secrets.py sync daniel-pi`, operator-only).
+# read one credential, `healthchecks_ping_key`.
 #
 # pi-updater-poll is a 15-minute timer that starts homelab-updater.service once the builder
 # publishes a newer homelab-daniel-pi, so the Pi applies a change without waiting for the daily

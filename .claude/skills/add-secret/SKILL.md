@@ -77,8 +77,9 @@ which only the operator can write. Step 6 tells you which case you are in.
    *Secrets*). A payload template under the role's
    `templates/config/` uses `{{ name }}`. A Pi Docker service reads a
    secret through its package instead: add the key to `keys:` on the `compose.env` output in
-   `hosts/components/pi-compose/component.yml`, and the operator runs
-   `host_secrets.py sync daniel-pi` (**operator-only**).
+   `hosts/components/pi-compose/component.yml`. Skip steps 3 and 4 for it: with the key in the
+   tree, `uv run python scripts/secrets_mgmt/secret.py set <name>` prompts for the value and
+   encrypts the secret's own file under `secrets/values/` for the Pi.
 
 6. **Check whether the cluster reads it.** Run
    `uv run python scripts/secrets_mgmt/cluster_vars.py check`. It reads no plaintext and
