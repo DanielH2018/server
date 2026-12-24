@@ -593,9 +593,9 @@ A resume PR that drops the suspend and keeps `longhorn-nobackup` fails
 A claim on a backup tier list that is not on `longhorn` is never backed up.
 
 The longhorn-reconcile job leaves the old volume alone meanwhile. The volume sits in the
-`no-backup` group, and the job moves a weekly claim into its shard only from `default`
-(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:desired_labels`). Nothing is
-uploaded from the old 2 MiB-block volume. The recreated volume takes the 16 MiB block size
+`no-backup` group, and the job takes a claim out of it only when the live claim is on
+`longhorn` (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:desired_labels`). Nothing
+is uploaded from the old 2 MiB-block volume. The recreated volume takes the 16 MiB block size
 (ADR 0008).
 
 The Obsidian clients keep their own copies of the vault throughout. Sync pauses while

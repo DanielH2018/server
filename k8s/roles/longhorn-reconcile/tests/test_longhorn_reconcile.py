@@ -64,8 +64,14 @@ TRANSITIONS = [
     pytest.param(
         "homelab/sonarr-config",
         ["no-backup"],
+        ["weekly-backup-d3"],
+        id="weekly-listed-longhorn-class-volume-leaves-nobackup-for-its-shard",
+    ),
+    pytest.param(
+        "homelab/zot-data",
         ["no-backup"],
-        id="weekly-listed-volume-is-never-moved-out-of-nobackup",
+        ["no-backup"],
+        id="weekly-listed-nobackup-class-volume-stays-out",
     ),
     pytest.param(
         "homelab/authelia-config",
@@ -152,12 +158,13 @@ def test_a_second_run_changes_nothing(env, capsys):
             _volume("pvc-4", "homelab/sonarr-config", "default"),
             _volume("pvc-5", "homelab/traefik-acme", "default", target=""),
             _volume("pvc-6", "homelab/authelia-config", "default", target="r2"),
+            _volume("pvc-7", "homelab/sonarr-config", "no-backup"),
         ],
         [_pvc(c, k) for c, k in PVC_CLASS.items()],
     )
     assert lr.main([], env, world) == 0
-    # Four volumes move groups and two change target.
-    assert len(world.writes()) == 6
+    # Five volumes move groups and two change target.
+    assert len(world.writes()) == 7
     first = len(world.calls)
     assert lr.main([], env, world) == 0
     assert [c for c in world.calls[first:] if c[0] == "PATCH"] == []
@@ -220,6 +227,9 @@ RUN_AT = "2026-11-20T18:34:00Z"
     ("claim", "group", "target"),
     [
         pytest.param("homelab/sonarr-config", "default", None, id="group-move"),
+        pytest.param(
+            "homelab/sonarr-config", "no-backup", None, id="nobackup-to-shard"
+        ),
         pytest.param("homelab/traefik-acme", "default", "default", id="target-move"),
         pytest.param(
             "homelab/authelia-config", "weekly-backup-d2", None, id="shard-to-daily"
