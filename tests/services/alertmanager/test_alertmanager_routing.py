@@ -98,7 +98,7 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        37,
+        39,
         {
             "HostDiskFull",
             "UPSOnBattery",
@@ -132,7 +132,7 @@ ROUTED = [
     ),
     ("pods.yaml", 10, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 47, set()),
+    ("scrape-targets.yaml", 49, set()),
     (
         "storage.yaml",
         11,
@@ -301,22 +301,36 @@ SHADOW = {
     **rule_sets("host-checks.yaml", shadow=True),
     **loki_sets(shadow=True),
     **EXPECTED_CHECKS,
+    **rule_sets("smart.yaml", shadow=True),
 }
 WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observability"}
 
 
-def route_tree() -> dict:
+def rendered_alertmanager() -> dict:
     secret: dict = as_object(
         yaml_fast.safe_load(
             render_role_template("observability", "alertmanager-secret.yaml")
         ),
         "alertmanager-secret.yaml",
     )
-    config: dict = as_object(
+    return as_object(
         yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
         "alertmanager.yml",
     )
-    return config["route"]
+
+
+def route_tree() -> dict:
+    return rendered_alertmanager()["route"]
+
+
+def test_the_discord_receiver_posts_the_mention_as_its_content():
+    # `homelab.mention`'s renders are held by scripts/validate/notification_renders.py. A mention
+    # notifies only from `content`, which no render of the define can show.
+    [discord] = [
+        r for r in rendered_alertmanager()["receivers"] if r["name"] == "discord"
+    ]
+    [config] = discord["discord_configs"]
+    assert "homelab.mention" in config.get("content", "")
 
 
 def _matches(matcher: str, labels: dict[str, str]) -> bool:

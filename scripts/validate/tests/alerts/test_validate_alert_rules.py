@@ -237,6 +237,7 @@ def test_go_templates_that_survive_the_render_are_clean():
     # here.
     assert '{{ template "homelab.title" . }}' in alert_rules.RAW_BLOCK.findall(source)
     assert set(alert_rules.TEMPLATE_DEFINE.findall(templates)) == {
+        "homelab.mention",
         "homelab.title",
         "homelab.message",
         "homelab.email",
@@ -386,6 +387,7 @@ def test_the_tree_rules_meet_every_convention_is_clean():
         "edge",
         "storage",
         "hosts",
+        "smart",
         "extra-probes",
         "pod-producers",
         "pods",
@@ -416,6 +418,7 @@ def test_the_tree_rules_meet_every_convention_is_clean():
         "edge.yaml",
         "storage.yaml",
         "hosts.yaml",
+        "smart.yaml",
         "extra-probes.yaml",
         "pod-producers.yaml",
         "pods.yaml",

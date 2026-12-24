@@ -44,6 +44,12 @@ writes one JSON file per workflow there each night, credentials excluded, so a w
 restores without the `n8n-data` claim. The repo is public and an export carries webhook paths
 that bypass Authelia, so the export goes to no git repository.
 
+Amended on 2026-12-24. The operator put `jellyfin-config` back on a weekly B2 shard,
+Monday, and so reversed the 2026-12-05 ruling that took it off backup. That ruling's reason was
+B2's storage cap filling, and B2 held 4.80 GB of its 10 GB on 2026-12-24. A library rescan
+rebuilds the library, and not the users, watch history or plugin settings. The media library
+stays without a backup.
+
 ## Context
 
 Backblaze B2 charges per API transaction, and the account has caps. The homelab hit them

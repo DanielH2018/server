@@ -169,7 +169,7 @@ def test_color_tracking_writes_nothing_in_an_empty_room(presence, writes):
 @pytest.mark.parametrize(
     ("room_lux", "minutes_since_on", "level"),
     [
-        pytest.param("0", 25, 35, id="lost off"),
+        pytest.param("0", 25, 70, id="lost off"),
         pytest.param("55", 25, 45, id="lit"),
         pytest.param("0", 1, 45, id="just lit, and the FP300 lags"),
         pytest.param("unavailable", 25, 45, id="no FP300 reading"),
@@ -187,10 +187,10 @@ def test_an_arrival_lights_a_room_that_only_reads_on(room_lux, minutes_since_on,
 @pytest.mark.parametrize(
     ("shown", "minutes_since_change", "level"),
     [
-        pytest.param({"brightness_pct": 35}, 10, 35, id="lamps on"),
-        pytest.param({"brightness": 8}, 10, 14, id="nightlight, so daylight"),
-        pytest.param(None, 1, 35, id="lamps just off"),
-        pytest.param(None, 10, 14, id="daylight"),
+        pytest.param({"brightness_pct": 35}, 10, 70, id="lamps on"),
+        pytest.param({"brightness": 8}, 10, 29, id="nightlight, so daylight"),
+        pytest.param(None, 1, 70, id="lamps just off"),
+        pytest.param(None, 10, 29, id="daylight"),
     ],
 )
 def test_the_automatic_level_ignores_the_lamps_own_light(

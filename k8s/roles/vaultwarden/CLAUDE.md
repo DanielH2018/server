@@ -88,6 +88,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   logs in again. Re-adding the claim to the restore drill's empty-restore waiver is refused.
   ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_vaultwarden_is_waived_only_while_it_has_no_replicas`.
+- **A move in from another password manager, and the way back, is
+  `docs/recovery/vaultwarden-move.md`.** Read it before any import, because a second import
+  duplicates every entry.
 - **Renovate does not automerge the image** (`k8s_autodeploy: false`). Vaultwarden migrates
   its SQLite schema on start, so an upgrade wants an operator watching.
 

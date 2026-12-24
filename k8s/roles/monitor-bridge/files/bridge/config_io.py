@@ -236,8 +236,8 @@ def io_config(
         # no test message reaches the channel.
         # Empty URL disables the check; the streak hysteresis rides out a transient blip.
         DISCORD_WEBHOOK_URL=_env("DISCORD_WEBHOOK_URL"),
-        # CrowdSec POSTs to this webhook directly, not via Alertmanager, so a revoked one silently
-        # drops ban notifications. Empty = not checked.
+        # CrowdSec's own webhook. No CrowdSec profile names a notification, so nothing posts to
+        # it. Empty = not checked.
         DISCORD_CROWDSEC_WEBHOOK_URL=_env("DISCORD_CROWDSEC_WEBHOOK_URL"),
         # The GitOps/Renovate webhook is a THIRD independent hop: it delivers both the
         # gitops-deploy rollback alert AND every renovate_notify manual-action digest, neither

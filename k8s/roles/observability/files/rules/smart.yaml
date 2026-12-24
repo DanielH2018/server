@@ -1,0 +1,124 @@
+# NVMe drive health, read from smartctl-exporter. Plain YAML, never Jinja:
+# builder.py:prometheus_rules carries this file verbatim.
+#
+# Every rule is `shadow` while Scrutiny's SmartHealthFailing pages the same faults, so one fault
+# does not page twice. Removing Scrutiny removes the `shadow` lines.
+# Both nodes' drives are `nvme0`, so a summary names the node from `instance`.
+# Drive temperature is NvmeTemperatureHot in hosts.yaml, read from node_exporter.
+groups:
+  - name: smart
+    rules:
+      - alert: DriveSmartFailed
+        expr: smartctl_device_smart_status{job="smartctl"} == 0
+        for: 10m
+        labels:
+          severity: critical
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} failed its SMART self-assessment.'
+          description: >-
+            The drive reports that it is failing. Check the backups of every volume on the node,
+            then replace the drive.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesmartfailed
+      - alert: DriveCriticalWarning
+        expr: smartctl_device_critical_warning{job="smartctl"} > 0
+        for: 10m
+        labels:
+          severity: critical
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} raised NVMe critical warning {{ $value }}.'
+          description: >-
+            The controller set a bit of its critical warning field: spare, temperature,
+            reliability, read-only mode or the volatile memory backup.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivecriticalwarning
+      - alert: DriveMediaErrors
+        expr: smartctl_device_media_errors{job="smartctl"} > 0
+        for: 10m
+        labels:
+          severity: critical
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} has {{ $value }} media errors.'
+          description: >-
+            The drive lost data it could not correct. Check the backups of every volume on the
+            node, then plan its replacement.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivemediaerrors
+      - alert: DriveSpareLow
+        expr: >-
+          smartctl_device_available_spare{job="smartctl"}
+          < clamp_min(smartctl_device_available_spare_threshold{job="smartctl"}, 10)
+        for: 10m
+        labels:
+          severity: critical
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} has {{ $value }}% spare capacity left.'
+          description: >-
+            The spare is below the drive's own threshold, or below 10%. Replace the drive.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesparelow
+      # 80 is the limit monitor-bridge's scrutiny check pages at.
+      - alert: DriveWearHigh
+        expr: smartctl_device_percentage_used{job="smartctl"} > 80
+        for: 10m
+        labels:
+          severity: warning
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} has used {{ $value }}% of its rated endurance.'
+          description: >-
+            The drive is near the writes it is rated for. Plan its replacement.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivewearhigh
+      # A failed smartctl run leaves the exporter serving its last reading, with the target up.
+      # In 21 days of node_exporter history neither drive went 10 minutes without a write.
+      - alert: DriveReadingsFrozen
+        expr: >-
+          smartctl_device_bytes_written{job="smartctl"}
+          == smartctl_device_bytes_written{job="smartctl"} offset 3h
+        labels:
+          severity: warning
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: {{ $labels.device }} SMART readings have not changed for 3 hours.'
+          description: >-
+            Bytes written has not moved, so smartctl is failing and every reading of this drive is
+            old. Read the exporter pod's log on the node.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsfrozen
+      # Anchored on the node job, so a node with no exporter pod counts. A failing scrape is
+      # ScrapeTargetDown's.
+      - alert: DriveReadingsMissing
+        expr: >-
+          up{job="node"} == 1
+          unless on (instance) smartctl_device_bytes_written{job="smartctl"}
+          unless on (instance) up{job="smartctl"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: '{{ $labels.instance }}: no SMART readings from smartctl-exporter.'
+          description: >-
+            The node is scraped but has no drive series, so nothing here checks its drive. Read
+            the exporter's DaemonSet and its pod log on the node.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsmissing
+      # No target at all: the job is gone, or no node schedules the pod.
+      - alert: DriveExporterAbsent
+        expr: absent(up{job="smartctl"})
+        for: 30m
+        labels:
+          severity: warning
+          service: smartctl-exporter
+          shadow: "true"
+        annotations:
+          summary: 'smartctl-exporter: Prometheus has no smartctl target.'
+          description: >-
+            No up{job="smartctl"} series exists, so no drive's SMART readings are collected. Read
+            the DaemonSet and the smartctl job in prometheus.yml.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#driveexporterabsent

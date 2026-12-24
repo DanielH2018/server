@@ -4,7 +4,8 @@
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
 host-plane alert groups by `alertname` alone, so one fault on every host is one message. A
 warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
-daniel-pi's warnings share one message at a slower pace, and its criticals do not.
+daniel-pi's warnings share one message at a slower pace, and its criticals do not. A warning
+waits before its first message, and a critical and `PiHostDown` do not.
 The rate-limit alert's window derives from the root route's `group_interval`.
 
 Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
@@ -107,6 +108,19 @@ def test_a_critical_on_the_pi_keeps_the_root_pace():
     root = route_tree()["group_interval"]
     assert inherited("group_by", critical) == [["alertname"]] * 2
     assert inherited("group_interval", critical) == [root] * 2
+
+
+def test_a_warning_waits_fifteen_minutes_before_its_first_message():
+    ordinary, _ = PAGING["warning"]
+    for labels in (ordinary, DEPLOY_HOLD, PI_LOAD):
+        assert inherited("group_wait", labels) == ["15m"], labels
+
+
+def test_a_critical_and_a_dead_pi_do_not_wait():
+    root = route_tree()["group_wait"]
+    critical, receivers = PAGING["critical"]
+    assert inherited("group_wait", critical) == [root] * len(receivers)
+    assert inherited("group_wait", PI_DOWN) == [root]
 
 
 def test_ingress_probes_that_fail_together_are_one_message():

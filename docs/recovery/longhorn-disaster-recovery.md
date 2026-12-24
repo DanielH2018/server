@@ -485,9 +485,8 @@ The steps, all operator-only:
 1. Restore the backup into a new volume. Name it `recover-<pvc>`, never `restore-drill-<pvc>`:
     the nightly drill deletes every object with that prefix. Copy the size, the block size
     and the target from *Find the volume and the backup*. Copy the source volume's
-    `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label:
-    `longhorn-reconcile` leaves a volume of the weekly tier that sits in `no-backup` alone there, so
-    the claim would never be backed up again. Leave `numberOfReplicas` out, so the
+    `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label,
+    which puts the volume in no backup job. Leave `numberOfReplicas` out, so the
     `default-replica-count` Setting applies as it does for every claim:
 
     ```yaml

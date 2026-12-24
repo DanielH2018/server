@@ -207,9 +207,7 @@ containers_list:
       - bazarr-providers-check
 
   - name: jellyfin
-    no_backup_claims:
-      jellyfin-config: a library rescan rebuilds it; its database churn filled the B2 storage cap
-
+    weekly_backup_claims: {jellyfin-config: 1}  # Mon
     depends_on: [media-volume, dri-device-plugin]
     hostname: "jellyfin"
     probe: false  # blackbox-extra's tcp_connect target covers it
@@ -606,4 +604,6 @@ containers_list:
     public_route: false
     port: 8888
     auth_tier: two_factor  # a kernel and a terminal run code as the notebook user
+  - name: smartctl-exporter
+    port: 9633
   - name: netpol-baseline

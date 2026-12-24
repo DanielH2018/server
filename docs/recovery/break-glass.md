@@ -453,7 +453,8 @@ not say where the export is kept. Every step is **operator-only**:
    vault afterwards.
 
 The export holds no attachments, so an attachment that matters needs its own copy outside the
-vault.
+vault. [Moving a password vault into Vaultwarden](vaultwarden-move.md) has the steps of a move from
+another password manager.
 
 ## Rebuild a host, never restore a disk image
 
@@ -1222,7 +1223,8 @@ cluster. Every step is **operator-only**.
 1. If no client holds a usable copy, import the newest export from *The offline vault export*
    into any Bitwarden-compatible server: a fresh Vaultwarden, or a Bitwarden account. Use the
    server's import function, choose the Bitwarden JSON format, and give the export's file
-   password. The export holds no attachments.
+   password. Import into an empty vault, because an import does not remove duplicates. The export
+   holds no attachments.
 
 Once the cluster is back, restore `vaultwarden-data` by
 [the Longhorn restore runbook](longhorn-disaster-recovery.md). An entry created or changed in a

@@ -323,6 +323,7 @@ nav:
       - Pi-hole DNS continuity record: edge/pihole-dns-continuity-record.md
   - Recovery and Upgrades:
       - Break glass: recovery/break-glass.md
+      - Moving a password vault: recovery/vaultwarden-move.md
       - Host bring-up: recovery/host-bring-up.md
       - Longhorn disaster recovery: recovery/longhorn-disaster-recovery.md
       - k3s etcd restore: recovery/k3s-etcd-restore.md

@@ -137,6 +137,52 @@ own notifier is unconfigured, so this is the only drive-failure page.
 - A failed self-assessment or high wear means the drive needs replacing. Check the backups of
   every volume on it first (`docs/recovery/longhorn-disaster-recovery.md`).
 
+## Drive health
+
+`smartctl-exporter` reads each node's NVMe drive every 15 minutes. Every alert but
+`NvmeTemperatureHot` is `shadow`, so it pages nobody while Scrutiny's `SmartHealthFailing` does.
+Read them in Prometheus's `ALERTS` series.
+
+### `DriveSmartFailed`
+
+The drive's own self-assessment reads failed. Treat the drive as dying: check the backups of
+every volume on it (`docs/recovery/longhorn-disaster-recovery.md`), then replace it.
+
+### `DriveCriticalWarning`
+
+The value is a bit field: 1 spare low, 2 temperature, 4 reliability degraded, 8 read-only,
+16 volatile memory backup failed. A temperature bit alone clears when the drive cools.
+
+### `DriveMediaErrors`
+
+The count never goes down, so the alert holds until the drive is replaced.
+
+### `DriveSpareLow`
+
+The drive is running out of blocks to remap onto. Replace it.
+
+### `DriveWearHigh`
+
+`percentage_used` is the vendor's estimate, and it can pass 100 on a working drive.
+
+### `DriveReadingsFrozen`
+
+The other alerts on this drive are reading old values. Read the pod log for the `smartctl`
+error: `kubectl -n homelab logs -l app=smartctl-exporter --prefix`.
+
+### `DriveReadingsMissing`
+
+The exporter has no pod on the node, or `smartctl` has failed since the pod started. A target
+that fails its scrape is `ScrapeTargetDown` instead.
+
+### `DriveExporterAbsent`
+
+Prometheus discovers no exporter pod on any node, so no other `Drive*` alert can fire.
+
+### `NvmeTemperatureHot`
+
+It reads `node_exporter`, not the exporter. A sensor that declares no maximum is not read.
+
 ## The edge and its probes
 
 ### `CertExpiringSoon`
@@ -306,6 +352,7 @@ ends here too.
 k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
 boot or k3s version change explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
+The alert stays firing for 20 minutes past that hour, and through a second restart.
 
 - Every in-cluster API client read `503 apiserver not ready` for 20 to 40 seconds, so expect
   downstream log-error alerts from the same minute.
@@ -1019,7 +1066,8 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
   `requestURI` holds the command.
 - Each session logs two lines, one when it opens and one when it closes, so the count in the
   alert is about twice the number of sessions. The alert clears 15 minutes after the last line, and
-  a longer session fires it again when it closes.
+  a longer session fires it again when it closes. It is critical, so a hand-run session also sends
+  an email and mentions in Discord.
 
 ### `KubernetesRbacChangedOutsideFlux`
 
