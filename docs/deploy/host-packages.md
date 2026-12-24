@@ -692,9 +692,11 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     - `k3s_node_static_link` in `hosts/daniel-box/vars.yml`, and the assertion on it in
       `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py`, which fails CI otherwise;
     - `k3s_node_dns_dhcp_links` in `hosts/components/k3s-host-dns/defaults/main.yml`;
-    - the wired-link alerts in `k8s/roles/observability/files/rules/host-checks.yaml` and their
-      cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`. An alert left on the
-      old name stops covering the port.
+    - the wired-link alerts, which are generated from `k3s_node_static_link`. Once that variable is
+      changed, run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it
+      rewrites. Never edit them by hand;
+    - the alerts' test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which
+      you edit by hand.
 
     `hosts/daniel-box/network/50-homelab-eno1.link` turns flow control off for the old network
     card, which it matches by PCI path. Compare that path with the new port's too.
