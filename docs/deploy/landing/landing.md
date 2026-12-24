@@ -110,7 +110,9 @@ Three landings still end `refused` before the merge, with nothing merged:
   detached worktree of it under `~/.cache/homelab/land-fresh/` (`fresh.checkouts_root`).
   It runs that checkout's `land.sh` with the same arguments, then removes the worktree, on
   SIGTERM too. A SIGTERM goes on to the checkout's landing first, and the worktree is
-  removed once that landing has ended, so it keeps no landing turn behind. A stopped landing
+  removed once that landing has ended, so it keeps no landing turn behind. Once the checkout's
+  landing runs, only that landing writes the PR's verdict, state record and annotation, because
+  the landing that started it cannot tell whether the PR merged. A stopped landing
   records the exit code 128 plus the signal's number and a `land: stopped by` line
   (`detach.until_stopped`). The worktree is not under `/tmp`, because on daniel-box `/tmp` is a tmpfs
   and each 353 MB checkout held RAM. A landing killed outright leaves its worktree behind,

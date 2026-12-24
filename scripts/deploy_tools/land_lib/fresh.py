@@ -209,6 +209,7 @@ def land_fresh(
     turn_fd: int | None = None,
     parent: str = "",
     pr_lock: PrLock | None = None,
+    on_start: Callable[[], None] = lambda: None,
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     stop_wait_s: float = STOP_WAIT_S,
@@ -224,6 +225,8 @@ def land_fresh(
         caller with no ledger of its own.
       pr_lock: the caller's PR lock; the child landing inherits its ssh session's pipe
         (`Held.session`), and so reads whether the lock ended, and its log (`Held.log`).
+      on_start: called once the child landing runs, and so records its own ending however
+        this call ends. A call that raises before then started no child.
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
@@ -277,6 +280,7 @@ def land_fresh(
                     f"--fresh could not start {LAND_SH} in its checkout ({exc})"
                 ) from exc
             try:
+                on_start()
                 return child.wait()
             except Stopped as stop:
                 with holds_off_signals():

@@ -401,7 +401,9 @@ def _land(
     A caller that passes neither `--detach` nor `--fresh` reaches this from `main` directly.
 
     A merged PR whose grading moves to a fresh checkout (`fresh.GradeFresh`) gets its verdict,
-    record and annotation from that checkout's landing, so this one writes none of them. When
+    record and annotation from that checkout's landing, so this one writes none of them once
+    that landing starts, even when a signal stops both: only that landing knows how far it got.
+    One killed before it recorded an ending reads as a landing that died. When
     that landing never starts (`fresh.CheckoutFailed`), this one ends `refused` and records it.
     A landing that hands its turn over (`turn.HandOver`) runs `child`, its own arguments,
     from a fresh checkout the same way, and that landing inherits the turn. So does a landing
@@ -419,6 +421,11 @@ def _land(
     fresh.inherit_ledger(ln.ledger)
     rc = 1
     graded_here = True
+
+    def child_records() -> None:
+        nonlocal graded_here
+        graded_here = False
+
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
     line = "STOPPED: rc=1 the landing raised before it reached a verdict"
     if opts.verdict_file:
@@ -437,8 +444,8 @@ def _land(
                 opts.primary,
                 moved.argv,
                 parent=fresh.parent_ledger(ln.ledger, tools.clock()),
+                on_start=child_records,
             )
-            graded_here = False
         except fresh.CheckoutFailed as failed:
             rerun = f"land.sh {shlex.join(moved.argv)} {fresh.FRESH_FLAG}"
             rc, line = _refuse_unstarted(
@@ -457,8 +464,8 @@ def _land(
                 fd,
                 parent=fresh.parent_ledger(ln.ledger, tools.clock()),
                 pr_lock=lock,
+                on_start=child_records,
             )
-            graded_here = False
         except fresh.CheckoutFailed as failed:
             rc, line = _refuse_unstarted(
                 ln,
