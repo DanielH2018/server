@@ -20,6 +20,12 @@ secret of its own (`k8s/roles/pihole-exporter/builder.py:OUTSIDE_SECRETS`).
   pihole's Kustomization is Ready, which is where the `pihole-env` Secret this pod reads comes
   from (below).
 
+## Homepage's Pi-hole tile reads these series
+
+The tile sums `pihole_dns_queries_today` and `pihole_ads_blocked_today` over both instances
+through Prometheus (`k8s/roles/homepage/templates/config/services.yaml.j2`). Without this role the
+tile has no numbers.
+
 ## Why an exporter and not a native scrape
 
 Pi-hole v6 serves no Prometheus endpoint. Measured against the live pod on 2026-09-10:

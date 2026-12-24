@@ -65,8 +65,9 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
   adds homepage to the target's fence and builds the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's widget is
-  the exception, behind a `DECIDED:` marker in `services.yaml.j2`.
+  `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's and Pi-hole's
+  widgets are the exceptions: they read Prometheus, whose fence names homepage itself
+  (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A `layout:` key in `settings.yaml.j2` matches a group in `services.yaml.j2` by NAME.** An
   unmatched one is silently dead, so edit both files together.
 - **`fields:` takes upstream's block names, and drops an unknown name silently.**
