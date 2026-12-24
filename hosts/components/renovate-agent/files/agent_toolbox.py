@@ -25,6 +25,8 @@ from host_lib import log as host_log
 
 # Starts the lander's verdict line for a refusal that merged nothing; the runner reads it back.
 REFUSED = "REFUSED: "
+# Starts such a line when only a stale base refused the head, whose SHA and a colon follow.
+STALE = f"{REFUSED}stale base at "
 
 
 def log(msg: str) -> None:

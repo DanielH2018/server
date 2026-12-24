@@ -94,14 +94,14 @@ def test_a_stale_head_is_refused_when_master_changed_one_of_its_paths(landing):
     )
 
 
-def test_a_stale_head_the_caller_required_carries_no_cause(landing):
+def test_a_stale_head_the_caller_required_says_it_needs_a_new_head(landing):
     changed = [{"status": "modified", "filename": "docs/a.md"}]
     fakes = Fakes(compare=[["docs/a.md"]], pr_files=changed)
     ln, _ = landing(fakes, require_head=OLD)
     with pytest.raises(Outcome) as exc:
         stale_base.refuse_stale_overlap(ln, OLD)
     assert "check the new head, and re-run this with it" in exc.value.error
-    assert exc.value.cause is None
+    assert exc.value.cause == Cause.HEAD_STALE
 
 
 def test_a_stale_head_whose_paths_master_did_not_touch_merges_as_it_stands(landing):

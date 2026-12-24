@@ -37,6 +37,9 @@ How you close, comment on, re-run or refresh a PR, which replaces every `gh pr c
     The runner does it after the landings, so also ask for it when a PR you nominated makes
     this one out of date. It refuses a PR still in its waiting period. The PR lands on a later
     day, so do not also nominate it.
+    A PR you did nominate needs none: when its landing is refused because master changed one of
+    its files, the runner has Renovate rebuild the branch and tries it once more. A rebuild that
+    changes the update is left for the next session to check.
   - `{"action": "land", "pr": <n>}` nominates the PR for landing; see below.
 - Only an open Renovate PR this run counted is accepted, a body is at most 4000 characters,
   and a file over 16 KiB is refused. Name the files `<n>-<action>.json`.
