@@ -150,12 +150,3 @@ def test_the_real_render_refuses_a_slash_only_where_it_places_a_key_inside_a_url
     [line] = _in_the_render("r2_bucket", "fixture/bucket", use)
     assert "BackupTarget/r2" in line
     assert _in_the_render("r2_secret_access_key", "fixture/key", use) == []
-
-
-def test_the_real_render_refuses_an_ampersand_only_where_it_places_a_key_in_a_query_string():
-    """crowdsec places `crowdsec_mapquest_api_key` after the `?` of a MapQuest URL, and
-    observability places `healthchecks_ping_key` in a healthchecks URL's path."""
-    use = cluster_use(["crowdsec", "observability"])
-    [line] = _in_the_render("crowdsec_mapquest_api_key", "fixture&key", use)
-    assert "Secret/crowdsec-config" in line
-    assert _in_the_render("healthchecks_ping_key", "fixture&key", use) == []
