@@ -574,9 +574,9 @@ the last leg ended 299 s in. The slowest leg's cases took 105 s, on daniel-box's
 
 **The 30 s settle is the largest fixed step left in each node group.** `SETTLE_SECONDS` in
 `node_package_case.py` waits for a forked service that dies, or for a restart loop, to show.
-A shorter wait gives up part of that check, so changing it needs the operator's ruling
-([#13427](https://github.com/DanielH2018/server/issues/13427)). `by_hand` bounds the third shard
-at 72 to 101 s over the four runs with the exclusion, so it limits what a shorter settle saves.
+A shorter wait gives up part of that check. `by_hand` bounds the third shard at 72 to 101 s over
+the four runs with the exclusion, so it limits what a shorter settle saves. The operator ruled on
+2026-12-24 that the 30 s stay ([#13427](https://github.com/DanielH2018/server/issues/13427)).
 
 ### A pull-request run with a host change, measured
 
