@@ -1,0 +1,24 @@
+# /tmp on the root filesystem, emptied at each boot. A tmpfs /tmp holds its files in RAM, which
+# MemAvailable does not count.
+#
+# - The drop-in on tmp.mount adds a condition that never holds, so a boot skips the mount. A skipped
+#   unit does not fail a unit that requires it (systemd.unit(5), Requires=). A masked unit would.
+#   A /tmp that is already mounted stays mounted until the next boot.
+# - The drop-in on systemd-tmpfiles-setup.service empties /tmp before that unit creates its
+#   directories. A line under tmpfiles.d cannot do it: the removal keeps every path that another
+#   tmpfiles.d line names, such as /tmp/user, with all that is under it. tmp-empty.conf is
+#   therefore outside tmpfiles.d and applied alone. The stock `q /tmp` line stays, and ages files
+#   out after 10 days.
+# - The line's `!` applies it only with --boot. The unit refuses a manual stop and stays active
+#   once it has run. A unit that failed would run again at the next start that pulls it in.
+#
+# REVERSE: revert, let the host install it, and reboot. /tmp is then in memory again, and the files
+# left on disk stay hidden under the mount until someone removes them. From a console, without
+# waiting for a release: write these two lines to
+# /etc/systemd/system/tmp.mount.d/99-in-memory.conf, which clears every condition, and reboot.
+#   [Unit]
+#   ConditionPathExists=
+files:
+  - {src: files/tmp.mount.conf, dst: /usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-on-disk.conf, activate: reboot}
+  - {src: files/tmp-empty.conf, dst: /usr/lib/homelab/tmp-empty.conf, activate: reboot}
+  - {src: files/tmpfiles-setup.service.conf, dst: /usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-homelab-tmp-on-disk.conf, activate: reboot}

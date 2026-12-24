@@ -26,8 +26,8 @@ another user.
 
 - **The bound.** No repo code prunes the logs. The distro's `q /tmp 1777 root root 10d` rule in
   `/usr/lib/tmpfiles.d/tmp.conf` removes a file 10 days after its newest access, change or
-  modification, and `systemd-tmpfiles-clean.timer` applies it once a day. `/tmp` is a tmpfs on
-  both Claude hosts, and the weekly reboot empties it, so a log lives about 7 days at most. A
+  modification, and `systemd-tmpfiles-clean.timer` applies it once a day. Each boot empties
+  `/tmp` on both Claude hosts, so the weekly reboot leaves a log about 7 days at most. A
   `status` read refreshes the access time, so a batch that is still being read keeps its log.
 - **Why a week is enough.** `status`, `resume` and the stop hook read a batch's log within the
   batch's own life. #9667's queue-wait measure (`probe.py queue-wait`) reads the Landings ledger

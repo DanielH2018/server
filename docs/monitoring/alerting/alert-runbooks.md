@@ -306,7 +306,7 @@ therefore means the incident is over, not that memory came back for a moment.
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
-  is files under the `/tmp` tmpfs, which `MemAvailable` does not count, so read
+  is files under a tmpfs, such as daniel-box's `/tmp`, which `MemAvailable` does not count. Read
   `sudo sh -c 'du -xsh /tmp/user/*/* /tmp/pytest-of-*'` for the tool that wrote them. The
   glob runs as root, because each `/tmp/user/<uid>` is mode 0700. Claude's scratchpads are on
   disk, under `/var/tmp/claude-scratch-<uid>`, unless a session started without
