@@ -57,7 +57,6 @@ def verbs(node: Node) -> list[list[str]]:
             "systemd-tmpfiles",
             "locale-gen",
             "sshd",
-            "fail2ban-client",
             "squid",
             "rsyslogd",
             "ufw",

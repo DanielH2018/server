@@ -6,13 +6,11 @@ renderer in `fragment_renderers.py` is a pure function of what one of these retu
 neither half has to know about the other.
 
 STATIC PARSING ONLY, for the reason the generator's own docstring gives.
-Python constants come from `ast`, package listings from `yaml_fast`, and the
-fail2ban jail template from `configparser`. The rotation registry is the generator's to
+Python constants come from `ast` and package listings from `yaml_fast`. The rotation registry is the generator's to
 read, through `rotation_tools.load_registry`.
 """
 
 import ast
-import configparser
 from collections.abc import Sequence
 from pathlib import Path as _Path
 
@@ -48,30 +46,6 @@ def hosts_listing_component(
             f"{path.parent.name} components",
         )
     )
-
-
-def parse_jails(conf: str) -> list[dict[str, str]]:
-    """Every enabled jail with its effective maxretry, findtime and bantime.
-
-    The template is plain INI, so configparser reads it and resolves each jail's values
-    through `[DEFAULT]` the way fail2ban does.
-    """
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read_string(conf)
-    jails = []
-    for name in parser.sections():
-        section = parser[name]
-        if section.get("enabled", "false").lower() != "true":
-            continue
-        jails.append(
-            {
-                "jail": name,
-                "maxretry": section["maxretry"],
-                "findtime": section["findtime"],
-                "bantime": section["bantime"],
-            }
-        )
-    return jails
 
 
 def container_udp_port(entries: Sequence[dict], name: str) -> str:

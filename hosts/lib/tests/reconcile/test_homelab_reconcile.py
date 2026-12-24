@@ -109,16 +109,16 @@ def test_a_foreign_unit_whose_stop_fails_is_stopped_again_by_the_next_run(node):
 
 
 def test_a_foreign_unit_that_lost_only_its_dropin_is_restarted_and_not_stopped(node):
-    node.unit("fail2ban.service", active="active")
-    node.write_dropin("fail2ban.service", "[Service]\nEnvironment=A=1\n")
+    node.unit("rsyslog.service", active="active")
+    node.write_dropin("rsyslog.service", "[Service]\nEnvironment=A=1\n")
     settled(node)
-    del node.manifest["units"]["fail2ban.service"]
-    (node.root / UNIT_DIR / "fail2ban.service.d/50-homelab.conf").unlink()
+    del node.manifest["units"]["rsyslog.service"]
+    (node.root / UNIT_DIR / "rsyslog.service.d/50-homelab.conf").unlink()
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
-    assert node.actions() == [["restart", "fail2ban.service"]]
+    assert node.actions() == [["restart", "rsyslog.service"]]
 
 
 def test_a_timer_whose_link_was_dropped_is_stopped_and_its_service_is_not(node):

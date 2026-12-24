@@ -484,7 +484,7 @@ files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Docker
 # fragments and values, and renovate.json. `files` is the data the tests read plus their import
 # closure (scripts/tests/test_prek_files_cover_entry_imports.py), and it is wider than `.py`:
 # - a cited facts atom is often a YAML key or a `DECIDED:` marker in a template, and the doc
-#   fragments read role defaults, inventory and the fail2ban template;
+#   fragments read role defaults, inventory and the host templates;
 # - an eval case may cite any file under a role, and the soak and checksum tests render every
 #   role;
 # - the census rows read every workflow, prek.toml, the shell scripts, the skills and agents,

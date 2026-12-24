@@ -40,7 +40,6 @@ ACTION = re.compile(rf"{'|'.join(KINDS)}|(?:{'|'.join(UNIT_KINDS)}):{_UNIT}")
 # The commands that check a service's configuration before reconcile reloads or restarts it.
 COMMANDS = {
     "ssh.service": ("sshd", "-t"),
-    "fail2ban.service": ("fail2ban-client", "-t"),
     "rsyslog.service": ("rsyslogd", "-N1"),
     # t2-egress's drop-in starts squid on this file, not on the stock /etc/squid/squid.conf.
     "squid.service": (

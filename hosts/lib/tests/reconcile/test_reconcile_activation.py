@@ -47,20 +47,12 @@ def settled(node: Node) -> None:
         ),
         pytest.param("locale-gen", [["locale-gen"]], id="locale-gen"),
         pytest.param(
-            "try-restart:fail2ban.service",
-            [
-                ["fail2ban-client", "-t"],
-                ["systemctl", "try-restart", "fail2ban.service"],
-            ],
-            id="try-restart",
-        ),
-        pytest.param(
             "try-restart:rsyslog.service",
             [
                 ["rsyslogd", "-N1"],
                 ["systemctl", "try-restart", "rsyslog.service"],
             ],
-            id="try-restart-rsyslog",
+            id="try-restart",
         ),
         pytest.param(
             "try-restart:squid.service",
@@ -92,7 +84,6 @@ def test_a_changed_file_runs_its_action_and_an_unchanged_one_runs_nothing(
     node, action, calls
 ):
     live_unit(node, "ssh.service")
-    live_unit(node, "fail2ban.service")
     live_unit(node, "rsyslog.service")
     live_unit(node, "squid.service")
     live_unit(node, "systemd-modules-load.service")
@@ -203,23 +194,23 @@ def test_an_action_on_a_unit_the_manifest_marks_manual_changes_nothing_live(node
 
 
 def test_a_unit_reconcile_restarted_this_run_gets_no_second_call(node):
-    live_unit(node, "fail2ban.service")
-    node.manifest["units"]["fail2ban.service"] = {}
-    node.write_unit("fail2ban.service", "[Service]\nExecStart=/bin/true\n")
+    live_unit(node, "rsyslog.service")
+    node.manifest["units"]["rsyslog.service"] = {}
+    node.write_unit("rsyslog.service", "[Service]\nExecStart=/bin/true\n")
     settled(node)
-    node.write_unit("fail2ban.service", "[Service]\nExecStart=/bin/false\n")
+    node.write_unit("rsyslog.service", "[Service]\nExecStart=/bin/false\n")
     ship(
         node,
-        "/etc/fail2ban/jail.d/50-homelab.conf",
-        "[sshd]\n",
-        "try-restart:fail2ban.service",
+        "/etc/rsyslog.d/50-homelab.conf",
+        "*.info stop\n",
+        "try-restart:rsyslog.service",
     )
 
     settled(node)
 
     restarts = [v for v in verbs(node) if v[:2] == ["systemctl", "restart"]]
-    assert restarts == [["systemctl", "restart", "fail2ban.service"]]
-    assert ["systemctl", "try-restart", "fail2ban.service"] not in verbs(node)
+    assert restarts == [["systemctl", "restart", "rsyslog.service"]]
+    assert ["systemctl", "try-restart", "rsyslog.service"] not in verbs(node)
 
 
 def test_a_failed_tmpfiles_create_fails_the_run_and_the_next_run_retries_it(node):

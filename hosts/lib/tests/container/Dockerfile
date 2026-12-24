@@ -33,7 +33,7 @@ ENV container=docker
 # often enough to fail a case that fetches from it. The Pi package Depends on zram-tools,
 # watchdog and earlyoom (H7.25), and on locales and log2ram, so their debs and recommends are
 # downloaded the same way. It
-# also Depends on fail2ban, sysstat, acct, rkhunter, aide and aide-common (H7.30); aide-common
+# also Depends on sysstat, acct, rkhunter, aide and aide-common (H7.30); aide-common
 # pulls in postfix as its mail transport agent. The Pi cases unmount /etc/resolv.conf before the
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
 # until the case's 900 second timeout (run 41153975441). It also Depends on auditd, debsums, jq,
@@ -69,7 +69,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
         systemd systemd-sysv python3 ca-certificates age git gnupg curl \
         gcc libc6-dev libyaml-dev; \
     apt-get install -y --download-only tree zram-tools watchdog earlyoom locales log2ram \
-        fail2ban sysstat acct rkhunter aide aide-common qrencode \
+        sysstat acct rkhunter aide aide-common qrencode \
         auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh; \
     apt-get install -y --download-only nut-client netplan.io; \

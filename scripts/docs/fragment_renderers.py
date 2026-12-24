@@ -268,16 +268,6 @@ def render_deadman_cadences(inputs: DeadmanInputs) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_fail2ban_jails(jails: list[dict[str, str]]) -> str:
-    lines = ["| Jail | Trigger | Ban |", "|---|---|---|"]
-    for j in jails:
-        lines.append(
-            f"| `{j['jail']}` | {j['maxretry']} failures in {j['findtime']} "
-            f"(`maxretry {j['maxretry']}`, `findtime {j['findtime']}`) | {j['bantime']} |"
-        )
-    return "\n".join(lines) + "\n"
-
-
 def render_lan_addresses(
     ingress_vip: str,
     dns_vip: str,

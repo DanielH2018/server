@@ -185,44 +185,6 @@ def test_a_second_run_writes_nothing(tmp_path):
     assert g.write_fragments(tmp_path) == []
 
 
-_CONF = """\
-[DEFAULT]
-bantime = 1h
-findtime = 10m
-maxretry = 5
-
-[sshd]
-enabled = true
-
-[dovecot]
-enabled = false
-
-[recidive]
-enabled = true
-bantime = 7d
-findtime = 1d
-maxretry = 3
-"""
-
-
-def test_parse_jails_resolves_defaults_and_skips_disabled():
-    jails = readers.parse_jails(_CONF)
-    assert [j["jail"] for j in jails] == ["sshd", "recidive"]
-    assert jails[0] == {
-        "jail": "sshd",
-        "maxretry": "5",
-        "findtime": "10m",
-        "bantime": "1h",
-    }
-    assert jails[1]["bantime"] == "7d"
-
-
-def test_fail2ban_table_renders_one_row_per_enabled_jail():
-    out = renderers.render_fail2ban_jails(readers.parse_jails(_CONF))
-    assert "| `sshd` | 5 failures in 10m (`maxretry 5`, `findtime 10m`) | 1h |" in out
-    assert "dovecot" not in out
-
-
 def test_container_udp_port_reads_the_named_entry():
     entries = [{"name": "a", "udp_port": 1}, {"name": "wg-easy", "udp_port": 51820}]
     assert readers.container_udp_port(entries, "wg-easy") == "51820"
