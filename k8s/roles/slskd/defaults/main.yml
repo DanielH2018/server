@@ -17,11 +17,13 @@ slskd_k8s_storage_class: longhorn-nobackup
 slskd_k8s_size: 2Gi
 
 # Minutes slskd keeps a finished search; each one stores every file every peer returned, so an
-# unbounded history fills the claim at Soularr's and track-fetch's ~1,500 searches a day.
+# unbounded history fills the claim.
 slskd_k8s_search_retention_minutes: 1440
-# Minutes slskd keeps a finished transfer record; track-fetch reads a download's state within
-# hours of queueing it, so a week is headroom.
+# Minutes slskd keeps a finished transfer record.
 slskd_k8s_transfer_retention_minutes: 10080
+# Minutes after its last write that slskd deletes a file under slskd_k8s_downloads_dir: 30 days. An
+# imported track is a second hardlink in the library, which the deletion leaves in place.
+slskd_k8s_download_retention_minutes: 43200
 
 # Uploads share the one Mullvad tunnel with Soularr's downloads. Slots are concurrent uploads;
 # the speed limit is KiB/s across all of them.
@@ -47,16 +49,7 @@ slskd_k8s_secret_mount: /mullvad
 # Runs as the sidecar's PUID, which netns-reset.sh fences off eth0 while the tunnel is down.
 slskd_k8s_uid: 1000
 
-# The track-fetch sidecar searches a stuck album's tracks one at a time. true searches and logs
-# each match and downloads nothing.
-slskd_k8s_track_fetch_dry_run: false
-
-# Days the track-fetch sidecar leaves a download that no library entry shares before it deletes it.
-slskd_k8s_unlinked_download_days: 30
-
-# Seconds between Soularr's runs. Soularr and track-fetch search on one Soulseek account, and
-# the albums left wanted mostly have no whole-album folder for Soularr to match, so Soularr
-# runs rarely and track-fetch takes the searches (`SEARCHES_PER_CYCLE` in files/track_fetch.py).
+# Seconds between Soularr's runs.
 slskd_k8s_soularr_interval: "1800"
 # allowed_filetypes is in preference order: lossy first, lossless after.
 slskd_k8s_soularr_filetypes: "mp3 320,mp3 v0,flac 16/44.1,flac"
@@ -69,10 +62,6 @@ slskd_k8s_cpu_limit: "1"
 slskd_k8s_mem_limit: 1536Mi
 slskd_k8s_cpu_request: "100m"
 slskd_k8s_mem_request: 192Mi
-slskd_k8s_track_fetch_cpu_limit: "200m"
-slskd_k8s_track_fetch_mem_limit: 128Mi
-slskd_k8s_track_fetch_cpu_request: "5m"
-slskd_k8s_track_fetch_mem_request: 32Mi
 slskd_k8s_soularr_cpu_limit: "500m"
 slskd_k8s_soularr_mem_limit: 512Mi
 slskd_k8s_soularr_cpu_request: "20m"

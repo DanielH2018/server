@@ -85,16 +85,17 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   `templates/config/settings.yaml.j2`.** A `url:` in `widgets.yaml.j2` is ignored and the tile
   renders empty. ENFORCED by `tests/services/homepage/test_homepage_longhorn_widget_url.py`.
 
-## The tile list is curated, and the image ships a render of `/` that only a startup hook replaces
+## The tile list is curated, and the server renders `/` from the config on every load
 
 - **The tile list is CURATED, not a census of what is routed.** Nine routed link tiles are
   deliberately absent, because the operator does not want them on the dashboard. Do not
   "restore" them by comparing `services.yaml.j2` against `containers_list`. `livesync` has no
   IngressRoute at all.
-- **Keep the `lifecycle.postStart` hook in `k8s/roles/homepage/builder.py:deployment`.** It calls
-  `/api/revalidate` once at startup, which replaces the image's settings-less render of `/`.
-  ENFORCED by the `homepage-revalidates-on-start` row of
-  `tests/k8s/rendered_properties/_workload_property_rows.py`.
+- **The pod needs no startup hook.** Homepage renders `/` from its config on every request
+  (`getServerSideProps`), so the first load of a fresh pod shows the configured tiles. A
+  browser tab reading `Homepage` instead of the configured title means the page rendered with
+  no settings: check the `homepage-config` Secret and the `seed-config` initContainer.
+  `docs/services/homepage-widgets-and-layout.md` has the measurement.
 
 ## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
 
