@@ -16,6 +16,8 @@ THE CONDITIONS. `verify_promotion.wait_settled` reads the first two and asks
   - T's own change, T against P, shares no name with P's set but `homelab` and `soak`;
   - neither holds `longhorn`, `flux` or `cluster-vars`, each of which has its own window in
     `verify`, and neither was widened to every name;
+  - no commit in (`last-good`, T] is serial (`serial.py`), unless P or T changes no tag, so
+    that the one verification covers the serial commit alone;
   - T names no forward-only tag and no snapshot role against `last-good`, checked by
     `decide` on the promotion `_promotion` returns.
 A condition that fails returns `decide` to the wait, which promotes T once P settles.
@@ -31,6 +33,7 @@ from deploy_tools.changed_set import ROOT, SOAK, ChangedSet, changed_set
 from deploy_tools.promote_lib import verify_promotion as verify
 from deploy_tools.promote_lib.flux_status import FAILED_STATES, flux_states
 from deploy_tools.promote_lib.reads import Reads
+from deploy_tools.promote_lib.serial import is_serial
 
 # Each has its own provisional window in `verify`, which a superseding promotion does not compose.
 OWN_WINDOW = frozenset({"longhorn", "flux", "cluster-vars"})
@@ -57,7 +60,9 @@ def _changed(new: dict[str, bytes], old: dict[str, bytes]) -> ChangedSet:
 
 def refusal(
     reads: Reads,
+    lower: str | None,
     prod: str | None,
+    target: str,
     prod_bundle: dict[str, bytes] | None,
     last_good_bundle: dict[str, bytes] | None,
     target_bundle: dict[str, bytes] | None,
@@ -66,13 +71,15 @@ def refusal(
 
     Args:
         reads: the reads `decide` makes; `statuses` reads P's commit.
+        lower: `last-good`'s commit.
         prod: P, `prod`'s commit.
+        target: T.
         prod_bundle: P's bundle.
         last_good_bundle: `last-good`'s bundle.
         target_bundle: T's bundle.
 
     Raises:
-        Whatever `reads.statuses` raises, so a failed read is `decide`'s `error`.
+        Whatever a read raises, so a failed read is `decide`'s `error`.
     """
     if (
         prod is None
@@ -90,6 +97,13 @@ def refusal(
             return f"{name} holds {', '.join(own)}, which verify waits on in its own window"
     if overlap := sorted((t_own.direct & p_set.names) - ALWAYS):
         return f"T changes {', '.join(overlap)}, which P is still verifying"
+    if (p_set.direct - ALWAYS and t_own.direct - ALWAYS) and (
+        alone := next(
+            (c for c in reads.walk(lower, target) if is_serial(reads.changed_paths(c))),
+            None,
+        )
+    ):
+        return f"{alone} deploys alone"
     states = flux_states(reads.statuses(prod))
     if failing := sorted(
         name for name in p_set.names | {ROOT} if states.get(name) in FAILED_STATES

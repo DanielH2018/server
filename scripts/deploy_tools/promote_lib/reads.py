@@ -49,6 +49,7 @@ class Reads:
         is_ancestor: whether the first commit is an ancestor of the second, or equal to it.
         walk: the commits after the first one (all of history when it is None) up to and
             including the second, newest first.
+        changed_paths: the paths a commit changes against its first parent.
         tag: the digest of `sha-<C>`, or None when the tag does not exist.
         check_runs: GitHub's check-runs for C.
         verify: returns when the signature on a digest verifies, and raises otherwise.
@@ -83,6 +84,7 @@ class Reads:
     tip: Callable[[], str]
     is_ancestor: Callable[[str, str], bool]
     walk: Callable[[str | None, str], list[str]]
+    changed_paths: Callable[[str], list[str]]
     tag: Callable[[str], str | None]
     check_runs: Callable[[str], list[forge.CheckRun]]
     verify: Callable[[str], None]
@@ -210,6 +212,9 @@ def live_reads(
         ).strip(),
         is_ancestor=lambda a, b: is_ancestor(repo, a, b),
         walk=lambda prod, tip: walk(repo, prod, tip),
+        changed_paths=lambda sha: git_read(
+            repo, "diff", "--no-renames", "--name-only", f"{sha}^1", sha
+        ).splitlines(),
         tag=lambda sha: f.registry.digest(f"sha-{sha}"),
         check_runs=f.github.check_runs,
         verify=f.cosign.verify,

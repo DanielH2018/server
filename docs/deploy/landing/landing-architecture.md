@@ -340,7 +340,7 @@ and the landing reads it and asks again. A landing therefore reads only what a r
 in the order the rules need it. A serial PR that may go on gets a `TakeSerialLock`: the
 landing takes the lock, records who holds it, and asks again. `MAX_STACKED`, `SLOTS` (D10)
 and `DRAIN_S` stand beside `schedule`, each with its `DECIDED:` marker. The serial ruling of
-2026-11-19 is `live_limit.SERIAL_PATHS`, which decides a PR's `Kind`; its marker stays there,
+2026-11-19 is `promote_lib/serial.py:SERIAL_PATHS`, which decides a PR's `Kind`; its marker stays there,
 because the pure core cannot import the pins the rule reads.
 
 ### The `next` grant
@@ -773,7 +773,7 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    runs after the merge, so a shorter soak frees turn time only inside a serial PR's drain, and
    it weakens a safety check. It ranks last, and it waits for a new measurement.
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
-   that every edit is serial (`live_limit.py`, `DECIDED:`). Nothing measured since reopens
+   that every edit is serial (`promote_lib/serial.py`, `DECIDED:`). Nothing measured since reopens
    that ruling.
 
 ## Tried and removed: a waiting draft's tests on daniel-box
