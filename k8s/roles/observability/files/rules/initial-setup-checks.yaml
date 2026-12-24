@@ -25,10 +25,10 @@ groups:
         annotations:
           summary: 'daniel-box: the generated-docs refresh reported a failure.'
           description: >-
-            docs-refresh.sh on daniel-box ended with status=down: a generator, the shard-weight
-            measurement or the site build failed, a previous run is unlanded or left the tree
-            dirty, or the PR could not be published. The `docs-refresh` syslog tag holds the
-            run's message.
+            docs-refresh on daniel-box ended with status=down: a generator or the site build
+            failed, a step wrote outside the staged paths, a commit hook refused the commit, a
+            previous run's PR is unlanded, red or not, or the PR could not be published.
+            The `docs-refresh` syslog tag holds the run's message.
       - alert: DocsRefreshNotReporting
         expr: |
           (
@@ -44,8 +44,8 @@ groups:
           summary: 'daniel-box: the generated-docs refresh has stopped reporting.'
           description: >-
             No docs-refresh verdict newer than 13 hours reached Prometheus from daniel-box's
-            textfile collector, so nothing confirms the generated docs are refreshing. Read the
-            `Refresh generated docs` cron and the `docs-refresh` syslog tag, then
+            textfile collector, so nothing confirms the docs are refreshing. Read the
+            `homelab-docs-refresh.timer` unit and the `docs-refresh` syslog tag, then
             /var/lib/node-exporter-textfile/docs-refresh.prom on the host.
       - alert: SecretRotationAuditFailed
         expr: homelab_check_success{check="secret-rotation-audit",origin="daniel-box"} == 0

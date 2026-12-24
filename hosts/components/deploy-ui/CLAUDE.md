@@ -76,6 +76,11 @@ A dismiss and a restore do not ask, because each undoes the other.
 It shows a write's answer in words: the daemon's own sentence, or
 `refused (<status>): <reason>` in red
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
+A request that fails before an answer arrives, as when the network drops, shows
+`no answer: <error>` in the same red. The message does not say the action failed, because the
+daemon may have carried it out before the connection dropped. The page then refreshes, and
+does not send the write again
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_whose_request_fails_shows_the_error_in_red_and_is_not_retried_is_flagged`).
 
 The page has no `land` button, by operator ruling; `docs/deploy/landing/landing-architecture.md` has the history.
 
@@ -370,6 +375,11 @@ hold, master CI, and the age of the queue read. The age reads `stale, read 75s a
 three polls have missed, because a stalled poll otherwise looks like a quiet queue. The strip
 makes no read of its own: it draws from the bodies the queue and *Changes* polls returned
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
+It reads `queue not read` when the landing read fails, in red, and when it lags, in yellow
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_says_a_lagging_queue_is_not_read_as_a_note_is_flagged`).
+It reads `attention not read` when the *Changes* read fails, and when no row is flagged while a
+source of the rows is unread (*Needs attention*)
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged`).
 Each queue row draws a track with one segment per stage the daemon sends, the stage that is
 not `live` included, so a landing in flight shows its verdict still ahead. The stages before
 the landing's own are filled, its own is lit, and it is red for a landing that died. A state
@@ -381,7 +391,7 @@ its place in the queue, its state and its time in state
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean`),
 and a minimized pipeline card shows its PR. A section's
 heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
-*Needs attention* block to its count. The button's `aria-expanded` says whether the section is
+*Needs attention* block to its count and its note on unread sources. The button's `aria-expanded` says whether the section is
 open
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
 A queue row's last button folds the row. `expand all` and `minimize all` open or fold every
@@ -507,7 +517,11 @@ ruling as `needs_action`, and the page only filters on it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_flagged`).
   Such a row is settled by no later deploy below, because each rule reads a field it lacks.
   An empty `cause` alone does not mark an old record: a `settled`, `unhealthy` or `ci-red`
-  landing can carry none;
+  landing can carry none.
+  A landing that a signal or an exception ended before its verdict records `aborted`. Its
+  `next` is `rerun` when its PR had merged, because nothing graded the deploy. It is empty
+  before the merge, so a landing the operator cancels there needs nothing
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged`);
 - a landing that died, or whose liveness is unknown;
 - a running batch throttled over its MemoryHigh;
 - an open PR whose CI failed.
@@ -516,8 +530,12 @@ An ended landing stops needing an action once its PR is out of reach of a fix or
 whatever its last verdict said:
 
 - **Closed without merging.** The view asks GitHub how a flagged PR left the open list, with
-  one `gh pr view` per PR for the daemon's life and at most
+  one `gh pr view` per PR and at most
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:LEFT_LOOKUPS` a read.
+  It remembers a merge for the daemon's life. It remembers a close only for the landing it asked
+  about, because a closed PR can be reopened and landed again. When a newer landing of the PR
+  ends and needs an action, the view asks again
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagged`).
 
 A merged PR's landing also stops needing an action once a later deploy settled it.
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:_settled_later` holds
@@ -648,8 +666,14 @@ merging
   rebuilds the rows once with the reads a poll makes, then is taken or refused
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_before_any_changes_read_is_taken_is_clean`).
 
-With no such row the block reads `nothing needs you`. While the Changes read fails it says
-that what needs attention is unknown. An ended row carries its verdict's `tone` from
+With no such row the block reads `nothing needs you`, but only when the PRs, the landings and
+the batches were all read. While one of them is unavailable or lagging, a yellow note says that
+what needs attention may be incomplete and names the unread sources. The note stands in place
+of the green line, or below the table when rows are flagged, and folding the block leaves it
+visible
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged`).
+An unread dismissal file or gate adds no note, because it keeps every flag. While the Changes
+read fails the block says that what needs attention is unknown. An ended row carries its verdict's `tone` from
 `scripts/deploy_tools/land_lib/outcome.py:HINTS`, and *Changes* colours the verdict by it.
 
 ### Filtering and sorting the Changes table

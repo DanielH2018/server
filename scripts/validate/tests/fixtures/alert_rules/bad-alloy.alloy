@@ -1,5 +1,5 @@
-// The same pipeline with a backtick LogQL string after `!~`. Loki and lokitool accept it and
-// Alloy's match-stage parser does not: it crash-looped the DaemonSet on 2026-10-29 (#6177).
+// The same pipeline with a `| json` parser stage in the selector. Loki and lokitool accept it;
+// Alloy's match stage takes line filters only.
 loki.write "fixture" {
   endpoint {
     url = "http://loki.invalid/loki/api/v1/push"
@@ -10,7 +10,7 @@ loki.process "fixture" {
   forward_to = [loki.write.fixture.receiver]
 
   stage.match {
-    selector            = "{job=\"fixture\"} !~ `^[WEF][0-9]{4} |^panic: `"
+    selector            = "{job=\"fixture\"} | json | level=\"info\""
     action              = "drop"
     drop_counter_reason = "below_warn"
   }

@@ -1,4 +1,4 @@
-"""zot's rendered retention keeps the built images' tag names longer than everyone else's.
+"""zot's rendered retention, access rules and tagger timing.
 
 Run: uv run pytest k8s/roles/zot/tests/test_zot_config.py
 """
@@ -22,33 +22,15 @@ def _config() -> dict:
     return json.loads(config_map["data"]["config.json"])
 
 
-def _policy_for(repo: str, policies: list[dict]) -> dict:
-    """The policy zot applies to `repo`: the first whose pattern matches (`getRepoPolicy`)."""
-    for policy in policies:
-        for pattern in policy["repositories"]:
-            prefix = pattern.removesuffix("**")
-            if repo.startswith(prefix):
-                return policy
-    raise AssertionError(f"no policy matches {repo}")
-
-
-def _count(policy: dict) -> int:
-    (count,) = [
-        rule["mostRecentlyPushedCount"]
-        for rule in policy["keepTags"]
-        if "mostRecentlyPushedCount" in rule
-    ]
-    return count
-
-
-def test_a_built_image_keeps_more_tag_names_than_a_third_party_one():
+def test_every_repository_keeps_the_held_tags_and_the_four_newest_versions():
     # fact: k8s/roles/zot/CLAUDE.md#Notable
-    policies = _config()["storage"]["retention"]["policies"]
-    built = _policy_for("ghcr/danielh2018/nut", policies)
-    third_party = _policy_for("ghcr/project-zot/zot", policies)
-    assert _count(built) > _count(third_party)
-    for policy in (built, third_party):
-        assert policy["keepTags"][0] == {"patterns": ["^keep-"]}
+    (policy,) = _config()["storage"]["retention"]["policies"]
+    assert policy["repositories"] == ["**"]
+    newest = {"mostRecentlyPushedCount": 4}
+    # zot files a tag under the first rule it matches, so the `keep-` rule comes first.
+    assert policy["keepTags"] == [{"patterns": ["^keep-"]}, newest]
+    assert policy["deleteUntagged"] is True
+    assert policy["keepUntagged"] == newest
 
 
 def test_anyone_may_read_and_only_the_writer_may_write():

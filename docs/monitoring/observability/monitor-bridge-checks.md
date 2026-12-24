@@ -388,7 +388,8 @@ checks each gate suppresses.
   the arm never waits a second cycle. A result that failed or recorded no figure is not a
   sub-floor result and breaks the run. One slow result used to hold the tile red for the full 6h
   until the next test (three times in 14 days, 11.6h in total).
-  The age arm (`SPEEDTEST_MAX_AGE_H`, 8h against a 6h schedule) notices the scheduler dying, which
+  The age arm (`SPEEDTEST_MAX_AGE_H`, 14h against a 6h schedule, so one missed run stays quiet and
+  a dead scheduler shows after the second) notices the scheduler dying, which
   has no other symptom: the pod keeps serving its UI and passing both probes while writing no new
   rows.
   **There is no consecutive-CYCLE hysteresis on the verdict, only on the fetch.** The app produces
@@ -405,7 +406,7 @@ checks each gate suppresses.
   facts decide it. The scrape carries no timestamp (`count by (__name__) ({job="speedtest"})`
   returned 28 names on 2026-10-01, none a created-at, age or timestamp series), so the age arm, the
   only arm whose failure mode nothing else sees, could only be inferred from when
-  `speedtest_tracker_result_id` last changed over an 8h window. `SPEEDTEST_FLOOR_CONSECUTIVE`
+  `speedtest_tracker_result_id` last changed over a 14h window. `SPEEDTEST_FLOOR_CONSECUTIVE`
   counts RESULTS, which one REST fetch hands back, where Prometheus samples a 6-hourly result
   every 5 min and the arm would have to group samples by result id. And the scrape depends on a
   manual UI toggle that `k8s/roles/speedtest/CLAUDE.md` records as impossible to set from config
@@ -576,7 +577,8 @@ the `prometheus` gate's members. Each check's retirement note is in the reposito
   alert names *which* container / target / route / certificate is failing; the others use
   `prom_scalar()`.
 - **`startup_grace` rows hold nothing in the bridge.** Their rules carry `for: 10m`, which rides
-  out the weekly reboot.
+  out the weekly reboot. The rules of the two gates and their dependents carry it too, so one bad
+  cycle never pages.
 - **HISTORY — the Kuma push window.** An explicit `down` gave a fast, descriptive alert. The push
   monitor's heartbeat interval (`uptime_kuma_k8s_bridge_push_interval`, 1200 s = 4x the loop) was
   the backstop for "the bridge itself died," the same dead-man's-switch idea as `cloudflare-ddns`

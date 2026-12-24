@@ -31,6 +31,9 @@ limits_config:
   # Default 256KB cap silently drops larger lines; Claude Code logs whole prompts as single
   # lines.
   max_line_size: 2MB
+  # Claude Code sends a prompt or tool result as structured metadata. Loki refuses an event over
+  # this cap with a 400, and its 64KB default is below the largest events Claude Code sends.
+  max_structured_metadata_size: 128KB
   reject_old_samples: false
   allow_structured_metadata: true
 compactor:

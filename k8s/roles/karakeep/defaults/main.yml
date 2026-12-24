@@ -4,7 +4,7 @@
 # (scripts/tests/test_renovate_managers.py) and gets ZERO Renovate tracking — a fully-manual
 # pull-digest-redeploy loop.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
-karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
+karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:262d67285177e3cb00dd3746a5eb863330847f4826fb1888624396eeea6a78fc
 # The budget of the karakeep-prepull Kustomization, whose Job pulls all four Deployments'
 # images onto their node before the karakeep Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). `karakeep` and `karakeep-meilisearch` are

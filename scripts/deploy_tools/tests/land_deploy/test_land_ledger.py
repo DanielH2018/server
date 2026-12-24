@@ -17,7 +17,7 @@ from deploy_tools.land_lib.ledger import (
     result_line,
 )
 from deploy_tools.land_lib import outcome
-from deploy_tools.land_lib.outcome import CAUSES, Cause, Outcome
+from deploy_tools.land_lib.outcome import CAUSES, Cause, Next, Outcome
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -158,6 +158,11 @@ def test_the_result_line_counts_tags_and_fills_unreached_fields():
         "LAND-RESULT: verdict=- cause=- exit=64 pr=7 sha=- tags=0 "
         "hold_sha=- hold_owner=- merge=- next=-"
     )
+
+
+@pytest.mark.parametrize(("t_merged", "then"), [(110.0, Next.RERUN), (None, "")])
+def test_a_landing_with_no_verdict_names_a_rerun_only_once_it_merged(t_merged, then):
+    assert Ledger(pr="7", t_start=100.0, t_merged=t_merged).ending(1).next == then
 
 
 def test_a_verdict_with_no_next_row_still_prints_a_result_line(monkeypatch):

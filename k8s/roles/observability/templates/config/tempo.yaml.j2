@@ -1,5 +1,13 @@
 server:
   http_listen_port: 3200
+  # A trace is read back in one gRPC message, so these three limits stay above
+  # max_bytes_per_trace. At the 16 MiB default a larger trace is stored but unreadable.
+  grpc_server_max_recv_msg_size: 67108864
+  grpc_server_max_send_msg_size: 67108864
+querier:
+  frontend_worker:
+    grpc_client_config:
+      max_send_msg_size: 67108864
 distributor:
   receivers:
     otlp:
@@ -18,6 +26,12 @@ backend_scheduler:
 backend_worker:
   compaction:
     block_retention: {{ observability_tempo_retention }}
+# One trace holds a whole Claude Code turn. Tempo drops every span past this cap, and its default
+# is 5 MB.
+overrides:
+  defaults:
+    global:
+      max_bytes_per_trace: 50000000
 storage:
   trace:
     backend: local

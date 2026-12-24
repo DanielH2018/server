@@ -5,9 +5,10 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
 - exactly one rule selects its `check` label, with no `shadow` label;
 - severity follows the `critical` column, and `service` names the thing checked, never the
   bridge (operator ruling 2026-10-23);
-- the rule has `for: 10m` exactly when the row is `startup_grace` or one of `REBOOT_ROWS`
-  (operator rulings 2026-10-31 and 2026-11-02). An in-body streak (`arr_queue`, `ha_heartbeat`)
-  holds one arm that a `for:` would widen to the whole row;
+- the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate, a row
+  behind one, or one of `REBOOT_ROWS` (operator rulings 2026-10-31, 2026-11-02 and 2026-12-23).
+  An in-body streak (`arr_queue`, `ha_heartbeat`) holds one arm that a `for:` would widen to the
+  whole row;
 - a row behind a reachability gate carries that gate's `requires` label and shares the gate
   rule's group, so the rendered Alertmanager inhibit rule reaches it;
 - a row under `EXPORTER_DEPENDENT["node"]` has a rule that excludes it while any `node` target
@@ -39,13 +40,10 @@ DOCS = "https://docs.daniel-hunter.com"
 GRACE = "startup_grace"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
 GRACE_FOR = "10m"
-# The rows whose rules read 0 for two minutes at the weekly reboot,
+# The rows outside a gate family whose rules read 0 for two minutes at the weekly reboot,
 # and so carry `for: 10m` without being `startup_grace` rows (operator ruling).
-# `b2_object_lock` joins its B2 siblings: it reads 0 whenever its gate does.
 # Named, not derived: another row that wants a `for:` has to be added here in a reviewed PR.
-REBOOT_ROWS = frozenset(
-    {"b2_reachable", "b2_storage", "b2_object_lock", "host_packages"}
-)
+REBOOT_ROWS = frozenset({"host_packages"})
 EXPORTER_EXCLUSION = 'unless on() (up{job="node"} == 0)'
 EQUALITY = re.compile(r'^(\w+)="([^"]*)"$')
 
@@ -117,7 +115,10 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(f"{row.name}: service must name the thing checked")
         if "shadow" in labels:
             problems.append(f"{row.name}: {alert} carries a shadow label")
-        held = row.gate == GRACE or row.name in REBOOT_ROWS
+        # A dependent reads 0 whenever its gate does, so with a shorter hold it would page before
+        # its inhibit source exists.
+        in_gate_family = row.is_gate or row.gate in GATES
+        held = row.gate == GRACE or in_gate_family or row.name in REBOOT_ROWS
         want_for = GRACE_FOR if held else None
         if rule.get("for") != want_for:
             problems.append(
@@ -275,9 +276,10 @@ def _drop(key: str) -> Callable[[dict], None]:
 
 MUTATIONS = {
     "a grace rule loses its for": ("n8n", _drop("for")),
-    "a gated rule gains a for": ("discord", _set("for", GRACE_FOR)),
-    "reboot row b2_reachable loses its for": ("b2_reachable", _drop("for")),
-    "reboot row b2_storage gets a shorter for": ("b2_storage", _set("for", "5m")),
+    "the WAN gate loses its for": ("wan_reachable", _drop("for")),
+    "a WAN dependent loses its for": ("discord", _drop("for")),
+    "gate b2_reachable loses its for": ("b2_reachable", _drop("for")),
+    "dependent b2_storage gets a shorter for": ("b2_storage", _set("for", "5m")),
     "reboot row host_packages loses its for": ("host_packages", _drop("for")),
     "an ungated rule gains a for": ("ha_heartbeat", _set("for", "5m")),
     "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),

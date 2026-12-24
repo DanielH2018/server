@@ -27,14 +27,11 @@ repo-root `CLAUDE.md` for shared conventions.
   digest zot lacks syncs the whole image before it answers, into the store's `.sync`
   directory. The claim, not memory, bounds the largest image.
 - **Retention keeps a `keep-` tag forever and counts everything else.** zot files each tag
-  under the first rule whose pattern matches it, so a `keep-` tag takes no count slot. An
-  untagged manifest goes once it is outside the newest `zot_k8s_keep_untagged` and older
-  than `zot_k8s_retention_delay`. A tag name goes once it is outside the newest
-  `zot_k8s_keep_tags`, whatever its age. A pull of that name then fails during a WAN outage,
-  so the built images, which run by tag, keep the newest `zot_k8s_keep_built_tags` under a
-  policy of their own. zot applies the first policy whose pattern matches a repository, so
-  that policy comes first.
-  `k8s/roles/zot/tests/test_zot_config.py::test_a_built_image_keeps_more_tag_names_than_a_third_party_one`
+  under the first rule whose pattern matches it, so a `keep-` tag takes no count slot. One
+  count, `zot_k8s_keep_versions`, bounds the rest. An untagged manifest goes once it is outside
+  that count and older than `zot_k8s_retention_delay`. A tag name goes once it is outside that
+  count, whatever its age. A multi-arch version is two untagged manifests.
+  `k8s/roles/zot/tests/test_zot_config.py::test_every_repository_keeps_the_held_tags_and_the_four_newest_versions`
   holds it.
   `k8s/roles/zot/defaults/main.yml:DECIDED: zot's count-based retention plus` has the ruling.
 - **The pinned ClusterIP and port are global** (`k8s/vars.yml:k8s_zot_cluster_ip`,
@@ -75,13 +72,17 @@ later edit from widening it.
   such as break-glass's.
 - **Authoritative source:** the `image` and `imageID` of every pod, Deployment, StatefulSet,
   DaemonSet, CronJob and Job, read through a read-only ClusterRole
-  (`k8s/roles/zot/builder.py:_tagger_rbac`).
+  (`k8s/roles/zot/builder.py:_tagger_rbac`). The same role lists Flux's OCIRepositories and
+  Kustomizations, which say whether the cluster runs the last-good release.
   `tests/k8s/rbac/test_rbac_against_rest_script.py::test_the_zot_tagger_role_grants_every_call_its_script_makes`
   holds the grant to the calls the script makes.
 - **Abort valves:** a zot that has not answered `GET /v2/` once
   `k8s/roles/zot/files/zot_tagger.py:ZOT_WAIT_SECONDS` has passed fails the run before it reads
-  the cluster. An unreadable workload list fails the run before any tag changes. A run
-  that finds no upstream ref deletes nothing. A repository in which any ref failed or waited
+  the cluster. An unreadable workload or Flux list fails the run before any tag changes. A run
+  that finds no upstream ref deletes nothing. Nor does a run that finds a Kustomization off the
+  last-good release (`k8s/roles/zot/files/zot_tagger.py:on_last_good`), so a reset finds every
+  image it needs. A Kustomization that stays suspended or unready therefore stops the sweep, and
+  each run's log says `the sweep is skipped`. A repository in which any ref failed or waited
   for budget is not swept.
 - **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
   run, because Docker Hub's anonymous limit is shared with the nodes' own pulls.
@@ -90,7 +91,7 @@ later edit from widening it.
   finished run failing, and `ZotTaggerStale` on no success in an hour, both in
   `k8s/roles/observability/files/rules/registry.yaml`.
 - **Reverse:** a deleted `keep-` tag leaves its manifest untagged. zot removes it once it is
-  outside the newest `zot_k8s_keep_untagged` and the repository stored it more than
+  outside the newest `zot_k8s_keep_versions` and the repository stored it more than
   `zot_k8s_retention_delay` ago, which for a long-held digest is at once. The next run
   re-tags anything a workload names again, and its GET syncs back a removed manifest.
 

@@ -54,9 +54,9 @@ crowdsec_k8s_node_agent_collections: "crowdsecurity/linux crowdsecurity/whitelis
 # The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
 # onto k8s_primary_node before the crowdsec Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the
-# LAPI is down for the whole pull. The pinned amd64 images are alpine/k8s's 320.8 MB,
-# crowdsec_k8s_image's 169.3 MB and python's 20.4 MB, 510.5 MB in all, every one from Docker
-# Hub. 600s covers the set down to 0.85 MB/s. The Job has no deadline, so a pull
+# LAPI is down for the whole pull. The pinned amd64 images are alpine/k8s's 330.0 MB,
+# crowdsec_k8s_image's 169.3 MB and python's 20.4 MB, 519.7 MB in all, every one from Docker
+# Hub. 600s covers the set down to 0.87 MB/s. The Job has no deadline, so a pull
 # slower still costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec
 # on a later retry.
 flux_prepull_timeout: 600s

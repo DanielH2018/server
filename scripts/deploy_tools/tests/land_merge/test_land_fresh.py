@@ -5,6 +5,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_fresh.py
 
 import dataclasses
 import fcntl
+import json
 import os
 import signal
 import subprocess
@@ -16,7 +17,7 @@ import pytest
 
 from _land_fakes import PRIMARY, Fakes, annotations, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
-from deploy_tools.land_lib import fresh, handoff, pr_lock
+from deploy_tools.land_lib import fresh, handoff, pr_lock, turn
 from deploy_tools.land_lib.options import Options
 from lib import git_testing
 from lib.detach_fork import alive
@@ -204,9 +205,13 @@ def test_a_stopped_landing_passes_the_signal_to_its_child_before_removing_its_ch
     popen, started = _real_child(_STOPPED_CHILD, str(record))
 
     before = signal.getsignal(signal.SIGTERM)
+    running: list = []
     with pytest.raises(fresh.Stopped):
-        fresh.land_fresh(primary, ["--pr", "7"], popen=popen)
+        fresh.land_fresh(
+            primary, ["--pr", "7"], popen=popen, on_start=lambda: running.append(True)
+        )
     [(checkout, child)] = started
+    assert running == [True]
     assert record.read_text() == "SIGTERM True"
     assert child.returncode == 7
     assert not checkout.exists()
@@ -310,7 +315,6 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     tmp_path,
 ):
     from deploy_tools import land
-    from deploy_tools.land_lib import turn
 
     held = turn.try_take(tmp_path / "turn.lock")
     assert held is not None
@@ -329,6 +333,81 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     assert "turn_wait" not in _fields(handed[2]["parent"])
     assert not annotations(calls)
     assert turn.try_take(tmp_path / "turn.lock") is not None
+
+
+def _states(calls) -> list[str]:
+    """The state in each state record written, in order."""
+    return [json.loads(args[1])["state"] for op, args, _ in calls if op == "record"]
+
+
+@pytest.mark.parametrize(
+    "moved",
+    [
+        lambda: fresh.LandFresh("its code lags master"),
+        lambda: turn.HandOver(os.open(os.devnull, os.O_RDONLY), "its code lags master"),
+        lambda: fresh.GradeFresh(["--pr", "999"], "its code lags master"),
+    ],
+    ids=["land-fresh", "hand-over", "grade-fresh"],
+)
+def test_a_landing_stopped_once_its_fresh_checkouts_landing_runs_records_no_ending(
+    moved,
+):
+    """That landing records the ending, which a write here would replace."""
+    from deploy_tools import land
+
+    def leave(*args, **kwargs):
+        raise moved()
+
+    def stop() -> None:
+        raise fresh.Stopped(signal.SIGTERM)
+
+    tools, calls = build_tools(Fakes(during_fresh=stop))
+    tools = dataclasses.replace(tools, gh_json=leave)
+    opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
+    with pytest.raises(fresh.Stopped):
+        land._land(opts, tools, None, ["--pr", "999"])
+    assert _states(calls)[-1] == "handed-off"
+    assert not annotations(calls)
+
+
+def test_a_grading_landing_stopped_at_its_first_read_records_that_its_pr_needs_a_rerun(
+    monkeypatch,
+):
+    from deploy_tools import land
+
+    def stopped(*args, **kwargs):
+        raise fresh.Stopped(signal.SIGTERM)
+
+    tools, calls = build_tools(Fakes(stale_code=["scripts/lib/render_guard.py"]))
+    opts = Options(pr="999", primary=PRIMARY)
+    land._land(opts, tools, None, ["--pr", "999"])
+    [handed] = [c for c in calls if c[0] == "fresh_landing"]
+    monkeypatch.setenv(fresh.LEDGER_ENV, handed[2]["parent"])
+
+    tools, calls = build_tools(Fakes())
+    tools = dataclasses.replace(tools, gh_json=stopped)
+    with pytest.raises(fresh.Stopped):
+        land._land(opts, tools, None, ["--pr", "999"])
+    [ending] = [json.loads(args[1]) for op, args, _ in calls if op == "record"]
+    assert (ending["verdict"], ending["next"]) == ("aborted", "rerun")
+
+
+def test_a_landing_stopped_before_its_fresh_checkouts_landing_starts_records_its_ending():
+    from deploy_tools import land
+
+    def leave(*args, **kwargs):
+        raise fresh.LandFresh("its code lags master")
+
+    def stopped(*args, **kwargs):
+        raise fresh.Stopped(signal.SIGTERM)
+
+    tools, calls = build_tools(Fakes())
+    tools = dataclasses.replace(tools, gh_json=leave, fresh_landing=stopped)
+    opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
+    with pytest.raises(fresh.Stopped):
+        land._land(opts, tools, None, ["--pr", "999"])
+    assert _states(calls)[-1] == "verdict"
+    assert "verdict=aborted" in annotations(calls)[0]
 
 
 # A draft that waits one poll for the turn, then takes it and merges.
@@ -355,7 +434,6 @@ def test_a_landing_that_waited_for_the_turn_hands_its_wait_over_with_it(
     tmp_path, monkeypatch
 ):
     from deploy_tools import land
-    from deploy_tools.land_lib import turn
 
     held = turn.try_take(tmp_path / "turn.lock")
     assert held is not None
@@ -441,7 +519,6 @@ def test_a_handed_over_turn_whose_checkout_failed_ends_refused_and_frees_the_tur
     tmp_path, capsys, verdict_record
 ):
     from deploy_tools import land
-    from deploy_tools.land_lib import turn
 
     held = turn.try_take(tmp_path / "turn.lock")
     assert held is not None

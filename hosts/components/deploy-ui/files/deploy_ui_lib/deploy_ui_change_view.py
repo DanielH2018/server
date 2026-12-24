@@ -13,7 +13,7 @@ import dataclasses
 import json
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from deploy_ui_lib.deploy_ui_changes import (
@@ -54,6 +54,26 @@ class Board:
     lagging: str
 
 
+@dataclasses.dataclass(frozen=True)
+class Left:
+    """How GitHub said a PR left the open list, and the landing it was asked about for.
+
+    Attributes:
+        state: `CLOSED` or `MERGED`.
+        landing: the `Ended.landing` key of the PR's newest ended landing at the lookup.
+    """
+
+    state: str
+    landing: str
+
+    def holds_for(self, landing: str) -> bool:
+        """Whether the answer still stands beside `landing`, the PR's newest ended one.
+
+        A closed PR can be reopened and landed again. A merge is final.
+        """
+        return self.state == MERGED or self.landing == landing
+
+
 class ChangeView:
     """One row per open change, from the PR list, the landing records and the fan-out batches.
 
@@ -84,7 +104,7 @@ class ChangeView:
         self._titles, self._fetch_title, self.now = titles, fetch_title, now
         self._gates = gates
         # Each PR seen closed or merged; a PR is asked about once it has left the open list.
-        self._left: dict[str, str] = {}
+        self._left: dict[str, Left] = {}
         # Each branch an open PR was seen on: the merge drops the PR from `gh pr list`.
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
@@ -108,6 +128,7 @@ class ChangeView:
         found = self._status()
         board = self._board()
         prod = self._gates().prod()
+        landings = {r.pr: r.landing for r in found.ended}
         complete = not found.unavailable and not found.lagging
         dismissed, dismissals_unavailable = self.dismissals.read(
             {r.landing for r in found.ended} if complete else None
@@ -121,7 +142,7 @@ class ChangeView:
                 dict(self._branch_prs),
                 self._titles,
                 now,
-                self._left,
+                self._left_as(landings),
                 prod,
                 dismissed,
             )
@@ -131,7 +152,8 @@ class ChangeView:
         flagged = {
             r.pr for r in rows if r.needs_action and r.stage == Stage.ENDED and r.pr
         }
-        if prs is not None and self._see_left(flagged - listed):
+        gone = {pr: landings[pr] for pr in flagged - listed}
+        if prs is not None and self._see_left(gone):
             rows = rows_now()
         # One lookup a read, so a GitHub outage costs each poll one timeout, not one a row.
         untitled = next((n for n, r in enumerate(rows) if r.pr and not r.title), None)
@@ -185,16 +207,32 @@ class ChangeView:
         writes.audit(f"action=restore landing={key}")
         return 200, f"restored {key}: it needs its apply by hand again"
 
-    def _see_left(self, gone: set[str]) -> bool:
+    def _left_as(self, landings: Mapping[str, str]) -> dict[str, str]:
+        """`CLOSED` or `MERGED` for each PR in `landings` whose remembered answer still holds.
+
+        Args:
+            landings: each PR, to the key of its newest ended landing.
+        """
+        return {
+            pr: left.state
+            for pr, landing in landings.items()
+            if (left := self._left.get(pr)) and left.holds_for(landing)
+        }
+
+    def _see_left(self, gone: Mapping[str, str]) -> bool:
         """Ask GitHub how each flagged PR in `gone` left the open list; whether any answered.
 
         Only a PR whose ended landing still needs an action is asked about, a few a read. A
-        closed or merged PR keeps that state, so it is asked about once for the daemon's
-        life. A lookup that fails, or still answers `OPEN` beside a stale PR list, is asked
+        merged PR is asked about once for the daemon's life, and a closed one once for each
+        landing. A lookup that fails, or still answers `OPEN` beside a stale PR list, is asked
         again at a later read.
+
+        Args:
+            gone: each PR to ask about, to the key of its newest ended landing.
         """
-        before = len(self._left)
-        for pr in sorted(gone - self._left.keys(), key=int)[:LEFT_LOOKUPS]:
+        answered = False
+        unasked = sorted(gone.keys() - self._left_as(gone).keys(), key=int)
+        for pr in unasked[:LEFT_LOOKUPS]:
             try:
                 state = self._out(
                     ["gh", "pr", "view", pr, "--json", "state", "--jq", ".state"], 10
@@ -202,8 +240,9 @@ class ChangeView:
             except Unavailable:
                 break
             if state in (CLOSED, MERGED):
-                self._left[pr] = state
-        return len(self._left) > before
+                self._left[pr] = Left(state, gone[pr])
+                answered = True
+        return answered
 
     def _board(self) -> Board:
         """The fan-out batches from every host's manifests, cached."""

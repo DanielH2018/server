@@ -136,7 +136,8 @@ tests:
 
   # PVC fullness. `full` is 90% full and fires after the 5m hold. `roomy` is 50% full. `media-data`
   # is 99% full and excluded. The same claim scraped under two jobs reads once. valheim-server
-  # has 1 GiB free, under its 3 GiB floor. PVCCoverageShortfall stays quiet with 32 claims.
+  # has 1 GiB free, under its 3 GiB floor. zot-data's page names zot's retention count.
+  # PVCCoverageShortfall stays quiet with 32 claims.
   - interval: 1m
     input_series:
       - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="full"}'
@@ -159,6 +160,10 @@ tests:
         values: '21474836480x30'
       - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="valheim-server"}'
         values: '1073741824x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="zot-data"}'
+        values: '1000x30'
+      - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="zot-data"}'
+        values: '140x30'
     alert_rule_test:
       - eval_time: 4m
         alertname: PVCFull
@@ -188,6 +193,17 @@ tests:
                 valheim-server is 95% full. A claim
                 cannot borrow space, so expand the volume in its role.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfull
+          - exp_labels:
+              namespace: homelab
+              persistentvolumeclaim: zot-data
+              severity: critical
+              service: longhorn
+            exp_annotations:
+              summary: 'longhorn: the claim homelab/zot-data is over 85% full.'
+              description: >-
+                zot-data is 86% full. Lower `zot_k8s_keep_versions` in the zot role's defaults, or
+                expand the volume in its role.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfull
       - eval_time: 6m
         alertname: PVCBelowFreeFloor
         exp_alerts:
@@ -214,9 +230,9 @@ tests:
               severity: critical
               service: longhorn
             exp_annotations:
-              summary: 'longhorn: 4 claims report kubelet volume stats, below the floor of 32.'
+              summary: 'longhorn: 5 claims report kubelet volume stats, below the floor of 32.'
               description: >-
-                Only 4 claims report kubelet_volume_stats, below the floor
+                Only 5 claims report kubelet_volume_stats, below the floor
                 of 32. PVC fullness is UNKNOWN, not OK. Read the kubernetes-kubelet targets, one
                 per node.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvccoverageshortfall

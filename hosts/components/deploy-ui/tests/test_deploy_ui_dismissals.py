@@ -198,7 +198,7 @@ def test_a_by_hand_row_carries_dismiss_and_a_dismissed_one_restore_is_clean():
         "dismissed_at": None,
     }
     press = "onclick=\"post('/api/dismiss',{landing:this.dataset.k})\">dismiss</button>"
-    html = page_eval(f"attention({json.dumps([row])})")
+    html = page_eval(f"attention({json.dumps({'changes': [row]})})")
     assert f'data-k="{row["dismiss"]}" {press}' in html
     dismissed = row | {"needs_action": False, "dismissed_at": 1}
     shown = page_eval(f"dismissCtl({json.dumps(dismissed)})")
