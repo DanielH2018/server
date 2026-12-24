@@ -237,7 +237,7 @@ asks for and takes the serial lock when it says to, and each read that fails bar
   until its process ends, so every other PR waits meanwhile. `live_limit.kind` decides
   which PR is serial. A serial PR changes the `longhorn` or `metallb` role, which hold the
   forward-only pins, the `flux` role, the cluster-vars file, or a path in
-  `live_limit.SERIAL_PATHS`.
+  `promote_lib/serial.py:SERIAL_PATHS`.
 - `SERIAL_PATHS` holds `k8s/services.yml`, the service list. Every tag promotes with
   the bundle that list declares. One crashlooping new service fails the whole promotion and
   sets `DEPLOY_HOLD`, which reports `deploy-failed` to every landing that shared it. So
