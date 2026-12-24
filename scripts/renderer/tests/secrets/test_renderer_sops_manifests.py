@@ -1,8 +1,10 @@
-"""`render_sops_manifests` and the `sops-manifest-entries` check (target slice R2, PRs 5 to 7).
+"""`render_sops_manifests`, the `sops-manifest-entries` check and what replaces each entry.
 
-A placeholder render leaves out each file a role lists in `render_sops_manifests`, and the
-check holds every entry to one Secret of `SOPS_MANIFEST_KEYS` keys. The fixtures build a
-`PlaceholderRender` directly, with sentinel renders standing in for the dropped files.
+A placeholder render leaves out each file a role lists in `render_sops_manifests`. The check
+holds every entry to one Secret, each field of which is one whole secret, and
+`attach_secret_files` puts that secret's encrypted file and a generator in the entry's place.
+The fixtures build a `PlaceholderRender` directly, with sentinel renders standing in for the
+dropped files.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_sops_manifests.py
 """
@@ -11,29 +13,27 @@ import pytest
 
 from lib import secret_store
 from lib import yaml_fast
-from lib.json_types import as_object_list
+from lib.json_types import as_object, as_object_list
 from lib.tag_kinds import VERIFY
 from renderer import homelab_render, shadow_diff
-from renderer.renderer_lib.bundle import KUSTOMIZATION, SUBSTITUTE_OPT_OUT
-from renderer.renderer_lib.cluster import RenderedTag, select_tags
+from renderer.renderer_lib.bundle import KUSTOMIZATION
+from renderer.renderer_lib.cluster import RenderedTag, RenderRefused, select_tags
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     render_placeholders,
     sentinel,
     sops_manifests,
 )
-from renderer.renderer_lib.secret_checks import (
-    SOPS_MANIFEST_KEYS,
+from renderer.renderer_lib.sops_entries import (
+    attach_secret_files,
     sops_manifest_entries,
 )
-from renderer.renderer_lib.sops_entries import copy_sops_manifests
-from secrets_mgmt.cluster_vars_check import ManifestEntry
 
 HA = "home-assistant"
 ENTRY = "google-sa-secret.yaml"
 GA = "google_assistant_service_account"
 
-# Each role's one entry and the SOPS_MANIFEST_KEYS key its Secret holds.
+# Each role's one entry, and a secret its Secret holds.
 ENTRIES = {
     HA: (ENTRY, GA),
     "pi-peer-backup": ("ssh-key-secret.yaml", "pi_peer_backup_ssh_key"),
@@ -44,16 +44,17 @@ ENTRIES = {
 }
 
 
-def _secret(*keys: str) -> str:
-    data = "".join(f"  k{i}: {sentinel(key)}\n" for i, key in enumerate(keys))
+def _secret(**fields: str) -> str:
+    data = "".join(f"  {name}: '{value}'\n" for name, value in fields.items())
     return (
-        f"---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x\nstringData:\n{data}"
+        "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x\n  namespace: ns\n"
+        f"  labels:\n    app: fixture\nstringData:\n{data}"
     )
 
 
 def _check(entries: dict[str, str | None]) -> list[str]:
     render = PlaceholderRender([], {}, {}, {"fixture": entries})
-    return sops_manifest_entries(render, [GA, "domain", "fixture_token"])
+    return sops_manifest_entries(render, {GA})
 
 
 def test_the_real_tree_holds_one_entry_per_role_is_clean():
@@ -74,7 +75,7 @@ def test_a_role_leaves_its_sops_manifest_secret_out_is_clean(role):
     assert kept and all(name in tag.files["kustomization.yaml"] for name in kept)
     assert key not in render.key_sets[role]
     assert key not in render.standalone[role]
-    assert sops_manifest_entries(render, secret_store.names()) == []
+    assert sops_manifest_entries(render, secret_store.whole_names()) == []
     # The named member: the check must have read the role's entry, not an empty list.
     assert sentinel(key) in (render.sops_manifests[role][entry] or "")
 
@@ -90,84 +91,64 @@ def test_a_stub_render_keeps_the_entries(tmp_path):
         assert (out / "cluster" / role / entry).is_file()
 
 
-def test_the_live_qbittorrent_kustomization_renders_decryption(tmp_path):
-    """The named member D5's qbittorrent flip requires: its Kustomization decrypts its entry.
-
-    Rendered with the live inventory's ownership, so the tag publishes a Kustomization only
-    once qbittorrent carries `owner: flux`, and `bundle.py` adds `decryption` to it because
-    the role lists `render_sops_manifests`.
-    """
+@pytest.mark.parametrize("role", ["qbittorrent", "authelia"])
+def test_a_live_kustomization_decrypts_the_secret_it_generates(tmp_path, role):
+    """The named members: the Mullvad account and the OIDC signing key ship this way."""
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["qbittorrent"], None) == 0
-    entry, _key = ENTRIES["qbittorrent"]
-    sops_copy = f"qbittorrent.{entry.removesuffix('.yaml')}.sops.yaml"
-    assert (out / "cluster" / "qbittorrent" / sops_copy).is_file()
-    flux = out / "flux" / "qbittorrent.yaml"
+    assert homelab_render.cluster(out, [role], None) == 0
+    assert (out / "cluster" / role / f"{ENTRIES[role][1]}.sops.bin").is_file()
     flux_docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(flux.read_text())), "qbittorrent.yaml"
+        list(yaml_fast.safe_load_all((out / "flux" / f"{role}.yaml").read_text())),
+        role,
     )
-    docs = {d["metadata"]["name"]: d for d in flux_docs}
-    assert docs["qbittorrent"]["spec"]["decryption"] == {
-        "provider": "sops",
-        "secretRef": {"name": "sops-age"},
-    }
-    # Only the tag whose directory holds the SOPS copy decrypts.
-    assert "decryption" not in docs["qbittorrent-verify"]["spec"]
+    decrypts = {d["metadata"]["name"]: d["spec"].get("decryption") for d in flux_docs}
+    # Only the tag whose directory holds the encrypted file decrypts.
+    assert {name for name, held in decrypts.items() if held} == {role}
+    assert decrypts[role] == {"provider": "sops", "secretRef": {"name": "sops-age"}}
 
 
-def test_the_live_authelia_kustomization_renders_decryption(tmp_path):
-    """The named member D5's authelia flip requires: its Kustomization decrypts its entry.
-
-    Rendered with the live inventory's ownership, so the tag publishes a Kustomization only
-    once authelia carries `owner: flux`. `bundle.py` adds `decryption` to it because the role
-    lists `render_sops_manifests`, and the OIDC signing key reaches the cluster through it.
-    """
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["authelia"], None) == 0
-    entry, _key = ENTRIES["authelia"]
-    sops_copy = f"authelia.{entry.removesuffix('.yaml')}.sops.yaml"
-    assert (out / "cluster" / "authelia" / sops_copy).is_file()
-    flux = out / "flux" / "authelia.yaml"
-    flux_docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(flux.read_text())), "authelia.yaml"
-    )
-    docs = {d["metadata"]["name"]: d for d in flux_docs}
-    assert docs["authelia"]["spec"]["decryption"] == {
-        "provider": "sops",
-        "secretRef": {"name": "sops-age"},
-    }
+def test_an_entry_of_one_secret_of_whole_secrets_is_clean():
+    assert _check({"a-secret.yaml": _secret(a=sentinel(GA), b=sentinel(GA))}) == []
 
 
-def test_an_entry_of_one_secret_of_a_sops_manifest_key_is_clean():
-    assert GA in SOPS_MANIFEST_KEYS
-    assert _check({"a-secret.yaml": _secret(GA)}) == []
-
-
-def test_an_entry_naming_an_ordinary_secret_is_flagged():
-    problems = _check({"secret.yaml": _secret("fixture_token")})
-    assert problems == [
-        "sops-manifest-entries: fixture/secret.yaml names ['fixture_token'], which are "
-        "not in SOPS_MANIFEST_KEYS",
-        "sops-manifest-entries: fixture/secret.yaml names no key in SOPS_MANIFEST_KEYS",
+def _is_flagged(text: str, message: str) -> None:
+    assert _check({"a.yaml": text}) == [
+        f"sops-manifest-entries: fixture/a.yaml {message}"
     ]
 
 
-def test_an_entry_beside_an_ordinary_key_is_flagged():
-    problems = _check({"a-secret.yaml": _secret(GA, "fixture_token")})
-    assert problems == [
-        "sops-manifest-entries: fixture/a-secret.yaml names ['fixture_token'], which are "
-        "not in SOPS_MANIFEST_KEYS"
-    ]
+def test_an_entry_naming_a_secret_with_no_whole_file_is_flagged():
+    _is_flagged(
+        _secret(a=sentinel(GA), b=sentinel("fixture_token")),
+        "names fixture_token, which has no .sops.bin file; `secret.py set fixture_token` "
+        "writes one",
+    )
+
+
+@pytest.mark.parametrize(
+    "value", ["plain", f"user:{sentinel(GA)}", sentinel(GA) + sentinel(GA)]
+)
+def test_a_field_that_is_not_one_whole_secret_is_flagged(value):
+    _is_flagged(_secret(a=value), "field a is not the whole value of one secret")
+
+
+@pytest.mark.parametrize("ending", ["json", "yaml", "yml", "env", "ini"])
+def test_a_field_flux_would_decrypt_in_another_format_is_flagged(ending):
+    [problem] = _check({"a.yaml": _secret(**{f"key.{ending}": sentinel(GA)})})
+    assert f"field key.{ending} ends like a file" in problem
 
 
 def test_an_entry_rendering_two_documents_is_flagged():
-    problems = _check({"a-secret.yaml": _secret(GA) + _secret(GA)})
-    assert len(problems) == 1
-    assert "renders 2 documents of kinds ['Secret', 'Secret']" in problems[0]
+    one = _secret(a=sentinel(GA))
+    _is_flagged(
+        one + one,
+        "renders 2 documents of kinds ['Secret', 'Secret']; an entry renders exactly one "
+        "Secret",
+    )
 
 
 def test_an_entry_rendering_a_configmap_is_flagged():
-    text = _secret(GA).replace("kind: Secret", "kind: ConfigMap")
+    text = _secret(a=sentinel(GA)).replace("kind: Secret", "kind: ConfigMap")
     assert "renders 1 documents of kinds ['ConfigMap']" in _check({"a.yaml": text})[0]
 
 
@@ -192,14 +173,33 @@ def test_a_placeholder_render_with_a_wrong_entry_exits_1(tmp_path, capsys):
     assert not out.exists()
 
 
-def test_copying_a_sops_manifest_keeps_the_tags_verify_directory(tmp_path):
-    """The copy rebuilds `<tag>/` alone, so `-verify` and `-snapshot` survive it."""
-    name = ManifestEntry(HA, ENTRY, "", frozenset()).name
-    (tmp_path / name).write_text(
-        f"kind: Secret\nmetadata:\n  annotations:\n    {SUBSTITUTE_OPT_OUT}: disabled\n"
-    )
+def _attach(tmp_path, text: str) -> RenderedTag:
     verify = {"job.yaml": "kind: Job\n", KUSTOMIZATION: "resources: [job.yaml]\n"}
-    tag = RenderedTag(HA, {KUSTOMIZATION: "resources: []\n"}, {VERIFY: verify})
-    (copied,) = copy_sops_manifests([tag], {HA: {ENTRY: None}}, [HA], tmp_path)
-    assert name in copied.files
-    assert copied.kinds[VERIFY] == verify
+    files = {"a.yaml": "kind: Service\n", KUSTOMIZATION: "resources: [a.yaml]\n"}
+    tag = RenderedTag(HA, files, {VERIFY: verify})
+    (attached,) = attach_secret_files([tag], {HA: {ENTRY: text}}, [HA], tmp_path)
+    assert attached.kinds[VERIFY] == verify
+    return attached
+
+
+def test_the_generator_makes_the_secret_the_entry_described(tmp_path):
+    (tmp_path / secret_store.VALUES_NAME).mkdir()
+    secret_store.whole_file(GA, tmp_path).write_text("ciphertext\n")
+    attached = _attach(tmp_path, _secret(b=sentinel(GA), a=sentinel(GA)))
+    assert attached.files[f"{GA}.sops.bin"] == "ciphertext\n"
+    index = as_object(yaml_fast.safe_load(attached.files[KUSTOMIZATION]), KUSTOMIZATION)
+    assert index["resources"] == ["a.yaml"]
+    assert index["secretGenerator"] == [
+        {
+            "name": "x",
+            "namespace": "ns",
+            "type": "Opaque",
+            "files": [f"a={GA}.sops.bin", f"b={GA}.sops.bin"],
+            "options": {"disableNameSuffixHash": True, "labels": {"app": "fixture"}},
+        }
+    ]
+
+
+def test_a_missing_encrypted_file_is_refused(tmp_path):
+    with pytest.raises(RenderRefused, match=f"secret.py set {GA}"):
+        _attach(tmp_path, _secret(a=sentinel(GA)))

@@ -135,19 +135,16 @@ def fleet_expected(tags: list[str] | None = None) -> Expected:
         render_placeholders,
         substitution_disabled,
     )
-    from renderer.renderer_lib.sops_entries import SOPS_MANIFEST_KEYS
 
     keys = secret_store.names()
     render = render_placeholders(select_tags(tags), keys)
-    referenced = frozenset().union(*render.key_sets.values()) - SOPS_MANIFEST_KEYS
+    referenced = frozenset().union(*render.key_sets.values())
     sentinels = Sentinels(keys)
-    entries = tuple(
-        ManifestEntry(
-            tag, entry, text, sentinels.key_set({entry: text}) & SOPS_MANIFEST_KEYS
+    whole = frozenset().union(
+        *(
+            sentinels.key_set({entry: text or "" for entry, text in files.items()})
+            for files in render.sops_manifests.values()
         )
-        for tag, files in sorted(render.sops_manifests.items())
-        for entry, text in sorted(files.items())
-        if text is not None
     )
     standalone = frozenset().union(*render.standalone.values()) & referenced
     placements = tuple(
@@ -160,7 +157,7 @@ def fleet_expected(tags: list[str] | None = None) -> Expected:
         if not substitution_disabled(text)
         and (held := frozenset(references(text)) & referenced)
     )
-    return Expected(referenced, standalone, entries, placements)
+    return Expected(referenced, standalone, (), placements, whole)
 
 
 def git_base(tree: Tree, ref: str | None) -> Callable[[Path], str | None]:
@@ -578,7 +575,8 @@ def ciphertext_only(paths: list[Path]) -> list[str]:
     """The `ENC[` assertion alone, over SOPS files named one by one."""
     out = []
     for path in paths:
-        out += ciphertext_problems(str(path), path.read_text(), is_dotenv(path))
+        text = secret_store.dotenv_form(path.read_text(), str(path))
+        out += ciphertext_problems(str(path), text, is_dotenv(path))
     return out
 
 

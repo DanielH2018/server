@@ -375,7 +375,6 @@ def test_no_resourcequota_is_declared_outside_the_runner_namespace() -> None:
         "estate/",
         "hosts/vars.yml",
         "hosts/*/vars.yml",
-        "secrets/cluster-manifests/",
     ]
     # A pathspec that names no tracked file makes the grep below pass over nothing.
     for path in scope:

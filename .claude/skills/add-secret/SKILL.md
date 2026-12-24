@@ -18,9 +18,9 @@ terminal rather than putting the value in a command you run.
 
 ## Steps
 
-1. **Check that the name is free.** `ls secrets/values` must list no `<name>.sops.env`, and
-   `grep -c '^<name>:' secrets/secrets.yml` must print `0`. If either holds the name, stop and
-   tell the user: `secret.py set` replaces the value of a secret that has a file.
+1. **Check that the name is free.** `ls secrets/values` must list no file named for it. If one
+   is there, stop and tell the user: `secret.py set` replaces the value of a secret that has a
+   file.
 
 2. **Classify the tier** (this changes how you add it):
    - **pinned** (`authelia_storage_encryption_key` and similar break-glass
@@ -36,6 +36,9 @@ terminal rather than putting the value in a command you run.
    - A role's builder reads the key as `ctx["name"]` and writes it only as a bare f-string field
      (`docs/deploy/homelab-render.md`, *A role's builder*, *Secrets*). A payload template under
      the role's `templates/config/` uses `{{ name }}`.
+   - A value the cluster reads that spans lines, or is digits only, ships in a Secret of its own
+     that the role lists in `render_sops_manifests` (`docs/deploy/flux-deploy-plane.md`, *Secrets
+     that ship whole*). `secret.py set` takes the file's format from that list.
    - A Pi Docker service reads it through its package: add the key to `keys:` on the
      `compose.env` output in `hosts/components/pi-compose/component.yml`.
    - A host component names it in `keys:` of an output, and a host package in `credentials:`.

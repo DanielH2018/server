@@ -148,8 +148,8 @@ and the soak hold the rollout.
 
 Nothing in this role restarts a controller. No controller reads a Secret or ConfigMap through
 its pod spec, so the renderer stamps no restart annotation on the three. A NetworkPolicy edit,
-or a rotation of either Secret in the builder's `secret.yaml` or of the SOPS manifest
-`github-status-secret.yaml`, therefore rolls nothing.
+or a rotation of either Secret in the builder's `secret.yaml` or of the Secret
+`flux-github-status`, therefore rolls nothing.
 
 **kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
 of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)
@@ -225,19 +225,19 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
   keys `flux_github_app_id`, `flux_github_app_installation_id` and
   `flux_github_app_private_key` hold its App ID, its Installation ID and its PEM private key.
   They live only in SOPS, with no GitHub secret beside them.
-- **The App credentials reach the cluster as a SOPS manifest.** Flux deletes the newlines of a
-  substituted PEM and types an all-digit ID as a number, so all three keys are
-  `scripts/renderer/renderer_lib/sops_entries.py:SOPS_MANIFEST_KEYS` keys.
-  `k8s/roles/flux/defaults/main.yml:render_sops_manifests` ships
-  the builder's `github-status-secret.yaml` as its SOPS-encrypted copy, and the `flux`
+- **The App credentials reach the cluster without a placeholder.** Flux deletes the newlines of a
+  substituted PEM and types an all-digit ID as a number, so
+  `k8s/roles/flux/defaults/main.yml:render_sops_manifests` lists the builder's
+  `github-status-secret.yaml`. The bundle carries each credential as an encrypted file
+  (`scripts/renderer/renderer_lib/sops_entries.py:attach_secret_files`), and the `flux`
   Kustomization renders `decryption` with `sops-age`. The Secret `flux-github-status` holds the
   keys `githubAppID`, `githubAppInstallationID` and `githubAppPrivateKey`, and the
   `github-status` Provider sets `address` to the repository URL and reads that Secret
   (`tests/k8s/flux/test_flux_sync.py::test_the_github_status_provider_authenticates_as_a_github_app`). To
-  rotate the private key, generate a new one in the App's settings, store it with `sops set`
-  as `flux_github_app_private_key`, run `uv run python
-  scripts/secrets_mgmt/secret_rotation.py sync`, and write the cluster file and the SOPS
-  manifest with `cluster_vars.py write`, then commit. notification-controller reads the
+  rotate the private key, generate a new one in the App's settings and give the downloaded file
+  to `uv run python scripts/secrets_mgmt/secret.py set flux_github_app_private_key` on its
+  stdin. Commit the changed file, run `uv run python scripts/secrets_mgmt/secret_rotation.py
+  sync`, and commit the registry. notification-controller reads the
   Secret on each event, so no controller restarts.
 
 ## The break-glass source form

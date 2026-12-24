@@ -257,8 +257,9 @@ def restart_values(
             for key in sorted(held):
                 if key not in source:
                     raise RenderError(
-                        f"{tag}: {name} reads {kind} {ref}, whose key {key} has no line in "
-                        "cluster-vars.source; cluster_vars.py write (operator-only) adds it"
+                        f"{tag}: {name} reads {kind} {ref}, whose key {key} has no file "
+                        "of its own and no line in cluster-vars.source; "
+                        f"`secret.py set {key}` writes the file"
                     )
                 inputs.append(f"{key}\0{source[key]}")
         if inputs:

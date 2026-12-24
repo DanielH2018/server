@@ -85,8 +85,8 @@ flux_break_glass_public_key: |
   iyWO5ALzv7WNgSdFHRSX+oscTgeIBHYzfEeS60TbahTNhf7OzX+pGYXowA==
   -----END PUBLIC KEY-----
 
-# A multi-line PEM and two all-digit IDs no Flux placeholder can carry, so it ships as a
-# SOPS-encrypted manifest and a placeholder render leaves it out.
+# A multi-line PEM and two all-digit IDs no Flux placeholder can carry, so the Secret ships
+# whole and a placeholder render leaves it out.
 render_sops_manifests: [github-status-secret.yaml]
 
 # The repository notification-controller posts commit statuses to.

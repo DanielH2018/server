@@ -33,8 +33,8 @@ authelia_k8s_manage_oidc: true
 # for up to its 1h lifespan, because the vault-mcp server checks tokens offline against the JWKS.
 authelia_k8s_vault_mcp_client: true
 
-# A multi-line PEM no Flux placeholder can carry, so it ships as a SOPS-encrypted manifest, applied
-# when authelia_k8s_manage_oidc is true.
+# A multi-line PEM no Flux placeholder can carry, so its Secret ships whole, applied when
+# authelia_k8s_manage_oidc is true.
 render_sops_manifests: [oidc-jwk-secret.yaml]
 
 # False falls back to the filesystem notifier: break-glass for no usable smtp_notify_app_password.

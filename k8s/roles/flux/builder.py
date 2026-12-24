@@ -67,8 +67,8 @@ def github_status_secret(ctx: Context) -> Manifest:
 
     The App has its own rate limit, so a drained operator quota cannot stop a status post.
     The PEM is multi-line, and Flux types a standalone all-digit value as a number, so no
-    placeholder carries these: the Secret ships as a SOPS-encrypted manifest
-    (`render_sops_manifests`). A rotation restarts nothing.
+    placeholder carries these: the Secret ships whole (`render_sops_manifests`). A rotation
+    restarts nothing.
     """
     return _secret(
         ctx,

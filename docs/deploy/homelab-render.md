@@ -136,8 +136,9 @@ A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` a
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. `docs/deploy/flux-deploy-plane.md`'s *The bundle*
 describes them. A stub render and a render without `--role` write none of them. A published tag whose role lists `render_sops_manifests`
-also gets a byte copy of each of its SOPS manifests from `secrets/cluster-manifests/`
-in `DIR/cluster/<tag>/`, and `decryption` on its Kustomization.
+also gets a byte copy of each `.sops.bin` file those entries name, a `secretGenerator` that
+makes each Secret from them, and `decryption` on its Kustomization
+(*Manifests placeholder mode leaves out*, below).
 
 Every placeholder render also writes the image contexts (D5.4a1, C1 *Cluster output*).
 `DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
@@ -427,9 +428,10 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   payload templates, so `k8s_lookup_map` and `scripts/lib/k8s_role_callers.py:role_callers` find a
   builder's call when its path and role are literals. authelia reads the three CrowdSec
   whitelists this way.
-- **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
-  builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they hold
-  the entry, and rule 4 refuses a payload template that names a `SOPS_MANIFEST_KEYS` key.
+- **A Secret that ships whole.** A `render_sops_manifests` entry of a builder role names a
+  file the builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they
+  hold the entry, and rule 4 refuses a payload template that names a secret with a `.sops.bin`
+  file.
 - **The label and the text.** Each document gets `homelab/role` from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
   multi-line string is a `|` block, and no scalar folds. A string such as `8080` or `false`
@@ -629,7 +631,7 @@ rule, the tag, the file, the document as `Kind/name` or the refused form, and th
 | `known-key` | the output of a directory that substitutes | a `${NAME}` whose name is not a key of `secrets/secrets.yml` |
 | `no-bare-dollar-brace` | the output, read as Flux reads it, each `$$` paired first | a `${` that is not a placeholder of pass 3, and a sentinel fragment in any directory |
 | `confined-to-secret` | the kind of each rendered document | a placeholder outside `kind: Secret`, except `email` (`PLACEHOLDER_ANYWHERE`) |
-| `no-sops-manifest-key` | the output | a placeholder of a key in `SOPS_MANIFEST_KEYS`, the multi-line or all-digit standalone keys Flux cannot substitute as written |
+| `no-whole-file-key` | the output | a placeholder of a secret with a `.sops.bin` file, whose value Flux cannot substitute as written |
 | `no-secret-in-vars` | every Jinja string in a role's `defaults/main.yml` and in the vars files | a secret key, bare or through a `vars` lookup |
 
 Rule 5 refuses a role default or an inventory value whose Jinja names a secret key: bare, through a
@@ -667,10 +669,10 @@ tests, each now `{% if K is defined %}`. Domain PR 2b removed the `hash('sha1')`
 Prometheus's config block, which output `domain`
 ([#4952](https://github.com/DanielH2018/server/issues/4952)), by publishing `domain`.
 
-Rules 1 to 4 must find their named members, so a rule that stops matching cannot pass: rule 3
+Rules 1 to 3 must find their named members, so a rule that stops matching cannot pass: rule 3
 `${email}` in traefik's `traefik-static` ConfigMap, rule 1 a placeholder in authelia's config
-Secret, rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap, and rule 4 every
-`SOPS_MANIFEST_KEYS` key in `secrets/secrets.yml`. A `--role` render asserts a member only
+Secret, and rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap. Rule 4
+takes its names from the files, so it has no list to hold. A `--role` render asserts a member only
 for the tags it rendered. Rule 5 reads the whole tree of defaults and vars files on every run.
 
 `scripts/renderer/tests/secrets/test_renderer_secret_checks.py` holds each rule's `_is_clean` and
@@ -681,9 +683,8 @@ members.
 
 A multi-line key cannot pass through a placeholder, because Flux deletes every newline from a
 substituted value. An all-digit key that stands alone in its field cannot either, because Flux
-drops the template's quotes and types the value as a number. Each such key moves into a small
-Secret of its own, which D3 ships as a SOPS-encrypted manifest. The role lists that Secret's
-manifest in the defaults variable
+drops the template's quotes and types the value as a number. Each such key goes into a small
+Secret of its own. The role lists that Secret's manifest in the defaults variable
 `render_sops_manifests`, and placeholder mode emits no document for it. It drops the file
 before pass 2 and rebuilds the directory's `kustomization.yaml` without it, so its key counts
 in no key set and in no standalone set. Stub mode still renders it.
@@ -703,12 +704,19 @@ placeholder render. `cluster` exits 1 and writes nothing when an entry:
 
 - names a file the role does not render;
 - renders anything but exactly one document, of kind `Secret`;
-- names a secret key outside `SOPS_MANIFEST_KEYS`, or no key in it.
+- has a field whose value is anything but one whole secret;
+- has a field whose name ends like a file that SOPS reads in another format, such as `.json`;
+- names a secret that has no `.sops.bin` file.
 
 The check reads the keys from the entry's sentinel render, so a key reached through an alias
 counts. A `--role` render checks only the tags it rendered.
 
-No check reads a template for a `SOPS_MANIFEST_KEYS` key. Every role writes its
+In a published tag, `scripts/renderer/renderer_lib/sops_entries.py:attach_secret_files` puts two
+things in the entry's place: a byte copy of each secret's `.sops.bin` file, and a
+`secretGenerator` entry in `kustomization.yaml` that makes the Secret from the copies.
+`docs/deploy/flux-deploy-plane.md`, *Secrets that ship whole*, says what Flux does with them.
+
+No check reads a template for the name of such a secret. Every role writes its
 `render_sops_manifests` entries through its builder, and a payload template renders through
 that builder, so a template that names one ships the key's placeholder. Rule 4 refuses that
 placeholder in any render that reaches the template, and rule 3 refuses it outside a Secret.
@@ -864,13 +872,13 @@ template shape fixes it, so the guard checks the values where the cluster file i
   the same string alone but breaks once Flux puts it in a field or a flow collection. Quoting
   the placeholder in the template does not help, because Flux serialises the resource again
   before it substitutes (the next section). To fix a refused value, rotate it to one that
-  holds none of those characters, or move the key into a SOPS manifest
-  (`render_sops_manifests`).
+  holds none of those characters, or give the key a Secret that the role lists in
+  `render_sops_manifests`.
 - **The guard is enforced with no exemption list.** Every key with a standalone use is in
   the map. R2's PR 9 deleted `GUARD_DEFERRED`, the set of keys the guard skipped. Its last
   member was `mullvad_account`, whose real value is all digits, until R2's PR 7b moved that
-  key into the dedicated SOPS-encrypted Secret `qbittorrent-mullvad-account`, which
-  placeholder mode leaves out.
+  key into the dedicated Secret `qbittorrent-mullvad-account`, which placeholder mode leaves
+  out.
 - **The coverage test**, `scripts/renderer/tests/bundle/test_renderer_standalone_map.py`, renders the
   fleet in placeholder mode and holds the committed map equal to it. It also fails on a
   mapped key absent from `secrets/secrets.yml`. Its named members are `email` and

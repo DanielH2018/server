@@ -88,8 +88,6 @@ derives from `secrets.yml`:
 - `secrets/cluster-vars.sops.env` holds every key that the cluster render references
   as `${key}`. The `cluster-vars` Kustomization decrypts it into the Secret
   `homelab-cluster-vars`, and each substituting Kustomization reads that Secret.
-- `secrets/cluster-manifests/` holds one SOPS-encrypted Secret manifest per key set
-  that Flux must not substitute.
 - `secrets/cluster-vars.source` holds the SHA-256 of each copied key's ciphertext in
   `secrets.yml`. It is evidence that the copies are fresh, not a store.
 
@@ -247,9 +245,8 @@ After you commit a value that `set` wrote, run `secret_rotation.py sync` and com
 as for `secrets.yml` (*Daily use*, above). `sync` takes the date from the file's git history. A
 move is no rotation, so the secret keeps the date it had.
 
-Two gaps remain. A key that ships as a SOPS manifest cannot move. `sync` reads any new
-ciphertext as a rotation, so a `set` that repeats the same value for a new reader resets the
-secret's date.
+One gap remains. `sync` reads any new ciphertext as a rotation, so a `set` that repeats the
+same value for a new reader resets the secret's date.
 
 ## Tiers
 
@@ -457,21 +454,20 @@ Without the `record`, run `sync` once the new value is committed. Examples:
 
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
 - `google_assistant_service_account`: create a new JSON key for the service account in the
-  Google Cloud console, then store the whole downloaded JSON with `sops set`. The value is
-  multi-line, so it has a Secret of its own, `home-assistant-google-sa`, which
+  Google Cloud console, then give the whole downloaded file to `secret.py set` on its stdin. The
+  value is multi-line, so it has a Secret of its own, `home-assistant-google-sa`, which
   `k8s/roles/home-assistant/builder.py:google_sa_secret` writes. A rotation changes
-  that one small Secret. Flux applies it once `cluster_vars.py write` has updated the cluster file. Delete the old key in the
+  that one small Secret, and Flux applies it once the change lands. Delete the old key in the
   console only after HA has restarted on the new one. `google_assistant_project_id` changes
   only with a new Google project.
-- `pi_peer_backup_ssh_key`: generate a new ed25519 keypair, store the private half with
-  `sops set`, and commit the public half over
+- `pi_peer_backup_ssh_key`: generate a new ed25519 keypair, give the private half to
+  `secret.py set` on its stdin, and commit the public half over
   `hosts/components/pi-peer-backup-target/pi-peer-backup.pub` and into the `line:` of that
   component's `component.yml`, which `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` and
   `tests/services/pi_peer_backup/test_pi_peer_backup_forced_command.py` hold equal. The private key is
   multi-line, so it has a Secret of its own, `pi-peer-backup-ssh-key`, rendered from
-  `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret`. Flux owns pi-peer-backup,
-  so that Secret reaches the cluster as the SOPS manifest `cluster_vars.py write` regenerates
-  (operator-run), which `promote` applies once the change merges. The public half reaches the
+  `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret`, which `promote` applies once the change
+  merges. The public half reaches the
   Pi as a new `homelab-daniel-pi` version: the reconcile line arm replaces the line anchored on
   the key comment `pi-peer-backup-cronjob` in the Pi user's `authorized_keys` and never
   removes a line, so the old key is gone as soon as the new version installs. The nightly run
@@ -485,11 +481,10 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   `hosts/tests/host_config/test_ssh_machine_keys_pinned.py` names the hosts each key logs in
   to.
 - `authelia_oidc_rsa_key_content`: generate a new RSA private key in PEM form, such as with
-  `openssl genrsa 4096`, and store it with `sops set`. The value is multi-line, so it has a
+  `openssl genrsa 4096`, and pipe it into `secret.py set`. The value is multi-line, so it has a
   Secret of its own, `authelia-oidc-jwk`, rendered from
   `k8s/roles/authelia/builder.py`. A rotation changes that one
-  small Secret. Flux owns authelia, so run `cluster_vars.py write` and land the PR as in step
-  4 of *Authelia user passwords* below, not with `--tags authelia`. Authelia reads the key from
+  small Secret. Authelia reads the key from
   the mounted file through its `template` config filter, so the landing must roll the pod. The
   `checksum/restart` annotation the renderer stamps does, because it hashes the key's
   `.source` digest. The key's `kid` changes with it: each relying party re-fetches the JWKS, and tokens signed with the old key stop
@@ -623,8 +618,8 @@ shows:
 - `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its
   own, `qbittorrent-mullvad-account`, which `k8s/roles/qbittorrent/builder.py:pod_secret`
   writes. A rotation changes
-  that one small Secret. Flux owns qbittorrent, so it takes the new Secret once
-  `cluster_vars.py write` has updated the cluster file and the change lands.
+  that one small Secret, which Flux applies once the change lands. Store it with `secret.py
+  set`.
 - `karakeep_anthropic_api_key`: Claude Console → API keys. **Scope the key to one workspace.**
   An organization-scoped key needs an `anthropic-workspace-id` header on every request, and
   Karakeep has no setting that sends one.

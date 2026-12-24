@@ -1,110 +1,89 @@
-"""A published tag's SOPS manifests: the byte copy and `decryption` (D3.3c).
+"""A published tag's whole-value secrets: the copied files, the generator and `decryption`.
 
-A role that lists `render_sops_manifests` gets each manifest copied byte for byte into
-`cluster/<tag>/` and `decryption` on its Kustomization; one that lists none gets neither. A
-manifest without the substitute-disabled annotation fails the render, and a missing one is
-refused. Split out of `test_renderer_bundle.py`, which holds the rest of the bundle writer's
-tests. Every render copies `DOTENV`, a
-fixture cluster file in `tmp_path` holding fake ciphertext.
+A role that lists `render_sops_manifests` gets each entry's `.sops.bin` files copied byte for
+byte into `cluster/<tag>/`, a `secretGenerator` that makes the Secret from them, and
+`decryption` on its Kustomization; one that lists none gets none of the three. A secret whose
+file is missing fails the render. Split out of `test_renderer_bundle.py`, which holds the rest
+of the bundle writer's tests. Every render reads a fixture `secrets/` in `tmp_path` holding
+fake ciphertext.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle_sops.py
 """
 
 import pytest
 
-from lib import yaml_fast
-from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
+from lib import secret_store, yaml_fast
+from lib.exit_codes import RENDER_FAILED, RENDER_OK
 from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import KUSTOMIZATION
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
-
-
-@pytest.fixture
-def cluster_file(tmp_path):
-    """A fixture cluster file holding `DOTENV`."""
-    path = tmp_path / CLUSTER_VARS_FILE
-    path.write_text(DOTENV)
-    return path
-
-
-SOPS_NAME = "pi-peer-backup.ssh-key-secret.sops.yaml"
-SOPS_MANIFEST = (
-    "apiVersion: v1\nkind: Secret\nmetadata:\n  name: pi-peer-backup-ssh-key\n"
-    "  annotations:\n    kustomize.toolkit.fluxcd.io/substitute: disabled\n"
-    "stringData:\n    value: ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
-    "sops:\n    mac: ENC[AES256_GCM,data:bQ==,iv:aQ==,tag:dA==,type:str]\n"
+TAG, KEY = "pi-peer-backup", "pi_peer_backup_ssh_key"
+CIPHERTEXT = "ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]"
+DOTENV = f"peanut_password={CIPHERTEXT}\n"
+WHOLE = (
+    f'{{\n\t"data": "{CIPHERTEXT}",\n\t"sops": {{\n\t\t"version": "3.13.3"\n\t}}\n}}\n'
 )
 
 
-def _sops_render(tmp_path, cluster_file, manifest: str | None):
-    """Publish pi-peer-backup, whose role lists a SOPS manifest, beside bento-pdf."""
-    manifests = tmp_path / "cluster-manifests"
-    manifests.mkdir()
-    if manifest is not None:
-        (manifests / SOPS_NAME).write_text(manifest)
-    out = tmp_path / "out"
+@pytest.fixture
+def secrets_dir(tmp_path):
+    """A fixture `secrets/` holding a cluster file and `KEY`'s own file."""
+    (tmp_path / CLUSTER_VARS_FILE).write_text(DOTENV)
+    (tmp_path / secret_store.VALUES_NAME).mkdir()
+    secret_store.whole_file(KEY, tmp_path).write_text(WHOLE)
+    return tmp_path
+
+
+def _publish(secrets_dir):
+    """Publish `TAG`, whose role lists an entry, beside bento-pdf, whose role lists none."""
+    out = secrets_dir / "out"
     code = homelab_render.cluster(
         out,
-        ["pi-peer-backup", "bento-pdf"],
+        [TAG, "bento-pdf"],
         None,
-        cluster_file=cluster_file,
-        manifests_dir=manifests,
+        cluster_file=secrets_dir / CLUSTER_VARS_FILE,
+        secrets_dir=secrets_dir,
     )
     return code, out
 
 
-def test_a_role_with_render_sops_manifests_gets_the_copy_and_decryption(
-    tmp_path, cluster_file
+def _document(path) -> dict:
+    return as_object(next(yaml_fast.safe_load_all(path.read_text())), path.name)
+
+
+def test_a_role_with_render_sops_manifests_generates_its_secret_from_the_copy(
+    secrets_dir,
 ):
-    code, out = _sops_render(tmp_path, cluster_file, SOPS_MANIFEST)
+    code, out = _publish(secrets_dir)
     assert code == RENDER_OK
-    directory = out / "cluster" / "pi-peer-backup"
-    assert (directory / SOPS_NAME).read_bytes() == SOPS_MANIFEST.encode()
-    kustomization: dict = as_object(
-        yaml_fast.safe_load((directory / KUSTOMIZATION).read_text()), KUSTOMIZATION
-    )
-    listed = kustomization["resources"]
-    assert SOPS_NAME in listed
-    doc: dict = as_object(
-        next(
-            yaml_fast.safe_load_all((out / "flux" / "pi-peer-backup.yaml").read_text())
-        ),
-        "pi-peer-backup.yaml",
-    )
-    assert doc["spec"]["decryption"] == {
+    directory = out / "cluster" / TAG
+    assert (directory / f"{KEY}.sops.bin").read_bytes() == WHOLE.encode()
+    kustomization = _document(directory / KUSTOMIZATION)
+    assert f"{KEY}.sops.bin" not in kustomization["resources"]
+    [generator] = kustomization["secretGenerator"]
+    assert generator["name"] == "pi-peer-backup-ssh-key"
+    assert generator["files"] == [f"id={KEY}.sops.bin"]
+    assert generator["options"]["disableNameSuffixHash"] is True
+    assert _document(out / "flux" / f"{TAG}.yaml")["spec"]["decryption"] == {
         "provider": "sops",
         "secretRef": {"name": "sops-age"},
     }
 
 
-def test_a_role_without_render_sops_manifests_gets_neither(tmp_path, cluster_file):
-    code, out = _sops_render(tmp_path, cluster_file, SOPS_MANIFEST)
+def test_a_role_without_render_sops_manifests_gets_neither(secrets_dir):
+    code, out = _publish(secrets_dir)
     assert code == RENDER_OK
-    flux: dict = as_object(
-        yaml_fast.safe_load((out / "flux" / "bento-pdf.yaml").read_text()),
-        "bento-pdf.yaml",
-    )
-    assert "decryption" not in flux["spec"]
-    assert not list((out / "cluster" / "bento-pdf").glob("*.sops.*"))
+    directory = out / "cluster" / "bento-pdf"
+    assert "decryption" not in _document(out / "flux" / "bento-pdf.yaml")["spec"]
+    assert "secretGenerator" not in _document(directory / KUSTOMIZATION)
+    assert not list(directory.glob("*.sops.*"))
 
 
-def test_a_sops_manifest_without_the_substitute_annotation_is_flagged(
-    tmp_path, capsys, cluster_file
-):
-    bare = SOPS_MANIFEST.replace(
-        "  annotations:\n    kustomize.toolkit.fluxcd.io/substitute: disabled\n", ""
-    )
-    code, out = _sops_render(tmp_path, cluster_file, bare)
+def test_a_secret_with_no_whole_file_fails_the_render(secrets_dir, capsys):
+    secret_store.whole_file(KEY, secrets_dir).unlink()
+    code, out = _publish(secrets_dir)
     assert code == RENDER_FAILED
-    assert "lacks the annotation" in capsys.readouterr().err
-    assert not out.exists()
-
-
-def test_a_missing_sops_manifest_is_refused(tmp_path, capsys, cluster_file):
-    code, out = _sops_render(tmp_path, cluster_file, None)
-    assert code == RENDER_REFUSED
-    assert "cannot copy its SOPS manifest" in capsys.readouterr().err
+    assert f"names {KEY}, which has no .sops.bin file" in capsys.readouterr().err
     assert not out.exists()

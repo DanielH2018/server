@@ -26,8 +26,8 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the home-assistant-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump as a MINOR. WEIGHED: a companion-app long-lived token minted after the snapshot is invalidated by a revert, forcing that device to re-auth"
 k8s_autodeploy_snapshot_pvcs: [home-assistant-config]
 
-# A multi-line key no Flux placeholder can carry, so it ships as a SOPS-encrypted manifest and a
-# placeholder render leaves it out.
+# A multi-line key no Flux placeholder can carry, so its Secret ships whole and a placeholder
+# render leaves it out.
 render_sops_manifests: [google-sa-secret.yaml]
 
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The

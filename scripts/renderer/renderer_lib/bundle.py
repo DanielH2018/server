@@ -6,7 +6,7 @@ A placeholder render with `--role` writes, for each tag it names:
   `spec.postBuild`, naming `homelab-cluster-vars`, and a `dependsOn` entry for `cluster-vars`
   exactly when the placeholder key set of the directory `<tag>` is not empty (C1 *The
   projection*, D3.3b). It carries `decryption` exactly when the tag's role lists
-  `render_sops_manifests`, whose SOPS manifests the renderer copies into `cluster/<tag>/`
+  `render_sops_manifests`, whose encrypted files the renderer copies into `cluster/<tag>/`
   (C3 *Per-role fields*, D3.3c). A tag that renders a per-tag kind's directory, such as
   `<tag>-snapshot`, gets that Kustomization as a further document of the file, in
   `TAG_KINDS` order (D4.2, D5.1a1). `<tag>` takes `prune` from the role's defaults,
@@ -63,6 +63,7 @@ from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import TAG_KINDS, TagKind, Timeout, split_kind
 from lib.secret_store import SUFFIX as SECRET_FILE_SUFFIX
 from renderer.renderer_lib.bundle_readme import BUNDLE_README, README
+from renderer.renderer_lib.generated_secrets import GeneratedSecret
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE, namespace_documents
 from renderer.renderer_lib.suspension import refuse_suspend_false, suspends_tag
 from renderer.renderer_lib.ordering import (
@@ -168,8 +169,10 @@ def reserved_tags(
     return sorted(t for t in set(tags) if t in names or split_kind(t)[1] is not None)
 
 
-def kustomization_text(files: Iterable[str]) -> str:
-    """A `kustomization.yaml` listing `files` in lexical order.
+def kustomization_text(
+    files: Iterable[str], secrets: Iterable[GeneratedSecret] = ()
+) -> str:
+    """A `kustomization.yaml` listing `files` in lexical order, and generating `secrets`.
 
     Lexical order is the order `kubectl apply -f <dir>/` reads a directory in. A file under
     `patches/` goes under `patches`, never `resources`, which would apply its partial object.
@@ -183,6 +186,8 @@ def kustomization_text(files: Iterable[str]) -> str:
     }
     if patches:
         text["patches"] = [{"path": f} for f in patches]
+    if generated := [secret.entry() for secret in secrets]:
+        text["secretGenerator"] = generated
     return dump(text)
 
 
