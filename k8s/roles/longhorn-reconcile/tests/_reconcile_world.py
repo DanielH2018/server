@@ -16,7 +16,11 @@ P = "recurring-job-group.longhorn.io/"
 
 TIERS = {
     "r2": ["homelab/traefik-acme"],
-    "weekly": {"homelab/sonarr-config": 3, "homelab/radarr-config": 5},
+    "weekly": {
+        "homelab/sonarr-config": 3,
+        "homelab/radarr-config": 5,
+        "homelab/zot-data": 3,
+    },
     "nobackup": ["homelab/crowdsec-db"],
 }
 
@@ -101,6 +105,7 @@ PVC_CLASS = {
     "homelab/sonarr-config": "longhorn",
     "homelab/radarr-config": "longhorn",
     "homelab/prometheus-data": "longhorn-nobackup",
+    "homelab/zot-data": "longhorn-nobackup",
     "homelab/authelia-config": "longhorn",
     "homelab/orphan": "longhorn",
 }
