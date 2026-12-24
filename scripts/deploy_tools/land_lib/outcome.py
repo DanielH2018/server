@@ -63,8 +63,9 @@ class Cause(StrEnum):
 
     PROMOTE_* NAME HOW A WAIT ON PROMOTION ENDED (`promote.py land-wait`), for a PR whose tag
     Flux applies. `promote-held` is DEPLOY_HOLD holding, beside `deploy-failed`.
-    `soak-failed` is R's `flux/soak` reading `failure`, beside `deploy-failed`, read before
-    `verify` writes the hold that would end the wait as `promote-held` a poll later (D5.3b3).
+    `soak-failed` is R's `flux/soak` reading a `failure` that the `soak` Kustomization
+    confirms, beside `deploy-failed`, read before `verify` writes the hold that would end the
+    wait as `promote-held` a poll later (D5.3b3).
     `promote-timeout` is the wait reaching its deadline: twice the promote timeout, counted
     again from each poll that reads an earlier commit's verification in flight. It rides beside
     `deferred`: the promotion applies this PR itself, and a later one may still cover it.

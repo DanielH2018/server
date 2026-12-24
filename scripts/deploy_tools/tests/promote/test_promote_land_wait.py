@@ -22,7 +22,7 @@ from deploy_tools.promote_lib import wait as promote_wait
 from deploy_tools.promote_lib import wait_reads
 from deploy_tools import flux_host
 from deploy_tools.flux_host import FluxHost
-from _land_wait_fakes import D, M, P, Sim, at, digests, kustomization
+from _land_wait_fakes import D, M, P, Sim, at, digests, kustomization, soak_at
 from _promote_fakes import FakeTransport, digest_of
 from lib import kubectl as lib_kubectl
 from lib import syslog_socket
@@ -211,8 +211,20 @@ for _found in SOAK_PUBLISHED.values():
     _found["bento-pdf"]["suspended"] = False
 
 
+SOAK_FAILED = soak_at(
+    M, "False", "HealthCheckFailed", "failed early due to stalled resources"
+)
+# The `soak` Kustomization once the kustomize-controller waiting on its Job is replaced. The
+# controller's last status write goes through in the first and is cancelled in the second.
+SOAK_CUT_SHORT = {
+    "written": soak_at(M, "False", "HealthCheckFailed", "context canceled"),
+    "unwritten": soak_at(M, "Unknown", "Progressing", "Reconciliation in progress"),
+}
+
+
 def _soak_sim(**kw) -> Sim:
-    return Sim(polls=[at(M, "bento-pdf")], published=SOAK_PUBLISHED, **kw)
+    polls = [[*at(M, "bento-pdf"), SOAK_FAILED]]
+    return Sim(polls=polls, published=SOAK_PUBLISHED, **kw)
 
 
 def test_the_fixture_changed_set_holds_soak():
@@ -248,6 +260,33 @@ def test_a_flux_soak_failure_on_r_ends_as_soak_failed_before_any_hold(state):
     assert (result.verdict, result.cause) == ("deploy-failed", "soak-failed")
     assert "app=soak" in result.detail and "terminated.message" in result.detail
     assert sim.sleeps == 0 and sim.annotations == []
+
+
+@pytest.mark.parametrize("cut", SOAK_CUT_SHORT.values(), ids=SOAK_CUT_SHORT)
+def test_a_soak_cut_short_by_a_controller_restart_settles_when_its_job_completes(cut):
+    sim = _soak_sim(soak={M: ["failure", "failure", "success"]})
+    sim.polls = [[*at(M, "bento-pdf"), cut]]
+    result = sim.wait()
+    assert (result.verdict, result.revision) == ("settled", M)
+    assert sim.sleeps == 2
+
+
+def test_a_soak_cut_short_whose_job_then_fails_ends_as_soak_failed():
+    sim = _soak_sim(soak={M: ["failure"]})
+    cut = [*at(M, "bento-pdf"), SOAK_CUT_SHORT["written"]]
+    # Each poll reads the Kustomizations twice: once to wait on, once to confirm the failure.
+    sim.polls = [cut, cut, [*at(M, "bento-pdf"), SOAK_FAILED]]
+    result = sim.wait()
+    assert (result.verdict, result.cause) == ("deploy-failed", "soak-failed")
+    assert sim.sleeps == 1
+
+
+def test_a_soak_failure_the_cluster_cannot_confirm_keeps_waiting():
+    sim = _soak_sim(soak={M: ["failure", "success"]})
+    applied = at(M, "bento-pdf")
+    sim.polls = [applied, promote_wait.WaitReadError("connection refused"), applied]
+    result = sim.wait()
+    assert result.verdict == "settled" and sim.sleeps == 1
 
 
 def test_a_flux_soak_success_on_another_commit_keeps_waiting():
