@@ -37,6 +37,9 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 
 - Keeps the zips of three FreshRSS extensions in `files/`: Karakeep button, Wallabag button,
   ToggleSidebar. The builder ships none of them; the installed copies live on `freshrss-config`.
+- **The Karakeep button posts from FreshRSS's PHP, not from the browser.** Its instance URL is a
+  setting in the FreshRSS UI: `http://karakeep:3000`. Karakeep's `netpol_from` in
+  `k8s/services.yml` admits FreshRSS for it.
 - The nginx feed cache (`files/nginx-feed-cache.conf`) proxies a **fixed set of upstreams**, one
   `location` each. It is not a general outbound-feed proxy, so adding a feed means editing the
   nginx conf.

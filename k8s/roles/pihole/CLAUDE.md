@@ -8,7 +8,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 - **Applied by:** Flux, through `promote`; `land.sh --tags=pihole` gates the rollout
 - **Images:** `pihole/pihole` (`pihole_k8s_image`), `klutchell/unbound`
   (`pihole_k8s_unbound_image`)
-- **Route:** `pihole.<domain>` · `pihole.local.<domain>`, Authelia one_factor
+- **Route:** `pihole.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `pihole-etc` (no backup (StorageClass longhorn-nobackup)), `pihole-etc-2` (no
   backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->

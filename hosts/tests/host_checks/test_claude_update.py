@@ -9,10 +9,15 @@ Run: uv run pytest hosts/tests/host_checks/test_claude_update.py
 
 import os
 import re
+import sys
+from datetime import UTC, date, datetime, time
 
 import pytest
 from _helpers import REPO
 from _host_packages import package, shipped_text
+from deploy_tools.promote_lib.reboot_window import read_schedule
+from deploy_tools.promotion_window import window
+from dev.fanout_lib.update_wait import UPDATE_LOCK, WAIT_S
 from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = REPO / "hosts" / "components" / "claude-code" / "files" / "claude-update.sh"
@@ -30,8 +35,19 @@ FAILURES = {
 }
 
 
-def _run(tmp_path, update: str, *, new: str = "echo 2.0.0\n", textfile: bool = True):
+def _run(
+    tmp_path,
+    update: str,
+    *,
+    new: str = "echo 2.0.0\n",
+    textfile: bool = True,
+    limit_s: int = 2,
+    env: dict[str, str] | None = None,
+    **stubs: str,
+):
     """Run the script with `update` as 1.0.0's update command and `new` as version 2.0.0.
+
+    `limit_s` replaces the script's own limits, and `stubs` are further commands on its PATH.
 
     Returns the finished process, the check file's series and the version the launcher starts.
     """
@@ -56,10 +72,13 @@ def _run(tmp_path, update: str, *, new: str = "echo 2.0.0\n", textfile: bool = T
             "HOME": str(home),
             "HOMELAB_LIB_DIR": str(CHECK_LIB_DIR),
             "TEXTFILE_DIR": str(results),
+            **(env or {}),
         },
         # The limits are real time, so a stub enforces a short one with the real `timeout`.
         stub_bin=fake_bin(
-            tmp_path / "bin", timeout='shift 3\nexec /usr/bin/timeout 2 "$@"\n'
+            tmp_path / "bin",
+            timeout=f'shift 3\nexec /usr/bin/timeout {limit_s} "$@"\n',
+            **stubs,
         ),
     )
     prom = results / "claude-update.prom"
@@ -113,15 +132,68 @@ def test_the_script_gives_up_inside_the_units_five_minutes():
     limits = dict(re.findall(r"^(\w+)=(\d+)$", text, re.M))
     calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', text)
     assert len(calls) == text.count('"$LAUNCHER" --version') + 1 == 3
-    unit = shipped_text("daniel-box", f"{UNITS}/homelab-claude-update.service")
+    unit = shipped_text("daniel-server", f"{UNITS}/homelab-claude-update.service")
     assert "\nTimeoutStartSec=5min\n" in unit
-    assert sum(int(kill) + int(limits[name]) for kill, name in calls) < 300
+    urls = re.findall(r'PROM_URLS=([^"]+)"', unit)[0].split()
+    queries = len(urls) * int(limits["QUERY_LIMIT_S"])
+    updates = sum(int(kill) + int(limits[name]) for kill, name in calls)
+    assert queries + updates < 300 < WAIT_S
 
 
-def test_only_daniel_box_ships_the_update():
-    timer = f"{UNITS}/homelab-claude-update.timer"
-    assert timer in package("daniel-box").files
-    assert timer not in package("daniel-server").files
+FIRST = {
+    "CLAUDE_UPDATE_AFTER": "daniel-box",
+    "CLAUDE_UPDATE_PROM_URLS": "http://a http://b",
+}
+# What Prometheus answers for a comparison that holds, and for one that is false or has no series.
+HOLDS = '{"data":{"result":[{"metric":{},"value":[1,"1"]}]}}'
+EMPTY = '{"data":{"result":[]}}'
+
+
+def test_a_good_run_on_the_first_host_lets_the_update_run(tmp_path):
+    asked = """*'origin="daniel-box"'*http://b/*"""
+    curl = f"case \"$*\" in {asked}) echo '{HOLDS}' ;; *) exit 7 ;; esac\n"
+    _, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
+    assert (series[SUCCESS], version) == ("1", "2.0.0")
+
+
+@pytest.mark.parametrize(
+    "curl", [f"echo '{EMPTY}'\n", "exit 7\n"], ids=["no good run", "no answer"]
+)
+def test_without_a_good_run_on_the_first_host_nothing_changes(tmp_path, curl):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    done, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
+    assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
+    assert "not updated" in done.stderr
+
+
+def test_the_lock_a_batch_waits_for_is_held_only_while_the_update_runs(tmp_path):
+    lock = tmp_path / "home" / UPDATE_LOCK
+    read = "import sys; from lib.flock import holder_pid; print(holder_pid(sys.argv[1]) is not None)"
+    probe = f"PYTHONPATH={REPO}/scripts {sys.executable} -c '{read}' {lock}\n"
+    # The process the update leaves behind outlives the run, and must not keep the lock.
+    leftover = "sleep 5 >/dev/null 2>&1 &\n"
+    done, _, _ = _run(tmp_path, probe + leftover + MOVE + SAY_UPDATED, limit_s=60)
+    assert done.stdout.splitlines()[0] == "True"
+    assert run(["flock", "-n", str(lock), "true"]).returncode == 0
+
+
+def _slot(host: str) -> time:
+    timer = shipped_text(host, f"{UNITS}/homelab-claude-update.timer")
+    (slot,) = re.findall(r"^OnCalendar=Sun \*-\*-\* (\S+) UTC$", timer, re.M)
+    return time.fromisoformat(slot)
+
+
+def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    for host in ("daniel-box", "daniel-server"):
+        assert "homelab-claude-update.timer" in package(host).enable_links()
+        sunday = datetime.combine(date(2026, 12, 27), _slot(host), UTC)
+        assert window(read_schedule(REPO), 0, sunday) is None
+    assert _slot("daniel-box") < _slot("daniel-server")
+    after = "\nEnvironment=CLAUDE_UPDATE_AFTER=daniel-box\n"
+    unit = f"{UNITS}/homelab-claude-update.service"
+    assert after in shipped_text("daniel-server", unit)
+    assert "CLAUDE_UPDATE_AFTER" not in shipped_text("daniel-box", unit)
 
 
 def test_the_update_covers_the_copy_the_phone_host_runs():

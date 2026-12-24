@@ -125,7 +125,7 @@ def server(ctx: Context) -> Manifest:
             {"containerPort": port, "protocol": "TCP"},
         ],
         "env": [
-            # Plain HTTP from Traefik is refused by v15 without INSECURE; the public route
+            # Plain HTTP from Traefik is refused by v15 without INSECURE; the route
             # stays https.
             {"name": "INSECURE", "value": "true"},
             # IPv6 off: the kubelet allow-list excludes net.ipv6.* on purpose, and widening

@@ -10,7 +10,7 @@ SMART trend history (`k8s/roles/scrutiny/builder.py:web`,
 - **Applied by:** Flux, through `promote`; `land.sh --tags=scrutiny` gates the rollout
 - **Images:** `ghcr.io/analogj/scrutiny` (`scrutiny_k8s_web_image`), `ghcr.io/analogj/scrutiny`
   (`scrutiny_k8s_collector_image`), `influxdb` (`scrutiny_k8s_influxdb_image`)
-- **Route:** `scrutiny.<domain>` · `scrutiny.local.<domain>`, Authelia one_factor
+- **Route:** `scrutiny.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `scrutiny-influxdb-data` (no backup (listed in k3s_longhorn_nobackup_volumes)),
   `scrutiny-web-config` (weekly -> B2 (default target))
 <!-- /generated_from -->
