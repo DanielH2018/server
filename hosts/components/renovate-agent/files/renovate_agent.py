@@ -317,7 +317,7 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
         transcript or log_path,
         landings(requests),
         landed,
-        [r.pr for r in requests if r.retried and r.done],
+        [(r.pr, r.retried) for r in requests if r.retried and r.done],
     ):
         tools.discord_post(webhook, message, USER_AGENT, log=log, spool_dir=spool)
 

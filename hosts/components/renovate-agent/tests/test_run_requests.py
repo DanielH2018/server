@@ -11,6 +11,7 @@ import json
 import os
 
 import agent_toolbox
+import checkout_wait
 import host_lib
 import pytest
 import renovate_agent
@@ -21,6 +22,7 @@ from ci_verdict import CI_GATE_NAME
 REPO = "o/r"
 CLONE = "/clone"
 CENSUS = {71, 80, 81, 82}
+NEEDED = "d" * 40
 EPOCH = 1_800_000_000.0
 SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
 
@@ -311,8 +313,9 @@ class _Tick:
     """Every process one tick reaches: #71 is open until its landing merges it.
 
     The session writes one request for #71 per entry of `actions` and ends in `session_result`.
-    With `census_lost`, the listing of open PRs fails once #71 has merged. With `stale_first`, the
-    first landing is refused for a stale base and Renovate has rebuilt the branch by the next read.
+    With `census_lost`, the listing of open PRs fails once #71 has merged. The first landing
+    writes `refusal`, when given; Renovate has rebuilt the branch, and the primary checkout carries
+    `NEEDED`, by the next read.
     """
 
     def __init__(
@@ -322,9 +325,9 @@ class _Tick:
         census_lost=False,
         session_result="success",
         actions=("land",),
-        stale_first=False,
+        refusal="",
     ):
-        self.stale, self.stale_first = False, stale_first
+        self.refused, self.refusal = False, refusal
         self.calls, self.session_result, self.actions = [], session_result, actions
         self.merged, self.posts = False, []
         self.state, self.output = tmp_path / "exchange", output
@@ -353,9 +356,11 @@ class _Tick:
 
     def read(self, path):
         if path.endswith("/71.verdict"):
-            if self.stale:
-                return f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (stale)\n"
+            if self.refused:
+                return self.refusal
             return SETTLED + "\n" if self.merged else ""
+        if path == checkout_wait.PROM:
+            return f'homelab_checkout_head_info{{sha="{NEEDED}"}} 1\n'
         return agent_toolbox.read_file(path)
 
     def run(self, argv, cwd=None, timeout=120, stdin_text=None):
@@ -392,8 +397,8 @@ class _Tick:
             (self.state / "out" / renovate_session.OUTPUT_FILE).write_text(self.output)
             return 0, ""
         if argv[:2] == ["systemctl", "start"]:
-            self.stale = self.stale_first and not self.stale
-            self.merged = not self.stale
+            self.refused = bool(self.refusal) and not self.refused
+            self.merged = not self.refused
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             ours = argv[-1] == renovate_agent.SESSION_UNIT
@@ -423,10 +428,20 @@ def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     assert tick.gauge() == "0"
 
 
-def test_the_digest_says_a_pr_landed_on_a_retry(tmp_path):
-    tick = _Tick(tmp_path, NOMINATED, stale_first=True)
+@pytest.mark.parametrize(
+    "refusal, cause",
+    [
+        (f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (x)\n", "a stale base"),
+        (
+            f"{agent_toolbox.BEHIND}{NEEDED} at {'b' * 40}: VERDICT: refused (x)\n",
+            "stale landing code",
+        ),
+    ],
+)
+def test_the_digest_says_a_pr_landed_on_a_retry(tmp_path, refusal, cause):
+    tick = _Tick(tmp_path, NOMINATED, refusal=refusal)
     assert tick.main() == 0
-    assert "landed on a retry after a stale base: #71\n" in tick.posts[0]
+    assert f"landed on a retry after {cause}: #71\n" in tick.posts[0]
     assert tick.record()["landed"] == [71]
 
 

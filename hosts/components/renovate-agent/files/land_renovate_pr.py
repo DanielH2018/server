@@ -42,7 +42,9 @@ A refusal before any merge writes a line that starts with `REFUSED: `, which tel
 that it may land the next PR. Two refusals count: the lander's own, and a land.sh `refused` on
 a PR GitHub reports unmerged. When land.sh's `LAND-RESULT:` line gives that refusal the cause
 `head-stale`, the line starts with `REFUSED: stale base at <head>: ` instead, which tells the
-runner that a rebuilt branch may land. A land.sh crash also prints `refused`, but its traceback keeps
+runner that a rebuilt branch may land. The cause `checkout-behind` gives a line that starts with
+`REFUSED: landing code behind <commit> at <head>: `, which tells the runner that the same head may
+land once the primary checkout carries `<commit>`. A land.sh crash also prints `refused`, but its traceback keeps
 land.sh's own line and exit 1.
 Exit codes: land.sh's own on a landing, 64 for an argument that is not a PR number, 3 for a
 refusal before any merge. The unit lists 3 in `SuccessExitStatus=`, so a refusal leaves it
@@ -58,7 +60,7 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
-from agent_toolbox import REFUSED, STALE, TOOLS, AgentTools, log
+from agent_toolbox import BEHIND, REFUSED, STALE, TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write
 from renovate_floor import (
@@ -108,6 +110,7 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")
 _VERDICT = re.compile(r"^VERDICT: .*$", re.MULTILINE)
 _CAUSE = re.compile(r"^LAND-RESULT: .*\bcause=(\S+)", re.MULTILINE)
+_NEEDS = re.compile(r"^LAND-RESULT: .*\bneeds=([0-9a-f]{40})\b", re.MULTILINE)
 _ROLE_LIST = re.compile(r"[a-z0-9_-]+(?:,[a-z0-9_-]+)*")
 # land.py prints `VERDICT: refused` for a crash too, then re-raises, so a traceback follows it.
 TRACEBACK = "Traceback (most recent call last):"
@@ -240,12 +243,20 @@ def verdict_line(output: str) -> str:
     return found[-1] if found else "VERDICT: none (land.sh printed no verdict line)"
 
 
-def stale_base(output: str) -> bool:
-    """Whether land.sh refused the head because master changed one of the PR's paths.
+def refusal_mark(output: str, head: str) -> str:
+    """How the verdict line of a landing that merged nothing starts, from land.sh's `output`.
 
-    `head-stale` is `Cause.HEAD_STALE` in `scripts/deploy_tools/land_lib/outcome.py`.
+    The runner retries on `STALE` and on `BEHIND`. The causes are `Cause` members in
+    `scripts/deploy_tools/land_lib/outcome.py`. The commit `BEHIND` names is the newest one on
+    master that changed landing code, which land.sh prints as `needs`.
     """
-    return _CAUSE.findall(output)[-1:] == ["head-stale"]
+    cause = _CAUSE.findall(output)[-1:]
+    if cause == ["head-stale"]:
+        return f"{STALE}{head}: "
+    needs = _NEEDS.findall(output)[-1:]
+    if cause == ["checkout-behind"] and needs:
+        return f"{BEHIND}{needs[0]} at {head}: "
+    return REFUSED
 
 
 def unmerged(tools: AgentTools, repo: str, number: int) -> bool:
@@ -356,8 +367,8 @@ def main(
     ):
         log(f"PR #{number} refused by land.sh before any merge")
         why = f" Needs approval: {why_approval(approval)}" if approval else ""
-        marker = f"{STALE}{head}: " if stale_base(out) else REFUSED
-        atomic_write(result, f"{marker}{verdict}{why}\n")
+        mark = refusal_mark(out, head)
+        atomic_write(result, f"{mark}{verdict}{why}\n")
         return REFUSED_EXIT
     return rc
 
