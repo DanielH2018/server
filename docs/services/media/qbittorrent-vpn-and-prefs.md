@@ -121,8 +121,8 @@ Run this from the repo root, against the live pod's IP, with `--dry-run` first. 
 credentials would land in the transcript. An agent hands the operator the command instead.
 
 ```bash
-QBT_USERNAME=$(sops -d --extract '["qbittorrent_username"]' secrets/secrets.yml) \
-QBT_PASSWORD=$(sops -d --extract '["qbittorrent_password"]' secrets/secrets.yml) \
+QBT_USERNAME=$(sops -d --extract '["qbittorrent_username"]' secrets/values/qbittorrent_username.sops.env) \
+QBT_PASSWORD=$(sops -d --extract '["qbittorrent_password"]' secrets/values/qbittorrent_password.sops.env) \
 QBT_URL=http://<pod-ip>:8080 \
 uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
 ```

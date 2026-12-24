@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Re-assert qBittorrent's throughput-relevant preferences.
+"""Re-assert qBittorrent's throughput-relevant preferences.
 
 WHY THIS EXISTS. Every setting in desired_prefs.py lives in `qBittorrent.conf` on the
 `qbittorrent-config` Longhorn PVC, and the role templates none of it — the LinuxServer
@@ -29,12 +29,9 @@ both take DESIRED from files/desired_prefs.py.
 THE SCHEDULED CALLER. The qbittorrent-prefs-check CronJob runs files/prefs_check.py, which
 calls main() with `--dry-run --connect-wait 60` and logs the verdict. It never writes.
 
-Credentials come from the environment, never from a SOPS call inside this script, so
-nothing here can print a secret:
-
-    QBT_USERNAME=$(sops -d --extract '["qbittorrent_username"]' secrets/secrets.yml) \
-    QBT_PASSWORD=$(sops -d --extract '["qbittorrent_password"]' secrets/secrets.yml) \
-    uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
+Credentials come from QBT_USERNAME and QBT_PASSWORD in the environment, never from a SOPS call
+inside this script, so nothing here can print a secret. The command for a hand run is in
+docs/services/media/qbittorrent-vpn-and-prefs.md.
 """
 
 from __future__ import annotations
