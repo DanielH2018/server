@@ -147,13 +147,16 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # the scrape_jobs filter, which feed prometheus.yml's loops; and the render's import closure,
 # as validate-render-templates names it. pass_filenames = false, so prek runs one instance and
 # never races two provisions.
+#
+# --skip-passed skips a rule-test file that passed until its test, its rule files, the splitter or
+# promtool changes. The script ignores the flag where CI is set, so CI runs every test.
 [[repos.hooks]]
 id = "validate-alert-rules"
 name = "Validate the alert plane and the Alloy and collector configs with promtool, amtool, pint, lokitool, alloy and otelcol-contrib"
-entry = "uv run --frozen python scripts/validate/alert_rules.py"
+entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts|rule_test_passes)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the

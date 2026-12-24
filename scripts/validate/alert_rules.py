@@ -115,6 +115,12 @@ the observability role's image tags, lokitool and alloy at loki-homelab's, and p
 version it pins, into `alert-tools/` under the git common dir, which every worktree of a clone
 shares. Every tool call goes through it.
 
+THE REMEMBERED PASSES. With `--skip-passed`, a rule-test file that passed `promtool test rules`
+is skipped until one of its inputs changes (`validate_lib/rule_test_passes.py`). The passes live
+in `alert-rule-passes/` under the git common dir, which every worktree shares, and deleting that
+directory clears them. Only the commit hook's entry in `prek.toml` passes the flag. CI runs the
+same entry, so the flag does nothing where `CI` is set. Every other check runs each time.
+
 `--prove-red` runs each tool command against `PROOFS`, the fixtures in
 `scripts/validate/tests/fixtures/alert_rules/`. It exits 0 only when every tool accepts its
 good fixture and rejects its bad one with the expected message. The accepting half proves the
@@ -139,11 +145,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
+from lib.git import git_stdout
 from lib.k8s_roles import k8s_entries
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
+from validate.validate_lib.rule_test_passes import RuleTestPasses
 from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.alert_conventions import (
     RULE_TESTS_DIR,
@@ -582,6 +590,7 @@ def check_tree(
     render_cases: Path = RENDER_CASES,
     render_alloy: Callable[[], str] | None = None,
     jobs: int = os.process_cpu_count() or 1,
+    passes_dir: Path | None = None,
 ) -> list[str]:
     """Render the role, apply the floors and the rule conventions, and run every tool check.
 
@@ -601,6 +610,8 @@ def check_tree(
         jobs: The most tool calls to run at once, and the most parts a rule-test file is
             split into (`validate_lib/rule_test_parts.py`). `run` must be safe to call from
             that many threads.
+        passes_dir: Where the rule-test files that passed are remembered. None runs every
+            test and remembers nothing.
     """
     try:
         found = (render or rendered_files)()
@@ -631,24 +642,42 @@ def check_tree(
             paths[key].write_text(text)
         parts_dir = Path(tmp) / "rule-test-parts"
         parts_dir.mkdir()
+        passes = RuleTestPasses(passes_dir, run) if passes_dir else None
+        test_passed: dict[Path, bool] = {}
+        skipped = 0
         runs = []
         for argv in tool_checks(paths, rules_dir, tests_dir, loki_rules_dir):
             if argv[:3] != ["promtool", "test", "rules"]:
-                runs.append((" ".join(argv), argv))
+                runs.append((" ".join(argv), argv, None))
                 continue
-            parts = split_rule_test(Path(argv[-1]), jobs, parts_dir)
+            test_file = Path(argv[-1])
+            if passes and passes.has_passed(test_file):
+                skipped += 1
+                continue
+            test_passed[test_file] = True
+            parts = split_rule_test(test_file, jobs, parts_dir)
             for part, groups in parts:
                 label = " ".join(argv)
                 if len(parts) > 1:
                     label += (
                         f" (its test groups {', '.join(str(g + 1) for g in groups)})"
                     )
-                runs.append((label, [*argv[:-1], str(part)]))
+                runs.append((label, [*argv[:-1], str(part)], test_file))
+        if skipped:
+            print(f"{skipped} rule-test files skipped: passed, and no input changed")
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            results = list(pool.map(run, [argv for _label, argv in runs]))
-        for (label, _argv), (code, output) in zip(runs, results, strict=True):
+            results = list(pool.map(run, [argv for _label, argv, _test in runs]))
+        for (label, _argv, test_file), (code, output) in zip(
+            runs, results, strict=True
+        ):
             if code != 0:
                 problems.append(f"`{label}` exited {code}:\n{output.rstrip()}")
+                if test_file:
+                    test_passed[test_file] = False
+        if passes:
+            for test_file, passed in test_passed.items():
+                if passed:
+                    passes.remember(test_file)
         alloy_path = Path(tmp) / ALLOY_CONFIG_KEY
         alloy_path.write_text(alloy_config)
         # After the pool: a load slowed past ALLOY_LOAD_SECONDS by contention reads as a pass.
@@ -684,6 +713,21 @@ def prove_red(run: Runner = run_tool, fixtures: Path = FIXTURES) -> list[str]:
     return problems
 
 
+def remembered_passes_dir(skip_passed: bool, env: Mapping[str, str]) -> Path | None:
+    """The directory of remembered passes, or None when this run must test everything.
+
+    Args:
+        skip_passed: Whether the run was given `--skip-passed`.
+        env: The process environment. A non-empty `CI` overrides the flag.
+    """
+    if not skip_passed or env.get("CI"):
+        return None
+    common = git_stdout(
+        "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=REPO
+    )
+    return Path(common) / "alert-rule-passes"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument(
@@ -696,13 +740,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="rewrite the expected notification renders from homelab.tmpl instead of checking",
     )
+    parser.add_argument(
+        "--skip-passed",
+        action="store_true",
+        help="skip each rule-test file that passed and whose inputs are unchanged; "
+        "ignored where CI is set",
+    )
     args = parser.parse_args(argv)
     if args.write_renders:
         problems = render_problems(run_tool, write=True)
     elif args.prove_red:
         problems = prove_red()
     else:
-        problems = check_tree()
+        problems = check_tree(
+            passes_dir=remembered_passes_dir(args.skip_passed, os.environ)
+        )
     for problem in problems:
         print(f"[FAIL] {problem}", file=sys.stderr)
     return 1 if problems else 0
