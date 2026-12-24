@@ -167,19 +167,23 @@ def render_host_tree(snapshot: Path, host: str) -> HostTree | RenderFailed:
     and the renderer code are all the snapshot's commit's. `gate_snapshot` points
     `UV_PROJECT_ENVIRONMENT` at the primary's `.venv` for the life of the snapshot.
     """
-    return _render_tree(snapshot, ["host", "--host", host], Path("hosts") / host)
+    return render_tree(snapshot, ["host", "--host", host], Path("hosts") / host)
 
 
 def render_package_tree(snapshot: Path, package: str) -> HostTree | RenderFailed:
     """The shared `package` as the renderer in `snapshot` renders it, or why it failed."""
-    return _render_tree(
+    return render_tree(
         snapshot, ["package", "--name", package], Path("packages") / package
     )
 
 
-def _render_tree(
+def render_tree(
     snapshot: Path, args: list[str], subdir: Path
 ) -> HostTree | RenderFailed:
+    """What the renderer in `snapshot`, run with `args`, writes under `subdir` of its `--out`.
+
+    The renderer is the snapshot's own code, so the caller has seen CI pass on that commit.
+    """
     with tempfile.TemporaryDirectory(prefix="land-host-render-") as out:
         try:
             done = subprocess.run(
@@ -193,11 +197,11 @@ def _render_tree(
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            say(f"host render of {subdir} at {snapshot} did not finish: {exc}")
+            say(f"render of {args[0]} {subdir} at {snapshot} did not finish: {exc}")
             return RenderFailed()
         if done.returncode != 0:
             last = (done.stderr.strip().splitlines() or ["no output"])[-1]
-            say(f"host render of {subdir} at {snapshot} failed: {last}")
+            say(f"render of {args[0]} {subdir} at {snapshot} failed: {last}")
             missing = MISSING_MODULE.search(done.stderr)
             return RenderFailed(missing[1] if missing else None)
         return read_host_tree(Path(out) / subdir)

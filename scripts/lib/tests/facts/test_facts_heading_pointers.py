@@ -53,7 +53,7 @@ _PARTS = """# Landing
 ## Reading the `VERDICT:` line
 The prose mentions a soak window.
 
-- **Every landing waits on promotion.** A lead-in, not a heading.
+- **Which landings wait on promotion.** A lead-in, not a heading.
 """
 
 
@@ -62,7 +62,7 @@ The prose mentions a soak window.
     [
         "Reading the `VERDICT:` line",
         "Reading the VERDICT",
-        "Every landing waits on promotion",
+        "Which landings wait on promotion",
     ],
 )
 def test_a_heading_or_a_bold_lead_in_is_a_named_part(part):
