@@ -251,7 +251,6 @@ def _seed_etc(etc) -> None:
     """Install the config Secret's files into `etc` where config-install puts them.
 
     crowdsec-etc is an emptyDir, so lapi-register reads exactly this set and no config.yaml.
-    discord.yaml is left out: it carries the webhook, and `cscli machines` never reads it.
     """
     docs: list[dict] = as_object_list(
         list(
