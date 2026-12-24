@@ -115,9 +115,7 @@ def _store(
         "imagePullPolicy": "IfNotPresent",
         "args": [f"-config.file=/etc/{name}/{config_key}"],
         "securityContext": workload.hardened_security_context(non_root=True),
-        # Go grows the heap to twice what is live before it collects, whatever the container
-        # limit is. A quarter of the limit stays free for memory the runtime does not count.
-        "env": [{"name": "GOMEMLIMIT", "value": f"{mem_limit_mib * 3 // 4}MiB"}],
+        "env": [workload.go_heap_cap(mem_limit_mib)],
         "ports": [
             {
                 "name": "http",
