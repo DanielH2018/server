@@ -18,8 +18,7 @@
       hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py. The channel is the shared
       `monitor_discord_webhook_url`. It reaches this file as a `${monitor_discord_webhook_url}`
       reference, which Compose fills from the project's env file (the pi-compose component's
-      `outputs:` entry). The Pi's SOPS file must hold that key (`host_secrets.py sync
-      daniel-pi`, operator-only).
+      `outputs:` entry).
     - autoheal carries no healthcheck of its own, on purpose. The DECIDED marker at its
       `healthcheck:` key has the evidence. ENFORCED by
       hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py.

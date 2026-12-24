@@ -2,9 +2,7 @@
 # homelab-updater.timer, which arms the host's unattended updates. The timer keeps the shared
 # schedule: daniel-server ships no drop-in on it.
 #
-# Each secret this tree names is in its own file under secrets/values/, or in
-# secrets/hosts/daniel-server.sops.yaml, which `host_secrets.py sync daniel-server` rewrites
-# (operator-only).
+# Each secret this tree names is in its own file under secrets/values/.
 #
 # The initial_setup subjects ship as the same components as daniel-pi: apt's unattended upgrades,
 # the sshd drop-ins, the kernel, journald, limits and login hardening, the fail2ban group
@@ -13,8 +11,7 @@
 # host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
 # (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
 # source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
-# scans and the reboot read one more credential, `healthchecks_ping_key`
-# (`host_secrets.py sync daniel-server`, operator-only).
+# scans and the reboot read one more credential, `healthchecks_ping_key`.
 #
 # `k3s-gates` ships alone from the k3s-restart pair: the k3s-agent Plan's `prepare` runs
 # /usr/lib/homelab/k3s_gates.py from the host's root. The windowed restart, `k3s-restart`, stays
@@ -28,7 +25,7 @@
 # reconcile never restarts it. With no `k3s-restart` here, a change to those files goes live at
 # the agent's next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart. The
 # component is forward-only. The `hypervisor` component carries the monthly etcd restore drill and
-# its libvirt state (`r2_*`, `host_secrets.py sync daniel-server`, operator-only).
+# its libvirt state, and reads the `r2_*` keys.
 #
 # `claude-code` ships the agent user and everything the claude_code role installed here, and
 # `failure-alert` the page its oneshots name. Both need `discord_alert_webhook`, and the agent's gh
