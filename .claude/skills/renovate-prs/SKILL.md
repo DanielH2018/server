@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 
 Renovate opens PRs here that are **deliberately incomplete**. Many package rules carry
 `automerge: false` and a group name ending in a parenthetical — `(manual — finish the targetAbi
-+ MD5, raise jellyfin with it)`, `(manual — finish any paired digest: asset_pins.py --refresh
++ MD5, raise jellyfin with it; k8s_autodeploy: false)`, `(manual — finish any paired digest: asset_pins.py --refresh
 getsops/sops)`,
 `(manual — append each resolved version to base-pin-history.tsv; lockstep: app + task runners; k8s_autodeploy: false)`.
 That parenthetical is a **work order**, not a label. Merging such a PR on green CI ships half a
@@ -24,7 +24,7 @@ A daily timer runs this same skill unattended where it is armed —
 Dependency Dashboard's **Pending Status Checks** section (issue #3), and they are supposed to
 leave it within their `minimumReleaseAge` — 3 days for a digest bump, 7 for a version one
 (`hosts/components/renovate-notify/files/pending_logic.py:DIGEST_SOAK_DAYS`, `hosts/components/renovate-notify/files/pending_logic.py:VERSION_SOAK_DAYS`). The
-one exception is the nginx alpine digests (`nginx`, `nginxinc/nginx-unprivileged`), which soak
+one exception is the nginx alpine digests (`nginx`, `nginx/nginx-unprivileged`), which soak
 1 day (the `nginx-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`): upstream re-pushes those tags about every 3.6 days, and a 3-day soak restarted on each
 re-push left an automerge window the daily Renovate run usually missed. `renovate-notify`
 measures those two rows against the 1-day soak (`hosts/components/renovate-notify/files/pending_logic.py:FAST_DIGEST_SOAK_DAYS`), so their stuck
@@ -140,7 +140,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/vars.yml` | an image pin several roles run, such as `k8s_python_image` | marked `k8s_autodeploy: false`, same as the row above; unmarked, as `k8s_exportarr_image` is, Renovate automerges it because every role that runs it auto-deploys. Either way `promote` re-renders every tag reading the key, and `land.sh` gates the tags the promotion's changed set names |
 | `hosts/components/*/defaults/main.yml` | host plane | often `manual —`; check the rule |
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
-| `hosts/components/pi-compose/services/*/compose.yaml.j2` | a Pi Compose image pin | autoheal's and docker-proxy-lifecycle's digest bumps automerge, and the Pi's updater installs the next package. A `pi image wg-easy (manual — …)` PR waits for a person: land it through `land.sh`, which waits for the Pi to install the package, then read the running image with `ssh daniel-pi "docker inspect <service> --format '{{.Image}}'"` and compare it with the digest in the service's `compose.yaml.j2`. `docker ps --format '{{.Image}}'` is no substitute, because it prints the tag and the Pi's local `latest` can point at an older image than the running one |
+| `hosts/components/pi-compose/services/*/compose.yaml.j2` | a Pi Compose image pin | autoheal's and docker-proxy-lifecycle's digest bumps automerge, and the Pi's updater installs the next package. To check one, read the running image with `ssh daniel-pi "docker inspect <service> --format '{{.Image}}'"` and compare it with the digest in the service's `compose.yaml.j2`. `docker ps --format '{{.Image}}'` is no substitute, because it prints the tag and the Pi's local `latest` can point at an older image than the running one |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |
 | `.github/workflows/promote.yml`, `prune-artifacts.yml`, `flux-deletion-drill.yml` and `hosts/packages/homelab-tools/package.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact, and the same release in the `homelab-tools` package for break-glass signing | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
@@ -360,8 +360,8 @@ you classified. Name the orphan list in the run's closing summary.
 ## When to stop and say so
 
 - The rule's parenthetical names work you cannot verify — an upgrade plan (`k3s control plane`),
-  a DB format migration (`meilisearch`), a WAF component needing a deliberate redeploy
-  (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
+  a DB format migration (`meilisearch`), a WAF component whose new source CI cannot prove
+  loads (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
   `; k8s_autodeploy: false` those two also carry does not change this: it is the marker that
   keeps the unattended `renovate_agent` off them
   (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),

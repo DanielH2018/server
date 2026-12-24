@@ -6,9 +6,9 @@ paths:
 
 # Docker Compose Rules
 
-These services deploy to `daniel-pi` only; neither cluster node has Docker. `autoheal`
-and `wg-easy` are `compose_services` entries in
-`hosts/daniel-pi/vars.yml`, rendered from
+These services deploy to `daniel-pi` only; neither cluster node has Docker. Docker is leaving the
+Pi (`docs/adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md`), so add no service here.
+`autoheal` is a `compose_services` entry in `hosts/daniel-pi/vars.yml`, rendered from
 `hosts/components/pi-compose/services/<name>/` into the `homelab-daniel-pi` package. The package
 runs them as one Compose project, `homelab`. The `/new-container` skill carries the service
 skeleton.
@@ -25,11 +25,9 @@ component's `tmpfiles.d/homelab-compose.conf`
 
 ## Conventions
 
-- The Pi is LAN-only, so no service carries Traefik labels. A UI that needs reaching binds the
-  Pi's LAN IP on the `port` its `compose_services` entry names, as wg-easy does
-  (`hosts/lib/tests/pi_compose/test_pi_compose_wg_easy.py::test_the_admin_ui_is_bound_to_the_lan_address_only`).
-- A service joins only the networks its `compose_services` entry lists. wg-easy joins
-  `proxy`; autoheal joins only `lifecycle`, which reaches the restart-only
+- The Pi is LAN-only, so no service carries Traefik labels.
+- A service joins only the networks its `compose_services` entry lists. autoheal joins only
+  `lifecycle`, which reaches the restart-only
   docker-proxy-lifecycle. autoheal's file names that proxy's network itself, since the proxy has
   no entry
   (`hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py::test_only_autoheal_and_its_proxy_join_the_lifecycle_network_is_clean`).
@@ -40,9 +38,7 @@ component's `tmpfiles.d/homelab-compose.conf`
 - Persistent storage = long-syntax bind mounts under the service's `containers/` directory;
   **no named or anonymous volumes**: the bind census refuses any volume that is not a bind
   (`hosts/lib/tests/_compose_tree.py:bind_problems`). Bind mounts under `containers/` keep state
-  inspectable and portable. Nothing backs up the Pi's Docker state except wg-easy's `./config`,
-  which the `pi-peer-backup` CronJob pulls nightly (`k8s/roles/pi-peer-backup/`); every other
-  service's state is regenerable.
+  inspectable and portable. Nothing backs up the Pi's Docker state.
 - Pin image tags or use a stable channel. `latest` is acceptable for the homelab tier, but note when
   a specific version is preferred. Every image carries a digest either way
   (`hosts/lib/tests/pi_compose/test_pi_compose_census.py::test_an_image_without_a_digest_is_flagged`).

@@ -126,6 +126,10 @@ a controller writes at runtime, such as `caBundle`, stays undeclared. A tag that
 vendors files never substitutes, so a tag that needs a secret in its manifests is a tag of its
 own.
 
+A vendored Traefik plugin is source, not manifests. It sits under `files/plugins/<name>/`, the
+renderer attaches nothing from there, and the role's builder ships it in a ConfigMap.
+`scripts/dev/vendor_manifest.py` pins and refreshes both kinds.
+
 ### What a render with `--role` adds
 
 A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` and

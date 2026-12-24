@@ -1,0 +1,9 @@
+# Shipped by the mkv-attachment-repair component with its enable link.
+[Unit]
+Description=Run the mkv attachment repair on its minute schedule
+
+[Timer]
+OnCalendar=*:{{ mkv_attachment_repair_cron_minute | replace('*/', '0/') }}:00
+
+[Install]
+WantedBy=timers.target

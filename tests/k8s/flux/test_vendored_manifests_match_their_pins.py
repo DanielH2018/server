@@ -1,4 +1,4 @@
-"""Every vendored upstream manifest matches the sha256 and the URL its role's defaults pin.
+"""Every vendored upstream manifest and plugin matches the digest and the URL its role pins.
 
 `scripts/dev/vendor_manifest.py` holds the contract and does the refresh. A file whose bytes
 differ from the pin, a Renovate bump that nobody refreshed, and a file with no pin each fail
@@ -10,16 +10,16 @@ Run: uv run pytest tests/k8s/flux/test_vendored_manifests_match_their_pins.py
 import hashlib
 
 
-from lib.repo_paths import K8S_ROLES
-from dev.vendor_manifest import check_tree, main, roles_in
+from dev.vendor_manifest import check_tree, main, pins_of, roles_in
 
-# (role, file) pairs the census must find in the real tree. traefik-crds vendored the first;
+# (role, name) pairs the census must find in the real tree. traefik-crds vendored the first;
 # H1.3 added metallb's `metallb-native.yaml`, and H1.5a added longhorn's.
 KNOWN_VENDORED: frozenset[tuple[str, str]] = frozenset(
     {
         ("traefik-crds", "kubernetes-crd-definition-v1.yml"),
         ("metallb", "metallb-native.yaml"),
         ("longhorn", "longhorn.yaml"),
+        ("traefik", "crowdsec-bouncer"),
     }
 )
 
@@ -52,13 +52,8 @@ def test_the_real_tree_holds_every_pin():
 
 
 def test_the_census_finds_every_known_vendored_file():
-    found = {
-        (p.parent.parent.parent.name, p.name)
-        for p in K8S_ROLES.glob("*/files/upstream/*")
-    }
-    assert KNOWN_VENDORED <= found, (
-        f"missing from files/upstream/: {KNOWN_VENDORED - found}"
-    )
+    found = {(pin.role.name, pin.name) for role in roles_in() for pin in pins_of(role)}
+    assert KNOWN_VENDORED <= found, f"no longer pinned: {KNOWN_VENDORED - found}"
 
 
 def test_the_tools_own_output_is_clean(tmp_path):

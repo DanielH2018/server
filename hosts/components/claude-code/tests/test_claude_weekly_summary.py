@@ -9,6 +9,7 @@ import json
 import re
 
 import claude_weekly_summary as summary
+import pytest
 from _setup_render import COMPONENTS, render_component_text
 from agent_logic import Delta, Outcome, run_record
 
@@ -133,6 +134,31 @@ def test_a_drill_weeks_records_render_the_summary(tmp_path):
         "renovate-agent:\n"
         "- Thu 11-12 ran; 1 denial: merged #101, #102; left open #103"
     ]
+
+
+@pytest.mark.parametrize(
+    "landed, detail",
+    [
+        ([71], "landed #71; the open PRs could not be read after the run"),
+        ([], "the open PRs could not be read after the run"),
+    ],
+)
+def test_a_tick_whose_open_prs_could_not_be_read_is_listed(tmp_path, landed, detail):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    world = World(tmp_path)
+    world.tick(
+        run_record(
+            _epoch("2026-11-12T06:00"),
+            "ran",
+            "the open PRs could not be read after the run",
+            outcome=Outcome(ok=True, summary="", cost_usd=3.5, turns=40, denials=()),
+            landed=landed,
+        )
+    )
+
+    world.run()
+
+    assert world.posts[0].endswith(f"\n- Thu 11-12 ran: {detail}")
 
 
 def test_the_window_holds_sunday_2359_and_drops_the_next_monday_0000(tmp_path):

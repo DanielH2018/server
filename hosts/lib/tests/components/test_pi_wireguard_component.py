@@ -1,6 +1,6 @@
 """The rendered `pi-wireguard` component: what daniel-pi's package installs for the backup VPN.
 
-The two scripts run against a stub board in
+The two scripts run against stub commands in
 `hosts/components/pi-wireguard/tests/test_pi_wireguard.py`.
 
 Run: uv run pytest hosts/lib/tests/components/test_pi_wireguard_component.py
@@ -25,9 +25,9 @@ def test_wg_quicks_apparmor_profile_reads_the_file_the_config_link_resolves_to(p
     assert package.activations[OVERRIDE] == "reload:apparmor.service"
 
 
-def test_the_vpn_ships_switched_off_while_the_container_serves_its_port(package):
-    assert "homelab-wireguard.service" in package.units()
-    assert "homelab-wireguard.service" not in package.enable_links()
+def test_the_vpn_and_its_check_start_at_boot(package):
+    started = set(package.enable_links())
+    assert {"homelab-wireguard.service", "homelab-pi-wireguard-check.timer"} <= started
 
 
 def test_the_config_reads_both_secrets_and_undoes_every_rule_it_adds(package):

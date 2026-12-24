@@ -18,8 +18,8 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 - **`traefik-acme` is the `acme.json` cert store** (`Recreate`, ReadWriteOnce — two Traefiks
   writing it corrupt it).
 
-The working-out behind the rules below is `docs/edge/traefik-plugins-and-startup.md` (the plugin
-download, the probe's red path, the forwarded-header chain, origin-pull, the 421 incidents).
+The working-out behind the rules below is `docs/edge/traefik-plugins-and-startup.md` (how
+the plugins ship, how a failed load looks, the forwarded-header chain, origin-pull, the 421 incidents).
 The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
 
 ## Flux applies it
@@ -40,8 +40,8 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
 ## Plugins and the startupProbe
 
 - **A startupProbe, not `/ping`, is what proves this pod has routers.** `/ping` answers 200
-  from the moment the process starts, and a failed bouncer-plugin download leaves every router
-  on the https entrypoint rejected behind a 3/3 Ready pod — a 3.5-hour fleet outage.
+  from the moment the process starts, and a plugin that does not load leaves every router on
+  the https entrypoint rejected behind a 3/3 Ready pod — a 3.5-hour fleet outage.
   The probe targets `builder_lib/routes.py:edge_selfcheck_route`, a router of
   Traefik's own backed by `ping@internal`, so the failure that kills every app route kills it
   too. Three constraints hold it together — the entrypoint, the path and matching on a path
@@ -56,18 +56,26 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   deadlock in one revision, so a change that removes the peer switches the Job off first;
   the default's `DECIDED:` comment has the chain.
   `tests/test_traefik_bouncer_key_precheck.py` pins the request and the render.
-- **Do not re-run the outage to see the red path — it is measured** (2026-09-10).
-  Every container restart re-downloads the plugin, so the shared `/plugins-storage` emptyDir
-  short-circuits nothing.
+- **Traefik downloads no plugin.** An entry under `experimental.plugins` is fetched at every
+  process start, and one failed fetch takes down every route, so both plugins are
+  `localPlugins` that ConfigMaps mount under `/plugins-local`. Never add a download at start,
+  in an init container either.
+- **The bouncer is a pinned copy of upstream's source**, `files/plugins/crowdsec-bouncer/`. To
+  bump it, move `traefik_k8s_bouncer_plugin_version` and run
+  `uv run python scripts/dev/vendor_manifest.py traefik`. CI fails a bump without the refresh,
+  and an edit to the copy (`tests/k8s/flux/test_vendored_manifests_match_their_pins.py`).
+- **Do not break the live pod to see a failed load — it is measured**, in the record's section on
+  a wrong mount.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
   metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the
   ruling, and `tests/services/traefik/test_traefik_bouncer_metrics_ticker_off.py` pins the value.
   Changing it needs a pod restart, not just a Middleware edit.
-- **`cloudflare-realip` is an in-repo LOCAL plugin** (`files/cloudflare-realip/`), projected
-  from a ConfigMap rather than downloaded, and gated with the bouncer so the startupProbe
-  covers it. A name mismatch across `experimental.localPlugins`, the Middleware, the ConfigMap
-  items and the manifest's `import` disables every plugin at startup, which `--dry-run` cannot
-  see; `tests/k8s/edge/test_traefik_cloudflare_realip.py` pins the names.
+- **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
+  the bouncer so the startupProbe covers it.
+- **A name mismatch disables BOTH plugins at startup**, across `experimental.localPlugins`, the
+  Middleware, the volume's items and the manifest's `import`. So does an imported package that
+  is not mounted. `--dry-run` sees neither; `tests/k8s/edge/test_traefik_local_plugins.py`
+  checks both.
 
 ## Client identity and TLS
 

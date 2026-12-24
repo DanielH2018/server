@@ -1,0 +1,10 @@
+# Shipped by homelab-daniel-pi. Started by homelab-pi-wireguard-check.timer.
+[Unit]
+Description=Compare the backup VPN's config with the running interface
+
+[Service]
+Type=oneshot
+# This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
+SyslogLevel=notice
+SyslogIdentifier=pi-wireguard-check
+ExecStart=/usr/lib/homelab/pi-wireguard-check

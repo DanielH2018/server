@@ -1,7 +1,7 @@
 """The B4 producers write a homelab_check_* textfile (M6 batch B4).
 
 ADR-0026 records the decision. The UPS secondary watchdog, the
-three fake-remux heartbeats, the etcd restore drill with its egress-fence leg, daniel-box's weekly
+mkv attachment repair's heartbeat, the etcd restore drill with its egress-fence leg, daniel-box's weekly
 list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
 `other-setup-checks.yaml` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
@@ -117,44 +117,56 @@ def test_a_down_ups_verdict_writes_zero_and_logs_its_status_line(tmp_path):
     assert "status=down nut-monitor is inactive" in _logged(tmp_path)
 
 
-FAKE_REMUX_CHECKS = ["fake-remux-scan", "fake-remux-replace", "mkv-attachment-repair"]
-# One line per state file, in argument order: scan up, replace down, mkv repair up.
-STATE_PUSH = "printf 'up\\tscan ok\\ndown\\treplace failed\\nup\\tmkv ok\\n'\n"
-
-
-def _run_fake_remux(tmp_path):
+def _run_mkv_health(tmp_path, reader):
+    """Run the heartbeat with `reader`, a stub body, in place of uv and state_push.py."""
     body = render_shell_script(
-        "components", "fake-remux", "fake-remux-health.sh.j2", OVERRIDES
+        "components",
+        "mkv-attachment-repair",
+        "mkv-attachment-repair-health.sh.j2",
+        OVERRIDES,
     )
     uv = tmp_path / "uv"
-    write_exec(uv, STATE_PUSH)
+    write_exec(uv, reader)
     for literal in (CHECK_LIB_PATH, "/usr/bin/uv"):
-        assert literal in body, f"fake-remux-health.sh no longer references {literal}"
+        assert literal in body, (
+            f"mkv-attachment-repair-health.sh no longer references {literal}"
+        )
     body = body.replace(CHECK_LIB_PATH, str(CHECK_LIB)).replace("/usr/bin/uv", str(uv))
     textfile_dir, env = _env(tmp_path, "unused")
     result = run(
-        ["bash", str(write_exec(tmp_path / "fr.sh", body))], env=env, check=True
+        ["bash", str(write_exec(tmp_path / "mkv.sh", body))], env=env, check=True
     )
     (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir
 
 
-def test_each_fake_remux_state_file_gets_its_own_verdict_and_status_line(tmp_path):
-    textfile_dir = _run_fake_remux(tmp_path)
+@pytest.mark.parametrize(
+    ("reader", "success", "status_line"),
+    [
+        ("printf 'up\\tmkv ok\\n'\n", "1", "status=up mkv attachment repair: mkv ok"),
+        (
+            "printf 'down\\t1 FAILED\\n'\n",
+            "0",
+            "status=down mkv attachment repair: 1 FAILED",
+        ),
+        (
+            "true\n",
+            "0",
+            "status=down mkv attachment repair: mkv attachment repair reader produced no output",
+        ),
+    ],
+    ids=["up", "down", "silent"],
+)
+def test_the_mkv_repair_state_becomes_a_verdict_and_a_status_line(
+    tmp_path, reader, success, status_line
+):
+    textfile_dir = _run_mkv_health(tmp_path, reader)
 
-    verdicts = {
-        check: _value(textfile_dir, check, "homelab_check_success")
-        for check in FAKE_REMUX_CHECKS
-    }
-    assert verdicts == {
-        "fake-remux-scan": "1",
-        "fake-remux-replace": "0",
-        "mkv-attachment-repair": "1",
-    }
-    for check in FAKE_REMUX_CHECKS:
-        # fake_remux_health_cron_minute (*/10) x 2 periods + 300.
-        assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
-    assert "status=down fake-remux replace: replace failed" in _logged(tmp_path)
+    check = "mkv-attachment-repair"
+    assert _value(textfile_dir, check, "homelab_check_success") == success
+    # mkv_attachment_repair_health_cron_minute (*/10) x 2 periods + 300.
+    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
+    assert status_line in _logged(tmp_path)
 
 
 # etcd-restore-drill-vm.sh: the two report functions

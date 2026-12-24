@@ -81,7 +81,7 @@ environment:
   attached entrypoint-wide in
   `k8s/roles/traefik/builder_lib/configs.py:static_config`. A middleware that fails to construct is not a
   partial failure: Traefik 404s every router referencing it, so "the edge is down" and "the WAF is off"
-  look different, but "the plugin silently disabled itself" (unwritable `/plugins-storage`) looks like
+  look different, but "the plugin silently disabled itself" (a wrong path under `/plugins-local`) looks like
   neither.
 - Host auth.log coverage is the crowdsec-node-agent DaemonSet deployed to both daniel-box and
   daniel-server. You cannot run commands, so name this check in the report for the operator:

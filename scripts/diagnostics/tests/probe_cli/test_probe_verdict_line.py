@@ -25,7 +25,7 @@ from lib.exit_messages import verdict_line
 
 PROBE = "scripts/diagnostics/probe.py"
 VERDICT_LINE = re.compile(r"^PROBE-VERDICT: (\S+) \((.+)\)$")
-PI_SERVICE = "wg-easy"
+PI_SERVICE = "autoheal"
 
 VERDICT_SUBCOMMANDS = (
     ("monitors",),
@@ -164,7 +164,7 @@ def test_pi_containers_ends_with_its_verdict(monkeypatch, capsys):
     containers = [
         {
             "Name": f"/{PI_SERVICE}",
-            "Config": {"Image": "ghcr.io/wg-easy/wg-easy:15"},
+            "Config": {"Image": "willfarrell/autoheal:latest"},
             "State": {"Status": "running", "Health": {"Status": "healthy"}},
             "NetworkSettings": {"Networks": {"bridge": {}}},
         }

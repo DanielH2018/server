@@ -74,12 +74,11 @@ def dashboard_route(ctx: Context) -> Manifest:
 def edge_selfcheck_route(ctx: Context) -> Manifest:
     """The edge's own probe target: a route whose whole job is to prove Traefik built a routing table.
 
-    If Traefik's boot-time download of the CrowdSec bouncer plugin times out
-    (`context deadline exceeded` against plugins.traefik.io), Traefik keeps running without the
-    plugin, so `spec.plugin.bouncer` in the `crowdsec` Middleware resolves to "invalid
-    middleware type", and the https entrypoint's middleware chain names that Middleware, which
-    rejects EVERY router on the entrypoint. The pod stays 3/3 Ready with `/ping` answering 200
-    while every host in the homelab 404s.
+    If Traefik cannot load a plugin at boot, it keeps running with every plugin disabled, so
+    `spec.plugin.bouncer` in the `crowdsec` Middleware resolves to "invalid middleware type",
+    and the https entrypoint's middleware chain names that Middleware, which rejects EVERY
+    router on the entrypoint. The pod stays 3/3 Ready with `/ping` answering 200 while every
+    host in the homelab 404s.
 
     The startupProbe of the Deployment targets this route. It sits on the `https` entrypoint
     on purpose: that entrypoint's chain in the static config carries the `crowdsec`

@@ -16,6 +16,9 @@ WHAT IT READS. One call on the batch's host for the unit's state, the worktree, 
 own landing log and the files that conflict; the forge for the PR; one call on the landing
 locks' host for a live landing of the PR.
 
+A HELD PR. The unit it starts runs nothing for a PR its last review held until a landing
+newer than that hold has run (`review/review.py:Pipeline.run_resume`).
+
 WHERE THE VERDICT COMES FROM. `land.sh --detach` writes `land<pr>-<stamp>.log`, and the
 stamp sorts by time. The newest of these is the PR's last landing:
 
@@ -29,7 +32,8 @@ stamp sorts by time. The newest of these is the PR's last landing:
 `LAND-RESULT:` line's `verdict` field, or the last `VERDICT:` line of a log with none.
 
 THE BOUND. `MAX_RESUMES` per batch of either kind, counted in the manifest as
-`Batch.conflict_resumes`.
+`Batch.conflict_resumes`. A resume whose report says it ran nothing (`RAN_NOTHING`) is taken
+back off the count by the next one.
 """
 
 import argparse
@@ -44,6 +48,7 @@ from deploy_tools.land_lib import detach, serial_lock
 from dev.fanout_lib import launch as launch_mod
 from dev.fanout_lib import launch_lock, sizing
 from dev.fanout_lib import manifest as manifest_mod
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.land_result import FINISHED_VERDICTS, last_verdict, reland_command
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.review.api import MERGE_CONFLICT, PR_CI_RED
@@ -69,7 +74,7 @@ LANDER_LOGS = Path.home() / ".local" / "state" / "fanout-server-lander" / "logs"
 LOCK_TIMEOUT_S = 30.0
 _STAMP = re.compile(r"land\d+-(.+)\.log$")
 _ACTIVE = re.compile(r"(?m)^ActiveState=(\S+)")
-_SECTION = re.compile(r"(?m)^--- (tree|landing|conflicts)\n")
+_SECTION = re.compile(r"(?m)^--- (tree|idle|landing|conflicts)\n")
 _LIVE = frozenset({"active", "activating", "deactivating"})
 
 # Beyond `launch.SNAPSHOT_PATHS`: the files a pipeline reads from its source root at start
@@ -119,20 +124,22 @@ class Resumable:
     """A finished batch that passed every check, and what its resumed unit is told.
 
     Attributes:
-        batch: the batch's manifest entry.
+        batch: the batch's manifest entry, a last resume that ran nothing not counted.
         pr: its open PR's URL.
         line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
             `unlanded_conflict` builds for a PR that conflicts before any landing.
+        landed: that landing's `LandingLog.stamp`, "" when no landing has run.
     """
 
     batch: Batch
     pr: str
     line: str
+    landed: str
 
     @property
     def request(self) -> str:
-        """The text `resume_batch` writes for the unit: the PR and the verdict line."""
-        return json.dumps({"pr": self.pr, "line": self.line})
+        """The text `resume_batch` writes for the unit: the PR and the landing that stopped."""
+        return json.dumps({"pr": self.pr, "line": self.line, "landed": self.landed})
 
 
 def read_command(b: Batch) -> str:
@@ -142,6 +149,8 @@ def read_command(b: Batch) -> str:
     return (
         f"{unit_props_command(b)}; "
         f"echo '--- tree'; test -d {b.worktree}/.fanout && echo standing; "
+        f"echo '--- idle'; "
+        f"grep -s '\"{RAN_NOTHING}\": true' {b.worktree}/.fanout/report.json; "
         f"echo '--- landing'; "
         f"log=$({detach.trusted_dir_test(logs)} && "
         f"ls {logs}/land*-*.log 2>/dev/null | tail -n 1); "
@@ -318,9 +327,9 @@ def resumable(
                 f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
                 f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
             )
-        line = last.line
+        line, landed = last.line, last.stamp
     elif files:
-        line = unlanded_conflict(pr, files)
+        line, landed = unlanded_conflict(pr, files), ""
     else:
         return (
             f"{name}: found no landing log for #{pr}, in "
@@ -329,6 +338,9 @@ def resumable(
             f"with {SERVER_TARGET.base}; "
             f"name the log with --log <path>, or land the PR with `{reland_command(pr)}`"
         )
+    # A unit killed before it reports leaves the last run's report in place.
+    if "Result=success" in head.splitlines() and sections.get("idle", "").strip():
+        b = b.last_resume_uncounted()
     if b.conflict_resumes >= MAX_RESUMES:
         if files:
             left = f"#{pr} still conflicts with {SERVER_TARGET.base} in: {', '.join(files)}"
@@ -339,7 +351,7 @@ def resumable(
             f"Repair it by hand, or discard the batch with "
             f"`fanout.py place abandon {run_id} {b.batch}`"
         )
-    return Resumable(b, url, line)
+    return Resumable(b, url, line, landed)
 
 
 def resume_command(batch: str, unit: str, rung: sizing.Rung = sizing.DEFAULT) -> str:
@@ -465,7 +477,7 @@ def _resume_locked(
     except launch_mod.LaunchError as exc:
         error(" ".join(f"{b.batch} on {b.host}: {exc}".split()))
         return FANOUT_PLACE_FAILED
-    resumed = b.resumed_for_conflict()
+    resumed = found.batch.resumed_for_conflict()
     run.batches[index] = resumed
     manifest_mod.save(run, root=root)
     print(

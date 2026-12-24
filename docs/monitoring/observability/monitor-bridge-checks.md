@@ -286,6 +286,14 @@ checks each gate suppresses.
   table, the cache and the history of the drift it caught. An undocumented console check is named
   and does not page (the `DECIDED:` in `healthchecks_verdict`). Gate: `wan_reachable`. An empty key
   or expected list disables it, and it stays up.)
+- **`dotfiles_mac_test`** (`checks/dotfiles_mac.py`: a dotfiles change lands without its Mac
+  test when GitHub has no Mac for it, and that repo's `mac-retry.yml` asks for the test on main
+  afterwards. Down when the test failed on main, or when the oldest landing without
+  one is older than `DOTFILES_MAC_TEST_MAX_WAIT_S` (a day). Both name every landing since the
+  last pass. It reads main's CI runs from the newest back to that pass with
+  `DEPLOY_PIPELINE_GITHUB_TOKEN`. A failed read holds for
+  `DOTFILES_CI_UNREADABLE_CONSECUTIVE` cycles (an hour). Gate: `wan_reachable`. An empty token
+  disables it, and it stays up.)
 - **`uptime_robot_monitors`** (`checks/uptime_robot.py`, #8593: POSTs Uptime Robot's v2
   `getMonitors` with the account's read-only key and requires every monitor in
   `monitor_bridge_uptime_robot_monitors` to exist and not be paused. A monitor that is down is
@@ -410,7 +418,7 @@ checks each gate suppresses.
   Notification Delivery tile, `cloudflare-ip-drift`, the since-deleted Swallowed Push Verdicts
   tile and `gitops_alive` (since removed). It gates the `wan_reachable` rows:
   `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`, `healthchecks_drift`,
-  `domain_registration`, `uptime_robot_monitors`, `discord`.
+  `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors`, `discord`.
   **DOWN only when NEITHER endpoint answers.** One provider's outage is that provider's problem,
   and suppressing on it would turn Cloudflare's own tiles green during a Cloudflare outage. The
   endpoints are checked in order and the first answer stops the probe, so a healthy cycle costs
@@ -438,10 +446,9 @@ checks each gate suppresses.
   means would leave a single-endpoint outage reported by nothing. The one wrong case is an
   HTTP-level failure coinciding with a WAN outage, reported as a skip; both alerts would have
   fired for one root cause anyway.
-  `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set, as `pi_pressure` did
-  when it gained the Prometheus gate (#2004): the two sets must stay disjoint so a graced check
-  reaches the evaluation path every cycle, and the gate covers the post-boot transient the grace
-  covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
+  `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set: the two sets must
+  stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
+  the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **all four** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which CrowdSec posts
   ban alerts to *directly*, not via Alertmanager; `discord_alert_webhook`, which delivers the
@@ -536,7 +543,7 @@ selectors to the series the writer emits. The reasoning behind each rule (the `u
 every missing-data arm, the per-host copies, the `unless on ()` that lets mains loss outrank the
 UPS runway arms) is in `k8s/roles/observability/files/rules/hosts.yaml`.
 Pi Pressure (M6 batch B8) retired into `PiLoadHigh`, `PiMemoryLow`, `PiDiskFull`,
-`PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`, and into `PiPortDead`. Its row,
+`PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`. Its row,
 tile, check body, verdicts, `PI_*` keys and push token are gone, and the 14 hand-written Kuma
 probe tiles retired into the `extra-probes` group beside it. The read-only arm (#2668) has no
 grace, like `KubeletCSIMountReadOnly`, because a read-only remount does not self-heal. The
@@ -544,21 +551,7 @@ filesystems are keyed by device, because the SD card is mounted twice (`/` and `
 and tmpfs is out, because log2ram's 128 MiB `/var/log` fills and flushes by design. The Pi's own
 rules exist because the `hosts.yaml` disk and memory rules name daniel-box and daniel-server: a
 90% memory floor on a 456 MB box would fire at 45.6 MB available, where `PiMemoryLow` fires at
-50 MB. The published-port arm is `PiPortDead`: one `tcp_connect` target per Pi container with a
-`port` in the `blackbox-pi-ports` job, held for 10 minutes, which is the bridge's two cycles. After a
-Pi restart a container can come back attached to no Docker network while it still reports
-`Up (healthy)`, because its healthcheck curls loopback inside its own netns. Its published port
-stops listening, and only a recreate restores it, because autoheal's restart loop re-enters the
-same empty sandbox. The rule's description carries that hint, and `ssh daniel-pi docker ps` tells
-a stopped container from a detached one. `PiHostDown` inhibits `PiPortDead`, as
-`EXPORTER_DEPENDENT["node-pi"]` suppressed the port arm while the Pi's exporter was down.
-`udp_port` is not probed, because a UDP port has no TCP-connect equivalent. The arm adds a named
-port and no reachability coverage: Kuma HTTP-monitored wg-easy and `ScrapeTargetDown` covered
-`alloy`, but nothing said which port went quiet, and the 2026-08-08 sweep across four monitors for
-that answer missed dozzle. The Pi limits carry `DECIDED:` markers in `hosts.yaml`, the port
-set is pinned in
-`tests/services/scraping/test_pi_publishing_containers.py`, and `PiPortDead`'s hold and recreate
-hint in `tests/services/scraping/test_extra_probe_targets.py`. A fourth node-exporter host needs only
+50 MB. The Pi limits carry `DECIDED:` markers in `hosts.yaml`. A fourth node-exporter host needs only
 its `observability_expected_hosts` entry. `scripts/dev/gen_host_rules.py` renders its per-host
 copies, and it raises the floors of `HostCoverageShortfall` and
 `HostTemperatureCoverageShortfall` to the host table's counts, so no host can go dark behind the

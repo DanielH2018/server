@@ -23,8 +23,8 @@ from host_lib import discord_post, flush_discord_spool
 from host_lib import log as host_log
 
 
-# The lander's exit code for a refusal before any merge, which the runner reads back.
-REFUSED_EXIT = 3
+# Starts the lander's verdict line for a refusal that merged nothing; the runner reads it back.
+REFUSED = "REFUSED: "
 
 
 def log(msg: str) -> None:

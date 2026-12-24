@@ -429,7 +429,7 @@ def missing_networks(unit: str, files: dict) -> list[str]:
 
 
 def test_the_compose_unit_creates_every_external_network_is_clean(package):
-    assert {"proxy", "lifecycle"} <= _external(package.files)
+    assert "lifecycle" in _external(package.files)
     assert missing_networks(_text(package, COMPOSE_UNIT), package.files) == []
 
 

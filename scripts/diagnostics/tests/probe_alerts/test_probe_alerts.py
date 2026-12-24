@@ -10,7 +10,6 @@ from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from lib import observability
 from lib import obs_api
-from diagnostics.probe_lib import pi_plane
 from lib.exit_codes import PROBE_UNREADABLE
 from urllib.parse import parse_qs, urlparse
 
@@ -218,19 +217,10 @@ def test_check_matches_the_service_as_well_as_the_alert_name():
 
 
 def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
-    jobs = {"node-pi", "blackbox-pi-ports"}
-    assert alerts.keep_series(
-        {"job": "blackbox-pi-ports", "service": "wg-easy"}, None, jobs
-    )
+    jobs = {"node-pi", "dockerd-pi"}
+    assert alerts.keep_series({"job": "dockerd-pi", "service": "x"}, None, jobs)
     assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
-
-
-def test_the_pi_jobs_include_the_published_port_probes():
-    """PiPortDead's job targets the Pi through `hostvars`, not `k8s_pi_client_ip`."""
-    jobs = alerts.pi_alert_jobs(pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text())
-    assert {"node-pi", "dockerd-pi", "blackbox-pi-ports"} <= jobs
-    assert "node" not in jobs
 
 
 def test_no_episode_renders_an_all_clear_naming_the_window():
