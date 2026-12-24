@@ -106,6 +106,9 @@ lists every store a secret can touch.
 A value can have several consumers Flux applies, as `peanut_password` does for homepage and
 peanut, and a host package can read it too. Every step that handles the value is **operator-only**.
 
+A secret that `ls secrets/values` names has no copy to refresh. Store its value as *A secret in
+its own file*, below, shows, and go to step 5. For a secret in `secrets.yml`, take every step:
+
 1. Set the new value with `sops set` (**operator-only**).
 2. Run `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <key>`. It prints the
    Flux path for each k8s consumer, and a `host_secrets.py sync <host>` command for each host
@@ -147,11 +150,17 @@ in the Secret `flux-system/sops-age` throughout.
 1. Generate a replacement keypair with `age-keygen`, and store its private half in the
    password manager. Add it to `sops-age` as a second entry, `age-next.agekey`.
    Flux's `kustomize-controller` imports every entry in that Secret, so either key decrypts.
-2. On a branch, replace the cluster recipient in both cluster creation rules in
-   `secrets/.sops.yaml`. Run `sops updatekeys` and `sops rotate` on the cluster file and on
-   each cluster manifest, from `secrets/` or with `--config secrets/.sops.yaml`. The
-   ciphertext in `secrets.yml` does not move, so no `.source` hash moves and no pod
-   restarts. `check` reads the recipients from the rules, so it passes.
+2. On a branch, replace the old public key with the replacement's in `secrets/.sops.yaml`, then
+   in every file it opens. Run both commands from `secrets/`:
+
+   ```bash
+   sed -i 's/<old key>/<new key>/' .sops.yaml
+   grep -rl <old key> . | while read -r file; do sops rotate -i --add-age <new key> --rm-age <old key> "$file"; done
+   ```
+
+   The ciphertext in `secrets.yml` does not move, so no `.source` hash moves. An app that reads
+   a secret with its own file restarts, because its restart digest is that file's ciphertext.
+   `check` reads the recipients from the rules, so it passes.
 3. Land the PR with `land.sh`, which waits on `cluster-vars` for a PR that changes the
    cluster file. Confirm that `flux/cluster-vars` reads `success` on the promoted revision:
    `gh api repos/DanielH2018/server/commits/<sha>/statuses --jq '.[] | select(.context ==
@@ -162,13 +171,17 @@ in the Secret `flux-system/sops-age` throughout.
 revisions only. Every past revision in git and every published `sha-<sha>` artifact holds a
 copy of the cluster file and of each cluster manifest, all encrypted to the old key. Anyone
 holding that key can still read every value in those copies. After a suspected compromise,
-also rotate every key that `secrets/cluster-vars.source` lists (**operator-only**). That
-list holds the cluster file's keys and the keys the cluster manifests hold, which carry the
-manifest's name in a third column: the Authelia OIDC signing key, the Google service-account
-key, the pi backup SSH key and the Mullvad account. For each key, set the new value with
-`sops set`, run `cluster_vars.py write`, and redeploy the key's consumers as
-`secret_rotation.py consumers <key>` prints them. The cluster key never decrypts
-`secrets.yml`, so the keys that only the host packages read stay safe.
+also rotate two sets of secrets (**operator-only**):
+
+- Every key that `secrets/cluster-vars.source` lists. That list holds the cluster file's keys
+  and the keys the cluster manifests hold, which carry the manifest's name in a third column:
+  the Authelia OIDC signing key, the Google service-account key, the pi backup SSH key and the
+  Mullvad account. Set each with `sops set`, then run `cluster_vars.py write`.
+- Every secret whose own file the key opens, which `grep -l <old key> secrets/values/*` lists.
+  Set each with `secret.py set`.
+
+Redeploy each one's consumers as `secret_rotation.py consumers <key>` prints them. The cluster
+key never decrypts `secrets.yml`, so the secrets that only the host packages read stay safe.
 
 The registry in `secrets/secret_rotation.yml` does not track the cluster key. The key lives
 outside `secrets.yml`, so `registry_drift` would report its row as stale. A lost cluster key
@@ -233,10 +246,11 @@ value again, through `set`.
 cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
 ```
 
-The audit dates a rotation from the file's git history, as it does for `secrets.yml`. A move is
-no rotation, so the secret keeps the date it had.
+After you commit a value that `set` wrote, run `secret_rotation.py sync` and commit the registry,
+as for `secrets.yml` (*Daily use*, above). `sync` takes the date from the file's git history. A
+move is no rotation, so the secret keeps the date it had.
 
-Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit reads any new
+Two gaps remain. A key that ships as a SOPS manifest cannot move. `sync` reads any new
 ciphertext as a rotation, so a `set` that repeats the same value for a new reader resets the
 secret's date.
 
@@ -287,6 +301,10 @@ read -rs VALUE; printf %s "$VALUE" | jq -Rc . | sops set --value-stdin secrets/s
 `--value-stdin` reads JSON, so `jq -Rc .` quotes the value first. A multi-line value, such as a
 PEM key, comes from its file instead: `jq -Rs . < <file> | sops set --value-stdin …`. To check the
 result, run `grep -c '^<name>: ENC\[' secrets/secrets.yml`, which prints `1`.
+
+A secret that `ls secrets/values` names takes `secret.py set <name>` instead, which prompts for
+the value itself (*A secret in its own file*, above). No `cluster_vars.py write` or
+`host_secrets.py sync` follows it, because every reader takes that one file.
 
 ## `assisted` — app-issued (regenerate in the app, then update SOPS)
 
@@ -345,18 +363,17 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   daniel-server. It is non-expiring, so rotating it means deleting the ServiceAccount's token
   Secret and reading the
   recreated value with `sudo k3s kubectl -n kube-system get secret homelab-readonly-token -o
-  jsonpath='{.data.token}' | base64 -d`, which is **operator-only**. Then `sops set` the new
-  value, run `host_secrets.py sync daniel-box` and `host_secrets.py sync daniel-server`, and
-  commit. `homelab-k3s-restart` reads the credential at its next window. On each node,
+  jsonpath='{.data.token}' | base64 -d`, which is **operator-only**. Then store the new value
+  with `secret.py set k3s_readonly_token` and commit. `homelab-k3s-restart` reads the credential at its next window. On each node,
   reconcile restarts `homelab-k3s-kubeconfig` when the package lands, because the unit is a
   dependent of the `k3s/readonly-token` output. Plain `kubectl` and the backup-health reader
   get 401 between the deletion and that restart.
 - `mqtt_password_hash` and `mqtt_agent_password_hash`: `mosquitto_passwd` writes a
   `username:hash` line. Store only the part after the first `:`, because the builder prepends
   the username itself. `cluster_vars.py write` refuses either hash when it holds a colon,
-  before the value reaches the cluster file. A rotation of `mqtt_agent_password` also needs
-  `host_secrets.py sync daniel-box` and `sync daniel-server` (**operator-only**), because the
-  claude-code host component renders it into `/etc/homelab/mqtt-agent.json` on both hosts.
+  before the value reaches the cluster file. The plaintext `mqtt_agent_password` has a file of
+  its own, which the claude-code host component renders into `/etc/homelab/mqtt-agent.json` on
+  both hosts. Set it with `secret.py set mqtt_agent_password` in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer since E7 retired the Docker edge and its `dockertraefik` key) and the agent password
   (`crowdsec_k8s_agent_password`, shared by all four agents and the `crowdsec-verify` machine).
@@ -518,7 +535,8 @@ Each step handles a plaintext password, so the whole procedure is **operator-onl
 worktree on a branch, never in the primary checkout. Below, `KEY` stands for the plaintext's
 SOPS name.
 
-1. Set the new plaintext with `sops set`.
+1. Set the new plaintext with `secret.py set "$KEY"`. Each plaintext has a file of its own, and
+   its digest is in `secrets.yml`.
 2. Mint and validate the digest in a one-shot pod, because daniel-box has no Docker. The
    plaintext travels over stdin, so it never reaches the pod spec. The flags match the hashing
    block in `configuration.yml.j2`, and
@@ -526,7 +544,7 @@ SOPS name.
    image is the one `authelia_k8s_image` names in the role's `defaults/main.yml`.
 
    ```bash
-   sops -d --extract "[\"$KEY\"]" secrets/secrets.yml \
+   sops -d --extract "[\"$KEY\"]" "secrets/values/$KEY.sops.env" \
      | sudo k3s kubectl -n homelab run authelia-mint --rm -i --attach --quiet \
          --restart=Never --image="<authelia_k8s_image>" --command -- sh -c '
        IFS= read -r pw
@@ -542,15 +560,11 @@ SOPS name.
 
    The pipeline prints nothing on success. A failed validation emits no digest, so `sops set`
    receives nothing and changes nothing.
-3. For a `claude-agent` rotation, first run
-   `uv run python scripts/secrets_mgmt/host_secrets.py sync daniel-box`. daniel-box's package
-   writes the agent's plaintext login, so its host file changes in the same commit as the digest.
-   Then, for every user, run
-   `uv run python scripts/secrets_mgmt/cluster_vars.py write`. The three `_argon2` keys
+3. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write`. The three `_argon2` keys
    are in the cluster file, so a changed digest leaves its `.source` hash stale, and CI's
    `cluster_vars.py check` refuses the PR until `write` runs. `write` also refuses a malformed
-   or duplicated digest, naming the key only. Commit both SOPS values, the cluster files
-   `write` rewrote and any host file `sync` rewrote in one commit, then open the PR.
+   or duplicated digest, naming the key only. Commit the plaintext's file, `secrets.yml` and the
+   cluster files `write` rewrote in one commit, then open the PR.
 4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. The PR changes the cluster file, so `land.sh` waits on the `cluster-vars`
    Kustomization and on every Kustomization that depends on it, as step 5 of *Rotating a
    value the cluster reads* describes. The renderer stamps a `checksum/restart` annotation
@@ -563,8 +577,8 @@ SOPS name.
    digest refuses. Then fix the deploy or roll back.
 5. Log in as the rotated user.
 
-**To roll back a rotation,** revert the rotation commit, which restores both encrypted values,
-the cluster files and any host file together. The revert is a secrets-only PR too, so land it as
+**To roll back a rotation,** revert the rotation commit, which restores both encrypted values
+and the cluster files together. The revert is a secrets-only PR too, so land it as
 in step 4.
 
 **`authelia_claude_totp_secret` follows the same path without the minting step.** Set it with
@@ -580,8 +594,8 @@ changed.
 --8<-- "assets/generated/fragments/record-keys.md"
 
 For each of these keys SOPS holds a **copy** of a credential the app owns. Nothing in the tree writes
-the value to the app, so `sops set` plus a deploy rotates nothing: the recap says `changed`, the
-pod rolls, and the old credential still works. The registry marks them `source: record`.
+the value to the app, so storing a new value and deploying it rotates nothing: the pod rolls, and
+the old credential still works. The registry marks them `source: record`.
 `sync` never touches an existing entry, so the field survives it. Each has a different mechanism:
 
 - `authelia_password` — the role renders the digest `authelia_password_argon2`, never this
@@ -590,8 +604,8 @@ pod rolls, and the old credential still works. The registry marks them `source: 
 - `bazarr_api_key` — the tree holds two readers and no writer:
   `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets` and the
   `bazarr-providers-check` Secret (`k8s/roles/bazarr/builder.py:providers_check_secret`).
-  Regenerate it in Bazarr's Settings → General, `sops set` the new value, then redeploy
-  monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
+  Regenerate it in Bazarr's Settings → General, store the new value, then land the PR, which
+  deploys monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
   HTTP 401 that reads as a monitoring fault, and leaves the daily providers check Failed on
   the same 401.
 - `promote_token` — the GitHub `PROMOTE_TOKEN` repository secret holds the credential: a

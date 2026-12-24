@@ -24,9 +24,9 @@ source is a host file runs on that host
 (`docs/monitoring/observability/monitor-bridge-internals.md`, *Where a check runs*). Every
 source is reached by in-cluster Service name.
 
-**Flux applies it.** Its Secrets substitute from `homelab-cluster-vars`, so a new
-credential reaches the pod only after `cluster_vars.py write`
-(`scripts/secrets_mgmt/cluster_vars.py:write`, operator-only).
+**Flux applies it.** Its Secrets substitute from `homelab-cluster-vars`.
+`docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps that carry
+a new credential to the pod.
 
 ## To add a module, import it; the render ships what `cli.py` imports
 

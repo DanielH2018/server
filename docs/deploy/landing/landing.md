@@ -491,17 +491,10 @@ jobs. Every landing that merges its PR directly takes the turn.
   with batches. To see who holds the grant, read
   `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
   does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
-- A draft that waits in line on daniel-box starts one detached run of its affected tests
-  there, on the merge of its head onto master (`land_lib/host_tests.py`). At most 2 such
-  runs hold a slot at once, and a run that finds both held is skipped. The run gates
-  nothing. Its false-red rate is unmeasured, and ADR-0032 names four ways a host verdict
-  can differ from the hosted one. Each run appends to
-  `~/.local/state/homelab/host-test-verdicts.jsonl` beside `landing-verdicts.jsonl`. It
-  writes the host's verdict and the failed node ids as soon as its tests end. It writes a
-  second line with the head's hosted verdict once CI gives one. The run is a transient
-  `systemd-run --user --scope`, so a lander unit that stops when its landing ends leaves it
-  running. Its scope sits under `user@<uid>.service`, which `systemctl --user list-units
-  'run-*.scope'` lists.
+- A draft that waits in line runs no tests on daniel-box. A trial from 2026-12-04 to
+  2026-12-24 did that, and it flagged about 5% of the landings that failed in CI
+  (`docs/deploy/landing/landing-architecture.md`, *Tried and removed: a waiting draft's tests
+  on daniel-box*).
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch_stack._stack`). Its landing
@@ -881,8 +874,8 @@ nothing would apply it.
 
 A landing waits on the promotion for a PR's k8s tags, on the host wait for a host package,
 and on the health gate, and nothing else. H7.53 deleted its setup and Pi arms with the GitOps
-deployer: **a PR that reaches only a setup role waits for master CI and the promotion, then ends
-`nothing-to-deploy`**, because nothing applies a setup role on its own.
+deployer: **a PR that reaches only a setup role waits for master CI, then ends `nothing-to-deploy`**,
+because nothing applies a setup role on its own.
 
 **It scopes the derivation to the PR's own file list rather than a SHA range**, so another session's
 merged work is not swept in. `gh` paginates that list at 100 files, so it falls back to
@@ -890,20 +883,38 @@ the diff from `--since` to the merge commit when the count disagrees — the onl
 exists. That range is wider than the PR, which is the safe direction, and the promotion's changed
 set still names the k8s tags it gates. `--tags` overrides the scope entirely.
 
-### Every landing waits on promotion
+### Which landings wait on promotion
 
 **Every derived tag is a k8s tag.** Step 4 reads the k8s entries at the merge commit
 (`land_lib/promotion.py:split_k8s`) and takes every such tag out of the list.
 
 **The changed set names the k8s tags, not the PR's paths.** `split_k8s` drops a path-derived
-k8s tag and keeps one `--tags` named. Every PR with a path other than a document or a test waits
-on the promotion (`lib/path_kinds.py:moves_the_bundle`), and land-wait's changed set, joined
-with any `--tags`, names the k8s tags the gate grades and the annotation names. A
+k8s tag and keeps one `--tags` named. Land-wait's changed set, joined with any `--tags`, names
+the k8s tags the gate grades and the annotation names. A
 shared template, an inventory edit or a `manifests` change therefore gates exactly the tags whose
-render moved. A PR that moves no bundle file waits on `homelab` alone and gates nothing. The
+render moved. The
 gate renders the merge commit from a snapshot, because the primary checkout may not hold it yet.
 A `cluster-vars` change moves the footprint of every substituting tag, so
 D3.4's interim `--also cluster-vars` went in the same PR.
+
+**A PR that leaves the bundle as it was does not wait.** After master CI is green, the landing
+renders the bundle at the merge commit and at its first parent and compares every byte
+(`land_lib/bundle_moved.py:bundle_moved`). When they are equal, Flux has nothing of the PR's to
+apply, so the landing goes to the host wait, or ends `nothing-to-deploy`. The two renders take
+about 20 seconds. In a replay of 96 landings from the week to 2026-12-24, 47 had an unchanged
+bundle, and each had waited 463 s on average for a promotion that applied none of its changes.
+Four cases wait without a comparison, or whatever it says:
+
+- `--tags` named a k8s tag.
+- GitHub truncated the PR's file list.
+- The PR changes code, a pin or a dependency that `promote.yml` runs with
+  (`land_lib/bundle_moved.py:PROMOTION_CODE`). PR CI cannot run that workflow, so the promotion
+  is the first run of the change. A wait whose changed set names no tag waits on `homelab` alone
+  and gates nothing.
+- A snapshot or a render failed.
+
+A PR of documents and tests alone needs no render
+(`lib/path_kinds.py:moves_the_bundle`).
 
 `land.sh` runs `promote.py land-wait <merge commit>`. The wait never follows one
 `promote` run, because GitHub may evict a queued run and a later run may promote a newer commit.
@@ -1106,7 +1117,11 @@ A field the landing never reached reads `-`.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
   another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
   beside `refused` means the PR was closed without merging; it keeps `refused`'s
-  `next=fix-and-rerun`, and backprop's landing signal does not count it. Six more causes
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Cause `head-stale`
+  beside `refused` means master changed a path the PR changes since the run that tested the
+  head `LAND_REQUIRE_HEAD` names. It keeps `next=fix-and-rerun`, because only a new head
+  lands, and the unattended Renovate agent retries on it
+  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Six more causes
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
@@ -1117,9 +1132,9 @@ A field the landing never reached reads `-`.
     - `master-moved` beside `refused` and exit 1: master moved past something the landing
       needs, and a re-run catches up, so `next=rerun`. Either the landing already re-ran from
       a fresh checkout and master moved past its landing code again before the merge, or
-      master changed a path the PR changes since the run that tested its green head. An
-      approved head, or one `LAND_REQUIRE_HEAD` names, needs a new head instead and carries no
-      cause.
+      master changed a path the PR changes since the run that tested its green head. A head
+      that needs replacing does not carry it: an approved one carries no cause, and one
+      `LAND_REQUIRE_HEAD` names carries `head-stale`.
     - `read-failed` beside `refused` and exit 1: a GitHub read or a git fetch still failed
       after its retries, before anything merged. GitHub never answered or refused the
       caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
@@ -1458,9 +1473,10 @@ timer periods plus the unit's `TimeoutStartSec`. Past that deadline the reason s
 
 Decided from the PR's file list right after the merge, before any CI wait: a PR that reaches no
 service tag, no plane a hand applies, no host package and no path outside documents and tests has
-nothing to wait on. A PR that reaches a setup role is a path outside both, so it waits for master CI
-and for a promotion of `homelab` alone, then ends `nothing-to-deploy` in step 4: the host package
-applies the role, and the host wait covers a change to a host's package. The one exception to the early
+nothing to wait on. A PR that reaches a setup role is a path outside both, so it waits for master CI,
+then ends `nothing-to-deploy` in step 4: the host package
+applies the role, and the host wait covers a change to a host's package. So does any PR whose
+bundle renders the same as its first parent's (*Which landings wait on promotion*). The one exception to the early
 decision is a file list GitHub truncated, which is derived from the diff in step 4.
 
 **A document under a role is not a manual apply.** A `.md` — a role's `CLAUDE.md`, a

@@ -104,16 +104,20 @@
             icon: pi-hole.png
             href: {{ services | homepage_href('pihole', domain, '/admin') }}
             description: DNS Ad Blocker
+            # Both Pi-holes, summed over pihole-exporter's `hostname` label.
             widget:
-                type: pihole
-                # DECIDED: hand-written, not homepage_widget_url. pihole's fence is bespoke
-                # (netpol-baseline/builder.py:pihole names homepage), and `homepage_widget` on its
-                # entry would make the callers loop render a second `pihole` policy.
-                url: http://pihole:80
-                version: 6
-                key: {{ pihole_password }}
-                # Dropped: blocked_percent, gravity.
-                fields: [queries, blocked]
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: Queries
+                      query: sum(pihole_dns_queries_today)
+                      format:
+                          type: number
+                    - label: Blocked
+                      query: sum(pihole_ads_blocked_today)
+                      format:
+                          type: number
         - Home Assistant:
             icon: /icons/hass.svg
             href: {{ services | homepage_href('home-assistant', domain) }}

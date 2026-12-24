@@ -335,8 +335,8 @@ daniel-server, so that host's primary checkout is not following master.
   context set or walk bound, or a missing or refused GitHub token.
 - Read `journalctl -t homelab-checkout-sync` on that host for the run's message.
 - One untracked file parks the sync until it moves.
-- On daniel-server a refused token means its SOPS file lacks `homelab_builder_github_token`:
-  `host_secrets.py sync daniel-server` is the repair, and it is operator-only.
+- A refused token means that GitHub no longer accepts `homelab_builder_github_token`. To store a
+  replacement, run `secret.py set homelab_builder_github_token` (**operator-only**).
 
 ### `CheckoutSyncNotReporting`
 
@@ -775,6 +775,8 @@ starts. Batches and the phone host keep the version from before the run.
 
 - Read `journalctl -t claude-update` on the host. It holds the command's output and the version
   the launcher starts.
+- On daniel-server, `not updated` in that line means Prometheus held no good run of daniel-box
+  from the last day. Clear daniel-box's run first, then start daniel-server's.
 - To try again, run `sudo systemctl start homelab-claude-update.service`. A clean run clears the
   alert. Without one, the alert stays until the next Sunday.
 - To go back to an earlier version, follow the component `CLAUDE.md`, *Going back to the Claude
@@ -783,13 +785,13 @@ starts. Batches and the phone host keep the version from before the run.
 ### `ClaudeUpdateNotReporting`
 
 No `claude-update` verdict newer than 612000 seconds reached Prometheus, so nothing confirms that
-the host's Claude Code is still updated. The timer runs every Sunday at 09:30 UTC, and a Sunday
-the host was off is not caught up.
+the host's Claude Code is still updated. The timer runs every Sunday, at 09:30 UTC on daniel-box
+and 11:30 UTC on daniel-server. A Sunday the host was off is not caught up.
 
 - Read `systemctl status homelab-claude-update.timer` and `journalctl -t claude-update` on the
   host. A timer you masked to stay on an old version shows here.
 - Read the `claude-update` file in `/var/lib/node-exporter-textfile/`.
-- If `claude_code_update_enabled` is false on purpose, delete this rule.
+- If `claude_code_update_enabled` is false on purpose, take the host out of this rule's `hosts:`.
 
 ### `ClaudeCloneSyncNotReporting`
 

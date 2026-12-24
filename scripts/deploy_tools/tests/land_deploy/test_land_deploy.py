@@ -1,4 +1,5 @@
-"""Step 4: the fallback's derivation, the verdicts of a landing with no tag, the phase's stamps.
+"""Step 4: the fallback's derivation, whether a landing waits on the promotion, the verdicts of
+one with no tag, the phase's stamps.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_deploy.py
 """
@@ -7,6 +8,7 @@ import pytest
 
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes
 from deploy_tools.land_lib import deploy
+from deploy_tools.land_lib.host_wait import HostTarget
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.landing import Classification
 from deploy_tools.land_lib.tools import Classifier
@@ -78,6 +80,64 @@ def test_a_diff_that_fails_ends_the_landing_naming_the_range(landing):
     with pytest.raises(Outcome) as exc:
         deploy.derive_from_diff(ln)
     assert exc.value.rc == 1 and f"abc..{MERGE_SHA[:12]}" in exc.value.error
+
+
+BUILDER = "k8s/roles/sonarr/builder.py"
+
+
+def _phase(landing, paths, fakes=None, **attrs):
+    """What `deploy_phase` did for a PR changing `paths`: (its Outcome or None, the call names)."""
+    ln, calls = _ready(landing, fakes)
+    ln.classification = Classification(pr_paths=tuple(paths))
+    for name, value in attrs.items():
+        setattr(ln, name, value)
+    try:
+        deploy.deploy_phase(ln)
+    except Outcome as outcome:
+        return outcome, [name for name, *_ in calls]
+    return None, [name for name, *_ in calls]
+
+
+def test_a_pr_whose_bundle_did_not_move_ends_without_waiting_on_a_promotion(landing):
+    outcome, calls = _phase(landing, [BUILDER], Fakes(bundle_moved=False))
+    assert outcome is not None and (outcome.verdict, outcome.rc) == (
+        "nothing-to-deploy",
+        0,
+    )
+    assert "bundle_moved" in calls and "land_wait" not in calls
+
+
+def test_a_pr_whose_bundle_moved_waits_on_the_promotion(landing):
+    _, calls = _phase(landing, [BUILDER], Fakes(bundle_moved=True))
+    assert "land_wait" in calls
+
+
+def test_an_unmoved_bundle_goes_on_to_the_host_wait_when_a_host_package_changed(
+    landing,
+):
+    outcome, calls = _phase(
+        landing,
+        ["hosts/components/ups/files/x.sh"],
+        Fakes(bundle_moved=False),
+        host_targets=[HostTarget("daniel-box")],
+    )
+    assert outcome is None and "land_wait" not in calls
+
+
+@pytest.mark.parametrize(
+    "paths, attrs",
+    [
+        ([BUILDER, "scripts/deploy_tools/promote.py"], {}),
+        ([BUILDER], {"needs_diff": True}),
+        ([BUILDER], {"flux_tags": ["sonarr"]}),
+    ],
+    ids=["promotion-code", "truncated-file-list", "named-by-tags"],
+)
+def test_a_landing_that_an_unmoved_bundle_does_not_excuse_still_waits(
+    landing, paths, attrs
+):
+    _, calls = _phase(landing, paths, Fakes(bundle_moved=False), **attrs)
+    assert "land_wait" in calls and "bundle_moved" not in calls
 
 
 def test_deploy_phase_stamps_the_ledger_and_the_gated_tree(landing):

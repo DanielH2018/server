@@ -231,7 +231,8 @@ from you. `place status` names the ones that do.
   not land the PR. Post the defect on the issue, `place abandon` the batch, and relaunch the
   same issues, which continues the open PR and reviews it again (issue-fanout, *A relaunch
   finishes an open PR on the batch's branch*). `place resume` runs nothing for such a PR until your
-  `land.sh` has run.
+  `land.sh` has run. The same holds for a batch whose unit was killed before its review ended:
+  `status` reads it as `failed`, or as `no-report` after a reboot, and its PR is unreviewed.
 - **A batch ending `needs-input: operator ruling asked` or `needs-input: pass its operator
   step to the operator` waits on the operator, not on you.**
   Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).

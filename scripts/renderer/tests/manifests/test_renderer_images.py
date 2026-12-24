@@ -412,6 +412,31 @@ def test_a_ghcr_ref_that_pulls_always_or_sets_no_policy_is_flagged(out, edit, po
     assert f"imagePullPolicy {policy}," in problem
 
 
+def _built(dockerfile: str) -> dict[str, images.BuiltImage]:
+    return {"app": images.BuiltImage("app", {"Dockerfile": dockerfile}, "")}
+
+
+BUILT_REF = f"{images.GHCR}/app:sha-0123456789ab"
+
+
+@pytest.mark.parametrize(
+    "dockerfile",
+    [
+        "FROM --platform=linux/amd64 base:1\n",
+        "FROM alpine:3 AS fetch\nFROM base:1\nCOPY --from=fetch /a /a\n",
+        "FROM base:1 AS app\nFROM app\n",
+    ],
+)
+def test_a_built_images_app_image_is_the_base_of_its_last_stage(dockerfile):
+    assert images.app_image(f"{BUILT_REF}@{DIGEST}", _built(dockerfile)) == "base:1"
+
+
+@pytest.mark.parametrize("built", [{}, _built("ARG B\nFROM $B\n"), _built("RUN x\n")])
+def test_a_built_image_with_no_known_base_is_refused(built):
+    with pytest.raises(RenderError):
+        images.app_image(BUILT_REF, built)
+
+
 def test_the_ghcr_prefix_is_where_ci_images_pushes():
     assert f"{images.GHCR}/nut:sha-0" == ci_images.ref("nut", "sha-0")
 

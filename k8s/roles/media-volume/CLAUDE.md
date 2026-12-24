@@ -5,8 +5,8 @@ mount it whole at `/data` (`scripts/renderer/builders/servarr.py:deployment`), q
 slskd mount `torrents/` (`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_torrents_subpath`),
 and they must all see **one** filesystem or *arr imports silently become copies instead of
 hardlinks. bazarr and jellyfin mount only `media/`. navidrome mounts only
-`media/music`, read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`),
-and slskd mounts it read-only too. No route — infra role, no Deployment of its own.
+`media/music`, read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`).
+No route — infra role, no Deployment of its own.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

@@ -166,6 +166,8 @@ class Fakes:
     # so.
     k8s_tags: dict[str, set[str] | Exception] = field(default_factory=dict)
     host_targets: list[Any] = field(default_factory=list)
+    # Whether the merge commit's bundle differs from its first parent's.
+    bundle_moved: bool = True
     host_wait_outcome: tuple[str, int, str] | None = None
     # What `tools.land_wait` returns, one entry per call.
     land_wait: list[WaitResult] = field(

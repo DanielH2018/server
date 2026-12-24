@@ -352,7 +352,7 @@ groups:
       # 612000s is a week plus two hours. The absent arm carries the 28-day history guard, because no
       # file exists until the first Sunday after a host's package installs the timer.
       - alert: ClaudeUpdateFailed
-        hosts: [daniel-box]
+        hosts: [daniel-box, daniel-server]
         expr: homelab_check_success{check="claude-update",origin="${host}"} == 0
         labels:
           severity: warning
@@ -361,11 +361,12 @@ groups:
           summary: '${host}: the weekly Claude Code update failed.'
           description: >-
             claude-update on ${host} ended with status=down: `claude update` failed, ran past its
-            limit, or left a version that does not start. Batches keep the version from before
-            the run. Read `journalctl -t claude-update` on ${host}.
+            limit, or left a version that does not start. On daniel-server it can also mean
+            no good daniel-box run. Batches keep the version from before the run. Read
+            `journalctl -t claude-update` on ${host}.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
       - alert: ClaudeUpdateNotReporting
-        hosts: [daniel-box]
+        hosts: [daniel-box, daniel-server]
         expr: |
           (
               time() - homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"} > 612000

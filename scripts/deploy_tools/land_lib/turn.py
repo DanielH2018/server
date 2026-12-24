@@ -555,11 +555,8 @@ def _wait(
     new run starts. A poll that leaves the draft with no grant writes why as the state
     record's `reason`. Each poll with a draft first lets `ln.refuse_before_turn` end the
     landing `merge-conflict`, for a head that conflict found under the grant has reached
-    master. The grant ends with this wait. The first such poll for a draft head on
-    `TURN_HOST` also starts that head's host test run, which only logs (`host_tests.py`).
-    Each poll adds its seconds
-    to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
-    it, still records the wait.
+    master. The grant ends with this wait. Each poll adds its seconds to `ln.ledger.turn_wait`
+    as it passes, so a landing that ends during the wait, or after it, still records the wait.
 
     Args:
         place: This landing's place, which keeps its ticket from one wait to the next.
@@ -628,13 +625,6 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
-            if (
-                draft
-                and draft != ln.host_tests_head
-                and is_turn_host(ln.tools.hostname())
-            ):
-                ln.host_tests_head = draft
-                ln.tools.host_tests(o.pr, draft, o.primary)
             if draft and ln.start_ahead:
                 ln.give_up_next, no_next = ln.start_ahead(me, others)
                 ahead = ln.give_up_next and ln.ahead_run

@@ -8,6 +8,9 @@ which reads imports statically (function-level ones included) and resolves first
 from `pythonpath`. An import it cannot resolve there is third-party, and its distribution must
 be in that closure.
 
+The same trace holds each repo file `promote.yml`'s scripts import to
+`bundle_moved.PROMOTION_CODE`, the paths whose change keeps a landing waiting on a promotion.
+
 Run: uv run pytest tests/repo/ci_workflows/test_promote_runtime_imports.py
 """
 
@@ -22,6 +25,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from _workflow_rows import PROMOTE, load, steps
+from deploy_tools.land_lib.bundle_moved import runs_in_promotion
 
 PYPROJECT = REPO / "pyproject.toml"
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
@@ -52,6 +56,7 @@ CHILD_ENTRIES = {
     ),
     "scripts/validate/render_diff_gates.py": ("scripts/renderer/homelab_render.py",),
 }
+LOCAL_ACTION = re.compile(r"\$/(\.github/actions/[\w-]+)")
 SCRIPT = re.compile(r"\bpython\s+(?:\\\s+)?(scripts/[\w/]+\.py)\b")
 
 
@@ -73,12 +78,24 @@ def no_dev_jobs(workflow: dict) -> dict[str, dict]:
     }
 
 
-def no_dev_entries() -> set[str]:
+def action_steps(job: dict) -> list[dict]:
+    """The job's steps, with those of each composite action it calls from this repository."""
+    found = []
+    for step in steps(job):
+        found.append(step)
+        if m := LOCAL_ACTION.fullmatch(str(step.get("uses", ""))):
+            found += action_steps(load(f"{m[1]}/action.yml")["runs"])
+    return found
+
+
+def no_dev_entries(
+    workflows: tuple[Path | str, ...] = (PROMOTE, CI_WORKFLOW),
+) -> set[str]:
     """Every repo script a `run:` step of a UV_NO_DEV job invokes through `python`."""
     found = set()
-    for path in (PROMOTE, CI_WORKFLOW):
+    for path in workflows:
         for job in no_dev_jobs(load(path)).values():
-            for step in steps(job):
+            for step in action_steps(job):
                 found.update(SCRIPT.findall(str(step.get("run", ""))))
     for entry in list(found):
         found.update(CHILD_ENTRIES.get(entry, ()))
@@ -114,11 +131,27 @@ def _search_path(entries: list[Path]) -> list[str]:
     return [*{str(e.parent) for e in entries}, *first_party, *stdlib]
 
 
-def third_party_imports(entries: list[Path]) -> dict[str, set[str]]:
-    """Map each distribution the entries' import closure needs to the modules that pull it in."""
+def _trace(entries: list[Path]) -> modulefinder.ModuleFinder:
     finder = modulefinder.ModuleFinder(path=_search_path(entries))
     for entry in entries:
         finder.run_script(str(entry))
+    return finder
+
+
+def first_party_files(entries: list[Path]) -> set[str]:
+    """The repo files in the entries' import closure, the entries included."""
+    named = (getattr(m, "__file__", None) for m in _trace(entries).modules.values())
+    files = {Path(name) for name in named if name}
+    return {
+        path.relative_to(REPO).as_posix()
+        for path in files | set(entries)
+        if path.is_relative_to(REPO / "scripts") or path.is_relative_to(REPO / "hosts")
+    }
+
+
+def third_party_imports(entries: list[Path]) -> dict[str, set[str]]:
+    """Map each distribution the entries' import closure needs to the modules that pull it in."""
+    finder = _trace(entries)
     owners = importlib.metadata.packages_distributions()
     needed: dict[str, set[str]] = {}
     for module, importers in finder.badmodules.items():
@@ -172,3 +205,14 @@ def test_a_dev_only_import_is_flagged(tmp_path):
     script.write_text("import yaml\n\n\ndef load():\n    import requests\n")
     found = problems([script], allowed_distributions())
     assert any(line.startswith("requests is imported") for line in found), found
+
+
+def test_every_file_a_promotion_runs_keeps_its_landing_waiting():
+    entries = [REPO / entry for entry in no_dev_entries((PROMOTE,))]
+    files = first_party_files(entries)
+    assert {
+        "scripts/deploy_tools/promote_lib/wait.py",
+        "hosts/lib/ci_verdict.py",
+    } <= files
+    missed = {path for path in files if not runs_in_promotion([path])}
+    assert not missed, f"add their directory to bundle_moved.PROMOTION_CODE: {missed}"

@@ -130,7 +130,7 @@ request, and two of the requested stats do not exist: the Karakeep widget has no
 count (`bookmarks` and `archived` are the two numbers it subtracts from, and no widget type here
 can express arithmetic), and the `peanut` widget names its two `battery_charge` and `ups_status`.
 
-Three tiles take a different shape. The Home Assistant widget has no `fields:` at all — its
+Four tiles take a different shape. The Home Assistant widget has no `fields:` at all — its
 `custom:` entries ARE the blocks, so pruning it means deleting entries. The Headlamp tile's
 blocks come from `mappings:` paired positionally to the PromQL operands in `defaults/main.yml`,
 so pruning it means editing both files together. The Karma tile carries two `customapi`
@@ -141,6 +141,12 @@ Alertmanager and never Prometheus. Karma's API ignores the config's `filters.def
 request sends that list itself, and
 `tests/services/homepage/test_homepage_karma_tile.py::test_each_tile_request_sends_karmas_default_filters`
 holds the two equal.
+
+The Pi-hole tile is a `prometheusmetric` widget with one query per block. Each query sums
+`pihole-exporter`'s series over both Pi-holes, because each one counts only the lookups it
+answered. Both counts cover Pi-hole's own 24-hour summary window. The tile is blank while
+Prometheus is down. ENFORCED by
+`tests/services/homepage/test_homepage_pihole_tile.py`.
 
 The `::after` rename in `custom.css.j2` uses `font-size: 0` rather than `visibility: hidden`,
 because the box must be sized by the NEW text: "Battery Charge" wrapped to two lines in an 85px
@@ -223,11 +229,12 @@ To check a change against the monitor, size a `homelab-ui` page to 1536x779, add
 `html { font-size: 18px }`, and compare `#inner_wrapper`'s `scrollHeight` against its
 `clientHeight`. The page itself never scrolls: `#inner_wrapper` does.
 
-## `custom.js` refreshes every widget each 5 minutes, because nine tiles have no timer
+## `custom.js` refreshes every widget each 5 minutes, because eight tiles have no timer
 
 In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
-`refreshInterval`. The Headlamp, Karma, Home Assistant and calendar widgets pass one. The Pihole,
-Karakeep, `FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
+`refreshInterval`. The Headlamp, Karma, Pi-hole, Home Assistant and calendar widgets pass
+one. The Karakeep,
+`FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
 do not, and no config key adds one. They fetch again only when SWR, Homepage's data library,
 hears `focus` on `window` or `visibilitychange` on `document`.
 
@@ -298,8 +305,9 @@ This section and the three after it hold the full reasons behind the role doc's 
   key adds homepage to the entry's fence, and `homepage_widget_url` builds the URL only for an
   entry carrying it (`scripts/renderer/template_filters/homepage_tiles.py`, #3691). ENFORCED on the
   rendered URLs by `tests/services/homepage/test_homepage_tiles_filter.py`. So a widget also
-  deploys the target's fence. Headlamp's and pihole's widgets are the two exceptions, each
-  behind a `DECIDED:` marker in `services.yaml.j2`.
+  deploys the target's fence. Headlamp's and Pi-hole's widgets are the
+  exceptions: they read Prometheus, whose fence names homepage itself
+  (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A layout entry matches a group by NAME, and an unmatched one is silently dead.** `layout:`
   in `templates/config/settings.yaml.j2` and the group headings in `services.yaml.j2` are two
   lists that must agree. A layout key naming no group does nothing; a group with no layout key
@@ -344,7 +352,7 @@ This section and the three after it hold the full reasons behind the role doc's 
   for a different reason: it has no IngressRoute at all.
 - **The pod needs no startup hook.** The browser-tab section above has the measurement.
 
-## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
+## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
 
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
@@ -361,10 +369,8 @@ This section and the three after it hold the full reasons behind the role doc's 
   too, because the tag takes the default deletion policy.
 - **The config Secret substitutes from `homelab-cluster-vars`.** Every credential the widgets
   use is a `${<key>}` placeholder in the published render. Flux substitutes the values from
-  the `homelab-cluster-vars` Secret, which it decrypts from
-  `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
+  the `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a
   rotated value is live before homepage reconciles. The renderer stamps a restart checksum on
-  the Deployment, so a changed value or a config edit rolls the pod. A rotation of one of
-  those keys reaches homepage only through `cluster_vars.py write`. Only the operator
-  runs it, after a rotation; the new value and the cluster file land in one commit. `secret_rotation.py consumers
-  <key>` names every role that reads it.
+  the Deployment, so a changed value or a config edit rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps for a new
+  value.

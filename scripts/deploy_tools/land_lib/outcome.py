@@ -101,7 +101,12 @@ class Cause(StrEnum):
     also rides beside one whose green head reached the merge after master changed a path the
     PR changes (`stale_base.refuse_stale_overlap`). Nothing merged, and the same command
     re-runs from a newer checkout, or updates the branch first. A head the operator approved
-    or `LAND_REQUIRE_HEAD` names carries no cause there: it needs a new head.
+    carries no cause there: it needs a new head and a new approval.
+
+    `head-stale` rides beside that second refusal when `LAND_REQUIRE_HEAD` names the head, so
+    the same command would be refused again. The caller updates the branch, checks the new head
+    and re-runs with it. The unattended Renovate lander reads it
+    (`hosts/components/renovate-agent/files/land_renovate_pr.py`).
 
     `read-failed` rides beside a `refused` with exit 1 when a GitHub read or a git fetch still
     failed after its retries and nothing has merged. GitHub never answered or refused the
@@ -125,6 +130,7 @@ class Cause(StrEnum):
     UPDATER_NOT_DUE = "updater-not-due"
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
+    HEAD_STALE = "head-stale"
     READ_FAILED = "read-failed"
     NEEDS_APPROVAL = "needs-approval"
     PR_CLOSED = "pr-closed"

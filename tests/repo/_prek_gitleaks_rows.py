@@ -9,6 +9,10 @@ _PREK = "prek.toml"
 _COMMIT_ONLY = ["pre-commit"]
 _NAMED_REMOTE_HOOK = "trailing-whitespace"
 _MIN_UV_ENTRIES = 15
+_REMOTE_FIXERS = frozenset(
+    {"trailing-whitespace", "end-of-file-fixer", "mixed-line-ending"}
+)
+_MIN_REWRITING_HOOKS = 8
 
 
 def _prek_hooks(text: str, *, remote: bool) -> list[dict]:
@@ -55,8 +59,35 @@ def _unfrozen_offence(subject: Subject) -> list[str]:
     ]
 
 
-def _local_hook(entry: str) -> str:
-    return f'[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "a"\nentry = "{entry}"\n'
+def _rewrites(hook: dict) -> bool:
+    """Whether a hook writes tracked files, by its id, its entry and its arguments."""
+    words = [*str(hook.get("entry", "")).split(), *hook.get("args", [])]
+    return (
+        hook.get("id") in _REMOTE_FIXERS
+        or any(word.startswith(("--fix", "--tighten")) for word in words)
+        or (words[-2:] == ["ruff", "format"])
+        or any(word.endswith("/doc_values.py") for word in words)
+    )
+
+
+def _late_rewriter_offence(subject: Subject) -> list[str]:
+    hooks = [
+        hook
+        for remote in (True, False)
+        for hook in _prek_hooks(subject.text, remote=remote)
+    ]
+    readers = [h["priority"] for h in hooks if "priority" in h and not _rewrites(h)]
+    return [
+        f"hook {hook['id']!r} rewrites files at priority {hook['priority']}, and hooks that "
+        f"read them start at {min(readers)}"
+        for hook in hooks
+        if _rewrites(hook) and "priority" in hook and hook["priority"] >= min(readers)
+    ]
+
+
+def _local_hook(entry: str, priority: int | None = None) -> str:
+    rank = "" if priority is None else f"priority = {priority}\n"
+    return f'[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "a"\nentry = "{entry}"\n{rank}'
 
 
 _REMOTE_REPO = '[[repos]]\nrepo = "https://example.invalid/hooks"\nrev = "v1"\n'
@@ -126,6 +157,36 @@ PREK_UV_ENTRIES_ARE_FROZEN = Census(
     min_matches=_MIN_UV_ENTRIES,
     red=(Subject(_PREK, _local_hook("uv run python x.py")),),
     green=(Subject(_PREK, _local_hook("uv run --frozen python x.py")),),
+    must_find=frozenset({_PREK}),
+)
+
+_READER = _local_hook("uv run --frozen ruff check", 100)
+
+PREK_REWRITES_BEFORE_IT_READS = Census(
+    name="a-prek-hook-that-rewrites-files-runs-before-the-ones-that-read-them",
+    reason=(
+        "Hooks of one `priority` run side by side. A hook that rewrites a file while another "
+        "reads it gives the reader half a file, or a verdict on text the commit no longer "
+        "holds. A hook with no `priority` takes its place in prek.toml as one, so it runs "
+        "before the groups."
+    ),
+    files=lambda: tracked(_PREK),
+    offence=_late_rewriter_offence,
+    count=lambda subject: sum(
+        _rewrites(hook)
+        for remote in (True, False)
+        for hook in _prek_hooks(subject.text, remote=remote)
+    ),
+    min_matches=_MIN_REWRITING_HOOKS,
+    red=(
+        Subject(_PREK, _READER + _local_hook("uv run python gen.py --fix", 100)),
+        Subject(_PREK, _READER + _local_hook("uv run ruff format", 101)),
+    ),
+    green=(
+        Subject(_PREK, _READER + _local_hook("uv run python gen.py --fix", 50)),
+        Subject(_PREK, _READER + _local_hook("uv run python gen.py --fix")),
+        Subject(_PREK, _READER + _local_hook("uv run ruff format --check", 100)),
+    ),
     must_find=frozenset({_PREK}),
 )
 

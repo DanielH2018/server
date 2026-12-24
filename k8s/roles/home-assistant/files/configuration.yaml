@@ -2,7 +2,7 @@
 # zeroconf), which finds nothing under pod networking. mobile_app carries every
 # notify.mobile_app_* call; history, logbook and energy pull in the recorder.
 # DECIDED: list default_config's dependencies explicitly rather than load default_config. The list
-# does not follow an HA bump, so tests/test_configuration_lists_default_config.py fails on each
+# does not follow an HA bump, so tests/ha_config/test_configuration_lists_default_config.py fails on each
 # bump until the pinned version's default_config manifest is re-read and any new dependency added.
 assist_pipeline:
 cloud:
@@ -123,7 +123,7 @@ adaptive_lighting:
     only_once: true
     transition: 45
 
-# The 19 `threshold` binary sensors behind the bedroom_threshold_alert automation.
+# The `threshold` binary sensors behind the bedroom_threshold_alert automation.
 binary_sensor: !include thresholds.yaml
 
 # HA Jinja stays out of configuration.yaml, whose validator rejects a Jinja marker.

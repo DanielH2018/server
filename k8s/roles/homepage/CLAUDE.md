@@ -30,7 +30,7 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   long-open tab shows a checked-off or rescheduled task on its old day too. Flux substitutes
   `${…}` in this Secret, so the script holds no dollar-brace. ENFORCED by
   `tests/services/homepage/test_homepage_reload_on_return.py`.
-- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Nine
+- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Eight
   tiles and the weather have no timer of their own. Keep the weather's `cache:` in
   `widgets.yaml.j2` below that interval. ENFORCED by
   `tests/services/homepage/test_homepage_refreshes_widgets.py`.
@@ -65,8 +65,9 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
   adds homepage to the target's fence and builds the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's and pihole's widgets are
-  the two exceptions, each behind a `DECIDED:` marker in `services.yaml.j2`.
+  `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's and Pi-hole's
+  widgets are the exceptions: they read Prometheus, whose fence names homepage itself
+  (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A `layout:` key in `settings.yaml.j2` matches a group in `services.yaml.j2` by NAME.** An
   unmatched one is silently dead, so edit both files together.
 - **`fields:` takes upstream's block names, and drops an unknown name silently.**
@@ -97,12 +98,12 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   no settings: check the `homepage-config` Secret and the `seed-config` initContainer.
   `docs/services/homepage-widgets-and-layout.md` has the measurement.
 
-## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
+## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
 
 - **`k8s_autodeploy` decides only whether Renovate automerges the image bump.**
 - **Dropping the ClusterRole or ClusterRoleBinding from `k8s/roles/homepage/builder.py:rbac`
   deletes it live** at
   the next promotion.
-- **A rotated widget credential reaches homepage only through `cluster_vars.py write`.** The
-  config Secret holds `${<key>}` placeholders that Flux substitutes from
-  `homelab-cluster-vars`. `secret_rotation.py consumers <key>` names every role that reads it.
+- **The config Secret holds a `${<key>}` placeholder for each widget credential.** Flux
+  substitutes the values from `homelab-cluster-vars`. `docs/deploy/secret-rotation.md`,
+  *Rotating a value the cluster reads*, has the steps for a new value.

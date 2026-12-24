@@ -190,7 +190,7 @@ into the running pod (target slice D5, step 26).
 
 **Rotating a password means minting its digest too.** Each user's argon2 digest is its own SOPS
 key, `authelia_password_argon2` and its two siblings, and the role renders those, never the
-plaintext. So `sops set authelia_password` followed by an ordinary deploy changes nothing: the
+plaintext. So `secret.py set authelia_password` followed by an ordinary deploy changes nothing: the
 recap is green and the portal goes on accepting the old password. The operator-only procedure,
 *Authelia user passwords* in `docs/deploy/secret-rotation.md`, mints and validates the new digest and
 stores it beside the plaintext.

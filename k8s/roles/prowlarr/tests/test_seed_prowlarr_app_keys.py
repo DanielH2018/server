@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 import seed_prowlarr_app_keys as seed
-from _helpers import copy_digest_inputs
+from _helpers import copy_digest_inputs, rotate_secret
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -212,9 +212,9 @@ def test_prowlarr_verify_waits_on_every_app_whose_secret_the_job_reads(bundle):
 def _render_tree_copy(
     tree, stubs, rotate: str | None = None, edit_deployment: bool = False
 ) -> dict[str, list[dict]]:
-    """`_render` over a copy of the roles it reads and `cluster-vars.source`.
+    """`_render` over a copy of the roles it reads and of the digest inputs.
 
-    With `rotate`, that key's ciphertext digest is replaced first, as a rotation replaces it.
+    With `rotate`, that key is rotated in the copy first.
     With `edit_deployment`, prowlarr's Deployment renders another log level.
     """
     for role in (TAG, "arr-notification"):
@@ -225,13 +225,8 @@ def _render_tree_copy(
         assert 'ctx["prowlarr_k8s_log_level"]' in text
         builder.write_text(text.replace('ctx["prowlarr_k8s_log_level"]', '"trace"'))
     copy_digest_inputs(tree)
-    source = tree / "secrets" / "cluster-vars.source"
     if rotate:
-        lines = source.read_text().splitlines()
-        (row,) = [n for n, line in enumerate(lines) if line.startswith(f"{rotate} ")]
-        key, _digest, *rest = lines[row].split()
-        lines[row] = " ".join([key, "0" * 64, *rest])
-        source.write_text("\n".join(lines) + "\n")
+        rotate_secret(tree, rotate)
     return _render(stubs, roles=tree / "k8s" / "roles")
 
 

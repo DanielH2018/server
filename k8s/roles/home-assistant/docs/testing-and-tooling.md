@@ -7,6 +7,18 @@ out of the role doc so the inject hook stops truncating it (#2989).
 
 ## What is unit-tested, and the convention that keeps it that way
 
+**`tests/` is grouped by subject,** and a new test module goes in the group for its subject:
+
+- `lighting/`: the lights, Adaptive Lighting and the Tap Dial.
+- `wake_and_sleep/`: the wake ramp, the morning reset, bedtime and Sleep.
+- `climate/`: the fan, the purifier and the window advice.
+- `alerts/`: the notifications, the thresholds and the outage alerts.
+- `ha_config/`: `configuration.yaml`, the dashboard and the integrations.
+- `harness/`: the Jinja harness itself, and the check that every macro has a test.
+
+`home_sim.py`, `fake_home.py` and `jinja_harness.py` stay at the root of `tests/`, where every group
+imports them by bare name.
+
 **Bedroom Jinja math is unit-tested** (`tests/`, run via `uv run pytest` and CI's `pytest`
 job — wired in `pyproject.toml` `testpaths`). The bug-prone computed logic lives in
 pure `custom_templates/{fan,lighting}.jinja` macros; entity and time reads (`states()`,
@@ -103,7 +115,7 @@ the away-hold's store and flush: it fires one `hold` event for a test alert, the
 you were out (1)" digest and `sensor.bedroom_held_alerts` ends at 0. Neither scenario reaches
 `bedroom_notify`'s own away gate, which needs a real `person.daniel != home`, set in Developer
 Tools → States, because no service sets arbitrary entity state. The routing that gate feeds is
-the `notify_route` macro, covered by `tests/test_notify_macros.py`. The harness is inert until you press Run, and
+the `notify_route` macro, covered by `tests/alerts/test_notify_macros.py`. The harness is inert until you press Run, and
 the test-only direct light writers (`bedroom_preview_wake`, and `bedroom_run_scenario` via the
 nightlight `scene.turn_on`) are declared in `state/sanctioned_writers.yml`. Phase 2 also
 extracted the away/arrive selection into tested macros (`away_items_label`,

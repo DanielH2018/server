@@ -16,11 +16,11 @@ from email.message import Message
 import pytest
 
 import traefik_bouncer_key_precheck as precheck
+from _helpers import copy_digest_inputs, rotate_secret
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
@@ -30,7 +30,6 @@ from renderer.tests._job_census import problems
 TAG = "traefik"
 PRECHECK = f"{TAG}-precheck"
 SWITCH = "traefik_k8s_bouncer_key_precheck"
-ROTATED_VAR = "crowdsec_k8s_bouncer_api_key"
 ENV = {"LAPI_URL": "http://crowdsec:8080/", "BOUNCER_KEY": "k3y"}
 DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
@@ -93,8 +92,8 @@ def stubs(tmp_path_factory):
     return load_stubs(path)
 
 
-def _render_copy(tmp_path, stubs, switch: str = "true", key_digest: str | None = None):
-    """The render of a copy of the role with the switch set, and the key's digest replaced."""
+def _render_copy(tmp_path, stubs, switch: str = "true", rotate: bool = False):
+    """The render of a copy of the role with the switch set, and with the key rotated."""
     tree = tmp_path
     role = tree / "k8s" / "roles" / TAG
     shutil.copytree(K8S_ROLES / TAG, role)
@@ -105,14 +104,9 @@ def _render_copy(tmp_path, stubs, switch: str = "true", key_digest: str | None =
     shutil.copytree(
         K8S_ROLES / "crowdsec" / "files", role.parent / "crowdsec" / "files"
     )
-    (tree / "secrets").mkdir()
-    source = (SECRETS / "cluster-vars.source").read_text()
-    if key_digest is not None:
-        source, count = re.subn(
-            rf"^{ROTATED_VAR} \S+$", f"{ROTATED_VAR} {key_digest}", source, flags=re.M
-        )
-        assert count == 1
-    (tree / "secrets" / "cluster-vars.source").write_text(source)
+    copy_digest_inputs(tree)
+    if rotate:
+        rotate_secret(tree, "crowdsec_k8s_bouncer_api_key")
     defaults = role / "defaults" / "main.yml"
     text = defaults.read_text()
     assert f"{SWITCH}: true" in text
@@ -178,7 +172,7 @@ def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on)
 
 def test_a_key_rotation_renames_the_job(switched_on, stubs, tmp_path):
     """A Job that kept its name would satisfy `dependsOn` with the old key's pass."""
-    rotated = _render_copy(tmp_path, stubs, key_digest="0" * 64)
+    rotated = _render_copy(tmp_path, stubs, rotate=True)
     before = _job(switched_on[PRECHECK])["metadata"]["name"]
     assert _job(rotated[PRECHECK])["metadata"]["name"] != before
 

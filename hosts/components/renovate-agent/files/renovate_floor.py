@@ -80,7 +80,8 @@ def on_floor(path: str, floor: tuple[str, ...]) -> bool:
     return False
 
 
-def _changed_lines(patch: str) -> tuple[list[str], list[str]]:
+def changed_lines(patch: str) -> tuple[list[str], list[str]]:
+    """The lines a REST `patch` removes and the lines it adds, in order."""
     removed = [line[1:] for line in patch.splitlines() if line.startswith("-")]
     added = [line[1:] for line in patch.splitlines() if line.startswith("+")]
     return removed, added
@@ -103,7 +104,7 @@ def digest_only(entry: dict) -> bool:
 
 
 def _only_digests_move(patch: str, line_shape: re.Pattern[str]) -> bool:
-    removed, added = _changed_lines(patch)
+    removed, added = changed_lines(patch)
     if not removed or len(removed) != len(added):
         return False
     for old, new in zip(removed, added, strict=True):
@@ -301,8 +302,22 @@ class Routine:
 
 def soak_passed(statuses: list[CommitStatus]) -> bool:
     """Whether the head carries Renovate's own passed soak status; an absent one is False."""
-    present = any(status.context == SOAK_CONTEXT for status in statuses)
-    return present and not soak_problem(statuses)
+    return _has_soak(statuses) and not soak_problem(statuses)
+
+
+def soak_kept(refused: list[CommitStatus], rebuilt: list[CommitStatus]) -> bool:
+    """Whether a rebuilt head's soak status allows a retry of the head it replaced.
+
+    A status the rebuilt head carries must be Renovate's own passed one. An absent one is allowed
+    only when the refused head carried none either.
+    """
+    if _has_soak(refused) or _has_soak(rebuilt):
+        return soak_passed(rebuilt)
+    return True
+
+
+def _has_soak(statuses: list[CommitStatus]) -> bool:
+    return any(status.context == SOAK_CONTEXT for status in statuses)
 
 
 def pusher_problem(events: list[dict], head: str) -> str:

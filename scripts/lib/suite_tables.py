@@ -6,8 +6,8 @@ says how many seconds each takes on a CI runner. Neither is in git. The `tables`
 artifact `STORE_ARTIFACT`. `fetch` copies the newest one stored from master into the
 gitignored directory `TABLES_DIR` of a checkout.
 
-An artifact, not an Actions cache: a CI job reads it with its own `GITHUB_TOKEN`, and a
-landing on daniel-box reads it with `gh`. A cache is readable only inside Actions.
+An artifact, not an Actions cache: a CI job reads it with its own `GITHUB_TOKEN`, and
+`affected_tests.py select` reads it on a host with `gh`. A cache is readable only inside Actions.
 
 A fetch costs three GitHub REST calls: the listing here, then the two `gh run download`
 makes. It never raises, and a checkout with no table runs every test.

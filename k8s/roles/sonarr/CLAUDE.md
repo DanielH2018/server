@@ -128,8 +128,8 @@ conventions.
 Sonarr v5 migrates the database one way: migration 207 moves the size limits into the quality
 profiles and drops their old columns. A v4 image therefore needs a v4 database, and no volume
 restore point from before v5 is left. The move to v5 was on 2026-11-25. On 2026-12-21 the oldest
-B2 backup of `sonarr-config` was from 2026-12-12, and the `sonarr-snapshot` Job keeps the newest
-three snapshots.
+B2 backup of `sonarr-config` was from 2026-12-12. On 2026-12-24 the oldest copy the
+`sonarr-snapshot` Job kept was from 2026-12-23.
 
 - **To undo a bad v5 revision,** follow `docs/recovery/drills/volume-snapshot-drills.md`,
   *Branch 1*. It puts back the volume and the image together, and it is operator-only.

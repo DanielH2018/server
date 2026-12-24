@@ -40,13 +40,3 @@ def test_slskd_deletes_a_download_only_after_30_days():
         yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
     )
     assert options["retention"]["files"] == {"complete": 30 * 24 * 60}
-
-
-def test_upload_limits_sit_under_transfers_where_slskd_026_reads_them():
-    configmap = _render("configmap-options.yaml")
-    options: dict = as_object(
-        yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
-    )
-    # slskd 0.26 exits "Invalid configuration" on a top-level `global` or `groups` key.
-    assert not {"global", "groups"} & options.keys()
-    assert options["transfers"]["upload"]["slots"] >= 1

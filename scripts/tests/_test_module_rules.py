@@ -18,7 +18,7 @@ import ast
 import re
 from pathlib import Path
 
-from _row_table import parse, tracked
+from _row_table import nodes, parse, tracked
 from _bootstrap_eval import is_pytest_only
 
 # Every `testpaths` entry that holds Python, plus `.claude/tests`.
@@ -92,7 +92,7 @@ def raw_git_calls(source: str) -> list[str]:
     if "subprocess" not in source:
         return []
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if not (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
@@ -183,7 +183,7 @@ def handwritten_executables(source: str) -> list[str]:
     if "chmod" not in source:
         return []
     found = []
-    for scope in ast.walk(parse(source)):
+    for scope in nodes(parse(source)):
         if not isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef | ast.Module):
             continue
         writes = [
@@ -223,7 +223,7 @@ def handbuilt_path_prefixes(source: str) -> list[str]:
     the subject's own environment rather than a prefix, and is not a hit.
     """
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if not isinstance(node, ast.JoinedStr | ast.BinOp):
             continue
         text = ast.unparse(node)
@@ -256,7 +256,7 @@ def unbounded_launches(source: str) -> list[str]:
     of it to demand here.
     """
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if isinstance(node, ast.ImportFrom) and node.module == "subprocess":
             found += [
                 f"from subprocess import {alias.name}"

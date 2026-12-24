@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import PR, Killed, _finding, _pipeline, _report, kill_in
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
 
@@ -127,6 +127,23 @@ def test_a_ci_fix_no_review_passed_is_not_landed_by_a_second_resume(tmp_path, re
     pipeline, run = _held_ci_fix(tmp_path, red, landed="20261203-235959")
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: the review of the CI fix did not complete")
+    assert _phases(run) == [] and not _landings(run)
+
+
+@pytest.mark.parametrize("phase", ["ci-fix", "review"])
+def test_a_ci_fix_whose_unit_was_killed_before_its_review_ended_is_not_landed(
+    tmp_path, phase
+):
+    first, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    kill_in(first, run, phase)
+    with pytest.raises(Killed):
+        review_unit.run(first, [RESUME_FLAG])
+    second, run = _ended(tmp_path, [], red=False)
+    report = review_unit.run(second, [RESUME_FLAG])
+    assert report["result"].startswith(
+        "needs input: the batch's unit stopped before its review of the CI fix ended."
+    )
+    assert report["ran_nothing"]
     assert _phases(run) == [] and not _landings(run)
 
 

@@ -605,10 +605,8 @@ from issue to done. It is the measurement the cycle has.
       `outcome.py`, verdict to next action: done, re-run, wait for a named source, fix and
       re-run, or the operator. The fan-out reads the field instead of restating the verdicts,
       and a session reads it from `cc-wait land`.
-    - **Into the landing:** a draft joins the line with a recorded pre-flight result for its
-      head ([#10521](https://github.com/DanielH2018/server/issues/10521)). The result is
-      advisory: ADR-0032 replayed 19 hosted-red runs on the host, and the host read some
-      green for four separate causes. A red result still names a PR before it costs a turn.
+    - **Into the landing:** nothing beyond the PR. A recorded pre-flight result for a draft's
+      head was tried and removed (*Tried and removed: a waiting draft's tests on daniel-box*).
     - **Back to implementation:** the fan-out's launch gate reads the depth of the landing
       queue, so a deep queue slows new batches.
     - **One read model:** `pipeline_timeline.py` gains the landings for each PR and the time
@@ -737,10 +735,10 @@ therefore starts a run under the `next` grant only while the jobs in flight leav
 one run's peak, so pipelining adds no demand past the cap. A replay of 2026-11-28 from
 14:52 to 21:00 UTC without that rule peaked at 41 jobs.
 
-Local work does help in one place, before the queue. A draft's first CI verdict comes at its
-turn, and eleven landings ended `pr-ci-red` on 2026-11-27. A pre-flight on the session's own
-host ([#10521](https://github.com/DanielH2018/server/issues/10521)) names a red PR before it
-costs a turn. Its result is advisory, by ADR-0032.
+Local work before the queue helped little. A draft's first CI verdict comes at its
+turn, and eleven landings ended `pr-ci-red` on 2026-11-27, so a trial ran a waiting draft's
+tests on daniel-box. It flagged about 5% of the landings that failed in CI (*Tried and
+removed: a waiting draft's tests on daniel-box*).
 
 ### What would use the turn better, in order
 
@@ -756,8 +754,8 @@ costs a turn. Its result is advisory, by ADR-0032.
    *The `hooks` and `host_packages` jobs run two legs each*, has the split. A run with a host
    change stays near 400 s, because the build job and `upgrade_path` run in series
    ([#10591](https://github.com/DanielH2018/server/issues/10591)).
-1. **Stop spending turns on landings that cannot merge.** The pre-flight, and the `next=`
-   field that tells a session what a failed landing needs.
+1. **Stop spending turns on landings that cannot merge.** The `next=` field tells a session
+   what a failed landing needs.
 1. **Overlap the next batch's run with this batch's run and merges** (slice 7, built), and
    let a batch run its CI while a serial landing deploys.
 
@@ -766,15 +764,6 @@ costs a turn. Its result is advisory, by ADR-0032.
 `docs/archive/landing-speed.md` is the measurement record behind this page. Its open options
 live here. Each is ranked by the turn time it frees against the complexity it adds.
 
-1. **Run a draft's affected tests on daniel-box while its landing waits for the turn**
-   ([#11256](https://github.com/DanielH2018/server/issues/11256)). A `prek`-only check on
-   drafts would have caught none of the 2026-11-27 red landings, because every red was a
-   `pytest` leg or `renovate config validator`. CI's own test selection held each of the
-   seven own-head reds, and four of those landings waited 990 s or more for the turn. A host
-   run costs no runner slot. Its false-red rate is unmeasured, so the first build logs its
-   verdict beside the hosted one, and runs at most about 2 at once (ADR-0032). The other
-   route, the two guards `repo_guards.LISTED` now holds
-   ([#10609](https://github.com/DanielH2018/server/issues/10609)), is built.
 1. **Shorten the soak's window W further.** W is 52% of a `settled` deploy's median 962 s.
    The operator ruled on 2026-12-03 that `AlertmanagerNotificationsRateLimited` carries
    `soak: "false"`, which takes W for an `observability`-only change from 1020 s to 240 s
@@ -784,6 +773,28 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
    that every edit is serial (`live_limit.py`, `DECIDED:`). Nothing measured since reopens
    that ruling.
+
+## Tried and removed: a waiting draft's tests on daniel-box
+
+Do not rebuild this without a new reason to expect a different result. From 2026-12-04 to
+2026-12-24, a landing that waited in line with a draft on daniel-box started that draft's
+affected tests there, on the merge of its head onto master
+([#10521](https://github.com/DanielH2018/server/issues/10521),
+[#11256](https://github.com/DanielH2018/server/issues/11256)). The run only logged its verdict,
+because ADR-0032 names four ways a host verdict can differ from the hosted one. The aim was
+to name a red PR before it cost a turn. The operator approved the removal on 2026-12-24
+([#13379](https://github.com/DanielH2018/server/issues/13379)).
+
+- **Most runs gave no verdict.** Of 478 runs, 289 were skipped, 166 were green, 10 were red
+  and 13 ended in an error. The run's cap skipped 281 of them, because the diff selected the
+  whole suite or more than 300 test modules. The other 8 found both run slots held.
+- **Half its reds were right.** Five of the 10 were, about 10 minutes before CI on average.
+  Two were false, two were probably false, and one is unclear.
+- **It missed almost every failure.** The runs flagged about 5% of the landings that failed
+  in CI.
+
+The other route to an early red, the two guards `repo_guards.LISTED` holds
+([#10609](https://github.com/DanielH2018/server/issues/10609)), runs before the PR opens.
 
 ## The deploy UI reads the machine's state
 
@@ -981,7 +992,8 @@ Eight more slices stand beside those eight. None waits for the landing machine.
 - **The stage contracts:**
     - `LAND-RESULT:` names the next action
       ([#10565](https://github.com/DanielH2018/server/issues/10565)).
-    - The pre-flight result ([#10521](https://github.com/DanielH2018/server/issues/10521)).
+    - The pre-flight result ([#10521](https://github.com/DanielH2018/server/issues/10521)),
+      tried and removed.
     - The launch gate reads the queue's depth
       ([#10566](https://github.com/DanielH2018/server/issues/10566)).
     - The timeline counts the landings for each PR

@@ -10,12 +10,16 @@ name: promote
 #   contexts  contents: read, checks: read, packages: read. Checks out the triggering commit, or
 #            the dispatched `sha`, refuses one that is not on master, re-reads a dispatched
 #            commit's CI, and renders every image context. Runs `promote.py known-digests`, which
-#            reads the image digests out of the newest published bundle cosign verifies.
-#   images   contents: read, packages: write. Checks out this workflow's own commit, refuses any
+#            reads the image digests out of the newest published bundle cosign verifies. When
+#            that names every image and GHCR serves each one, it renders, checks and hands on the
+#            bundle itself, as `render` does, and `images` and `render` are skipped.
+#   images   contents: read, packages: write. Runs only when `contexts` found an image with no
+#            served digest. Checks out this workflow's own commit, refuses any
 #            context in `out/images/` that does not hash to its tag in `tags.json` before a
 #            credential exists, then builds and pushes each image the digests from `contexts`
 #            do not name (scripts/deploy_tools/ci_images.py). Hands on every image's digest.
-#   render   contents: read, packages: read. Checks out the commit `contexts` checked, renders the
+#   render   contents: read, packages: read. Runs only after `images`. Checks out the commit
+#            `contexts` checked and runs .github/actions/render-bundle, which renders the
 #            bundle with each built image pinned at its digest, runs the publish census and gates
 #            and the tag rule against the bundle at `prod`, scans it, and hands `out/` on.
 #   publish  packages: write, id-token: write. Checks out nothing. Pushes `sha-<X>` and signs
@@ -240,6 +244,7 @@ jobs:
       packages: read  # the pull of the newest signed bundle
     outputs:
       sha: ${{ steps.ancestry.outputs.sha }}
+      bundled: ${{ steps.reuse.outputs.bundled }}
     steps:
       # A dispatch has no workflow_run event, so it renders the `sha` input, or master's tip when
       # empty.
@@ -247,6 +252,7 @@ jobs:
         with:
           ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0  # the ancestry check reads origin/master's history
+          filter: tree:0  # history is read for its commits only, never for an older file
           persist-credentials: false
 
       # WANTED is the commit the checkout was asked for, never the workflow's own `github.sha`.
@@ -290,7 +296,7 @@ jobs:
         id: build
         run: >-
           uv run python scripts/renderer/homelab_render.py cluster
-          --out out --shared-only --all-images
+          --out contexts --shared-only --all-images
 
       - name: Fetch the pinned cosign and check its sha256
         uses: $/.github/actions/pinned-tool
@@ -313,22 +319,43 @@ jobs:
         env:
           SHA: ${{ steps.ancestry.outputs.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --frozen python scripts/deploy_tools/promote.py known-digests "$SHA" out
+        run: uv run --frozen python scripts/deploy_tools/promote.py known-digests "$SHA" contexts
+
+      # Writes contexts/image-digests.json only when every image is settled without a build.
+      - name: Reuse the recorded images when none is new
+        id: reuse
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          uv run --frozen python scripts/deploy_tools/ci_images.py reuse contexts
+          if [[ -f contexts/image-digests.json ]]; then
+            echo "bundled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Render and check the bundle
+        if: ${{ steps.reuse.outputs.bundled == 'true' }}
+        uses: $/.github/actions/render-bundle
+        with:
+          image-digests: contexts/image-digests.json
 
       - uses: actions/upload-artifact@v7.0.2
+        if: ${{ steps.reuse.outputs.bundled != 'true' }}
         with:
           name: contexts
           path: |
-            out/images/
-            out/known-digests.json
+            contexts/images/
+            contexts/known-digests.json
           if-no-files-found: error
           retention-days: 7
 
-  # `render` needs this, so a failing image stops every promotion.
+  # `render` needs this, so a failing image stops the promotion.
   images:
     needs: contexts
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
+      needs.contexts.outputs.bundled != 'true' &&
       github.ref == 'refs/heads/master' && (
       github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
@@ -404,11 +431,6 @@ jobs:
     permissions:
       contents: read
       packages: read  # the tag rule's pull of the bundle at `prod`
-    outputs:
-      sha: ${{ needs.contexts.outputs.sha }}
-    env:
-      # The gitleaks release assets' common URL prefix, in job env so the cache key can read it.
-      GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -423,104 +445,19 @@ jobs:
           name: image-digests
           path: digests
 
-      # The bundle publishes the tags of every k8s entry in k8s/services.yml and every shared kind,
-      # such as `cluster-vars`. The renderer writes each tag's `cluster/<tag>/` and its
-      # Kustomization `flux/<tag>.yaml`, each shared kind's `cluster/<kind>/` and
-      # `flux/<kind>.yaml`, the root's `flux/kustomization.yaml` and `digests.json`. Passing no
-      # --secret-stubs is what selects placeholder mode, the only mode that publishes
-      # (contract C1).
-      #
-      # With no published tag the step passes --shared-only, because `cluster` without `--role`
-      # renders every tag. The bundle then holds the shared kinds and a root listing them, so
-      # the first decryption of the cluster file gets a revision of its own (D3.3a).
-      # A --role render writes only the named tags' image contexts, and --shared-only writes
-      # none, so both branches pass --all-images: out/images/digests.json then records every
-      # image, and the next run's `contexts` job reads it from the signed bundle.
-      # The promote-render-no-tag-branch-renders-the-shared-kinds and
-      # promote-render-tag-branch-writes-every-image-context rows of
-      # tests/repo/census_rows/test_census_rows_workflows.py fail either branch without it.
-      - name: Build the bundle
-        id: build
-        run: |
-          set -euo pipefail
-          # A command substitution, so set -e stops the step when the read fails.
-          listed="$(uv run python scripts/deploy_tools/promote.py published-tags)"
-          if [ -z "$listed" ]; then
-            uv run python scripts/renderer/homelab_render.py cluster --image-digests digests/image-digests.json --out out --shared-only --all-images
-          else
-            roles=()
-            while read -r tag; do roles+=(--role "$tag"); done <<< "$listed"
-            uv run python scripts/renderer/homelab_render.py cluster --image-digests digests/image-digests.json --out out --all-images "${roles[@]}"
-          fi
-
-      # A refusal fails the job before any push, so `prod` stays where it was; --against-prod adds
-      # the tag rule against the bundle at `prod`.
-      - name: Check the bundle
-        id: check-bundle
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: uv run python scripts/deploy_tools/promote.py check-bundle out --against-prod
-
-      # .gitleaks.toml's allowlist skips the bundle's SOPS copies, the cluster file under
-      # out/cluster/cluster-vars/ and, from D3.3c, each role's manifest copy. This step is the
-      # guard that stands in for the scan there: each copy must hold ciphertext only. find
-      # lists them rather than a glob, so an empty list fails here instead of reaching
-      # cluster_vars.py as a literal pattern.
-      - name: Check the bundle's SOPS copies hold ciphertext
-        id: ciphertext
-        run: |
-          set -euo pipefail
-          mapfile -t copies < <(find out/cluster -type f -name '*.sops.*' | sort)
-          if [ "${#copies[@]}" -eq 0 ]; then
-            echo "::error::out/cluster holds no SOPS copy, but the cluster-vars kind always carries one"
-            exit 1
-          fi
-          uv run python scripts/secrets_mgmt/cluster_vars.py check --ciphertext-only "${copies[@]}"
-
-      # The same gitleaks release as the `rev` in prek.toml, checked against the release's own
-      # checksums file. A renovate.json custom manager moves the version in both URLs, and its
-      # `gitleaks (prek.toml and the promote workflow)` group moves this copy and prek.toml's in
-      # one PR. The download is cached under that URL, so a release outage blocks only
-      # the promotion that first needs a new version; the checksum check still runs every time.
-      - name: Cache the gitleaks release
-        uses: actions/cache@v6.1.0
+      - uses: $/.github/actions/render-bundle
         with:
-          path: ${{ runner.temp }}/pinned/gitleaks
-          key: gitleaks-${{ runner.os }}-${{ env.GITLEAKS_URL }}
-
-      - name: Scan the bundle for secrets
-        id: gitleaks
-        run: |
-          set -euo pipefail
-          dl="$RUNNER_TEMP/pinned/gitleaks"
-          asset="$(basename "${GITLEAKS_URL}linux_x64.tar.gz")"
-          if [[ -f "$dl/$asset" && -f "$dl/checksums.txt" ]]; then
-            echo "gitleaks: cached $asset"
-          else
-            mkdir -p "$dl"
-            curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/$asset" \
-              "${GITLEAKS_URL}linux_x64.tar.gz"
-            curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/checksums.txt" \
-              "${GITLEAKS_URL}checksums.txt"
-          fi
-          cd "$dl"
-          # --ignore-missing skips the other platforms' lines; a run that verifies no file fails.
-          sha256sum -c --ignore-missing --strict checksums.txt
-          tar -xzf "$asset" -C "$RUNNER_TEMP" gitleaks
-          cd "$GITHUB_WORKSPACE"
-          "$RUNNER_TEMP/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
-
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: bundle
-          path: out/
-          if-no-files-found: error
-          retention-days: 7
+          image-digests: digests/image-digests.json
 
   publish:
-    needs: render
+    needs: [contexts, render]
+    # One of the two jobs handed on the bundle. `!cancelled()` replaces the implicit success(),
+    # which would skip this job whenever `images` and `render` are skipped.
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
+      !cancelled() &&
+      needs.contexts.result == 'success' &&
+      (needs.contexts.outputs.bundled == 'true' || needs.render.result == 'success') &&
       github.ref == 'refs/heads/master' && (
       github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
@@ -532,7 +469,7 @@ jobs:
     # GitHub can deliver one CI completion as two workflow_run events, and two publishes of one
     # commit race to write its signature; GHCR refuses the second with `write_package`.
     concurrency:
-      group: publish-${{ needs.render.outputs.sha }}
+      group: publish-${{ needs.contexts.outputs.sha }}
       cancel-in-progress: false
     permissions:
       packages: write
@@ -597,7 +534,7 @@ jobs:
         id: push
         if: ${{ !inputs.verify_drill }}
         env:
-          SHA: ${{ needs.render.outputs.sha }}
+          SHA: ${{ needs.contexts.outputs.sha }}
           IDENTITY: https://github.com/DanielH2018/server/.github/workflows/promote.yml@refs/heads/master
           ISSUER: https://token.actions.githubusercontent.com
           GH_ACTOR: ${{ github.actor }}
@@ -606,7 +543,7 @@ jobs:
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
           if ! grep -Eqx '[0-9a-f]{40}' <<<"$SHA"; then
-            echo "::error::render handed on sha '$SHA', not 40 lowercase hex"
+            echo "::error::contexts handed on sha '$SHA', not 40 lowercase hex"
             exit 1
           fi
           ghcr_login
@@ -638,14 +575,14 @@ jobs:
         id: drill-push
         if: ${{ inputs.verify_drill }}
         env:
-          SHA: ${{ needs.render.outputs.sha }}
+          SHA: ${{ needs.contexts.outputs.sha }}
           GH_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           eval "$RETRY_FUNCTIONS"
           if ! grep -Eqx '[0-9a-f]{40}' <<<"$SHA"; then
-            echo "::error::render handed on sha '$SHA', not 40 lowercase hex"
+            echo "::error::contexts handed on sha '$SHA', not 40 lowercase hex"
             exit 1
           fi
           ghcr_login

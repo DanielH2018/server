@@ -459,5 +459,5 @@ def test_the_landers_placeholder_stops_the_run() -> None:
     """A lander systemd stops mid-landing leaves its placeholder, which is no verdict."""
     script = (COMPONENT / "files" / "land_renovate_pr.py").read_text()
     (pending,) = re.findall(r'atomic_write\(result, "([A-Z]+)\\n"\)', script)
-    landed, go_on, _ = run_requests.grade(UnitEnd("exit-code", 1), pending + "\n")
-    assert not landed and not go_on
+    graded = run_requests.grade(UnitEnd("exit-code", 1), pending + "\n")
+    assert not graded.landed and not graded.go_on

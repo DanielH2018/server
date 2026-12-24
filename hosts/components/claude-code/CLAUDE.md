@@ -16,7 +16,7 @@
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
   - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
-  - `claude-update`: it runs once a week for at most 5 minutes, and a failed run leaves the launcher on the version it found.
+  - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the launcher on the version it found, and daniel-server updates only after a good run on daniel-box.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
   - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
@@ -39,8 +39,8 @@ and `homelab-daniel-box`: the Remote Control host, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
 server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
-The dotfiles repo installs the operator's own Claude Code, and on daniel-box
-`homelab-claude-update.timer` updates it.
+The dotfiles repo installs the operator's own Claude Code, and `homelab-claude-update.timer`
+updates it.
 
 - **The packaged units are named `homelab-*`**, such as `homelab-claude-rc.service` and
   `homelab-claude-clone-sync.timer`. A template that names a sibling unit reads the name from a
@@ -542,7 +542,8 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 ## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
 
 `homelab-claude-update.timer` runs `hosts/components/claude-code/files/claude-update.sh` as
-`sys_user` every Sunday at 09:30 UTC.
+`sys_user` every Sunday, at 09:30 UTC on daniel-box and at 11:30 UTC on daniel-server
+(`claude_code_update_schedule`).
 
 - **Scope:** the operator's `~/.local/bin/claude`, which `homelab-claude-rc.service` and the
   fan-out batches the operator launches run. The agent user, triage, the Renovate agent and the desktop
@@ -558,9 +559,10 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   - Fan-out batches are launched as `claude`. A batch runs the launching user's copy
     (`scripts/dev/fanout_lib/launch.py:unit_path`), and no check notices this. Before you make
     a practice of it, extend the update on each host those batches run on.
-- **Mode:** `claude_code_update_enabled`, true only in `hosts/daniel-box/vars.yml`. False drops
-  the timer, its unit and its script from the next package version, and the toggle-gated
-  `legacy:` entry removes the check file. The PR that sets it false deletes the two alert rules.
+- **Mode:** `claude_code_update_enabled`, true on both hosts. False in a host's
+  `hosts/<host>/vars.yml` drops the timer, its unit and its script from that host's next package
+  version, and the toggle-gated `legacy:` entry removes the check file. The PR that sets it false
+  takes the host out of the two alert rules' `hosts:`.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
 - **Abort valves:** `claude update` gets 240 seconds, inside the unit's 5-minute limit. After a
@@ -568,6 +570,14 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   the version it found
   (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
   A run missed while the host was off is not caught up, because names may not resolve at boot.
+- **daniel-server follows daniel-box.** `claude_code_update_after` makes its run ask Prometheus
+  for a good `claude-update` run on daniel-box from the last day. Without one, or without an
+  answer, it changes nothing and reads down
+  (`hosts/tests/host_checks/test_claude_update.py::test_without_a_good_run_on_the_first_host_nothing_changes`).
+  A release published between the two slots reaches daniel-server first.
+- **No batch starts a session during an update.** The script holds
+  `~/.local/state/claude-update.lock` until the launcher is final, and each batch phase waits
+  for it (`scripts/dev/fanout_lib/update_wait.py:wait_for_update`).
 - **Running sessions keep their version.** Each version is a file of its own, and the update moves
   the launcher link. A running session keeps its own file, which the installer does not
   delete while the session lives. A batch starts `claude` again for its review, fix and resume
@@ -575,30 +585,33 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   phone host changes version at `homelab-claude-rc-restart.timer`, early on Monday.
 - **Evidence:** a `status=` line with both versions under `journalctl -t claude-update`, and
   `claude-update.prom`, which `ClaudeUpdateFailed` and `ClaudeUpdateNotReporting` read. A failed
-  update stays red until a clean run: `sudo systemctl start homelab-claude-update.service`.
+  update stays red until a clean run: `sudo systemctl start homelab-claude-update.service`. On
+  daniel-server, start it on daniel-box first when that host's last run is over a day old.
 - **Next-run review:** when batches fail in a new way early in the week, compare the two
-  versions in the last `status=` line before you debug the batch. Set
-  `claude_code_update_enabled` on another host only after a clean week on daniel-box.
+  versions in the last `status=` line before you debug the batch.
 
 ## Going back to the Claude Code version before
 
 A bad release reaches every batch on the host at once. As the operator, on that host:
 
 1. List the versions on disk with `ls -t ~/.local/share/claude/versions/`. The installer keeps
-   the two newest, so the version before is there.
+   at least the two newest, so the version before is there.
 1. Point the launcher at it:
    `ln -sfn ~/.local/share/claude/versions/<version> ~/.local/bin/claude`. For a version no
    longer on disk, run `claude install <version>`. The next batch phase starts on it.
-1. To move the phone host too, run `sudo systemctl restart homelab-claude-rc.service`. It ends
-   the host's phone sessions.
+1. On daniel-box, to move the phone host too, run
+   `sudo systemctl restart homelab-claude-rc.service`. It ends the host's phone sessions.
 1. To stop the next Sunday's run from moving it forward again, run
    `sudo systemctl mask --now homelab-claude-update.timer`. A plain `stop` does not last, because
    reconcile starts an enabled timer again. To stay back longer than a week, set
    `claude_code_update_enabled: false` in a PR.
+1. After a rollback on daniel-box, run the same `mask` command on daniel-server. Its run reads
+   only whether daniel-box's last run was good, and a rollback by hand does not change that. For
+   a day after that run, daniel-server still installs the release.
 1. An interactive session updates itself in the background too. While you stay back, set
    `DISABLE_AUTOUPDATER` to `"1"` under `env` in the dotfiles repo's `settings.base.json`.
 
-To move forward again, take back steps 4 and 5, then run
+To move forward again, take back steps 4 to 6, then on daniel-box first run
 `sudo systemctl start homelab-claude-update.service`.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)

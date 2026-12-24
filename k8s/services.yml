@@ -77,10 +77,14 @@ containers_list:
         role_owned: true
   - name: bento-pdf
     hostname: "bento-pdf"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
   - name: texbrain
     hostname: "texbrain"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
   - name: headlamp
@@ -281,6 +285,8 @@ containers_list:
     auth_tier: one_factor
   - name: peanut
     hostname: "peanut"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
   - name: artifacts
@@ -311,6 +317,7 @@ containers_list:
     netpol_from:
       - karakeep-time-tagger  # its init container waits on karakeep:3000
       - karakeep-archive-pruner  # REST API
+      - freshrss  # the Karakeep button posts from FreshRSS's PHP; its URL is a FreshRSS setting
     netpol_fences:
       - app: karakeep-meilisearch
         port: 7700
@@ -341,6 +348,8 @@ containers_list:
   - name: zigbee2mqtt
     depends_on: [mosquitto]
     hostname: "zigbee2mqtt"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
     claude_access: {level: closed}  # its UI writes over a WebSocket
@@ -363,6 +372,8 @@ containers_list:
 
   - name: pihole
     hostname: "pihole"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     probe: false  # blackbox-extra's dns_a_homepage target covers it
     port: 80
     auth_tier: one_factor
@@ -391,6 +402,8 @@ containers_list:
     weekly_backup_claims: {wg-easy-config: 4}  # Thu
     tier: platform
     hostname: "wg-easy"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     port: 51821
     udp_port: 51820
     auth_tier: one_factor
@@ -456,6 +469,8 @@ containers_list:
     no_backup_claims:
       scrutiny-influxdb-data: SMART time series that the daily collector runs rebuild
     hostname: "scrutiny"
+    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
+    public_route: false
     probe: false  # blackbox-extra's /api/health target covers it
     port: 8080
     auth_tier: one_factor

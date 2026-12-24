@@ -174,7 +174,7 @@ def refuse_stale_overlap(ln: Landing, head: str) -> None:
             1,
         )
     if ln.opts.require_head is not None:
-        cause = None
+        cause = Cause.HEAD_STALE
         remedy = f"update its branch from {BRANCH}, check the new head, and re-run this with it"
     else:
         cause = Cause.MASTER_MOVED

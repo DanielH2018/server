@@ -4,16 +4,18 @@
 A new file trips these guards wherever it lands, and each red in CI costs a full round trip.
 A fan-out brief and a hand-run session both call this script, so the list has one home.
 
-    uv run python scripts/dev/repo_guards.py                    # takes two to three minutes
+    uv run python scripts/dev/repo_guards.py                    # takes one to two minutes
     uv run python scripts/dev/repo_guards.py --drop-candidates  # what the list could lose
     uv run python scripts/dev/repo_guards.py --drop-candidates --cited  # what tests/ could lose
 
-After the guards, two CI checks run over the whole branch. The render-diff gate judges it from
+It runs the guards the branch can affect, by the affected-tests table a PR's CI run selects its
+modules from (`pytest_shard.affected`), so a guard left out here is left out there. With no table
+to fetch, it runs every guard.
+
+Beside the guards, two CI checks run over the whole branch. The render-diff gate judges it from
 its merge base with origin/master, so an object a role stops rendering needs a
-`Removes-Object:` trailer before the PR opens. Pyright reports errors in the Python files the
-branch changed, because a clean `git merge` runs no commit hook and can bring in an error no
-commit made. It reads only those files: a whole-project run holds about 2.6 GB, and several
-batches run this script at once on one host.
+`Removes-Object:` trailer before the PR opens. `type_check.py` checks the Python the branch can
+affect, because a clean `git merge` runs no commit hook and can bring in an error no commit made.
 
 Then the run prints advice for the branch: each instruction-file section that
 cites code the branch changed and whose prose it left unchanged, each name the branch
@@ -42,12 +44,13 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from dev import ci_failures
-
-
+from dev import ci_failures, pytest_shard
+from dev.affected_lib.table import Selection
+from lib import suite_tables
 from lib.branch_adds import added_advice
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
@@ -132,6 +135,7 @@ def citing_checks(repo: Path = REPO) -> dict[str, list[str]]:
 Run = Callable[..., subprocess.CompletedProcess]
 
 NOTICE_REF = "origin/master"
+NO_BASE = f"CI checks not run: no merge base with {NOTICE_REF}; is it fetched?"
 
 Source = Callable[[Path], str | None]
 
@@ -175,21 +179,58 @@ def advice(repo: Path = REPO, sources: tuple[tuple[str, Source], ...] = ADVICE) 
     return "\n".join(blocks)
 
 
-def ci_checks(base: str, changed_py: list[str]) -> tuple[tuple[str, list[str]], ...]:
-    """Each CI check a branch must pass, as its name and argv, judged from ``base``.
-
-    Pyright runs over ``changed_py`` alone, and not at all when the branch changed no Python.
-    """
+def ci_checks(base: str) -> tuple[tuple[str, list[str]], ...]:
+    """Each CI check a branch must pass, as its name and argv, judged from ``base``."""
     gate = [sys.executable, "scripts/validate/render_diff_gates.py", "--base", base]
-    slot = [sys.executable, "scripts/dev/run_slot.py", "--"]
-    pyright = [*slot, sys.executable, "-m", "pyright", "--level", "error", *changed_py]
-    return (("render-diff gate", gate),) + (
-        (("pyright", pyright),) if changed_py else ()
-    )
+    types = [sys.executable, "scripts/dev/type_check.py", "--since", base]
+    return (("render-diff gate", gate), ("pyright", types))
 
 
-def run_ci_checks(run: Run = subprocess.run) -> list[str]:
-    """Run every CI check from the branch's merge base, and return one line per failure."""
+def run_ci_checks(base: str, run: Run = subprocess.run) -> tuple[list[str], list[str]]:
+    """Run every CI check from ``base``: what they printed, then one line per failure."""
+    printed, failed = [], []
+    for name, argv in ci_checks(base):
+        done = run(argv, cwd=REPO, check=False, capture_output=True, text=True)
+        printed.append(done.stdout or "")
+        if done.returncode:
+            printed.append(done.stderr or "")
+            failed.append(f"{name} failed (exit {done.returncode})")
+    return [text.rstrip() for text in printed if text.strip()], failed
+
+
+def affected_guards(selection: Selection) -> tuple[str, ...]:
+    """The guards that hold a module of ``selection``.
+
+    A listed directory gives its selected modules, and a file or a node gives itself.
+    """
+    if selection.full:
+        return GUARDS
+    kept: list[str] = []
+    for guard in GUARDS:
+        if (REPO / guard).is_dir():
+            kept += [module for module in selection.modules if covers(guard, module)]
+        elif guard.split("::", 1)[0] in selection.modules:
+            kept.append(guard)
+    return tuple(kept)
+
+
+def _select(base: str) -> Selection:
+    """What the diff from ``base`` can affect, by the newest table stored from master."""
+    print(suite_tables.fetch())
+    selection = pytest_shard.affected(base)
+    print(selection.reason, flush=True)
+    return selection
+
+
+def run_guards(
+    run: Run = subprocess.run,
+    advice: Callable[[], str] = advice,
+    select: Callable[[str], Selection] = _select,
+) -> int:
+    """Run the affected guards beside the CI checks, and return the first failure's code.
+
+    The lines of ``advice`` follow and never change the exit code.
+    """
     found = run(
         ["git", "merge-base", NOTICE_REF, "HEAD"],
         cwd=REPO,
@@ -197,28 +238,14 @@ def run_ci_checks(run: Run = subprocess.run) -> list[str]:
         capture_output=True,
         text=True,
     )
-    if found.returncode != 0:
-        return [f"CI checks not run: no merge base with {NOTICE_REF}; is it fetched?"]
-    base = found.stdout.strip()
-    diff = ["git", "diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "*.py"]
-    changed = run(diff, cwd=REPO, check=False, capture_output=True, text=True)
-    failed = []
-    for name, argv in ci_checks(base, changed.stdout.split()):
-        code = run(argv, cwd=REPO, check=False).returncode
-        if code:
-            failed.append(f"{name} failed (exit {code})")
-    return failed
-
-
-def run_guards(run: Run = subprocess.run, advice: Callable[[], str] = advice) -> int:
-    """Run every guard under pytest, then every CI check, and return the first failure's code.
-
-    The lines of ``advice`` follow and never change the exit code.
-    """
-    argv = [sys.executable, "-m", "pytest", "-q", "-n", "auto", *GUARDS]
-    code = run(argv, cwd=REPO, check=False).returncode
-    failed = run_ci_checks(run)
-    for line in failed:
+    base = found.stdout.strip() if found.returncode == 0 else None
+    guards = affected_guards(select(base)) if base else GUARDS
+    pytest = [sys.executable, "-m", "pytest", "-q", "-n", "auto", *guards]
+    with ThreadPoolExecutor(1) as pool:
+        checks = pool.submit(run_ci_checks, base, run) if base else None
+        code = run(pytest, cwd=REPO, check=False).returncode if guards else OK
+        printed, failed = checks.result() if checks else ([], [NO_BASE])
+    for line in [*printed, *failed]:
         print(line)
     text = advice()
     if text:

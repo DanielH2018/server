@@ -1,8 +1,8 @@
 """Test slots: how many heavy checks run at once on the control-plane host.
 
 Pytest and pyright runs on `inventory_lists.K8S_HOST` share two slots, whoever starts them: a
-session, a commit hook, a fan-out batch, a landing's host tests or a cron. `hold` waits for one,
-so a run over the bound queues rather than fails. On any other host it does nothing.
+session, a commit hook, a fan-out batch or a cron. `hold` waits for one, so a run over the
+bound queues rather than fails. On any other host it does nothing.
 
 The second slot opens only while the host has `SECOND_SLOT_FLOOR_BYTES` of `MemAvailable`. The
 first never waits on memory, so the queue always drains.

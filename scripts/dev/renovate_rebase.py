@@ -66,8 +66,8 @@ UNTICKED = "- [ ] <!-- rebase-check -->"
 TICKED = "- [x] <!-- rebase-check -->"
 
 # Renovate posts this commit status per branch: PENDING while the update is inside its
-# `minimumReleaseAge`, SUCCESS once the soak is over. It is a `StatusContext` in the rollup,
-# not a `CheckRun`, so it carries `context`/`state` rather than `name`/`conclusion`. The name
+# `minimumReleaseAge`, SUCCESS once the soak is over. It is a commit status, not a check-run,
+# so it carries `context`/`state` rather than `name`/`conclusion`. The name
 # lives GitHub-side rather than in `renovate.json`, so nothing here can pin it: a rename by
 # Renovate returns this script to ticking through a soak, and no test would catch it.
 SOAK_CONTEXT = "renovate/stability-days"
@@ -140,15 +140,16 @@ def main(
     args = parser.parse_args(argv)
     retick, number = args.retick, args.number
     try:
-        # One read for both: the body carries the box, the rollup carries the soak status.
-        view = json.loads(
-            gh("pr", "view", number, "--json", "body,statusCheckRollup").stdout
-        )
+        view = json.loads(gh("pr", "view", number, "--json", "body,headRefOid").stdout)
+        # REST, because GitHub documents this read as open to any token on a public repository.
+        # The Renovate agent's token holds no commit-status permission.
+        commit = f"repos/{{owner}}/{{repo}}/commits/{view.get('headRefOid')}"
+        combined = json.loads(gh("api", f"{commit}/status?per_page=100").stdout)
     except subprocess.CalledProcessError as exc:
-        print(f"gh pr view {number} failed: {exc.stderr.strip()}", file=stderr)
+        print(f"reading PR {number} failed: {exc.stderr.strip()}", file=stderr)
         return RENOVATE_REBASE_GH_FAILED
     body = view.get("body") or ""
-    checks = parse_rollup(view.get("statusCheckRollup"))
+    checks = parse_rollup(combined.get("statuses"))
     soak = soaking(checks)
     new_body, outcome = tick_rebase_box(body)
     if outcome == "no-box":

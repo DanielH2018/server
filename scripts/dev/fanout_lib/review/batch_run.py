@@ -7,9 +7,12 @@ module defines, so none of them imports the pipeline that calls it.
 
 import functools
 import json
+import os
 import shutil
 import time
 from collections.abc import Callable
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dev.fanout_lib.brief import lands
@@ -28,12 +31,13 @@ from dev.fanout_lib.review.held_hooks import (
 )
 from dev.fanout_lib.review.processes import Runner, run_process
 from dev.fanout_lib.telemetry import labelled, otel_attributes
+from dev.fanout_lib.update_wait import wait_for_update
 from dev.fanout_lib.review.review_prompts import (
     FINDINGS_SCHEMA,
     anti_patterns,
     system_prompt,
 )
-from dev.fanout_lib.review.review_record import Phase, Record
+from dev.fanout_lib.review.review_record import SAVED_FORMAT, Phase, Record
 from dev.fanout_lib.sizing import REVIEWER
 from dev.fanout_lib.target import Target
 from lib.static_test_hooks import static_test_hooks
@@ -85,6 +89,7 @@ class BatchRun:
         state_dir: where the local record goes.
         base_check: which new tests pass without the PR's code changes; tests script it.
         sleep: the pause between CI waits that ended without a verdict; tests pass a fake.
+        now: the UTC time a saved record's file name carries; tests pass a fake.
     """
 
     def __init__(
@@ -99,6 +104,7 @@ class BatchRun:
         state_dir: Path = STATE_DIR,
         base_check: Callable[..., BaseCheck] = unproven_tests,
         sleep: Callable[[float], None] = time.sleep,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.worktree = worktree
         self.batch = batch
@@ -111,8 +117,10 @@ class BatchRun:
         self.state_dir = state_dir
         self.base_check = base_check
         self.sleep = sleep
+        self.now = now
         self.anti_patterns = anti_patterns()
         self.record = Record(batch)
+        self._saved: Path | None = None
         self.session = ""
         # A resumed session reports its whole-session total, so each resumed phase records only the
         # increase.
@@ -148,6 +156,39 @@ class BatchRun:
         self.range_base = ""
         self.hook_root = state_dir / f"{batch}-stop-hook"
 
+    def save(self) -> None:
+        """Write the batch's record, in place of the one this run saved before.
+
+        Its file name carries the time of this save. The file appears whole or not at all,
+        because a reader skips a torn record and falls back to an older one.
+        """
+        self._write(self.record)
+
+    def save_unreviewed(self, what: str) -> None:
+        """Write a record that holds the PR, in case the unit is killed before `what` is reviewed.
+
+        Call it before the phase that can push commits no reviewer has read. The next `save`
+        replaces it, and `self.record` is left as it is.
+        """
+        why = f"the batch's unit stopped before its review of {what} ended"
+        step = "A person must review the PR's diff before anyone lands it"
+        held = replace(
+            self.record, review_error=why, blocker=f"needs input: {why}. {step}."
+        )
+        self._write(held)
+
+    def _write(self, record: Record) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        stamp = self.now().strftime(SAVED_FORMAT)
+        path = self.state_dir / f"{self.batch}-{stamp}.json"
+        # Not `*.json`, which the readers glob.
+        partial = path.with_suffix(".partial")
+        partial.write_text(json.dumps(asdict(record), indent=2))
+        os.replace(partial, path)
+        if self._saved and self._saved != path:
+            self._saved.unlink(missing_ok=True)
+        self._saved = path
+
     def _claude(self, name: str, argv: list[str], stdin: str) -> Phase:
         fanout = self.worktree / ".fanout"
         fanout.mkdir(exist_ok=True)
@@ -158,6 +199,7 @@ class BatchRun:
             f"{'review' if name.startswith('review') else name}\n"
         )
         (fanout / "stop-blocks").write_text("0\n")
+        wait_for_update(self.sleep)
         started = self.clock()
         proc = self.run(labelled(argv, otel_attributes(self.batch, name)), stdin)
         try:

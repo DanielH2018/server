@@ -24,7 +24,7 @@
    (t-71)/1.3 ideal curve, the ±0.7-level hysteresis deadband, the 22:00-06:00 night cap, and the
    sleep-mode seasonal floor + L5 ceiling. Entity reads (indoor temp, current %, clock, sleep flag,
    outdoor temp) stay in the caller. TUNE the curve here: the 71 offset sets the start temp; the
-   /1.3 divisor sets the slope (bigger = gentler). Tested in tests/test_fan_macros.py. #}
+   /1.3 divisor sets the slope (bigger = gentler). Tested in tests/climate/test_fan_macros.py. #}
 {%- macro fan_target_level(temp_f, cur_level, is_night, sleep, outdoor_temp_f=-999) -%}
 {%- set t = temp_f | float(-1) -%}
 {%- set cl = cur_level | int(0) -%}
@@ -49,7 +49,7 @@
 
 {# Current level + delta -> new level, clamped to 0..FAN_LEVELS (0 = off). Used by
    script.bedroom_fan_nudge for the Tap Dial dial (+/-1 fan level per turn). Pure clamp —
-   the bounds are the tunable bit. Tested in tests/test_fan_macros.py. #}
+   the bounds are the tunable bit. Tested in tests/climate/test_fan_macros.py. #}
 {%- macro fan_nudge_level(cur_level, delta) -%}
 {{ [[ (cur_level | int(0)) + (delta | int(0)), 0 ] | max, FAN_LEVELS] | min | int }}
 {%- endmacro -%}
@@ -68,7 +68,7 @@
 {# How many seconds an "off" a person gave the fan holds against the next Sleep. One that Sleep kept
    holds for the longer time from when that Sleep starts and again from when it ends, so a second
    Sleep in the same night keeps it and the Sleep after a nap does not. Used by
-   script.bedroom_fan_stamp_off. Tested in tests/test_fan_macros.py. #}
+   script.bedroom_fan_stamp_off. Tested in tests/climate/test_fan_macros.py. #}
 {% set FAN_OFF_HOLD_S = 1800 %}
 {% set FAN_OFF_SLEPT_HOLD_S = 7200 %}
 {%- macro fan_off_hold_s(slept) -%}
@@ -76,7 +76,7 @@
 {%- endmacro -%}
 
 {# Whether Sleep ends that "off". `held_until` is an epoch time, or None when it is unknown, and then
-   the "off" holds. Used by script.bedroom_fan_end_old_off. Tested in tests/test_fan_macros.py. #}
+   the "off" holds. Used by script.bedroom_fan_end_old_off. Tested in tests/climate/test_fan_macros.py. #}
 {%- macro fan_off_is_old(held_until, now_ts) -%}
 {{ held_until is number and now_ts > held_until }}
 {%- endmacro -%}

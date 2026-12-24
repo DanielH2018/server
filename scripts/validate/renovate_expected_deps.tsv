@@ -38,8 +38,6 @@ regex	.github/workflows/ci.yml	vale-cli/vale	github-release-attachments	digest	-
 regex	.github/workflows/flux-deletion-drill.yml	fluxcd/flux2	github-release-attachments	digest	-
 regex	.github/workflows/flux-deletion-drill.yml	sigstore/cosign	github-release-attachments	digest	-
 regex	.github/workflows/promote.yml	fluxcd/flux2	github-release-attachments	digest	-
-regex	.github/workflows/promote.yml	gitleaks/gitleaks	github-releases	-	-
-regex	.github/workflows/promote.yml	gitleaks/gitleaks	github-releases	-	-
 regex	.github/workflows/promote.yml	sigstore/cosign	github-release-attachments	digest	-
 regex	.github/workflows/prune-artifacts.yml	sigstore/cosign	github-release-attachments	digest	-
 regex	.vale.ini	vale-cli/Google	github-releases	-	-

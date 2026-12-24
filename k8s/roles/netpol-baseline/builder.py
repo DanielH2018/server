@@ -482,7 +482,6 @@ def pihole(ctx: Context) -> Manifest:
                 [
                     app("airflow-task"),
                     app("traefik"),
-                    app("homepage"),
                     app("pihole-exporter"),
                     app("pihole-gravity"),
                 ],
@@ -704,7 +703,7 @@ def loki_callers(ctx: Context) -> Manifest:
 
 
 def prometheus_callers(ctx: Context) -> Manifest:
-    """Six callers: monitor-bridge, homepage, homelab-mcp, crowdsec-verify and airflow-task (homelab namespace), and the soak Job in flux-system (stable label `app: soak`).
+    """Seven callers: monitor-bridge, homepage, homelab-mcp, crowdsec-verify, airflow-task and karma (homelab namespace), and the soak Job in flux-system (stable label `app: soak`).
 
     Headlamp's Prometheus plugin is not admitted by pod: it arrives via the API server proxy
     on the node-CIDR peer.
@@ -729,6 +728,7 @@ def prometheus_callers(ctx: Context) -> Manifest:
                             "homepage",
                             "crowdsec-verify",
                             "airflow-task",
+                            "karma",
                         ),
                     ),
                     # The soak Job is ONE item (`app: soak` in flux-system); the label is on

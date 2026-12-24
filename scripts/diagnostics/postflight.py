@@ -258,7 +258,10 @@ def check_jellyfin_key() -> tuple[str, str]:
         return _unreachable("jellyfin", body or "curl failed")
     if 300 <= status < 400:
         return _forward_auth_intercepted("jellyfin", status)
-    return FAIL, f"HTTP {status} — mint the key in Jellyfin and sops set it"
+    return (
+        FAIL,
+        f"HTTP {status} — mint the key in Jellyfin and `secret.py set jellyfin_api_key`",
+    )
 
 
 # Four consumers each hold their own token; one bad token silently disables just that consumer.

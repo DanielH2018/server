@@ -95,19 +95,6 @@
     },
     {
       "customType": "regex",
-      "description": "The gitleaks binary the promote workflow's render job downloads. TWO matchStrings, because the URL carries the version in the tag and in each asset name. The `gitleaks (prek.toml and the promote workflow)` packageRule groups it with prek.toml's rev.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/"
-      ],
-      "matchStrings": [
-        "gitleaks/gitleaks/releases/download/v(?<currentValue>[\\d.]+)/",
-        "gitleaks_(?<currentValue>[\\d.]+)_"
-      ],
-      "depNameTemplate": "gitleaks/gitleaks",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
       "description": "The flux CLI release each flux CI job fetches (#7778), pinned as `FLUX_VERSION` and `FLUX_SHA256` in env. depName equals the annotation on `flux_version`, so the `fluxcd/flux2` packageRule puts every pin in one PR. ENFORCED by scripts/tests/test_renovate_flux_cli.py and the `flux-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/promote\\.yml$/",
@@ -1504,16 +1491,6 @@
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
-    },
-    {
-      "description": "gitleaks is pinned twice: the prek.toml hook rev and the binary the promote workflow downloads. One group moves both, so the bundle scan never runs a different ruleset from the commit hook.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchPackageNames": [
-        "gitleaks/gitleaks"
-      ],
-      "groupName": "gitleaks (prek.toml and the promote workflow)"
     },
     {
       "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), and that the `homelab-tools` package ships for break-glass signing (#13125). No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",

@@ -47,6 +47,9 @@ GHCR = "ghcr.io/danielh2018"
 GHCR_REF = re.compile(
     re.escape(GHCR) + r"/[^:\s]+:sha-[0-9a-f]{12}(?:@sha256:[0-9a-f]{64})?"
 )
+_FROM = re.compile(
+    r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.MULTILINE | re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,34 @@ def role_tags(
     }
 
 
+def app_image(ref: str, images: Mapping[str, BuiltImage]) -> str:
+    """The ref that moves when the app in the container image `ref` changes.
+
+    That is `ref` itself, digest included, for an image this repo does not build. A built image's
+    content tag also moves for a comment in its Dockerfile, so its app is what its last stage
+    is `FROM`.
+
+    Raises:
+        RenderError: `ref` is a built image that `images` lacks, or whose Dockerfile has no
+            literal `FROM`.
+    """
+    if not GHCR_REF.fullmatch(ref):
+        return ref
+    name = ref.removeprefix(f"{GHCR}/").partition(":")[0]
+    if name not in images:
+        raise RenderError(f"{ref} is a built image, and this render builds no {name}")
+    base = ""
+    stages: dict[str, str] = {}
+    for stage in _FROM.finditer(images[name].data.get("Dockerfile", "")):
+        source, alias = stage.group(1), stage.group(2)
+        base = stages.get(source, source)
+        if alias:
+            stages[alias] = base
+    if not base or "$" in base:
+        raise RenderError(f"{name}'s Dockerfile names no literal base image")
+    return base
+
+
 def image_files(images: Mapping[str, BuiltImage]) -> dict[str, str]:
     """The files under `DIR/images/`: contexts, `tags.json`, and `digests.json` when pinned."""
     files = {
@@ -194,7 +225,7 @@ def pull_policy_offences(directories: Mapping[str, Mapping[str, str]]) -> list[s
         for file, text in sorted(files.items()):
             if not GHCR_REF.search(text):
                 continue
-            for doc in yaml.compose_all(text, Loader=yaml.SafeLoader):
+            for doc in yaml.compose_all(text, Loader=yaml_fast.Loader):
                 for _, keys in _containers(doc):
                     image = str(keys["image"][1].value)
                     policy = keys.get("imagePullPolicy")

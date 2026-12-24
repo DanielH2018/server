@@ -15,7 +15,9 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    new tests pass with its code changes taken out. When this review or a delta review does
    not complete, the batch ends `needs input:` on every host and lands nothing
    (`Pipeline._unreviewed`). The PR stays a draft with no CI until a person has read the
-   diff and runs `land.sh`. `run_resume` runs nothing until that landing has run.
+   diff and runs `land.sh`. `run_resume` runs nothing until that landing has run. A unit
+   killed before its review ended leaves the same hold: `BatchRun.save_unreviewed`
+   records it before each step that leaves commits for a reviewer to read.
 3. fix — only when a finding passes `actionable`; `fix_round` runs it. It resumes the
    implementer session.
 4. delta review — a fresh reviewer reads the fix's commits inside the whole change. A finding
@@ -84,8 +86,6 @@ worktree that `clean` removes. `scripts/dev/fanout.py stats` sums the records.
 """
 
 import json
-from dataclasses import asdict
-from datetime import UTC, datetime
 
 from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.batch_state import RAN_NOTHING
@@ -159,12 +159,6 @@ class Pipeline(BatchRun):
         self.record.base_error = check.error
         return check.passing
 
-    def _save(self) -> None:
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        path = self.state_dir / f"{self.batch}-{stamp}.json"
-        path.write_text(json.dumps(asdict(self.record), indent=2))
-
     @drops_hooks
     def run_all(self) -> dict:
         """Run every phase and return the report the unit writes to `report.json`.
@@ -185,13 +179,15 @@ class Pipeline(BatchRun):
             # Saved all the same: a batch that never reached a PR is the failure rate the records
             # measure.
             self.record.settle(report, has_pr=False)
-            self._save()
+            self.save()
             return report
         self.record.pr = found.url
         self.session = str(impl.report.get("session_id") or "")
         base = self.range_base = self._git("merge-base", "HEAD", self.target.base)
         head = self.record.head = self._git("rev-parse", "HEAD")
 
+        # Before the base check, whose test runs can exhaust the unit's memory.
+        self.save_unreviewed("the PR")
         passing = self._unproven(base, head)
         review = self._claude(
             "review", self._reviewer(), review_prompt(issues, base, head, passing)
@@ -219,6 +215,8 @@ class Pipeline(BatchRun):
             or self._body_held()
             or self._unpushed()
         )
+        # A kill in the CI wait or the landing leaves the review's own result on record.
+        self.save()
         # A PR this pipeline or a person lands stays a draft, since `land.sh` gives it its one CI
         # run. Any other is marked ready, since a draft gets no CI.
         lands_it = held is None and (
@@ -236,7 +234,7 @@ class Pipeline(BatchRun):
         self.run(comment, comment_body(self.record))
         final = final or self._finish(last, lands_it, operator)
         self.record.settle(final, has_pr=True)
-        self._save()
+        self.save()
         held = sum(1 for f in self.record.remaining if is_held(f))
         if held:
             final = dict(final)
@@ -367,5 +365,5 @@ class Pipeline(BatchRun):
             ended = resolve(self, Landing(1, MERGE_CONFLICT, line))
         final = self._landed(*ended)
         record.settle(final, has_pr=True)
-        self._save()
+        self.save()
         return final

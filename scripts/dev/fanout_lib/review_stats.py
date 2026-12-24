@@ -38,7 +38,7 @@ from dev.fanout_lib.record_store import STATE_DIR
 from dev.fanout_lib.review.api import CONFIDENCE_FLOOR
 from lib.cli_help import ArgumentParser
 
-# `<batch>-<YYYYMMDDTHHMMSSZ>.json`, as `Pipeline._save` names a record.
+# `<batch>-<YYYYMMDDTHHMMSSZ>.json`, as `BatchRun.save` names a record.
 _STAMP = re.compile(r"-(\d{8})T\d{6}Z\.json$")
 
 

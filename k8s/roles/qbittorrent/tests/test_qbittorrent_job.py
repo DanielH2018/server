@@ -18,7 +18,7 @@ from urllib.parse import parse_qs
 import pytest
 
 import qbittorrent_job
-from _helpers import copy_digest_inputs
+from _helpers import copy_digest_inputs, rotate_secret
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -321,7 +321,7 @@ def _roll_digests(flipped_docs: list[dict]) -> set[str]:
 
 
 def _render_tree_copy(tmp_path, stubs, edit=None) -> list[dict]:
-    """The flipped `qbittorrent-verify` of a copy of the role and of `cluster-vars.source`.
+    """The flipped `qbittorrent-verify` of a copy of the role and of the digest inputs.
 
     `edit(tree)` changes the copy first. `render_tag` sets `role_path` to the copy, so
     the Jobs' lookups read the copy rather than the tree.
@@ -342,16 +342,7 @@ def _edit_netns_reset(tree) -> None:
 
 
 def _rotate_the_wireguard_key(tree) -> None:
-    source = tree / "secrets" / "cluster-vars.source"
-    lines = source.read_text().splitlines()
-    (row,) = [
-        n
-        for n, line in enumerate(lines)
-        if line.startswith("wireguard_interface_private_key ")
-    ]
-    key, _digest, *rest = lines[row].split()
-    lines[row] = " ".join([key, "0" * 64, *rest])
-    source.write_text("\n".join(lines) + "\n")
+    rotate_secret(tree, "wireguard_interface_private_key")
 
 
 def _add_a_field_to_the_key_secret(tree) -> None:

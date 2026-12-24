@@ -6,12 +6,13 @@ Job*). It holds:
 
 - the Job `snapshot-<tag>-<spec digest8>` in `flux-system`, which runs
   `scripts/renderer/job_files/flux_snapshot.py`. Its spec carries the role's `digest8`,
-  the first eight hex characters of `digests.json`'s `own` for `<tag>`, and the claims, so a
-  change to the role's content renames the Job and Flux runs it again;
+  the first eight hex characters of `digests.json`'s `own` for `<tag>`, and the claims, each
+  with its app image (`_app_image`), so a change to the role's content renames the Job and Flux
+  runs it again;
 - the ConfigMap `snapshot-<tag>-<content digest8>` with the script and a byte copy of each
   module it imports. The Job's spec names it, so a script fix renames the Job too, and that run
   keeps a claim's newest snapshot when it is ready and carries the same `digest8`;
-- the ServiceAccount `snapshot-<tag>` and its RBAC: create, list and delete Snapshots and
+- the ServiceAccount `snapshot-<tag>` and its RBAC: create, list, patch and delete Snapshots and
   read Volumes in `longhorn-system`, read the `<tag>` Kustomization, and, in a ClusterRole,
   read the claims' PVCs by name and every PV, whose names Longhorn generates.
 
@@ -26,6 +27,7 @@ that could pass Longhorn's 63-byte delete limit.
 import json
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from lib.tag_kinds import SNAPSHOT
 from pathlib import Path
 
@@ -48,6 +50,8 @@ from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.environment import RenderError
+from renderer.renderer_lib.images import BuiltImage, app_image
+from renderer.renderer_lib.prepull import pod_specs
 
 SCRIPT = JOB_FILES / "flux_snapshot.py"
 SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
@@ -98,13 +102,96 @@ def role_digest8(tag: RenderedTag) -> str:
     )[:8]
 
 
-def claim_namespaces(
-    tag: str, files: Mapping[str, str], claims: Iterable[str]
-) -> dict[str, str]:
-    """Each of `claims` mapped to the namespace of the PVC that `tag`'s render names after it.
+@dataclass(frozen=True)
+class SnapshotClaim:
+    """What the Job needs to know of one claim beside its name.
+
+    Attributes:
+        namespace: The PVC's namespace.
+        image: Its app image (`_app_image`).
+    """
+
+    namespace: str
+    image: str
+
+
+def _writes(pod: Mapping, container: Mapping, claim: str) -> bool:
+    """Whether `container` of the pod spec `pod` mounts the PVC `claim` read-write."""
+    volumes = {
+        v["name"]
+        for v in pod.get("volumes") or []
+        if (v.get("persistentVolumeClaim") or {}).get("claimName") == claim
+    }
+    return any(
+        m["name"] in volumes and not m.get("readOnly")
+        for m in container.get("volumeMounts") or []
+    )
+
+
+def _app_image(
+    tag: str,
+    files: Mapping[str, str],
+    claim: str,
+    migrator: str | None,
+    images: Mapping[str, BuiltImage],
+) -> str:
+    """The app image of `claim`: the one whose update can migrate the data on the volume.
+
+    That is what the container that writes the volume runs. Only the regular containers of
+    `tag`'s Deployments and StatefulSets count: an init container or a Job that writes the
+    volume is a helper, and its image is no app's. When the app migrates the data through a
+    database server, the server writes the volume, so the role names the container that runs
+    the migration, an init container or a regular one, as `migrator`.
 
     Raises:
-        RenderError: A claim matches no rendered PersistentVolumeClaim.
+        RenderError: Those containers run no image or more than one, so none is the app's.
+    """
+    pods = [pod for _, pod in pod_specs(files)]
+    if migrator is None:
+        source = "written by containers"
+        containers = [
+            container
+            for pod in pods
+            for container in pod.get("containers") or []
+            if _writes(pod, container, claim)
+        ]
+    else:
+        source = f"migrated by containers named {migrator}"
+        containers = [
+            container
+            for pod in pods
+            for key in ("initContainers", "containers")
+            for container in pod.get(key) or []
+            if container["name"] == migrator
+        ]
+    found = {app_image(str(container["image"]), images) for container in containers}
+    if len(found) != 1:
+        raise RenderError(
+            f"{tag}'s snapshot claim {claim} is {source} of {len(found)} app images "
+            f"{sorted(found)}, and the snapshot Job records exactly one"
+        )
+    return found.pop()
+
+
+def snapshot_claims(
+    tag: str,
+    files: Mapping[str, str],
+    claims: Iterable[str],
+    migrators: Mapping[str, str],
+    images: Mapping[str, BuiltImage],
+) -> dict[str, SnapshotClaim]:
+    """Each of `claims` mapped to what `tag`'s render says of it.
+
+    Args:
+        tag: The deploy tag.
+        files: The tag's rendered files, by name.
+        claims: The role's `snapshot_pvcs`.
+        migrators: The role's `snapshot_migrators`.
+        images: The images the tag's role builds.
+
+    Raises:
+        RenderError: A claim matches no rendered PersistentVolumeClaim, or has no one app
+            image.
     """
     rendered = {
         obj.name: obj.namespace
@@ -117,7 +204,13 @@ def claim_namespaces(
             f"{tag} declares the snapshot claims {missing} in k8s_autodeploy_snapshot_pvcs, "
             "and its render holds no PersistentVolumeClaim of that name"
         )
-    return {claim: rendered[claim] for claim in claims}
+    return {
+        claim: SnapshotClaim(
+            rendered[claim],
+            _app_image(tag, files, claim, migrators.get(claim), images),
+        )
+        for claim in claims
+    }
 
 
 def _binding(kind: str, name: str, namespace: str | None) -> dict:
@@ -137,7 +230,7 @@ def _binding(kind: str, name: str, namespace: str | None) -> dict:
     }
 
 
-def rbac(tag: str, claims: Mapping[str, str]) -> list[dict]:
+def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
     """The ServiceAccount `snapshot-<tag>` and the grants `flux_snapshot.py` uses, no more.
 
     The Roles sit only in `longhorn-system` and `flux-system`, which exist before any tag
@@ -151,7 +244,7 @@ def rbac(tag: str, claims: Mapping[str, str]) -> list[dict]:
             {
                 "apiGroups": ["longhorn.io"],
                 "resources": ["snapshots"],
-                "verbs": ["get", "list", "create", "delete"],
+                "verbs": ["get", "list", "create", "patch", "delete"],
             },
             {"apiGroups": ["longhorn.io"], "resources": ["volumes"], "verbs": ["get"]},
         ],
@@ -209,7 +302,7 @@ def rbac(tag: str, claims: Mapping[str, str]) -> list[dict]:
 def snapshot_files(
     tag: str,
     digest8: str,
-    claims: Mapping[str, str],
+    claims: Mapping[str, SnapshotClaim],
     image: str,
     retain: int,
     timeout: int,
@@ -222,9 +315,9 @@ def snapshot_files(
     Args:
         tag: The deploy tag.
         digest8: The role's `digest8` (`role_digest8`).
-        claims: Each snapshot claim mapped to its namespace.
+        claims: Each snapshot claim, as `snapshot_claims` reads it.
         image: `k8s_python_image`.
-        retain: `volume_snapshot_retain`; the script clamps it to a floor of 2.
+        retain: `volume_snapshot_retain`; the script clamps it to a floor of 3.
         timeout: `volume_snapshot_timeout`, the seconds a snapshot has to become ready.
         poll: `volume_snapshot_poll_interval`, in seconds.
         deadline: The Job's `activeDeadlineSeconds`, below its Kustomization's `timeout`.
@@ -251,7 +344,10 @@ def snapshot_files(
         "SNAPSHOT_TAG": tag,
         "SNAPSHOT_DIGEST8": digest8,
         "SNAPSHOT_CLAIMS": json.dumps(
-            [{"name": c, "namespace": claims[c]} for c in sorted(claims)],
+            [
+                {"name": name, "namespace": claim.namespace, "image": claim.image}
+                for name, claim in sorted(claims.items())
+            ],
             separators=(",", ":"),
         ),
         "SNAPSHOT_RETAIN": str(retain),
@@ -332,6 +428,7 @@ def attach_snapshots(
     rendered: list[RenderedTag],
     published: Iterable[str],
     timeout: str,
+    images: Mapping[str, BuiltImage],
     roles: Path = K8S_ROLES,
 ) -> list[RenderedTag]:
     """`rendered` with `<tag>-snapshot` added for each published tag that declares claims.
@@ -345,18 +442,18 @@ def attach_snapshots(
             other tag gets a snapshot directory.
         timeout: The `timeout` of the `<tag>-snapshot` Kustomization, which takes the bundle's
             default (`bundle.flux_files`).
+        images: The images the published tags' roles build.
         roles: The role tree whose defaults declare the claims.
 
     Raises:
-        RenderError: A tag's claims cannot be read, match no rendered PVC, or make a snapshot
-            name too long, or the deadline margin leaves no time.
+        RenderError: A tag's claims cannot be read, match no rendered PVC, have no one app
+            image, or make a snapshot name too long, or the deadline margin leaves no time.
     """
     published = set(published)
     defaults, problems = role_defaults(published & {t.tag for t in rendered}, roles)
     if problems:
         raise RenderError("; ".join(problems))
-    claims = {tag: own.snapshot_pvcs for tag, own in defaults.items()}
-    if not any(claims.values()):
+    if not any(own.snapshot_pvcs for own in defaults.values()):
         return rendered
     deadline = seconds(timeout) - DEADLINE_MARGIN_S
     if deadline <= 0:
@@ -368,13 +465,16 @@ def attach_snapshots(
     scripts = {name: file.read_text() for name, file in closure(SCRIPT).items()}
     attached = []
     for tag in rendered:
-        if not claims.get(tag.tag):
+        own = defaults.get(tag.tag)
+        if own is None or not own.snapshot_pvcs:
             attached.append(tag)
             continue
         files = snapshot_files(
             tag.tag,
             role_digest8(tag),
-            claim_namespaces(tag.tag, tag.files, claims[tag.tag]),
+            snapshot_claims(
+                tag.tag, tag.files, own.snapshot_pvcs, own.snapshot_migrators, images
+            ),
             image,
             int(volume["volume_snapshot_retain"]),
             int(volume["volume_snapshot_timeout"]),

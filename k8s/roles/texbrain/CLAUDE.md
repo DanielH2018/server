@@ -8,7 +8,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=texbrain` gates the rollout
 - **Image:** `ghcr.io/danielh2018/texbrain` (`texbrain_k8s_image`)
-- **Route:** `texbrain.<domain>` · `texbrain.local.<domain>`, Authelia one_factor
+- **Route:** `texbrain.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 

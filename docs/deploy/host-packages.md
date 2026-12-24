@@ -52,8 +52,7 @@ lists.
   join, so `kubectl`, `probe.py` and a landing read the cluster from a session on that node.
 - `homelab-daniel-box` ships reconcile (H6.2), and since H6.3b the secrets unit and the
   `k3s-restart` component, with the `k3s-gates` component that ships the script the restart
-  imports. Its one credential is `k3s_readonly_token`, which
-  `secrets/hosts/daniel-box.sops.yaml` carries. Before H7, the Ansible-era roles kept the builder, the
+  imports. Its one credential is `k3s_readonly_token`. Before H7, the Ansible-era roles kept the builder, the
   repository and every other daniel-box timer, and before H6.4a the GitOps deployer kept k3s's
   files. Since H6.4a the package owns files that `k3s.service`'s `ExecStart` names, and removing it deletes them.
   daniel-server's package does not ship `k3s-restart` yet, so a k3s-agent restart there stays a
@@ -624,8 +623,9 @@ this section is **operator-only**.
 `homelab-daniel-box` holds the server's whole host half since H7.35. `homelab-daniel-server`
 holds the agent's join rules, the Longhorn host prerequisites, the `multipathd` blacklist and
 the static LAN address since H7.34. The address pin takes effect at the next boot, so
-*Rebuilding daniel-server* reboots before it starts the agent. Neither package touches LVM. The
-Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`, and step 2 below grows it.
+*Rebuilding daniel-box* and *Rebuilding daniel-server* each reboot before k3s starts. Neither
+package touches LVM. The Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`,
+and step 2 below grows it.
 No other LVM volume exists on either node.
 
 ### Preparing the installer on either node
@@ -662,15 +662,47 @@ No other LVM volume exists on either node.
 
 1. To keep the node's existing age recipient, restore its key to `/etc/homelab/age.key` (root,
    mode 0600) before the first run. Otherwise step 3 creates a fresh key, and the host decrypts
-   nothing until the key is a recipient. On daniel-server the key joins only its own host file,
-   by the recipient steps in the header of `secrets/.sops.yaml`. On daniel-box it joins six
-   rules: follow *Re-keying a rebuilt daniel-box* in
+   nothing until the key is a recipient. On daniel-server, follow *To restore it* in item 11 of
+   [the kit](../recovery/break-glass.md). On daniel-box, follow *Re-keying a rebuilt daniel-box* in
    [the break-glass doc](../recovery/break-glass.md#re-keying-a-rebuilt-daniel-box), between
    the two script runs below.
 
 ### Rebuilding daniel-box
 
 daniel-box serves the repository, so it builds its own packages from the clone.
+
+1. Check that the wired network port has the name that `k3s_node_static_link` holds in
+   `hosts/daniel-box/vars.yml`. The package pins the LAN address to that name, and new hardware
+   can name its port differently:
+
+    ```bash
+    ip -br link
+    ```
+
+    If the name differs, change every place that names daniel-box's port in one PR. To list them,
+    run this in `<clone>`. Some matches are only sample data in tests:
+
+    ```bash
+    git grep -nw eno1 -- hosts k8s
+    ```
+
+    These must change together:
+    - `k3s_node_static_link` in `hosts/daniel-box/vars.yml`;
+    - the name in two tests that fail otherwise,
+      `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` and
+      `hosts/tests/host_config/test_netplan_static_address.py`;
+    - `k3s_node_dns_dhcp_links` in `hosts/components/k3s-host-dns/defaults/main.yml`;
+    - the wired-link alerts, which are generated from `k3s_node_static_link`. Once that variable is
+      changed, run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it
+      rewrites. Never edit them by hand;
+    - the alerts' test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which
+      you edit by hand.
+
+    `hosts/daniel-box/network/50-homelab-eno1.link` turns flow control off for the old network
+    card, which it matches by PCI path. Compare that path with the new port's too.
+
+    Merge the PR and pull the merge into `<clone>` before you go on. The script builds the package
+    from a green commit of master, so an uncommitted edit does not count.
 
 1. Install the k3s binary. The installer neither enables nor starts the unit:
 
@@ -700,6 +732,29 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```bash
     sudo -u homelab-signer gpg --homedir /var/lib/homelab-signer/gnupg --batch --import <key copy>
     sudo -u homelab-signer gpgconf --homedir /var/lib/homelab-signer/gnupg --kill gpg-agent
+    ```
+
+1. To bring up the static LAN address, reboot before anything starts k3s. The package's netplan
+   pin activates only at boot, and k3s binds etcd's listener to `server_ip`, which the package sets
+   as [`node-ip`](https://docs.k3s.io/cli/server#k3s-server-cli-help). Without the address, k3s exits and
+   restarts every few seconds. That kept the cluster down for about 70 hours in
+   [#3882](https://github.com/DanielH2018/server/issues/3882). `k3s.service` is not enabled at
+   this point, so the reboot does not start it:
+
+    ```bash
+    sudo reboot
+    ```
+
+    Reconnect at `server_ip` from `hosts/daniel-box/vars.yml`, then check two things:
+    - the first read shows `server_ip` on the wired port. If it does not, do not start k3s.
+      Compare the port's name with `k3s_node_static_link` again;
+    - the second prints `rendered`. The reboot empties `/run`, where `homelab-secrets` writes the
+      file that an etcd restore reads. If it prints nothing, read
+      `journalctl -u homelab-secrets.service`.
+
+    ```bash
+    ip -4 addr show <k3s_node_static_link>
+    sudo test -s /etc/rancher/k3s/etcd-s3.env && echo rendered
     ```
 
 1. To restore etcd as well, do it now, while k3s is still stopped. Always restore it when
@@ -860,6 +915,27 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo reboot
     ```
 
+1. Delete the cluster's old entry for daniel-server **only if both conditions hold**:
+    - The disk was replaced. **If daniel-server's disk survived, never run this delete**, because
+      Longhorn's records tie the volume copies on that disk to this node.
+    - The old entry still exists. On daniel-box, this read prints the entry, or `NotFound` when
+      there is nothing to delete:
+
+        ```bash
+        sudo k3s kubectl get node daniel-server
+        ```
+
+    When both hold, delete the entry on daniel-box, before the agent starts:
+
+    ```bash
+    sudo k3s kubectl delete node daniel-server
+    ```
+
+    The node's password was on the old disk, and the cluster keeps a hash of it. k3s requires the
+    same password from a node that returns under the same name, and deleting the node also deletes
+    the hash ([k3s's page on node passwords](https://docs.k3s.io/architecture#node-password-secrets)).
+    Nobody has rebuilt a node here, so the refused join is inferred from that page, not seen.
+
 1. Check that the node holds `server_ip` on `k3s_node_static_link`, which
    `hosts/daniel-server/vars.yml` names. Then start the agent, for the same
    reason as on daniel-box, and read the node from daniel-box:
@@ -892,6 +968,38 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io daniel-server --type=merge \
         -p '{"spec":{"allowScheduling":true}}'
     ```
+
+1. From daniel-box, check the node's pod range. It must print `10.42.1.0/24`, because
+   `k3s_cni0_gateways` and `k3s_flannel_node_ips` in `k8s/vars.yml` name daniel-server's addresses
+   in that range. The cluster gives each node a range out of
+   [`cluster-cidr`](https://docs.k3s.io/cli/server#networking) when it registers, so a node that
+   was deleted and rejoined can get another one:
+
+    ```bash
+    sudo k3s kubectl get node daniel-server -o jsonpath='{.spec.podCIDR}'
+    ```
+
+    If it prints another range, the network policies and routes that name those addresses do not
+    admit daniel-server. List the addresses with `git grep -nF '10.42.1.' k8s` in a clone, and
+    change the ones that name the node through a merged PR.
+
+1. From daniel-box, check that Longhorn accepts the disk. `allowScheduling` above is only a
+   setting, and it can read `true` while Longhorn refuses the disk. This read is Longhorn's own
+   status, and its line must start with `/var/lib/longhorn/ True`. Repeat it until it prints a line,
+   because Longhorn fills the status in after the node joins:
+
+    ```bash
+    sudo k3s kubectl -n longhorn-system get nodes.longhorn.io daniel-server \
+        -o jsonpath='{range .status.diskStatus.*}{.diskPath}{" "}{.conditions[?(@.type=="Ready")].status}{" "}{.conditions[?(@.type=="Ready")].message}{"\n"}{end}'
+    ```
+
+    If a replaced disk stays `False` and the message names a disk UUID, Longhorn still holds the
+    old disk's ID. That can happen even after the delete above, because Longhorn refuses to drop
+    its own record of a node that has replicas. Remove the old disk from the node and add it back,
+    by [Longhorn's page for a replaced node that reuses its name](https://longhorn.io/docs/1.13.1/maintenance/maintenance/#reusing-the-node-name).
+    Longhorn refuses the removal until scheduling is off for that disk and no replica is recorded
+    on it. Those replicas died with the old disk, so they cannot be evicted and must be deleted.
+    Never do this to a disk that survived.
 
 1. As the operator, apply the dotfiles. They install the per-user uv, `prek` and the pinned Python,
    which the host's `uv` units read because they run with `--no-python-downloads`. The chezmoi
@@ -1637,7 +1745,8 @@ The builder refuses to grade anything, because `CI_CONTEXTS` is empty or
 ### `reason="token"` and `reason="build"`
 
 `token` means the settings carry no `GITHUB_TOKEN`, or the check-runs API refused the token with
-401 or 403. Replace `homelab_builder_github_token` with the `add-secret` skill. `build` is a render or an `nfpm` run that failed at the chosen commit. Its journal line
+401 or 403. Store a replacement with `secret.py set homelab_builder_github_token`
+(**operator-only**). `build` is a render or an `nfpm` run that failed at the chosen commit. Its journal line
 names the package, and the fix lands on master.
 
 ### `reason="tools"`: a `homelab-tools` pin did not verify

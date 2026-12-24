@@ -126,9 +126,9 @@
               data:
                 reason: "wake"
         # Past the ramp: hand the room back to Adaptive Lighting for the day, once per wake
-        # (wake_release_due). The ramp has reached 100% by now, so AL takes over at full
-        # brightness (its 45s transition then settles to the daytime target). NOT reason:"natural"
-        # (ambient-fill): at window-end the lights are on at ~100%, so ambient_lux cannot read the
+        # (wake_release_due). The ramp's last frame is 92%, and AL's 45s transition settles from
+        # there to its own level, higher or lower. NOT reason:"natural"
+        # (ambient-fill): at window-end the lights are on at ~92%, so ambient_lux cannot read the
         # daylight and natural_brightness would treat the room as dark. turn_on_lights:false so a
         # mid-ramp manual-off is never re-lit.
         # DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp.

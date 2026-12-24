@@ -16,10 +16,19 @@ into `media/music`.
   Longhorn (media-local))
 <!-- /generated_from -->
 
-- **Sharing has one switch:** `slskd_k8s_share_library` in `defaults/main.yml`. `true` shares
-  `media/music` read-only at `/music`; `false` shares and mounts nothing of the library. A PR
-  that flips it restarts the pod with the new share
-  (`tests/services/media/test_slskd_share_switch.py`).
+- **slskd shares nothing.** The operator ruled it on 2026-12-24. The pod names no shared
+  directory and mounts no library path, so `torrents/` is all it reaches of the media volume.
+  - **The cost:** some Soulseek users refuse an account that shares nothing, so an album only
+    they hold fails to download.
+  - **A saved share list does not outlive its options.** At each start slskd restores its last
+    scan from the `slskd-config` claim, then compares that scan's share options with the live
+    ones. A difference forces a rescan. With no shared directory that scan logs
+    `no shares configured`, drops every saved row and overwrites the saved list with an empty
+    one (`ShareService.InitializeAsync` in slskd 0.26.2).
+  - **The way back:** revert the commit that closed #13388, and set `SLSKD_SHARE_CACHE_RETENTION`
+    (minutes, at least 60) on the slskd container in the same PR. slskd never rescans on a
+    timer without it: every start restores the last scan, so the list misses each album added
+    since. The account offered 12 of about 1,511 files that way.
 - **The tunnel is the shared `scripts/renderer/builders/wireguard.py:sidecar`**, qbittorrent's
   sidecar, with a Mullvad device of its own (`slskd_wireguard_private_key`) on the same account.
   qbittorrent's `CLAUDE.md` has its traps: the kill-switch that outlives a container, the netns
@@ -89,4 +98,4 @@ into `media/music`.
   and `scripts/renderer/builders/edge.py:default_ingressroutes` renders no public name from it
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
-- Pins, the share switch, Soularr's interval and file types: `k8s/roles/slskd/defaults/main.yml`.
+- Pins, Soularr's interval and file types: `k8s/roles/slskd/defaults/main.yml`.

@@ -63,9 +63,9 @@ YAML_FAST_USERS = frozenset(
 
 
 def _pyyaml_offence(subject: Subject) -> list[str]:
-    """A CALL to `yaml.safe_load[_all]`; a docstring mentioning one is not a call."""
-    # The attribute is an identifier, so a file that never spells it calls neither.
-    if "safe_load" not in subject.text:
+    """A CALL that parses through PyYAML's own parser; a docstring mentioning one is not a call."""
+    # Each offending call spells one of these, so a file with none of them holds no offence.
+    if not any(word in subject.text for word in ("safe_load", "SafeLoader", "compose")):
         return []
     tree = _parse(subject)
     return [
@@ -73,10 +73,18 @@ def _pyyaml_offence(subject: Subject) -> list[str]:
         for node in (ast.walk(tree) if tree else ())
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr in _BANNED_YAML
         and isinstance(node.func.value, ast.Name)
         and node.func.value.id == "yaml"
+        and (node.func.attr in _BANNED_YAML or _names_the_slow_loader(node))
     ]
+
+
+def _names_the_slow_loader(call: ast.Call) -> bool:
+    """Whether `call` passes `yaml.SafeLoader`, or composes with PyYAML's default loader."""
+    loaders = [k.value for k in call.keywords if k.arg == "Loader"] + call.args[1:2]
+    if not loaders:
+        return isinstance(call.func, ast.Attribute) and "compose" in call.func.attr
+    return ast.unparse(loaders[0]) == "yaml.SafeLoader"
 
 
 # `parents[0]` is the file's own directory, a local fact, so the pattern starts at 1.
@@ -199,7 +207,8 @@ ROWS = (
         reason=(
             "`lib.yaml_fast` parses the same YAML 1.1 safe schema through libyaml, 0.42s against "
             "0.04s over the 184 task files. A new `yaml.safe_load` call parses correctly and "
-            "silently gives back part of that saving. Use `from lib import yaml_fast`; a call "
+            "silently gives back part of that saving, and so does a compose without "
+            "`Loader=yaml_fast.Loader`. Use `from lib import yaml_fast`; a call "
             "that must use PyYAML's own parser goes in `allow` with the reason. Role `files/` "
             "are out of scope: they cannot reach `scripts/lib` and run cluster-side."
         ),
@@ -208,6 +217,11 @@ ROWS = (
         red=(
             Subject("a.py", "import yaml\ndata = yaml.safe_load(text)\n"),
             Subject("b.py", "import yaml\ndocs = list(yaml.safe_load_all(text))\n"),
+            Subject(
+                "c.py", "import yaml\nyaml.compose(text, Loader=yaml.SafeLoader)\n"
+            ),
+            Subject("d.py", "import yaml\nyaml.load(text, yaml.SafeLoader)\n"),
+            Subject("e.py", "import yaml\ndocs = list(yaml.compose_all(text))\n"),
         ),
         green=(
             Subject("a.py", '"""Role defaults are read with yaml.safe_load."""\n'),
@@ -215,6 +229,9 @@ ROWS = (
                 "b.py", "import yaml\nyaml.load(stream, Loader=yaml.CSafeLoader)\n"
             ),
             Subject("c.py", "safe_load = other.safe_load\nsafe_load(text)\n"),
+            Subject(
+                "d.py", "import yaml\nyaml.compose_all(text, Loader=yaml_fast.Loader)\n"
+            ),
         ),
         min_matches=200,
         must_find=YAML_FAST_USERS,

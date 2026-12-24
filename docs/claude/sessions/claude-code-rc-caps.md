@@ -567,16 +567,17 @@ The operator ruled on 2026-12-22 that daniel-box runs at most two heavy checks a
 second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` owns the rule.
 
 - **Every pytest run of this repo takes a slot**, through the `tests/slot_gate.py` plugin. So does
-  the `pyright` commit hook, through `scripts/dev/run_slot.py`: a whole-project run peaked at
-  3.1 GiB. Sessions, hooks, batches, a landing's host tests and the crons share the slots.
+  a type check of the whole project, which peaked at 3.1 GiB. The `pyright` commit hook checks
+  the files a commit can affect, and takes a slot when they are more than
+  `scripts/dev/type_check.py:SLOT_FREE_FILES`. Sessions, hooks, batches and the crons share the
+  slots.
 - **A run over the bound waits.** It prints who holds the slots, and pytest repeats the length of
   the wait in its last lines. prek hides a hook's output, so a hook's wait is also printed on the
   stderr of its `git commit`.
 - **The first slot never waits on memory**, so the queue drains even while memory is short.
 - **A replay of four days of session calls put the wait between two bounds.** With two
   unconditional slots, 3-9% of calls waited, 123 s at most. With one, 27-42% waited, 1,357 s at
-  most. The replay left out background calls, the landings' host tests and the crons, so a wait
-  can be longer than that.
+  most. The replay left out background calls and the crons, so a wait can be longer than that.
 
 A `pyright` typed by hand is refused by `block-footguns`, which prints the `run_slot.py` form.
 A checkout older than the gate takes no slot. `claude code-review eval run` checks out old PRs, so

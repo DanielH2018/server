@@ -50,7 +50,10 @@ this role.
 - **For a flux-owned role, the content tag comes from `DIR/images/tags.json`.** The
   consumer's ref renders from the same computation, and the render refuses a ref that
   differs.
-- **The promote workflow's `images` job settles every image's digest**, and `render`
+- **A promotion with no new image skips the `images` job.** When the newest signed bundle
+  records every image and GHCR serves each digest, the `contexts` job reuses them all
+  (`scripts/deploy_tools/ci_images.py:reuse`) and renders the bundle itself.
+- **Otherwise the promote workflow's `images` job settles every image's digest**, and `render`
   needs it. It recomputes each context's content tag from the files under
   `DIR/images/<name>/`, and refuses one that differs from `tags.json`. It reuses the
   digest the newest signed bundle records for that image

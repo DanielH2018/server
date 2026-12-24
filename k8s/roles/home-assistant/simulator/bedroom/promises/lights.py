@@ -23,6 +23,8 @@ from bedroom.room import WINDOW_LUX
 from bedroom.trace import Span, Trace, overlap, without
 
 NIGHTLIGHT = 5.0  # percent
+# Buttons that start the bedtime fade, or that act on the fan.
+SETS_NO_LEVEL = ("button_2", "button_4", "BEDROOM_START_BEDTIME", "BEDROOM_BOOST_FAN")
 
 
 @rule("bedroom_absence_off's description; docs/lighting-and-presence.md")
@@ -123,10 +125,8 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
     unreachable = later(trace.fault("lost-", "offline:light", "zigbee"), 5 * MINUTE)
     for act in acts:
         name, args = next((n, a) for at, n, a in trace.acts() if at == act)
-        # A bare "on" belongs to Adaptive Lighting, button 2 starts a fade and button 4 sets no level.
-        if (name, args[0]) == ("voice", "on") or str(args[0]).startswith(
-            ("button_2", "button_4")
-        ):
+        # A bare "on" belongs to Adaptive Lighting.
+        if (name, args[0]) == ("voice", "on") or str(args[0]).startswith(SETS_NO_LEVEL):
             continue
         from_afar = trace.place().at(act) != "room"
         # Button 1 inside a wake window goes back to the ramp.

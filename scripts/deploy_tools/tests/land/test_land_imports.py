@@ -48,9 +48,6 @@ ALLOWED = {
     },
     # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
     "verdict_log": set(),
-    # A detached process no landing imports: its checkout, its slot locks, its log and its
-    # read of the hosted verdict.
-    "host_tests": {"fresh", "turn", "verdict_log", "serial_lock", "tools"},
     # The PR JSON types are a leaf: `Landing.view` returns them and the policy reads them.
     "pr_json": set(),
     # The retry around a read-only gh call: `Landing.view` uses it, and it prints with `say`.
@@ -228,10 +225,13 @@ ALLOWED = {
     "closing_refs": {"closing_keywords", "gh_read", "landing", "outcome", "pr_json"},
     "ci": {"landing", "outcome", "transitions"},
     "deploy": {
+        "bundle_moved",
         "landing",
         "outcome",
         "promotion",
     },
+    # Whether a merge changes the bundle, through the host wait's snapshot render.
+    "bundle_moved": {"host_shared", "host_wait", "outcome", "tools"},
     "promotion": {"landing", "outcome", "transitions"},
     "health_verdict": {
         "landing",

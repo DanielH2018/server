@@ -7,9 +7,6 @@ slskd_k8s_soularr_image: ghcr.io/mrusse/soularr:1.2.4@sha256:4757a63ceed7a47b195
 k8s_autodeploy: false
 k8s_autodeploy_reason: "VPN-gated pod — a bump that breaks the WireGuard sidecar or slskd's start fails the tunnel gate and holds every promotion; it lands by hand through land.sh, as qbittorrent's does"
 
-# true shares the music library, read-only, with the Soulseek network; false shares nothing.
-slskd_k8s_share_library: true
-
 # slskd's app dir and the sidecar's wg0.conf and mod cache share this claim's root, as
 # qbittorrent's do. Nothing here is hard to rebuild: transfer history and the mod cache.
 slskd_k8s_claim: slskd-config
@@ -24,11 +21,6 @@ slskd_k8s_transfer_retention_minutes: 10080
 # Minutes after its last write that slskd deletes a file under slskd_k8s_downloads_dir: 30 days. An
 # imported track is a second hardlink in the library, which the deletion leaves in place.
 slskd_k8s_download_retention_minutes: 43200
-
-# Uploads share the one Mullvad tunnel with Soularr's downloads. Slots are concurrent uploads;
-# the speed limit is KiB/s across all of them.
-slskd_k8s_upload_slots: 4
-slskd_k8s_upload_speed_limit_kib: 1024
 
 slskd_k8s_media_claim: media-data
 # Downloads land in torrents/slskd, which Lidarr reads at the same /data/torrents/slskd path.

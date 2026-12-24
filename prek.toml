@@ -13,6 +13,13 @@
 # `stages` on a Renovate bump. ENFORCED: the `every-remote-prek-hook-pins-the-commit-stage` row in tests/repo/_config_rows.py
 default_stages = ["pre-commit"]
 
+# A commit runs the hooks in `priority` order, and hooks of one priority side by side. A hook
+# with no `priority` takes its place in this file as one, so it runs alone, before the groups:
+#   50  generators that rewrite files, each a set of paths no other one writes
+#  100  checks that rewrite nothing
+# ENFORCED: the `a-prek-hook-that-rewrites-files-runs-before-the-ones-that-read-them` row in
+# tests/repo/_config_rows.py keeps every rewriting hook below the checks.
+
 # Without `commit-msg` in the list, the reject-robot-emoji hook never runs.
 default_install_hook_types = ["pre-commit", "commit-msg"]
 
@@ -70,6 +77,7 @@ rev = "v8.30.1"
 
 [[repos.hooks]]
 id = "gitleaks"
+priority = 100
 stages = ["pre-commit"]
 
 # Shell script linting. shellcheck-py ships a precompiled shellcheck binary via pip
@@ -85,6 +93,7 @@ rev = "v0.12.0.1"
 
 [[repos.hooks]]
 id = "shellcheck"
+priority = 100
 stages = ["pre-commit"]
 
 # Render every non-k8s template family with stubbed vars and check the output with the tool that
@@ -100,6 +109,7 @@ repo = "local"
 
 [[repos.hooks]]
 id = "validate-render-templates"
+priority = 100
 name = "Validate rendered compose, shell, unit, host component and k8s manifest templates"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
@@ -111,6 +121,7 @@ files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/i
 
 [[repos.hooks]]
 id = "validate-ha-config"
+priority = 100
 name = "Validate Home Assistant config"
 entry = "uv run --frozen python scripts/home_assistant/validate_ha_config.py"
 language = "system"
@@ -119,6 +130,7 @@ files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_ass
 
 [[repos.hooks]]
 id = "validate-grafana-dashboards"
+priority = 100
 name = "Validate Grafana dashboard datasource uids"
 entry = "uv run --frozen python scripts/validate/grafana_dashboard_uids.py"
 language = "system"
@@ -147,13 +159,17 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # the scrape_jobs filter, which feed prometheus.yml's loops; and the render's import closure,
 # as validate-render-templates names it. pass_filenames = false, so prek runs one instance and
 # never races two provisions.
+#
+# --skip-passed skips a rule-test file that passed until its test, its rule files, the splitter or
+# promtool changes. The script ignores the flag where CI is set, so CI runs every test.
 [[repos.hooks]]
 id = "validate-alert-rules"
+priority = 100
 name = "Validate the alert plane and the Alloy and collector configs with promtool, amtool, pint, lokitool, alloy and otelcol-contrib"
-entry = "uv run --frozen python scripts/validate/alert_rules.py"
+entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts|rule_test_passes)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -164,6 +180,7 @@ files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.p
 # the tree rather than one validator's own subtree.
 [[repos.hooks]]
 id = "validate-jinja-bash-collisions"
+priority = 100
 name = "Flag bash ${#var} length expansions in Jinja templates"
 entry = "uv run --frozen python scripts/validate/jinja_bash_collisions.py"
 language = "system"
@@ -174,6 +191,7 @@ files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
 id = "validate-root-ignored-files"
+priority = 100
 name = "Root-level files hidden by .gitignore's deny-all"
 entry = "uv run --frozen python scripts/validate/root_ignored_files.py"
 language = "system"
@@ -202,6 +220,7 @@ always_run = true
 # re-lints every workflow, so the hook passes no filenames.
 [[repos.hooks]]
 id = "actionlint"
+priority = 100
 name = "Lint GitHub Actions workflows"
 entry = "uv run --frozen python scripts/validate/actionlint_dollar_refs.py"
 language = "system"
@@ -213,6 +232,7 @@ pass_filenames = false
 # job, which has it.
 [[repos.hooks]]
 id = "actionlint-red-proof"
+priority = 100
 name = "The actionlint wrapper still flags an undefined input on a $/ caller"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider scripts/validate/tests/repo_checks/test_validate_actionlint_dollar_refs.py"
 language = "system"
@@ -226,6 +246,7 @@ files = "^(\\.github/actions/.*|scripts/validate/(tests/repo_checks/test_validat
 # the local composite actions under .github/actions/, which actionlint does not lint at all.
 [[repos.hooks]]
 id = "zizmor"
+priority = 100
 name = "Audit GitHub Actions workflows (zizmor)"
 entry = "uv run --frozen zizmor --no-progress --no-online-audits"
 language = "system"
@@ -234,6 +255,7 @@ files = "^\\.github/(workflows/[^/]+|actions/[^/]+/action)\\.ya?ml$"
 # Read-only: reads plaintext key NAMES only, never decrypts a value, so it is CI-safe.
 [[repos.hooks]]
 id = "secret-rotation-registry-sync"
+priority = 100
 name = "Secret-rotation registry in sync with secrets.yml"
 entry = "uv run --frozen python scripts/secrets_mgmt/secret_rotation.py audit --check"
 language = "system"
@@ -245,6 +267,7 @@ files = "^(secrets/.*|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_co
 # Only `cluster_vars.py write` writes these files, so the hook runs checks needing no render or key.
 [[repos.hooks]]
 id = "cluster-vars-ciphertext"
+priority = 100
 name = "Cluster SOPS files are ciphertext written by cluster_vars.py"
 entry = "uv run --frozen python scripts/secrets_mgmt/cluster_vars.py check --no-render --base HEAD"
 language = "system"
@@ -254,6 +277,7 @@ files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host
 # Renders the cluster only when a file exists under secrets/values/, to know who reads each.
 [[repos.hooks]]
 id = "secret-values"
+priority = 100
 name = "Each secret's own file is ciphertext for exactly its readers"
 entry = "uv run --frozen python scripts/secrets_mgmt/secret.py check"
 language = "system"
@@ -273,6 +297,7 @@ files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host
 # human pyproject edit is the open escape hatch this closes.
 [[repos.hooks]]
 id = "uv-lock-check"
+priority = 100
 name = "uv.lock in sync with pyproject.toml"
 entry = "uv lock --check"
 language = "system"
@@ -293,6 +318,7 @@ files = "^(pyproject\\.toml|uv\\.lock)$"
 # without prek, but only an image tag or digest, which the block does not print.
 [[repos.hooks]]
 id = "regen-role-glance"
+priority = 50
 name = "Role At a glance blocks match their sources"
 entry = "uv run --frozen python scripts/docs/gen_role_glance.py --fix"
 language = "system"
@@ -302,6 +328,7 @@ files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.p
 # Fails like a formatter so the author stages the fragment and commits again.
 [[repos.hooks]]
 id = "regen-doc-fragments"
+priority = 50
 name = "Docs fragments match their sources"
 entry = "uv run --frozen python scripts/docs/gen_doc_fragments.py --fix"
 language = "system"
@@ -403,6 +430,7 @@ files = '''(?x)^(
 # nothing even with pass_filenames = false, so the docs-refresh cron never pays it.
 [[repos.hooks]]
 id = "tighten-ratchet-allowlists"
+priority = 50
 name = "Ratchet allowlist entries match their files"
 entry = "uv run --frozen python scripts/dev/tighten_ratchets.py --tighten"
 language = "system"
@@ -424,6 +452,7 @@ files = "(\\.py|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt)$"
 # Markdown stays skipped, as the docs-refresh cron's commits do.
 [[repos.hooks]]
 id = "facts-lint-changed"
+priority = 100
 name = "fact citations in edited instruction-file sections, and identifiers the branch removed"
 entry = "uv run --frozen python scripts/dev/fact_status.py lint --changed-since origin/master"
 language = "system"
@@ -431,121 +460,6 @@ pass_filenames = false
 files = "(^|/)CLAUDE\\.md$|^\\.claude/(rules|agents)/[^/]+\\.md$|^\\.claude/skills/.+/SKILL\\.md$|^(?!.*\\.md$)"
 # The cron cannot edit a CLAUDE.md, so a finding there would only park its publish.
 exclude = "^docs/assets/generated/"
-
-# Static test modules that turn more PRs red than any other test the author's own code did not
-# break. Each failure names its own repair, so finding it at commit time saves a CI round trip
-# and a fix commit. The whole suite stays out of prek because it costs minutes, and runs only
-# in CI and the docs-refresh cron.
-#
-# `--dist loadscope` keeps each module on one worker, so the slowest module bounds the hook.
-# The render-and-path census and the git-and-subprocess census sit in the
-# `static-ratchet-tests-test-modules` sibling below for that reason, and each census detector
-# skips a module that cannot spell a hit. On daniel-server at load average 2.9-3.4, it
-# took 12.1-12.6s.
-#
-# It sits after `tighten-ratchet-allowlists` because the ratchet test reads the lists that hook
-# rewrites. `files` is wider than `.py`: a cited
-# facts atom is often a YAML key or a `DECIDED:` marker in a template, and the doc fragments
-# read role defaults, inventory and the fail2ban template. The shard partition test reads
-# ci.yml and pyproject.toml's `testpaths`. test_role_claude_md reads every role's CLAUDE.md
-# beside its tasks and templates. The census rows read tracked `.py` files, and four more
-# kinds of path:
-# - every workflow under .github/workflows/, for the runner-pin and shared-fetch rows;
-# - any file under a role's templates/, defaults/ or vars/, for the rows that refuse a
-#   Markdown or pytest file a role ships and a hand-written `dependsOn`;
-# - prek.toml, for the row that holds each literal path in a hook's `files` to the tree;
-# - Markdown and JSON under .claude/skills/, .claude/agents/ and evals/cases/, for the rows
-#   on the review surfaces' standing-list slug and the agents' inline re-flag list;
-# - a compiled module (`.pyc`, `.so`, anything under __pycache__/), for the row that refuses
-#   a tracked one.
-# The macro row reads every Markdown doc under docs/ and .claude/ and every CLAUDE.md, and only
-# the CLAUDE.md files, the skills and the agents are gated. A docs/ page or a .claude/rules/
-# file that names a deleted macro goes red in CI instead. Gating all Markdown would charge every docs-only commit the cost above, and
-# the edit that usually breaks the row deletes a macro template, which `.j2` already gates.
-#
-# CI skips it on both `prek run` steps, because its `pytest` job runs the same ten files.
-# The `static-ratchet-tests-*` siblings below carry further modules.
-# That job's checkout is not shallow (`fetch-depth: 0`), so the ratchet's allowlist comparison
-# runs there too, against the merge base with origin/master.
-# The shell, `hosts/` and wait-source paths are the scripts the shimmed-path census row reads.
-[[repos.hooks]]
-id = "static-ratchet-tests"
-name = "Static ratchet tests (allowlists, section lint, shard partition, doc fragments, role CLAUDE.md, census rows)"
-entry = "uv run --frozen pytest -q -p no:cacheprovider tests/repo/ratchets/test_allowlist_ratchets.py tests/repo/docs/test_every_section_lints_clean.py tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py scripts/docs/tests/test_gen_doc_fragments.py tests/repo/docs/test_role_claude_md.py tests/repo/census_rows/test_census_rows_python.py tests/repo/census_rows/test_census_rows_suite.py tests/repo/census_rows/test_census_rows_roles.py tests/repo/census_rows/test_census_rows_text.py tests/repo/census_rows/test_census_rows_layout.py"
-language = "system"
-pass_filenames = false
-files = "(\\.py$|(^|/)CLAUDE\\.md$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^k8s/roles/[^/]+/(templates|defaults|vars)/|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/)"
-
-# The census reads only tracked modules `is_pytest_only` accepts under a test root, so the gate is
-# those paths plus the import closure.
-[[repos.hooks]]
-id = "static-ratchet-tests-test-modules"
-name = "Census rows over the pytest-only modules (git, subprocess, render and path helpers)"
-entry = "uv run --frozen pytest -q -n 2 -p no:cacheprovider scripts/tests/test_census_rows_test_modules.py scripts/tests/test_census_rows_test_renders.py"
-language = "system"
-pass_filenames = false
-files = "^((scripts|k8s|\\.claude/hooks|evals|hosts/components|hosts/lib)/(.*/)?((test_[^/]*|conftest)\\.py|tests/.*\\.py)|(hosts/)?tests/.*\\.py|scripts/lib/[^/]+\\.py|prek\\.toml|pyproject\\.toml|uv\\.lock)$"
-
-# Cheap ratchet and census modules in sibling hooks rather than in the entry above, so that
-# each runs only on a commit that can change its verdict. Widening the gate above to
-# `renovate.json` or a planning doc would make those commits pay every module.
-# Each `files` gate is the data the tests read, plus the test module and its import closure
-# (scripts/tests/test_prek_files_cover_entry_imports.py), plus pyproject.toml and uv.lock,
-# which decide the pytest that runs them. None matches a path the docs-refresh cron commits.
-#
-# `-n0` on the one-module hooks: pyproject.toml's `-n auto` spends longer bringing up xdist
-# workers than the module takes, and each worker repeats the module-scoped render.
-# The `-python` hook pins `-n 4` rather than taking pyproject.toml's `-n auto`: tests/xdist_width.py
-# sizes `auto` from recorded seconds and gives its five modules 3 workers, while `-n 4` is the
-# width measured fastest (`-n 3`, `-n 5` and `-n 4 --dist load` are no faster). Under
-# `--dist loadscope` each module stays on one worker, so the slowest module,
-# test_prek_files_cover_entry_imports.py, bounds the hook.
-# CI skips all of them on both `prek run` steps, as it skips the hook above, because its
-# `pytest` job runs the same files. To commit past one, `SKIP=<its id> git commit`.
-# A daniel-server fan-out implementer skips every one, and repo_guards.py runs their tests before
-# the PR (scripts/dev/fanout_lib/review/batch_run.py).
-
-# Any `.py` can change their verdict; test_exit_codes also reads every scripts/*.sh exit contract.
-[[repos.hooks]]
-id = "static-ratchet-tests-python"
-name = "Static ratchet tests over the tracked Python (import direction, exit codes, prek files, hazards)"
-entry = "uv run --frozen pytest -q -n 4 -p no:cacheprovider scripts/tests/test_scripts_import_direction.py scripts/lib/tests/script_census/test_exit_codes.py scripts/tests/test_prek_files_cover_entry_imports.py tests/repo/ratchets/test_tracked_python_hazards.py"
-language = "system"
-pass_filenames = false
-files = "(\\.py$|^scripts/.*\\.sh$|^(prek\\.toml|pyproject\\.toml|uv\\.lock)$)"
-
-# The lander deadlines: promote.yml's job timeouts, the land units' TimeoutStartSec in the
-# claude-code and renovate-agent host components (with their defaults and
-# land_renovate_pr.py's LAND_TIMEOUT_S), the inventory's flux-owned tags, the k8s roles, and
-# the land and render code under scripts/. The k8s gate is every role's tasks, templates, defaults and files rather
-# than the soak's own inputs: the soak fixture renders every flux-owned role, and
-# test_no_published_tag_builds_an_image reads every role's tasks for an image-builder
-# include (`images.builder_roles`). So a k8s role edit pays this hook's ~5s. The test module
-# reaches the template filters, hosts/lib and the secrets_mgmt, validate and probe_lib code
-# through pytest's `pythonpath`, so the gate covers those too.
-[[repos.hooks]]
-id = "static-ratchet-tests-lander"
-name = "Lander deadlines cover the soak"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py"
-language = "system"
-pass_filenames = false
-files = "^(k8s/services\\.yml|\\.github/workflows/promote\\.yml|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/((tasks|templates|defaults|files|builder_lib)/.*|builder\\.py)|hosts/lib/.*\\.py|hosts/components/(claude-code|renovate-agent|gh-quota)/.*|scripts/renderer/template_filters/[^/]+\\.py|scripts/(deploy_tools|renderer|lib|secrets_mgmt|validate)/.*\\.py|scripts/diagnostics/probe_lib/(core|host_reader|health_checkout)\\.py|tests/(_[^/]+|render_share)\\.py|hosts/tests/(repo_crons/)?[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
-
-[[repos.hooks]]
-id = "static-ratchet-tests-checksum"
-name = "Documented checksum annotations exist in the manifests"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/k8s/workloads/test_checksum_annotations_documented.py"
-language = "system"
-pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/roles/.*|CLAUDE\\.md|k8s/templates/.*|tests/(_[^/]+|render_share|k8s/workloads/test_checksum_annotations_documented)\\.py|scripts/(deploy_tools|lib|renderer|validate)/.*\\.py|scripts/secrets_mgmt/cluster_vars_check\\.py|pyproject\\.toml|uv\\.lock)$"
-
-[[repos.hooks]]
-id = "static-ratchet-tests-shell"
-name = "Shell entry points answer --help"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/suite/test_shell_entry_points_answer_help.py"
-language = "system"
-pass_filenames = false
-files = "(^(hosts/lib/host_lib|scripts/lib/longhorn_lib/longhorn_backups)\\.py$|^scripts/renderer/(renderer_lib|builders)/[^/]+\\.py$|^scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$|\\.sh(\\.j2)?$|^tests/(_[^/]+|repo/suite/test_shell_entry_points_answer_help)\\.py$|^scripts/(lib|validate|renderer/template_filters)/.*\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 
 # Fails like a formatter so the author stages renovate.json and commits again.
 [[repos.hooks]]
@@ -556,57 +470,47 @@ language = "system"
 pass_filenames = false
 files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Dockerfile[^/]*)|scripts/dev/autodeploy_renovate_paths\\.py|scripts/lib/.*\\.py)$"
 
-# The two Renovate-rule modules: renovate.json against the autodeploy denylist, which each
-# k8s role's `k8s_autodeploy` in its defaults and `lib.k8s_roles` decide, and against who
-# owns each pin. Role defaults and the Dockerfile templates hold nearly every pin; a pin a
-# custom manager reads from a workflow, a task file or prek.toml reaches CI's `pytest` job
-# instead of this hook. The modules reach every template filter and scripts/validate through
-# pytest's `pythonpath`, so the gate covers those too.
+# Static test modules that turn more PRs red than any other test the author's own code did not
+# break. Each failure names its own repair, so finding it at commit time saves a CI round trip
+# and a fix commit. The whole suite stays out of prek because it costs minutes, and runs only
+# in CI and the docs-refresh cron.
+#
+# One hook and one pytest run, because the run takes one test slot and its workers share one
+# render of the k8s roles (tests/render_share.py). `-n 4` rather than pyproject.toml's `-n auto`:
+# tests/xdist_width.py sizes `auto` from recorded seconds, which leave out the renders and the
+# census pass that this run spreads over its workers.
+#
+# It runs after the hooks that rewrite what its tests read: the ratchet allowlists, the doc
+# fragments and values, and renovate.json. `files` is the data the tests read plus their import
+# closure (scripts/tests/test_prek_files_cover_entry_imports.py), and it is wider than `.py`:
+# - a cited facts atom is often a YAML key or a `DECIDED:` marker in a template, and the doc
+#   fragments read role defaults, inventory and the fail2ban template;
+# - an eval case may cite any file under a role, and the soak and checksum tests render every
+#   role;
+# - the census rows read every workflow, prek.toml, the shell scripts, the skills and agents,
+#   and refuse a tracked compiled module (`.pyc`, `.so`, anything under __pycache__/).
+# The macro row reads every Markdown doc under docs/ and .claude/ and every CLAUDE.md, and only
+# the CLAUDE.md files, the skills and the agents are gated. A docs/ page or a .claude/rules/
+# file that names a deleted macro goes red in CI instead. Gating all Markdown would charge
+# every docs-only commit this hook, and the edit that usually breaks the row deletes a macro
+# template, which `.j2` already gates.
+#
+# `test_cluster_vars_tree.py` stays out: it takes 11-12s because it renders every flux-owned
+# role, and its only repair, `cluster_vars.py write`, is operator-only.
+#
+# CI skips it, because its `pytest` job runs the same files. That job's checkout is not shallow
+# (`fetch-depth: 0`), so the ratchet's allowlist comparison runs there too, against the merge
+# base with origin/master. A daniel-server fan-out implementer skips it, and repo_guards.py runs
+# its tests before the PR (scripts/dev/fanout_lib/review/batch_run.py). To commit past it,
+# `SKIP=static-ratchet-tests git commit`.
 [[repos.hooks]]
-id = "static-ratchet-tests-renovate"
-name = "Renovate rules carry the autodeploy denylist marker"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py"
+id = "static-ratchet-tests"
+priority = 100
+name = "Static ratchet tests (allowlists, census rows, doc fragments, imports, soak deadlines, Renovate rules)"
+entry = "uv run --frozen pytest -q -n 4 -p no:cacheprovider tests/repo/ratchets/test_allowlist_ratchets.py tests/repo/docs/test_every_section_lints_clean.py tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py scripts/docs/tests/test_gen_doc_fragments.py tests/repo/docs/test_role_claude_md.py tests/repo/census_rows/test_census_rows_python.py tests/repo/census_rows/test_census_rows_suite.py tests/repo/census_rows/test_census_rows_roles.py tests/repo/census_rows/test_census_rows_text.py tests/repo/census_rows/test_census_rows_layout.py scripts/tests/test_census_rows_test_modules.py scripts/tests/test_census_rows_test_renders.py scripts/tests/test_scripts_import_direction.py scripts/lib/tests/script_census/test_exit_codes.py scripts/tests/test_prek_files_cover_entry_imports.py tests/repo/ratchets/test_tracked_python_hazards.py hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py tests/k8s/workloads/test_checksum_annotations_documented.py tests/repo/suite/test_shell_entry_points_answer_help.py tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py evals/tests/test_eval_cases.py tests/deploy/test_landing_annotations.py scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean scripts/validate/tests/renders/test_render_units.py::test_discover_templates_finds_the_known_set"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|renovate\\.json|estate/.*|k8s/vars\\.yml|hosts/([^/]+/)?vars\\.yml|k8s/roles/[^/]+/(defaults/.*|templates/Dockerfile[^/]*)|scripts/renderer/template_filters/[^/]+\\.py|tests/(_[^/]+|render_share|deploy/_autodeploy|deploy/test_renovate_[^/]+)\\.py|scripts/(deploy_tools|lib|renderer|validate)/.*\\.py|scripts/secrets_mgmt/cluster_vars_check\\.py|scripts/dev/(autodeploy_renovate_paths|k8s_autodeploy_counts)\\.py|pyproject\\.toml|uv\\.lock)$"
-
-# `test_cluster_vars_tree.py` stays out: it takes 11-12s because it renders every flux-owned role,
-# and its only repair, `cluster_vars.py write`, is operator-only.
-
-# Any role path counts, because a case may cite a file under any role.
-[[repos.hooks]]
-id = "static-ratchet-tests-evals"
-name = "Eval cases quote the live CLAUDE.md and cite live role paths"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider evals/tests/test_eval_cases.py"
-language = "system"
-pass_filenames = false
-files = "^(evals/(cases|tests)/.*|CLAUDE\\.md|hosts/daniel-pi/vars\\.yml|k8s/roles/.*|scripts/lib/repo_paths\\.py|pyproject\\.toml|uv\\.lock)$"
-
-[[repos.hooks]]
-id = "static-ratchet-tests-landing"
-name = "Landings board groups by labels the landing ledger writes"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/deploy/test_landing_annotations.py"
-language = "system"
-pass_filenames = false
-files = "^(k8s/roles/observability/files/dashboards/Infrastructure/landings\\.json|scripts/deploy_tools/land_lib/(ledger|line|outcome|serial_lock|transitions|core/landing_state|core/queue_state)\\.py|hosts/lib/[^/]+\\.py|scripts/lib/[^/]+\\.py|tests/(_[^/]+|deploy/test_landing_annotations)\\.py|pyproject\\.toml|uv\\.lock)$"
-
-[[repos.hooks]]
-id = "static-ratchet-tests-alerts"
-name = "Alert rules meet the alert conventions"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean"
-language = "system"
-pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/[^/]+\\.py|scripts/validate/tests/alerts/test_validate_alert_rules\\.py|scripts/lib/[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
-
-# The unit-template census: every unit template the validator must find still exists.
-[[repos.hooks]]
-id = "static-ratchet-tests-units"
-name = "Every known unit template is still discovered"
-entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider scripts/validate/tests/renders/test_render_units.py::test_discover_templates_finds_the_known_set"
-language = "system"
-pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|(k8s/roles|hosts/components)/.*\\.(service|timer|socket|rules)\\.j2|scripts/validate/(render_lib/units|tests/renders/test_render_units)\\.py|scripts/validate/validate_lib/[^/]+\\.py|scripts/renderer/(renderer_lib|builders)/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/[^/]+\\.py|scripts/renderer/template_filters/[^/]+\\.py|pyproject\\.toml|uv\\.lock)$"
-
+files = "(\\.py$|(^|/)CLAUDE\\.md$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/|^k8s/roles/|^(uv\\.lock|renovate\\.json)$)"
 
 # The `hooks` key of .claude/settings.json is rendered from the `# gen-hooks:` block each file
 # under .claude/hooks/ carries (scripts/dev/gen_hook_settings.py). `--check` fails on a hook
@@ -617,6 +521,7 @@ files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.p
 # pyproject.toml above: a change to the render is a change to what the committed file must be.
 [[repos.hooks]]
 id = "gen-hook-settings"
+priority = 100
 name = "Hook registrations match the .claude/hooks/ declarations"
 entry = "uv run --frozen python scripts/dev/gen_hook_settings.py --check"
 language = "system"
@@ -627,6 +532,7 @@ files = "^(\\.claude/hooks/[^/]+\\.(sh|py)|\\.claude/settings\\.json|scripts/dev
 # inventory host the table does not list.
 [[repos.hooks]]
 id = "gen-host-rules"
+priority = 100
 name = "The host rule groups match their tables"
 entry = "uv run --frozen python scripts/dev/gen_host_rules.py --check"
 language = "system"
@@ -637,6 +543,7 @@ files = "^(k8s/roles/observability/(files/rule-tables/.*|files/rules/(host-check
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.
 [[repos.hooks]]
 id = "ruff"
+priority = 100
 name = "Lint first-party Python (ruff)"
 entry = "uv run --frozen ruff check"
 language = "system"
@@ -646,6 +553,7 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 # `--check` fails the commit on an unformatted file instead of rewriting it.
 [[repos.hooks]]
 id = "ruff-format"
+priority = 100
 name = "Format first-party Python (ruff format)"
 entry = "uv run --frozen ruff format --check"
 language = "system"
@@ -655,13 +563,14 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 # ruff reads one file at a time, so a value crossing a function boundary as the wrong type is
 # invisible to it.
 #
-# Pyright in standard mode, over the whole project as [tool.pyright] sets it: an error fails the
-# commit and a warning does not. About 70 s on daniel-server. One run holds
-# about 3 GiB, so on daniel-box it waits for a test slot (scripts/lib/run_slots.py).
+# Pyright in standard mode, as [tool.pyright] sets it, over the files the commit can affect: an
+# error fails the commit and a warning does not. scripts/dev/type_check.py has the rule. CI's
+# clean checkout has no diff, so its run checks the whole project.
 [[repos.hooks]]
 id = "pyright"
+priority = 100
 name = "Type-check first-party Python (pyright)"
-entry = "uv run --frozen python scripts/dev/run_slot.py -- pyright"
+entry = "uv run --frozen python scripts/dev/type_check.py --since HEAD"
 language = "system"
 pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
@@ -670,6 +579,7 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 # group and so skip the tests; this hook runs them in the hooks job, which has it.
 [[repos.hooks]]
 id = "pyright-red-proof"
+priority = 100
 name = "The pyright hook fails on an error and passes a warning"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflows/test_pyright_hook.py"
 language = "system"
@@ -679,6 +589,7 @@ files = "^(tests/repo/ci_workflows/test_pyright_hook\\.py|scripts/lib/repo_paths
 # A name is dead only against every caller in the tree, so this runs over the whole project.
 [[repos.hooks]]
 id = "vulture"
+priority = 100
 name = "No Python name that nothing uses (vulture)"
 entry = "uv run --frozen vulture"
 language = "system"
@@ -691,6 +602,7 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 # DECIDED: scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call.
 [[repos.hooks]]
 id = "rumdl"
+priority = 100
 name = "Markdown lint for CLAUDE.md and .claude/rules (rumdl)"
 entry = "uv run --frozen rumdl check --config pyproject.toml"
 language = "system"
@@ -700,6 +612,7 @@ files = "((^|/)CLAUDE\\.md|^\\.claude/rules/[^/]+\\.md)$"
 # the hooks job, which has it.
 [[repos.hooks]]
 id = "rumdl-red-proof"
+priority = 100
 name = "The rumdl hook reads every CLAUDE.md and fails on a lint error"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflows/test_rumdl_hook.py"
 language = "system"
@@ -720,6 +633,7 @@ files = "^(tests/repo/ci_workflows/test_rumdl_hook\\.py|scripts/lib/repo_paths\\
 # script's own positional params, not additional files to parse).
 [[repos.hooks]]
 id = "bash-syntax-check"
+priority = 100
 name = "bash -n (shell syntax check)"
 entry = "bash -c 'for f in \"$@\"; do bash -n \"$f\" || exit 1; done' --"
 language = "system"
@@ -754,6 +668,7 @@ types = ["shell"]
 # ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
 [[repos.hooks]]
 id = "vale"
+priority = 100
 name = "Prose style (Vale, scoped to the hand-written docs pages, ADRs and generated fragments)"
 entry = "scripts/validate/vale.sh"
 language = "system"
@@ -772,6 +687,7 @@ files = "^(docs/(?!(?:archive|reference|assets)/).+\\.md|docs/assets/generated/f
 # by the docs-refresh cron.
 [[repos.hooks]]
 id = "mkdocs-strict"
+priority = 100
 name = "Build the docs site (mkdocs --strict)"
 entry = "uv run --frozen mkdocs build --strict --site-dir .mkdocs-strict-check"
 language = "system"
