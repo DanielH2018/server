@@ -23,12 +23,8 @@ Secret holds.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
   in `defaults/main.yml`). A render that drops a PriorityClass or the identity leaves it serving.
   The cost: an object removed from the render stays live until the operator deletes it
-  (**operator-only**).
-- **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is
-  untiered and renders no workload, so the lost-node break-glass has nothing to scale. The
-  entry stays in the set because
-  `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
-  holds the set equal to the untiered roles that set `flux_prune: false`.
+  (**operator-only**). `tests/k8s/flux/test_plumbing_tags_never_prune.py::test_a_plumbing_tag_is_never_pruned`
+  holds the flag.
 - **A rename of the identity also changes daniel-box's package.** Its kubeconfig and audit
   policy (`hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
   takes a k3s restart.

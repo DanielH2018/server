@@ -114,8 +114,6 @@ authority is written here to keep a later edit from widening it.
   `longhorn`'s vendored file creates. It is a tag of its own, not part of `longhorn`, because its ConfigMap
   renders from `containers_list`: inside `longhorn`, every claim or tier change would change a
   forward-only tag. This tag is not forward-only and prunes by default.
-- **`NEVER_SHED` omits the tag and it has no `tier:`.** It renders a CronJob and nothing to
-  scale, so `probe.py shed-set` names it on its "nothing to scale" line.
 - **One builder, three files.** `k8s/roles/longhorn-reconcile/builder.py` renders them
   (`docs/deploy/homelab-render.md`, *A role's builder*). `cronjob.yaml` is the job,
   `configmap.yaml` carries the script, the modules it imports and `tiers.json`, and `rbac.yaml` is the ServiceAccount and its grants.

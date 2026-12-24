@@ -66,10 +66,6 @@ probes stay green.
   is, because a reset would re-apply an older vendored file over upgraded CRDs.
   `tests/k8s/flux/test_forward_only_tags.py` holds the flagged roles equal to its
   `PLAN_FORWARD_ONLY` set.
-- **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is
-  untiered, and the lost-node break-glass must not scale the announcer down.
-  `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
-  holds the set equal to the untiered roles that set `flux_prune: false`.
 - **`k3s_metallb_pool` is defined here**, and `tests/repo/docs/test_lan_facts_have_one_source.py`
   exempts this file for it. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
