@@ -172,18 +172,20 @@ reloads CrowdSec when it succeeds.
 
 **What the test measured.** It ran the rendered roles and Traefik with its shipped plugin on a
 throwaway `kind` cluster on 2026-12-24
-([run 51601866658](https://github.com/DanielH2018/server/actions/runs/51601866658)). The image
+([run 51616965568](https://github.com/DanielH2018/server/actions/runs/51616965568)). The image
 held rules and data files two months old.
 
 | State | Engine up | Readers up and parsing | Edge | Engine's rules |
 |---|---|---|---|---|
-| Online, cold start | at once | 5 to 28 s | 200, AppSec probe 403 | the hub's newest, 322 items |
-| Every packet out dropped | 51 s | 83 to 104 s | 200, banned 403 for 13 minutes, AppSec probe 403 | baked, 310 items |
-| No DNS either, empty database | 26 s | 35 to 51 s | 200, banned 403, AppSec probe 403 | baked, 310 items |
-| Internet back, no pod touched | reloaded in 17 s | reloaded in 31 to 47 s | 200 throughout, banned 403 | the hub's newest, 322 items |
+| Online, cold start | 8 s | 19 to 48 s | 200, AppSec probe 403 | the hub's newest, 322 items |
+| Every packet out dropped, containers of the joined pods restarted | 14 s | 35 to 50 s | 200, AppSec probe 403 | the hub's newest, 322 items |
+| Every packet out dropped, new pods | 66 s | 103 to 113 s | 200, banned 403 for 13 minutes, AppSec probe 403 | baked, 310 items |
+| No DNS either, new pods, empty database | 29 s | 40 to 59 s | 200, banned 403, AppSec probe 403 | baked, 310 items |
+| Internet back, no pod touched | reloaded in 15 s | reloaded in 29 to 45 s | 200 throughout, banned 403 | the hub's newest, 322 items |
 
-The engine joined the Central API on its own in the last row. Its reload stopped the LAPI for one
-sample. The readers peaked at 187 MiB of their 256 MiB limit.
+The engine joined the Central API on its own in the last row, in a reload after the one that
+loaded the rules. Peak memory was 186 MiB in a reader, whose limit is 256 MiB, and 206 MiB in the
+engine, whose limit is 512 MiB.
 
 **Faults that running it found**, each with what the script does about it:
 
