@@ -15,6 +15,9 @@ has_rsyslog: false
 # Created by hosts/bootstrap-host.sh before its apt steps.
 pi_swapfile_path: /swapfile
 pi_swapfile_size: 1G
+# The poll's memory peak is weighed against this interval in docs/hosts/pi-host-tuning-record.md,
+# *Updater poll memory peak*.
+updater_poll_interval: 15min
 # Slow cadence: each probe is 2 runc invocations, and the template defaults stall this board.
 container_healthcheck_interval: 60s
 # Deploy memory thrash stalls exec probes past short timeouts; autoheal then restarts a healthy

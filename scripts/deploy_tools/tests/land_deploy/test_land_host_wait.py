@@ -258,9 +258,7 @@ def test_the_real_pi_render_reads_its_drop_in_schedule():
 
 POLL_UNIT = f"root/usr/lib/systemd/system/{host_wait.POLL_TIMER}"
 POLL_LINK = f"root/usr/lib/systemd/system/timers.target.wants/{host_wait.POLL_TIMER}"
-POLL_TEXT = (
-    REPO / "hosts/components/pi-updater-poll/units" / host_wait.POLL_TIMER
-).read_bytes()
+POLL_TEXT = b"[Timer]\nOnBootSec=15min\nOnUnitActiveSec=15min\nAccuracySec=5s\n"
 
 
 def test_an_armed_poll_adds_its_fires_to_the_schedule():
@@ -273,6 +271,17 @@ def test_an_armed_poll_adds_its_fires_to_the_schedule():
     # The 03:05 fire alone puts the deadline a day away; the poll's second fire wins.
     due = host_wait.deadline(target, _at(12, 0))
     assert due == _at(12, 30) + 60 + host_schedule.DEADLINE_SLACK_S
+
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_a_one_minute_poll_leaves_the_deadline_time_for_the_publish(host):
+    tree = host_wait.render_host_tree(REPO, host)
+    assert not isinstance(tree, host_wait.RenderFailed)
+    target = host_wait._target(host, tree, REPO)
+    assert "1min" in (target.triggers or {})["OnUnitActiveSec"]
+    due = host_wait.deadline(target, _at(12, 0))
+    publish = host_schedule.PUBLISH_S + 60 + host_schedule.DEADLINE_SLACK_S
+    assert due == _at(12, 0) + publish
 
 
 def test_a_poll_unit_without_its_enable_link_adds_nothing():
