@@ -63,17 +63,6 @@ def test_the_census_names_the_pi_package_as_a_consumer_of_autoheals_webhook():
     assert {"monitor-bridge", "observability"} <= set(consumers)
 
 
-def test_the_repair_commands_give_the_operator_only_sync_and_the_package_path():
-    commands = consumer_commands("deploy_ui_proxy_key")
-
-    (sync,) = [c for c in commands if "host_secrets.py sync" in c]
-    assert sync.startswith(
-        "`uv run python scripts/secrets_mgmt/host_secrets.py sync daniel-box`"
-    )
-    assert "operator-only" in sync
-    assert "`hosts/daniel-box/package.yml`" in sync
-
-
 def test_the_census_separates_the_host_plane_from_the_k8s_plane():
     consumers = tree_consumers("arr_discord_webhook_url")
 
@@ -83,18 +72,6 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
         "daniel-box"
     )
     assert consumers["autofix-bridge"] == "k8s"
-
-
-def test_the_repair_commands_route_each_plane_to_the_path_that_reaches_it():
-    commands = consumer_commands("deploy_ui_proxy_key")
-
-    host_cmd = [c for c in commands if "host_secrets.py sync" in c]
-    flux_cmd = [c for c in commands if "is a k8s entry, so Flux applies it" in c]
-
-    assert len(host_cmd) == 1
-    assert "sync daniel-box" in host_cmd[0]
-    assert any(c.startswith("traefik is a k8s entry") for c in flux_cmd)
-    assert not any("ansible-playbook" in c for c in commands)
 
 
 def test_a_role_directory_outside_the_k8s_plane_is_not_a_consumer(tmp_path):

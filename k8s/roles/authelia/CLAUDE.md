@@ -26,8 +26,8 @@ the builder embeds in the `authelia-config` Secret.
   takes SSO down for the fleet. The `DECIDED:` marker sits at the line. ENFORCED:
   `tests/services/alertmanager/test_smtp_wiring.py`.
 - **With OIDC on, the config file is a Go template, so it may hold one `{{` only.** A secret value
-  holding `{{` would stop Authelia starting. `cluster_vars.py write` refuses a `{{` in any
-  value, naming the key and never the value. `builder.py` writes `oidc-jwk-secret.yaml` only while
+  holding `{{` would stop Authelia starting. `secret.py set` refuses a `{{` in any value the
+  cluster reads, naming the key and never the value. `builder.py` writes `oidc-jwk-secret.yaml` only while
   `authelia_k8s_manage_oidc` is on. Log level `trace` writes each filtered config, the key
   included, to the log as base64. ENFORCED:
   `tests/services/authelia/test_authelia_oidc_jwk_secret.py`.
@@ -202,11 +202,12 @@ the container in `builder.py`. ENFORCED:
   from SOPS, `authelia_password_argon2` and its two siblings, never the plaintext. So
   `secret.py set authelia_password` plus an ordinary deploy changes nothing while the recap reads
   green. The operator-only procedure is *Authelia user passwords* in `docs/deploy/secret-rotation.md`.
-- **`cluster_vars.py write` refuses a bad digest before it reaches the cluster.** It requires
-  each of the three `_argon2` keys to be the hashing block's argon2id PHC form, and no two to be
-  equal. A bad digest locks every user out of SSO. The refusal names the key and never the value.
-  ENFORCED: `scripts/secrets_mgmt/tests/test_cluster_vars_write_refusals.py`, and `scripts/secrets_mgmt/tests/test_cluster_vars_write.py` for the `{{` refusal. A digest checks
-  only when the placeholder render places it, which
+- **`secret.py set` refuses a malformed digest before it reaches the cluster.** It requires each
+  of the three `_argon2` keys to be the hashing block's argon2id PHC form. A bad digest locks
+  every user out of SSO. The refusal names the key and never the value. `set` reads one secret
+  at a time, so it does not catch two users holding one digest. ENFORCED, with the `{{` refusal:
+  `scripts/secrets_mgmt/tests/test_secret.py::test_set_refuses_what_cannot_be_written_and_leaves_no_file`.
+  A digest checks only when the placeholder render places it, which
   `tests/services/authelia/test_authelia_claude_ui_user.py` holds to the manage flags.
 - A rotation lands without `--tags`, as step 4 of *Authelia user passwords* in
   `docs/deploy/secret-rotation.md` describes.
