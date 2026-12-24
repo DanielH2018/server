@@ -589,9 +589,9 @@ def evaluation_problems(
 ) -> list[str]:
     """A problem for each test group costing more than `MAX_GROUP_EVALUATIONS` rule evaluations.
 
-    promtool evaluates every rule in `rule_files` at each `evaluation_interval` step up to a
-    group's last eval time, and `split_rule_test` never splits a group, so the costliest group
-    sets the hook's wall time.
+    The nightly `alert_rules.py --every-rule` evaluates every rule in `rule_files` at each
+    `evaluation_interval` step up to a group's last eval time, and `split_rule_test` never splits
+    a group, so the costliest group sets that run's wall time.
 
     Args:
         name: The test file's name.

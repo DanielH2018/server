@@ -7,6 +7,7 @@ the ciphertext path, which need no container.
 Run: uv run pytest scripts/validate/tests/host_cases/test_secrets_case.py
 """
 
+import ast
 import json
 import shutil
 from pathlib import Path
@@ -106,6 +107,17 @@ def _seal(c, values, form):
     return f"{form}:{sorted(values)}\n"
 
 
+def _sealed_keys(directory: Path) -> set[str]:
+    """Every key `_seal` was given, across the files it wrote under `directory`."""
+    files = list(directory.rglob("*.sops.*"))
+    assert len(files) >= 1, f"no ciphertext under {directory}"
+    return {
+        key
+        for path in files
+        for key in ast.literal_eval(path.read_text().partition(":")[2].strip())
+    }
+
+
 def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_ciphertext(
     tmp_path,
 ):
@@ -136,9 +148,12 @@ def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_
     assert set(built) == {"1.0", "1.0.3", "1.0.4"}
     for directory in built.values():
         shipped = directory / "root/usr/lib/homelab/secrets"
-        assert (shipped / "daniel-pi.sops.yaml").read_text() == (
-            "yaml:['healthchecks_ping_key', 'monitor_discord_webhook_url']\n"
-        )
+        assert _sealed_keys(shipped) == {
+            "healthchecks_ping_key",
+            "monitor_discord_webhook_url",
+            "pi_wireguard_peers",
+            "pi_wireguard_private_key",
+        }
         own = shipped / "values/pi_wireguard_private_key.sops.env"
         assert own.read_text() == "dotenv:['pi_wireguard_private_key']\n"
 
@@ -156,9 +171,9 @@ def test_seal_host_seals_the_named_hosts_credentials(tmp_path):
         seal=_seal,
     )
 
-    sealed = (seal_dir / "daniel-server.sops.yaml").read_text()
-    assert "'nut_monitor_password'" in sealed
-    assert "'monitor_discord_webhook_url'" not in sealed
+    sealed = _sealed_keys(seal_dir.parent)
+    assert "nut_monitor_password" in sealed
+    assert "monitor_discord_webhook_url" not in sealed
 
 
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-pi", "daniel-server"])
