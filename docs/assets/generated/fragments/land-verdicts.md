@@ -8,4 +8,4 @@
 
 The `VERDICT:` line ends with one of 16 words: `settled`, `unhealthy`, `intended-outage`, `deploy-failed`, `nothing-to-deploy`, `needs-manual-apply`, `deferred`, `merge-conflict`, `pr-ci-red`, `merge-timeout`, `ci-red`, `ci-timeout`, `ci-unproven`, `refused`, `handoff-timeout`, `unbuilt`.
 
-A `deploy-failed` verdict carries one of 17 causes in the landing annotation: `tag-miss`, `promote-held`, `promote-timeout`, `gate-unreadable`, `gate-stale`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.
+A `deploy-failed` verdict carries one of 18 causes in the landing annotation: `tag-miss`, `promote-held`, `promote-timeout`, `gate-unreadable`, `gate-stale`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.

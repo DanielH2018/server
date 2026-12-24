@@ -27,6 +27,9 @@ from host_lib import log as host_log
 REFUSED = "REFUSED: "
 # Starts such a line when only a stale base refused the head, whose SHA and a colon follow.
 STALE = f"{REFUSED}stale base at "
+# Starts such a line when only the primary checkout's landing code lags master's. The SHA of the
+# commit the checkout needs, " at ", the head's SHA and a colon follow.
+BEHIND = f"{REFUSED}landing code behind "
 
 
 def log(msg: str) -> None:

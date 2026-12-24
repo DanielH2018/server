@@ -274,7 +274,7 @@ def test_a_red_master_this_pr_turned_red_needs_a_fix(land_run):
     rc, out, _, _, _ = land_run([], fakes)
     assert rc == 1
     assert "verdict=ci-red cause=own-red " in _result(out)
-    assert _result(out).endswith(" next=fix-and-rerun")
+    assert " next=fix-and-rerun " in _result(out)
     assert "this PR's change turned it red" in out
 
 
@@ -286,7 +286,7 @@ def test_a_red_master_this_pr_inherited_waits_for_it_to_clear(land_run):
         fakes = Fakes(await_ci=[(1, "fedcba98: CI RED")], ci_passed=passed)
         _, out, _, _, _ = land_run([], fakes)
         assert "verdict=ci-red cause=- " in _result(out)
-        assert _result(out).endswith(" next=wait:landing-clear")
+        assert " next=wait:landing-clear " in _result(out)
 
 
 def test_an_unproven_merge_commit_s_next_action_is_a_dispatch(land_run):
@@ -294,4 +294,4 @@ def test_an_unproven_merge_commit_s_next_action_is_a_dispatch(land_run):
 
     _, out, _, _, _ = land_run([], Fakes(await_ci=[(CI_UNPROVEN, "no run")]))
     assert "verdict=ci-unproven " in _result(out)
-    assert _result(out).endswith(" next=dispatch-and-rerun")
+    assert " next=dispatch-and-rerun " in _result(out)

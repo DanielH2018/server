@@ -3,7 +3,7 @@
 Loads the rendered CSS in a real Chrome over one copy of the month grid per picked day. The
 markup and class names are those of gethomepage's `src/widgets/calendar/monthly.jsx`.
 
-Skipped where no Chrome is installed; a GitHub runner has one.
+Skipped where no Chrome is installed; CI runs it in the `hooks` job (tests/_chrome.py).
 
 Run: uv run pytest tests/services/homepage/test_homepage_calendar_shows_two_weeks.py
 """

@@ -120,16 +120,43 @@ def judge(pull: PullState | None, refused_head: str) -> Step:
     return Step(True, "")
 
 
-class Rebuilt(NamedTuple):
-    """How a rebuild ended.
+class Remedy(NamedTuple):
+    """How the work between a refused landing and its retry ended.
 
     Attributes:
-        asked: whether Renovate was asked for one.
-        problem: why the PR may not be tried again; "" when it may.
+        retried: whether the refusal counts as retried: the lander may start again, or Renovate
+            was asked to rebuild the branch.
+        problem: why the lander may not start again; "" when it may.
     """
 
-    asked: bool
+    retried: bool
     problem: str
+
+
+def wait_out(
+    step: Callable[[], Step],
+    wait_s: float,
+    limit: str,
+    deadline: float,
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
+) -> str:
+    """Take `step` until it is over; what the PR lacks then, "" when it may be tried.
+
+    Waits at most `wait_s`, which `limit` names in the answer, and never past the run's
+    `deadline`.
+    """
+    give_up = min(deadline, clock() + wait_s)
+    while True:
+        over, lacks = step()
+        left = give_up - clock()
+        if over:
+            passed = clock() >= deadline
+            return lacks or ("the run's deadline passed" if passed else "")
+        if left <= 0:
+            reached = "the run's deadline" if give_up == deadline else limit
+            return f"{lacks} after {reached}"
+        sleep(min(POLL_S, left))
 
 
 def refresh(pr: int, repo_dir: str, tools: AgentTools) -> tuple[bool, str]:
@@ -146,7 +173,7 @@ def refresh(pr: int, repo_dir: str, tools: AgentTools) -> tuple[bool, str]:
     return rc == 0, said if rc == 0 else f"renovate_rebase.py exited {rc}: {said}"
 
 
-def _json(tools: AgentTools, *argv: str) -> object:
+def gh_json(tools: AgentTools, *argv: str) -> object:
     """What `gh <argv>` answered, parsed. Raises ValueError when it failed or is not JSON."""
     rc, out = tools.run(["gh", *argv])
     if rc != 0:
@@ -154,9 +181,10 @@ def _json(tools: AgentTools, *argv: str) -> object:
     return json.loads(out)
 
 
-def _pull(pr: int, repo: str, tools: AgentTools) -> PullState:
+def read_pull(pr: int, repo: str, tools: AgentTools) -> PullState:
+    """The PR's state, head and base. Raises ValueError when GitHub's answer names no such PR."""
     fields = "state,headRefOid,baseRefName"
-    view = _json(tools, "pr", "view", str(pr), "--repo", repo, "--json", fields)
+    view = gh_json(tools, "pr", "view", str(pr), "--repo", repo, "--json", fields)
     if not isinstance(view, dict):
         raise ValueError("the answer is not a PR")
     named = [str(view.get(field) or "") for field in fields.split(",")]
@@ -179,10 +207,10 @@ def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState
     """
 
     def api(path: str) -> object:
-        return _json(tools, "api", f"repos/{repo}/{path}")
+        return gh_json(tools, "api", f"repos/{repo}/{path}")
 
     try:
-        pull = _pull(pr, repo, tools)
+        pull = read_pull(pr, repo, tools)
         if pull.state != "OPEN" or pull.head == refused_head:
             return pull
         commit = f"commits/{pull.head}"
@@ -219,25 +247,20 @@ def rebuild(
     deadline: float,
     clock: Callable[[], float],
     sleep: Callable[[float], None],
-) -> Rebuilt:
+) -> Remedy:
     """Have Renovate rebuild the PR's stale branch, and wait for a head that may be tried.
 
     Waits at most `WAIT_S`, and never past `deadline`. A failed read is read again until then.
     """
     asked, said = refresh(pr, repo_dir, tools)
     if not asked:
-        return Rebuilt(False, said)
-    give_up = min(deadline, clock() + WAIT_S)
-    while True:
-        over, lacks = judge(_read(pr, refused_head, repo, tools), refused_head)
-        if over:
-            return Rebuilt(True, lacks)
-        left = give_up - clock()
-        if left <= 0:
-            limit = (
-                "the run's deadline"
-                if give_up == deadline
-                else f"{WAIT_S // 60} minutes"
-            )
-            return Rebuilt(True, f"{lacks} after {limit}")
-        sleep(min(POLL_S, left))
+        return Remedy(False, said)
+    problem = wait_out(
+        lambda: judge(_read(pr, refused_head, repo, tools), refused_head),
+        WAIT_S,
+        f"{WAIT_S // 60} minutes",
+        deadline,
+        clock,
+        sleep,
+    )
+    return Remedy(True, problem)

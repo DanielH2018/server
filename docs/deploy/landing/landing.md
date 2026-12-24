@@ -98,7 +98,8 @@ Three landings still end `refused` before the merge, with nothing merged:
 - **A lander unit's landing.** The unit runs a fixed command line, and its caller cannot
   pass `--fresh`. The refusal names the re-run that caller can make: the same command, once
   `homelab-checkout-sync` has fast-forwarded the primary, which it does every 10 minutes.
-  The refusal after the merge names the same re-run.
+  This refusal carries the cause `checkout-behind`, and the unattended Renovate agent makes that
+  re-run itself. The refusal after the merge names the same re-run and carries no cause.
 - **A landing that a fresh checkout runs.** Master's landing code moved again between the
   checkout and the check. The landing does not re-run a second time, so no landing loops.
   The refusal names the re-run: the same `land.sh` command.
@@ -1108,7 +1109,7 @@ it. `land_lib/detach.py:result_in` returns its fields by name, so a field added 
 breaks no reader.
 
 ```text
-LAND-RESULT: verdict=<v> cause=<c> exit=<rc> pr=<n> sha=<8 hex> tags=<count> hold_sha=<sha> hold_owner=<owner> merge=<40 hex> next=<action>
+LAND-RESULT: verdict=<v> cause=<c> exit=<rc> pr=<n> sha=<8 hex> tags=<count> hold_sha=<sha> hold_owner=<owner> merge=<40 hex> next=<action> needs=<40 hex>
 ```
 
 A field the landing never reached reads `-`.
@@ -1121,7 +1122,7 @@ A field the landing never reached reads `-`.
   beside `refused` means master changed a path the PR changes since the run that tested the
   head `LAND_REQUIRE_HEAD` names. It keeps `next=fix-and-rerun`, because only a new head
   lands, and the unattended Renovate agent retries on it
-  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Six more causes
+  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Seven more causes
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
@@ -1135,6 +1136,10 @@ A field the landing never reached reads `-`.
       master changed a path the PR changes since the run that tested its green head. A head
       that needs replacing does not carry it: an approved one carries no cause, and one
       `LAND_REQUIRE_HEAD` names carries `head-stale`.
+    - `checkout-behind` beside `refused` and exit 1: a lander unit's checkout holds older
+      landing code than master, and nothing merged. The same command lands once
+      `homelab-checkout-sync` has brought the checkout to the commit `needs` names, so
+      `next=rerun`. The unattended Renovate agent waits for that and retries.
     - `read-failed` beside `refused` and exit 1: a GitHub read or a git fetch still failed
       after its retries, before anything merged. GitHub never answered or refused the
       caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
@@ -1169,6 +1174,9 @@ A field the landing never reached reads `-`.
     - `operator`: the next step needs the operator, such as a `sudo` command or a soak
       failure to triage. Report it and stop. A verdict with no `NEXT` row reads `operator`
       too, rather than ending the landing in a traceback with no `VERDICT:` line.
+- `needs` is set beside cause `checkout-behind` only. It is the newest master commit that
+  changed landing code, so a checkout at or past it holds all of master's landing code, even
+  when newer commits sit on top.
 
 Only `land-wait` can compute `hold_owner`. It holds the raw hold value and the PR's own
 services together. The ledger's tags are widened with every tag the promotion carried before
