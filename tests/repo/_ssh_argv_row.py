@@ -64,7 +64,7 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
     must_find=frozenset(
         {
             "scripts/deploy_tools/land_lib/line.py",
-            "scripts/deploy_tools/land_lib/serial_lock.py",
+            "scripts/deploy_tools/land_lib/lock_files.py",
             "scripts/dev/fanout_lib/transport.py",
             "scripts/dev/pipeline_timeline.py",
             "scripts/diagnostics/probe_lib/core.py",

@@ -20,9 +20,9 @@ therefore writes a heartbeat into the session every `HEARTBEAT_S`, and the scrip
 silent for that long loses the lock, and its session ends within the same three intervals:
 the script exits, or the ssh client's own keepalives fail. So before each merge, a landing that
 holds the turn over ssh reads whether its session has ended (`SshLock.lost`), and when it has,
-it gives the turn back and asks for it again (`merge.await_merge`). The landing slots, the
-serial lock (`slots.py`) and the PR lock (`pr_lock.py`) are held over ssh the same way, and a
-landing reads each of them before the step that relies on it.
+it gives the turn back and asks for it again (`merge.await_merge`). The landing slots
+(`slots.py`) and the PR lock (`pr_lock.py`) are held over ssh the same way, and a landing reads
+each of them before the step that relies on it.
 
 A landing asks for the turn when it is ready to use it (`merge.await_merge`): before the one
 run of a head that has had none, and otherwise once its head is green. It never holds the
@@ -90,7 +90,7 @@ from deploy_tools.land_lib.fresh import TURN_FD_ENV
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Verdict, say
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.serial_lock import (
+from deploy_tools.land_lib.lock_files import (
     LOCK_DIR,
     TURN_DIR_ENV,
     TURN_HOST,

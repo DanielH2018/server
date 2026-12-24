@@ -64,7 +64,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from deploy_tools.land_lib.core import queue_state
-from deploy_tools.land_lib.serial_lock import TURN_DIR_ENV, TURN_HOST, is_turn_host
+from deploy_tools.land_lib.lock_files import TURN_DIR_ENV, TURN_HOST, is_turn_host
 from lib.ssh import ssh_argv
 
 # Beside the turn's lock file, on the same tmpfs.

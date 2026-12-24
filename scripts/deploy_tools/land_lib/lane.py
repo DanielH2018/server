@@ -8,15 +8,13 @@ other landing is single-task. A single-task landing goes ahead of the bulk landi
 shortly before it (`queue_machine.order`), so a session with one task can be closed out
 without waiting on a fan-out's line.
 
-A serial PR stands in the single-task lane whatever its branch, so it keeps the place it
-asked for. A read that fails leaves the landing single-task, which is the order the line
-kept before it had lanes.
+A read that fails leaves the landing single-task, which is the order the line kept before it
+had lanes.
 """
 
 import re
 
 from deploy_tools.land_lib import live_limit
-from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import say
 from dev.findings_lib.milestone import branch_of
@@ -42,13 +40,9 @@ def bulk(ln: Landing) -> bool:
 
 
 def _decide(ln: Landing) -> bool:
-    view = live_limit.fail_open(lambda: ln.view("headRefName,headRefOid,milestone"))
+    view = live_limit.fail_open(lambda: ln.view("headRefName,milestone"))
     if not view:
         return False
     branch = view.get("headRefName") or ""
     owns_milestone = branch_of(view.get("milestone")) == branch
-    if not (_FANOUT_BRANCH.match(branch) or owns_milestone):
-        return False
-    head = view.get("headRefOid") or ""
-    paths = live_limit.fail_open(lambda: ln.changed_paths(head))
-    return paths is None or live_limit.kind(paths) is not Kind.SERIAL
+    return bool(_FANOUT_BRANCH.match(branch)) or owns_milestone

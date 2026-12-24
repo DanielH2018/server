@@ -63,10 +63,6 @@ The root runs in the primary checkout and stays thin. It does these things:
   for it with `start_session` and initiation `own_initiative`, which needs no operator turn.
 - **Set project order.** When two projects want the same file or the same landing, say
   which goes first, and message both sub-coordinators.
-- **Sequence a serial PR across projects.** `land.sh` lands a serial PR alone and refuses
-  every other merge meanwhile (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*). When a
-  recap's `asks:` says a serial PR's landing has started, tell the other sub-coordinators
-  to pause refills until it reports the verdict. A planned or in-review one pauses nothing.
 - **Triage a park flagged `unattributed`.** The hold named no failed service, so no
   sub-coordinator can say whose it is. Read `uv run python scripts/diagnostics/probe.py
   landing` and the hold's `deploy-failed` line (`docs/deploy/landing/landing.md`, *Reading a
@@ -174,7 +170,7 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
 
     - **Run as many batches as `launch` accepts.** Its headroom check and per-host caps are
       the bound. Sequence a batch only where a rule requires it: shared cited files, a k8s
-      change while another k8s landing is in flight, a serial PR or one that lands alone, at
+      change while another k8s landing is in flight, at
       most one SOPS batch, and a solo-only issue, which gets its own session.
     - **Refill from the milestone first, then from the pool.** After `cc-wait
       fanout-headroom` ends `room`, refill from `next --milestone "<title>"`. When that
@@ -186,8 +182,6 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
     - **Pause refills while `DEPLOY_HOLD` is set or the root asks.** `probe.py landing`
       prints the hold. Batches that are running finish; launch nothing until `cc-wait
       landing-clear` ends 0 or the root says to go on.
-    - **Report a serial PR when its landing starts, not at triage.** Put `root: serial #N
-      landing` under `asks:` on that turn, and `root: serial #N <verdict>` when it ends.
     - **Exit 8 from `launch` is another coordinator's launch.** Run the same command again.
       A refusal that names another run's file is that coordinator's batch: hold the issue,
       and never clean its run.
@@ -358,7 +352,7 @@ asks: <one line per ask, or none>
   `blocked` means refills are paused, by a hold or by the root.
 - `last` holds the three newest PRs of your runs with each landing's verdict, or `open`.
 - An ask names who it is for and the one thing needed: `operator: dispatch promote for
-  <sha>`, or `root: serial #<n> landing`.
+  <sha>`, or `root: which project takes <file> first`.
 
 Done when: the block is the first thing in the turn's last message and is under 300
 characters.

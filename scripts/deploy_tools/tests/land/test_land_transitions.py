@@ -15,7 +15,7 @@ from deploy_tools import land
 from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.transitions import EVENT, HOLD_READ, SERIAL_RELEASED
+from deploy_tools.land_lib.transitions import EVENT, HOLD_READ
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 
 from lib import host_modules
@@ -187,31 +187,6 @@ def test_only_the_line_into_queued_names_the_kind_of_the_prs_files(land_run):
     assert set(kinds.values()) == {None}
 
 
-def test_a_serial_landing_gives_the_serial_lock_up_after_its_verdict_and_logs_when(
-    land_run,
-):
-    fakes = _settles()
-    fakes.gh_views["files,headRefOid"] = [
-        {
-            "files": [{"path": "k8s/roles/longhorn/defaults/main.yml"}],
-            "headRefOid": HEAD,
-        }
-    ]
-    rc, out, _, calls, _ = land_run(LAND, fakes)
-    assert rc == 0, out
-
-    def logged(text: str) -> list[int]:
-        return [i for i, c in enumerate(calls) if c[0] == "logger" and text in c[1][0]]
-
-    (verdict,) = logged("to=verdict")
-    (freed,) = [i for i, c in enumerate(calls) if c[0] == "release_serial"]
-    (released,) = logged(f"event={SERIAL_RELEASED} ")
-    assert verdict < freed < released
-    line = parse_logfmt(calls[released][1][0])
-    assert line["pr"] == "999"
-    assert float(line["at"]) >= float(_moves(calls)[-1]["at"])
-
-
 def test_a_landing_that_reads_a_hold_logs_it(land_run):
     fakes = replace(_settles(), deploy_hold="abc123")
     fakes.gh_views["files,headRefOid"] = [
@@ -240,20 +215,6 @@ def test_the_line_into_queued_says_whether_the_landing_stands_with_a_draft(
     assert set(drafts.values()) == {None}
 
 
-def test_a_line_out_of_the_turn_names_the_drain_since_the_landing_took_it(landing):
-    ln, calls = landing()
-    ln.ledger.drain_wait = 30
-    for state in (State.QUEUED, State.HOLDING):
-        ln.transitions.enter(state)
-    ln.ledger.drain_wait = 90
-    for state in (State.YIELDED, State.QUEUED, State.HOLDING, State.MERGED):
-        ln.transitions.enter(state)
-    ln.ledger.drain_wait = 130
-    ln.transitions.enter(State.RESOLVING)
-    drains = [(m["to"], m["drain"]) for m in _moves(calls) if "drain" in m]
-    assert drains == [("yielded", "60"), ("resolving", "40")]
-
-
 def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its_take(
     landing,
 ):
@@ -269,18 +230,14 @@ def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its
     assert [m.get("tip") for m in moves if m["to"] != "testing"] == [None] * 5
 
 
-def test_a_landing_that_adopts_a_handed_over_turn_names_its_tip_and_drain(landing):
-    # It enters no Holding: it holds the turn from Armed, with 20 s of drain inherited.
+def test_a_landing_that_adopts_a_handed_over_turn_names_its_tip(landing):
+    # It enters no Holding: it holds the turn from Armed.
     ln, calls = landing()
-    ln.ledger.drain_wait = 20
     ln.transitions.enter(State.ARMED)
     next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
-    for state in (State.TESTING, State.MERGING, State.MERGED):
-        ln.transitions.enter(state)
-    ln.ledger.drain_wait = 50
-    ln.transitions.enter(State.RESOLVING)
+    ln.transitions.enter(State.TESTING)
     lines = {m["to"]: m for m in _moves(calls)}
-    assert (lines["testing"]["tip"], lines["resolving"]["drain"]) == ("true", "30")
+    assert lines["testing"]["tip"] == "true"
 
 
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):

@@ -8,31 +8,23 @@ checks the three that the `next` grant bears on.
 
 from collections.abc import Collection, Iterable, Sequence
 
-from deploy_tools.land_lib.core.queue_state import Kind, Place
+from deploy_tools.land_lib.core.queue_state import FLUX_APPLIES, Kind, Place
 
 
-def serial_lands_alone(batch: Sequence[str], serial: Collection[str]) -> bool:
-    """A batch of more than one PR holds no serial PR, the holder's own included.
-
-    The batch half of the *Serial alone* invariant.
-    """
-    return len(batch) == 1 or not set(batch) & set(serial)
+def lands_alone(batch: Sequence[str], alone: Collection[str]) -> bool:
+    """A batch of more than one PR holds none of a kind in `NO_BATCH`, the holder's included."""
+    return len(batch) == 1 or not set(batch) & set(alone)
 
 
-def serial_merges_alone(kind: Kind, serial_live: bool, past_merge: int) -> bool:
-    """A serial PR merges only when no other landing is past its merge.
-
-    The merge half of the *Serial alone* invariant, with its other clause: no PR that moves
-    a bundle merges while another landing holds the serial lock.
+def window_merges_one_at_a_time(kind: Kind, in_window: bool, past_merge: int) -> bool:
+    """A k8s PR merges inside the no-promotion window only when no other landing is past its merge.
 
     Args:
         kind: What the merging PR changes.
-        serial_live: Whether another landing holds the serial lock.
+        in_window: Whether the weekly reboot's no-promotion window is open.
         past_merge: How many other landings hold a landing slot.
     """
-    if kind is Kind.SERIAL:
-        return not serial_live and not past_merge
-    return kind is Kind.QUIET or not serial_live
+    return not (kind in FLUX_APPLIES and in_window and past_merge)
 
 
 def free_turn_is_taken(

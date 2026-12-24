@@ -41,7 +41,7 @@ TIP = "c1"
 ME = Place("20", "head-20", 20, Kind.K8S)
 FRONT = Place("15", "head-15", 15, Kind.K8S)
 CONFLICTS = replace(FRONT, conflicts_on=TIP)
-SERIAL = replace(FRONT, kind=Kind.SERIAL)
+UNREAD = replace(FRONT, kind=Kind.UNREAD)
 EARLIER_TIP = replace(FRONT, conflicts_on="c0")
 
 
@@ -63,9 +63,9 @@ def _next(places=(), failed_start=None):
     [
         pytest.param((CONFLICTS,), Next(), id="the-front-draft-conflicts"),
         pytest.param(
-            (SERIAL,),
-            Withheld(NextRule.OLDER_TICKET, SERIAL),
-            id="the-front-draft-is-serial",
+            (UNREAD,),
+            Withheld(NextRule.OLDER_TICKET, UNREAD),
+            id="the-front-drafts-files-are-unread",
         ),
         # Its landing records no conflict for a start a GitHub error failed.
         pytest.param(

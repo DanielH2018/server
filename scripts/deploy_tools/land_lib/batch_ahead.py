@@ -32,7 +32,6 @@ from deploy_tools.land_lib.core.queue_state import (
     FailedStart,
     Grant,
     Keep,
-    Kind,
     Next,
     NextRule,
     Place,
@@ -93,10 +92,8 @@ def _withheld(grants: list[Grant], queue: QueueState) -> str:
             return "the landing that holds the turn tests this PR in its batch"
         case [Withheld(rule=NextRule.OLDER_TICKET, before=Place(pr=pr))]:
             return f"PR #{pr} ranks first in the line"
-        case [Withheld(rule=NextRule.LANDS_ALONE)] if queue.me.kind is Kind.SERIAL:
-            return "a serial PR lands alone"
         case [Withheld(rule=NextRule.LANDS_ALONE)]:
-            return "its files could not be read, so it lands alone"
+            return "no batch may hold it, so it lands alone"
         case [Withheld(rule=NextRule.JOB_CAP)]:
             return (
                 f"{queue.jobs} CI jobs are in flight, and a run's peak of "
