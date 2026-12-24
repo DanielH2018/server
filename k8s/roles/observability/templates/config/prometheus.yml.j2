@@ -16,6 +16,9 @@
 {%- endmacro %}
 global:
   scrape_interval: 15s
+  # DECIDED: 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert
+  # with no `for:` can page on a mismatch between two series that lasts under a minute.
+  evaluation_interval: 15s
 # The role's own Alertmanager (builder.py:alertmanager), by its in-namespace Service name.
 alerting:
   alertmanagers:

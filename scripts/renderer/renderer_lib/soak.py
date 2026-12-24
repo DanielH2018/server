@@ -75,9 +75,12 @@ NORMALISED_REVISION = "0" * 40
 # kube-state-metrics' `scrape_interval` in observability's prometheus.yml.j2, which the Job
 # uses to bound a scrape gap. test_renderer_soak.py fails a drift.
 SCRAPE_SECONDS = 60
-# `flux_soak.SCRAPE_AND_EVAL_SECONDS`: the scrape and the rule evaluation W adds to the longest
-# `for:`. test_renderer_soak.py fails a drift.
-SCRAPE_AND_EVAL_SECONDS = 120
+# The global `evaluation_interval` in the same file. test_renderer_soak.py fails a drift.
+EVAL_SECONDS = 15
+# `flux_soak.SCRAPE_AND_EVAL_SECONDS`, which W adds to the longest `for:`: a scrape, the evaluation
+# of the recording rule that labels a workload's service, and the alert's own.
+# test_renderer_soak.py fails a drift.
+SCRAPE_AND_EVAL_SECONDS = SCRAPE_SECONDS + 2 * EVAL_SECONDS
 # How far below the `timeout` the Job's `activeDeadlineSeconds` sits, and how far below the
 # deadline less W its Kustomization wait ends, so each fails with its own message first.
 DEADLINE_MARGIN_S = 60

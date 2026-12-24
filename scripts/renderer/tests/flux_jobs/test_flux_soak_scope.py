@@ -14,7 +14,7 @@ import threading
 import pytest
 
 import flux_soak
-from _soak_world import OTHER, R, T0, W, World, alert, answered, iso, run
+from _soak_world import OTHER, R, T0, W, W_SONARR, World, alert, answered, iso, run
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def test_a_long_rule_on_an_unchanged_service_leaves_w_at_the_changed_value(
     world = World()
     world.new["sonarr"] = {"footprint": "2"}
     assert run(world, tmp_path)[0] == 0
-    assert world.now == T0 + 60 + 3600 + 120
+    assert world.now == T0 + 60 + W_SONARR
 
 
 def test_an_empty_changed_set_exits_0_at_once(world, tmp_path):

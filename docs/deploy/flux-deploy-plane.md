@@ -101,8 +101,8 @@ projects to about 140,540, over the budget. The offset is the operator's decisio
 
 **The deploy's gaps.** D1.6 rolled Prometheus, through its config checksum, and
 kube-state-metrics, through its new argument. Rule evaluation stopped for 4 minutes: the
-Watchdog, which every 1-minute evaluation writes to `ALERTS`, has a sample at 02:49:45Z and
-the next at 02:53:45Z, so three evaluations were missed. Scraping resumed sooner, because the
+Watchdog, which each evaluation writes to `ALERTS`, once a minute at the time, has a sample at
+02:49:45Z and the next at 02:53:45Z, so three evaluations were missed. Scraping resumed sooner, because the
 new pod scrapes before its rule manager starts. Prometheus's own `up{job="prometheus"}` has a
 sample at 02:50:43Z and the next at 02:51:01Z. kube-state-metrics' `up` has a sample at
 02:49:52Z and the next at 02:51:17Z, one missed 1-minute scrape. The M2 soak
@@ -1375,7 +1375,7 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
 - the soak, which every set holding a tag also holds: its `timeout` is the tags' chain with
   every Kustomization in the bundle counted as changed, plus the fleet W and two minutes. It
   is longer than the tags' terms, so it sets the wait. For a bundle holding that rotation's
-  two Kustomizations alone, with a 3-minute W, the wait is 40.7 minutes. `land-wait` restates
+  two Kustomizations alone, with a 210-second W, the wait is 40.2 minutes. `land-wait` restates
   that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
   every Kustomization in the bundle, so it grows by a 10-minute queueing round for each five
   more 10-minute ones. Once Graham's bound is the smaller, each added Kustomization no longer

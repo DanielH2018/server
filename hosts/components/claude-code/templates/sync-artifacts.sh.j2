@@ -107,7 +107,7 @@ echo "status=$verdict ${report:-no peers configured}" >&2
 # The textfile, which node_exporter's collector reads and host-checks.yaml pages.
 # deadline_s is the longest legitimate gap between two writes: two timer periods plus 300s. One
 # period is the normal gap, the second is a slot lost to the flock skip or a long run, and the
-# 300s covers timer start jitter, the 1m `node` scrape and the 1m rule evaluation. It renders
+# 300s covers timer start jitter, the 1m `node` scrape and the rule evaluation. It renders
 # from the timer's minute, read as `*/N`. Any other shape has no single period, so the render
 # fails rather than publish a deadline shorter than the real gap.
 # hosts/tests/host_checks/test_rule_deadline_literals.py pins the NotReporting rule to it.

@@ -38,7 +38,7 @@ FIRING = (
 )
 LISTED = f"count by (origin) ({EXPECTED})"
 NEW_RULES = {"CheckFailed": "failed", "CheckNotReporting": "silent"}
-# The rules evaluate at offsets inside one minute, so an edge can differ by a step or two.
+# The rules evaluate at offsets inside one interval, so an edge can differ by a step or two.
 EDGE_S = 300
 
 

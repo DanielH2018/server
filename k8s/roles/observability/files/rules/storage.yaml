@@ -19,8 +19,8 @@
 #
 # THE `for:` HOLDS. A bridge streak of N cycles is N x 300s, as in A2. The rows with no streak
 # (fullness, the free-space floor, the read-only mount and the etcd size) hold for one bridge
-# cycle, 5m: the bridge sampled once per cycle, and a rule evaluating every minute would
-# otherwise page on a single scrape.
+# cycle, 5m: the bridge sampled once per cycle, and a rule with no hold would page on a single
+# scrape.
 #
 # LONGHORN'S ONE-HOT `state` LABEL. `longhorn_volume_robustness` carries four series per volume,
 # one per state, valued 0 or 1. A rule selects on the label and never compares the value to an

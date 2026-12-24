@@ -18,6 +18,7 @@ from _soak_world import (
     OTHER,
     T0,
     W,
+    W_SONARR,
     R,
     World,
     answered,
@@ -50,9 +51,9 @@ def test_a_judged_pass_names_its_revision_each_service_and_the_window(
 ):
     world.new["sonarr"] = {"footprint": "2"}
     assert run(world, tmp_path) == (0, "")
-    # The first Ready is T0 + 60, and W for sonarr's 3600s rule is 3720.
+    # The first Ready is T0 + 60.
     assert capsys.readouterr().out.splitlines() == [
-        f"soak: {R[:8]} judged authelia, sonarr over 3780s; pass",
+        f"soak: {R[:8]} judged authelia, sonarr over {60 + W_SONARR}s; pass",
         ANNOTATION,
     ]
 
@@ -299,7 +300,7 @@ def test_a_prometheus_outage_fails_a_fleet_w_past_the_wait_deadline(world, tmp_p
     assert code == 1
     assert "Try again, still failing at the deadline" in message
     # sonarr's 3600s rule sets the fleet W, though only authelia is in scope.
-    assert 0 <= world.now - (started + 60 + 3600 + 120) < flux_soak.POLL_SECONDS
+    assert 0 <= world.now - (started + 60 + W_SONARR) < flux_soak.POLL_SECONDS
 
 
 def test_a_kustomization_the_root_prunes_after_the_scope_read_settles(
