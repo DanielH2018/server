@@ -163,7 +163,13 @@ not survive a restart.
 The rules are in the role doc, *The snapshot-space cap on `jellyfin-config`*: Longhorn accepts
 no cap smaller than `Volume.Spec.Size` × 2, and a reached cap refuses rather than prunes. This
 page keeps the headroom measurement. About 1.9 GiB of live snapshots on 2026-09-10 sat against
-the 16 GiB cap, so the latch in #1560 is unreachable at that headroom. `actualSize` was not used
+the 16 GiB cap.
+
+The latch in #1560 is still reachable over a long time. One of the three copies is from before
+the last change of the Jellyfin image, it has no age limit, and it grows while Jellyfin stays on
+one image. The operator accepted that on 2026-12-24. When the cap fills, `jellyfin-snapshot`
+fails and names the numbers. To clear it, delete one of the volume's snapshots, then the failed
+Job, and Flux creates the Job again. Both deletes are operator-only. `actualSize` was not used
 to size the cap, because it counts allocated blocks including the snapshot chain, so it
 overshoots what the filesystem holds.
 
