@@ -276,13 +276,14 @@ and the bedtime/wake routines that drive them.
   The morning wake ramp is the next exception. It spans a **45-min window** (`alarm−15` →
   `alarm+30`, so the alarm sits 1/3 in — NOT centered), with a gentle-then-steep three-segment curve:
   1% at window start → ~3% at the alarm → 20% at `alarm+20` (the knee) → **100% at `alarm+30`**.
+  The window closes at `alarm+30`, so the last frame is the one at `alarm+29`, at 92%.
   The curve deliberately STAYS DIM through the alarm and the ~20 min after (a soft, non-jarring
   wake), then does the steep climb in the final 10 min (reshaped 2026-07-05 after "too bright at the
-  alarm" — the old curve hit ~12%/40% earlier and reached 40% by `alarm+15`). Ramping all the way to
+  alarm" — the old curve hit ~12%/40% earlier and reached 40% by `alarm+15`). Aiming the curve at
   100% by window end is still deliberate (since 2026-06-29): the old pre-100% curve stopped at 40%
   then `bedroom_wake_ramp`'s hand-off to Adaptive Lighting popped the room to its full daytime
-  target all at once. Now AL takes over at 100%, so the hand-off has no upward jump — it just keeps
-  getting gradually brighter. `sensor.bedroom_wake_start` = alarm−15 min (the window open edge;
+  target all at once. AL takes over from that 92% and sets its own level, which can be lower: on
+  2026-12-21 it took the Lamp from 234 to 203 of 255. `sensor.bedroom_wake_start` = alarm−15 min (the window open edge;
   dynamic — see the dynamic-wake bullet below). Delegated entirely to `script.bedroom_apply_wake`
   (fixed warm 2200K, no `adaptive_lighting.apply` turn-on flash), driven per-minute by
   `automation.bedroom_wake_ramp`. Pressing button 1 mid-window with the lights off resumes the

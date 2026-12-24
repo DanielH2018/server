@@ -61,9 +61,9 @@
         charge: "{{ states('sensor.apc_ups_battery_charge') }}"
         runtime_min: "{{ (states('sensor.apc_ups_battery_runtime') | float(0) / 60) | round }}"
     - choose:
-        # Low battery FIRST: choose is first-match-wins, so a sudden OL->"OB LB" must hit this
-        # pierce branch, not the outage branch.
-        - conditions: "{{ is_lb and not was_lb }}"
+        # Low battery FIRST: choose is first-match-wins, so OL -> "OB LB" and "OL LB" -> "OB LB" must
+        # hit this pierce branch, not the outage branch.
+        - conditions: "{{ is_ob and is_lb and not (was_ob and was_lb) }}"
           sequence:
             - service: script.bedroom_notify
               data:
@@ -105,6 +105,16 @@
                 tag: ups_power
                 alert_class: power
                 recovery: true
+        # NUT shuts the servers down on LB only together with OB, so this one does not pierce.
+        - conditions: "{{ is_lb and not was_lb }}"
+          sequence:
+            - service: script.bedroom_notify
+              data:
+                title: "🪫 UPS low battery"
+                message: "Mains power is on. The UPS battery is low ({{ charge }}%) and recharging."
+                tag: ups_power
+                alert_class: power
+                watch: true
         - conditions: "{{ was_rb and not is_rb }}"
           sequence:
             - service: script.bedroom_notify
