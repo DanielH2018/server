@@ -12,6 +12,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_job_census.py
 import copy
 
 import pytest
+from _published_render import published_files
 from _job_census import (
     HELPER,
     JOB_KIND,
@@ -22,14 +23,11 @@ from _job_census import (
 )
 
 from deploy_tools.bundle_census import published_tags
-from lib.exit_codes import RENDER_OK
 from lib.import_closure import closure
-from renderer import homelab_render
 from renderer.renderer_lib import soak
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, SHARED_KINDS
+from renderer.renderer_lib.bundle import SHARED_KINDS
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 SCRIPTS = "sonarr-seed-scripts"
 THIS_TEST = (
     "scripts/renderer/tests/manifests/test_renderer_job_census.py"
@@ -460,13 +458,11 @@ def test_a_mounted_configmap_the_directory_lacks_is_flagged():
 @pytest.fixture
 def live_bundle(tmp_path):
     """The publish bundle of every published tag and shared kind, as the render job writes it."""
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
-    tags = published_tags()
-    out = tmp_path / "out"
-    code = homelab_render.cluster(out, tags, None, cluster_file=cluster_file)
-    assert code == RENDER_OK
-    return tags, load(out)
+    for name, content in published_files().items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return published_tags(), load(tmp_path)
 
 
 def test_the_live_bundle_passes_every_row(live_bundle):

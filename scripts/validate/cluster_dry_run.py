@@ -47,6 +47,7 @@ from lib.json_types import as_list, as_object
 from lib.kubectl import kubectl_argv
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import KUSTOMIZATION
+from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
 from renderer.shadow_diff import stub_file_text
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
@@ -144,11 +145,19 @@ def _docs_under(cluster_dir: Path) -> list[dict]:
     ]
 
 
-def render_selection(roles: list[str] | None) -> Selection:
+def render_selection(
+    roles: list[str] | None,
+    render: Callable[[list[str], list[str]], PlaceholderRender] = render_placeholders,
+) -> Selection:
     """Render `roles`, or every tag, in stub mode and select what the dry run sends.
 
     The render covers the generated `-precheck`, `-verify`, `-prepull` and `-snapshot` tags too.
     The renderer's own output is printed only when it fails.
+
+    Args:
+        roles: The tags to render, or None for every one.
+        render: The placeholder render the restart stamps are hashed from; a test passes a
+            shared one.
 
     Raises:
         RenderFailed: the render refused or failed.
@@ -161,7 +170,7 @@ def render_selection(roles: list[str] | None) -> Selection:
         stubs.write_text(stub_file_text())
         chatter = io.StringIO()
         with contextlib.redirect_stdout(chatter):
-            code = homelab_render.cluster(root / "render", roles, stubs)
+            code = homelab_render.cluster(root / "render", roles, stubs, render)
         if code != homelab_render.RENDER_OK:
             print(chatter.getvalue(), end="")
             raise RenderFailed(code)

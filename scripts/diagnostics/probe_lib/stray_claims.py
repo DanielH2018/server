@@ -94,11 +94,14 @@ def live_claims(doc: JsonObject | None) -> frozenset[str]:
     return claims
 
 
-def rendered_claims() -> frozenset[str]:
-    """Every claim the stub render of every k8s tag declares, as `namespace/name`.
+def rendered_claims(tags: list[str] | None = None) -> frozenset[str]:
+    """Every claim the stub render of `tags` declares, as `namespace/name`.
 
     The renderer import is deferred, as in `health_render.rendered_docs`, so the other
     subcommands do not pay for it.
+
+    Args:
+        tags: The k8s tags to render, or None for every one.
 
     Raises:
         observability.Unreadable: the render declared no claim at all, which means the render
@@ -111,7 +114,7 @@ def rendered_claims() -> frozenset[str]:
     stubs = stub_vars()
     claims = frozenset(
         claim_key(obj)
-        for tag in select_tags(None)
+        for tag in select_tags(tags)
         for obj, _ in parse_documents(render_tag(tag, stubs).manifest_texts())
         if obj.kind == PVC_KIND
     )

@@ -11,6 +11,7 @@ import json
 import subprocess
 
 import pytest
+from dev import module_weights
 from dev import pytest_shard
 from dev import shard_prebuild
 from dev import shard_weight_gate
@@ -53,7 +54,7 @@ def test_a_module_the_table_lacks_is_packed_at_its_directorys_median():
         "light/tests/test_d.py": 0.1,
     }
     new = ["heavy/tests/test_new.py", "light/tests/test_new.py", "fresh/test_new.py"]
-    packed = pytest_shard.packing_seconds([*weights, *new], weights)
+    packed = module_weights.packing_seconds([*weights, *new], weights)
     assert packed == weights | dict(zip(new, (10.0, 0.1, 9.0), strict=True))
 
 
@@ -71,10 +72,10 @@ def test_an_unusable_runner_table_packs_every_module_alike(tmp_path, body):
     if body is not None:
         table.write_bytes(body)
 
-    weights = shard_weight_gate.load_runner_weights(table)
+    weights = module_weights.load(table)
 
     assert weights == {}
-    assert set(pytest_shard.packing_seconds(FILES, weights).values()) == {1.0}
+    assert set(module_weights.packing_seconds(FILES, weights).values()) == {1.0}
 
 
 @pytest.mark.parametrize(

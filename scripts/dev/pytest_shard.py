@@ -107,8 +107,6 @@ Usage:
 import json
 import math
 import os
-import posixpath
-import statistics
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Sequence
@@ -118,6 +116,7 @@ from pathlib import Path, PurePosixPath
 # Reach `render_share`, which decides which test modules read the fleet render.
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "tests"))
 
+from dev import module_weights
 from dev.affected_lib import table as affected_table
 from lib import suite_tables
 from lib.cli_help import ArgumentParser
@@ -133,13 +132,11 @@ from dev.shard_prebuild import (
 )
 from dev.shard_weight_gate import (
     RUNNER_HEAVY_SECONDS,
-    RUNNER_WEIGHTS_PATH,
     STALE_WEIGHT_RATIO,
     durations_complaints,
     fetch_runner_logs,
     green_pytest_legs,
     leg_spread,
-    load_runner_weights,
     refresh_runner_weights,
     write_runner_weights,
 )
@@ -201,29 +198,11 @@ def census(repo: Path = REPO) -> list[str]:
     return [rel for rel in tracked_test_files(repo) if under_testpaths(rel, paths)]
 
 
-def packing_seconds(
-    files: Iterable[str], weights: dict[str, float]
-) -> dict[str, float]:
-    """The test seconds each of `files` is packed at.
-
-    A file `weights` lists takes its row. Any other takes the median of the rows in its own
-    directory, or of every row when its directory has none.
-    """
-    by_directory: dict[str, list[float]] = {}
-    for module, seconds in weights.items():
-        by_directory.setdefault(posixpath.dirname(module), []).append(seconds)
-    medians = {d: statistics.median(rows) for d, rows in by_directory.items()}
-    fallback = statistics.median(weights.values()) if weights else 1.0
-    return {
-        f: weights.get(f, medians.get(posixpath.dirname(f), fallback)) for f in files
-    }
-
-
 def _costs(files: Iterable[str], weights: dict[str, float]) -> dict[str, float]:
     """What each of `files` costs a leg before any prebuild."""
     return {
         f: seconds + _PER_FILE_SECONDS
-        for f, seconds in packing_seconds(files, weights).items()
+        for f, seconds in module_weights.packing_seconds(files, weights).items()
     }
 
 
@@ -235,8 +214,8 @@ def assign(
 ) -> dict[str, int]:
     """Map each file to a shard index in `range(shards)`, greedy longest-processing-time.
 
-    A file's cost on a shard is its `packing_seconds`, `_PER_FILE_SECONDS`, and the prebuild
-    seconds it adds to what that shard already pays. The census files go as one unit, since
+    A file's cost on a shard is its `module_weights.packing_seconds`, `_PER_FILE_SECONDS`, and the
+    prebuild seconds it adds to what that shard already pays. The census files go as one unit, since
     they share one census pass, and so do the published render's readers, which share one
     render. Greedy placement would split either: the second file costs less on an empty
     shard than beside the first. Units go in order of their cost on an empty
@@ -250,7 +229,7 @@ def assign(
     """
     if shards < 1:
         raise ValueError(f"shards must be >= 1, got {shards}")
-    weights = load_runner_weights() if weights is None else weights
+    weights = module_weights.load() if weights is None else weights
     file_cost = _costs(files, weights)
     file_kinds = {f: prebuild_kinds(f, repo) for f in files}
     census = {f for f in files if f.startswith(CENSUS_FILE_PREFIX)}
@@ -334,14 +313,14 @@ def leg_files(
     legs = leg_count(shards, selection)
     if shard > legs:
         return []
-    return shard_files(shard, legs, selection.modules, load_runner_weights())
+    return shard_files(shard, legs, selection.modules, module_weights.load())
 
 
 def leg_count(shards: int, selection: affected_table.Selection | None) -> int:
     """How many of `shards` legs `leg_files` gives a file: every leg for the whole census."""
     if selection is None or selection.full:
         return shards
-    return legs_for(selection.modules, census(), shards, load_runner_weights())
+    return legs_for(selection.modules, census(), shards, module_weights.load())
 
 
 def planned_legs(shards: int, selection: affected_table.Selection) -> list[int]:
@@ -353,7 +332,7 @@ def planned_legs(shards: int, selection: affected_table.Selection) -> list[int]:
 
 
 def _summary(shards: int) -> str:
-    files, weights = census(), load_runner_weights()
+    files, weights = census(), module_weights.load()
     placed = assign(files, shards, weights)
     file_cost = _costs(files, weights)
     lines = []
@@ -514,7 +493,7 @@ def main(
     select: Callable[[str], affected_table.Selection] = affected,
     fetch: Callable[[], str] = suite_tables.fetch,
     digest: Callable[[], str] = suite_tables.digest,
-    weights: Callable[[], dict[str, float]] = load_runner_weights,
+    weights: Callable[[], dict[str, float]] = module_weights.load,
 ) -> int:
     args = parse_args(argv)
 
@@ -551,7 +530,7 @@ def main(
     if args.record_runner:
         reports = [log.read_text(errors="replace") for log in args.record_runner]
         written = write_runner_weights(reports, census())
-        print(f"recorded {len(written)} runner weights to {RUNNER_WEIGHTS_PATH}")
+        print(f"recorded {len(written)} runner weights to {module_weights.PATH}")
         return 0
     if args.refresh_runner is not None:
         reports = fetch_runner_logs(args.refresh_runner)
@@ -559,7 +538,7 @@ def main(
         print(
             f"read {len(reports)} pytest log(s) from {args.refresh_runner} green run(s); "
             f"wrote {len(moved)} runner weight(s){': ' + ', '.join(moved) if moved else ''} "
-            f"in {RUNNER_WEIGHTS_PATH}"
+            f"in {module_weights.PATH}"
         )
         return 0
     if args.leg_spread is not None:

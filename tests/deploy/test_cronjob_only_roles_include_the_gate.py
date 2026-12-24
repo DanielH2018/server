@@ -15,9 +15,11 @@ from functools import cache
 from _autodeploy import _K8S_ROLES
 from _role_census import role_dirs
 from _autodeploy_batch import flux_gated_names
+from _k8s_render import sharing_tag_renders
 from diagnostics.probe_lib import health
 from diagnostics.probe_lib.health_cronjob import declared_schedule_gated
 from diagnostics.probe_lib.health_render import rendered_docs
+from renderer.renderer_lib import cluster
 
 _DEFAULT_NS = "homelab"
 
@@ -48,17 +50,18 @@ def _cronjob_only_census():
     Deployment/DaemonSet/StatefulSet -- the same population `role_cronjob_targets` serves at
     runtime, derived the same way (render, not a hand-written list)."""
     out = {}
-    for role_dir in role_dirs():
-        role = role_dir.name
-        try:
-            workload_targets = health.role_workload_targets(role, _DEFAULT_NS)
-        except RuntimeError:
-            continue
-        if workload_targets is None or workload_targets:
-            continue
-        cronjob_targets = health.role_cronjob_targets(role, _DEFAULT_NS)
-        if cronjob_targets:
-            out[role] = cronjob_targets
+    with sharing_tag_renders(cluster):
+        for role_dir in role_dirs():
+            role = role_dir.name
+            try:
+                workload_targets = health.role_workload_targets(role, _DEFAULT_NS)
+            except RuntimeError:
+                continue
+            if workload_targets is None or workload_targets:
+                continue
+            cronjob_targets = health.role_cronjob_targets(role, _DEFAULT_NS)
+            if cronjob_targets:
+                out[role] = cronjob_targets
     return out
 
 

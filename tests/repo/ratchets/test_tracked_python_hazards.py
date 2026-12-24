@@ -169,9 +169,9 @@ def _owner_name(node: ast.AST) -> str | None:
 _BARE_CLOCK_NAMES = frozenset({"today", "now", "utcnow"})
 
 
-def _bare_clock_names(tree: ast.AST) -> set[str]:
+def _bare_clock_names(nodes: list[ast.AST]) -> set[str]:
     names = set()
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.ImportFrom):
             continue
         for alias in node.names:
@@ -182,12 +182,20 @@ def _bare_clock_names(tree: ast.AST) -> set[str]:
     return names
 
 
+# A source this does not match holds none of the calls `clock_reads` looks for.
+_NAMES_A_CLOCK = re.compile(
+    r"\b(?:now|utcnow|today)\b|\btime\s*\.\s*time\b|\bfrom\s+time\b"
+)
+
+
 def clock_reads(source: str) -> list[int]:
     """Line numbers of every `time.time()`, `datetime.now()`, `utcnow()` or `today()` call."""
-    tree = ast.parse(source)
-    bare = _bare_clock_names(tree)
+    if not _NAMES_A_CLOCK.search(source):
+        return []
+    nodes = list(ast.walk(ast.parse(source)))
+    bare = _bare_clock_names(nodes)
     found = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Call):
             continue
         if isinstance(node.func, ast.Name) and node.func.id in bare:

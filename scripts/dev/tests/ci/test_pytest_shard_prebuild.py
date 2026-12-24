@@ -113,11 +113,12 @@ def test_the_tree_s_indirect_k8s_render_readers_are_charged_the_render():
 PUBLISHED_READERS = (
     "scripts/deploy_tools/tests/promote/test_chained_timeout.py",
     "hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py",
+    "scripts/renderer/tests/manifests/test_renderer_job_census.py",
 )
 
 
 def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
-    """Both readers build the published render on a worker of their own, so a leg holding
+    """The readers build the published render on a worker of its own, so a leg holding
     them waits the published render and a share of the k8s render, not the sum."""
     readers = PUBLISHED_READERS
     for reader in readers:
@@ -128,17 +129,15 @@ def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
     )
 
 
-# The median `prebuilt` minus `collected` of each prebuild-kind group with five or more green CI
+# The median `prebuilt` minus `collected` of each prebuild-kind group with three or more green CI
 # legs.
 MEASURED_LEG_WAITS = {
-    frozenset({"k8s"}): 12.9,
-    frozenset({"fleet", "k8s"}): 14.1,
-    frozenset({"k8s", "published"}): 22.2,
-    frozenset({"fleet", "k8s", "published"}): 31.4,
-    frozenset({"census", "k8s"}): 31.2,
-    frozenset({"census"}): 17.8,
+    frozenset({"k8s"}): 7.5,
+    frozenset({"fleet", "k8s"}): 8.9,
+    frozenset({"k8s", "published"}): 11.3,
+    frozenset({"census", "fleet", "k8s"}): 15.8,
 }
-MEASURED_TOLERANCE_SECONDS = 3.0
+MEASURED_TOLERANCE_SECONDS = 1.5
 
 
 def test_the_prebuild_wall_matches_the_measured_wait_of_each_leg_shape():
