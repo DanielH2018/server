@@ -42,6 +42,8 @@ subject — an assertion matching template text — is not what such a census do
 """
 
 import ast
+from collections.abc import Sequence
+from functools import cache
 from pathlib import Path
 
 _READ_METHODS = frozenset({"read_text", "read_bytes", "open"})
@@ -218,10 +220,21 @@ def _enumerates_templates(
     )
 
 
+def _returned(tree: ast.Module) -> list[tuple[str, ast.expr]]:
+    """Every value a function `tree` DEFINES returns, by that function's name."""
+    return [
+        (node.name, child.value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for child in ast.walk(node)
+        if isinstance(child, ast.Return) and child.value is not None
+    ]
+
+
 def _template_yielding_functions(
-    tree: ast.Module, bound: dict[str, str]
+    returned: Sequence[tuple[str, ast.expr]], bound: dict[str, str]
 ) -> frozenset[str]:
-    """The functions `tree` DEFINES whose `return` expression is a template glob.
+    """The functions of `returned`, a `_returned` list, that return a template glob.
 
     The mirror of `_reading_helpers`, which goes the other way: there the read is in the callee
     and the path at the call site, here the glob is in the callee and the read in the caller.
@@ -235,13 +248,7 @@ def _template_yielding_functions(
     such as `roles + shared`, two locals each assigned a comprehension over a glob.
     """
     return frozenset(
-        node.name
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        for child in ast.walk(node)
-        if isinstance(child, ast.Return)
-        and child.value is not None
-        and _enumerates_templates(child.value, bound)
+        name for name, value in returned if _enumerates_templates(value, bound)
     )
 
 
@@ -304,14 +311,15 @@ def _bindings(
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             pairs.extend(_parametrized(node))
 
+    spelled = [(targets, value, ast.unparse(value)) for targets, value in pairs]
+    returned = _returned(tree)
     bound: dict[str, str] = {name: name for name in imported}
     yielding: frozenset[str] = frozenset()
     while True:
         grew = False
-        if (found := _template_yielding_functions(tree, bound)) != yielding:
+        if (found := _template_yielding_functions(returned, bound)) != yielding:
             yielding, grew = found, True
-        for targets, value in pairs:
-            text = ast.unparse(value)
+        for targets, value, text in spelled:
             if "tmp_path" in text:
                 continue
             hit = _enumerates_templates(value, bound, yielding)
@@ -393,6 +401,15 @@ def _imported_names(tree: ast.Module) -> list[tuple[str, str, str]]:
     return out
 
 
+@cache
+def _exported(source: str) -> frozenset[str]:
+    """The names the module `source` binds to a template; none when it does not parse."""
+    try:
+        return frozenset(_bindings(ast.parse(source)))
+    except SyntaxError:
+        return frozenset()
+
+
 def imported_template_names(source: str, siblings: dict[str, str]) -> frozenset[str]:
     """The names `source` imports from `siblings` that the exporting module binds to a template.
 
@@ -406,13 +423,7 @@ def imported_template_names(source: str, siblings: dict[str, str]) -> frozenset[
     carried = set()
     for module, name, alias in _imported_names(tree):
         text = siblings.get(module)
-        if text is None:
-            continue
-        try:
-            exported = _bindings(ast.parse(text))
-        except SyntaxError:
-            continue
-        if name in exported:
+        if text is not None and name in _exported(text):
             carried.add(alias)
     return frozenset(carried)
 

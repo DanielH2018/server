@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from render_share import placeholder_renderer
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
@@ -79,9 +80,10 @@ def pruned_crds(
 def _render(out: Path, tmp_path: Path, roles: list[str] | None = None) -> dict:
     cluster_file = tmp_path / CLUSTER_VARS_FILE
     cluster_file.write_text(DOTENV)
-    assert (
-        homelab_render.cluster(out, roles, None, cluster_file=cluster_file) == RENDER_OK
+    code = homelab_render.cluster(
+        out, roles, None, render=placeholder_renderer(), cluster_file=cluster_file
     )
+    assert code == RENDER_OK
     return {
         d.name: {
             str(f.relative_to(d)): f.read_text() for f in d.rglob("*") if f.is_file()

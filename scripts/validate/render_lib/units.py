@@ -328,7 +328,7 @@ def check_host_units(
     return checked, failures
 
 
-def run(ok: Callable[[str], None]) -> tuple[int, int]:
+def run(ok: Callable[[str], None], hosts_root: Path = HOSTS) -> tuple[int, int]:
     """Render every discovered unit template, then `systemd-analyze verify` the output.
 
     Also renders and `node --check`s every polkit rule (`discover_rules`) — a missing `node`
@@ -337,6 +337,7 @@ def run(ok: Callable[[str], None]) -> tuple[int, int]:
 
     Args:
         ok: Prints one clean unit's or rule's `[ok]` line.
+        hosts_root: The `hosts/` tree whose packages are rendered; a test passes a fixture.
 
     Returns:
         (unit templates, host package units and polkit rules checked, failures). A missing
@@ -396,7 +397,7 @@ def run(ok: Callable[[str], None]) -> tuple[int, int]:
                 ok(f"  [ok]   {rules_rel}")
 
         host_units, host_failures = check_host_units(
-            HOSTS, out_dir / "host-packages", systemd_analyze_bin, ok
+            hosts_root, out_dir / "host-packages", systemd_analyze_bin, ok
         )
         failures += host_failures
 

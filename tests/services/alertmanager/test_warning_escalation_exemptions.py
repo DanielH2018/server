@@ -11,6 +11,7 @@ Run: uv run pytest tests/services/alertmanager/test_warning_escalation_exemption
 """
 
 import re
+from functools import cache
 
 from lib.estate import shared_vars
 from lib import yaml_fast
@@ -38,7 +39,8 @@ HOLDS_BY_DESIGN = {
 SELECTOR = re.compile(r"ALERTS\{([^}]*)\}")
 
 
-def alert_rules() -> list[dict]:
+@cache
+def alert_rules() -> tuple[dict, ...]:
     found: list[dict] = []
     for path in sorted(RULES.glob("*.yaml")):
         doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
@@ -48,7 +50,7 @@ def alert_rules() -> list[dict]:
             for rule in group["rules"]
             if "alert" in rule
         )
-    return found
+    return tuple(found)
 
 
 def escalation_rule() -> dict:

@@ -8,6 +8,9 @@ The run blocks the `render_share` plugin. Its collection hook renders every k8s 
 collected module has imported `_k8s_render`, so a module that renders one role would read
 every role's files, and a change to any role would select it. Blocked, a module renders only
 what its tests ask for, and one that reads `rendered_docs()` still reads every role.
+
+It blocks `heavy_first` too. That plugin orders a run's modules, which changes no result, and
+its imports would put `lib/gh.py` in every row.
 """
 
 import os
@@ -123,7 +126,7 @@ def record_module(
             "strace", "-f", "-y", "-qq", "--seccomp-bpf", "-s", "4096",
             "-e", f"trace={trace.SYSCALLS}", "-e", "signal=none", "-o", str(log),
             sys.executable, traced_pytest.__file__, "-n0", "-q", "-p", "no:cacheprovider",
-            "-p", "no:render_share", module,
+            "-p", "no:render_share", "-p", "no:heavy_first", module,
         ]  # fmt: skip
         try:
             proc = subprocess.run(

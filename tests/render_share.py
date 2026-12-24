@@ -23,8 +23,7 @@ no two tests may see each other's edit.
 
 The key is the tags and the keys the caller passed. A call with any other argument bypasses
 the cache and renders directly, since another host, roles tree or contexts function changes
-the output. The `job_census` module renders the published tags with its own cluster file,
-so nothing shares it.
+the output.
 
 ## Lifetime
 
@@ -41,13 +40,15 @@ would let a test pass while checking nothing.
 ## The k8s render
 
 `_k8s_render.rendered_docs()` stores its render here too, under `_k8s_render.SHARE_KEY`, so
-one worker renders the k8s tree and the rest unpickle it in about 0.01s.
+one worker renders the k8s tree and the rest unpickle it in about 0.01s. A test that drives
+production code which renders every role itself, such as the health probe's resolver, runs it
+inside `_k8s_render.sharing_tag_renders`, and that code then reads the same render.
 
 ## The published render
 
 `_published_render.published_files()` stores the placeholder render of the published tags
 under `_published_render.SHARE_KEY`: the files `homelab_render.cluster` writes. The chained
-timeout's test and the landers' deadline test both read it.
+timeout's test, the landers' deadline test and the Job census read it.
 
 ## A reader that changes the k8s render
 

@@ -293,7 +293,7 @@ def test_check_polkit_rule_catches_unbalanced_braces(tmp_path):
 
 
 @requires_systemd_analyze
-def test_run_skips_the_polkit_check_when_node_missing(monkeypatch):
+def test_run_skips_the_polkit_check_when_node_missing(tmp_path, monkeypatch):
     real_which = v.shutil.which
     monkeypatch.setattr(
         v.shutil,
@@ -301,7 +301,7 @@ def test_run_skips_the_polkit_check_when_node_missing(monkeypatch):
         lambda name, **kwargs: None if name == "node" else real_which(name, **kwargs),
     )
     # A missing node must not fail the whole run closed — only a missing systemd-analyze does.
-    assert v.run(print)[1] == 0
+    assert v.run(print, _hosts_tree(tmp_path))[1] == 0
 
 
 @requires_systemd_analyze
@@ -310,7 +310,7 @@ def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch
     monkeypatch.setattr(v, "discover_rules", lambda: [broken])
     if shutil.which("node") is None:
         pytest.skip("node not on PATH")
-    assert v.run(print)[1] == 1
+    assert v.run(print, _hosts_tree(tmp_path))[1] == 1
 
 
 PI_DROPIN = "[Timer]\nOnBootSec=\nOnUnitActiveSec=\nOnCalendar=*-*-* 03:00:00\n"

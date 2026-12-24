@@ -47,19 +47,26 @@ def _roles_with_files():
 def _consumer_roots():
     """Every k8s role's files/ that shares a runtime module with another role, either way."""
     per_role = _roles_with_files()
+    every_id = {i for modules in per_role.values() for i in modules}
+    imported = {
+        name: set().union(
+            *(
+                imported_module_ids(
+                    ast.parse(path.read_text(errors="ignore"), filename=str(path)),
+                    every_id,
+                )
+                for path in modules.values()
+            )
+        )
+        for name, modules in per_role.items()
+    }
     roots = set()
     for name, modules in per_role.items():
         for other, other_modules in per_role.items():
             if other == name:
                 continue
-            foreign = set(other_modules) - set(modules)
-            if not foreign:
-                continue
-            for path in modules.values():
-                tree = ast.parse(path.read_text(errors="ignore"), filename=str(path))
-                if imported_module_ids(tree, foreign):
-                    roots |= {name, other}
-                    break
+            if imported[name] & (set(other_modules) - set(modules)):
+                roots |= {name, other}
     return [K8S_ROLES / name / "files" for name in sorted(roots)]
 
 
