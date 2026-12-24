@@ -829,11 +829,13 @@ of CI on master. It publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. While no
 `containers_list` entry was published, the bundle's root Kustomization is empty, so a
-move changes nothing in the cluster but the commit Flux reports. The workflow has six jobs:
+move changes nothing in the cluster but the commit Flux reports. A promotion runs six jobs:
 
-1. `render` checks out the triggering commit and refuses one that is not on master. It builds
+1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
-   gitleaks in its step `Scan the bundle for secrets`. It holds read access only, and a refusal at any step pushes nothing.
+   gitleaks in its step `Scan the bundle for secrets`. It holds read access only, and a refusal
+   at any step pushes nothing. When the commit needs an image built, the jobs `images` and
+   `render` do that work after it.
 1. `publish` checks out no repository code. It pushes the bundle as `sha-<commit>` and signs
    it with cosign, under a certificate that names the workflow's own identity.
 1. `promote` runs `promote.py decide`, read-only. `decide` walks master from its tip back to
@@ -878,7 +880,7 @@ differently:
 Reading either variable with `gh variable get` stays allowed.
 
 A dispatch from master with the input `sha` publishes and promotes from that commit rather
-than master's tip. `render` refuses it unless it descends from `origin/master`, then re-reads
+than master's tip. `contexts` refuses it unless it descends from `origin/master`, then re-reads
 its CI through the check-runs API with `promote.py ci-verdict`, and refuses anything but
 green. This is how a run resumes after a hold is cleared:
 
@@ -935,7 +937,7 @@ notification-controller posts on T:
   (*A superseding promotion skips the wait*, below).
 - **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
   run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
-  which `decide` pulled, never the render job's `out/`.
+  which `decide` pulled, never the `out/` this run rendered.
 - **Only this promotion's statuses count.** `tag` stamps the time just before it moves
   `prod`, and `verify` ignores any status on T updated more than a minute before that. A
   commit promoted a second time, after a hold on it was cleared, still carries the first
@@ -1397,8 +1399,8 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
 
 ## The bundle
 
-The render job publishes the deploy tags of every entry in `k8s/services.yml`. `promote.py published-tags` prints them. A tag whose entry goes is left
-out, and the tag rule refuses that change while its role stays (*A Flux-owned service stays
+The bundle publishes the deploy tags of every entry in `k8s/services.yml`. `promote.py published-tags`
+prints them. A tag whose entry goes is left out, and the tag rule refuses that change while its role stays (*A Flux-owned service stays
 Flux-owned*). The publish floor fails `published-tags` and `check-bundle` when the list
 publishes no `coredns`, `longhorn`, `metallb` or `traefik`, so an empty or shrunken list
 publishes nothing (`scripts/deploy_tools/bundle_census.py:PUBLISH_FLOOR`).
@@ -1411,13 +1413,22 @@ without `--role` renders every tag. That bundle holds the shared kinds and a roo
 and no tag, so the first decryption of the cluster file gets a revision of its own. Both
 branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
 
-Three jobs run before `publish`, in this order:
+The bundle's own steps are the composite action `.github/actions/render-bundle`. It renders the
+bundle with each ref pinned at its digest (`--image-digests`), checks it, scans it and uploads
+it. One of two jobs runs it, depending on whether the commit needs an image built:
 
 1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
-   out of the newest published bundle that cosign verifies.
-1. `images` reuses each digest that bundle records, and builds and pushes every other image.
-1. `render` renders the bundle with each ref pinned at its digest (`--image-digests`), then
-   checks and scans it.
+   out of the newest published bundle that cosign verifies. When that bundle records every
+   image and GHCR serves each digest (`scripts/deploy_tools/ci_images.py:reuse`), `contexts`
+   runs the action itself. `images` and `render` are then skipped, and `publish` follows.
+1. Otherwise `images` reuses each digest the bundle records, and builds and pushes every other
+   image.
+1. `render` then runs the action with the digests `images` settled.
+
+`contexts` and `render` both hold read permissions only, so the shorter path gives rendering
+code no token it lacked. The `promote-publishes-the-bundle-one-job-checked` row of
+`tests/repo/census_rows/test_census_rows_workflows.py` holds the conditions that choose the path.
+
 The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.
@@ -1714,7 +1725,7 @@ change under `_unclassified` counts as every name changed. The docstring of
 
 ### The publish census
 
-`promote.py check-bundle out` fails the render job before gitleaks and before the push. It
+`promote.py check-bundle out` fails the rendering job before gitleaks and before the push. It
 computes its allowlist from the inventory, `SHARED_KINDS` and the published tags' roles,
 never from the render, so a renderer bug cannot widen it. Each per-tag kind has its input:
 
@@ -1745,7 +1756,7 @@ It fails when:
 ### The tag rule
 
 `promote.py check-bundle out --against-prod` also compares the bundle's tags with those of the
-bundle at `prod`, which the render job pulls from GHCR. `scripts/deploy_tools/tag_rule.py`
+bundle at `prod`, which the step pulls from GHCR. `scripts/deploy_tools/tag_rule.py`
 refuses the publish when:
 
 - a tag at `prod` is missing while its role directory stays;

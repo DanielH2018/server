@@ -1,6 +1,6 @@
 """`promote.py check-bundle`'s census: the bundle's `flux/` holds exactly what its inputs allow.
 
-The render job runs it on `out/` before gitleaks and before any push, so a refusal publishes
+The render-bundle action runs it on `out/` before gitleaks and before any push, so a refusal publishes
 nothing and `prod` stays where it was. `report` runs the source, host and no-stub gates of
 `bundle_gates.py` beside it. Contract C3 *Publish census* defines the census:
 

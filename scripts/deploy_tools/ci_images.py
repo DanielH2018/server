@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""The promote workflow's `images` job: push each rendered image context to GHCR (D5.4a2).
+"""The promote workflow's built images: reuse each one's digest, or push its context to GHCR (D5.4a2).
 
 `homelab-render cluster` writes each of the contexts `k8s/image-builder` builds to
 `DIR/images/<name>/`, and each content tag to `DIR/images/tags.json` (D5.4a1,
-`scripts/renderer/renderer_lib/images.py`). The `images` job downloads that render and runs:
+`scripts/renderer/renderer_lib/images.py`). These commands read that render:
 
-- `plan OUT`, with no token. It recomputes each context's content tag from its files, by
+- `reuse OUT`, in the `contexts` job, with a token that can only pull. When
+  `OUT/known-digests.json` names every image of the render and GHCR serves each digest, it
+  writes `OUT/image-digests.json`, and that job renders the bundle without the `images` job.
+  Anything else writes no file and exits 0, so `images` settles the render.
+- `plan OUT`, in the `images` job, with no token. It recomputes each context's content tag from its files, by
   image-builder's own rule, and refuses a context whose tag differs from `tags.json`'s, a
   context `tags.json` does not name, and a name with no context.
-- `push OUT`, after `docker login`. `OUT/known-digests.json` names the digest a signed bundle
+- `push OUT`, in the `images` job, after `docker login`. `OUT/known-digests.json` names the digest a signed bundle
   recorded for each image (`promote.py known-digests`). An image it names is reused at that
   digest once GHCR serves it. Every other image is built and pushed, whatever its content tag
   names in the registry, and settles at the digest its build names once GHCR serves that
@@ -26,6 +30,7 @@ k8s/roles/image-builder/CLAUDE.md, *Flux-owned roles*, has the rules.
 
 Run: python3 scripts/deploy_tools/ci_images.py plan out
      python3 scripts/deploy_tools/ci_images.py push out
+     uv run python scripts/deploy_tools/ci_images.py reuse out
      python3 scripts/deploy_tools/ci_images.py build out --base base-out
 """
 
@@ -41,6 +46,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from lib import image_digests
@@ -67,6 +73,8 @@ ACCEPT = ", ".join(
     )
 )
 ATTEMPTS = 3
+# How many registry reads `reuse` holds open at once.
+READERS = 8
 # Seconds between a failed build and its one retry.
 BUILD_RETRY_PAUSE_S = 30
 
@@ -146,10 +154,16 @@ def plan(out: Path) -> list[tuple[str, str]]:
 
 
 class Registry:
-    """Reads GHCR's manifests for this owner's packages with the workflow's own token."""
+    """Reads GHCR's manifests for this owner's packages with the workflow's own token.
 
-    def __init__(self, actor: str, password: str) -> None:
+    Args:
+        scope: The registry actions each token asks for. A job whose workflow token cannot
+            write packages asks for `pull` alone.
+    """
+
+    def __init__(self, actor: str, password: str, scope: str = "pull,push") -> None:
         self._basic = base64.b64encode(f"{actor}:{password}".encode()).decode()
+        self._scope = scope
 
     def _open(
         self, request: urllib.request.Request
@@ -169,11 +183,11 @@ class Registry:
         raise AssertionError("unreachable")
 
     def _token(self, name: str) -> str:
-        """A bearer token for `name`, scoped to push so a package not yet created answers 404.
+        """A bearer token for `name`. The push scope makes a package not yet created answer 404.
 
         Never cached: the read-back follows a build that can outlast a token issued before it.
         """
-        scope = f"repository:{OWNER}/{name}:pull,push"
+        scope = f"repository:{OWNER}/{name}:{self._scope}"
         status, _, body = self._open(
             urllib.request.Request(
                 f"https://{REGISTRY}/token?scope={scope}&service={REGISTRY}",
@@ -183,7 +197,7 @@ class Registry:
         token = json.loads(body).get("token", "") if status == 200 else ""
         if not token:
             raise RuntimeError(
-                f"{REGISTRY} issued no push token for {name} (HTTP {status})"
+                f"{REGISTRY} issued no {self._scope} token for {name} (HTTP {status})"
             )
         return token
 
@@ -285,6 +299,48 @@ def _build(
     return None
 
 
+def reuse(
+    out: Path, known: Mapping[str, str], status: Callable[[str, str], int]
+) -> dict[str, str] | None:
+    """The digest of each image of `out`'s render, when none of them needs a build.
+
+    Args:
+        known: The digest a signed bundle recorded for each `<name>:<content tag>`.
+        status: The HTTP status for a name and a digest, as `Registry.status` reads it. Several
+            threads call it at once.
+
+    Returns:
+        None when `known` lacks an image, or the registry does not answer 200 for its digest.
+
+    Raises:
+        Refused: `plan` refuses the render.
+    """
+    images = [(name, f"{name}:{tag}") for name, tag in plan(out)]
+    if new := [image for _, image in images if image not in known]:
+        print(
+            f"no signed bundle records {', '.join(new)}, so the images job settles them"
+        )
+        return None
+
+    def answer(image: tuple[str, str]) -> int | Exception:
+        try:
+            return status(image[0], known[image[1]])
+        except (OSError, RuntimeError, ValueError) as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=READERS) as pool:
+        answers = list(pool.map(answer, images))
+    unserved = [
+        f"{known[image]} of {image} answered {got}"
+        for (_, image), got in zip(images, answers, strict=True)
+        if got != 200
+    ]
+    if unserved:
+        print(f"the images job settles this render: {'; '.join(unserved)}")
+        return None
+    return {image: known[image] for _, image in images}
+
+
 def push(
     out: Path,
     known: Mapping[str, str],
@@ -384,7 +440,7 @@ def build(
 
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument("command", choices=("plan", "push", "build"))
+    parser.add_argument("command", choices=("reuse", "plan", "push", "build"))
     parser.add_argument("out", type=Path, help="the render's output directory")
     parser.add_argument(
         "--base",
@@ -398,6 +454,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan":
             for name, tag in plan(args.out):
                 print(f"{name} {tag}")
+            return 0
+        if args.command == "reuse":
+            known = image_digests.load(str(args.out / image_digests.KNOWN_FILE))
+            registry = Registry(
+                os.environ["GH_ACTOR"], os.environ["GITHUB_TOKEN"], scope="pull"
+            )
+            if reused := reuse(args.out, known, registry.status):
+                (args.out / image_digests.PUSHED_FILE).write_text(
+                    image_digests.dump(reused)
+                )
+                print(f"every image is reused: {len(reused)} digests")
             return 0
         if args.command == "build":
             problems = build(
