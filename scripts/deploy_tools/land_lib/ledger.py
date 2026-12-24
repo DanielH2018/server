@@ -62,6 +62,8 @@ class Ledger:
     # `tags_label` cannot give the owner, since it holds every tag the promotion carried.
     hold_sha: str = ""
     hold_owner: str = ""
+    # The master commit a `checkout-behind` landing's checkout has to carry.
+    needs: str = ""
     # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`),
     # the parent's too when a fresh checkout continues it (`fresh.LEDGER_ENV`).
     turn_wait: int | None = None
@@ -118,12 +120,12 @@ RESULT_PREFIX = "LAND-RESULT:"
 
 
 def result_line(ledger: Ledger, outcome: Outcome) -> str:
-    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=..`.
+    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=.. needs=..`.
 
     A field the landing never reached reads `-`, so every value is one bare token. `sha` is
     the merge commit's first 8 characters and `merge` is all of it. `hold_sha` and
     `hold_owner` are set beside cause `promote-held` only. `next` is the landing's
-    `outcome.NEXT` row.
+    `outcome.NEXT` row. `needs` is set beside cause `checkout-behind` only.
     """
     fields = {
         "verdict": outcome.verdict or "-",
@@ -136,6 +138,7 @@ def result_line(ledger: Ledger, outcome: Outcome) -> str:
         "hold_owner": ledger.hold_owner or "-",
         "merge": ledger.merge_sha or "-",
         "next": next_action(outcome.verdict, ledger.cause, outcome.rc) or "-",
+        "needs": ledger.needs or "-",
     }
     return f"{RESULT_PREFIX} {logfmt(fields)}"
 

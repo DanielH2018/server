@@ -135,6 +135,19 @@ def stale_paths(
     return sorted(set(touched.stdout.split()) & set(differs.stdout.split()))
 
 
+def newest_change(git: Git, root: Path, base: str, paths: list[str]) -> str:
+    """The newest commit on `base` and not in `root`'s HEAD that touches `paths`; "" for none.
+
+    A checkout on `base` at or past that commit lags `base` in none of `paths`. "" also when
+    git could not say.
+    """
+    found = git(
+        "log", "-1", "--topo-order", "--format=%H", base, "^HEAD", "--", *paths,
+        cwd=root, check=False,
+    )  # fmt: skip
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
 def landing_code() -> list[str]:
     """Every module this process loaded from `OWN_CHECKOUT`, and every one they import."""
     loaded = loaded_paths(OWN_CHECKOUT, list(_sys.modules.values()))
@@ -154,3 +167,8 @@ def landing_code() -> list[str]:
 def stale_landing_code(base: str, after: str = "") -> list[str] | None:
     """`stale_paths` for `landing_code()`."""
     return stale_paths(git, OWN_CHECKOUT, base, landing_code(), after)
+
+
+def newest_landing_code(base: str) -> str:
+    """`newest_change` for `landing_code()`."""
+    return newest_change(git, OWN_CHECKOUT, base, landing_code())

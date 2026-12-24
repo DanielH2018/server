@@ -111,7 +111,8 @@ class Cause(StrEnum):
     `checkout-behind` rides beside a `refused` with exit 1 from a lander unit whose checkout
     holds older landing code than master, before anything merges
     (`classify.refuse_stale_code_before_merge`). The unit cannot take `--fresh`, so the same
-    command lands once `homelab-checkout-sync` has brought the checkout up to date. The
+    command lands once `homelab-checkout-sync` has brought the checkout to the commit
+    `LAND-RESULT:` names in `needs`. The
     unattended Renovate lander reads this cause too.
 
     `read-failed` rides beside a `refused` with exit 1 when a GitHub read or a git fetch still

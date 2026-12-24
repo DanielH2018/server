@@ -91,7 +91,7 @@ def refuse_stale_code_before_merge(ln: Landing) -> None:
     The re-run happens once. The landing a fresh checkout runs (`CHILD_ENV`) refuses when
     master has moved again, so no landing loops. A lander unit runs a fixed command line, and
     a comparison git could not make proves nothing, so both still refuse. A lander unit's
-    refusal carries the cause `checkout-behind`.
+    refusal carries the cause `checkout-behind` and the commit its checkout needs.
 
     Raises:
       LandFresh: the checkout lags master; land.py re-runs the landing from a fresh checkout.
@@ -112,8 +112,11 @@ def refuse_stale_code_before_merge(ln: Landing) -> None:
             f"{where}. Nothing is merged, so the landing of PR #{ln.opts.pr} re-runs from "
             f"a fresh checkout of {base}"
         )
-    if stale:
-        ln.ledger.cause = Cause.MASTER_MOVED if reran else Cause.CHECKOUT_BEHIND
+    if stale and reran:
+        ln.ledger.cause = Cause.MASTER_MOVED
+    elif stale:
+        ln.ledger.cause = Cause.CHECKOUT_BEHIND
+        ln.ledger.needs = ln.tools.newest_code(base)
     if reran:
         rerun = (
             f"that checkout of {base} was made for this landing, so master moved again; "

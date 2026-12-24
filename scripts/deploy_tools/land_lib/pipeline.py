@@ -19,7 +19,7 @@ and frozen; `plane` is a read-only property over it:
 |---|---|---|
 | `first_attempt.record` (before any other phase) | `opts.pr` | `ledger.t_merged`, for a PR already merged |
 | `merge.arm_merge` | `opts.subject`, `opts.require_author` | `direct_merge_subject` |
-| `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code` | -- |
+| `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code`, `tools.newest_code` | `ledger.cause`, `ledger.needs` |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
 | `classify.refuse_stale_code` | `merge_sha`, `direct_merge_subject`, `opts.since`, `opts.primary`, `tools.stale_code` | -- |

@@ -70,6 +70,28 @@ def test_an_unreadable_base_is_unknown_rather_than_clean(history):
     assert own_checkout.stale_paths(_git, root, "0" * 40, ["reader.py"]) is None
 
 
+def test_the_newest_change_is_enough_for_a_checkout_below_the_tip(history):
+    """An unrelated commit on top may be red, and no sync ever stops there."""
+    repo, tip = _checkout(history, history["old"]), history["merge"]
+    paths = ["reader.py", "other.py"]
+    needed = own_checkout.newest_change(_git, repo, tip, paths)
+    assert needed == _git("rev-parse", f"{tip}^1", cwd=repo, check=True).stdout.strip()
+    _checkout(history, needed)
+    assert own_checkout.stale_paths(_git, repo, tip, paths) == []
+    assert own_checkout.newest_change(_git, repo, tip, paths) == ""
+
+
+def test_the_newest_change_covers_a_path_master_changed_and_restored(history):
+    """The path does not lag at first, but a checkout between its two changes does."""
+    repo = _checkout(history, history["merge"])
+    commit(repo, "change both", **{"reader.py": "v3", "other.py": "v3"})
+    tip = commit(repo, "restore one", **{"other.py": "v2"})
+    _checkout(history, history["merge"])
+    paths = ["reader.py", "other.py"]
+    assert own_checkout.stale_paths(_git, repo, tip, paths) == ["reader.py"]
+    assert own_checkout.newest_change(_git, repo, tip, paths) == tip
+
+
 def test_a_landing_fix_merged_after_the_pr_is_flagged(history):
     root = _checkout(history, history["merge"])
     tip = commit(root, "the landing fix", **{"reader.py": "v3"})
@@ -399,7 +421,7 @@ def test_a_rerun_that_finds_master_moved_again_refuses(land_run, monkeypatch):
     assert "master moved again; re-run the same land.sh command" in out
     [result] = [line for line in out.splitlines() if line.startswith("LAND-RESULT:")]
     assert "verdict=refused cause=master-moved exit=1 " in result
-    assert result.endswith(" next=rerun")
+    assert " next=rerun " in result
     assert not _merges(calls)
     assert not [c for c in calls if c[0] == "fresh_landing"]
 
@@ -474,3 +496,4 @@ def test_only_a_lander_units_refusal_before_the_merge_asks_for_a_newer_checkout(
     with pytest.raises(Outcome):
         refuse(ln)
     assert ln.ledger.cause == cause
+    assert ln.ledger.needs == ("e" * 40 if cause else "")

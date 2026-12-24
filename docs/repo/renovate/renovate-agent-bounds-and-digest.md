@@ -181,16 +181,17 @@ cause, because a new head needs a new approval.
 checkout whose landing code is older than master's, and the lander unit runs it from the primary
 checkout, so a merge that changes landing code minutes before the run stops every landing. land.sh
 gives that refusal the cause `checkout-behind`, and the lander then starts its line with
-`REFUSED: landing code behind <master> at <head>: `. `<master>` is origin/master in the primary
-checkout just after the refusal. On that line alone, the runner does this before the next nomination
+`REFUSED: landing code behind <commit> at <head>: `. `<commit>` is the newest master commit that
+changed landing code, which land.sh prints as `needs`. The sync stops at the newest green commit, so
+a red or pending commit on top of `<commit>` does not hold the retry back. On that line alone, the runner does this before the next nomination
 (`files/checkout_wait.py`):
 
-1. It reads `homelab_checkout_head_info{sha}` in `checkout_sync.prom` every minute, until that
-   commit is `<master>` or a descendant of it. `homelab-checkout-sync` writes the file at the end
+1. It reads the PR every minute. A PR that closed, or whose head is not `<head>`, ends the retry at
+   once, because no session assessed the new head. The next PR keeps the time not spent.
+1. In the same step it reads `homelab_checkout_head_info{sha}` in `checkout_sync.prom`, until that
+   commit is `<commit>` or a descendant of it. `homelab-checkout-sync` writes the file at the end
    of each run, every 10 minutes. The runner's user cannot read the checkout itself, and it never
    starts the sync.
-1. It checks that the PR is open and still at `<head>`. A head that moved is one no session assessed,
-   so it ends the retry.
 1. It starts `renovate-agent-land@<n>` again, which repeats every check.
 
 The waits of one run share 30 minutes, and none passes the run's deadline. That covers master CI and

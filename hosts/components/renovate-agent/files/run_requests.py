@@ -71,7 +71,7 @@ STALE_BASE = "a stale base"
 STALE_CODE = "stale landing code"
 _STALE_HEAD = re.compile(re.escape(STALE) + r"(?P<head>[0-9a-f]{40}): ")
 _BEHIND = re.compile(
-    re.escape(BEHIND) + r"(?P<master>[0-9a-f]{40}) at (?P<head>[0-9a-f]{40}): "
+    re.escape(BEHIND) + r"(?P<needs>[0-9a-f]{40}) at (?P<head>[0-9a-f]{40}): "
 )
 
 
@@ -165,12 +165,12 @@ class Retryable(NamedTuple):
     Attributes:
         cause: `STALE_BASE` or `STALE_CODE`.
         head: the head the lander refused.
-        master: for `STALE_CODE`, the commit the primary checkout has to carry; "" otherwise.
+        needs: for `STALE_CODE`, the commit the primary checkout has to carry; "" otherwise.
     """
 
     cause: str
     head: str
-    master: str = ""
+    needs: str = ""
 
 
 class LandGrade(NamedTuple):
@@ -207,7 +207,7 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
         if stale := _STALE_HEAD.match(line):
             retryable = Retryable(STALE_BASE, stale["head"])
         elif behind := _BEHIND.match(line):
-            retryable = Retryable(STALE_CODE, behind["head"], behind["master"])
+            retryable = Retryable(STALE_CODE, behind["head"], behind["needs"])
         return LandGrade(False, True, line, retryable)
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]
@@ -401,7 +401,7 @@ def carry_out(
 
         def remedy(pr: int, refusal: Retryable) -> Remedy:
             if refusal.cause == STALE_CODE:
-                return checkout.catch_up(pr, refusal.head, refusal.master)
+                return checkout.catch_up(pr, refusal.head, refusal.needs)
             return rebuild(
                 pr, refusal.head, repo, repo_dir, tools, deadline, clock, sleep
             )

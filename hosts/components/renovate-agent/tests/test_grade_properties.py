@@ -43,9 +43,9 @@ def test_a_landing_systemd_cut_short_stops_the_run_whatever_its_line(
     assert (graded.landed, graded.go_on) == (False, False)
 
 
-@given(result=_finished, head=_heads, master=_heads, rest=_words)
+@given(result=_finished, head=_heads, needs=_heads, rest=_words)
 def test_only_a_marked_refusal_naming_whole_shas_may_be_retried(
-    result, head, master, rest
+    result, head, needs, rest
 ):
     end = host_lib.UnitEnd(result, 0)
     base = run_requests.grade(end, f"{agent_toolbox.STALE}{head}: {rest}x")
@@ -53,10 +53,10 @@ def test_only_a_marked_refusal_naming_whole_shas_may_be_retried(
     assert base.retryable == (
         run_requests.Retryable(run_requests.STALE_BASE, head) if whole else None
     )
-    code = run_requests.grade(end, f"{agent_toolbox.BEHIND}{master} at {head}: {rest}x")
+    code = run_requests.grade(end, f"{agent_toolbox.BEHIND}{needs} at {head}: {rest}x")
     assert code.retryable == (
-        run_requests.Retryable(run_requests.STALE_CODE, head, master)
-        if whole and len(master) == 40
+        run_requests.Retryable(run_requests.STALE_CODE, head, needs)
+        if whole and len(needs) == 40
         else None
     )
     other = run_requests.grade(end, f"{agent_toolbox.REFUSED}{rest} {head}: ")

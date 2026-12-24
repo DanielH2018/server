@@ -15,10 +15,10 @@ import run_requests
 from ci_verdict import CI_GATE_NAME
 
 OLD, NEW = "a" * 40, "b" * 40
-# The primary checkout before its sync, master when the lander refused, and a later commit.
-BEFORE, MASTER, LATER = "1" * 40, "2" * 40, "3" * 40
+# The primary checkout before its sync, the commit the lander says it needs, and a later one.
+BEFORE, NEEDED, LATER = "1" * 40, "2" * 40, "3" * 40
 STALE = f"{agent_toolbox.STALE}{OLD}: VERDICT: refused (master changed 1 path(s))"
-BEHIND = f"{agent_toolbox.BEHIND}{MASTER} at {OLD}: VERDICT: refused (older code)"
+BEHIND = f"{agent_toolbox.BEHIND}{NEEDED} at {OLD}: VERDICT: refused (older code)"
 SETTLED = "VERDICT: settled (PR #71)"
 HOUR = 3600.0
 
@@ -59,7 +59,7 @@ class World:
         readable=True,
         tick_rc=0,
         synced_at=600.0,
-        synced_to=MASTER,
+        synced_to=NEEDED,
         parked="",
         head=OLD,
     ):
@@ -101,7 +101,7 @@ class World:
             return {"files": files("1.2")}
         if path == f"repos/o/r/compare/master...{NEW}":
             return {"files": self.changed}
-        if path.startswith(f"repos/o/r/compare/{MASTER}..."):
+        if path.startswith(f"repos/o/r/compare/{NEEDED}..."):
             return {"status": "ahead" if LATER in path else "behind"}
         if path == f"repos/o/r/commits/{OLD}/statuses?per_page=100":
             return list(self.old_soak)

@@ -43,8 +43,8 @@ that it may land the next PR. Two refusals count: the lander's own, and a land.s
 a PR GitHub reports unmerged. When land.sh's `LAND-RESULT:` line gives that refusal the cause
 `head-stale`, the line starts with `REFUSED: stale base at <head>: ` instead, which tells the
 runner that a rebuilt branch may land. The cause `checkout-behind` gives a line that starts with
-`REFUSED: landing code behind <master> at <head>: `, which tells the runner that the same head may
-land once the primary checkout carries `<master>`. A land.sh crash also prints `refused`, but its traceback keeps
+`REFUSED: landing code behind <commit> at <head>: `, which tells the runner that the same head may
+land once the primary checkout carries `<commit>`. A land.sh crash also prints `refused`, but its traceback keeps
 land.sh's own line and exit 1.
 Exit codes: land.sh's own on a landing, 64 for an argument that is not a PR number, 3 for a
 refusal before any merge. The unit lists 3 in `SuccessExitStatus=`, so a refusal leaves it
@@ -110,6 +110,7 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")
 _VERDICT = re.compile(r"^VERDICT: .*$", re.MULTILINE)
 _CAUSE = re.compile(r"^LAND-RESULT: .*\bcause=(\S+)", re.MULTILINE)
+_NEEDS = re.compile(r"^LAND-RESULT: .*\bneeds=([0-9a-f]{40})\b", re.MULTILINE)
 _ROLE_LIST = re.compile(r"[a-z0-9_-]+(?:,[a-z0-9_-]+)*")
 # land.py prints `VERDICT: refused` for a crash too, then re-raises, so a traceback follows it.
 TRACEBACK = "Traceback (most recent call last):"
@@ -242,20 +243,19 @@ def verdict_line(output: str) -> str:
     return found[-1] if found else "VERDICT: none (land.sh printed no verdict line)"
 
 
-def refusal_mark(output: str, head: str, repo_dir: str, tools: AgentTools) -> str:
+def refusal_mark(output: str, head: str) -> str:
     """How the verdict line of a landing that merged nothing starts, from land.sh's `output`.
 
     The runner retries on `STALE` and on `BEHIND`. The causes are `Cause` members in
-    `scripts/deploy_tools/land_lib/outcome.py`. The commit `BEHIND` names is origin/master as
-    land.sh fetched it, or a newer one.
+    `scripts/deploy_tools/land_lib/outcome.py`. The commit `BEHIND` names is the newest one on
+    master that changed landing code, which land.sh prints as `needs`.
     """
     cause = _CAUSE.findall(output)[-1:]
     if cause == ["head-stale"]:
         return f"{STALE}{head}: "
-    if cause == ["checkout-behind"]:
-        rc, out = tools.run(["git", "rev-parse", f"origin/{BASE}"], cwd=repo_dir)
-        if rc == 0 and _SHA.fullmatch(out.strip()):
-            return f"{BEHIND}{out.strip()} at {head}: "
+    needs = _NEEDS.findall(output)[-1:]
+    if cause == ["checkout-behind"] and needs:
+        return f"{BEHIND}{needs[0]} at {head}: "
     return REFUSED
 
 
@@ -367,7 +367,7 @@ def main(
     ):
         log(f"PR #{number} refused by land.sh before any merge")
         why = f" Needs approval: {why_approval(approval)}" if approval else ""
-        mark = refusal_mark(out, head, repo_dir, tools)
+        mark = refusal_mark(out, head)
         atomic_write(result, f"{mark}{verdict}{why}\n")
         return REFUSED_EXIT
     return rc

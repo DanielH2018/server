@@ -73,8 +73,6 @@ def test_a_second_refusal_for_a_used_cause_ends_the_prs_run(tmp_path, refusals, 
     [
         ({"synced_at": 9 * HOUR}, "after the run's 30 minutes of waiting for it"),
         ({"synced_at": 9 * HOUR, "parked": "dirty"}, "its sync refused (dirty)"),
-        ({"head": NEW}, "its head moved from aaaaaaaa to bbbbbbbb"),
-        ({"state": "CLOSED"}, "the PR is CLOSED"),
         ({"readable": False}, "GitHub's answer is unreadable"),
     ],
 )
@@ -86,6 +84,24 @@ def test_a_wait_that_cannot_repeat_the_landing_starts_none(tmp_path, change, say
     detail = logged[71]["detail"]
     assert detail.startswith("refused for stale landing code and not retried: ")
     assert says in detail
+
+
+@pytest.mark.parametrize(
+    "change, says",
+    [
+        ({"head": NEW}, "its head moved from aaaaaaaa to bbbbbbbb"),
+        ({"state": "CLOSED"}, "the PR is CLOSED"),
+    ],
+)
+def test_a_pr_that_cannot_be_retried_leaves_the_wait_to_the_next(
+    tmp_path, change, says
+):
+    world = World(verdicts=(BEHIND,), others=(BEHIND,), **change)
+    _, logged = carry(tmp_path, world)
+    assert world.started == [71, 80, 80]
+    assert world.starts[1] == 0.0, "the runner waited for a PR it could not retry"
+    assert logged[71]["detail"].endswith(says)
+    assert logged[80]["done"] is True
 
 
 def test_a_retry_that_cannot_follow_a_first_one_names_both(tmp_path):
@@ -116,7 +132,7 @@ def test_a_second_pr_does_not_wait_again_for_a_checkout_that_never_moved(tmp_pat
     world = World(verdicts=(BEHIND,), others=(BEHIND,), synced_at=9 * HOUR)
     _, logged = carry(tmp_path, world)
     assert (world.started, world.now) == ([71, 80], world.starts[1])
-    assert "without master's 22222222" in logged[80]["detail"]
+    assert "without master's landing code from 22222222" in logged[80]["detail"]
 
 
 def test_a_refresh_still_runs_for_a_pr_whose_branch_was_not_rebuilt(tmp_path):

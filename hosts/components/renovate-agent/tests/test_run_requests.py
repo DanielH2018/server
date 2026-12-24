@@ -22,7 +22,7 @@ from ci_verdict import CI_GATE_NAME
 REPO = "o/r"
 CLONE = "/clone"
 CENSUS = {71, 80, 81, 82}
-MASTER = "d" * 40
+NEEDED = "d" * 40
 EPOCH = 1_800_000_000.0
 SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
 
@@ -315,7 +315,7 @@ class _Tick:
     The session writes one request for #71 per entry of `actions` and ends in `session_result`.
     With `census_lost`, the listing of open PRs fails once #71 has merged. The first landing
     writes `refusal`, when given; Renovate has rebuilt the branch, and the primary checkout carries
-    `MASTER`, by the next read.
+    `NEEDED`, by the next read.
     """
 
     def __init__(
@@ -360,7 +360,7 @@ class _Tick:
                 return self.refusal
             return SETTLED + "\n" if self.merged else ""
         if path == checkout_wait.PROM:
-            return f'homelab_checkout_head_info{{sha="{MASTER}"}} 1\n'
+            return f'homelab_checkout_head_info{{sha="{NEEDED}"}} 1\n'
         return agent_toolbox.read_file(path)
 
     def run(self, argv, cwd=None, timeout=120, stdin_text=None):
@@ -433,7 +433,7 @@ def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     [
         (f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (x)\n", "a stale base"),
         (
-            f"{agent_toolbox.BEHIND}{MASTER} at {'b' * 40}: VERDICT: refused (x)\n",
+            f"{agent_toolbox.BEHIND}{NEEDED} at {'b' * 40}: VERDICT: refused (x)\n",
             "stale landing code",
         ),
     ],

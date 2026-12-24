@@ -13,7 +13,8 @@ import re
 import agent_toolbox
 import land_renovate_pr as lander
 import pytest
-from deploy_tools.land_lib.outcome import Cause
+from deploy_tools.land_lib.ledger import Ledger, result_line
+from deploy_tools.land_lib.outcome import Cause, Outcome
 
 ROLE = pathlib.Path(__file__).resolve().parents[1]
 DENIED = frozenset({"authelia", "traefik"})
@@ -121,11 +122,9 @@ class _Run:
         events=EVENTS,
         statuses=SOAKED,
         rest_pr=UNMERGED,
-        master=(0, ""),
     ):
         self.pr, self.land_out, self.land_rc, self.calls = pr, land_out, land_rc, []
         self.denylist, self.cwds, self.rest_pr = denylist, [], rest_pr
-        self.master = master
         self.api = {"/files?": files, "/activity?": events, "/statuses?": statuses}
 
     def __call__(self, argv, cwd=None, timeout=120, stdin_text=None):
@@ -135,8 +134,6 @@ class _Run:
             return 0, json.dumps(self.pr)
         if argv == list(lander.DENYLIST_ARGV):
             return self.denylist
-        if argv == ["git", "rev-parse", "origin/master"]:
-            return self.master
         if argv == ["gh", "api", "repos/DanielH2018/server/pulls/3340"]:
             return self.rest_pr
         if argv[:2] == ["gh", "api"]:
@@ -218,20 +215,23 @@ def test_a_stale_base_refusal_names_the_head_for_the_runner_to_replace(tmp_path)
     assert result.startswith(f"REFUSED: stale base at {HEAD}: VERDICT: refused (")
 
 
-LAND_BEHIND = LAND_REFUSED.replace("cause=-", "cause=checkout-behind")
-MASTER = "d" * 40
+NEEDED = "d" * 40
+LAND_BEHIND = LAND_REFUSED.replace("cause=-", "cause=checkout-behind").replace(
+    "tags=0", f"tags=0 needs={NEEDED}"
+)
 
 
 def test_a_stale_checkout_refusal_names_the_commit_the_checkout_needs(tmp_path):
-    run = _Run(GOOD, land_out=LAND_BEHIND, land_rc=1, master=(0, f"{MASTER}\n"))
+    run = _Run(GOOD, land_out=LAND_BEHIND, land_rc=1)
     rc, result = _main(tmp_path, run)
     assert rc == lander.REFUSED_EXIT
-    mark = f"REFUSED: landing code behind {MASTER} at {HEAD}: "
+    mark = f"REFUSED: landing code behind {NEEDED} at {HEAD}: "
     assert result.startswith(f"{mark}VERDICT: refused (")
 
 
-def test_a_stale_checkout_refusal_is_plain_when_master_cannot_be_read(tmp_path):
-    run = _Run(GOOD, land_out=LAND_BEHIND, land_rc=1, master=(128, "fatal: no ref"))
+def test_a_stale_checkout_refusal_is_plain_when_land_sh_names_no_commit(tmp_path):
+    unnamed = LAND_BEHIND.replace(NEEDED, "-")
+    run = _Run(GOOD, land_out=unnamed, land_rc=1)
     rc, result = _main(tmp_path, run)
     assert rc == lander.REFUSED_EXIT
     assert result.startswith("REFUSED: VERDICT: refused (")
@@ -245,9 +245,11 @@ def test_a_stale_checkout_refusal_is_plain_when_master_cannot_be_read(tmp_path):
     ],
 )
 def test_the_lander_marks_each_cause_land_sh_gives_a_retryable_refusal(cause, mark):
-    tools = agent_toolbox.AgentTools(run=lambda argv, cwd=None: (0, MASTER))
-    result_line = f"LAND-RESULT: verdict=refused cause={cause} exit=1"
-    assert lander.refusal_mark(result_line, HEAD, "/srv", tools).startswith(mark)
+    """`result_line` writes the line the lander parses."""
+    printed = result_line(
+        Ledger("3340", 0.0, cause=cause, needs=NEEDED), Outcome(1, "why")
+    )
+    assert lander.refusal_mark(printed, HEAD).startswith(mark)
 
 
 @pytest.mark.parametrize(

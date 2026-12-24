@@ -116,9 +116,9 @@ the caps or the schedule cannot quietly widen it.
   **One retry of each cause per PR per run**, for two causes in either order, so a PR's landing
   starts at most three times.
   The first cause is stale landing code: land.sh refused to merge because the primary checkout's
-  landing code is older than master's. The runner waits until the checkout carries the master commit
-  the lander named, for at most 30 minutes in the whole run and never past its deadline. Then the
-  lander repeats every check above. **Never** a retry when the PR's head moved during the wait, and
+  landing code is older than master's. The runner waits until the checkout carries the newest
+  master commit that changed landing code, for at most 30 minutes in the whole run and never past its deadline. Then the
+  lander repeats every check above. **Never** a retry once the PR closed or its head moved, and
   **never** a start of the sync by the runner (operator ruling 2026-12-24; ENFORCED:
   `hosts/components/renovate-agent/tests/test_checkout_wait.py`).
   The second cause is a stale base: land.sh refused the head because master changed one of the
