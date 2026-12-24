@@ -49,7 +49,7 @@ from lib.estate import shared_vars
 from _jobs_layout import write_jobs_dir
 from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object_list
 from renderer.renderer_lib.images import render_images
 from renderer.shadow_diff import stub_vars
 
@@ -284,13 +284,8 @@ def _seed_etc(etc) -> None:
 
 def _lapi_machines() -> set[str]:
     group_vars = shared_vars()
-    defaults: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / "crowdsec/defaults/main.yml").read_text()),
-        "crowdsec defaults/main.yml",
-    )
     return {
         *group_vars["crowdsec_k8s_sidecar_agents"].values(),
-        *defaults["crowdsec_k8s_node_agent_machines"],
         "crowdsec-verify",
     }
 
@@ -503,17 +498,15 @@ def test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet(
         *("--cap-add=SETUID", "--cap-add=SETGID"),
     )
     _wait_until(docker, "crowdsec", "cscli", "lapi", "status")
-    reader = _rendered_env("crowdsec-node-agent", "crowdsec-agent")
     _start_offline(
         docker,
         cut_off_network,
         "reader",
         configs["reader"],
         {
-            **{
-                k: reader[k]
-                for k in ("COLLECTIONS", "DISABLE_LOCAL_API", "LOCAL_API_URL")
-            },
+            "COLLECTIONS": "crowdsecurity/linux",
+            "DISABLE_LOCAL_API": "true",
+            "LOCAL_API_URL": "http://crowdsec:8080",
             **machine,
         },
         *("--user=65532:65532", "-v", f"{log}:/logs/auth.log:ro"),

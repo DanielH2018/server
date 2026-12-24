@@ -5,15 +5,10 @@ Two ports drifted from what the cluster actually emits, and neither failure is v
 green deploy — Grafana provisions the board, the panels build a query, and the query matches
 nothing.
 
-  Security/  The four CrowdSec boards came from an upstream that labels each agent `machine`.
-             This cluster's Prometheus labels the node-agent DaemonSet `node`
-             (`job_name: crowdsec-node-agents` in observability/templates/config/prometheus.yml.j2) and
-             labels the central LAPI pod with neither. It also acquires from FILES and appsec
-             only (crowdsec/templates/config/node-agent-acquis.yaml.j2, builder_lib/config.py), so the
-             journald, syslog and CloudWatch acquisition counters can never exist.
-             `node` is not CrowdSec's own label either: alloy's DaemonSet carries it, so a
-             selector naming `node` alone answers with alloy's series alongside CrowdSec's --
-             a WRONG answer rather than an empty one, which no dead-panel audit can see.
+  Security/  The CrowdSec boards came from an upstream that labels each agent `machine`,
+             which this cluster's Prometheus never exports. It also acquires from FILES and
+             appsec only (the agent sidecars and builder_lib/config.py), so the journald,
+             syslog and CloudWatch acquisition counters can never exist.
   AI/        The OTEL collector ships Claude Code logs to the stack-native Loki
              (`endpoint: http://loki:3100/otlp`, observability/templates/config/otel-collector.yaml.j2), which
              Grafana provisions as uid `loki`. The `loki-homelab` uid holds the fleet's syslog —
@@ -56,7 +51,6 @@ CLAUDE_BOARDS = frozenset(
 KNOWN_CROWDSEC_BOARDS = frozenset(
     {
         "crowdsec-overview.json",
-        "crowdsec-insight.json",
         "crowdsec-details-per-machine.json",
         "lapi-metrics.json",
     }
@@ -73,22 +67,6 @@ UNEMITTED_METRICS = frozenset(
 
 # `machine="..."`, `machine=~"..."`, `by (machine)` or a `{{machine}}` legend.
 MACHINE_LABEL = re.compile(r"\bmachine\b")
-
-# The job every per-node CrowdSec selector must pin alongside `node`.
-NODE_AGENT_JOB = 'job="crowdsec-node-agents"'
-
-# A `{...}` selector naming the node variable.
-NODE_SELECTOR = re.compile(r"\{[^{}]*node=\"\$node\"[^{}]*\}")
-
-# Prometheus scrapes the central LAPI as `job: crowdsec` with no `node` label.
-LAPI_ONLY_METRICS = frozenset(
-    {"cs_alerts", "cs_active_decisions", "cs_lapi_request_duration_seconds_bucket"}
-)
-
-# Metrics the node agents cannot emit, so pinning one to their job is a dead panel.
-NOT_ON_THE_NODE_AGENTS = frozenset(
-    {"cs_bucket_pour_seconds_bucket"} | LAPI_ONLY_METRICS
-)
 
 
 def _panels(doc):
@@ -146,67 +124,6 @@ def test_no_crowdsec_board_filters_on_a_machine_label():
     """The accepting half, against the real tree."""
     offenders = {
         b.name: exprs_naming_a_machine_label(b) for b in SECURITY.glob("*.json")
-    }
-    assert {k: v for k, v in offenders.items() if v} == {}
-
-
-def selectors_naming_node_without_its_job(board: Path) -> list[str]:
-    """Every `node="$node"` selector that does not also pin the node-agent job."""
-    doc = json.loads(board.read_text())
-    queries = list(_prometheus_exprs(doc))
-    for v in doc.get("templating", {}).get("list", []):
-        q = v.get("query")
-        queries.append(q["query"] if isinstance(q, dict) else q or "")
-    return [
-        m.group(0)
-        for q in queries
-        for m in NODE_SELECTOR.finditer(q)
-        if NODE_AGENT_JOB not in m.group(0)
-    ]
-
-
-def test_every_node_selector_pins_the_crowdsec_node_agent_job():
-    """Otherwise the panel silently mixes in alloy's series for the same node."""
-    offenders = {
-        b.name: selectors_naming_node_without_its_job(b)
-        for b in SECURITY.glob("*.json")
-    }
-    assert {k: v for k, v in offenders.items() if v} == {}
-
-
-def lapi_metrics_filtered_by_node(board: Path) -> list[str]:
-    doc = json.loads(board.read_text())
-    return [
-        e
-        for e in _prometheus_exprs(doc)
-        for m in LAPI_ONLY_METRICS
-        if m + "{" in e and NODE_SELECTOR.search(e)
-    ]
-
-
-def test_no_board_filters_a_lapi_only_metric_by_node():
-    offenders = {
-        b.name: lapi_metrics_filtered_by_node(b) for b in SECURITY.glob("*.json")
-    }
-    assert {k: v for k, v in offenders.items() if v} == {}
-
-
-def engine_metrics_pinned_to_the_node_agents(board: Path) -> list[str]:
-    """Every selector pinning a metric the node agents never emit to the node-agent job."""
-    doc = json.loads(board.read_text())
-    return [
-        e
-        for e in _prometheus_exprs(doc)
-        for m in NOT_ON_THE_NODE_AGENTS
-        if m + "{" in e and NODE_AGENT_JOB in e
-    ]
-
-
-def test_no_board_pins_an_engine_metric_to_the_node_agent_job():
-    """The other half of the rule above: `node` scoping and job scoping fail the same panel."""
-    offenders = {
-        b.name: engine_metrics_pinned_to_the_node_agents(b)
-        for b in SECURITY.glob("*.json")
     }
     assert {k: v for k, v in offenders.items() if v} == {}
 
@@ -346,58 +263,6 @@ def test_a_board_that_broke_each_rule_would_be_reported(tmp_path):
     assert exprs_naming_an_unemitted_metric(planted)
     assert panels_reading_the_wrong_loki(planted) == ["planted"]
 
-    unscoped = tmp_path / "unscoped.json"
-    unscoped.write_text(
-        json.dumps(
-            {
-                "annotations": {"list": []},
-                "templating": {"list": []},
-                "panels": [
-                    {
-                        "title": "planted",
-                        "targets": [
-                            {"expr": 'process_resident_memory_bytes{node="$node"}'}
-                        ],
-                    }
-                ],
-            }
-        )
-    )
-    assert selectors_naming_node_without_its_job(unscoped) == ['{node="$node"}']
-
-    lapi = tmp_path / "lapi.json"
-    lapi.write_text(
-        json.dumps(
-            {
-                "annotations": {"list": []},
-                "templating": {"list": []},
-                "panels": [
-                    {
-                        "title": "planted",
-                        "targets": [{"expr": 'cs_alerts{node="$node"}'}],
-                    }
-                ],
-            }
-        )
-    )
-    assert lapi_metrics_filtered_by_node(lapi) == ['cs_alerts{node="$node"}']
-
-    pour = tmp_path / "pour.json"
-    pour_expr = (
-        'cs_bucket_pour_seconds_bucket{job="crowdsec-node-agents", node="$node", '
-        'type="$datasource_type", source="$source"}'
-    )
-    pour.write_text(
-        json.dumps(
-            {
-                "annotations": {"list": []},
-                "templating": {"list": []},
-                "panels": [{"title": "planted", "targets": [{"expr": pour_expr}]}],
-            }
-        )
-    )
-    assert engine_metrics_pinned_to_the_node_agents(pour) == [pour_expr]
-
 
 # A panel counting `up` targets must be a ratio with no threshold above 1: a raw count against a
 # fleet-size constant reads red on a healthy fleet.
@@ -525,7 +390,6 @@ def step_windows_under_two_scrapes(board: Path) -> list[str]:
 def test_every_step_window_holds_two_scrapes_is_clean():
     windows = {b.name: step_window_panels(b) for b in DASHBOARDS.rglob("*.json")}
     assert {name for name, panels in windows.items() if panels} >= {
-        "crowdsec-details-per-machine.json",
         "crowdsec-overview.json",
     }
     offenders = {
@@ -569,23 +433,7 @@ def test_the_boards_the_rules_read_are_all_still_there():
         len(_prometheus_exprs(json.loads(b.read_text())))
         for b in SECURITY.glob("*.json")
     )
-    assert total >= 40, total
-    # The per-node boards must carry node selectors.
-    scoped = sum(
-        len(NODE_SELECTOR.findall(e))
-        for b in SECURITY.glob("*.json")
-        for e in _prometheus_exprs(json.loads(b.read_text()))
-    )
-    assert scoped >= 15, scoped
-    # And the metric the not-on-the-node-agents rule reads is still on a board, so that rule is not a no-op.
-    named = {
-        m
-        for b in SECURITY.glob("*.json")
-        for e in _prometheus_exprs(json.loads(b.read_text()))
-        for m in NOT_ON_THE_NODE_AGENTS
-        if m + "{" in e
-    }
-    assert "cs_bucket_pour_seconds_bucket" in named, named
+    assert total >= 20, total
     # And a board still carries an `up`-counting tile, so the ratio rule reads something.
     up_tiles = {
         panel.get("title")
