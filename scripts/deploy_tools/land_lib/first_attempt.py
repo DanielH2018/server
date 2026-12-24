@@ -36,9 +36,13 @@ def _context(ln: Landing) -> str:
 def record(ln: Landing) -> None:
     """Post this attempt's status on the PR's head, or die before the landing does anything.
 
-    An attempt with no record would let the next one pass as the first.
+    An attempt with no record would let the next one pass as the first. A re-run of a merged
+    PR stamps the merge here, so a stop at any later point still names a re-run.
     """
-    head = ln.view("headRefOid").get("headRefOid")
+    pr = ln.view("headRefOid,state")
+    if pr.get("state") == "MERGED":
+        ln.ledger.t_merged = ln.tools.clock()
+    head = pr.get("headRefOid")
     if not head:
         ln.die("could not read the PR's head to record this landing attempt", 1)
 
