@@ -9,6 +9,7 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_validate_host_packages
 """
 
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import ClassVar
 
@@ -18,6 +19,7 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_packages
+from validate.validate_lib import host_fixtures
 from validate.validate_lib.host_specs import load_nfpm
 
 RED = Path(__file__).resolve().parents[1] / "fixtures" / "host_packages" / "red"
@@ -421,3 +423,12 @@ def test_an_unavailable_download_stops_at_the_first_architecture(tmp_path):
     assert len(problems) == 1
     assert problems[0].startswith("[FAIL] ") and "504" in problems[0]
     assert len(calls) == 1
+
+
+def test_the_fixture_renders_are_assembled_on_disk(tmp_path, monkeypatch):
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill. A temporary
+    # directory made with no `dir=` fails here.
+    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
+    assert host_packages.fixture_changed(tmp_path, tmp_path)
+    directory = host_fixtures.render_fixture("base", tmp_path, payload_bytes=0)
+    assert (directory / "nfpm.yaml").is_file()

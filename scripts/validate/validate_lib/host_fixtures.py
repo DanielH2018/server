@@ -32,6 +32,7 @@ from lib.inventory_lists import host_vars_file
 from lib.render_guard import copy_host_files
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
+from validate.validate_lib.scratch import SCRATCH_ROOT
 
 FIXTURE = REPO / "hosts" / "lib" / "tests" / "container" / "fixture"
 VARIANTS = ("base", "head", "payload", "sealed", "conffile")
@@ -86,7 +87,7 @@ def render_fixture(
     `package.yml`. The payload variant gets `payload_bytes` of random data, which compresses
     to no less.
     """
-    with tempfile.TemporaryDirectory() as scratch:
+    with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
         hosts = Path(scratch) / "hosts"
         hosts.mkdir()
         for name in ("lib", "keys", "components", "packages"):
