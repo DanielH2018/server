@@ -169,7 +169,7 @@ the suite**, except the static checks `scripts/dev/repo_guards.py:hook_files` li
 the test modules a diff can affect, so a green master is not a full sweep;
 `.github/workflows/pytest-sweep.yml` runs every module nightly.
 
-On daniel-box every pytest run and the pyright hook wait for one of two test slots;
+On daniel-box every pytest run and every large type check wait for one of two test slots;
 `uv run python scripts/dev/run_slot.py --status` names the holders
 (`scripts/lib/run_slots.py:SLOT_NAMES`).
 

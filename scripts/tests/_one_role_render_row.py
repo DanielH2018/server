@@ -8,7 +8,7 @@ import ast
 import re
 
 from _collection_render_rules import render_imports
-from _row_table import Census, Subject, parse
+from _row_table import Census, Subject, nodes, parse
 from _test_module_rules import pytest_only_modules
 
 
@@ -37,7 +37,7 @@ def one_role_whole_renders(source: str) -> list[str]:
     if not _WHOLE_RENDERS.intersection(re.findall(r"\w+", source)):
         return []
     found = []
-    for node in ast.walk(parse(source)):
+    for node in nodes(parse(source)):
         if isinstance(node, ast.comprehension):
             target, source_call, tests = node.target, node.iter, node.ifs
         elif isinstance(node, ast.For):

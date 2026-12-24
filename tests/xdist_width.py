@@ -23,13 +23,13 @@ session, such as a hand-typed one on daniel-box, got all 16. That is what this p
 (#5667's follow-up).
 
 The first rule counted modules, one worker per 15, so a few heavy modules ran on one worker
-(#5967). The five modules of the `static-ratchet-tests-python` prek hook took 13.3-16.6s under
+(#5967). Five modules of the `static-ratchet-tests` prek hook took 13.3-16.6s under
 `-n auto` and 6.7-8.5s under `-n 4` (#5917). Re-measured on daniel-server (8 cores) on
 2026-10-25, two rounds interleaved at load average 8.5-11.8, wall seconds per run:
 
 | Selection                       | Modules | Recorded | Heaviest | 1       | 2       | 3     | 4     | 5  | 8     |
 |---------------------------------|---------|----------|----------|---------|---------|-------|-------|----|-------|
-| the `-python` hook's five       | 5       | 5.7s     | 2.22s    | 16-20   | 15-18   | 10-11 |       | 12 |       |
+| five ratchet-hook modules       | 5       | 5.7s     | 2.22s    | 16-20   | 15-18   | 10-11 |       | 12 |       |
 | `scripts/lib/tests`             | 66      | 32.1s    | 8.07s    |         | 52-54   |       | 41-49 |    | 49-50 |
 | four light `tests/` files       | 4       | 0.3s     | 0.27s    | 2.3-4.5 | 2.0-2.1 |       |       |    |       |
 

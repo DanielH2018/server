@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 
-from _row_table import parse, parse_ahead
+from _row_table import nodes, parse, parse_ahead
 
 from lib.repo_paths import REPO
 
@@ -242,7 +242,7 @@ def _local_anchors(
     """
     names = dict(_PATH_ANCHORS)
     bindings: list[tuple[str, ast.expr]] = []
-    for node in ast.walk(tree):
+    for node in nodes(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
                 found = _module_file(a.name, module, sources)
@@ -340,7 +340,7 @@ def inline_inventory_paths(
             _DISK_NAMES[module] = names
     joins = [
         node
-        for node in ast.walk(tree)
+        for node in nodes(tree)
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)
     ]
     inner = {id(node.left) for node in joins}

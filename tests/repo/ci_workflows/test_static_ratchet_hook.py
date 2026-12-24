@@ -4,7 +4,7 @@ Twelve static test modules caused most of the PR reds that the author's own code
 and eleven more cheap ones did too. The hook runs them at commit time so the failure and its
 repair arrive before CI. This guard holds three things a later edit could quietly lose: every module the
 hook names still exists, its `files` gate matches the edits those tests react to, and CI's
-`prek run` step skips it and each sibling, because the `pytest` job runs the same modules.
+`prek run` step skips it, because the `pytest` job runs the same modules.
 
 Run: uv run pytest tests/repo/ci_workflows/test_static_ratchet_hook.py
 """
@@ -117,6 +117,12 @@ def test_the_hook_runs_every_expected_module_and_each_exists():
         "evals/cases/review-standing.json",
         "scripts/lib/__pycache__/gh.cpython-314.pyc",
         "prek.toml",
+        # The soak fixture renders every flux-owned role, and the image check reads their tasks.
+        "k8s/roles/bento-pdf/tasks/main.yml",
+        "k8s/roles/observability/files/rules/x.yml",
+        "k8s/roles/observability/files/dashboards/a.json",
+        "hosts/components/claude-code/templates/claude-land@.service.j2",
+        "hosts/components/renovate-agent/files/land_renovate_pr.py",
     ],
 )
 def test_the_gate_matches_an_edit_the_tests_react_to(path):
@@ -147,13 +153,6 @@ def test_the_gate_skips_a_path_no_test_reads(path):
     assert not re.search(_hook()["files"], path)
 
 
-def test_the_gate_skips_a_role_asset_no_row_reads():
-    """No census row reads a dashboard or other non-code asset under a role's `files/`."""
-    assert not re.search(
-        _hook()["files"], "k8s/roles/observability/files/dashboards/a.json"
-    )
-
-
 def _sweeps(workflow: str) -> list[str]:
     """Every `prek run` line in a workflow."""
     return [
@@ -175,10 +174,10 @@ def _unskipped_ids(sweeps: list[str], ids: list[str]) -> list[tuple[str, str]]:
     return out
 
 
-def test_every_ci_prek_sweep_skips_every_sibling_by_its_exact_id():
-    """prek's `--skip` takes exact ids, so `--skip static-ratchet-tests` leaves the siblings on."""
+def test_every_ci_prek_sweep_skips_every_ratchet_hook_by_its_exact_id():
+    """prek's `--skip` takes exact ids, so `--skip static-ratchet-tests` leaves a sibling on."""
     ids = [hook["id"] for hook in _ratchet_hooks()]
-    assert len(ids) > 1, ids
+    assert HOOK_ID in ids
     assert _unskipped_ids(_sweeps(CI_WORKFLOW.read_text()), ids) == []
 
 
@@ -213,29 +212,6 @@ def test_a_sweep_skipping_a_deleted_ratchet_hook_is_flagged():
     assert _stale_skips([line], ["static-ratchet-tests"]) == [
         (line, "static-ratchet-tests-gone")
     ]
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "k8s/roles/bento-pdf/tasks/main.yml",
-        "k8s/roles/bento-pdf/builder.py",
-        "k8s/roles/flux/defaults/main.yml",
-        "k8s/roles/observability/files/rules/x.yml",
-        "hosts/components/claude-code/templates/claude-land@.service.j2",
-        "hosts/components/renovate-agent/templates/renovate-agent-land@.service.j2",
-        "hosts/components/renovate-agent/files/land_renovate_pr.py",
-    ],
-)
-def test_the_lander_gate_matches_every_k8s_input_its_render_reads(path):
-    """The soak fixture renders every flux-owned role, and the image check reads every role's tasks."""
-    lander = next(h for h in _ratchet_hooks() if h["id"] == f"{HOOK_ID}-lander")
-    assert re.search(lander["files"], path)
-
-
-def test_the_lander_gate_skips_a_k8s_role_doc():
-    lander = next(h for h in _ratchet_hooks() if h["id"] == f"{HOOK_ID}-lander")
-    assert not re.search(lander["files"], "k8s/roles/bento-pdf/CLAUDE.md")
 
 
 # The session ceiling `PYTEST_XDIST_AUTO_NUM_WORKERS` sets for every Claude session.
@@ -293,7 +269,7 @@ def test_no_multi_module_pytest_hook_leaves_its_width_to_auto():
     An explicit `-n`, `-n0` included, is a measured choice; the defect is the silent fallback.
     """
     hooks = _pytest_hooks()
-    assert "static-ratchet-tests-python" in {h["id"] for h in hooks}
+    assert HOOK_ID in {h["id"] for h in hooks}
     serial = _left_to_auto(hooks)
     assert not serial, (
         f"`-n auto` runs these on one worker; pin an explicit `-n`: {serial}"
@@ -315,56 +291,3 @@ def test_the_guard_flags_only_an_unpinned_multi_module_entry(entry, flagged):
     weights = {"a.py": 0.5, "b.py": 0.5, "c.py": 0.5}
     hooks = [{"id": "h", "entry": entry}]
     assert _left_to_auto(hooks, weights) == (["h"] if flagged else [])
-
-
-CENSUS_SIBLING = "static-ratchet-tests-test-modules"
-
-
-def _census_modules() -> set[str]:
-    """The two census files over the pytest-only modules, which live in the sibling hook."""
-    return {
-        "scripts/tests/test_census_rows_test_modules.py",
-        "scripts/tests/test_census_rows_test_renders.py",
-    }
-
-
-def _sibling(hook_id: str) -> dict:
-    return next(h for h in _ratchet_hooks() if h["id"] == hook_id)
-
-
-def test_the_test_module_censuses_run_in_their_own_sibling():
-    """They bounded the main hook under `--dist loadscope`, so they run apart from it."""
-    assert _modules(_sibling(CENSUS_SIBLING)) == _census_modules()
-    assert not _modules(_hook()) & _census_modules()
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "scripts/lib/repo_paths.py",
-        "scripts/lib/proc_testing.py",
-        "prek.toml",
-        "pyproject.toml",
-    ],
-)
-def test_the_census_sibling_gate_matches_the_import_closure_and_its_config(path):
-    """The gate covers the inputs the census does not return.
-
-    test_census_rows_test_modules.py checks the census's own members against the gate.
-    """
-    assert re.search(_sibling(CENSUS_SIBLING)["files"], path)
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "scripts/dev/findings.py",
-        "scripts/deploy_tools/land_lib/ledger.py",
-        "k8s/roles/monitor-bridge/files/registry.py",
-        "scripts/renderer/template_filters/toposort.py",
-        "k8s/roles/traefik/defaults/main.yml",
-    ],
-)
-def test_the_census_sibling_gate_skips_a_non_test_module(path):
-    """The census reads only modules `is_pytest_only` accepts, so other `.py` pays nothing."""
-    assert not re.search(_sibling(CENSUS_SIBLING)["files"], path)
