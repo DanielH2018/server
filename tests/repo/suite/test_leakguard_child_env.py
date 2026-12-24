@@ -115,6 +115,72 @@ def test_a_child_started_by_absolute_path_is_failed_for_its_call(
     assert f"logger leakguard-6463-{form}" in proc.stdout, proc.stdout
 
 
+# `/dev/full` fails each write as a full temp directory does. The first test's call must not be
+# blamed on the second.
+_LEAKS_WITH_NO_ROOM_TO_RECORD = {
+    "shim": """
+import os
+import subprocess
+
+
+def test_it_leaks():
+    env = {**os.environ, "LEAKGUARD_CALLS": "/dev/full"}
+    subprocess.run(["logger", "leakguard-unrecorded"], env=env, check=False)
+
+
+def test_it_is_clean():
+    pass
+""",
+    "socket": """
+import socket
+from pathlib import Path
+
+import leakguard
+
+
+def test_it_leaks(monkeypatch):
+    monkeypatch.setitem(leakguard._state, "calls", Path("/dev/full"))
+    try:
+        socket.create_connection(("192.0.2.1", 80), timeout=1)
+    except RuntimeError:
+        pass
+
+
+def test_it_is_clean():
+    pass
+""",
+}
+
+
+@pytest.mark.skipif(
+    _REAL_LOGGER is None,
+    reason="the host has no logger under /usr/bin:/bin to shim",
+)
+@pytest.mark.parametrize("probe", sorted(_LEAKS_WITH_NO_ROOM_TO_RECORD))
+def test_a_call_that_could_not_be_recorded_still_fails_its_test(
+    tmp_path: Path, probe: str
+) -> None:
+    proc = _run_child(tmp_path, _LEAKS_WITH_NO_ROOM_TO_RECORD[probe])
+    assert "2 passed, 1 error in" in proc.stdout, proc.stdout
+    assert "test_it_leaks reached outside the test process" in proc.stdout, proc.stdout
+    assert "a call that could not be recorded" in proc.stdout, proc.stdout
+
+
+@pytest.mark.skipif(
+    _REAL_LOGGER is None,
+    reason="the host has no logger under /usr/bin:/bin to run by path",
+)
+def test_a_shim_names_its_call_without_starting_a_program(tmp_path: Path) -> None:
+    """The child's PATH holds nothing, so a shim that ran `basename` would record no name."""
+    module = (
+        "import subprocess\n\n\ndef test_it_logs_with_an_empty_path():\n"
+        f"    subprocess.run([{_REAL_LOGGER!r}, 'leakguard-no-path'],"
+        " env={'PATH': '/nonexistent'}, check=False)\n"
+    )
+    proc = _run_child(tmp_path, module)
+    assert "logger leakguard-no-path" in proc.stdout, proc.stdout
+
+
 def test_a_tests_own_stub_started_by_absolute_path_still_runs(tmp_path: Path) -> None:
     """Accept case: a test's own stub, named by absolute path, runs as given.
 
