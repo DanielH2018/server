@@ -135,6 +135,18 @@ services at once. Schedule such a change, and land it alone while the hosts are 
 The operator chose this cost over a keyed hash of the plaintext (#8061). The `# DECIDED:` marker
 at `scripts/lib/secret_store.py:digests` records it.
 
+`secrets/.sops.yaml` lists each machine's public key once, and `check` compares every file with
+it. To change a key, edit the list and re-encrypt the files in one PR. Every step is
+**operator-only**, and each command runs from `secrets/`:
+
+- **To add a key** to a file, run `sops rotate -i --add-age <key> values/<name>.sops.env`.
+- **To remove a key**, run `sops rotate -i --rm-age <key>` on every file that
+  `grep -rl <key> values` lists. `sops updatekeys` is not enough: it keeps the file's old data
+  key, which every past revision in git also wraps to the removed key. Past revisions stay
+  readable with the removed key, so destroy its private half as well.
+- **To replace a key**, pass both flags. While both are valid, list both on the machine's line,
+  separated by a comma.
+
 ### Rotating the cluster key
 
 The cluster keypair decrypts only the secrets the cluster reads. It is the one key in this setup
@@ -153,7 +165,6 @@ key in the Secret `flux-system/sops-age` throughout.
    ```
 
    Every app that reads a secret restarts, because its restart digest is the file's ciphertext.
-   `check` reads the recipients from the rules, so it passes.
 3. Land the PR with `land.sh`, which waits on `cluster-vars` for a PR that changes a secret the
    cluster reads. Confirm that `flux/cluster-vars` reads `success` on the promoted revision:
    `gh api repos/DanielH2018/server/commits/<sha>/statuses --jq '.[] | select(.context ==

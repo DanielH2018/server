@@ -38,9 +38,10 @@ A secret has one file, `secrets/values/<name>.sops.env`, or `<name>.sops.bin` fo
 substitution cannot carry. The file is encrypted to the machines that read it, to daniel-box and to
 the off-site recovery key. No copy of a value exists in the repo.
 
-`secret.py set` works out the readers from the tree and writes the file. `secret.py check` runs in
-CI without a key and fails when a file's recipients are not exactly its readers. The cluster's
-bundle and each host's package carry the files their own tree names.
+`secrets/.sops.yaml` lists the public key of each machine once, and nothing else. `secret.py set`
+works out the readers from the tree and writes the file. `secret.py check` runs in CI without a
+key and fails when a file's recipients are not exactly its readers. The cluster's bundle and each
+host's package carry the files their own tree names.
 [How a secret is stored](../deploy/secret-rotation.md#how-a-secret-is-stored) has the detail.
 
 ## Consequences

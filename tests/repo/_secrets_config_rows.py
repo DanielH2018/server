@@ -1,6 +1,5 @@
-"""Census rows over the secrets configs, and over the written commands that open a secret.
+"""Census rows over `.gitleaks.toml`, and over the written commands that open a secret.
 
-The configs are `.gitleaks.toml` and `secrets/.sops.yaml`.
 `test_census_rows_roles.py` runs the rows. A row parses its file in its offence, and its red half
 is a small document that breaks the one property the row holds.
 """
@@ -8,10 +7,8 @@ is a small document that breaks the one property the row holds.
 import re
 import tomllib
 
-import yaml
 from _row_table import Census, Subject, tracked
-from lib import secret_store, yaml_fast
-from lib.json_types import as_object
+from lib import secret_store
 from lib.repo_paths import REPO
 
 GITLEAKS = ".gitleaks.toml"
@@ -83,102 +80,6 @@ def _exempts_only(marker: str, exempt: tuple[str, ...], refuse: tuple[str, ...])
         ]
 
     return offence
-
-
-SOPS_CONFIG = "secrets/.sops.yaml"
-_SECRETS, _CLUSTER_FILE = "secrets.yml", "cluster-vars.sops.env"
-_CLUSTER_MANIFEST = "cluster-manifests/pi-peer-backup.sops.yaml"
-_OUTSIDE_SECRETS = (
-    "mkdocs.yml",
-    "estate/vars.yml",
-    "hosts/daniel-pi/vars.yml",
-    "hosts/daniel-pi.sops.yaml",
-    "k8s/roles/traefik/defaults/main.yml",
-)
-_CHECKOUT_ROOTS = ("/checkout", "/srv/x-secrets")
-
-
-def _as_sops_sees(root: str, repo_path: str) -> str:
-    """The string SOPS matches a rule against, for a repo file in a checkout at `root`.
-
-    SOPS makes the path absolute and strips the config file's directory (`parseCreationRuleForFile`
-    in sops `config/config.go`), so a file outside `secrets/` keeps its full absolute path.
-    """
-    return f"{root}/{repo_path}".removeprefix(f"{root}/secrets/")
-
-
-def _sops(*rules: dict) -> Subject:
-    return Subject(SOPS_CONFIG, yaml.safe_dump({"creation_rules": list(rules)}))
-
-
-def _creation_rules(
-    generic="a,b", cluster="a,b,c", *, generic_first=False, anchor="^"
-) -> Subject:
-    cluster_rules = [
-        {"path_regex": anchor + r"cluster-vars\.sops\.env$", "age": cluster},
-        {
-            "path_regex": anchor + r"cluster-manifests/[^/]+\.sops\.yaml$",
-            "encrypted_regex": "^(data|stringData)$",
-            "age": cluster,
-        },
-    ]
-    generic_rule = {
-        "path_regex": anchor + r"(cluster-manifests/)?[^/]+\.ya?ml$",
-        "age": generic,
-    }
-    if generic_first:
-        return _sops(generic_rule, *cluster_rules)
-    return _sops(*cluster_rules, generic_rule)
-
-
-def _rule_for(subject: Subject, path: str) -> dict | None:
-    """The rule SOPS picks for `path`: the first whose `path_regex` matches."""
-    config: dict = as_object(yaml_fast.safe_load(subject.text), ".sops.yaml")
-    rules = config["creation_rules"]
-    return next((rule for rule in rules if re.search(rule["path_regex"], path)), None)
-
-
-def _recipients(rule: dict) -> set[str]:
-    return {key.strip() for key in rule["age"].split(",")}
-
-
-def _rules_matching_outside_secrets(subject: Subject) -> list[str]:
-    return [
-        f"a rule matches {path} in a checkout at {root}"
-        for root in _CHECKOUT_ROOTS
-        for path in _OUTSIDE_SECRETS
-        if _rule_for(subject, _as_sops_sees(root, path))
-    ]
-
-
-def _cluster_rule_problems(subject: Subject) -> list[str]:
-    rules = {
-        path: _rule_for(subject, path)
-        for path in (_SECRETS, _CLUSTER_FILE, _CLUSTER_MANIFEST)
-    }
-    if unmatched := [path for path, rule in rules.items() if rule is None]:
-        return [f"no creation rule matches {path}" for path in unmatched]
-    rules = {path: rule for path, rule in rules.items() if rule is not None}
-    secrets, cluster_file = (
-        _recipients(rules[_SECRETS]),
-        _recipients(rules[_CLUSTER_FILE]),
-    )
-    found = []
-    # One extra key, not a superset: a host key dropped from the generic rule alone still leaves a
-    # superset, and that host would keep decrypting every cluster file.
-    if not secrets <= cluster_file or len(cluster_file - secrets) != 1:
-        found.append(
-            f"{_CLUSTER_FILE} must go to every {_SECRETS} recipient plus exactly one cluster key"
-        )
-    if _recipients(rules[_CLUSTER_MANIFEST]) != cluster_file:
-        found.append(
-            f"{_CLUSTER_MANIFEST} resolves below the generic rule, or to other keys than {_CLUSTER_FILE}"
-        )
-    if rules[_CLUSTER_MANIFEST].get("encrypted_regex") != "^(data|stringData)$":
-        found.append(
-            f"{_CLUSTER_MANIFEST}'s rule must encrypt only data and stringData"
-        )
-    return found
 
 
 SECRETS_CONFIG_ROWS = (
@@ -262,46 +163,5 @@ SECRETS_CONFIG_ROWS = (
         ),
         must_find=frozenset({_RUNBOOK}),
         count=lambda subject: len(_named_secrets(subject)),
-    ),
-    Census(
-        name="sops-creation-rules-match-no-yaml-file-outside-secrets",
-        reason=(
-            "`--config secrets/.sops.yaml` from the repo root must not encrypt a file elsewhere, "
-            "so no rule's `path_regex` matches a vars, host, role or root-level YAML file. "
-            "A vars file is not auto-encrypted, and an encrypted copy there would hide a diff. "
-            "SOPS matches a file outside `secrets/` by its absolute path, so the row judges each "
-            "file in a checkout at a neutral root and in one whose directory name contains "
-            "`secrets`. A rule anchored only by `(^|secrets/)` passes the first and fails the second."
-        ),
-        files=lambda: [SOPS_CONFIG],
-        offence=_rules_matching_outside_secrets,
-        red=(
-            _sops({"path_regex": r"\.ya?ml$", "age": "a"}),
-            _creation_rules(anchor="(^|secrets/)"),
-            _sops(
-                {"path_regex": r"(^|secrets/)hosts/daniel-pi\.sops\.yaml$", "age": "a"}
-            ),
-        ),
-        green=(_creation_rules(),),
-    ),
-    Census(
-        name="sops-cluster-rules-resolve-as-adr-0022-decides",
-        reason=(
-            "SOPS takes the first creation rule whose `path_regex` matches, and the generic rule "
-            "also matches every cluster manifest. A cluster rule moved below it stops applying "
-            "without an error, and the next manifest is encrypted without the cluster key. A cluster "
-            "key added to the generic rule hands the cluster every secret (ADR-0022). Neither "
-            "mistake shows until the cluster fails to decrypt, or never fails at all. The row names "
-            "no key, so rotating the cluster key or a host key needs no change here. It does not "
-            "compare a real file's recipients against its rule: `secret.py check` owns that."
-        ),
-        files=lambda: [SOPS_CONFIG],
-        offence=_cluster_rule_problems,
-        red=(
-            _creation_rules(generic_first=True),
-            _creation_rules(generic="a,b,c"),
-            _creation_rules(generic="b"),
-        ),
-        green=(_creation_rules(),),
     ),
 )

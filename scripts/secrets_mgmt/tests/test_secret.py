@@ -212,6 +212,27 @@ def test_set_refuses_what_cannot_be_written_and_leaves_no_file(
     assert fixture.snapshot() == before
 
 
+def _list_keys(fixture, **changed: str) -> None:
+    keys = {**fixture.public, **changed}
+    fixture.tree.sops_config.write_text(yaml.safe_dump({"keys": keys}))
+
+
+def test_a_machine_with_two_keys_listed_gets_both(fixture, monkeypatch):
+    """A rebuilt host's old key stays beside the new one until the rebuild is accepted."""
+    old, new = fixture.public["daniel-server"], fixture.public["cluster"]
+    _list_keys(fixture, **{"daniel-server": f"{old}, {new}"})
+    assert _run(fixture, monkeypatch, "set", "host_token", stdin="x") == 0
+    assert _keys_of(fixture, "host_token") == {*OWNERS["host_token"], "cluster"}
+
+
+def test_set_refuses_a_reader_with_no_key_listed(fixture, monkeypatch, capsys):
+    _list_keys(fixture, **{"daniel-server": ""})
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "set", "host_token", stdin="x") == 1
+    assert "names no key for daniel-server" in capsys.readouterr().err
+    assert fixture.snapshot() == before
+
+
 def test_a_refused_set_of_an_existing_file_keeps_the_old_one(fixture, monkeypatch):
     before = fixture.snapshot()
     assert _run(fixture, monkeypatch, "set", "cluster_token", stdin='"') == 1
@@ -230,7 +251,6 @@ def test_a_refused_set_of_an_existing_file_keeps_the_old_one(fixture, monkeypatc
 def test_check_flags_a_file_its_readers_cannot_take(
     fixture, monkeypatch, capsys, line, owners, message
 ):
-    scratch = fixture.tree.root.parent
     public = ",".join(fixture.public[owner] for owner in owners)
     kinds = ["--input-type", "dotenv", "--output-type", "dotenv"]
     sealed = fixture.run(
@@ -239,7 +259,6 @@ def test_check_flags_a_file_its_readers_cannot_take(
         capture_output=True,
         text=True,
         check=True,
-        cwd=scratch,
     )
     fixture.file("cluster_token").write_text(sealed.stdout)
     assert _run(fixture, monkeypatch, "check") == 1

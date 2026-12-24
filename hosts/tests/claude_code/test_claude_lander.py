@@ -305,7 +305,6 @@ FLOOR = [
     "hosts/components/host-hardening/",
     "hosts/components/sshd/",
     "secrets/.sops.yaml",
-    "secrets/secrets.yml",
     "secrets/values/",
     # The agent's cluster RBAC.
     "k8s/roles/cluster-base/",

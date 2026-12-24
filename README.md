@@ -39,7 +39,7 @@ k8s/              # Render inputs for the k8s workloads   ← EDIT HERE
   vars.yml            # The cluster's facts: CIDRs, VIPs, namespaces
   templates/          # Shared Jinja partials the k8s roles include
 estate/           # vars.yml: facts every plane reads (domain, subnets, CI contexts)
-secrets/          # One SOPS-encrypted file per secret, .sops.yaml and the rotation register
+secrets/          # One SOPS-encrypted file per secret, the list of public keys and the rotation register
 tests/            # Tests over the roles, their renders and the deploy path
 hosts/            # Host packages and the setup plane each one ships
   components/         # Units, timers and scripts a host package installs; the Pi's

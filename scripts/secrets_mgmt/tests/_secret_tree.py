@@ -1,8 +1,6 @@
 """A throwaway `secrets/` tree for the `secret.py` tests: four age keys made in `tmp_path`.
 
-The fixture `.sops.yaml` has the real file's kinds of rule: the cluster's, daniel-server's and
-daniel-box's, and the generic one. Every key is generated per test by `age-keygen`, never a
-real one. Every sops call runs with `SOPS_AGE_KEY_FILE` on the fixture's daniel-box key and
+Every key is generated per test by `age-keygen`, never a real one. Every sops call runs with `SOPS_AGE_KEY_FILE` on the fixture's daniel-box key and
 `XDG_CONFIG_HOME` on an empty directory, so sops cannot also load this machine's own
 `~/.config/sops/age/keys.txt`, and `SOPS_AGE_KEY` and `SOPS_AGE_KEY_CMD` are unset.
 
@@ -98,24 +96,6 @@ class SecretTree:
         }
 
 
-def _sops_yaml(public: dict[str, str]) -> str:
-    def rule(regex: str, *names: str) -> dict:
-        return {"path_regex": regex, "age": ",".join(public[n] for n in names)}
-
-    rules = [
-        rule(r"^cluster-vars\.sops\.env$", "cluster", "recovery", "daniel-box"),
-        rule(
-            r"^hosts/daniel-server\.sops\.yaml$",
-            "daniel-server",
-            "daniel-box",
-            "recovery",
-        ),
-        rule(r"^hosts/daniel-box\.sops\.yaml$", "daniel-box", "recovery"),
-        rule(r"^(cluster-manifests/)?[^/]+\.ya?ml$", "recovery", "daniel-box"),
-    ]
-    return yaml.safe_dump({"creation_rules": rules})
-
-
 def _real_sops() -> Path | None:
     """`sops` on PATH, passing over leakguard's shim, or None when it is not installed."""
     for directory in os.environ.get("PATH", "").split(os.pathsep):
@@ -163,7 +143,7 @@ def make_secret_tree(base: Path) -> SecretTree:
     fixture = SecretTree(Tree(root), public, keys, sops, run)
     secrets_dir = fixture.tree.secrets_dir
     (secrets_dir / secret_store.VALUES_NAME).mkdir(parents=True)
-    fixture.tree.sops_config.write_text(_sops_yaml(public))
+    fixture.tree.sops_config.write_text(yaml.safe_dump({"keys": public}))
     for name, value in VALUES.items():
         owners = {public[owner] for owner in OWNERS[name]}
         fixture.file(name).write_text(encrypt_value(name, value, False, owners, run))

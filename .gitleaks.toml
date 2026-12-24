@@ -6,9 +6,8 @@
 # `discord-client-secret`. Scanning ciphertext only ever yields false positives.
 #
 # It is path-scoped to those files ONLY — every other file in the repo is scanned unchanged, so a
-# plaintext secret committed anywhere else still trips. A creation rule in secrets/.sops.yaml
-# applies only when `sops` itself encrypts, so it keeps nothing out of these paths. These guards
-# do, per path:
+# plaintext secret committed anywhere else still trips. These guards keep plaintext out of them,
+# per path:
 #   - each secret's file, secrets/values/<name>.sops.env or <name>.sops.bin, and its copy in a
 #     host package: `secret.py check`, in the `secret-values` pre-commit hook and the pytest job,
 #     which fails a value that is not an `ENC[` string and any second value beside it.

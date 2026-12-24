@@ -66,9 +66,8 @@ the lab is down. *The offline vault export* below is the operator's export routi
    without the recovery key if `daniel-box`'s own key is also gone.
    The password manager holds this key beside the cluster key (item 10), which opens only the
    secrets the cluster reads. To tell the two entries apart before you decrypt, print the public
-   half of the key you loaded with `age-keygen -y`. The recovery key's public half is the
-   first recipient of the generic rule in `secrets/.sops.yaml`. The cluster key's public half
-   is the first recipient of the two cluster rules. The recovery key's entry dates from
+   half of the key you loaded with `age-keygen -y`. `secrets/.sops.yaml` lists the two public
+   halves as `recovery` and `cluster`. The recovery key's entry dates from
    2026-06-11 and the cluster key's from 2026-10-15. The 2026-11-20 drill loaded the cluster
    key first, and `sops` reported that no identity matched any of the recipients.
    The password manager holds the only copy of the recovery key. The operator ruled on
@@ -78,7 +77,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
    the vault's move into the cluster on 2026-11-26. If the password manager is Vaultwarden, the
    key's one copy sits behind the key itself, so the ruling is the operator's to revisit. The
    rule in this section's introduction applies until then.
-   Source: `secrets/.sops.yaml` (recipient comments above the `age:` line).
+   Source: `secrets/.sops.yaml` (the comment above `recovery`).
 
 2. **The k3s cluster token.** A copy taken out-of-band on 2026-08-23, matching
    `/var/lib/rancher/k3s/server/token` on daniel-box at the time of copy. The password
@@ -292,51 +291,48 @@ the lab is down. *The offline vault export* below is the operator's export routi
     `secrets/values/` whose secret the host reads. It
     is the same keypair that H4.2 copied from daniel-server's user-home key. The 2026-11-09
     ruling (#6643) retired the user-home copy, so the key lives at this one path.
-    Its public half is the first recipient of the `^hosts/daniel-server\.sops\.yaml$` rule in
-    `secrets/.sops.yaml`, and of no other rule. The recovery key (item 1) is a recipient of
-    every one of those files, so it is the way back when the host loses the key.
+    Its public half is the `daniel-server` line of `secrets/.sops.yaml`. The recovery key
+    (item 1) is a recipient of every one of those files, so it is the way back when the host
+    loses the key.
     - **To restore it** onto a rebuilt daniel-server, place the recovery key (item 1) at
       `~ubuntu/.config/sops/age/keys.txt`, as item 7 describes, and copy that file to
       `/etc/homelab/age.key` (root, mode 0600), then delete the user-home copy. Or let
       the script create a fresh key at the second path (its step 3) and print the public key. Run
       it by [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
       copies the script and the keyring into one directory and sets the `K3S_URL` and `K3S_TOKEN`
-      that the script needs. The host decrypts nothing until a fresh key replaces the old one in
-      its rule and its files. To replace it, run the `sed` and `rotate` step of *Re-keying a
+      that the script needs. The host decrypts nothing until a fresh key replaces the old one on
+      its line and in its files. To replace it, run the `sed` and `rotate` step of *Re-keying a
       rebuilt daniel-box* with daniel-server's two public keys, on daniel-box or any host
       holding the recovery key.
     - **A lost or exposed key means rotating every value the host held**, not only re-keying
       the host. A re-key protects future revisions. Git history and every published
       package keep ciphertext encrypted to the old key. The rotation list is derived, not
       remembered: every value in every SOPS file that the host's public key opens. To list the
-      files, take the public key from `age-keygen -y` on the surviving copy of the key, or
-      from the first recipient of the host's own rule, and run, from the repo root:
-      `grep -rl --exclude=.sops.yaml <public key> secrets/`.
+      files, take the public key from the host's line in `secrets/.sops.yaml`, or from
+      `age-keygen -y` on a surviving copy of the key, and run, from the repo root:
+      `grep -rl <public key> secrets/values`.
       Past revisions in git history still hold every secret encrypted to the retired user-home
       key, so deleting that key's private half is what closes it. Rotate each value through `docs/deploy/secret-rotation.md`.
-   Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
+   Source: `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 12. **daniel-pi's host age key.** `/etc/homelab/age.key` (root, mode 0600) on the Pi is the
     key `homelab-secrets.service` decrypts the Pi's secrets with: each file under
     `secrets/values/` whose secret the Pi reads. The
     Pi generated it at `hosts/bootstrap-host.sh` step 3 on 2026-10-24, so it exists at one
     path on one machine and nowhere else. Its
-    public half appears in the `^hosts/daniel-pi\.sops\.yaml$` creation rule of
-    `secrets/.sops.yaml`, beside daniel-box's key and the recovery key (item 1), and in no
-    other rule.
+    public half is the `daniel-pi` line of `secrets/.sops.yaml`.
     - **To replace it** on a rebuilt Pi, follow *Scenario: daniel-pi must be rebuilt from a blank
       SD card*. `hosts/bootstrap-host.sh` step 3 creates a fresh key at the same path and prints
       the public key. No copy of the old key exists to restore. Add the new public key to the
-      Pi's creation rule, and keep the old one until the rebuild is accepted, because the old
+      Pi's line, and keep the old one until the rebuild is accepted, because the old
       SD card is the rollback. Step 5 of that scenario re-encrypts the Pi's files for the new
       key. The recovery key and daniel-box's key are recipients of every one of them, so either
       one decrypts them while the Pi has no working key.
     - **A lost SD card is a lost host key**, and a lost or exposed key means rotating every
       value the Pi's key decrypts. A re-key protects future revisions. Git history and every
       published package keep ciphertext encrypted to the old key. The rotation list is the
-      one item 11 derives: every value in every file that the Pi's public key opens. Take the
-      public key from the rule, or from `age-keygen -y` on a surviving copy, and run item 11's
-      command. Rotate each through `docs/deploy/secret-rotation.md`.
-   Source: the header of `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
+      one item 11 derives: every value in every file that the Pi's public key opens. Run item
+      11's command with that key. Rotate each through `docs/deploy/secret-rotation.md`.
+   Source: `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
 
 ### The age keys
 
@@ -380,8 +376,7 @@ reads, so the clone must already hold the re-keyed files.
    `sudo age-keygen -y /etc/homelab/age.key`.
 1. To decrypt without the old key, place the recovery key (kit item 1) at
    `~/.config/sops/age/keys.txt` on daniel-box, as item 7 describes.
-1. Read daniel-box's old public key, which is the second recipient of the generic rule in
-   `secrets/.sops.yaml`.
+1. Read daniel-box's old public key, which is the `daniel-box` line of `secrets/.sops.yaml`.
 1. Get `sops`, which the host package installs only in the second script run. The
    `tools.sops.amd64` block of `hosts/packages/homelab-tools/package.yml` in the clone holds its
    `version`, `sha256` and `url`. Take the file from the kit, or download it from that URL with
@@ -394,9 +389,9 @@ reads, so the clone must already hold the re-keyed files.
     ```
 
     Go on only when `sha256sum` prints `OK`, and use the same shell for the next step.
-1. From `secrets/`, replace the old key with the fresh one in every rule, then in every file the
-   old key opens. `rotate` swaps the recipient and gives the file a new data key, as the header
-   of `secrets/.sops.yaml` prescribes for removing a key:
+1. From `secrets/`, replace the old key with the fresh one in the list, then in every file the
+   old key opens. `rotate` swaps the recipient and gives the file a new data key, as *Changing
+   the keys every file is encrypted to* in `docs/deploy/secret-rotation.md` prescribes:
 
     ```bash
     sed -i 's/<old key>/<fresh key>/' .sops.yaml
@@ -688,13 +683,13 @@ that role fails its `pi-peer-backup-verify` gate.
     also creates the `ssh-users` group and adds `ubuntu`, because the package's
     `AllowGroups ssh-users` otherwise locks out `ubuntu` and `pi-peer-backup`.
 
-5. To let the first package decrypt its secrets, add the new key to the
-    `^hosts/daniel-pi\.sops\.yaml$` rule in `secrets/.sops.yaml`, **without removing the old
-    key**. `compose-run` refuses to start the project without `compose.env`, and
-    `homelab-secrets` cannot write that file until the package carries ciphertext for this key.
+5. To let the first package decrypt its secrets, add the new key to the `daniel-pi` line of
+    `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** `compose-run`
+    refuses to start the project without `compose.env`, and `homelab-secrets` cannot write that
+    file until the package carries ciphertext for this key.
 
-    Each secret the Pi reads has its own file, and `secret.py set` encrypts it to the keys in that
-    rule. On daniel-box, from the repo root, encrypt every file that the old key opens again. The
+    Each secret the Pi reads has its own file, and `secret.py set` encrypts it to both keys on that
+    line. On daniel-box, from the repo root, encrypt every file that the old key opens again. The
     value stays in the pipe:
 
     ```bash
@@ -772,7 +767,7 @@ that role fails its `pi-peer-backup-verify` gate.
     rebuild. `PiPeerBackupFailed` fires after a rebuild, because the folder that job copies is
     gone. The encrypted secrets hold the same keys, and
     [ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) retires the job.
-11. To retire the old key after acceptance, remove it from the Pi's creation rule, run step 5's
+11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.
 
@@ -1501,7 +1496,7 @@ user, never under `sudo`. The recovery key stays in one shell's memory and reach
     ```
 
 5. To check that the shell holds the recovery key and not the cluster key, print its public
-    half. It must equal the first recipient of the generic rule in `secrets/.sops.yaml`.
+    half. It must equal the `recovery` line of `secrets/.sops.yaml`.
 
     ```bash
     printenv SOPS_AGE_KEY | age-keygen -y

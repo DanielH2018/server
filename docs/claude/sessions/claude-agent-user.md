@@ -284,8 +284,8 @@ truth, with a reason beside each entry. It holds:
   derives the set from the two jobs. The operator added them on 2026-11-20.
 - `hosts/components/host-hardening/` and `hosts/components/sshd/`, which hold the sudo cache,
   ssh and the operator's login
-- `secrets/.sops.yaml`, `secrets/secrets.yml`, and `secrets/values/`, which holds each secret
-  that has a file of its own. The operator added the folder on 2026-12-23.
+- `secrets/.sops.yaml`, which names the public key of each machine that can decrypt, and
+  `secrets/values/`, which holds the secrets. The operator added the folder on 2026-12-23.
 - alert-triggered triage: every `templates/claude-triage*` template, which includes the pins
   template that sets the run's caps, the rule `templates/50-claude-triage.rules.j2`,
   `files/claude_triage_run.py` and `files/claude_triage_poll.py`, all under

@@ -25,8 +25,6 @@ from _manifest_template_row import (
 )
 from _role_files_rows import DASHBOARDS_IN_EXPORTER_FORM, ROLE_PYTHON_HAS_TESTS
 from _row_table import Census, Subject, check, proof_problems, tracked
-import _secrets_config_rows
-from _helpers import REPO
 from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
 from _shipped_python_row import BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS
@@ -336,7 +334,3 @@ def test_census_row_holds_on_the_tree(row: Census):
 @pytest.mark.parametrize("row", ROWS, ids=_IDS)
 def test_census_row_flags_its_red_subjects_and_passes_its_green_ones(row: Census):
     assert not proof_problems(row)
-
-
-def test_sops_outside_secrets_row_paths_do_not_embed_the_checkout_path():
-    assert not [p for p in _secrets_config_rows._OUTSIDE_SECRETS if str(REPO) in p]

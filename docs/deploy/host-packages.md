@@ -1136,9 +1136,8 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     sudo ./bootstrap-host.sh <host> --until 3
     ```
 
-1. In `secrets/.sops.yaml`, add the creation rule for `^hosts/<host>\.sops\.yaml$` ahead of the
-   generic rule. Its keys are the host's printed key, daniel-box's key and the recovery key, in that
-   order. Adding a recipient is **operator-only**.
+1. In `secrets/.sops.yaml`, add the printed key under `keys:`, as `<host>: <public key>`. The
+   operator approves each change to that file.
 1. **Operator-only**, when the tree names a secret for the host: add the host's key to that secret's
    file, and commit the file. To list the files, run
    `uv run python scripts/secrets_mgmt/secret.py check`, which names each one that lacks a reader's
@@ -1200,7 +1199,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
    canary: a package that breaks daniel-box can stop the publish of its own fix.
 
 `hosts/lib/tests/host_lib/test_host_census.py` fails when a directory under `hosts/` is missing from `NAMED`,
-from both `CANARY_ORDER` and `NEVER_CANARY`, or from `HOSTS`, or has no creation rule of its own. It names the set. The `host_packages`
+from both `CANARY_ORDER` and `NEVER_CANARY`, or from `HOSTS`, or has no key in `secrets/.sops.yaml`. It names the set. The `host_packages`
 job builds a fixture host from step 1's file list, so the YAML block above stays one that renders.
 
 ## Upgrading a host's Ubuntu release

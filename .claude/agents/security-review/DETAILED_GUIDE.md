@@ -29,8 +29,8 @@ This guide defines the security standards for this homelab. The `security-review
 
 - Each secret has a file of its own under `secrets/values/`, encrypted with SOPS + age
 - Templates reference secrets as `{{ variable_name }}` — never inline values
-- `secrets/.sops.yaml` gives a creation rule to `.yml`/`.yaml` files under `secrets/` only. A vars
-  file is never encrypted, so a secret value in one is Critical
+- `secret.py set` encrypts only the files under `secrets/values/`. A vars file is never encrypted, so
+  a secret value in one is Critical
 - An agent adds a secret through the `/add-secret` skill; a `sops` edit decrypts the file and is
   the operator's
 - A Job or script that handles a credential never prints it (`.claude/rules/k8s-templates.md`)

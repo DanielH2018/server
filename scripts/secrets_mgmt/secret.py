@@ -3,7 +3,7 @@
 
 A file is encrypted to its readers, to daniel-box and to the off-site recovery key. The readers
 come from the tree: the cluster when the cluster render names the secret, and each host whose
-package names it. Their keys come from the creation rules in `secrets/.sops.yaml`, so this
+package names it. Their keys come from the map in `secrets/.sops.yaml`, so this
 module lists no key of its own.
 
 The tree decides the file's format too (`lib.secret_store`). A secret that a role's
@@ -40,7 +40,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,7 +47,7 @@ from pathlib import Path
 from lib import secret_store, yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
-from lib.json_types import as_list, as_object, text_or
+from lib.json_types import as_object, text_or
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_use import ClusterUse, cluster_use
 from secrets_mgmt.consumers import tree_hosts, tree_keys
@@ -124,41 +123,24 @@ def readers(tree: Tree, name: str, use: ClusterUse) -> Readers:
     )
 
 
-def _rule_recipients(sops_config: str, rel_to_config: str) -> set[str] | None:
-    """The `age:` list of the creation rule SOPS picks for a path relative to `secrets/`.
-
-    SOPS matches each rule's `path_regex` in order and takes the first match
-    (`parseCreationRuleForFile` in sops `config/config.go`). None when no rule matches.
-    """
-    config = as_object(yaml_fast.safe_load(sops_config) or {}, "sops config")
-    for item in as_list(config.get("creation_rules") or [], "creation_rules"):
-        rule = as_object(item, "creation rule")
-        if re.search(text_or(rule.get("path_regex")), rel_to_config):
-            return {key.strip() for key in str(rule.get("age", "")).split(",") if key}
-    return None
-
-
 def recipients(tree: Tree, found: Readers) -> set[str]:
-    """The age keys a secret with readers `found` is encrypted to.
+    """The age keys a secret with readers `found` is encrypted to, from `secrets/.sops.yaml`.
 
-    They are the keys of the generic rule, which are daniel-box's and recovery's, plus those
-    of the cluster's rule and of each reading host's rule.
+    They are the recovery key, daniel-box's and each reader's. A machine lists two keys,
+    comma-separated, while one replaces the other.
 
     Raises:
-        Refused: `secrets/.sops.yaml` has no rule for one of them.
+        Refused: The file names no key for one of them.
     """
-    config = tree.sops_config.read_text()
-    paths = ["secrets.yml"]
+    config = as_object(yaml_fast.safe_load(tree.sops_config.read_text()), "sops config")
+    listed = as_object(config.get("keys") or {}, "keys")
+    machines = {"recovery", "daniel-box", *found.hosts}
     if found.cluster:
-        paths.append("cluster-vars.sops.env")
-    paths += [f"hosts/{host}.sops.yaml" for host in found.hosts]
-    keys: set[str] = set()
-    for path in paths:
-        rule = _rule_recipients(config, path)
-        if rule is None:
-            raise Refused(f"secrets/.sops.yaml has no creation rule for {path}")
-        keys |= rule
-    return keys
+        machines.add("cluster")
+    keys = {name: text_or(listed.get(name)) for name in machines}
+    if missing := sorted(name for name, key in keys.items() if not key):
+        raise Refused(f"secrets/.sops.yaml names no key for {', '.join(missing)}")
+    return {key.strip() for held in keys.values() for key in held.split(",")}
 
 
 def is_whole(name: str, found: Readers, use: ClusterUse) -> bool:
@@ -230,31 +212,28 @@ def encrypt_value(name: str, value: str, whole: bool, keys: set[str], run: Run) 
     """
     kind = "binary" if whole else "dotenv"
     line = value.replace("\n", "\\n")
-    # A scratch directory with no .sops.yaml above it, so `--age` alone chooses the keys.
-    with tempfile.TemporaryDirectory() as scratch:
-        try:
-            return run(
-                [
-                    "sops",
-                    "encrypt",
-                    "--age",
-                    ",".join(sorted(keys)),
-                    "--input-type",
-                    kind,
-                    "--output-type",
-                    kind,
-                    "/dev/stdin",
-                ],
-                input=value if whole else f"{name}={line}\n",
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=60,
-                cwd=scratch,
-            ).stdout
-        except OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired:
-            # The failure's own text can hold plaintext, so the chain is cut here.
-            raise Refused(f"sops encrypt failed for {name}") from None
+    try:
+        return run(
+            [
+                "sops",
+                "encrypt",
+                "--age",
+                ",".join(sorted(keys)),
+                "--input-type",
+                kind,
+                "--output-type",
+                kind,
+                "/dev/stdin",
+            ],
+            input=value if whole else f"{name}={line}\n",
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+    except OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired:
+        # The failure's own text can hold plaintext, so the chain is cut here.
+        raise Refused(f"sops encrypt failed for {name}") from None
 
 
 def _replace(path: Path, text: str) -> None:
