@@ -119,6 +119,7 @@
             - service: script.bedroom_fan_set
               data:
                 reason: "off"
+            - service: script.bedroom_fan_stamp_off
         # Button 4 = FAN (fan only). TAP = clear the sleep_mode flag (un-caps the fan) + the fan override,
         # then apply the temp band — does NOT touch the lights or AL sleep (see the branch for why); also
         # closes the light-dial window. HOLD = toggle the light-dial window (the dial then steps the

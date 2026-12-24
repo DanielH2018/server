@@ -238,15 +238,3 @@ google_assistant:
 
 logger:
   default: info
-  logs:
-    # Silenced on purpose: its bare Tracebacks trip monitor-bridge's log-burst arm; a real
-    # cast-controller failure is silenced too.
-    pychromecast.controllers: critical
-  # HA drops a record whose message matches one of these regexes before any handler sees it, so
-  # it reaches neither stdout (`kubectl logs`) nor system_log. A failed cast logs its
-  # `cast_show_view` args on this logger, and they carry the cast user's refresh_token.
-  # DECIDED: drop the record at the logger rather than close `kubectl logs` (operator,
-  # 2026-11-12). The cost is the only record of a failed cast.
-  filters:
-    homeassistant.util.logging:
-      - "refresh_token"

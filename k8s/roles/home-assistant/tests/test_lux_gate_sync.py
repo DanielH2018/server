@@ -1,4 +1,4 @@
-"""Cross-file guard for the auto-light lux gate.
+"""Cross-file guards for a number that ships in two places: the lux gate and the UPS shutdown delay.
 
 The dusk lux threshold is duplicated as a literal in two places that MUST stay equal:
   - the `auto_light_allowed` macro (custom_templates/lighting.jinja) — `lux < N`, the gate used by
@@ -12,11 +12,9 @@ asserts the two literals match WITHOUT pinning the value, so a deliberate retune
 """
 
 import re
-from pathlib import Path
 
 import yaml
-
-FILES = Path(__file__).resolve().parent.parent / "files"
+from home_sim import FILES, HomeSim
 
 # The threshold is scale-specific, so the gate template and the presence_on trigger must both read
 # this sensor.
@@ -58,3 +56,28 @@ def test_gate_and_trigger_read_the_same_sensor():
     assert GATE_SENSOR in gate, (
         f"bedroom_auto_light_allowed no longer reads {GATE_SENSOR}"
     )
+
+
+NUT_DEFAULTS = FILES.parents[1] / "nut" / "defaults" / "main.yml"
+UPS_STATUS = "sensor.apc_ups_status_data"
+
+
+def _power_cut_message() -> str:
+    home = HomeSim(
+        {
+            UPS_STATUS: "OL",
+            "sensor.apc_ups_battery_charge": "87",
+            "sensor.apc_ups_battery_runtime": "1440",
+        },
+        automations=("ups_power_event",),
+        sensors=(),
+    )
+    home.set(UPS_STATUS, "OB DISCHRG")
+    (push,) = home.pushes()
+    return push["message"]
+
+
+def test_the_power_cut_message_gives_the_shutdown_delay():
+    delay = yaml.safe_load(NUT_DEFAULTS.read_text())["nut_onbatt_shutdown_delay"]
+    minutes = re.findall(r"(\d+) min", _power_cut_message())
+    assert [int(m) * 60 for m in minutes] == [delay]

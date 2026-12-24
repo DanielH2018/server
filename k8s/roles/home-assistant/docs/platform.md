@@ -63,24 +63,13 @@ automations do.
   (target slice R2, PR 5). `validate_ha_config.py` loads the include as a placeholder, as it
   does a `!secret` value, because the repo holds no copy of the file.
 
-- **`logger:` keeps two Google Cast filters while that integration is installed.** Nothing in this
-  repo casts, but the integration still runs and its system user's token still works.
-  - `pychromecast.controllers` is silenced at `critical` (2026-09-27, issue #2781). Its bare
-    tracebacks trip the `WorkloadLogErrors` rule in
-    `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, and mask real workload failures.
-  - **HA does not write the cast user's `refresh_token` anywhere (issues #3015, #8203).** A cast that
-    fails logs its arguments on `homeassistant.util.logging`, and they carry that token in
-    plaintext. `logger.filters` in `files/configuration.yaml` drops any record on that logger that
-    matches `refresh_token` before a handler sees it. So the record reaches neither the container's
-    stdout, which `kubectl logs` reads unredacted, nor `system_log` and `/api/error_log`.
-    `tests/test_logger_filter_drops_refresh_token.py` applies HA's own matching rule to the shipped
-    config.
-  - **Two redaction layers are the backstop for a record the filter misses.** Alloy's
-    `stage.replace` in `k8s/roles/loki-homelab/` strips the token on the way into Loki, and
-    `redact_log_secrets` in `scripts/diagnostics/probe_lib/core.py` strips it out of `probe.py ha
-    get` and `probe.py loki-query`. `probe.py loki-query --json` streams the raw body and is NOT
-    redacted. To look for such a record, run `probe.py loki-query` with
-    `{job="k8s", container="home-assistant"} |= "_handle_signal_show_view"`.
+- **Log lines from before 2026-12-23 can carry a Google Cast `refresh_token`.** The operator deleted
+  that integration on that date, which voids the token. Three layers still redact it, and each
+  matches any `refresh_token`: Alloy's `stage.replace` in `k8s/roles/loki-homelab/`,
+  `redact_log_secrets` in `scripts/diagnostics/probe_lib/core.py`, and its copy in
+  `k8s/roles/homelab-mcp/files/safe_reads.py`. `probe.py loki-query --json` streams the raw body and
+  is NOT redacted. To look for such a record, run `probe.py loki-query` with
+  `{job="k8s", container="home-assistant"} |= "_handle_signal_show_view"`.
 - **`configuration.yaml` ships verbatim** from `files/configuration.yaml` — the ConfigMap
   (`k8s/roles/home-assistant/`) carries it with `lookup('file')`, and an init container
   installs it into `/config` at pod start. The manifests task rollout-restarts HA when the rendered config changes,
@@ -125,17 +114,6 @@ automations do.
     `switch.desk_surge_protector_strip` already had a clean id. `automation.bedroom_air_purifier_presence`
     references the renamed `switch.air_purifier`.
 
-### Rotating the cast user's refresh token
-
-To void the token, delete the Google Cast integration: Settings → Devices & services → Google
-Cast → ⋮ → Delete. Do not add it again, because nothing here uses it.
-
-The token is not in SOPS. HA's cast integration creates a system user for the config entry and
-mints the token itself (`homeassistant/components/cast/home_assistant_cast.py`,
-`async_setup_ha_cast`). The token is a working HA API credential until the entry is deleted.
-Removing the entry deletes the system user, and its token with it (`async_remove_entry` calls
-`async_remove_user`). HA refuses to delete a system user from Settings → People.
-
 ## Integrations that exist only as UI config entries
 
 These integrations accept no YAML setup, so HA keeps them as config entries in
@@ -149,8 +127,6 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   discovery.
 - **Network UPS Tools** (`nut`): host `nut.homelab.svc.cluster.local`, port 3493, the
   Service of the `nut` role.
-- **Google Cast** (`cast`): do not re-add it. Nothing here uses it, and *Rotating the cast
-  user's refresh token* above says how to delete it.
 - **DREO** (`dreo`, Marketplace): the operator's Dreo cloud account login. It provides
   `fan.tower_fan`.
 - **AirGradient** (`airgradient`): the local AirGradient ONE, device name `I-9PSL`. The

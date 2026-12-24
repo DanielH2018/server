@@ -5,3 +5,10 @@ bedroom_al_paused_bulbs:
   name: Bedroom AL paused bulbs
   max: 255
   icon: mdi:brightness-auto
+# Until when Sleep keeps the "off" of a fan under the manual override, as an ISO time. Empty means
+# unknown: the fan runs, or its "off" holds. script.bedroom_fan_stamp_off writes it, and
+# script.bedroom_fan_end_old_off reads it.
+# Not an input_datetime: one with no saved state reads midnight today, so a lost time would look past.
+bedroom_fan_off_held_until:
+  name: Bedroom fan off held until
+  icon: mdi:fan-clock

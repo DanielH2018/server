@@ -17,6 +17,7 @@ BEFORE_OUTAGE_FIX = "2d4ea04ab^"
 WHEN_WRITTEN = "ef4287de6"
 WHEN_FOUND = "c65abb615"
 BEFORE_LATE_ALARM_FIX = "02bd5a047"
+BEFORE_OLD_OFF_FIX = "0c57a7a6b"
 
 
 @dataclass(frozen=True)
@@ -468,6 +469,19 @@ KNOWN = (
             ("22:00", "go", "room"),
             ("22:08", "fault", f"offline:{RIGHT}", 2.1),
             ("22:10", "dial", "button_2_press_release"),
+        ),
+    ),
+    Known(
+        13253,
+        "an old off on the fan silences the white noise at night",
+        BEFORE_OLD_OFF_FIX,
+        "the_fan_hums_through_the_night",
+        day(
+            f"{MONDAY} 18:00",
+            6,
+            ("18:00", "go", "room"),
+            ("18:05", "dial", "button_3_hold_release"),
+            ("22:00", "dial", "button_2_press_release"),
         ),
     ),
 )
