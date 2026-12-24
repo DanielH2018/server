@@ -18,7 +18,7 @@ Metabase dashboard and the dashboard findings.
 
 ## One image runs every CrowdSec container, and its baked rules let it start with no internet
 
-The engine, the node agents and the traefik and authelia sidecars run the image
+The engine and the traefik and authelia sidecars run the image
 `k8s/roles/crowdsec/templates/Dockerfile.j2` builds: the upstream release its `FROM` line pins,
 with the hub's rules and data files baked in. `k8s/roles/crowdsec/files/crowdsec-start.sh` is
 its entrypoint. Its header describes the start, and
@@ -114,8 +114,7 @@ sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions 
 ## `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
 
 The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
-was one request the WAF never saw, about 0.05% of traffic, and the syslog sources
-(`k8s/roles/crowdsec/templates/config/node-agent-acquis.yaml.j2`) lost lines silently.
+was one request the WAF never saw, about 0.05% of traffic.
 
 Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
 file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
@@ -160,8 +159,7 @@ renamed route fails there rather than exempting nothing.
   `Recreate`**, so the LAPI serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
   Job copies that pin, so the images land on the node the pod runs on. The traefik and authelia
-  pods are pinned to the same node and apply after `crowdsec`, so they find the image there. The
-  node agent rolls one node at a time and pulls the image on daniel-server itself.
+  pods are pinned to the same node and apply after `crowdsec`, so they find the image there.
 
 ## The `crowdsec-jobs` sidecar runs four jobs beside the LAPI
 
@@ -309,13 +307,13 @@ nothing re-proves the ban against that roll.
 
 ## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
-The engine, the node agent and the agent sidecar in traefik and authelia
+The engine and the agent sidecar in traefik and authelia
 (`scripts/renderer/builders/crowdsec.py`) run the image's `crowdsec_start.sh`, which ends in
 upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` and the data files
 into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
 which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
-the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all four workloads
+the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all three workloads
 (`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_ENTRYPOINTS`,
 `tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
 
@@ -325,18 +323,15 @@ stack still reaches the container log, so read a crash from Loki rather than the
 
 ## Read the Prometheus job before writing a CrowdSec query, because `node` is not a CrowdSec label
 
-Four CrowdSec containers run here and one job in
+Three CrowdSec containers run here and one job in
 `k8s/roles/observability/templates/config/prometheus.yml.j2` covers each: `crowdsec` (the engine pod, LAPI
-plus AppSec), `crowdsec-node-agents` (the DaemonSet), `crowdsec-traefik-agent` and
-`crowdsec-authelia-agent` (the two sidecars). The `crowdsec` job renders from the `metrics`
-item on this role's `containers_list` entry, which is also where the engine's `:6060` is
-defined. The sidecar jobs render one per entry of
-`k8s/vars.yml:crowdsec_k8s_sidecar_agents`, which the
-`lapi-register` initContainer also reads; `crowdsec-node-agents` is hand-written.
+plus AppSec), `crowdsec-traefik-agent` and `crowdsec-authelia-agent` (the two sidecars). The
+`crowdsec` job renders from the `metrics` item on this role's `containers_list` entry, which is
+also where the engine's `:6060` is defined. The sidecar jobs render one per entry of
+`k8s/vars.yml:crowdsec_k8s_sidecar_agents`, which the `lapi-register` initContainer also reads.
 
-Read the job before writing a CrowdSec query: `node` is not a CrowdSec label and only the
-DaemonSet job attaches one, so a per-node selector on an engine or sidecar metric matches nothing
-(ENFORCED by `tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py`).
+Read the job before writing a CrowdSec query: `node` is not a CrowdSec label and no CrowdSec job
+attaches one, so a per-node selector matches nothing.
 
 **A sidecar job also needs the pod's containerPort and a :6060 grant**, which netpol-baseline's
 `k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars` renders from the same map. ENFORCED by

@@ -14,15 +14,16 @@ the no-backup list the steps read it as `default`; any other such volume stays i
 
 1. A volume in the daily group (`default`) or a weekly shard whose claim is on the no-backup
    list moves to `no-backup`.
-2. A volume in `no-backup` whose claim is `longhorn`-class and on neither list returns to
-   `default`. The class is the intent for volumes that never were on a list: most no-backup
-   volumes were excluded by `longhorn-nobackup` at creation, and sweeping them into the daily
-   set would be the transaction blowup this job exists to prevent.
+2. A volume in `no-backup` whose claim is `longhorn`-class and off the no-backup list leaves
+   it, for its shard when the claim is on the weekly list and for `default` when it is on
+   neither list. The class is the intent: most no-backup volumes were excluded by
+   `longhorn-nobackup` at creation and stay there, because sweeping them into the daily set
+   would be the transaction blowup this job exists to prevent.
 3. A volume in `default` whose claim is on the weekly list moves to its weekday shard,
    `weekly-backup-d<N>`, the shard its `containers_list` entry declares (0=Sunday).
 4. A volume in a weekly shard group whose claim is off the weekly list returns to `default`.
    One whose claim declares another shard moves to that shard. A volume that ends in `default`
-   or a shard also leaves `no-backup`; one in `no-backup` alone stays there.
+   or a shard also leaves `no-backup`.
 
 The steps run against each volume's own labels, in that order. Then one more step sets the
 backup target:
@@ -192,14 +193,11 @@ def desired_labels(
         for group in (DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS)):
             if has(group):
                 move(NO_BACKUP_GROUP, group)
-    # 2. Back to daily: the class asks for backups and no list overrides it.
-    if (
-        has(NO_BACKUP_GROUP)
-        and claim in class_claims
-        and claim not in nobackup
-        and claim not in weekly
-    ):
-        move(DEFAULT_GROUP, NO_BACKUP_GROUP)
+    # 2. Out of `no-backup`: the class asks for backups and the no-backup list does not
+    # override it. The weekly list names the shard, and an unlisted claim is daily.
+    if has(NO_BACKUP_GROUP) and claim in class_claims and claim not in nobackup:
+        to = weekly_shard_group(weekly[claim]) if claim in weekly else DEFAULT_GROUP
+        move(to, NO_BACKUP_GROUP)
     # 3. The daily group, minus the weekly list. `in_default` is the state before step 1.
     if in_default and claim in weekly:
         move(weekly_shard_group(weekly[claim]), DEFAULT_GROUP)

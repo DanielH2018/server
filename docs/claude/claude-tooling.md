@@ -55,9 +55,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 parser accepts equal the registry's names, and that every `probe_lib` module with a
 `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `shed-set`, `stray-claims`, `uptime-robot`
+### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`, `uptime-robot`
 
-Six subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Five subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
@@ -89,10 +89,6 @@ has its own test under `scripts/diagnostics/tests/`.
   naming any id `docs/monitoring/alerting/uptime-robot-monitors.md` documents that no longer exists or is paused
   (`probe_lib/uptime_robot.py`). Its key is the SOPS key `uptimerobot_api_key`, which the
   operator holds, so an agent session gets exit 75.
-- **`shed-set`** prints the Deployments and StatefulSets to scale to zero when one node is
-  lost, so the tiered services fit on the survivor (`probe_lib/shed_set.py`). The set is every
-  k8s entry with no `tier:`, derived by `shed_entries` in `template_filters/service_tier.py`, and
-  each role is rendered to name its scalable workloads. It reads the inventory only.
 - **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
   such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
@@ -541,10 +537,10 @@ Four things it separates:
   the bare `/d/<uid>/` — Grafana rewrites it to `/d/<uid>/<slug>` once it has the dashboard —
   or fewer than 10 `data-testid` attributes. Grafana's own chrome is 27 to 53 of them, so a
   testid count alone reads a dashboard-shaped hole as a mounted page.
-- **A row-only dashboard passes on rows.** `crowdsec-details-per-machine` is 4 panels, every
-  one a `row`; it draws no panel header until a row is expanded.
+- **A row-only dashboard passes on rows.** In `crowdsec-details-per-machine` every panel is a
+  `row`; it draws no panel header until a row is expanded.
 - **A dashboard that drew *nothing* gets a second load before it is reported.** That same
-  dashboard drew its 12 rows in 2.1s on 6 of 6 isolated loads and drew nothing as the fourth
+  dashboard drew in 2.1s on 6 of 6 isolated loads and drew nothing as the fourth
   dashboard of a run in the same browser. Re-navigating cannot hide a
   real break — an empty dashboard is empty on every attempt. A **partial** render is never
   retried: some panels drawn and some missing is the finding.

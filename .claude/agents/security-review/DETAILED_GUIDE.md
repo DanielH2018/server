@@ -83,11 +83,11 @@ environment:
   partial failure: Traefik 404s every router referencing it, so "the edge is down" and "the WAF is off"
   look different, but "the plugin silently disabled itself" (a wrong path under `/plugins-local`) looks like
   neither.
-- Host auth.log coverage is the crowdsec-node-agent DaemonSet deployed to both daniel-box and
-  daniel-server. You cannot run commands, so name this check in the report for the operator:
-  `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli machines list` should show five (engine, k8s-traefik, k8s-authelia,
-  k8s-node-agent-daniel-box, k8s-node-agent-daniel-server). A dead agent is invisible from the
-  outside — the pod stays healthy and detection just stops.
+- The CrowdSec agents are sidecars in the traefik and authelia pods. You cannot run commands,
+  so name this check in the report for the operator:
+  `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli machines list` should show
+  `engine-local`, `k8s-traefik-agent` and `k8s-authelia-agent` with recent heartbeats. A dead
+  agent is invisible from the outside, because the pod stays healthy and detection just stops.
 - Flag any service that routes traffic externally without going through Traefik
 
 ---

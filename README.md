@@ -79,7 +79,7 @@ flowchart TD
     subgraph cluster["k3s cluster (daniel-box server, daniel-server agent)"]
       traefik
       authelia
-      crowdsec[CrowdSec engine + node agents]
+      crowdsec[CrowdSec engine]
       apps["apps · pihole · n8n · code-server · karakeep · freshrss · livesync · wg-easy"]
       media["media · jellyfin · arr-stack · qbittorrent · bazarr"]
       monitoring["monitoring · prometheus · grafana · scrutiny · loki"]
@@ -155,7 +155,7 @@ that no package can do is verified by
   hook revisions (see [`renovate.json`](renovate.json)); it requires installing the Renovate
   GitHub App on the repo once. Watchtower was retired with the migration — image updates are
   PR-driven, not automatic.
-- **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + per-node agents),
+- **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + agent sidecars),
   key-only SSH, UFW (default-deny inbound), source-route rejection. See
   [`docs/hosts/security-tools.md`](docs/hosts/security-tools.md).
 

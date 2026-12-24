@@ -294,6 +294,44 @@ groups:
         {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over its limit
         for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its
         crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
+  - alert: NvmeTemperatureHot
+    expr: |
+      node_hwmon_temp_celsius{origin="daniel-box", chip=~"nvme_.*"}
+      >=
+      0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-box"} > 20) <= 150)
+    for: 15m
+    labels:
+      severity: warning
+      service: daniel-box
+    annotations:
+      summary: >-
+        {{ $labels.origin }}: NVMe {{ $labels.chip }}/{{ $labels.sensor }} is at {{ $value | printf "%.1f"
+        }}C.
+      description: >-
+        {{ $labels.origin }} drive sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over
+        90% of the drive's own maximum for 15 minutes. Check the node's airflow and what is writing to
+        the drive.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
+  - alert: NvmeTemperatureHot
+    expr: |
+      node_hwmon_temp_celsius{origin="daniel-server", chip=~"nvme_.*"}
+      >=
+      0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-server"} > 20) <= 150)
+    for: 15m
+    labels:
+      severity: warning
+      service: daniel-server
+    annotations:
+      summary: >-
+        {{ $labels.origin }}: NVMe {{ $labels.chip }}/{{ $labels.sensor }} is at {{ $value | printf "%.1f"
+        }}C.
+      description: >-
+        {{ $labels.origin }} drive sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over
+        90% of the drive's own maximum for 15 minutes. Check the node's airflow and what is writing to
+        the drive.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
   - alert: HostTemperatureNotReporting
     expr: |
       up{job="node", origin="daniel-box"} == 1

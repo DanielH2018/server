@@ -268,7 +268,7 @@ fallback:
 |---|---|---|
 | Actions (`workflow_run`, `concurrency`) | `promote`, publish, prune (D1) | C2's break-glass promotion (D6) |
 | GHCR, the artifact and built images | Flux's OCIRepository, image pulls (D1, D5) | The in-cluster registry as the break-glass source and as a pull-through mirror (D5, D6) |
-| Repo variables `DEPLOY_HOLD`, `PROD_DIGEST` | `promote`, `land.sh` (C2) | The shed runbook's local hold record (D5) |
+| Repo variables `DEPLOY_HOLD`, `PROD_DIGEST` | `promote`, `land.sh` (C2) | The hand suspend's local hold record (D5) |
 | Check-runs (the CI verdict) | `promote`, the LAN builder (C2, C5) | Break-glass promotion skips it; the host plane waits |
 | Commit statuses | `verify`, `land.sh` (C2, C6) | `flux get` and the `flux` rule group (C7) |
 | GitHub OIDC for cosign | `publish`, Flux verification (C2) | The break-glass cosign key (C2) |

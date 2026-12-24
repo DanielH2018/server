@@ -237,7 +237,7 @@ asks for and takes the serial lock when it says to, and each read that fails bar
   until its process ends, so every other PR waits meanwhile. `live_limit.kind` decides
   which PR is serial. A serial PR changes the `longhorn` or `metallb` role, which hold the
   forward-only pins, the `flux` role, the cluster-vars file, or a path in
-  `live_limit.SERIAL_PATHS`.
+  `promote_lib/serial.py:SERIAL_PATHS`.
 - `SERIAL_PATHS` holds `k8s/services.yml`, the service list. Every tag promotes with
   the bundle that list declares. One crashlooping new service fails the whole promotion and
   sets `DEPLOY_HOLD`, which reports `deploy-failed` to every landing that shared it. So
@@ -1456,6 +1456,13 @@ It ends `deferred` in three cases:
   drop-in. That query follows master CI going green at the merge, because no host can apply
   the merge before the builder publishes it. Counted from the merge instead, the deadline
   had passed before CI went green on 24 of 51 host deferrals in the 14 days to 2026-11-09.
+  Each host also arms `homelab-updater-poll.timer`, which starts the updater within a minute of
+  the publish on daniel-box and daniel-server and within 15 minutes on daniel-pi, so the poll's
+  fires count too. The poll shortens the wait and never the deadline's allowance for the
+  publish: an interval's second fire counts no sooner than 10 minutes after the first query
+  (`land_lib/host_schedule.py:PUBLISH_S`), because the builder's timer, its build and the
+  canary's gate all come before anything the poll can see. The deadline is about 21 minutes on
+  daniel-box and daniel-server, and about 41 on daniel-pi.
 - The host is still unsettled past its deadline. The line gives the host's last success
   timestamp.
 

@@ -94,7 +94,8 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
 - **The tag is forward-only and never pruned.** `flux_forward_only: true` makes a failed
   revision hold and leave `prod`, because a reset to a revision before a disarm would re-arm B2.
   `flux_prune: false` keeps a render that drops a target or a job from deleting it. Each has a
-  `DECIDED:` marker in `defaults/main.yml`. `NEVER_SHED` names the tag, which is untiered.
+  `DECIDED:` marker in `defaults/main.yml`. `tests/k8s/flux/test_plumbing_tags_never_prune.py::test_a_plumbing_tag_is_never_pruned`
+  holds `flux_prune: false`.
 - **The credentials substitute from `homelab-cluster-vars`.** The three Secrets are
   `stringData:` whose values are the secret keys alone, and the `r2` BackupTarget URL holds one
   (`${r2_bucket}`). `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has

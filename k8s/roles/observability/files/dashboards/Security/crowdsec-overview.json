@@ -214,10 +214,10 @@
             "uid": "EGdsQqhVk"
           },
           "exemplar": true,
-          "expr": "sum(increase(cs_filesource_hits_total[$__interval])) by (node)",
+          "expr": "sum(increase(cs_filesource_hits_total[$__interval])) by (job)",
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "{{node}}",
+          "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
@@ -314,10 +314,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(increase(cs_parser_hits_total[$__interval])) by (node)",
+          "expr": "sum(increase(cs_parser_hits_total[$__interval])) by (job)",
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "{{node}}",
+          "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
@@ -414,10 +414,10 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (node)",
+          "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (job)",
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "{{node}}",
+          "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],

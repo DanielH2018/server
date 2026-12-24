@@ -50,6 +50,8 @@ BORN_FENCED_ROLES = {
     "pihole-exporter",
     "karma",
     "gpu-exporter",
+    # Prometheus is its one caller: no route, and it makes no outbound connection.
+    "smartctl-exporter",
     "failed-pod-reaper",
     "blackbox-exporter",
     "lidarr",
@@ -89,13 +91,12 @@ SLICE_3_WORKLOADS = {
 
 SLICE_3_ROLES = {role for role, _name in SLICE_3_WORKLOADS}
 
-# Named per WORKLOAD, not per role: pihole-2 and crowdsec-node-agent are second pod-producing docs a
+# Named per WORKLOAD, not per role: pihole-2 is a second pod-producing doc a
 # role-granular habit would miss.
 SLICE_4_WORKLOADS = {
     ("traefik", "traefik"),
     ("authelia", "authelia"),
     ("crowdsec", "crowdsec"),
-    ("crowdsec", "crowdsec-node-agent"),
     ("pihole", "pihole"),
     ("pihole", "pihole-2"),
     ("mosquitto", "mosquitto"),

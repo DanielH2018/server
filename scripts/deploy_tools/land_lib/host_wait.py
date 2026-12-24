@@ -32,8 +32,9 @@ A target's deadline is the second updater fire after the wait's first query plus
 read from the first parent's rendered schedule. That query follows master CI going green at
 the merge, the earliest moment the builder can start on it. The first fire can still precede
 the builder's publish. A first
-parent that arms daniel-pi's `homelab-updater-poll.timer` adds the poll's fires to the schedule,
-because the poll starts the updater once the publish lands.
+parent that arms `homelab-updater-poll.timer` adds the poll's fires to the schedule, because the
+poll starts the updater once the publish lands. A one-minute poll does not bring the deadline
+forward: `host_schedule.py:PUBLISH_S` is the time the publish itself may take.
 `host_published.py` decides the `unbuilt` row, which replaces each `deferred` row it covers.
 
 Typical usage example (`pipeline.py`'s, after master CI is green on the merge commit):
@@ -102,7 +103,7 @@ LAST_SUCCESS = "homelab_host_update_success_timestamp_seconds"
 UPDATER_TIMER = "homelab-updater.timer"
 UNIT_ROOT = PurePosixPath("root/usr/lib/systemd/system")
 DROPIN = UNIT_ROOT / f"{UPDATER_TIMER}.d" / "50-homelab.conf"
-# daniel-pi's poll (hosts/components/pi-updater-poll/), which starts the updater on a publish.
+# The poll (hosts/components/updater-poll/), which starts the updater on a publish.
 POLL_TIMER = "homelab-updater-poll.timer"
 # The shared timer, copied byte for byte into homelab-updater. A host drop-in overrides it.
 SHARED_TIMER = Path("hosts/packages/homelab-updater/units") / UPDATER_TIMER

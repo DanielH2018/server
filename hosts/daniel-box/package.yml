@@ -68,6 +68,8 @@ lines:
     mode: "0600"
 components:
   - reconcile
+  # Starts the updater within about a minute of a publish; homelab-updater.timer is the fallback.
+  - updater-poll
   - secrets-unit
   - k3s-gates
   - k3s-restart

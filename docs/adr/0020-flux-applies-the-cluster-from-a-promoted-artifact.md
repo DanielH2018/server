@@ -152,6 +152,8 @@ when all of the following hold:
 - P has no failure yet.
 - T's own change is disjoint from P's set.
 - Neither change touches `longhorn`, `flux` or `cluster-vars`, or was widened.
+- No serial commit would share the verification with another change
+  (`scripts/deploy_tools/promote_lib/serial.py`).
 - No hold without a reset is involved.
 - T is outside the reboot window.
 
