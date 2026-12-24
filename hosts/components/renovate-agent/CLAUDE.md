@@ -39,7 +39,9 @@ units; it starts the session and waits for it (`files/renovate_session.py`). It 
 refreshes a PR only by writing a request file, which the runner carries out with its own token
 after the session ends (`files/run_requests.py`). A `refresh` ticks Renovate's rebase box with
 `scripts/dev/renovate_rebase.py`, after the landings. The runner ticks the same box, at once, for
-a PR whose landing was refused for a stale base (`files/branch_rebuild.py`).
+a PR whose landing was refused for a stale base (`files/branch_rebuild.py`). When the primary
+checkout's landing code was older than master's, the runner waits for `homelab-checkout-sync`
+instead, and never starts it (`files/checkout_wait.py`).
 It reaches the network only through the T2 egress proxy, `hosts/components/t2-egress/`: the
 nftables fence refuses every other connection its uid opens, squid admits only the hosts its
 config lists, and the session unit refuses to start unless the fence holds its uid's rules.
@@ -111,10 +113,18 @@ the caps or the schedule cannot quietly widen it.
   The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
   a soak status `renovate[bot]` did not post (ENFORCED:
   `hosts/components/renovate-agent/tests/test_renovate_floor.py`).
-  **One retry per PR per run**, only when land.sh refused the head because master changed one of the
-  PR's files, and never for a head the operator approved, because a rebuild voids the approval.
+  **One retry of each cause per PR per run**, for two causes in either order, so a PR's landing
+  starts at most three times.
+  The first cause is stale landing code: land.sh refused to merge because the primary checkout's
+  landing code is older than master's. The runner waits until the checkout carries the master commit
+  the lander named, for at most 30 minutes in the whole run and never past its deadline. Then the
+  lander repeats every check above. **Never** a retry when the PR's head moved during the wait, and
+  **never** a start of the sync by the runner (operator ruling 2026-12-24; ENFORCED:
+  `hosts/components/renovate-agent/tests/test_checkout_wait.py`).
+  The second cause is a stale base: land.sh refused the head because master changed one of the
+  PR's files. It is never retried for a head the operator approved, because a rebuild voids the approval.
   Renovate rebuilds the branch and the runner waits for the new head's CI, for at most an hour and
-  never past the run's deadline. Then the runner starts the lander a second time, and it repeats
+  never past the run's deadline. Then the runner starts the lander again, and it repeats
   every check above on the new head and pins it. **Never** an update pushed by our own account, which
   the pusher check holds for approval. **Never** a retry on a head whose soak status has not
   passed or was lost in the rebuild (a PR that never had one may land, operator ruling

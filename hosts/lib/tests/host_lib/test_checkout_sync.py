@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 import checkout_sync as cs
+import checkout_wait
 from lib.proc_testing import fake_bin
 
 GREEN = [{"name": "prek", "status": "completed", "conclusion": "success"}]
@@ -187,6 +188,21 @@ def test_an_untracked_file_is_refused(lab):
     assert lab.metric("homelab_checkout_dirty") == "1"
     assert lab.metric('homelab_check_success{check="checkout-sync"}') == "0"
     assert lab.uv_calls() == [], "a refused run syncs no venv"
+
+
+def test_the_renovate_runner_reads_the_commit_a_run_left_the_checkout_on(lab):
+    """`checkout_wait.py` reads the textfile, because its user cannot read the checkout."""
+    lab.ci[lab.push("a")] = GREEN
+    stray = lab.checkout / "stray"
+    stray.write_text("stray")
+    lab.sync().main()
+    text = (lab.textfiles / cs.PROM).read_text()
+    assert checkout_wait.parse_checkout(text) == (lab.base, "dirty")
+    stray.unlink()
+    lab.sync().main()
+    text = (lab.textfiles / cs.PROM).read_text()
+    assert checkout_wait.parse_checkout(text) == (lab.head(), "")
+    assert lab.head() != lab.base
 
 
 def test_an_up_to_date_run_still_syncs_the_venv_exactly(lab):

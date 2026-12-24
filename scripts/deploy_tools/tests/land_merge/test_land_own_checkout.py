@@ -13,7 +13,7 @@ import pytest
 
 from _land_fakes import PRIMARY, Fakes, make_landing
 from deploy_tools.land_lib import classify, fresh, own_checkout, pr_lock
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 from lib import git_testing
 from lib.git_testing import commit, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with
@@ -455,3 +455,22 @@ def test_a_lander_units_stale_refusal_names_a_rerun_its_caller_can_make(refuse):
     msg = raised.value.detail
     assert "cannot take `--fresh`" in msg and "homelab-checkout-sync" in msg
     assert "re-run it as" not in msg and "with `--fresh`" not in msg
+
+
+@pytest.mark.parametrize(
+    "refuse, stale, cause",
+    [
+        (classify.refuse_stale_code_before_merge, ["a.py"], Cause.CHECKOUT_BEHIND),
+        (classify.refuse_stale_code_before_merge, None, ""),
+        (classify.refuse_stale_code, ["a.py"], ""),
+    ],
+    ids=["before-merge", "not-compared", "after-merge"],
+)
+def test_only_a_lander_units_refusal_before_the_merge_asks_for_a_newer_checkout(
+    refuse, stale, cause
+):
+    ln, _ = make_landing(Fakes(stale_code=stale), require_branch_prefix="claude/")
+    ln.merge_sha = "m" * 40
+    with pytest.raises(Outcome):
+        refuse(ln)
+    assert ln.ledger.cause == cause

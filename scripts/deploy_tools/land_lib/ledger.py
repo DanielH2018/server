@@ -11,7 +11,8 @@ time, `gate-unreadable` or `gate-stale` for a health gate that graded nothing,
 `gate-unreadable` also for a promotion wait on a host with no kubectl or kubeconfig, and
 `updater-not-due` for a host whose updater the operator must start. `ci-red` carries `own-red`,
 and `refused` carries `landing-live`, `master-moved` for landing code or a tested base that
-master moved past, `head-stale` for such a base under a head the caller pinned, `read-failed` for a GitHub read or a fetch that a re-run may pass,
+master moved past, `head-stale` for such a base under a head the caller pinned,
+`checkout-behind` for a lander unit whose checkout holds older landing code, `read-failed` for a GitHub read or a fetch that a re-run may pass,
 `needs-approval` or `pr-closed`. `outcome.Cause` says what each means.
 Every other verdict leaves it empty. The Landings board's cause panel selects `cause!=""`, so it
 counts those beside the `deploy-failed` causes. The verdict alone cannot tell

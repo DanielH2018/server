@@ -23,11 +23,16 @@ A `refresh` request asks Renovate to rebuild the PR's branch on master, through 
 `scripts/dev/renovate_rebase.py`. Refreshes go last, so that the branch is built on what the run
 landed, and nothing waits for one: the PR lands on a later day.
 
-A landing refused only because master changed one of the PR's files is retried once, at once:
-`branch_rebuild.py` has Renovate rebuild the branch and waits for the new head's CI, inside the
-run's deadline, and then the lander starts again and repeats all its checks on that head. A retry
-that ends without a landing is graded like any other, and one that never starts merged nothing,
-so the run goes on. It takes no second place under the landing cap.
+Two refusals are retried at once, each at most once per PR, in either order:
+
+- Master changed one of the PR's files. `branch_rebuild.py` has Renovate rebuild the branch and
+  waits for the new head's CI.
+- The primary checkout's landing code is older than master's. `checkout_wait.py` waits for
+  homelab-checkout-sync to bring the checkout up to date, and the head stays the same.
+
+Both wait inside the run's deadline, and then the lander starts again and repeats all its checks. A
+retry that ends without a landing is graded like any other, and one that never starts merged
+nothing, so the run goes on. It takes no second place under the landing cap.
 
 A session that was stopped may have left a request for a PR it had not finished checking, so
 after one the runner starts no landing and no refresh. It still carries out the other requests.
@@ -47,8 +52,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import REFUSED, STALE, AgentTools
-from branch_rebuild import Rebuilt, rebuild, refresh
+from agent_toolbox import BEHIND, REFUSED, STALE, AgentTools
+from branch_rebuild import Remedy, rebuild, refresh
+from checkout_wait import CheckoutWait
 from host_lib import UnitEnd, read_regular, start_unit
 
 REQUESTS_DIR = "requests"
@@ -60,15 +66,21 @@ ACTIONS = ("close", "comment", "rerun", "refresh", "land")
 VERDICT_DIR = "/var/lib/renovate-agent-land"
 # land.sh's VERDICT: states after which the next nomination may land.
 GOES_ON = ("settled", "nothing-to-deploy")
-_STALE_HEAD = re.compile(re.escape(STALE) + r"([0-9a-f]{40}): ")
+# The refusals a retry may clear, in the digest's words.
+STALE_BASE = "a stale base"
+STALE_CODE = "stale landing code"
+_STALE_HEAD = re.compile(re.escape(STALE) + r"(?P<head>[0-9a-f]{40}): ")
+_BEHIND = re.compile(
+    re.escape(BEHIND) + r"(?P<master>[0-9a-f]{40}) at (?P<head>[0-9a-f]{40}): "
+)
 
 
 @dataclass(frozen=True)
 class Outcome:
     """What became of one request file.
 
-    `retried` says that a landing's stale branch was sent back to Renovate; `detail` then says how
-    the retry ended.
+    `retried` holds `STALE_BASE`, `STALE_CODE` or both for a landing the runner retried, in order;
+    `detail` then says how the last retry ended.
     """
 
     name: str
@@ -76,7 +88,7 @@ class Outcome:
     detail: str
     action: str = ""
     pr: int = 0
-    retried: bool = False
+    retried: tuple[str, ...] = ()
 
 
 def parse(data: bytes, census: set[int]) -> dict:
@@ -147,16 +159,30 @@ def _rerun(pr: str, repo: str, tools: AgentTools) -> tuple[bool, str]:
     return True, f"re-ran {len(runs)} failed run(s)"
 
 
+class Retryable(NamedTuple):
+    """A refusal that a retry may clear.
+
+    Attributes:
+        cause: `STALE_BASE` or `STALE_CODE`.
+        head: the head the lander refused.
+        master: for `STALE_CODE`, the commit the primary checkout has to carry; "" otherwise.
+    """
+
+    cause: str
+    head: str
+    master: str = ""
+
+
 class LandGrade(NamedTuple):
     """How a lander ended: whether it landed, whether the run goes on, and why.
 
-    `stale_head` is the head a stale base refused, which a rebuilt branch may replace; "" otherwise.
+    `retryable` is set for a refusal that a retry may clear.
     """
 
     landed: bool
     go_on: bool
     detail: str
-    stale_head: str = ""
+    retryable: Retryable | None = None
 
 
 def grade(end: UnitEnd, verdict: str) -> LandGrade:
@@ -177,8 +203,12 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
             f"systemd stopped the lander (Result={end.result or 'unknown'})",
         )
     if line.startswith(REFUSED):
-        stale = _STALE_HEAD.match(line)
-        return LandGrade(False, True, line, stale[1] if stale else "")
+        retryable = None
+        if stale := _STALE_HEAD.match(line):
+            retryable = Retryable(STALE_BASE, stale["head"])
+        elif behind := _BEHIND.match(line):
+            retryable = Retryable(STALE_CODE, behind["head"], behind["master"])
+        return LandGrade(False, True, line, retryable)
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]
         if line.startswith("VERDICT: ")
@@ -207,21 +237,33 @@ def _land(
     return grade(end, verdict[:4096])
 
 
-def _land_rebuilt(pr: int, rebuilt: Rebuilt, tools: AgentTools, left: int) -> LandGrade:
-    """Land `pr` again after `rebuilt`, with `left` seconds to the run's deadline.
+def _land_retrying(
+    pr: int,
+    land: Callable[[int], LandGrade],
+    remedy: Callable[[int, Retryable], Remedy],
+) -> tuple[LandGrade, tuple[str, ...]]:
+    """Land `pr`, and again after each cause a retry may clear; the grade, and the causes retried.
 
-    A retry that cannot start merged nothing, so the run goes on.
+    `remedy` is called at most once per cause, so `land` runs at most three times. A retry that
+    cannot start merged nothing, so the run goes on.
     """
-    if not rebuilt.asked:
-        why = f"refused for a stale base and not retried: {rebuilt.problem}"
-        return LandGrade(False, True, why)
-    problem = rebuilt.problem or ("" if left > 0 else "the run's deadline passed")
-    if problem:
-        return LandGrade(
-            False, True, f"retried after a stale base and refused: {problem}"
-        )
-    graded = _land(pr, tools, left)
-    return graded._replace(detail=f"retried after a stale base: {graded.detail}")
+    graded, after = land(pr), ""
+    retried: tuple[str, ...] = ()
+    while (refusal := graded.retryable) and refusal.cause not in retried:
+        remedied = remedy(pr, refusal)
+        if not remedied.retried:
+            before = f"{after}, then " if after else ""
+            why = f"{before}refused for {refusal.cause} and not retried: {remedied.problem}"
+            return LandGrade(False, True, why), retried
+        retried += (refusal.cause,)
+        after = f"retried after {' and '.join(retried)}"
+        if remedied.problem:
+            why = f"{after} and refused: {remedied.problem}"
+            return LandGrade(False, True, why), retried
+        graded = land(pr)
+    if after:
+        graded = graded._replace(detail=f"{after}: {graded.detail}")
+    return graded, retried
 
 
 def _land_all(
@@ -231,34 +273,33 @@ def _land_all(
     max_lands: int,
     deadline: float,
     clock: Callable[[], float],
-    rebuild_stale: Callable[[int, str], Rebuilt],
+    remedy: Callable[[int, Retryable], Remedy],
 ) -> tuple[list[Outcome], set[int]]:
     """Land each nomination in turn; the outcomes, and the PRs a landing may have merged.
 
-    `rebuild_stale(pr, head)` rebuilds the branch of a PR whose `head` a stale base refused. It is
-    called at most once per PR, and the retry does not count against `max_lands`.
+    `remedy` clears the cause of a refusal so that the lander may start again. A retry does not
+    count against `max_lands`.
     """
     outcomes: list[Outcome] = []
     maybe_merged: set[int] = set()
     started, stopped = 0, ""
+
+    def land(pr: int) -> LandGrade:
+        return _land(pr, tools, max(1, int(deadline - clock())))
+
     for name, pr in nominated:
-        left = int(deadline - clock())
         if pr in closed:
             detail = "not landed: the run closed it"
         elif stopped:
             detail = f"not landed: {stopped}"
         elif started >= max_lands:
             detail = f"not landed: over the run's {max_lands} landings"
-        elif left <= 0:
+        elif clock() >= deadline:
             stopped = "the run's deadline passed"
             detail = f"not landed: {stopped}"
         else:
             started += 1
-            graded, retried = _land(pr, tools, left), False
-            if graded.stale_head:
-                rebuilt = rebuild_stale(pr, graded.stale_head)
-                retried = rebuilt.asked
-                graded = _land_rebuilt(pr, rebuilt, tools, int(deadline - clock()))
+            graded, retried = _land_retrying(pr, land, remedy)
             detail = graded.detail
             if graded.landed or not graded.go_on:
                 maybe_merged.add(pr)
@@ -356,6 +397,15 @@ def carry_out(
             for name, pr in queue
         ]
     else:
+        checkout = CheckoutWait(repo, tools, deadline, clock, sleep)
+
+        def remedy(pr: int, refusal: Retryable) -> Remedy:
+            if refusal.cause == STALE_CODE:
+                return checkout.catch_up(pr, refusal.head, refusal.master)
+            return rebuild(
+                pr, refusal.head, repo, repo_dir, tools, deadline, clock, sleep
+            )
+
         lands, merged = _land_all(
             nominated,
             closed,
@@ -363,12 +413,10 @@ def carry_out(
             max_lands,
             deadline,
             clock,
-            lambda pr, head: rebuild(
-                pr, head, repo, repo_dir, tools, deadline, clock, sleep
-            ),
+            remedy,
         )
         outcomes += lands
-        rebuilt = {o.pr for o in lands if o.retried}
+        rebuilt = {o.pr for o in lands if STALE_BASE in o.retried}
         outcomes += _refresh_all(
             stale, closed | merged, rebuilt, repo_dir, tools, deadline, clock
         )
