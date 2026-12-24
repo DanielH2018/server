@@ -1339,8 +1339,8 @@ steps below on production.
 
    zot lets anyone read but only its writer push, so the push and the signature both need
    the writer's credential. The user is `zot_k8s_writer_user` (`homelab-writer`), and the
-   password is the SOPS key `zot_writer_password`. GitHub is down, so decrypt it from the
-   `secrets/secrets.yml` in step 1's clone of the kit's bundle. On daniel-box the operator's
+   password is the SOPS key `zot_writer_password`. GitHub is down, so decrypt it from its file
+   under `secrets/values/` in step 1's clone of the kit's bundle. On daniel-box the operator's
    user-home age key decrypts it, and on a rebuilt host the recovery age key (item 1) does
    (*The age keys*). The decrypt is **operator-only**: an agent never runs it. `cosign login`
    stores the credential in a throwaway `DOCKER_CONFIG`, which `flux push artifact` and
@@ -1348,7 +1348,7 @@ steps below on production.
 
    ```bash
    export DOCKER_CONFIG="$(mktemp -d)"
-   sops -d --extract '["zot_writer_password"]' secrets/secrets.yml \
+   sops -d --extract '["zot_writer_password"]' secrets/values/zot_writer_password.sops.env \
      | cosign login localhost:5006 -u homelab-writer --password-stdin
    digest="$(flux push artifact oci://localhost:5006/homelab-manifests:break-glass \
      --path=out --source=break-glass --revision="break-glass@sha1:$(git rev-parse HEAD)" \
@@ -1403,7 +1403,8 @@ controllers. Run these after the render and before the push:
    placeholder. The decrypt is the push step's, and as **operator-only**:
 
    ```bash
-   sops -d --extract '["zot_writer_password"]' secrets/secrets.yml | tr -d '\n' \
+   sops -d --extract '["zot_writer_password"]' secrets/values/zot_writer_password.sops.env \
+     | tr -d '\n' \
      | sudo k3s kubectl -n homelab create secret generic zot-writer --from-file=password=/dev/stdin
    uv run python scripts/deploy_tools/fresh_cluster_drill.py zot --out zot/
    sudo k3s kubectl apply -k zot/
