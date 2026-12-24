@@ -147,10 +147,10 @@ format rejects the known release groups, and a file from any other group raises 
   its container starts.
 - **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
   the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
-  render. Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
-  decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
-  `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the restart
-  checksum rolls the pod. A rotation reaches the cluster only through `cluster_vars.py write`.
+  render. Flux substitutes the values from the `homelab-cluster-vars` Secret. The Kustomization
+  depends on `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the
+  restart checksum rolls the pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
+  reads*, has the steps.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod.
 

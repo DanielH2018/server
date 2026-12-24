@@ -22,12 +22,11 @@ import pytest
 
 import crowdsec_verify as cv
 import flux_job_verify
-from _helpers import copy_digest_inputs
+from _helpers import copy_digest_inputs, rotate_secret
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
-from lib.role_files import cluster_vars_source_path
 from lib.repo_paths import BUILDER_FILE, HOST_LIB_FILES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -273,7 +272,7 @@ def _docs(texts: dict[str, str]) -> list[dict]:
 
 
 def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
-    """The flipped render of a copy of the role and of `cluster-vars.source`.
+    """The flipped render of a copy of the role and of the digest inputs.
 
     `edit(role)` changes the copied role first. `render_tag` sets `role_path` to the copy, so
     the Job's lookups read the copy rather than the tree.
@@ -402,16 +401,7 @@ def _edit_a_job(role) -> None:
 
 
 def _rotate_the_bouncer_key(role) -> None:
-    source = cluster_vars_source_path(role)
-    lines = source.read_text().splitlines()
-    (row,) = [
-        n
-        for n, line in enumerate(lines)
-        if line.startswith("crowdsec_k8s_bouncer_api_key ")
-    ]
-    key, _digest, *rest = lines[row].split()
-    lines[row] = " ".join([key, "0" * 64, *rest])
-    source.write_text("\n".join(lines) + "\n")
+    rotate_secret(role.parents[2], "crowdsec_k8s_bouncer_api_key")
 
 
 def _edit_the_secret_builder(old: str, new: str):
