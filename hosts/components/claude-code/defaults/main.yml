@@ -128,10 +128,15 @@ claude_code_rc_disable_bg_shell_pressure_reap: true
 # what homelab-claude-update.timer installed the day before.
 claude_code_rc_restart_schedule: weekly
 
-# homelab-claude-update.timer runs `claude update` as sys_user every Sunday at 09:30 UTC, on the
-# copy that fan-out batches and claude-rc.service start. False drops the timer, its unit and its
-# script from the next package version, and keeps the installed version.
-claude_code_update_enabled: false
+# homelab-claude-update.timer runs `claude update` as sys_user every Sunday, on the copy that
+# fan-out batches and claude-rc.service start. False drops the timer, its unit and its script from
+# the next package version, and keeps the installed version.
+claude_code_update_enabled: true
+# An OnCalendar= value: Sunday, after the weekly reboot's no-promotion window.
+claude_code_update_schedule: "Sun *-*-* 09:30:00 UTC"
+# The host whose good run this host's update waits for, or blank for none. That host's slot must be
+# earlier the same Sunday.
+claude_code_update_after: ""
 
 # claude-rc.service's caps bound only its own cgroup, not a session from an interactive SSH shell in
 # user-<uid>.slice; these caps render for claude_code_login_uids plus the agent user's.
