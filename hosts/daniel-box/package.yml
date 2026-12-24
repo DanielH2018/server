@@ -1,6 +1,7 @@
 # daniel-box's host package. The secrets unit decrypts `k3s_readonly_token` into /run/credstore,
-# and homelab-k3s-restart loads it to read the API. secrets/hosts/daniel-box.sops.yaml carries
-# every key this tree names, and `host_secrets.py sync daniel-box` rewrites it (operator-only).
+# and homelab-k3s-restart loads it to read the API. Each secret this tree names is in its own file
+# under secrets/values/, or in secrets/hosts/daniel-box.sops.yaml, which
+# `host_secrets.py sync daniel-box` rewrites (operator-only).
 #
 # The UPS secondary (hosts/components/nut-secondary): its upsmon.conf output reads
 # `nut_monitor_password` from the same SOPS file. Listing the component is what arms this host.
@@ -31,8 +32,7 @@
 # (`host_secrets.py sync daniel-box`, operator-only).
 #
 # The Renovate pair, mkv-attachment-repair and the two GitHub checks (their components) read three
-# more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url
-# (`host_secrets.py sync daniel-box`, operator-only).
+# more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url.
 #
 # The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
 # three ufw allows. It reads no credential. The builder and the repository are

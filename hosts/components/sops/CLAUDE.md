@@ -26,6 +26,7 @@ package depend on `age`. All three host packages list it. `homelab-reconcile` re
   secrets/.sops.yaml updatekeys <file>`).
 - **Onboarding an Nth recipient:** append its public key to the `age:` string of all three
   rules, then from `secrets/` run `sops updatekeys` on `secrets.yml`, the cluster file and each
-  cluster manifest that exists, and commit. Removing one deletes its key from all three rules
-  and runs `sops rotate -i --rm-age <key>` on the same files, not `updatekeys`; the
-  `.sops.yaml` header says why.
+  cluster manifest that exists. No rule names a file under `secrets/values/`, so run
+  `sops rotate -i --add-age <key>` on each of those, and commit. Removing one deletes its key
+  from all three rules and runs `sops rotate -i --rm-age <key>` on every file that
+  `grep -rl <key> .` lists, not `updatekeys`; the `.sops.yaml` header says why.
