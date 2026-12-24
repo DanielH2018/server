@@ -61,8 +61,7 @@ A CACHE SHARED ACROSS MODULES IS A PER-WORKER COST, NOT A MODULE'S. Under xdist 
 builds `_k8s_render`'s render once and charges it to whichever module asks first, so its weight
 would vary from run to run. `tests/render_share.py` builds it when collection
 finishes, outside every test's timed phases, with the published and fleet renders beside it, and its
-`# DECIDED:` has the numbers. `scripts/tests/conftest.py` runs the two census files' shared
-pass the same way. `shard_prebuild.py` says which modules trigger which prebuild. A
+`# DECIDED:` has the numbers. It builds the two census files' shared pass the same way. `shard_prebuild.py` says which modules trigger which prebuild. A
 leg builds each prebuild only when it holds a module that reads it,
 so its cost depends on the shard's membership: the legs holding the census files ran 14-17s
 longer than a split on test seconds alone projected. `assign` therefore packs each
@@ -298,7 +297,7 @@ def shard_files(
 def affected(
     base: str, repo: Path = REPO, rows: affected_table.Table | None = None
 ) -> affected_table.Selection:
-    """The modules the diff from `base` to HEAD can affect, as `rows` reads it.
+    """The modules the diff from `base` to the working tree can affect, as `rows` reads it.
 
     `rows` is the checkout's table when None.
     """

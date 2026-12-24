@@ -38,7 +38,7 @@ import hashlib
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import cache, partial
+from functools import cache, lru_cache, partial
 from pathlib import Path
 from types import MappingProxyType
 
@@ -283,22 +283,26 @@ class Sharing:
         offence that raises is kept as that row's hit, for its own test to report.
 
         Args:
-            spread: Takes `PREBUILD_CHUNKS` slices of the census as `(key, compute)` builds and
-                returns their values, as `render_share.spread` does over a run's workers. A
-                slice it leaves out is found by the first test to ask. None finds every hit
-                in this process.
+            spread: Takes `builds()` and returns their values, as `render_share.spread` does
+                over a run's workers. A slice it leaves out is found by the first test to ask.
+                None finds every hit in this process.
         """
-        census = sorted(self._census())
         if spread is None:
-            self._hits_of(census)
+            self._hits_of(sorted(self._census()))
             return
+        for found in spread(self.builds()):
+            self.hits.update(found)
+
+    def builds(self) -> list[tuple[object, Callable[[], dict]]]:
+        """`PREBUILD_CHUNKS` slices of the census as `(key, compute)`, none without a shared row."""
+        if not self.offences:
+            return []
         rows = sorted(self.offences)
-        builds = [
+        census = sorted(self._census())
+        return [
             (["census-hits", rows, part], partial(self._hits_of, part))
             for part in (census[i::PREBUILD_CHUNKS] for i in range(PREBUILD_CHUNKS))
         ]
-        for found in spread(builds):
-            self.hits.update(found)
 
     def _hits_of(self, rels: list[str]) -> dict[tuple[str, bytes], dict]:
         """Every shared row's hits on each module in `rels`, keyed as `hits` is."""
@@ -345,23 +349,43 @@ class Sharing:
         return tree
 
 
+# Two trees: the module being judged, and one it imports that `parse_ahead` read.
+@lru_cache(maxsize=2)
+def nodes(tree: ast.Module) -> tuple[ast.AST, ...]:
+    """Every node of `tree` in `ast.walk`'s order, walked once for all the rows that ask."""
+    found: list[ast.AST] = [tree]
+    for node in found:
+        for name in node._fields:
+            value = getattr(node, name, None)
+            if isinstance(value, ast.AST):
+                found.append(value)
+            elif isinstance(value, list):
+                found += [item for item in value if isinstance(item, ast.AST)]
+    return tuple(found)
+
+
 _SHARING = Sharing()
 share = _SHARING.share
 parse = _SHARING.parse
 parse_ahead = _SHARING.parse_ahead
 
 
+# The two below leave a failure's hits unfound, so the first test to need them finds them again and
+# reports the error itself, rather than ending a collection hook in an INTERNALERROR.
+def shared_row_builds() -> list[tuple[object, Callable[[], dict]]]:
+    """The census slices to build before any test runs, none unless a census file shared rows."""
+    with contextlib.suppress(Exception):
+        return _SHARING.builds()
+    return []
+
+
 def prebuild_shared_rows(spread: Spread) -> None:
     """Find the shared rows' hits over the census, when an imported census file shared rows.
-
-    A failure leaves the hits unfound, so the first test to need them finds them again and
-    reports the error itself, rather than ending a collection hook in an INTERNALERROR.
 
     Args:
         spread: As in `Sharing.prebuild`. The caller passes it because `render_share`
             imports the renderer, and each module this one imports widens the `files` of
             every prek hook that runs a census file.
     """
-    if _SHARING.offences:
-        with contextlib.suppress(Exception):
-            _SHARING.prebuild(spread)
+    with contextlib.suppress(Exception):
+        _SHARING.prebuild(spread)
