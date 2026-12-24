@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from deploy_tools.land_lib import fresh
 from deploy_tools.land_lib.ledger import Ledger
+from deploy_tools.land_lib.outcome import Next
 
 _SECONDS = st.integers(min_value=0, max_value=10**6)
 
@@ -49,3 +50,17 @@ def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
         child.batched,
         child.drain_wait,
     ) == (turn_wait, serial_wait, yield_wait, batch, batched, drain_wait)
+
+
+@given(elapsed=_SECONDS, merged_ago=st.none() | _SECONDS, child_start=_SECONDS)
+def test_a_child_stopped_at_its_start_needs_a_rerun_exactly_when_its_parent_saw_the_merge(
+    elapsed, merged_ago, child_start
+):
+    merged = None if merged_ago is None else float(elapsed - merged_ago)
+    parent = Ledger(pr="7", t_start=0.0, t_merged=merged)
+    child = Ledger(pr="7", t_start=float(child_start))
+    with pytest.MonkeyPatch.context() as m:
+        m.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, float(elapsed)))
+        fresh.inherit_ledger(child)
+    assert child.t_merged == (None if merged_ago is None else child_start - merged_ago)
+    assert child.ending(1).next == ("" if merged_ago is None else Next.RERUN)

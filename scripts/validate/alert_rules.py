@@ -92,9 +92,9 @@ take away by rewriting the expression:
 - `{{ .Status }}`, the Watchdog's payload.
 
 THE ALLOY LOAD. loki-homelab's `config.alloy` holds stage selectors that Alloy parses itself,
-and neither Loki nor lokitool parses them the same way. A backtick LogQL string after `!~` is
-valid to both and crash-loops the DaemonSet. `alloy validate` accepts
-that selector too, because it never builds the components. Only `alloy run` builds them, and
+and neither Loki nor lokitool parses them the same way. A selector with a `| json` stage is
+valid to both and crash-loops the DaemonSet. `alloy validate` never builds the components, so it
+misses an error only the build finds. `alloy run` builds them, and
 a config it rejects at the initial load ends the process. The script renders the role's
 ConfigMap and boots the pinned Alloy on the `config.alloy` key for `ALLOY_LOAD_SECONDS`. An
 exit before then fails the check, and a process still running after it passes.
@@ -291,7 +291,7 @@ PROOFS = (
         ("run",),
         "good-alloy.alloy",
         "bad-alloy.alloy",
-        "invalid selector syntax for match stage",
+        "unsupported stage in selector",
     ),
     Proof(
         "otelcol-contrib",
