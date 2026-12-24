@@ -970,13 +970,15 @@ notification-controller posts on T:
 - **A `kustomize-controller` rollout's failures are provisional** (#6013). A hop that changes
   `kustomize-controller`'s own Deployment replaces the pod that is reconciling. The old pod
   posts `failure` for `flux` and for `soak` as it goes, and the new pod posts `success` for
-  `flux` about 12 seconds later and re-runs the soak. So while `flux` is in the set, a
-  `failure` or `error` on `flux` or `soak` is provisional for 15 minutes after the poll that
-  first read it: the rollout plus one 10-minute reconcile interval. A later `success` inside
-  that grace reads good. With none, the failure turns final and `verify` fails as it did
-  before, so a real `flux` failure holds 15 minutes later, not at `verify`'s timeout, which
-  can run to hours. A failure on any other name stays final.
-  `scripts/deploy_tools/promote_lib/controller_rollout.py` holds the rule.
+  `flux` about 12 seconds later and waits on the same soak Job again. So while `flux` is in
+  the set, a `failure` or `error` on `flux` or `soak` is provisional, and a later `success`
+  reads good. With none, each turns final at its own bound:
+  - `flux` 15 minutes after the poll that first read the failure, so a real `flux` failure
+    does not hold at `verify`'s timeout, which can run to hours.
+  - `soak` at `verify`'s timeout, because its `success` comes only when the soak Job
+    completes. The cost is that a real soak failure in a Flux hop resets `prod` only then.
+  - A failure on any other name stays final.
+    `scripts/deploy_tools/promote_lib/controller_rollout.py` holds the rule.
 
 `settle` applies the verdict:
 
