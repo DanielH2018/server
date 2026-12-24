@@ -12,6 +12,11 @@ governs: []
 
 Accepted.
 
+2026-12-24: the `RENAMED_FROM` table that *Decision* and *Consequences* name no longer exists. Each
+secret has a file of its own
+([ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), and a new file is no
+rotation evidence, so a rename keeps its date without an entry.
+
 ## Context
 
 Kopia backed up host paths to Backblaze B2 for roughly two years and accumulated real

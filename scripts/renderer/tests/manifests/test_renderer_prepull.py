@@ -14,26 +14,21 @@ from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
 from lib.json_types import as_object, as_object_list
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.ordering import Ordering
 from renderer.renderer_lib.prepull import SCRIPT, SCRIPT_NAME, prepull_files, targets
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 TAG = "code-server"
 
 
 def _render(tmp_path):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         [TAG],
         None,
-        cluster_file=cluster_file,
         ordering=Ordering,
     )
     assert code == RENDER_OK

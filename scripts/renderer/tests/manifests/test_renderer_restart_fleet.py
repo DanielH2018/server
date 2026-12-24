@@ -1,8 +1,7 @@
 """`checksum/restart` on the two roles that roll several workloads: observability and pihole.
 
 The module renders both through `homelab_render.cluster`, once as committed and once with an
-Alertmanager Secret edit and a pihole ConfigMap edit, against a fixture `.source` that records
-every secret key. It holds grafana and Prometheus still across an edit to a ConfigMap each
+Alertmanager Secret edit and a pihole ConfigMap edit. It holds grafana and Prometheus still across an edit to a ConfigMap each
 reloads in place. ADR-0020 records the decision.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart_fleet.py
@@ -78,22 +77,10 @@ def _edited(tags: list[str], keys: list[str]) -> PlaceholderRender:
 def renders(tmp_path_factory) -> dict[str, Path]:
     """Both roles rendered: `base` as committed, then `edited`."""
     root = tmp_path_factory.mktemp("restart-fleet")
-    source = root / "cluster-vars.source"
-    source.write_text("".join(f"{key} {'d' * 64}\n" for key in secret_store.names()))
-    cluster_file = root / "cluster-vars.sops.env"
-    cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
     outs = {}
     for name, render in (("base", render_placeholders), ("edited", _edited)):
         out = root / name
-        code = homelab_render.cluster(
-            out,
-            TAGS,
-            None,
-            render=render,
-            cluster_file=cluster_file,
-            source_file=source,
-        )
-        assert code == RENDER_OK
+        assert homelab_render.cluster(out, TAGS, None, render=render) == RENDER_OK
         outs[name] = out
     return outs
 

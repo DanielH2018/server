@@ -1,7 +1,7 @@
 """Which commits deploy alone, and the order `decide` tries master's commits in around one.
 
-A SERIAL commit changes a forward-only pin's role, the flux role, `cluster-vars`, a secret's own
-file or the service list. A failure of one is hard to undo or reaches every service, so its
+A SERIAL commit changes a forward-only pin's role, the flux role, a secret's file or the service
+list. A failure of one is hard to undo or reaches every service, so its
 promotion holds no other change: `decide` promotes what merged before it, then the serial
 commit, then what merged after. The landings themselves merge in any order.
 
@@ -18,7 +18,7 @@ Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_promo
 from collections.abc import Callable, Iterable, Sequence
 
 from lib.cluster_pin import PINS
-from lib.role_paths import CLUSTER_VARS_PREFIX, VALUES_PATH, is_test_path, role_for
+from lib.role_paths import VALUES_PATH, is_test_path, role_for
 
 # The role holding each forward-only pin is named for it: `k3s_longhorn_version` in `longhorn`.
 PIN_ROLES = frozenset(key.removeprefix("k3s_").removesuffix("_version") for key in PINS)
@@ -27,9 +27,6 @@ SERIAL_ROLES = PIN_ROLES | {"flux"}
 # Every tag promotes with the bundle the list declares, and one crashlooping new service fails
 # that whole promotion and sets `DEPLOY_HOLD`.
 SERIAL_PATHS = frozenset({"k8s/services.yml"})
-# The secrets the cluster reads travel as `cluster-vars`, whichever file holds one. A value
-# file's name does not say who reads it, so each one counts.
-SERIAL_PREFIXES = (CLUSTER_VARS_PREFIX, VALUES_PATH)
 
 # How long `decide` waits for the CI and the bundle of a commit merged before a serial one.
 ISOLATE_WAIT_S = 10 * 60
@@ -40,8 +37,10 @@ def is_serial(paths: Iterable[str]) -> bool:
     """Whether a commit or a PR that changes `paths` deploys alone."""
     paths = list(paths)
     roles = {role_for(p) for p in paths if not is_test_path(p)}
+    # Many tags take their secrets from one Kustomization, `cluster-vars`. A secret's filename
+    # does not say who reads it, so each one counts.
     return bool(roles & SERIAL_ROLES) or any(
-        p in SERIAL_PATHS or p.startswith(SERIAL_PREFIXES) for p in paths
+        p in SERIAL_PATHS or p.startswith(VALUES_PATH) for p in paths
     )
 
 

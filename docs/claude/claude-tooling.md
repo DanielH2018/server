@@ -856,15 +856,15 @@ both keys is indistinguishable from two hooks emitting one each.
 
 ### `block-protected-edits` (PreToolUse, `Edit|Write`)
 
-It *denies* direct edits to SOPS-encrypted files like `secrets/secrets.yml` (use `sops` /
-the `/add-secret` skill) and to a generated page, meaning any file carrying a
+It *denies* direct edits to a SOPS-encrypted file, such as any under `secrets/values/` (use the
+`/add-secret` skill), and to a generated page, meaning any file carrying a
 `generated_from:` banner.
 
 ### `block-protected-bash` (a `bash-pretool` arm)
 
 It applies the same two rules on the surface auto mode actually uses. `block-protected-edits`
 matches `Edit|Write` only, and auto mode instructs file changes through `sed`, here-documents and
-short scripts, so `sed -i … secrets/secrets.yml` reached a bare permission prompt with
+short scripts, so a `sed -i` on a secret's file reached a bare permission prompt with
 nothing saying the file was encrypted. A write here becomes an **ask** carrying `classify()`'s
 reason — never a deny, because the path extraction is a heuristic over command text and a wrong
 extraction must not block work. Each written path is classified against the checkout that owns

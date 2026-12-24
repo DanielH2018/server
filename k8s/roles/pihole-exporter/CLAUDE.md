@@ -72,7 +72,7 @@ to rotate it. That cross-role read is why the `containers_list` entry declares
 roll a Deployment, and the restart checksum the renderer stamps hashes only the Secrets a tag
 renders itself. `pihole-env` is the pihole role's, so the builder declares
 it under `OUTSIDE_SECRETS` with its one key, `pihole_password`. The renderer hashes
-that key's `cluster-vars.source` digest into this Deployment's restart checksum annotation
+that key's ciphertext digest into this Deployment's restart checksum annotation
 (`scripts/renderer/renderer_lib/restart.py:outside_secrets`). The rotation commit moves the
 digest, and Flux rolls the pod when it applies that revision.
 

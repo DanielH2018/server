@@ -266,7 +266,8 @@ def test_the_bundle_orders_cluster_vars_then_plumbing_then_the_stateful_tag():
         "fresh-drill": ["fresh-plumbing"],
     }
     assert specs["cluster-vars"]["decryption"]["secretRef"]["name"] == "sops-age"
-    assert files["cluster/cluster-vars/cluster-vars.sops.env"] == "ciphertext"
+    copy = f"cluster/cluster-vars/{fresh.FIXTURE_KEY}.sops.env"
+    assert files[copy] == "ciphertext"
 
 
 def test_the_standin_binds_the_stateful_tags_own_claim_without_flux_labels():

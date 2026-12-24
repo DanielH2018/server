@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 
 
 from deploy_tools.land_lib import land_tags
+from lib.role_paths import VALUES_PATH
 from lib.yaml_fast import parse_yaml
 
 # A fixture, not live inventory, so retiring a service does not fail these derivation tests.
@@ -225,32 +226,11 @@ def test_the_shared_roles_are_still_undeclared(monkeypatch):
 
 
 def test_a_secrets_rotation_is_flagged():
-    """A secrets rotation touching no role derives zero tags.
-
-    It rotated `ruleset_drift_push_token` and touched no role at all, so land.sh reported
-    `nothing-to-deploy` and exited 0. Both consumers -- the uptime-kuma tile and the gitops_deploy
-    pusher cron -- kept rendering the old value. A secret's value lives in no role's
-    template, so changed-file tag scoping is structurally blind to a rotation and the note is the
-    only signal.
-    """
-    files = [
-        "secrets/secret_rotation.yml",
-        "secrets/secrets.yml",
-        "prek.toml",
-        "scripts/secrets_mgmt/secret_rotation.py",
-        "scripts/secrets_mgmt/test_secret_rotation.py",
-    ]
-    tags, source = land_tags.derive(files, changed_files=5)
-    assert (tags, source) == ([], "pr"), (
-        "a rotation maps to no service tag by construction"
-    )
-    note = land_tags.plane_note(files)
-    assert note != "", "a rotation must not read as nothing-to-deploy"
-    assert "secret_rotation.py consumers" in note, (
-        "the note must name the RUNNABLE resolver, like both sibling notes do, not just say a "
-        "secret changed -- an operator who cannot resolve the consumers is where PR #695 was "
-        "already left. `consumers ruleset_drift_push_token` prints that PR's two missing "
-        "deploys, one per plane"
+    """A secret's value lives in no role's template, so its rotation derives no tag."""
+    files = [f"{VALUES_PATH}ruleset_drift_push_token.sops.env", "prek.toml"]
+    assert land_tags.derive(files, changed_files=2) == ([], "pr")
+    assert "`ruleset_drift_push_token`" in land_tags.plane_note(files), (
+        "a rotation must not read as nothing-to-deploy"
     )
 
 
@@ -270,14 +250,9 @@ def test_a_pr_without_secrets_is_clean():
 
 
 def test_a_secrets_rotation_beside_a_service_is_flagged():
-    """The harder silence, the same shape as the setup-plane mixed case.
-
-    sonarr really deploys, so the verdict would otherwise read `settled`. A PR shipping secrets.yml
-    WITH one consuming template still cannot show the secret's OTHER consumers, so the note must
-    survive a non-empty tag list.
-    """
+    """sonarr really deploys, so without the note the verdict would read `settled`."""
     files = [
-        "secrets/secrets.yml",
+        f"{VALUES_PATH}mqtt_password.sops.env",
         "k8s/roles/sonarr/templates/deployment.yaml.j2",
     ]
     tags, _ = land_tags.derive(files, changed_files=2)

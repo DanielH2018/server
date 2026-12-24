@@ -37,8 +37,8 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
   such verdict. The directory also holds queued Discord posts, and the ledger and outcomes of the
   retired fake-remux jobs, which the operator keeps. The config stays beside it under the same
   name.
-- **The config is a link into `/run/homelab-secrets`.** A host SOPS file that lacks the webhook
-  leaves the link dangling. The unit's `AssertPathExists=` then fails the start, and the heartbeat
+- **The config is a link into `/run/homelab-secrets`.** A host whose package lacks the
+  webhook's secret leaves the link dangling. The unit's `AssertPathExists=` then fails the start, and the heartbeat
   reports the state file aging.
 - **To check files by hand, run the installed script with `--dry-run` and a path:**
   `/usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py --dry-run <file or directory>`.

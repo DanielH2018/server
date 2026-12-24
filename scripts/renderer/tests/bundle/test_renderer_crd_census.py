@@ -26,11 +26,10 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, RoleDefaults, role_defaults
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
+from renderer.renderer_lib.bundle import KUSTOMIZATION
 from lib.k8s_roles import k8s_tags
 from lib.tag_kinds import split_kind
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CRD = (
     "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n"
     "metadata:\n  name: {name}\n"
@@ -78,11 +77,7 @@ def pruned_crds(
 
 
 def _render(out: Path, tmp_path: Path, roles: list[str] | None = None) -> dict:
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
-    code = homelab_render.cluster(
-        out, roles, None, render=placeholder_renderer(), cluster_file=cluster_file
-    )
+    code = homelab_render.cluster(out, roles, None, render=placeholder_renderer())
     assert code == RENDER_OK
     return {
         d.name: {

@@ -206,7 +206,7 @@ def _rendered(roles, value: str) -> dict[str, bytes]:
         "sonarr": {"x.yaml": configmap},
         "sonarr-deferred": {"x.yaml": configmap},
     }
-    files = render_bundle(directories, {}, ["sonarr"], "10m", "x=ENC[y]\n", roles=roles)
+    files = render_bundle(directories, {}, ["sonarr"], "10m", {}, roles=roles)
     return {path: text.encode() for path, text in files.items()}
 
 
@@ -299,7 +299,7 @@ def test_the_first_bundle_carrying_cluster_vars_expects_its_status():
     }
     target = {
         path: text.encode()
-        for path, text in render_bundle({}, {}, [], "10m", "x=ENC[y]\n").items()
+        for path, text in render_bundle({}, {}, [], "10m", {}).items()
     }
     expected = vp.expected_set(target, prod)
     assert (expected.names, expected.widened) == (

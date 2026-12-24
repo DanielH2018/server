@@ -33,7 +33,7 @@ CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 KNOWN_ENTRIES = {
     "scripts/deploy_tools/promote.py",
     "scripts/renderer/homelab_render.py",
-    "scripts/secrets_mgmt/cluster_vars.py",
+    "scripts/secrets_mgmt/secret.py",
     "scripts/validate/render_diff_gates.py",
     "scripts/validate/cluster_pins.py",
     "scripts/validate/k3s_binary_sum.py",

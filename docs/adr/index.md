@@ -66,7 +66,7 @@ wrong is worth more than the record of one that did not.
 | [0019](0019-fact-support-stops-at-the-repo-store.md) | Fact support stops at the repo store, and the lock carries its own retirement test | Accepted | 2026-10-10 |
 | [0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | Flux applies the cluster from a promoted artifact | Accepted | 2026-10-12 |
 | [0021](0021-the-host-package-builder-trusts-master-plus-green-ci.md) | The host-package builder trusts master plus green CI, and checks no signature | Accepted | 2026-10-14 |
-| [0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) | The cluster decrypts its own file with its own key, and never secrets.yml | Accepted | 2026-10-15 |
+| [0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) | The cluster decrypts its own file with its own key, and never secrets.yml | Accepted, superseded in part by ADR-0053 | 2026-10-15 |
 | [0023](0023-fact-support-is-a-diff-notice.md) | Fact support is a diff notice, and the lock is retired | Accepted | 2026-10-17 |
 | [0024](0024-code-scanning-is-off.md) | Code scanning is off | Accepted | 2026-10-18 |
 | [0025](0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | SUC upgrades k3s, and `homelab-k3s-restart` restarts it | Accepted | 2026-10-24 |
@@ -97,6 +97,7 @@ wrong is worth more than the record of one that did not.
 | [0050](0050-the-vault-connector-route-admits-only-anthropics-egress.md) | The vault connector's public route admits only Anthropic's egress | Accepted | 2026-12-10 |
 | [0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | A design finding is graded by what leaving the code costs, and keeps the medium floor | Accepted | 2026-12-18 |
 | [0052](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | daniel-pi runs its own WireGuard and no Docker, and stays out of the cluster | Accepted | 2026-12-22 |
+| [0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) | Each secret has one file, encrypted to the machines that read it | Accepted | 2026-12-24 |
 
 ## The long-form behind a record
 

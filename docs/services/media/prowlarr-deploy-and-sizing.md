@@ -43,7 +43,7 @@ works and the measurements behind flaresolverr's sizes.
 - **The seed also runs once per revision, as a gate Job.** `flux_cronjob_gates` copies the
   `jobTemplate` into `prowlarr-verify` as `prowlarr-app-keys-deploy-gate-<spec digest8>`. The
   copy's role digest renames it on every prowlarr revision, and the `jobTemplate` embeds the
-  `cluster-vars.source` digest of the three keys, so a key rotation renames it too.
+  ciphertext digest of the three keys, so a key rotation renames it too.
   `flux_verify_after` holds `prowlarr-verify` until sonarr, radarr and Lidarr are Ready.
 - **The next hourly run repairs a `prowlarr-config` revert.** The revert changes no render, so
   the gate does not run after it. The scheduled run writes back any stale key the snapshot

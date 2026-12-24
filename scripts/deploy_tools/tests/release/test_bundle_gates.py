@@ -1,8 +1,8 @@
 """`promote.py check-bundle`'s source, host and no-stub gates, each a clean and flagged pair.
 
 Every fixture bundle publishes bento-pdf with a copy of its rendered routes
-(`_bundle_fixtures.py`), against a fixture inventory and a fixture `secrets.yml` that holds
-the key names only, as SOPS leaves them.
+(`_bundle_fixtures.py`), against a fixture inventory and a fixture `secrets/` directory whose
+files are empty, because the gates read the names only.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_bundle_gates.py
 """
@@ -14,6 +14,7 @@ import pytest
 from _bundle_fixtures import bundle, route
 
 from deploy_tools import bundle_gates
+from lib import secret_store
 from lib.estate import Inventory
 from renderer.renderer_lib.bundle import write_bundle
 
@@ -31,9 +32,10 @@ secretGenerator:
 @pytest.fixture
 def inputs(tmp_path):
     """A fixture `secrets/` directory and shared vars, as gate keyword arguments."""
-    (tmp_path / "secrets.yml").write_text(
-        "domain: ENC[x]\nemail: ENC[x]\nsops:\n  version: 3\n"
-    )
+    for name in ("domain", "email"):
+        path = secret_store.value_file(name, tmp_path)
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
     estate_vars = tmp_path / "estate-vars.yml"
     estate_vars.write_text(f"domain: {DOMAIN}\n")
     inventory = Inventory(
@@ -240,6 +242,8 @@ def test_a_stub_value_in_a_configmap_is_flagged(tmp_path, inputs):
     ]
 
 
-def test_a_secrets_file_with_no_key_fails_every_gate(tmp_path, inputs):
-    (tmp_path / "secrets.yml").write_text("sops:\n  version: 3\n")
-    assert _gates(tmp_path, inputs, _bento()) == [f"gates: {tmp_path} names no secret"]
+def test_a_secrets_directory_with_no_secret_fails_every_gate(tmp_path, inputs):
+    empty = tmp_path / "empty"
+    assert _gates(tmp_path, {**inputs, "secrets_dir": empty}, _bento()) == [
+        f"gates: {empty} names no secret"
+    ]

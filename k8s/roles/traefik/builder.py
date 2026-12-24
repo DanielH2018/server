@@ -76,7 +76,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
 
     The key comes from the `traefik-precheck` Secret, not from `traefik-crowdsec`, which is in
     `traefik` and has not applied when this Job runs. The spec carries the key's
-    `cluster-vars.source` digest, so a rotation renames the Job and Flux runs it again: a Job
+    ciphertext digest, so a rotation renames the Job and Flux runs it again: a Job
     that kept its name would satisfy `dependsOn` with the previous key's pass.
 
     `traefik_k8s_bouncer_key_precheck` switches the Job; its `DECIDED:` comment in the

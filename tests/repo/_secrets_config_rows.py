@@ -1,13 +1,12 @@
 """Census rows over the secrets configs, and over the written commands that open a secret.
 
-The configs are `.gitleaks.toml`, `secrets/.sops.yaml` and `.gitattributes`.
+The configs are `.gitleaks.toml` and `secrets/.sops.yaml`.
 `test_census_rows_roles.py` runs the rows. A row parses its file in its offence, and its red half
 is a small document that breaks the one property the row holds.
 """
 
 import re
 import tomllib
-from fnmatch import fnmatch
 
 import yaml
 from _row_table import Census, Subject, tracked
@@ -15,11 +14,12 @@ from lib import secret_store, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 
-GITATTRIBUTES = ".gitattributes"
 GITLEAKS = ".gitleaks.toml"
 _RUNBOOK = "docs/recovery/break-glass.md"
-_ANCHORED = (r"^secrets/secrets\.yml$", r"^secrets/cluster-vars\.sops\.env$")
-_HOST_FILE = "secrets/hosts/daniel-server.sops.yaml"
+_ANCHORED = (
+    r"^secrets/values/[^/]+\.sops\.(env|bin)$",
+    r"^out/cluster/cluster-vars/[^/]+\.sops\.env$",
+)
 _PACKAGE_DIR = "usr/lib/homelab/secrets"
 
 
@@ -53,24 +53,13 @@ def _unanchored_paths(subject: Subject) -> list[str]:
     return found
 
 
-def _decrypts_a_value_file(subject: Subject) -> list[str]:
-    parts = "secrets/values/a_token.sops.env".split("/")
-    tails = ["/".join(parts[i:]) for i in range(len(parts))]
-    return [
-        line
-        for line in subject.text.splitlines()
-        if "diff=sops" in line.split()[1:]
-        and any(fnmatch(tail, line.split()[0].lstrip("/")) for tail in tails)
-    ]
-
-
 def _named_secrets(subject: Subject) -> list[tuple[str, str]]:
     """Each `(secret, file)` a one-line command names."""
     return [
         (name[1], path[0])
         for line in subject.text.splitlines()
         if (name := re.search(r"""'\["([a-z0-9_]+)"\]'""", line))
-        and (path := re.search(r"secrets/[\w./-]+\.(yml|yaml|env)", line))
+        and (path := re.search(r"secrets/[\w./-]+\.(yml|yaml|env|bin)", line))
     ]
 
 
@@ -79,7 +68,7 @@ def _opens_another_file(subject: Subject) -> list[str]:
     return [
         f"{path} does not hold {name}"
         for name, path in _named_secrets(subject)
-        if name not in held or REPO / path != secret_store.file_of(name)
+        if name not in held or REPO / path != secret_store.value_file(name)
     ]
 
 
@@ -197,7 +186,7 @@ SECRETS_CONFIG_ROWS = (
         name="gitleaks-allowlist-paths-are-anchored",
         reason=(
             "gitleaks searches an allowlist `paths` regex rather than matching it against the "
-            "whole path. An unanchored entry for `secrets.yml` also exempts `secrets.yml.bak` and a "
+            "whole path. An unanchored entry for a secret's file also exempts its `.bak` and a "
             "copy under another directory, and a plaintext secret committed there goes unscanned. "
             "The SOPS-ciphertext entries matter most, because each exempts a file from every rule. "
             "Each regex starts with `^` and ends with `$`. The row also names the `secrets` and "
@@ -206,66 +195,19 @@ SECRETS_CONFIG_ROWS = (
         files=lambda: [GITLEAKS],
         offence=_unanchored_paths,
         red=(
-            *(
-                _toml(*_ANCHORED, bad)
-                for bad in (r"secrets/secrets\.yml", r"^a", r"a$")
-            ),
+            *(_toml(*_ANCHORED, bad) for bad in (r"secrets/values/", r"^a", r"a$")),
             _toml(_ANCHORED[0]),
         ),
         green=(_toml(*_ANCHORED),),
-    ),
-    Census(
-        name="gitleaks-per-host-sops-entry-exempts-one-host-file",
-        reason=(
-            "The per-host SOPS entry exempts a host's ciphertext file and nothing beside it: not "
-            "a `.bak` copy, a file without `.sops`, or one in a subdirectory. Each is a place a "
-            "plaintext secret could be committed unscanned."
-        ),
-        files=lambda: [GITLEAKS],
-        offence=_exempts_only(
-            "secrets/hosts",
-            (_HOST_FILE,),
-            (
-                f"{_HOST_FILE}.bak",
-                "secrets/hosts/daniel-server.yaml",
-                "secrets/hosts/sub/daniel-server.sops.yaml",
-            ),
-        ),
-        red=(
-            _toml(r"secrets/hosts/[^/]+\.sops\.yaml"),
-            _toml(r"^secrets/hosts/x\.sops\.yaml$"),
-        ),
-        green=(_toml(r"^secrets/hosts/[^/]+\.sops\.yaml$"),),
-    ),
-    Census(
-        name="gitleaks-package-entry-exempts-one-package-host-file",
-        reason=(
-            "A package root is scanned as `gitleaks dir .`, so its paths start at `usr/` (H4.1c). "
-            "The package entry exempts a root's host ciphertext file and nothing beside it: not "
-            "a `.bak` copy, a file in a subdirectory, or the same path under another prefix."
-        ),
-        files=lambda: [GITLEAKS],
-        offence=_exempts_only(
-            "usr/lib/homelab",
-            (f"{_PACKAGE_DIR}/daniel-server.sops.yaml",),
-            (
-                f"{_PACKAGE_DIR}/daniel-server.sops.yaml.bak",
-                f"{_PACKAGE_DIR}/sub/daniel-server.sops.yaml",
-                f"etc/{_PACKAGE_DIR}/daniel-server.sops.yaml",
-            ),
-        ),
-        red=(
-            _toml(r"usr/lib/homelab/secrets/[^/]+\.sops\.yaml"),
-            _toml(r"^usr/lib/homelab/x$"),
-        ),
-        green=(_toml(r"^usr/lib/homelab/secrets/[^/]+\.sops\.yaml$"),),
     ),
     Census(
         name="gitleaks-value-file-entries-exempt-one-secrets-own-file",
         reason=(
             "The entries for a secret's own file exempt that ciphertext file, in the tree and "
             "in a package root, and nothing beside it: not a `.bak` copy, a file without "
-            "`.sops`, or one in a subdirectory."
+            "`.sops`, one in a subdirectory, or the same path under another prefix. Each is a "
+            "place a plaintext secret could be committed unscanned. A package root is scanned "
+            "as `gitleaks dir .`, so its paths start at `usr/`."
         ),
         files=lambda: [GITLEAKS],
         offence=_exempts_only(
@@ -281,6 +223,7 @@ SECRETS_CONFIG_ROWS = (
                 "secrets/values/a_key.bin",
                 "secrets/values/sub/a_token.sops.env",
                 f"{_PACKAGE_DIR}/values/a_token.env",
+                f"etc/{_PACKAGE_DIR}/values/a_token.sops.env",
             ),
         ),
         red=(
@@ -295,38 +238,22 @@ SECRETS_CONFIG_ROWS = (
         ),
     ),
     Census(
-        name="git-diff-shows-a-secrets-own-file-encrypted",
-        reason=(
-            "`diff=sops` makes `git diff` print plaintext. The operator chose it for "
-            "`secrets.yml` only (2026-12-23): the name of a secret's own file already says which "
-            "secret changed, so a decrypted diff would add nothing but the value."
-        ),
-        files=lambda: tracked("*.gitattributes"),
-        offence=_decrypts_a_value_file,
-        red=(
-            Subject(GITATTRIBUTES, "secrets/** diff=sops\n"),
-            Subject(GITATTRIBUTES, "secrets/values/* text diff=sops\n"),
-            Subject("secrets/.gitattributes", "*.sops.env diff=sops\n"),
-        ),
-        green=(Subject(GITATTRIBUTES, "* text=auto\nsecrets/secrets.yml diff=sops\n"),),
-        must_find=frozenset({GITATTRIBUTES}),
-        count=lambda subject: subject.text.count("diff=sops"),
-    ),
-    Census(
         name="a-written-command-opens-the-file-that-holds-its-secret",
         reason=(
             "A runbook command such as `sops -d --extract '[\"<name>\"]' <file>` names one secret "
-            "and one file. `secret.py move` and a retirement both change where a secret is, and "
-            "the command then fails for the operator in the middle of a recovery."
+            "and one file. A rename, a retirement and a change of format each change which file "
+            "that is, and the command then fails for the operator in the middle of a recovery."
         ),
         files=lambda: tracked("*.md", "*.py", "*.sh", ":!docs/archive", ":!*/tests/*"),
         offence=_opens_another_file,
         red=(
             Subject(
-                _RUNBOOK, "sops -d --extract '[\"no_such\"]' secrets/secrets.yml\n"
+                _RUNBOOK,
+                "sops -d --extract '[\"no_such\"]' secrets/values/no_such.sops.env\n",
             ),
             Subject(
-                _RUNBOOK, "sops set secrets/hosts/x.yaml '[\"longhorn_b2_endpoint\"]'\n"
+                _RUNBOOK,
+                "sops -d --extract '[\"longhorn_b2_endpoint\"]' secrets/values/x.sops.env\n",
             ),
         ),
         green=(
@@ -363,11 +290,10 @@ SECRETS_CONFIG_ROWS = (
             "SOPS takes the first creation rule whose `path_regex` matches, and the generic rule "
             "also matches every cluster manifest. A cluster rule moved below it stops applying "
             "without an error, and the next manifest is encrypted without the cluster key. A cluster "
-            "key added to the generic rule hands the cluster `secrets.yml` (ADR-0022). Neither "
+            "key added to the generic rule hands the cluster every secret (ADR-0022). Neither "
             "mistake shows until the cluster fails to decrypt, or never fails at all. The row names "
             "no key, so rotating the cluster key or a host key needs no change here. It does not "
-            "compare a real file's recipients against its rule: `cluster_vars.py check` (slice "
-            "D3.2a) owns that."
+            "compare a real file's recipients against its rule: `secret.py check` owns that."
         ),
         files=lambda: [SOPS_CONFIG],
         offence=_cluster_rule_problems,

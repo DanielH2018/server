@@ -265,7 +265,7 @@ def test_the_cron_env_allowlist_is_still_exported():
 
 
 def test_the_audit_watches_the_gh_token_docs_refresh_depends_on():
-    """docs-refresh authenticates with a `gh` OAuth token that is not in secrets.yml and not in
+    """docs-refresh authenticates with a `gh` OAuth token that has no secret file and no row in
     the rotation registry, so nothing else watches it. Revoked, the cron keeps running, fails at
     `gh pr create`, and stops publishing silently."""
     text = read(ROTATION_AUDIT)

@@ -252,11 +252,11 @@ entry = "uv run --frozen zizmor --no-progress --no-online-audits"
 language = "system"
 files = "^\\.github/(workflows/[^/]+|actions/[^/]+/action)\\.ya?ml$"
 
-# Read-only: reads plaintext key NAMES only, never decrypts a value, so it is CI-safe.
+# Read-only: reads the secrets' NAMES only, never decrypts a value, so it is CI-safe.
 [[repos.hooks]]
 id = "secret-rotation-registry-sync"
 priority = 100
-name = "Secret-rotation registry in sync with secrets.yml"
+name = "Secret-rotation registry in sync with secrets/values/"
 entry = "uv run --frozen python scripts/secrets_mgmt/secret_rotation.py audit --check"
 language = "system"
 pass_filenames = false
@@ -264,17 +264,7 @@ pass_filenames = false
 # rest is the import closure of `audit --check`.
 files = "^(secrets/.*|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_codes|git|json_types|k8s_lookups|repo_paths|role_paths|secret_store|yaml_fast)\\.py)$"
 
-# Only `cluster_vars.py write` writes these files, so the hook runs checks needing no render or key.
-[[repos.hooks]]
-id = "cluster-vars-ciphertext"
-priority = 100
-name = "Cluster SOPS files are ciphertext written by cluster_vars.py"
-entry = "uv run --frozen python scripts/secrets_mgmt/cluster_vars.py check --no-render --base HEAD"
-language = "system"
-pass_filenames = false
-files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host_lib\\.py$|scripts/(lib|renderer|secrets_mgmt)/.+\\.py$|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py$)"
-
-# Renders the cluster only when a file exists under secrets/values/, to know who reads each.
+# Renders the cluster to know who reads each secret, and needs no key.
 [[repos.hooks]]
 id = "secret-values"
 priority = 100
@@ -323,7 +313,7 @@ name = "Role At a glance blocks match their sources"
 entry = "uv run --frozen python scripts/docs/gen_role_glance.py --fix"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|scripts/renderer/builders/.*|scripts/renderer/shadow_diff\\.py|hosts/components/.*|hosts/[^/]+/package\\.yml|hosts/packages/.*|secrets/secret_rotation\\.yml|scripts/(docs|lib)/.*\\.py|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/secrets_mgmt/cluster_vars_check\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|scripts/renderer/builders/.*|scripts/renderer/shadow_diff\\.py|hosts/components/.*|hosts/[^/]+/package\\.yml|hosts/packages/.*|secrets/secret_rotation\\.yml|scripts/(docs|lib)/.*\\.py|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py)$"
 
 # Fails like a formatter so the author stages the fragment and commits again.
 [[repos.hooks]]
@@ -495,8 +485,7 @@ files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Docker
 # every docs-only commit this hook, and the edit that usually breaks the row deletes a macro
 # template, which `.j2` already gates.
 #
-# `test_cluster_vars_tree.py` stays out: it takes 11-12s because it renders every flux-owned
-# role, and its only repair, `cluster_vars.py write`, is operator-only.
+# `test_secrets_tree.py` stays out, because the `secret-values` hook runs the same check.
 #
 # CI skips it, because its `pytest` job runs the same files. That job's checkout is not shallow
 # (`fetch-depth: 0`), so the ratchet's allowlist comparison runs there too, against the merge

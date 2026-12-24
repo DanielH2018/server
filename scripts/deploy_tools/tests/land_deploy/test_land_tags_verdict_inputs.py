@@ -6,7 +6,7 @@ Two questions:
 * `service_tags_at` -- which tags exist AT A REF. Asked of a checkout, a role the
   PR itself registers reads as UNREGISTERED, which is what a role nobody registered reads as
   too, so the landing prints the expensive remedy for work one `--tags` run does.
-* `plane_note` on a rotation -- where every k8s reader of a changed key gets the new value.
+* `plane_note` on a rotation -- which changed secrets have a copy no deploy reaches.
 
 Its own module rather than test_land_tags.py: that file pins the DERIVATION against a fixture
 and patches `declared_tags` away, while these read real git and the real remediation text.
@@ -14,8 +14,8 @@ and patches `declared_tags` away, while these read real git and the real remedia
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_tags_verdict_inputs.py
 """
 
-import functools
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -24,8 +24,8 @@ from deploy_tools.land_lib import land_tags
 from lib import secret_store
 from lib.git_testing import commit, git_out, init_repo
 from lib.repo_paths import REPO
+from lib.role_paths import VALUES_PATH
 from deploy_tools.land_lib import tools
-from secrets_mgmt.stale_copies import unapplied_keys
 
 # A retired role is DELETED and the same PR names its tag here, as a RENAME does for its old tag; an
 # entry lasts one PR.
@@ -122,112 +122,54 @@ def test_this_repo_at_head_agrees_with_its_own_working_tree():
     assert lost <= RETIRED_TAGS, sorted(lost - RETIRED_TAGS)
 
 
-@pytest.mark.parametrize(
-    "files",
-    [
-        ["secrets/secrets.yml"],
-        [
-            "secrets/secrets.yml",
-            "k8s/roles/authelia/templates/config/configuration.yml.j2",
-        ],
-        ["secrets/secrets.yml", "hosts/components/checkout-sync/component.yml"],
-    ],
-    ids=["secrets-only", "beside-a-k8s-role", "beside-a-host-package"],
-)
-def test_a_secrets_rotation_sends_every_k8s_reader_through_cluster_vars(files):
-    """Whatever else the range carries, every k8s reader gets the value through cluster-vars."""
-    note = land_tags.plane_note(files)
-    assert "cluster_vars.py write" in note
-    assert "secret-readers:" not in note
-    assert "this landing waits on that apply" not in note
+# plane_note: which rotated secrets a deploy cannot finish
 
 
-# plane_note with the PR's range: only the keys the landing leaves stale
+@pytest.fixture
+def rotation(tmp_path):
+    """`rotation(*names)`: (repo, the PR's files, its range) after one commit rotated `names`.
 
-
-def test_a_rotation_that_refreshed_every_copy_owes_no_hand():
-    note = land_tags.plane_note(
-        ["secrets/secrets.yml"], "a1..b2", read_stale=lambda old, new, deployed: {}
-    )
-    assert note == ""
-
-
-def test_a_rotation_names_only_the_keys_left_stale():
-    stale = {"sonarr_api_key": "Bazarr's config holds a copy no deploy reaches"}
-    note = land_tags.plane_note(
-        ["secrets/secrets.yml"], "a1..b2", read_stale=lambda old, new, deployed: stale
-    )
-    assert "`sonarr_api_key`: Bazarr's config holds a copy" in note
-    assert "regenerate it with `cluster_vars.py write`" not in note
-
-
-def test_a_change_to_a_secrets_own_file_alone_reaches_the_note():
-    stale = {"mqtt_password": "no deploy reaches its copy in Home Assistant"}
-    note = land_tags.plane_note(
-        ["secrets/values/mqtt_password.sops.env"],
-        "a1..b2",
-        read_stale=lambda old, new, deployed: stale,
-    )
-    assert "`mqtt_password`: no deploy reaches" in note
-
-
-def test_a_range_git_cannot_read_keeps_the_blanket_note():
-    note = land_tags.plane_note(["secrets/secrets.yml"], "0000000..1111111")
-    assert note == land_tags.plane_note(["secrets/secrets.yml"])
-
-
-# plane_note over a real range: an added key nobody reads owes nothing
-
-# Stand-in ciphertexts: nothing here decrypts, so only whether a string changed matters.
-_OLD, _NEW = "ENC[AES256_GCM,data:old,type:str]", "ENC[AES256_GCM,data:new,type:str]"
-
-
-def _store(**values: str) -> str:
-    return "".join(f"{k}: {v}\n" for k, v in values.items()) + "sops:\n  version: 3\n"
-
-
-def _landed_note(tmp_path, before: dict, after: dict) -> str:
-    """`plane_note` for a PR moving the store from `before` to `after`.
-
-    A k8s role reads `pod_token`, whose copy in the cluster file stays at `_OLD`, and
-    daniel-box's package reads `box_secret`.
+    A k8s role reads `pod_token` and `sonarr_api_key`, daniel-box's package reads `box_token`,
+    and nothing reads `ui_login`. The ciphertexts are stand-ins.
     """
     repo = init_repo(tmp_path / "repo")
+
+    def sealed(value: str, *names: str) -> dict[str, str]:
+        return {
+            f"{VALUES_PATH}{name}{secret_store.SUFFIX}": f"{name}=ENC[{value}]\n"
+            for name in names
+        }
+
     readers = {
-        "k8s/roles/sonarr/templates/secret.yaml.j2": "a: {{ pod_token }}\n",
-        "secrets/cluster-vars.source": f"pod_token {secret_store.digest(_OLD)}\n",
-        "hosts/daniel-box/package.yml": "credentials:\n  - box_secret\n",
+        "k8s/roles/sonarr/templates/secret.yaml.j2": "{{ pod_token }} {{ sonarr_api_key }}\n",
+        "hosts/daniel-box/package.yml": "credentials:\n  - box_token\n",
     }
-    old = commit(repo, "before", **readers, **{"secrets/secrets.yml": _store(**before)})
-    new = commit(repo, "after", **{"secrets/secrets.yml": _store(**after)})
-    return land_tags.plane_note(
-        ["secrets/secrets.yml"],
-        f"{old}..{new}",
-        read_stale=functools.partial(unapplied_keys, repo=str(repo)),
-        repo=str(repo),
-    )
+    held = sealed("old", "pod_token", "sonarr_api_key", "box_token", "ui_login")
+    old = commit(repo, "before", **readers, **held)
+
+    def rotate(*names: str) -> tuple[Path, list[str], str]:
+        files = sealed("new", *names)
+        return repo, list(files), f"{old}..{commit(repo, 'after', **files)}"
+
+    return rotate
 
 
-def test_a_pr_adding_only_unreferenced_keys_owes_nothing(tmp_path, capsys):
-    note = _landed_note(
-        tmp_path,
-        {"pod_token": _OLD},
-        {"pod_token": _OLD, "sports_db_reader_password": _NEW},
-    )
-    assert note == ""
-    assert "`sports_db_reader_password`" in capsys.readouterr().out
+def test_a_rotation_every_reader_gets_from_the_deploy_owes_no_hand(rotation):
+    repo, files, range_ = rotation("pod_token", "box_token")
+    assert land_tags.plane_note(files, range_, repo=repo) == ""
 
 
-def test_a_pr_adding_a_key_a_host_reads_still_owes_a_hand(tmp_path):
-    before = {"pod_token": _OLD}
-    note = _landed_note(tmp_path, before, before | {"box_secret": _NEW})
-    assert "`box_secret`:" in note
+def test_a_rotation_names_only_the_secrets_no_deploy_reaches(rotation):
+    repo, files, range_ = rotation("pod_token", "sonarr_api_key", "ui_login")
+    note = land_tags.plane_note(files, range_, repo=repo)
+    assert "`sonarr_api_key`: no deploy reaches its copy in Bazarr's config" in note
+    assert "`ui_login`: no file in the tree reads it" in note
+    assert "docs/deploy/secret-rotation.md" in note
+    assert "pod_token" not in note
 
 
-@pytest.mark.parametrize(
-    "changed", ["pod_token", "ui_login_password"], ids=["referenced", "unreferenced"]
-)
-def test_a_pr_changing_an_existing_key_still_owes_a_hand(tmp_path, changed):
-    before = {"pod_token": _OLD, "ui_login_password": _OLD}
-    note = _landed_note(tmp_path, before, before | {changed: _NEW})
-    assert f"`{changed}`:" in note
+@pytest.mark.parametrize("range_", ["", "0000000..1111111"], ids=["none", "unreadable"])
+def test_without_a_range_git_can_read_every_touched_secret_is_named(rotation, range_):
+    repo, files, _ = rotation("pod_token")
+    note = land_tags.plane_note(files, range_, repo=repo)
+    assert "`pod_token`: not compared with the value before it" in note

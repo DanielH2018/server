@@ -27,7 +27,7 @@ def _is_module(path: str) -> bool:
 
 def _changes(repo: Path, base: str) -> list[tuple[str, str, str]]:
     """Each changed path as (status letter, its path at ``base``, its path in the tree)."""
-    out = git("diff", "--no-textconv", "--name-status", "-M", base, cwd=repo).stdout
+    out = git("diff", "--name-status", "-M", base, cwd=repo).stdout
     rows = (line.split("\t") for line in out.splitlines())
     return [(status[0], paths[0], paths[-1]) for status, *paths in rows]
 
@@ -35,9 +35,7 @@ def _changes(repo: Path, base: str) -> list[tuple[str, str, str]]:
 def _net_lines(repo: Path, base: str) -> tuple[int, int]:
     """The net lines the branch adds outside tests and docs, and the net lines in tests."""
     code = tests = 0
-    out = git(
-        "diff", "--no-textconv", "--numstat", "--no-renames", base, cwd=repo
-    ).stdout
+    out = git("diff", "--numstat", "--no-renames", base, cwd=repo).stdout
     for added, deleted, path in (line.split("\t") for line in out.splitlines()):
         if added == "-" or is_doc(path):
             continue

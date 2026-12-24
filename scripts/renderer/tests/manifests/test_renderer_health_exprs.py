@@ -15,7 +15,6 @@ from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.ordering import NO_ORDERING
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 WITH = """\
 flux_timeout: 100m
@@ -40,7 +39,7 @@ def _spec(roles, tag: str) -> dict:
         {},
         ["with", "without"],
         TIMEOUT,
-        DOTENV,
+        {},
         (),
         NO_ORDERING,
         roles=roles,

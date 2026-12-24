@@ -110,9 +110,9 @@ tests:
               summary: 'daniel-box: the secret-rotation audit reported a failure.'
               description: >-
                 secret-rotation-audit.sh on daniel-box exited non-zero: a secret is past its
-                rotation window, a secret in secrets.yml is missing from the registry, a
-                registry tier has no cadence, or the gh CLI token is not authenticated. Run
-                `secret_rotation.py audit` to read which.
+                rotation window, a secret is missing from the registry, a registry tier has no
+                cadence, or the gh CLI token is not authenticated. Run `secret_rotation.py audit`
+                to read which.
   - interval: 1h
     input_series:
       - series: 'homelab_check_success{check="recovery-kit", instance="daniel-box", job="node", origin="daniel-box"}'

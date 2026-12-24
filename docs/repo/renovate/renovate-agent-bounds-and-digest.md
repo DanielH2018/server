@@ -327,7 +327,7 @@ ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also r
 
 ## Arming it
 
-`host_secrets.py check` fails while no file holds one of the credentials. To arm the agent:
+The host package's render fails while no file holds one of the credentials. To arm the agent:
 
 1. Create a fine-grained token for the repo with exactly the permissions above.
 2. Run `claude setup-token`.

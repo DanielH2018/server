@@ -111,7 +111,7 @@ FLAGGED = [
     "uv run python scripts/secrets_mgmt/secret_rotation.py record x 2026-01-01",
     'python3 -c \'open("x", "w")\'',
     "uv run pytest tests/repo -q",
-    "cp secrets/secrets.yml /tmp/copy.yml",
+    "cp secrets/values/sonarr_api_key.sops.env /tmp/copy.yml",
     # A write inside a substitution or an ssh remote command.
     "cat $(rm -rf x)",
     "ssh daniel-server 'rm -rf /srv/x'",
@@ -201,7 +201,10 @@ def test_the_same_write_from_a_writing_agent_is_clean(agent):
 
 def test_a_read_only_agents_write_to_a_protected_file_is_denied_not_asked():
     """Arm 1 would ask for this write; the read-only arm runs first and denies it."""
-    assert _mod.decision(_payload("echo x >> secrets/secrets.yml"))[0] == "deny"
+    assert (
+        _mod.decision(_payload("echo x >> secrets/values/sonarr_api_key.sops.env"))[0]
+        == "deny"
+    )
 
 
 def test_the_set_is_derived_from_the_frontmatter_key(tmp_path):

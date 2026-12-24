@@ -26,7 +26,6 @@ from _k8s_render import pod_spec
 from _property_table import Property
 from render_share import shared_value
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.ordering import Ordering
 
 _WORKLOADS = frozenset({"Deployment", "StatefulSet"})
@@ -69,14 +68,11 @@ def _render() -> tuple[tuple[str, str, dict], ...]:
     tags = sorted(tag for tag, own in found.items() if own.prepull_timeout)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        cluster_file = root / CLUSTER_VARS_FILE
-        cluster_file.write_text("")
         out = root / "out"
         code = homelab_render.cluster(
             out,
             tags,
             None,
-            cluster_file=cluster_file,
             ordering=Ordering,
         )
         assert code == RENDER_OK, f"the Flux render of {tags} exited {code}"

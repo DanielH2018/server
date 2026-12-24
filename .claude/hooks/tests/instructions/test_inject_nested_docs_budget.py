@@ -73,7 +73,7 @@ def test_an_outlined_doc_is_not_sent_again(repo):
 def test_the_secrets_rule_is_whole_on_a_grep_after_the_budget_is_spent(repo):
     (repo / ".claude" / "rules" / "secrets.md").write_text(SECRETS_RULE)
     _spend_the_budget(repo)
-    context, chosen = _build(repo, "grep -c sops secrets/secrets.yml")
+    context, chosen = _build(repo, "grep -c sops secrets/values/a.sops.env")
     assert [d for d, _ in chosen] == [".claude/rules/secrets.md"]
     assert _RULE_FILLER in context
 
@@ -138,7 +138,7 @@ def test_the_secrets_rule_and_preamble_are_charged_to_the_session(repo):
     (repo / "k8s" / "roles" / "foo" / "CLAUDE.md").write_text(
         "foo doc line with some words to fill the session budget\n" * 115
     )
-    _build(repo, "grep -c sops secrets/secrets.yml")
+    _build(repo, "grep -c sops secrets/values/a.sops.env")
     context, chosen = _mod.build_context(f"cat {FOO_FILE}", str(repo), "sess-a")
     assert [_mod._form(block) for _, _, block in chosen] == ["outline"]
     assert "foo doc line" not in context

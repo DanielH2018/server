@@ -333,7 +333,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
     DECIDED: the keys come from the `<app>-exportarr` Secrets, which each app's own render
     applies. A Secret of its own here would be a second copy of each key to keep in step.
 
-    DECIDED: the jobTemplate embeds the `cluster-vars.source` digest of the three app keys.
+    DECIDED: the jobTemplate embeds the ciphertext digest of the three app keys.
     Their Secrets render in the apps' own directories, so a rotation moves nothing in
     `cluster/prowlarr/`; the digest renames the gate Job, and the seed runs again.
 

@@ -1,192 +1,96 @@
 """Tests for the git-derived rotation dates in scripts/secrets_mgmt/git_dates.py.
 
-Every test drives a synthetic history through `RotationTools.git`, or a scratch repository, so
-nothing here reads the real repository or the encrypted store. The two halves that matter are the derivation itself
-(a value changed, versus a file merely reordered) and `advance_last_rotated`'s advance-only
-rule, which is what stops `sync` ever CREATING an overdue secret.
+The derivation runs over scratch repositories, so nothing here reads the real history or the
+encrypted store. The two halves that matter are which commits count as a rotation, and
+`advance_last_rotated`'s advance-only rule, which is what stops `sync` ever CREATING an
+overdue secret.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_git_dates.py
 """
 
 import datetime as dt
-from dataclasses import replace
+import json
 
 import pytest
-import yaml
 
-from _rotation_fakes import Fakes, build_tools
 from lib.git_testing import git, init_repo, scrubbed_env
-from secrets_mgmt.git_dates import (
-    advance_last_rotated,
-    ciphertext_rotation_dates,
-    derived_rotation_dates,
-    historical_names,
-    revived_departures,
-    undeclared_departures,
-)
+from secrets_mgmt.git_dates import advance_last_rotated, derived_rotation_dates
+from secrets_mgmt.rotation_tools import RotationTools
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
 
 
-def _history_tools(revs):
-    """A `RotationTools` whose git reads `revs`: newest-first (sha, "YYYY-MM-DD", blob)."""
-    return build_tools(Fakes(history=revs))[0]
+def _env(name: str, value: str, reader: str = "age1one") -> dict[str, str]:
+    """`name`'s file in the dotenv format, holding ciphertext that stands for `value`."""
+    lines = f"{name}=ENC[{value}]\nsops_age__list_0__map_recipient={reader}\n"
+    return {f"{name}.sops.env": lines}
 
 
-def test_derived_date_is_the_commit_that_changed_the_value():
-    tools = _history_tools(
-        [
-            ("c", "2026-08-01", {"tok": "ENC[new]"}),
-            ("b", "2026-05-01", {"tok": "ENC[old]"}),
-            ("a", "2026-01-01", {"tok": "ENC[old]"}),
-        ]
-    )
-    assert ciphertext_rotation_dates(tools)["tok"] == dt.date(2026, 8, 1)
+def _bin(name: str, value: str) -> dict[str, str]:
+    """`name`'s file in the binary format."""
+    sops = {"age": [{"recipient": "age1one"}]}
+    return {f"{name}.sops.bin": json.dumps({"data": f"ENC[{value}]", "sops": sops})}
 
 
-def test_unchanged_value_dates_to_the_oldest_revision():
-    tools = _history_tools(
-        [
-            ("b", "2026-08-01", {"tok": "ENC[same]"}),
-            ("a", "2026-01-01", {"tok": "ENC[same]"}),
-        ]
-    )
-    assert ciphertext_rotation_dates(tools)["tok"] == dt.date(2026, 1, 1)
+@pytest.fixture
+def history(tmp_path):
+    """`history(*revisions)`: the dates derived after one commit per revision.
 
-
-def test_reordering_does_not_count_as_a_rotation():
-    """A regroup rewrites most of the file's lines while changing no value.
-
-    Comparing the parsed value per key is what stops that marking every secret freshly rotated.
+    Each revision is the whole of `secrets/values/`, file name to text. The first is committed
+    on 2026-01-01, the next on 2026-02-01, and so on.
     """
-    tools = _history_tools(
-        [
-            ("b", "2026-08-01", {"b_tok": "ENC[b]", "a_tok": "ENC[a]"}),
-            ("a", "2026-01-01", {"a_tok": "ENC[a]", "b_tok": "ENC[b]"}),
-        ]
-    )
-    dates = ciphertext_rotation_dates(tools)
-    assert dates["a_tok"] == dt.date(2026, 1, 1)
-    assert dates["b_tok"] == dt.date(2026, 1, 1)
+    repo = init_repo(tmp_path / "repo")
+    values = repo / "secrets" / "values"
+
+    def dates(*revisions: dict[str, str]) -> dict[str, dt.date]:
+        for month, files in enumerate(revisions, 1):
+            values.mkdir(parents=True, exist_ok=True)
+            for path in values.iterdir():
+                path.unlink()
+            for name, text in files.items():
+                (values / name).write_text(text)
+            git(repo, "add", "-A")
+            env = scrubbed_env(GIT_AUTHOR_DATE=f"2026-{month:02}-01T12:00:00Z")
+            git(repo, "commit", "-q", "-m", str(month), "--no-gpg-sign", env=env)
+        return derived_rotation_dates(
+            RotationTools(git=lambda *args: git(repo, *args).stdout)
+        )
+
+    return dates
 
 
-def test_a_rename_is_not_a_rotation():
-    """SOPS binds a value's ciphertext to its key path, so a rename re-encrypts it.
-
-    Reject half of the `RENAMED_FROM` rule. Without it the rename commit dates the secret to
-    itself, which advances `last_rotated` to the rename and overstates the credential's
-    freshness by however long it had really been sitting there.
-    """
-    tools = _history_tools(
-        [
-            ("c", "2026-09-09", {"longhorn_b2_key_id": "ENC[rekeyed]"}),
-            ("b", "2026-05-29", {"kopia_b2_key_id": "ENC[old]"}),
-            ("a", "2026-01-01", {"kopia_b2_key_id": "ENC[older]"}),
-        ]
-    )
-    assert "longhorn_b2_key_id" not in ciphertext_rotation_dates(tools)
+@pytest.mark.parametrize("form", [_env, _bin])
+def test_the_newest_commit_that_changed_the_value_dates_the_secret(history, form):
+    assert history(
+        form("tok", "1"),
+        form("tok", "2"),
+        form("tok", "3"),
+        form("tok", "3") | _env("other_tok", "1"),
+    ) == {"tok": dt.date(2026, 3, 1)}
 
 
-def test_a_rotation_after_a_rename_is_still_derived():
-    """Accept half: once both revisions spell the key the new way, the rule is out of the path."""
-    tools = _history_tools(
-        [
-            ("d", "2026-11-02", {"longhorn_b2_key_id": "ENC[rotated]"}),
-            ("c", "2026-09-09", {"longhorn_b2_key_id": "ENC[rekeyed]"}),
-            ("b", "2026-05-29", {"kopia_b2_key_id": "ENC[old]"}),
-        ]
-    )
-    assert ciphertext_rotation_dates(tools)["longhorn_b2_key_id"] == dt.date(
-        2026, 11, 2
-    )
+@pytest.mark.parametrize(
+    "after",
+    [
+        _env("tok", "1") | _env("fresh_tok", "2"),
+        _env("renamed_tok", "2"),
+        _bin("tok", "2"),
+        _env("tok", "2", reader="age1two"),
+        {},
+    ],
+    ids=["new-secret", "rename", "new-format", "new-reader", "removal"],
+)
+def test_a_commit_that_gives_no_secret_a_new_value_dates_nothing(history, after):
+    """A rename, a new format and a new reader each encrypt the same value again."""
+    assert history(_env("tok", "1"), after) == {}
 
 
-def test_an_unrelated_new_secret_still_dates_to_its_introduction():
-    """A key absent from the older revision and NOT a recorded rename dates to where it appeared.
-
-    This is what stops `rotation_evidence` degrading into "absence is never evidence".
-    """
-    tools = _history_tools(
-        [
-            ("b", "2026-08-01", {"tok": "ENC[a]", "fresh_tok": "ENC[b]"}),
-            ("a", "2026-01-01", {"tok": "ENC[a]"}),
-        ]
-    )
-    assert ciphertext_rotation_dates(tools)["fresh_tok"] == dt.date(2026, 8, 1)
-
-
-def _stable_keys(n: int, prefix: str = "tok") -> dict[str, str]:
-    """`n` keys whose ciphertext never changes, to pad a synthetic history to realistic size."""
-    return {f"{prefix}{i}": f"ENC[stable{i}]" for i in range(n)}
-
-
-def test_reencrypt_guard_does_not_fire_on_an_ordinary_rotation():
-    """Accept half: one key of many rotating for real must still date to its own commit.
-
-    Only 1 of 10 shared keys changes here (10%), far below the 90% threshold, so the guard
-    must not suppress it.
-    """
-    stable = _stable_keys(9)
-    tools = _history_tools(
-        [
-            ("b", "2026-08-01", {"rotated": "ENC[new]", **stable}),
-            ("a", "2026-01-01", {"rotated": "ENC[old]", **stable}),
-        ]
-    )
-    assert ciphertext_rotation_dates(tools)["rotated"] == dt.date(2026, 8, 1)
-
-
-def test_reencrypt_guard_suppresses_the_reencrypt_but_finds_the_real_earlier_rotation():
-    """Reject half: a commit that changes every shared key's ciphertext is not 10 for 10 rotations.
-
-    The guard must carry the walk past it to the real, earlier rotation one commit further back — a
-    commit re-encrypted everything, but `arr_discord_webhook_url` had genuinely rotated days
-    before.
-    """
-    stable = _stable_keys(9)
-    tools = _history_tools(
-        [
-            # Whole-file re-encrypt: every shared key gets fresh ciphertext, though only "rotated"
-            # changed.
-            (
-                "d",
-                "2026-09-09",
-                {
-                    "rotated": "ENC[rekeyed]",
-                    **{k: f"{v}-rekeyed" for k, v in stable.items()},
-                },
-            ),
-            ("c", "2026-06-01", {"rotated": "ENC[real-rotation]", **stable}),
-            ("b", "2026-01-01", {"rotated": "ENC[original]", **stable}),
-        ]
-    )
-    dates = ciphertext_rotation_dates(tools)
-    assert dates["rotated"] == dt.date(2026, 6, 1)
-    assert dates["tok0"] == dt.date(2026, 1, 1)
-
-
-def test_a_key_introduced_at_a_reencrypt_commit_still_dates_to_it():
-    """A key added at a whole-file re-encrypt commit is a real introduction, not noise.
-
-    It must date to that commit — the `healthchecks_api_read_only_key` shape: a key
-    added on the same commit that re-encrypted everything else.
-    """
-    stable = _stable_keys(10)
-    tools = _history_tools(
-        [
-            (
-                "c",
-                "2026-09-09",
-                {
-                    "new_tok": "ENC[created]",
-                    **{k: f"{v}-rekeyed" for k, v in stable.items()},
-                },
-            ),
-            ("b", "2026-05-01", stable),
-        ]
-    )
-    dates = ciphertext_rotation_dates(tools)
-    assert dates["new_tok"] == dt.date(2026, 9, 9)
-    assert dates["tok0"] == dt.date(2026, 5, 1)
+def test_a_rotation_before_or_after_such_a_commit_still_counts(history):
+    assert history(
+        _env("early_tok", "1") | _env("old_tok", "1"),
+        _env("early_tok", "2") | _env("old_tok", "1"),
+        _env("early_tok", "3", reader="age1two") | _env("late_tok", "1"),
+        _env("early_tok", "3", reader="age1two") | _env("late_tok", "2"),
+    ) == {"early_tok": dt.date(2026, 2, 1), "late_tok": dt.date(2026, 4, 1)}
 
 
 def test_advance_moves_a_stale_date_forward():
@@ -210,147 +114,3 @@ def test_advance_ignores_secrets_git_has_no_date_for():
     reg = Registry({"tok": Entry("assisted", dt.date(2025, 8, 24))})
     assert advance_last_rotated(reg, {}) == []
     assert reg.entries["tok"].last_rotated == dt.date(2025, 8, 24)
-
-
-# Departed names: the tables RENAMED_FROM and RETIRED must cover
-
-_RENAMED = {"new_tok": "old_tok"}
-_RETIRED = frozenset({"dead_tok"})
-
-
-def test_historical_names_unions_every_revision():
-    """A key dropped early and one added late are both history; neither is at HEAD alone."""
-    tools = _history_tools(
-        [
-            ("c", "2026-08-01", {"late_tok": "ENC[c]"}),
-            ("b", "2026-05-01", {"mid_tok": "ENC[b]"}),
-            ("a", "2026-01-01", {"early_tok": "ENC[a]", "mid_tok": "ENC[a]"}),
-        ]
-    )
-    assert historical_names(tools) == {"early_tok", "mid_tok", "late_tok"}
-
-
-def test_a_departure_both_tables_explain_is_clean():
-    history = {"old_tok", "dead_tok", "live_tok"}
-    current = {"new_tok", "live_tok"}
-    assert (
-        undeclared_departures(history, current, renamed_from=_RENAMED, retired=_RETIRED)
-        == set()
-    )
-
-
-def test_a_rename_without_a_renamed_from_entry_is_flagged():
-    """The issue's red proof: a key renamed with no table entry is a silent clock reset."""
-    history = {"old_tok", "live_tok"}
-    current = {"new_tok", "live_tok"}
-    assert undeclared_departures(
-        history, current, renamed_from={}, retired=_RETIRED
-    ) == {"old_tok"}
-
-
-def test_a_store_holding_no_listed_departure_is_clean():
-    current = {"new_tok", "live_tok"}
-    assert revived_departures(current, renamed_from=_RENAMED, retired=_RETIRED) == set()
-
-
-def test_a_revived_listed_departure_is_flagged():
-    """A `RENAMED_FROM` source back in the store turns the live key into a rename boundary."""
-    current = {"old_tok", "new_tok", "dead_tok"}
-    assert revived_departures(current, renamed_from=_RENAMED, retired=_RETIRED) == {
-        "old_tok",
-        "dead_tok",
-    }
-
-
-# A secret in its own file, read out of a scratch repository
-
-
-@pytest.fixture
-def moved_tools(tmp_path):
-    """Three commits: all in `secrets.yml`, then a move with three new files, then the changes."""
-    repo = init_repo(tmp_path / "repo")
-
-    def commit_on(day: str, store: dict[str, str], **own: str | None) -> None:
-        """`own` maps a name to its file's text, or to None to delete the file."""
-        values = repo / "secrets" / "values"
-        values.mkdir(parents=True, exist_ok=True)
-        (values.parent / "secrets.yml").write_text(yaml.safe_dump(store))
-        for name, text in own.items():
-            path = values / f"{name}.sops.env"
-            path.unlink() if text is None else path.write_text(f"{name}={text}\n")
-        git(repo, "add", "-A")
-        env = scrubbed_env(GIT_AUTHOR_DATE=f"{day}T12:00:00Z")
-        git(repo, "commit", "-q", "-m", day, "--no-gpg-sign", env=env)
-
-    commit_on("2026-01-01", {"stays": "ENC[s]", "moved": "ENC[m]", "rotated": "ENC[r]"})
-    commit_on(
-        "2026-03-01",
-        {"stays": "ENC[s]"},
-        moved="ENC[m2]",
-        rotated="ENC[r2]",
-        fresh="ENC[f]\nsops_reader=one",
-        dropped="ENC[d]",
-        kopia_b2_key_id="ENC[k]",
-    )
-    commit_on(
-        "2026-06-01",
-        {"stays": "ENC[s]"},
-        rotated="ENC[r3]",
-        fresh="ENC[f]\nsops_reader=two",
-        dropped=None,
-        kopia_b2_key_id=None,
-        longhorn_b2_key_id="ENC[k2]",
-    )
-    return replace(build_tools(Fakes())[0], git=lambda *args: git(repo, *args).stdout)
-
-
-def test_a_new_value_in_its_own_file_is_a_rotation(moved_tools):
-    dates = derived_rotation_dates(moved_tools)
-    assert dates["rotated"] == dt.date(2026, 6, 1)
-    assert dates["stays"] == dt.date(2026, 1, 1)
-
-
-def test_a_move_a_rename_and_a_new_reader_are_not_rotations(moved_tools):
-    """Each one writes the file again, and the credential is the same one."""
-    dates = derived_rotation_dates(moved_tools)
-    assert not dates.keys() & {"moved", "longhorn_b2_key_id"}
-    assert dates["fresh"] == dt.date(2026, 3, 1)
-
-
-def test_historical_names_cover_a_deleted_file(moved_tools):
-    assert historical_names(moved_tools) == {
-        "stays",
-        "moved",
-        "rotated",
-        "fresh",
-        "dropped",
-        "kopia_b2_key_id",
-        "longhorn_b2_key_id",
-    }
-
-
-def test_the_git_fake_names_an_unscripted_ref_with_its_argv():
-    """The red-proof half.
-
-    A `KeyError('deadbeef')` reads as "that sha is not in this history" — a plausible answer —
-    where the sibling fakes (`_findings_fakes.py`, `_land_fakes.py`, `_deploy_fakes.py`) raise a
-    named `AssertionError` carrying the argv, which reads as "this call was never scripted".
-    """
-    tools = build_tools(Fakes(history=[]))[0]
-    with pytest.raises(AssertionError) as caught:
-        tools.git("show", "deadbeef:secrets/secrets.yml")
-    assert "unscripted git call" in str(caught.value)
-    assert "deadbeef" in str(caught.value)
-
-
-def test_the_git_fake_rejects_an_unscripted_verb():
-    """An unscripted VERB fell through to the blob lookup and raised the same bare KeyError.
-
-    The ref is one the history DOES carry, so only the verb clause of the guard can fire —
-    otherwise this test and the one above would prove the same branch twice.
-    """
-    history = [("deadbeef", "2026-01-01", {"a_token": "x"})]
-    tools = build_tools(Fakes(history=history))[0]
-    with pytest.raises(AssertionError) as caught:
-        tools.git("rev-parse", "deadbeef:secrets/secrets.yml")
-    assert "rev-parse" in str(caught.value)

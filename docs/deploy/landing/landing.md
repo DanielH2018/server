@@ -228,8 +228,8 @@ command once the rule clears. `queue_machine.schedule` owns the rules, as one pu
 `slots._ask` reads what it asks for, and each read that fails bars nothing.
 
 - A PR that changes what Flux applies is refused while `DEPLOY_HOLD` reads anything but
-  `none`. Such a PR changes a k8s role, the cluster-vars file, a secret's own file or
-  `k8s/services.yml` (`live_limit.kind`).
+  `none`. Such a PR changes a k8s role, a file under `secrets/values/` or `k8s/services.yml`
+  (`live_limit.kind`).
 - The same PR is refused inside the no-promotion window around the weekly reboot while
   another landing holds a slot, so one landing at a time waits out the window.
 
@@ -1308,21 +1308,15 @@ own (*The promotion wait*).
 
 One thing sits in the position of needing a hand:
 
-- **A rotated secret** has no path to match: a secret's value lives in no role's template, so
-  `secrets/secrets.yml` derives zero tags however many roles consume it. The landing compares
-  each key's ciphertext across the PR's own range, without decrypting, and names each changed
-  key it leaves stale (`stale_copies.unapplied_keys`). It reads every copy and every reader
-  at the merge commit, so a reader that another PR merged first counts. A k8s reader's copy
-  is fresh when `cluster-vars.source` records the key's new ciphertext. A host's copy is
-  fresh when the PR changed that key in `secrets/hosts/<host>.sops.yaml` and the merge
-  commit still holds the PR's copy. Another PR's sync changes the ciphertext too, but it can
-  carry the old value. A key with its own file under `secrets/values/` has no copy to go
-  stale, and the landing does not read its move there as a rotation. A key with a copy in
-  `stale_copies.OUTSIDE_THE_TREE`, such as Bazarr's API keys, is always named, and so is a
-  key no file reads. A rotation that refreshed every copy ends `settled`. Without a readable range the
-  landing names no key and ends `needs-manual-apply`. Run
-  `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who holds a
-  stale copy and the repair command per plane.
+- **A rotated secret with a copy outside the repo.** Every reader in the tree takes the secret's
+  one file, so the promotion and each host's package carry a rotation to all of them, and the
+  landing ends `settled`. The landing compares each changed file's ciphertext across the PR's own
+  range, without decrypting, and names what is left
+  (`scripts/secrets_mgmt/consumers.py:unapplied_keys`). That is a secret with a copy in
+  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as Bazarr's API keys, and a secret
+  no file reads. It reads the readers at the merge commit, so one that another PR merged first
+  counts. Without a readable range the landing names no secret and ends `needs-manual-apply`. Run
+  `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who reads it.
 
 ## Waiting for a host to apply its package
 

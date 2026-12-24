@@ -134,7 +134,7 @@ These risks are minimal in an infrastructure repo but apply to:
 
 | Path | What to look for |
 |------|-----------------|
-| `secrets/secrets.yml` | Must be SOPS-encrypted: every value reads `ENC[` (the key check in `.claude/rules/secrets.md`) |
+| `secrets/values/` | Every file must be SOPS-encrypted: `uv run python scripts/secrets_mgmt/secret.py check` fails on one that holds plaintext |
 | `k8s/roles/*/builder.py`, `builder_lib/`, `templates/config/` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
 | `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
 | `hosts/components/pi-compose/services/*/compose.yaml.j2` | No hardcoded secrets (daniel-pi tier); a secret arrives through `compose.env` |

@@ -24,7 +24,7 @@ runs:
     #
     # With no published tag the step passes --shared-only, because `cluster` without `--role`
     # renders every tag. The bundle then holds the shared kinds and a root listing them, so
-    # the first decryption of the cluster file gets a revision of its own (D3.3a).
+    # the first decryption of the cluster's secrets gets a revision of its own.
     # A --role render writes only the named tags' image contexts, and --shared-only writes
     # none, so both branches pass --all-images: out/images/digests.json then records every
     # image, and the next run's `contexts` job reads it from the signed bundle.
@@ -57,11 +57,11 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: uv run python scripts/deploy_tools/promote.py check-bundle out --against-prod
 
-    # .gitleaks.toml's allowlist skips the bundle's SOPS copies, the cluster file under
-    # out/cluster/cluster-vars/ and, from D3.3c, each role's manifest copy. This step is the
-    # guard that stands in for the scan there: each copy must hold ciphertext only. find
-    # lists them rather than a glob, so an empty list fails here instead of reaching
-    # cluster_vars.py as a literal pattern.
+    # .gitleaks.toml's allowlist skips the bundle's SOPS copies: the secrets under
+    # out/cluster/cluster-vars/ and the ones a role ships whole. This step is the guard that
+    # stands in for the scan there: each copy must hold ciphertext only. find lists them
+    # rather than a glob, so an empty list fails here instead of reaching secret.py as a
+    # literal pattern.
     - name: Check the bundle's SOPS copies hold ciphertext
       id: ciphertext
       shell: bash
@@ -72,7 +72,7 @@ runs:
           echo "::error::out/cluster holds no SOPS copy, but the cluster-vars kind always carries one"
           exit 1
         fi
-        uv run python scripts/secrets_mgmt/cluster_vars.py check --ciphertext-only "${copies[@]}"
+        uv run python scripts/secrets_mgmt/secret.py check "${copies[@]}"
 
     # The scan reads the release prek.toml pins, so the bundle and the commit hook meet one ruleset.
     - uses: $/.github/actions/gitleaks

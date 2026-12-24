@@ -70,9 +70,9 @@ PROMOTE_RENDER_ROWS = (
         **bundle_row(
             name="promote-render-checks-sops-ciphertext-before-gitleaks",
             reason=(
-                "`.gitleaks.toml` skips the bundle's SOPS copies, so `cluster_vars.py check "
-                "--ciphertext-only` is the guard that stands in for the scan there. It runs "
-                "after the build and before gitleaks."
+                "`.gitleaks.toml` skips the bundle's SOPS copies, so `secret.py check` over "
+                "them is the guard that stands in for the scan there. It runs after the build "
+                "and before gitleaks."
             ),
             offence=judge(bundle_step_problems("ciphertext", CIPHERTEXT)),
             red=mutants(

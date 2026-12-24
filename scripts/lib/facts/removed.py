@@ -63,14 +63,12 @@ def removed_lines(repo: Path, base: str, head: str | None = None) -> list[str]:
 
     Without ``head`` the far end is the working tree, not HEAD: the prek hook runs before the
     commit exists, and prek stashes unstaged edits first, so the tree it reads is the index
-    about to be committed. ``--no-textconv`` keeps git from decrypting
-    ``secrets/secrets.yml`` through its ``diff=sops`` attribute.
+    about to be committed.
     """
     diff = git(
         "diff",
         "--no-color",
         "--no-ext-diff",
-        "--no-textconv",
         "-U0",
         base,
         *([head] if head else []),

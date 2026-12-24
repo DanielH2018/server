@@ -264,7 +264,7 @@ _DIGEST_KEYS = {
 def test_the_placeholder_render_places_a_managed_users_digest_only(
     manage_claude, manage_agent
 ):
-    """`cluster_vars.py write` checks a digest only when the placeholder render places it.
+    """`secret.py set` checks a digest only when the placeholder render places it.
 
     The refusal succeeds the deploy-time digest assert, which checked each managed user's
     digest under the manage flags. The template must name each digest under the same flag.
@@ -286,12 +286,7 @@ def test_the_placeholder_render_places_a_managed_users_digest_only(
 
 
 def test_the_placeholder_render_places_the_totp_secret_only_for_a_managed_claude_user():
-    """`cluster_vars.py write` refuses an empty value only for a key the render places.
-
-    That refusal succeeds the deploy-time "Fail if the claude-ui credentials are missing"
-    assert, which checked the secret under `authelia_k8s_manage_claude_user`, so the render
-    must place the TOTP secret under the same condition.
-    """
+    """A cluster that manages no claude user must not need its TOTP secret."""
     assert _placed_totp_keys(True) == {_TOTP_KEY}
     assert _placed_totp_keys(False) == set()
 

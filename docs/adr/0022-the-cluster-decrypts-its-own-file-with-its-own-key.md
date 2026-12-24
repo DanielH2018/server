@@ -1,7 +1,7 @@
 ---
 id: "0022"
 title: The cluster decrypts its own file with its own key, and never secrets.yml
-status: Accepted
+status: Accepted, superseded in part by ADR-0053
 date: 2026-10-15
 governs: []
 ---
@@ -34,6 +34,11 @@ statements below history. They stay as written:
   of `secrets/.sops.yaml` and *Changing secrets.yml's recipients* in
   [the secret-rotation runbook](../deploy/secret-rotation.md) carry it. H7.57 accepted ADR-0029,
   which records the result.
+
+Superseded in part by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on
+2026-12-24. The keys stand: the cluster and each host still decrypt with a key of their own. The
+storage is history: the cluster file, the per-host files, `secrets.yml` as their source and the two
+tools that copied values between them no longer exist.
 
 ## Context
 

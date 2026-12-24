@@ -21,8 +21,8 @@ def _launched_on(issue_text: str, tmp_path) -> list[str]:
     return [c[0] for c in run.host_calls if "worktree add" in c[1]]
 
 
-def test_an_unpinned_batch_citing_the_sops_file_is_placed_on_daniel_box(tmp_path):
-    assert _launched_on("adds a key to `secrets/secrets.yml`", tmp_path) == [
+def test_an_unpinned_batch_citing_a_secrets_file_is_placed_on_daniel_box(tmp_path):
+    assert _launched_on("rotates `secrets/values/a_token.sops.env`", tmp_path) == [
         "daniel-box"
     ]
 

@@ -31,7 +31,6 @@ TAG = "traefik"
 PRECHECK = f"{TAG}-precheck"
 SWITCH = "traefik_k8s_bouncer_key_precheck"
 ENV = {"LAPI_URL": "http://crowdsec:8080/", "BOUNCER_KEY": "k3y"}
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 
 class Answer:
@@ -159,7 +158,7 @@ def test_the_switched_on_job_passes_every_job_census_row(switched_on):
 def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on):
     """A failing precheck holds `traefik`, and it runs only once the LAPI is applied."""
     ordering = cluster.bundle_ordering()
-    files = bundle_files(switched_on, {}, [TAG], "300s", DOTENV, (), ordering)
+    files = bundle_files(switched_on, {}, [TAG], "300s", {}, (), ordering)
     flux = {
         doc["metadata"]["name"]: doc
         for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})

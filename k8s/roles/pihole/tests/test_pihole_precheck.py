@@ -24,7 +24,6 @@ from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
 
 TAG = "pihole"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 
 @pytest.fixture(scope="module")
@@ -105,7 +104,7 @@ def test_pihole_waits_on_the_guard_for_longer_than_its_deadline(precheck_tag):
     # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
     directories = precheck_tag.directories()
     assert PRECHECK in directories, f"the role copy renders no {PRECHECK}"
-    files = bundle_files(directories, {}, [TAG], "300s", DOTENV)
+    files = bundle_files(directories, {}, [TAG], "300s", {})
     docs = {
         doc["metadata"]["name"]: doc
         for doc in _guard_docs({"flux": files[f"flux/{TAG}.yaml"]})
@@ -141,7 +140,7 @@ def test_the_break_glass_renders_no_guard_and_leaves_pihole_unheld(stubs, tmp_pa
         "RoleBinding",
         "ServiceAccount",
     ]
-    files = bundle_files(directories, {}, [TAG], "300s", DOTENV)
+    files = bundle_files(directories, {}, [TAG], "300s", {})
     flux = {
         doc["metadata"]["name"]: doc
         for doc in _guard_docs({"flux": files[f"flux/{TAG}.yaml"]})

@@ -2,8 +2,7 @@
 
 Renders every ``compose_services`` entry and asserts the output parses as YAML. This guards against template edits that silently produce malformed YAML or
 broken indentation. It renders structure, not values: secrets and other runtime
-variables are stubbed, so no access to the SOPS-encrypted ``secrets.yml`` is
-needed.
+variables are stubbed, so it decrypts nothing.
 
 The service set and per-service parameters are taken from the real
 ``compose_services`` in each ``hosts/<host>/vars.yml`` file (the Pi package's Compose

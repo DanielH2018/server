@@ -5,10 +5,10 @@ script staged into a ConfigMap is readable by anything that can read ConfigMaps,
 job reads its secrets from its role's Secret through `secretKeyRef` instead
 (ADR-0029).
 
-The test binds every key name in `secrets/secrets.yml` to a unique sentinel value, renders
-each moved role's files with those values, and fails when a ConfigMap's data
-holds a sentinel. Key names are plaintext in the encrypted file, so it decrypts nothing. It
-reads only ConfigMaps: a role's Secrets carry secret values by design.
+The test binds every secret's name to a unique sentinel value, renders each moved role's files
+with those values, and fails when a ConfigMap's data holds a sentinel. A secret's name is its
+file's name, so it decrypts nothing. It reads only ConfigMaps: a role's Secrets carry secret
+values by design.
 
 Each H2 family PR that moves a role's cron adds that role to `MOVED_ROLES`: crowdsec at H2.4b
 and H2.4c, and qbittorrent at H2.5d.
@@ -43,7 +43,7 @@ data:
 
 @cache
 def sentinels() -> dict[str, str]:
-    """Each secrets.yml key name -> a value no template could produce by itself."""
+    """Each secret's name -> a value no template could produce by itself."""
     return {name: f"Zq{i:04d}sentinelZq" for i, name in enumerate(secret_store.names())}
 
 

@@ -5,7 +5,7 @@ The component ships `/usr/bin/sops`, which execs the pinned binary
 package depend on `age`. All three host packages list it. `homelab-reconcile` removes any
 `/usr/local/bin/sops`, because `/usr/local/bin` comes first on `PATH`.
 `hosts/bootstrap-host.sh` creates the host's own age key, `/etc/homelab/age.key`, which
-`homelab-secrets` decrypts the host's SOPS file with.
+`homelab-secrets` decrypts the host's secrets with.
 
 ## Rules the files do not state
 

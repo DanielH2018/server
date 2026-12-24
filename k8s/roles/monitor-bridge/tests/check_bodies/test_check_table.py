@@ -5,7 +5,7 @@ derive from it in Python, and the docs fragments derive from it through
 `scripts/renderer/template_filters/py_table.py`, which parses the module instead of running it. What is
 left to check is that each derivation reads what the table says.
 
-The rows carry no secret, so nothing here reads `secrets.yml`.
+The rows carry no secret, so nothing here reads one.
 """
 
 import dataclasses

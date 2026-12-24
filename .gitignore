@@ -38,10 +38,6 @@
 # they committed clean and simply were not in the tree afterwards.
 !/LICENSE
 !/SECURITY.md
-# Track the SOPS-aware diff-driver attribute for secrets.yml. NB: rendering the
-# decrypted diff also requires a per-machine `git config diff.sops.textconv`,
-# which isn't set here — so this attribute is a no-op.
-!/.gitattributes
 *.pyc
 __pycache__/
 .pytest_cache/

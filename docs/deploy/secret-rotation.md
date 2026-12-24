@@ -1,11 +1,11 @@
 # Secret rotation — audit, tiers, and runbooks
 
-Secrets in `secrets/secrets.yml` are tracked for rotation by a plaintext registry
-(`secrets/secret_rotation.yml`) and the tool `scripts/secrets_mgmt/secret_rotation.py`. A daily server
-timer (`homelab-secret-rotation-audit.timer`, the `secret-rotation` component of the
-`homelab-daniel-box` package) writes the `secret-rotation-audit` textfile verdict.
+Each secret has a file of its own under `secrets/values/`. A plaintext registry
+(`secrets/secret_rotation.yml`) and the tool `scripts/secrets_mgmt/secret_rotation.py` track their
+rotation. A daily server timer (`homelab-secret-rotation-audit.timer`, the `secret-rotation`
+component of the `homelab-daniel-box` package) writes the `secret-rotation-audit` textfile verdict.
 `SecretRotationAuditFailed` pages when any secret is past its per-tier window, or when a
-secret exists in `secrets.yml` but not the registry. `SecretRotationAuditNotReporting` pages when
+secret has a file but no registry row. `SecretRotationAuditNotReporting` pages when
 no verdict has arrived for 25 hours.
 
 Due dates are **staggered** by a deterministic per-name offset, so the registered secrets
@@ -24,9 +24,9 @@ uv run python scripts/secrets_mgmt/secret_rotation.py audit    # what's due / ov
 ```
 
 `sync` edits the (git-tracked) registry — **commit it**. It registers a new secret with
-today's date, drops a `RETIRED` key's row, and moves a row forward to the date git shows the
-secret's ciphertext last changed. Git shows a rotation only once it is committed, so run `sync`
-after that commit. The audit and the [Secrets reference](../reference/secrets.md) both read
+today's date, deletes the row of a secret that has no file, and moves a row forward to the date
+git shows the secret's ciphertext last changed. Git shows a rotation only once it is committed, so
+run `sync` after that commit. The audit and the [Secrets reference](../reference/secrets.md) both read
 their dates from the registry alone, and neither writes it.
 
 `audit --check`, which the `secret-rotation-registry-sync` hook runs, fails when a row is more
@@ -35,112 +35,110 @@ than 30 days older than the date git shows
 dates the change to the day it merges. When git cannot date the secrets, as in a shallow clone,
 `sync` and `audit --check` exit 1 and `sync` writes nothing. The daily audit reads no git history.
 
+## How a secret is stored
+
+`secrets/values/<name>.sops.env` holds one secret, as one `<name>=<ciphertext>` line of a SOPS
+dotenv. `secrets/values/<name>.sops.bin` holds one whole in SOPS's binary format, for a value a
+dotenv or a substitution cannot carry, such as a PEM key or an all-digit account number. The
+file's name is the secret's name, and the file is its only copy. `scripts/lib/secret_store.py` is
+the one reader of both formats.
+
+A file's recipients are the machines that read the secret, daniel-box's operator key and the
+off-site recovery key:
+
+- **The cluster.** The bundle ships the files the render names. The `cluster-vars` Kustomization
+  decrypts the dotenv files with the cluster's key into the Secret `homelab-cluster-vars`, and
+  each substituting Kustomization reads `${<name>}` from it. A role that lists a secret in
+  `render_sops_manifests` ships its binary file as one field of a Secret.
+- **A host.** Its package ships each file its tree names, and `homelab-secrets` decrypts them
+  with that host's own key. A host reads the dotenv format only.
+
+```bash
+uv run python scripts/secrets_mgmt/secret.py set <name>      # reads the value from stdin or a hidden prompt
+uv run python scripts/secrets_mgmt/secret.py check           # needs no key; prek and CI run it
+```
+
+`set` needs no private key, because it only encrypts. It takes the readers and the format from
+the tree, so add the reader first. It refuses a value that a reader cannot carry, and names the
+key and never the value (`docs/deploy/homelab-render.md`, *The standalone-value guard*). A secret that gains or loses a reader needs its value again, through `set`.
+
+`check` fails when a file holds plaintext or a second value, when its recipients are not exactly
+its readers, and when a hand edit left it in the wrong format.
+
+One gap remains. `sync` reads any new ciphertext as a rotation while the recipients stay the
+same, so a `set` that repeats the same value resets the secret's date.
+
+## Storing a value from a prompt
+
+Storing a value is **operator-only** unless the value is generated in the same command. A value
+typed into the command stays in the shell's history file and shows in the process list, so `set`
+prompts for it. Run this from the checkout's root, and paste the value when it waits. Nothing
+shows as you paste:
+
+```bash
+uv run python scripts/secrets_mgmt/secret.py set <name>
+```
+
+A value of several lines, such as a PEM key, comes from its file instead: add `< <file>`. The
+command prints the secret's readers when it is done.
+
+## Rotating a value the cluster reads
+
+A value can have several consumers Flux applies, as `peanut_password` does for homepage and
+peanut, and a host package can read it too. All of them take the secret's one file, so there is
+no copy to refresh.
+
+1. Store the new value (*Storing a value from a prompt*, above) and commit the file.
+1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`, commit the registry and open
+   the PR.
+1. Land the PR with `land.sh`. It waits on the `cluster-vars` Kustomization and on every
+   Kustomization that depends on it, and on the package of each host that reads the secret. Every
+   pod that reads the secret restarts once, because its restart digest is the file's ciphertext.
+   The landing ends `needs-manual-apply` when a copy sits where no deploy reaches it, and names
+   that copy (*`assisted`*, below).
+
+`uv run python scripts/secrets_mgmt/secret_rotation.py consumers <name>` lists the readers.
+
 ## Renaming a secret (not a rotation, but the audit cannot tell)
 
-SOPS binds each value's ciphertext to its key path, so renaming a key re-encrypts it even
-though the plaintext never changes. `ciphertext_rotation_dates` compares stored ciphertext,
-so a plain rename reads as a fresh rotation and resets that secret's clock — which is how a
-genuinely overdue credential goes green without anyone touching it. Rename in four steps:
+SOPS binds each value's ciphertext to its key path, so a file cannot simply be moved to the new
+name. Rename in one commit:
 
-1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`, then read the secret's
-   date: `grep -A1 '^  <old name>:' secrets/secret_rotation.yml`.
-2. Rename in the store: `EDITOR="sed -i s/^<old>/<new>/" sops secrets/secrets.yml`.
-3. Add `"<new name>": "<old name>"` to `RENAMED_FROM` in
-   `scripts/secrets_mgmt/git_dates.py`.
-4. Carry the date over:
-   `uv run python scripts/secrets_mgmt/secret_rotation.py record --key <new name> --last-rotated <date from step 1>`.
-   `record` moves the old name's registry row to the new name, tier and all, and sets its
-   `last_rotated`. A `sync` run before it does no harm: `record` still takes the old row over
-   the one `sync` added.
+1. Rename every consumer of the variable. The render fails on a name no secret has, so it finds a
+   half-done rename.
+1. Store the value under the new name (*Storing a value from a prompt*, above), and delete the
+   old name's file.
+1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py rename <old> <new>`, which moves the
+   registry row to the new name with its date and tier. Run it before `sync`, which deletes a row
+   whose secret has no file.
 
-Prove it with `secret_rotation.py audit --check` (registry drift) and `audit` (the date
-held). `scripts/secrets_mgmt/tests/test_departed_secrets_are_accounted_for.py` is the
-gate behind step 3: every key the store's git history holds and the store no longer does
-must be a `RENAMED_FROM` source or sit in `RETIRED` beside it, so a rename that skips the
-table fails CI rather than resetting the clock. A key dropped outright goes in `RETIRED`.
-
-Rename every consumer of the variable in the same commit. Every value is unchanged, so a
-deploy cannot detect a half-done rename — the template render is the only signal, and it
-fails on the undefined variable.
+A new file is no rotation evidence, so git's dates do not reset the secret's clock. Prove it with
+`secret_rotation.py audit --check` (registry drift) and `audit` (the date held).
 
 ## Retiring a secret
 
-To drop a key that nothing reads any more, take these steps in one commit:
+To drop a secret that nothing reads any more, delete its file and run
+`uv run python scripts/secrets_mgmt/secret_rotation.py sync`, which deletes its registry row and
+prints it as `- <name>`. Commit both together. The `secret-rotation-registry-sync` pre-commit hook
+(`audit --check`) refuses a commit with a stale row, and the render refuses a name a consumer
+still reads.
 
-1. Remove the key from the store: `sops unset secrets/secrets.yml '["<name>"]'`.
-1. Add `"<name>"` to `RETIRED` in `scripts/secrets_mgmt/git_dates.py`, with a one-line
-   reason.
-1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`. `sync` deletes the
-   registry row of every departed key that `RETIRED` lists, and prints each one as `- <name>`.
-1. When a k8s role read the key, regenerate the cluster file with `cluster_vars.py write`
-   (operator-only, see the next section).
+## Changing the keys every file is encrypted to
 
-`sync` keeps the row of a departed key that `RETIRED` does not list, and reports it stale.
-The `secret-rotation-registry-sync` pre-commit hook (`audit --check`) refuses a commit with a
-stale row, so a retirement that skips step 2 fails at commit time. A `RENAMED_FROM` source
-keeps its row too, because `record` moves that row to the new name.
+daniel-box's key and the recovery key open every file, so replacing either re-encrypts them all.
+`sops rotate` mints a new data key, so every ciphertext changes while every value stays the same.
+The restart digests hash the ciphertext, so Flux then restarts every workload that reads a secret
+and re-runs every verify Job. #7905 dropped one age recipient this way and restarted about 60
+services at once. Schedule such a change, and land it alone while the hosts are idle.
 
-## The cluster file — the values Flux substitutes
-
-Flux cannot read `secrets.yml`. It reads its own copies, which `cluster_vars.py write`
-derives from `secrets.yml`:
-
-- `secrets/cluster-vars.sops.env` holds every key that the cluster render references
-  as `${key}`. The `cluster-vars` Kustomization decrypts it into the Secret
-  `homelab-cluster-vars`, and each substituting Kustomization reads that Secret.
-- `secrets/cluster-vars.source` holds the SHA-256 of each copied key's ciphertext in
-  `secrets.yml`. It is evidence that the copies are fresh, not a store.
-
-Only `scripts/secrets_mgmt/cluster_vars.py write` writes these files. It decrypts, so the
-operator runs it (**operator-only**). A hand edit breaks the file's SOPS MAC. CI's `cluster_vars.py check`
-refuses a hand-edited file, and a `.source` hash that no longer matches `secrets.yml`. A
-value changed with `sops set` therefore reaches the cluster only after `write` runs.
-
-### Rotating a value the cluster reads
-
-A value can have several consumers Flux applies, as `peanut_password` does for homepage and
-peanut, and a host package can read it too. Every step that handles the value is **operator-only**.
-
-A secret that `ls secrets/values` names has no copy to refresh. Store its value as *A secret in
-its own file*, below, shows, and go to step 5. For a secret in `secrets.yml`, take every step:
-
-1. Set the new value with `sops set` (**operator-only**).
-2. Run `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <key>`. It prints the
-   Flux path for each k8s consumer, and a `host_secrets.py sync <host>` command for each host
-   that carries the key.
-3. Run each host sync command that step 2 printed (**operator-only**). CI refuses a PR whose
-   host file is older than the value in `secrets.yml`, so the sync comes before the commit.
-4. Run `uv run python scripts/secrets_mgmt/cluster_vars.py write` (**operator-only**). Commit
-   `secrets.yml`, the cluster files it rewrote, the host files under `secrets/hosts/` that step 3
-   rewrote and the registry together, then open the PR.
-5. Land the PR with `land.sh`. A PR that changes either cluster file waits on the
-   `cluster-vars` Kustomization and on every Kustomization that depends on it. A PR that
-   changes a host file waits on that host's package, which installs the new value. The landing
-   ends `settled` when the PR refreshed every copy of each rotated key, and
-   `needs-manual-apply` naming each key it left stale.
-
-### Changing secrets.yml's recipients
-
-A recipient change to `secrets.yml` rolls every pod and re-runs every verify Job, even when
-no value changes. Schedule it, and land it alone while the hosts are idle.
-
-`sops rotate` mints a new data key, so every `ENC[…]` string in `secrets.yml` changes while
-every plaintext stays the same. Each `.source` line digests that ciphertext, so CI's `check`
-refuses the PR until `cluster_vars.py write` (**operator-only**) rewrites every line. `write`
-leaves the cluster files byte-identical, and server-side apply reports every Secret
-`unchanged`. The verify Job names and the `checksum/restart` annotations digest the `.source`
-lines, though, so Flux restarts every workload. #7905 dropped one age recipient this way and
-restarted about 60 services at once.
-
-The operator chose this cost over a keyed hash of the plaintext (#8061). The `# DECIDED:`
-marker in `scripts/secrets_mgmt/cluster_vars.py`, at the line that builds the `.source`
-lines, records it.
+The operator chose this cost over a keyed hash of the plaintext (#8061). The `# DECIDED:` marker
+at `scripts/lib/secret_store.py:digests` records it.
 
 ### Rotating the cluster key
 
-The cluster keypair decrypts only the cluster files. It is the one key in this setup that
-`secrets.yml` does not hold. Each step is **operator-only**, and the order keeps a working key
-in the Secret `flux-system/sops-age` throughout.
+The cluster keypair decrypts only the secrets the cluster reads. It is the one key in this setup
+that `secrets/values/` does not hold. Each step is **operator-only**, and the order keeps a working
+key in the Secret `flux-system/sops-age` throughout.
 
 1. Generate a replacement keypair with `age-keygen`, and store its private half in the
    password manager. Add it to `sops-age` as a second entry, `age-next.agekey`.
@@ -153,100 +151,25 @@ in the Secret `flux-system/sops-age` throughout.
    grep -rl <old key> . | while read -r file; do sops rotate -i --add-age <new key> --rm-age <old key> "$file"; done
    ```
 
-   The ciphertext in `secrets.yml` does not move, so no `.source` hash moves. An app that reads
-   a secret with its own file restarts, because its restart digest is that file's ciphertext.
+   Every app that reads a secret restarts, because its restart digest is the file's ciphertext.
    `check` reads the recipients from the rules, so it passes.
-3. Land the PR with `land.sh`, which waits on `cluster-vars` for a PR that changes the
-   cluster file. Confirm that `flux/cluster-vars` reads `success` on the promoted revision:
+3. Land the PR with `land.sh`, which waits on `cluster-vars` for a PR that changes a secret the
+   cluster reads. Confirm that `flux/cluster-vars` reads `success` on the promoted revision:
    `gh api repos/DanielH2018/server/commits/<sha>/statuses --jq '.[] | select(.context ==
    "flux/cluster-vars") | .state'`.
 4. Remove the old entry from `sops-age`, and the old private half from the password manager.
 
 **A suspected compromise needs more than this procedure.** Rotating the key protects future
 revisions only. Every past revision in git and every published `sha-<sha>` artifact holds a
-copy of the cluster file and of each cluster manifest, all encrypted to the old key. Anyone
-holding that key can still read every value in those copies. After a suspected compromise,
-also rotate two sets of secrets (**operator-only**):
+copy of each secret the cluster reads, encrypted to the old key. Anyone holding that key can still
+read every value in those copies. After a suspected compromise, also rotate every secret the old
+key opens, which `grep -l <old key> secrets/values/*` lists before step 2 (**operator-only**). The
+key never opens a secret that only the host packages read, so those stay safe.
 
-- Every key that `secrets/cluster-vars.source` lists. That list holds the cluster file's keys
-  and the keys the cluster manifests hold, which carry the manifest's name in a third column:
-  the Authelia OIDC signing key, the Google service-account key, the pi backup SSH key and the
-  Mullvad account. Set each with `sops set`, then run `cluster_vars.py write`.
-- Every secret whose own file the key opens, which `grep -l <old key> secrets/values/*` lists.
-  Set each with `secret.py set`.
-
-Redeploy each one's consumers as `secret_rotation.py consumers <key>` prints them. The cluster
-key never decrypts `secrets.yml`, so the secrets that only the host packages read stay safe.
-
-The registry in `secrets/secret_rotation.yml` does not track the cluster key. The key lives
-outside `secrets.yml`, so `registry_drift` would report its row as stale. A lost cluster key
-needs no recovery: this procedure replaces it from any host that decrypts `secrets.yml`.
-`docs/recovery/break-glass.md` lists the key in its recovery kit.
-
-## Per-host SOPS files — the values a host decrypts itself
-
-A host that runs from a package does not hold a key for `secrets.yml` (ADR-0022). It decrypts
-its own file, `secrets/hosts/<host>.sops.yaml`, with its own age key. The file holds a
-copy of each key that the host's rendered tree names. `secrets.yml` stays the only source of
-a value.
-
-**The copy rule: a commit that changes a key's value in `secrets.yml` also changes that key in
-every host file that carries it.** `scripts/secrets_mgmt/host_secrets.py check` enforces it in
-the pytest job, without a key. The check fails when the newest commit that changed a key in a
-host file does not equal or descend from the newest commit that changed it in `secrets.yml`. It
-also fails when the file's keys differ from the keys the host's tree names, when a value is not
-ciphertext, and in a shallow clone. Two commits on one day still order, because the check
-compares commits and not dates.
-
-To bring a host file in step, run `sync` (**operator-only**, because it decrypts
-`secrets.yml`):
-
-```bash
-cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/host_secrets.py sync <host>
-```
-
-`sync` rewrites the whole file with the keys the host's tree names. Commit the file in the same
-PR as the change that needs it: a PR that adds a key to a host's tree, or one that rotates a
-key a host file carries. No cron calls `sync`.
-
-`uv run python scripts/secrets_mgmt/host_secrets.py check` lists what is out of step.
-
-## A secret in its own file
-
-`secrets/values/<name>.sops.env` holds one secret, as one `<name>=<ciphertext>` line of a
-SOPS dotenv. Its recipients are the machines that read it, daniel-box's operator key and the
-off-site recovery key. Such a secret is not in `secrets.yml` and has no copy:
-
-- The cluster bundle ships the file itself, beside the cluster file.
-- Its restart digest is the SHA-256 of the ciphertext in the file.
-- A host package ships the file when the host's tree names the secret, and `homelab-secrets`
-  decrypts it with the host file.
-
-`scripts/lib/secret_store.py` is the one reader of both places. A name in both is an error.
-
-```bash
-uv run python scripts/secrets_mgmt/secret.py set <name>      # reads the value from stdin or a hidden prompt
-uv run python scripts/secrets_mgmt/secret.py check           # needs no key; prek and CI run it
-```
-
-`set` needs no private key, because it only encrypts. It takes the readers from the tree, so
-add the reader first. It refuses a name that `secrets.yml` holds. It takes a value of more
-than one line when only hosts read the secret. A secret that gains or loses a reader needs its
-value again, through `set`.
-
-`move` takes secrets out of `secrets.yml` and its copies. It decrypts, so the operator runs it
-(**operator-only**):
-
-```bash
-cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
-```
-
-After you commit a value that `set` wrote, run `secret_rotation.py sync` and commit the registry,
-as for `secrets.yml` (*Daily use*, above). `sync` takes the date from the file's git history. A
-move is no rotation, so the secret keeps the date it had.
-
-One gap remains. `sync` reads any new ciphertext as a rotation, so a `set` that repeats the
-same value for a new reader resets the secret's date.
+The registry in `secrets/secret_rotation.yml` does not track the cluster key. The key has no file
+under `secrets/values/`, so `registry_drift` would report its row as stale. A lost cluster key
+needs no recovery: this procedure replaces it from any host that holds daniel-box's key or the
+recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
 
 ## Tiers
 
@@ -281,39 +204,16 @@ Authelia itself, Home Assistant, Jellyfin, LiveSync, Karakeep and Valheim. `auth
 A change that opens a service this way moves its secrets from `internal` back to `assisted` in
 the same PR.
 
-## Storing a value from a prompt
-
-Each `sops set` step on this page takes its value from stdin (**operator-only**). A value typed
-into the command stays in the shell's history file and shows in the process list. Run this
-from the checkout's root, with the secret's name in place of `<name>`, and paste the value when
-it waits. Nothing shows as you paste. It works in zsh and bash:
-
-```bash
-read -rs VALUE; printf %s "$VALUE" | jq -Rc . | sops set --value-stdin secrets/secrets.yml '["<name>"]'; unset VALUE
-```
-
-`--value-stdin` reads JSON, so `jq -Rc .` quotes the value first. A multi-line value, such as a
-PEM key, comes from its file instead: `jq -Rs . < <file> | sops set --value-stdin …`. To check the
-result, run `grep -c '^<name>: ENC\[' secrets/secrets.yml`, which prints `1`.
-
-A secret that `ls secrets/values` names takes `secret.py set <name>` instead, which prompts for
-the value itself (*A secret in its own file*, above). No `cluster_vars.py write` or
-`host_secrets.py sync` follows it, because every reader takes that one file.
-
 ## `assisted` — app-issued (regenerate in the app, then update SOPS)
 
 An `internal` secret is rotated the same way.
 
-General shape: rotate/regenerate the credential **in the app**, store the new value as
-*Storing a value from a prompt* below shows, set the registry date with
-`secret_rotation.py record --key <name> --last-rotated <date>`, then
-run `host_secrets.py sync <host>` (**operator-only**) for each host file that carries the key
-(*Per-host SOPS files*, above), then
-redeploy the app **and** every consumer (for example, Homepage, monitor-bridge, configarr).
-Without the `record`, run `sync` once the new value is committed. Examples:
+General shape: regenerate the credential **in the app**, then take the steps of *Rotating a value
+the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
+Examples:
 - `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
   **Bazarr is a consumer of `sonarr_api_key` and `radarr_api_key` that no deploy reaches**, so
-  `stale_copies.OUTSIDE_THE_TREE` lists both, and a landing that rotates either ends
+  `consumers.OUTSIDE_THE_TREE` lists both, and a landing that rotates either ends
   `needs-manual-apply`. It stores both in its own config on the `bazarr-config` PVC,
   entered through its UI, so there is no template holding them and no redeploy that updates them. After rotating either key,
   set it in Bazarr → Settings → Sonarr → API Key and Settings → Radarr → API Key, then restart
@@ -323,7 +223,7 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   in 90 minutes and OOM-killed it; the only visible signal was the "k3s Container OOM" monitor,
   which self-clears one hour after the kill while subtitle fetching stays silently broken.
 - **Other apps store copies in their own settings, and no deploy reaches those copies either.**
-  `stale_copies.OUTSIDE_THE_TREE` lists each one below, so a landing that rotates the key ends
+  `consumers.OUTSIDE_THE_TREE` lists each one below, so a landing that rotates the key ends
   `needs-manual-apply`. The hand step follows each copy.
   - Prowlarr holds `sonarr_api_key`, `radarr_api_key` and `lidarr_api_key` in its application
     entries. After rotating one, set it in Prowlarr → Settings → Apps → that app → API Key.
@@ -486,9 +386,9 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   `k8s/roles/authelia/builder.py`. A rotation changes that one
   small Secret. Authelia reads the key from
   the mounted file through its `template` config filter, so the landing must roll the pod. The
-  `checksum/restart` annotation the renderer stamps does, because it hashes the key's
-  `.source` digest. The key's `kid` changes with it: each relying party re-fetches the JWKS, and tokens signed with the old key stop
-  verifying, so users sign in again. Rotate in an SSO window.
+  `checksum/restart` annotation the renderer stamps does, because it hashes the secret's
+  ciphertext. The key's `kid` changes with it: each relying party re-fetches the JWKS, and
+  tokens signed with the old key stop verifying, so users sign in again. Rotate in an SSO window.
 - `authelia_secret` / `authelia_jwt`: rotating forces all users to re-login (not breaking).
 - `authelia_oidc_hmac_secret`: Authelia signs its opaque OIDC tokens with it, so a rotation
   invalidates every refresh token, authorization code and opaque access token. Store a new
@@ -638,7 +538,7 @@ shows:
   hold nor move a tag. *Rotating a value the cluster reads*, above, has the steps that carry a
   new token to monitor-bridge.
 
-## `pinned` — DANGER, never `sops set` blindly
+## `pinned` — DANGER, never `secret.py set` blindly
 
 These encrypt/anchor existing data; swapping the value alone **loses data**.
 
@@ -649,7 +549,7 @@ before you destroy the old one):
 1. **Back up the anchored data first** (snapshot `authelia/config/db.sqlite3` — a Longhorn
    snapshot of the authelia PVC, or `kubectl cp` the file out). This backup is the recovery
    path — keep it until step 5 passes.
-2. **Re-key through the tool, not `sops set`** (`authelia storage encryption change-key`) so the data is re-anchored to the
+2. **Re-key through the tool, not `secret.py set`** (`authelia storage encryption change-key`) so the data is re-anchored to the
    new value.
 3. **Prove the new value opens the data BEFORE overwriting the old one.** **Whether you still
    hold a live fallback here depends on the tool, so check before you rely on one.** Some
@@ -657,12 +557,12 @@ before you destroy the old one):
    Authelia's `change-key` does not: it re-encrypts the SQLite database **in place**, so the
    instant it succeeds the old key opens nothing and the step-1 backup is the only way back.
    Assume in-place unless the tool documents otherwise.
-4. **Only then** `sops set` the new value and redeploy the consumer.
+4. **Only then** `secret.py set` the new value and redeploy the consumer.
 5. **Verify live** (audit resets green, `SecretRotationAuditFailed` resolved, a real restore/login works) — and only
    after that delete the pre-rotation backup. If any step fails, restore the step-1 backup;
    see step 3 for why the old value itself may no longer be a fallback.
 
-The failure this prevents: `sops set` first, redeploy, discover the data is now undecryptable — and
+The failure this prevents: `secret.py set` first, redeploy, discover the data is now undecryptable — and
 the only value that could open it has already been overwritten. The procedure below is a concrete
 instance of this discipline, and the history entry shows the retirement variant:
 

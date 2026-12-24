@@ -213,9 +213,9 @@ def _timed(cases: CaseRun, step: str) -> Generator[None]:
 
 def _seal_and_build(cases: CaseRun, c: Container, host: str) -> tuple["Package", str]:
     """Seal node `host`'s package, build it, and return it with the `.deb` paths apt installs."""
-    seal_dir = seal_host(cases, c, host)
-    head = seal_dir.parent / "head"
-    package = host_mode.render_host(host, sops_dir=seal_dir)
+    secrets_dir = seal_host(cases, c, host)
+    head = secrets_dir.parent / "head"
+    package = host_mode.render_host(host, secrets_dir=secrets_dir)
     host_mode.write_packages([package], head)
     deb = build(head / "hosts" / host, cases.versions["pi-head"], head.parent / "deb")
     cases.add(f"{host}-head", deb, name=f"sealed-{c.name}-{deb.name}")

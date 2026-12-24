@@ -16,7 +16,6 @@ from lib.k8s_roles import role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import (
-    CLUSTER_VARS_FILE,
     SHARED_KINDS,
     bundle_files,
     digests,
@@ -29,13 +28,12 @@ from renderer.renderer_lib.ordering import (
 )
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: {namespace}\n"
 
 
 def _docs(ordering: Ordering, tags, directories=None) -> dict[str, dict]:
     """Every tag Kustomization `bundle_files` writes for `tags`, by name."""
-    files = bundle_files(directories or {}, {}, tags, TIMEOUT, DOTENV, (), ordering)
+    files = bundle_files(directories or {}, {}, tags, TIMEOUT, {}, (), ordering)
     docs: list[dict] = [
         as_object(doc, f"{tag}.yaml")
         for tag in tags
@@ -126,15 +124,12 @@ def test_the_generated_edges_beside_a_soak_shaped_kustomization_are_clean():
 
 
 def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     tags = ["bento-pdf", "littlelink"]
     code = homelab_render.cluster(
         out,
         tags,
         None,
-        cluster_file=cluster_file,
         ordering=lambda: Ordering(
             deps={"bento-pdf": ["littlelink"], "littlelink": ["bento-pdf"]}
         ),
@@ -145,14 +140,11 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
 
 
 def test_the_render_refuses_an_edge_to_no_k8s_tag_and_writes_nothing(tmp_path, capsys):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         ["bento-pdf"],
         None,
-        cluster_file=cluster_file,
         ordering=lambda: Ordering(deps={"bento-pdf": ["gone"]}),
     )
     assert code == RENDER_REFUSED
@@ -237,7 +229,7 @@ def _every_kind() -> dict:
 
 def test_a_tags_kinds_follow_it_in_its_file_in_suffix_order():
     docs = _docs(Ordering(), ["bento-pdf", "pihole"], _every_kind())
-    files = bundle_files(_every_kind(), {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
+    files = bundle_files(_every_kind(), {}, ["bento-pdf", "pihole"], TIMEOUT, {})
     pihole: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
     )
@@ -266,7 +258,7 @@ def _policy_bundle() -> dict[str, str]:
             *PIHOLE_KINDS,
         )
     }
-    return bundle_files(directories, {}, POLICY_TAGS, TIMEOUT, DOTENV)
+    return bundle_files(directories, {}, POLICY_TAGS, TIMEOUT, {})
 
 
 def _policies(files: dict[str, str]) -> dict[str, str | None]:

@@ -629,9 +629,9 @@ no open PR that could collide. A read that fails refuses the launch. A batch sav
 `--allow-shared-file <path>` excuses a path here as it does within one launch, and the
 launch records the path on the new batch as `Batch.excused_paths`, where the holder's
 coordinator can read it with `place runs --json`.
-`scripts/dev/fanout_lib/launch_gates.py:excusable` rules out `secrets/secrets.yml` and
-every `secrets/cluster-vars.` file: each is one encrypted document, and two branches that
-edit it cannot be rebased over each other.
+`scripts/dev/fanout_lib/launch_gates.py:excusable` rules out every file under
+`secrets/values/`: each is one encrypted document, and two branches that edit it cannot be
+rebased over each other.
 
 `scripts/dev/findings_lib/cited_refs.py:cited_paths` is the one reading of an issue body
 that both gates, the brief and the `paths` field of `next --json` share. It resolves each
@@ -1182,7 +1182,7 @@ under *Decisions, with their dates*.
       `launch` runs one at a time, a claim is read back, and the winning claim files the
       issue in the winner's project, which reserves it. No designated pool project exists,
       so no project's death leaves the pool unwatched.
-    - A pool issue that is `solo_only`, cites `secrets/secrets.yml`, or needs
+    - A pool issue that is `solo_only`, cites a file under `secrets/`, or needs
       `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
       solo-only issue as a session.
     - The milestone wait also watches the pool, by the set of pool issues it has read
@@ -1380,8 +1380,8 @@ of the user who runs the lander, which is where every coordinator runs.
   and its code reads only that host's own manifest directory, so a coordinator started
   there would share no lock and no gate with the tree.
 - **The cross-run file gate has the limits its own section lists** (*One launch at a time,
-  and files held across runs*), and an issue that adds a secret without citing
-  `secrets/secrets.yml` passes the SOPS gate.
+  and files held across runs*), and an issue that sets a secret without citing its file
+  passes the gate.
 - **The root's view can go stale.** The app holds recaps after many wake-ups in a row with
   no operator message. The first two-project run did not record whether that happened.
 

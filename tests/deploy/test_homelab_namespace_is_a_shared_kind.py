@@ -45,7 +45,7 @@ def namespace_kind_problems(files: dict[str, str], kinds: Iterable[str]) -> list
 
 
 def _shared_bundle() -> dict[str, str]:
-    return bundle_files({}, {}, [], "600s", "x=ENC[y]\n")
+    return bundle_files({}, {}, [], "600s", {})
 
 
 def test_homelab_namespace_is_rendered_and_a_shared_kind():

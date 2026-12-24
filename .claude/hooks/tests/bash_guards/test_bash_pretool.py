@@ -103,7 +103,12 @@ def test_the_arm_census_is_the_hooks_that_were_merged():
 
 
 def test_accept_a_write_to_a_sops_file_asks(sandbox, monkeypatch, capsys):
-    out = dispatch("sed -i s/a/b/ secrets/secrets.yml", sandbox, monkeypatch, capsys)
+    out = dispatch(
+        "sed -i s/a/b/ secrets/values/sonarr_api_key.sops.env",
+        sandbox,
+        monkeypatch,
+        capsys,
+    )
     assert out["permissionDecision"] == "ask"
     assert out["permissionDecisionReason"].startswith("[block-protected-bash] ")
     assert "SOPS-encrypted" in out["permissionDecisionReason"]

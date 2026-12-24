@@ -25,6 +25,10 @@ Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansibl
 because ansible-core and its collections are deleted. The two readers above replaced it, and
 `secrets.yml` stays the encrypted source of record.
 
+Amended by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on 2026-12-24.
+Each secret has a file of its own, so `secrets.yml` no longer exists and nothing in this repo sets
+`diff=sops`. The rest of the decision stands.
+
 ## Context
 
 The homelab is deployed from a git repository by Ansible, and the deploy needs credentials:

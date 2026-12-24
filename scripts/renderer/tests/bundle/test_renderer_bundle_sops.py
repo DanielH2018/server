@@ -16,12 +16,10 @@ from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_FAILED, RENDER_OK
 from lib.json_types import as_object
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import KUSTOMIZATION
 
 TAG, KEY = "pi-peer-backup", "pi_peer_backup_ssh_key"
 CIPHERTEXT = "ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]"
-DOTENV = f"peanut_password={CIPHERTEXT}\n"
 WHOLE = (
     f'{{\n\t"data": "{CIPHERTEXT}",\n\t"sops": {{\n\t\t"version": "3.13.3"\n\t}}\n}}\n'
 )
@@ -29,8 +27,7 @@ WHOLE = (
 
 @pytest.fixture
 def secrets_dir(tmp_path):
-    """A fixture `secrets/` holding a cluster file and `KEY`'s own file."""
-    (tmp_path / CLUSTER_VARS_FILE).write_text(DOTENV)
+    """A fixture `secrets/` holding `KEY`'s file."""
     (tmp_path / secret_store.VALUES_NAME).mkdir()
     secret_store.whole_file(KEY, tmp_path).write_text(WHOLE)
     return tmp_path
@@ -43,7 +40,6 @@ def _publish(secrets_dir):
         out,
         [TAG, "bento-pdf"],
         None,
-        cluster_file=secrets_dir / CLUSTER_VARS_FILE,
         secrets_dir=secrets_dir,
     )
     return code, out

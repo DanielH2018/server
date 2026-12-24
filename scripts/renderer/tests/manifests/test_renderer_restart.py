@@ -1,8 +1,7 @@
 """`checksum/restart` and the outside-role reference test (D3.3c).
 
 The value's pairs run on fixture directories through `restart_values`. cloudflare-ddns and
-bento-pdf render for real through `homelab_render.cluster`, with a fixture `.source` in
-`tmp_path`. The outside-role test reads a placeholder render of every tag, so this module
+bento-pdf render for real through `homelab_render.cluster`. The outside-role test reads a placeholder render of every tag, so this module
 carries a shard weight. pihole's and observability's stamps are in
 `test_renderer_restart_fleet.py`.
 
@@ -84,7 +83,7 @@ def test_a_workload_that_names_no_config_map_or_secret_gets_no_value():
 
 
 def test_a_key_missing_from_source_is_flagged():
-    with pytest.raises(RenderError, match="alpha_token has no file of its own"):
+    with pytest.raises(RenderError, match="alpha_token has no file"):
         _values({"beta_token": "b" * 64})
 
 
@@ -248,28 +247,6 @@ def test_stamp_of_a_flow_style_template_is_flagged():
         stamp(text, {"one": "f" * 64}, "fixture")
 
 
-CLOUDFLARE_KEYS = (
-    "cloudflare_dns_token",
-    "cloudflare_ddns_direct_push_token",
-    "cloudflare_ddns_proxied_push_token",
-)
-
-
-@pytest.fixture
-def source_file(tmp_path):
-    """A fixture `.source` recording cloudflare-ddns's three keys."""
-    path = tmp_path / "cluster-vars.source"
-    path.write_text("".join(f"{key} {'d' * 64}\n" for key in CLOUDFLARE_KEYS))
-    return path
-
-
-@pytest.fixture
-def cluster_file(tmp_path):
-    path = tmp_path / "cluster-vars.sops.env"
-    path.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
-    return path
-
-
 def _annotations(out, tag: str) -> dict[str, str | None]:
     """Each rendered workload of `tag` mapped to its `checksum/restart`, or None."""
     found = {}
@@ -283,47 +260,33 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
     return found
 
 
-def _render(out, tag, source_file, cluster_file, stubs=None):
-    return homelab_render.cluster(
-        out,
-        [tag],
-        stubs,
-        cluster_file=cluster_file,
-        source_file=source_file,
-    )
-
-
-def test_cloudflare_ddns_two_deployments_each_get_the_annotation(
-    tmp_path, source_file, cluster_file
-):
+def test_cloudflare_ddns_two_deployments_each_get_the_annotation(tmp_path):
     # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     out = tmp_path / "out"
-    assert _render(out, "cloudflare-ddns", source_file, cluster_file) == RENDER_OK
+    assert homelab_render.cluster(out, ["cloudflare-ddns"], None) == RENDER_OK
     values = _annotations(out, "cloudflare-ddns")
     assert set(values) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
     assert all(values.values())
 
 
 def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value(
-    tmp_path, source_file, cluster_file
+    tmp_path,
 ):
     stubs = tmp_path / "stubs.yml"
     stubs.write_text(stub_file_text())
     sides = {}
     for name, mode in (("placeholder", None), ("stub", stubs)):
         out = tmp_path / name
-        code = _render(out, "cloudflare-ddns", source_file, cluster_file, mode)
+        code = homelab_render.cluster(out, ["cloudflare-ddns"], mode)
         assert code == RENDER_OK
         sides[name] = _annotations(out, "cloudflare-ddns")
     assert sides["stub"] == sides["placeholder"]
     assert all(sides["stub"].values())
 
 
-def test_bento_pdf_reads_no_secret_and_gets_no_annotation(
-    tmp_path, source_file, cluster_file
-):
+def test_bento_pdf_reads_no_secret_and_gets_no_annotation(tmp_path):
     out = tmp_path / "out"
-    assert _render(out, "bento-pdf", source_file, cluster_file) == RENDER_OK
+    assert homelab_render.cluster(out, ["bento-pdf"], None) == RENDER_OK
     assert _annotations(out, "bento-pdf") == {"bento-pdf": None}
 
 
@@ -351,7 +314,7 @@ OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
         ("prowlarr", "Secret", f"{app}-exportarr"): (
             f"#9564. The prowlarr-app-keys seed CronJob reads {app}'s API key from the Secret "
             f"{app}'s render applies, and `flux_verify_after` orders its gate Job after {app}. "
-            "The jobTemplate embeds the `cluster-vars.source` digest of the key "
+            "The jobTemplate embeds the digest of the key's ciphertext "
             "(`APP_KEYS_DIGEST8`), so a rotation renames the gate Job and Flux runs it again "
             "with no pod roll."
         )

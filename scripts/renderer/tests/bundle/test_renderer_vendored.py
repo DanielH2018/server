@@ -17,7 +17,7 @@ from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render, shadow_diff
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, bundle_files
+from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.roundtrip import render_sides, stub_passes
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -32,7 +32,6 @@ from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
 
 TAG = "metallb"
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 # Upstream bytes as a release ships them: CRLF line ends and a `${` Flux must never read.
 UPSTREAM = (
     "apiVersion: apps/v1\r\nkind: DaemonSet\r\nmetadata:\r\n  name: speaker\r\n"
@@ -70,9 +69,7 @@ def _spec(roles, defaults: str = "", vendors: bool = True, builder: str = "") ->
     result = apply_placeholders([_rendered()], ("email",))
     tags = attach_vendored(result.tags, result.key_sets, roles)
     directories = {n: f for t in tags for n, f in t.directories().items()}
-    files = bundle_files(
-        directories, result.key_sets, [TAG], TIMEOUT, DOTENV, roles=roles
-    )
+    files = bundle_files(directories, result.key_sets, [TAG], TIMEOUT, {}, roles=roles)
     kustomization: dict = as_object(
         yaml_fast.safe_load(files[f"flux/{TAG}.yaml"]), f"{TAG}.yaml"
     )
@@ -111,7 +108,7 @@ def test_a_bundle_with_vendored_files_passes_the_publish_census_and_source_gate(
     out = tmp_path / "out"
     write_cluster(tags, out)
     write_bundle(
-        bundle_files(directories, result.key_sets, [TAG], TIMEOUT, DOTENV, roles=roles),
+        bundle_files(directories, result.key_sets, [TAG], TIMEOUT, {}, roles=roles),
         out,
     )
     assert census(out, [TAG]) == []
@@ -146,9 +143,7 @@ def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
     tag = RenderedTag(TAG, _rendered().files, {DEFERRED: _rendered().files})
     result = apply_placeholders([tag], ("email",))
     directories = {n: f for t in result.tags for n, f in t.directories().items()}
-    files = bundle_files(
-        directories, result.key_sets, [TAG], TIMEOUT, DOTENV, roles=roles
-    )
+    files = bundle_files(directories, result.key_sets, [TAG], TIMEOUT, {}, roles=roles)
     docs: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])), f"{TAG}.yaml"
     )
@@ -234,14 +229,11 @@ def _vendored_into(directory) -> bool:
 
 
 def test_a_placeholder_render_writes_the_vendored_files(tmp_path, vendoring):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         ["littlelink"],
         None,
-        cluster_file=cluster_file,
         vendored=vendoring,
     )
     assert code == RENDER_OK

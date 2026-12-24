@@ -54,8 +54,8 @@ def config_secret(ctx: Context) -> Manifest:
     # entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh: it may publish only
     # a device `/set` or a bridge request, and read only device state and bridge responses.
     # Its password reaches Claude sessions as a host-package output
-    # (hosts/components/claude-code/component.yml), so no session decrypts secrets/secrets.yml
-    # for the shared one (operator ruling on #12602, 2026-12-18).
+    # (hosts/components/claude-code/component.yml), so no session decrypts the shared one
+    # (operator ruling on #12602, 2026-12-18).
     # The exposure bound is the fence in netpol-baseline's builder.py:mosquitto:
     # the zigbee2mqtt, home-assistant and blackbox-exporter pods, plus anything from a node's
     # cni0 gateway (any host process or hostNetwork pod). With `netpol_baseline_enforced`

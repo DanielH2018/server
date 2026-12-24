@@ -31,17 +31,14 @@ NAMED = {"homelab-mcp", "nut"}
 @pytest.fixture(scope="module")
 def out(tmp_path_factory):
     """A placeholder render of every role that builds an image."""
-    root = tmp_path_factory.mktemp("ci-images")
-    dotenv = root / "cluster-vars"
-    dotenv.write_text("x=ENC[AES256_GCM,data:eA==,type:str]\n")
+    out = tmp_path_factory.mktemp("ci-images") / "out"
     code = homelab_render.cluster(
-        root / "out",
+        out,
         images.builder_roles(),
         None,
-        cluster_file=dotenv,
     )
     assert code == RENDER_OK
-    return root / "out"
+    return out
 
 
 @pytest.fixture

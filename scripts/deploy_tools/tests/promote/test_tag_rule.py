@@ -16,11 +16,10 @@ from _promote_fakes import GHCR_404_TRACE, GHCR_404_TRACE_TEXT, World, digest_of
 from lib.exit_codes import FAILED, OK, RENDER_OK
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, write_bundle
+from renderer.renderer_lib.bundle import write_bundle
 
 DEPLOYMENT = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {name}\n"
 VOLUME = "apiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: media-data\n"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 
 def _cluster(*tags):
@@ -168,13 +167,8 @@ def test_a_tag_whose_prod_render_holds_no_volume_is_clean_with_its_role_gone(
 def test_media_volume_is_the_rules_named_member(tmp_path):
     """The live render of media-volume holds the PersistentVolume the rule reads."""
     assert (K8S_ROLES / "media-volume").is_dir()
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
-    assert (
-        homelab_render.cluster(out, ["media-volume"], None, cluster_file=cluster_file)
-        == RENDER_OK
-    )
+    assert homelab_render.cluster(out, ["media-volume"], None) == RENDER_OK
     files = {
         path.relative_to(out).as_posix(): path.read_bytes()
         for path in out.rglob("*.yaml")

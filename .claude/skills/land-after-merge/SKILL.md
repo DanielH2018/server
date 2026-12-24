@@ -188,8 +188,8 @@ tag until a PR removes its `flux_suspend`; the suspend PR itself ends this way. 
 PR that also owes a plane ends `needs-manual-apply`, and one that changes a host package goes
 on to the host wait.
 
-A PR that changes `cluster-vars.sops.env` or `cluster-vars.source` waits on promotion too,
-for the `cluster-vars` Kustomization and every Kustomization that depends on it
+A PR that changes a secret the cluster reads waits on promotion too, for the `cluster-vars`
+Kustomization and every Kustomization that depends on it
 (`docs/deploy/landing/landing.md`, *Which landings wait on promotion*).
 
 Every `deploy-failed`, and every give-up

@@ -13,7 +13,7 @@ packages that configure each host.
 - **Host bring-up**: `hosts/bootstrap-host.sh` brings a host up, and the host packages under `hosts/` carry its setup plane.
 - **Roles**: Located in `k8s/roles/`. New services are k3s workloads under `k8s/roles/`; the Pi's Docker services live in `hosts/components/pi-compose/services/`.
 - **Inventory**: Host-specific variables are in `hosts/<host>/vars.yml`. Shared variables are in `estate/vars.yml`, `k8s/vars.yml` and `hosts/vars.yml`.
-- **Secrets**: Sensitive data is in `secrets/secrets.yml` (SOPS-encrypted).
+- **Secrets**: Each secret has a SOPS-encrypted file of its own under `secrets/values/`.
 - **Rendered output**: the Pi's Compose project is rendered into its host package from `hosts/components/pi-compose/` — never edit it on the host.
 
 ## Development Guidelines
@@ -29,11 +29,10 @@ packages that configure each host.
   (`.claude/skills/new-container/SKILL.md`): a `compose_services` entry in
   `hosts/daniel-pi/vars.yml` and a
   `hosts/components/pi-compose/services/<name>/compose.yaml.j2`.
-- Put any secrets in `secrets/secrets.yml` (edit via `sops`) and reference them
-  as `{{ variable_name }}` in templates.
+- Set any secret with `uv run python scripts/secrets_mgmt/secret.py set <name>` and reference it
+  as `{{ name }}` in templates.
 
 ### Variables and Secrets
 - Use Jinja2 templating (`{{ var }}`) for variables.
-- **Encryption**: Use `sops` with `age` for encrypting sensitive files. Per the `.sops.yaml` configuration, any `.yml` or `.yaml` file under `secrets/` is encrypted.
-- **Editing Secrets**: To edit an encrypted file, use the command `sops path/to/encrypted/file.yml`.
+- **Encryption**: `secret.py set` encrypts each secret with SOPS to the age keys of the machines that read it. Run it again to change a value, and never edit an encrypted file.
 - **Decryption**: Flux decrypts the secrets the cluster reads with the cluster's age key, and each host decrypts the secrets it reads with that host's key (ADR 0022, ADR 0029).
