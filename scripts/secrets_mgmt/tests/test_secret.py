@@ -14,11 +14,13 @@ import yaml
 
 from _secret_tree import VALUES, make_secret_tree
 from lib import secret_store, yaml_fast
+from lib.git_testing import git
 from lib.json_types import as_list, as_object
 from renderer.renderer_lib.environment import RenderError
 from secrets_mgmt import secret
 from secrets_mgmt.cluster_vars import decrypt
 from secrets_mgmt.cluster_vars_check import file_recipients
+from secrets_mgmt.git_dates import RENAMED_FROM
 from secrets_mgmt.host_secrets import check as host_check
 
 
@@ -45,6 +47,14 @@ def _keys_of(fixture, name: str) -> set[str]:
 
 def _plain(fixture, name: str) -> str:
     return fixture.decrypt(_file(fixture, name)).removeprefix(f"{name}=")
+
+
+def _recorded_dates(fixture) -> dict[str, str]:
+    """Each registry row's `last_rotated`."""
+    text = (fixture.tree.secrets_dir / "secret_rotation.yml").read_text()
+    registry = as_object(yaml_fast.safe_load(text), "secret_rotation.yml")
+    entries = as_object(registry["entries"], "entries")
+    return {n: str(as_object(r, n)["last_rotated"]) for n, r in entries.items()}
 
 
 @pytest.mark.parametrize(
@@ -269,10 +279,7 @@ def test_move_leaves_one_copy_that_reads_back_the_same(fixture, monkeypatch, cap
         "cluster",
         "daniel-server",
     }
-    text = (tree.secrets_dir / "secret_rotation.yml").read_text()
-    registry = as_object(yaml_fast.safe_load(text), "secret_rotation.yml")
-    entries = as_object(registry["entries"], "entries")
-    dates = {n: str(as_object(r, n)["last_rotated"]) for n, r in entries.items()}
+    dates = _recorded_dates(fixture)
     assert dates["box_token"] == "2000-01-01"
     assert all(dates[name] != "2000-01-01" for name in MOVED)
     assert host_check(tree.root, fixture.tools()) == []
@@ -282,6 +289,20 @@ def test_move_leaves_one_copy_that_reads_back_the_same(fixture, monkeypatch, cap
         in out
     )
     assert not [v for v in VALUES.values() if str(v) in out]
+
+
+def test_a_renamed_secret_moves_and_keeps_its_recorded_date(fixture, monkeypatch):
+    """Git dates no key past its rename, so the registry's date is the one on record."""
+    monkeypatch.setitem(RENAMED_FROM, "host_token", "old_token")
+    store = fixture.tree.secrets
+    renamed = store.read_text()
+    store.write_text(renamed.replace("host_token:", "old_token:"))
+    git(fixture.tree.root, "commit", "-a", "--amend", "--no-edit")
+    store.write_text(renamed)
+    fixture.commit("renamed")
+    assert _run(fixture, monkeypatch, "move", "host_token") == 0
+    assert _plain(fixture, "host_token") == f"{VALUES['host_token']}\n"
+    assert _recorded_dates(fixture)["host_token"] == "2000-01-01"
 
 
 def test_a_move_that_fails_part_way_leaves_every_file_as_it_was(
