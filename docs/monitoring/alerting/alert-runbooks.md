@@ -1121,6 +1121,66 @@ The rule cannot report every loss:
 - It works poorly after a sudden power loss to the house. Both nodes go off together, and
   Prometheus needs minutes to recover its storage once power is back.
 
+### `K8sNodesUnbalanced`
+
+For an hour, both nodes have been Ready while pods reserved a much larger share of daniel-box's
+memory than of daniel-server's. Kubernetes places a pod once and never moves a running one, so
+the pods that left daniel-server in an outage or a drain stay on daniel-box. daniel-box then
+runs short of memory, and it holds the control plane.
+
+The remedy is to restart the pods that prefer daniel-server, largest first. The preference is the
+`affinity` that `scripts/renderer/builders/workload.py:node_affinity_preference` writes, and the
+scheduler follows it when it places the replacement. No pod tied to a node carries it, and none
+of the edge, DNS or storage pods do.
+
+1. Read both shares:
+
+    ```bash
+    uv run python scripts/diagnostics/probe.py metric 'homelab:node_memory_requests:ratio'
+    ```
+
+1. List the Deployments to restart, with the memory that each one reserves:
+
+    ```bash
+    kubectl get pods -A --field-selector spec.nodeName=daniel-box,status.phase=Running -o json | jq -r '
+      def mib: if endswith("Gi") then rtrimstr("Gi") | tonumber * 1024
+               elif endswith("Mi") then rtrimstr("Mi") | tonumber else 0 end;
+      [.items[]
+        | select([.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[]?
+            .preference.matchExpressions[]?.values[]?] | index("daniel-server"))
+        | select(.metadata.ownerReferences[0].kind == "ReplicaSet")
+        | {ns: .metadata.namespace,
+           deploy: (.metadata.ownerReferences[0].name | sub("-[^-]+$"; "")),
+           mib: ([.spec.containers[].resources.requests.memory // "0" | mib] | add)}]
+      | sort_by(-.mib)[] | "\(.mib) MiB\t\(.ns)\t\(.deploy)"'
+    ```
+
+    If the list is empty, the imbalance has another cause. `kubectl describe node daniel-box`
+    shows which pods reserve the most.
+1. Check that no promotion runs, because a restart can fail its health check. This command prints
+   nothing when none is queued or in progress:
+
+    ```bash
+    gh run list -R DanielH2018/server --workflow promote.yml -L 20 --json status,url \
+      -q '.[] | select(.status != "completed")'
+    ```
+
+1. Restart the first Deployment on the list, and wait for it (**operator-only**):
+
+    ```bash
+    sudo k3s kubectl -n <namespace> rollout restart deploy/<name> --field-manager=homelab-operator
+    sudo k3s kubectl -n <namespace> rollout status deploy/<name> --timeout=10m
+    ```
+
+    An app with a volume is down until Longhorn attaches the volume on daniel-server. Keep the
+    field manager. Flux removes the restart annotation that kubectl's default manager writes,
+    and that restarts the pod a second time.
+1. Repeat the last two steps down the list, until the gap between the two shares is under 0.35 or
+   the list is empty.
+
+The weekly reboot takes both nodes down together and leaves the pods spread evenly. An alert that
+follows it has another cause.
+
 ## Pods
 
 ### `AutofixBridgeDown`

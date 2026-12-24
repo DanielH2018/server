@@ -575,6 +575,80 @@ tests:
               description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
+  # K8sNodesUnbalanced, with the memory requests in GiB of the 2026-12-23 outage. daniel-server
+  # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x100'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '0x29 1x70'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="memory", unit="byte"}'
+        values: '21.4x100'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="memory", unit="byte"}'
+        values: '28x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="karakeep-1", container="app", node="daniel-box", resource="memory", unit="byte"}'
+        values: '21.2x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="karakeep-1", phase="Running"}'
+        values: '1x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="tft-assistant-1", container="app", node="daniel-server", resource="memory", unit="byte"}'
+        values: '2.8x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="tft-assistant-1", phase="Running"}'
+        values: '1x100'
+    alert_rule_test:
+      - alertname: K8sNodesUnbalanced
+        eval_time: 89m
+        exp_alerts: []
+      - alertname: K8sNodesUnbalanced
+        eval_time: 91m
+        exp_alerts:
+          - exp_labels: {service: daniel-box, severity: warning}
+            exp_annotations:
+              summary: 'daniel-box: it still holds the pods that moved off daniel-server.'
+              description: 'The gap between the memory shares that pods reserve on daniel-box and on daniel-server has been over 50% for an hour with both nodes Ready. It is 89.07%. Kubernetes never moves a running pod back, so follow the runbook to restart the largest ones.'
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodesunbalanced
+
+  # An even spread stays quiet. daniel-box also holds a finished pod whose requests would open the
+  # gap if it counted, and daniel-server a Pending one that does count.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x100'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x100'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="memory", unit="byte"}'
+        values: '20x100'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="memory", unit="byte"}'
+        values: '20x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-1", container="app", node="daniel-box", resource="memory", unit="byte"}'
+        values: '12x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-1", phase="Running"}'
+        values: '1x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="radarr-0", container="app", node="daniel-box", resource="memory", unit="byte"}'
+        values: '8x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="radarr-0", phase="Succeeded"}'
+        values: '1x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="tft-assistant-1", container="app", node="daniel-server", resource="memory", unit="byte"}'
+        values: '5x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="tft-assistant-1", phase="Running"}'
+        values: '1x100'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="karakeep-1", container="app", node="daniel-server", resource="memory", unit="byte"}'
+        values: '2x100'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="karakeep-1", phase="Pending"}'
+        values: '1x100'
+    promql_expr_test:
+      - expr: homelab:node_memory_requests:ratio
+        eval_time: 5m
+        exp_samples:
+          - labels: 'homelab:node_memory_requests:ratio{node="daniel-box"}'
+            value: 0.6
+          - labels: 'homelab:node_memory_requests:ratio{node="daniel-server"}'
+            value: 0.35
+    alert_rule_test:
+      - alertname: K8sNodesUnbalanced
+        eval_time: 90m
+        exp_alerts: []
+
   # The GPU resource: advertised at 0 for ten minutes, then at 1. The cpu series keeps
   # kube_node_status_allocatable present throughout, so this is the resource going away, not
   # the collector.

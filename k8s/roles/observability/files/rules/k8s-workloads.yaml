@@ -366,6 +366,41 @@ groups:
             https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check
             the host's power and console first.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+      # The share of each node's memory that its pods request. A finished pod keeps its requests
+      # series but holds no reservation, so only Pending and Running pods count.
+      - record: homelab:node_memory_requests:ratio
+        expr: >-
+          sum by (node) (
+              kube_pod_container_resource_requests{resource="memory", node!=""}
+            and on(namespace, pod)
+              (kube_pod_status_phase{phase=~"Pending|Running"} == 1)
+          )
+          / on(node)
+            kube_node_status_allocatable{resource="memory"}
+      # Kubernetes never moves a running pod, so an outage of daniel-server leaves its pods on
+      # daniel-box. The usual gap between the two shares is 0.05 to 0.35, and an outage leaves
+      # 0.75 to 0.9.
+      - alert: K8sNodesUnbalanced
+        expr: |
+          (
+              homelab:node_memory_requests:ratio{node="daniel-box"}
+            - on()
+              homelab:node_memory_requests:ratio{node="daniel-server"}
+          ) > 0.5
+          unless on()
+            (kube_node_status_condition{condition="Ready", status="true"} == 0)
+        for: 1h
+        labels:
+          severity: warning
+          service: daniel-box
+        annotations:
+          summary: 'daniel-box: it still holds the pods that moved off daniel-server.'
+          description: >-
+            The gap between the memory shares that pods reserve on daniel-box and on daniel-server
+            has been over 50% for an hour with both nodes Ready. It is
+            {{ $value | humanizePercentage }}. Kubernetes never moves a running pod back, so follow
+            the runbook to restart the largest ones.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodesunbalanced
       # A literal `family` label keeps each arm under `or`. kube_statefulset_labels is left out: no
       # StatefulSet exists, so its absent() would fire forever.
       - alert: K8sStateSeriesMissing
