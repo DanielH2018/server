@@ -17,7 +17,7 @@ from deploy_tools.promotion_window import VERIFY_CAP_S
 
 # Values of the objects the bundle does not carry, from the `sync.yaml` k8s/roles/flux/builder.py writes;
 # test_chained_timeout.py fails a drift.
-OCI_INTERVAL_S = 60
+OCI_INTERVAL_S = 15
 ROOT_TIMEOUT_S = 5 * 60
 ROOT_RETRY_S = 60
 # kustomize-controller's `--requeue-dependency`: each `dependsOn` hop costs up to one interval.

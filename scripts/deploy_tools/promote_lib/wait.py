@@ -125,14 +125,14 @@ POLL_S = 30
 
 # The promote timeout from the chained derivation for a one-tag bundle that substitutes when a
 # rotation changes `cluster-vars` too. `_TAGS_S` is the tags' share: cluster-vars 10m, one requeue
-# hop, the tag's 10m, one 10m queueing round, the 1m OCIRepository interval and the 2m
+# hop, the tag's 10m, one 10m queueing round, the OCIRepository interval and the 2m
 # `retryInterval`.
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
-_TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + 60 + 2 * 60
+_TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + OCI_INTERVAL_S + 2 * 60
 # W is 4m: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
 # + 2m scrape-and-eval.
-PROMOTE_TIMEOUT_S = _TAGS_S + 4 * 60 + 2 * 60 + 60 + 2 * 60
+PROMOTE_TIMEOUT_S = _TAGS_S + 4 * 60 + 2 * 60 + OCI_INTERVAL_S + 2 * 60
 LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 
 # How long M's `decide` waits on an earlier commit's verification before it gives up as

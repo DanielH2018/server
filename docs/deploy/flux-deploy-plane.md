@@ -367,7 +367,7 @@ The Kustomization `flux-deferred` applies these objects in `flux-system` from th
 that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `flux` reads Ready, so the Flux CRDs exist:
 
 - **The `OCIRepository` `homelab`** polls `oci://ghcr.io/danielh2018/homelab-manifests:prod`
-  every minute, with no pull secret, so the package stays public. It verifies the cosign
+  every 15 seconds, with no pull secret, so the package stays public. It verifies the cosign
   signature against the identity of the `promote` workflow on `refs/heads/master`, so an artifact
   anything else pushed is never applied.
 - **The `OCIRepository` `last-good`** follows the `last-good` tag with the same `verify`
@@ -1336,7 +1336,7 @@ only after its dependencies finish, so the wait sums four terms, with the soak b
 - **The soak, beside the chain.** `soak` has no edges and holds its own worker from the start
   of the rollout, so it is in neither term above. When it is in the set, the first two terms
   together never fall below its `timeout`, which bounds the soak Job's whole run.
-- **The `OCIRepository` interval**, 1 minute.
+- **The `OCIRepository` interval**, 15 seconds.
 - **The largest `retryInterval`**, 2 minutes on every Kustomization the renderer writes.
 
 The root `homelab`'s 5-minute `timeout` is the floor of the first two terms.
@@ -1366,21 +1366,21 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
 **The size.** At the defaults, each Kustomization's `timeout` is
 `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`, 10 minutes:
 
-- a change to bento-pdf alone expects bento-pdf: one timeout and one queueing round, 23
+- a change to bento-pdf alone expects bento-pdf: one timeout and one queueing round, 22.3
   minutes with the interval and the retry;
-- a change to a tag and its `-deferred` dependent: two timeouts, one hop and one round, 33.5
+- a change to a tag and its `-deferred` dependent: two timeouts, one hop and one round, 32.4
   minutes;
 - a rotation that changes `cluster-vars` and the one tag that substitutes from it: the same
-  33.5 minutes for the tags;
+  32.4 minutes for the tags;
 - the soak, which every set holding a tag also holds: its `timeout` is the tags' chain with
   every Kustomization in the bundle counted as changed, plus the fleet W and two minutes. It
   is longer than the tags' terms, so it sets the wait. For a bundle holding that rotation's
-  two Kustomizations alone, with a 3-minute W, the wait is 41.5 minutes. `land-wait` restates
+  two Kustomizations alone, with a 3-minute W, the wait is 40.7 minutes. `land-wait` restates
   that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
   every Kustomization in the bundle, so it grows by a 10-minute queueing round for each five
   more 10-minute ones. Once Graham's bound is the smaller, each added Kustomization no longer
   than the longest adds a fifth of its `timeout`. With the 16 tags published at `0758aa3f5`
-  the soak's `timeout` is 4350s, and `verify` waits 75.5 minutes. So `land-wait` also reads the listed `soak` Kustomization's
+  the soak's `timeout` is 4350s, and `verify` waits 74.8 minutes. So `land-wait` also reads the listed `soak` Kustomization's
   `timeout` each poll, and gives up no sooner than twice `verify`'s wait on it
   (`wait.py:soak_deadline_s`). A lander unit's `LAND_DEADLINE` caps the wait below that,
   and `docs/deploy/landing/landing.md` says how the units size it (#5427). While a verification of an earlier commit is in flight, M's `decide` waits on
