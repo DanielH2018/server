@@ -105,8 +105,8 @@ class Planned(NamedTuple):
     def builds(self) -> bool:
         """True when the run builds the three packages, online or from the kit.
 
-        A build is CPU-bound and takes about a minute, most of it in nfpm. A kit red refuses
-        before the build, so it finishes in seconds.
+        A build is CPU-bound, most of it in nfpm. A kit red refuses before the build, so it
+        finishes in seconds.
         """
         return self.refusal is None or self.apt_says is not None
 
