@@ -5,19 +5,17 @@ on:
 permissions: {}
 jobs:
   leg:
-    name: leg (${{ matrix.os }}, ${{ matrix.rep }})
+    name: leg (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
-        rep: [1, 2, 3]
-        exclude:
-          - os: ubuntu-26.04
-            rep: 3
+        shard: [1, 2, 3, 4, 5, 6]
+        os: [ubuntu-26.04-arm, ubuntu-26.04]
     env:
       UV_NO_GROUP: lint
     steps:
@@ -27,21 +25,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: $/.github/actions/setup
-      - name: Deploy the dotfiles packages and the apt tools
-        env:
-          DOTFILES_SHA: ef2784e687f620c116b050134e55faa6805e0c71
-        run: |
-          src="$RUNNER_TEMP/dotfiles"
-          git init --quiet "$src"
-          git -C "$src" fetch --quiet --depth 1 https://github.com/DanielH2018/dotfiles "$DOTFILES_SHA"
-          git -C "$src" checkout --quiet FETCH_HEAD
-          mkdir -p "$HOME/.local/share"
-          ln -s "$src/home/dot_local/share/claude-guard" "$HOME/.local/share/claude-guard"
-          ln -s "$src/home/dot_local/share/claude-worktree" "$HOME/.local/share/claude-worktree"
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends age apt-utils busybox-static
+      - uses: $/.github/actions/pytest-tools
       - name: Run one full sweep leg's modules
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
-          uv run python scripts/dev/pytest_shard.py --shard 3 --out "$RUNNER_TEMP/shard.txt"
+          uv run python scripts/dev/pytest_shard.py --shard "$SHARD" --out "$RUNNER_TEMP/shard.txt"
           mapfile -t files < "$RUNNER_TEMP/shard.txt"
-          uv run python -m pytest --durations=0 "${files[@]}" || true
+          uv run python -m pytest --github-report --durations=0 -rA "${files[@]}" || true
