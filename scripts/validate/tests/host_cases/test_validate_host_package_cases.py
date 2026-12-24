@@ -154,18 +154,15 @@ def test_a_disarmed_variant_given_a_ciphertext_ships_it_and_changes_only_the_man
 ):
     # The by-hand and disarm cases install the real Pi package, which ships `secrets-unit`, so they
     # seal it to a key the container holds.
-    seal = tmp_path / "seal" / "sops"
-    seal.mkdir(parents=True)
+    secrets = shutil.copytree(SECRETS, tmp_path / "secrets")
     cipher = "ciphertext-for-this-test-only\n"
-    (seal / f"{fx.HOST}.sops.yaml").write_text(cipher)
-    # The render reads each secret's own file from `values/` beside the directory.
-    values = secret_store.VALUES_NAME
-    shutil.copytree(SECRETS / values, seal.parent / values)
+    own = secret_store.value_file("pi_wireguard_private_key", secrets)
+    own.write_text(cipher)
 
     plain = fx.pi_disarmed_variant(tmp_path / "plain")
-    sealed = fx.pi_disarmed_variant(tmp_path / "sealed", sops_dir=seal)
+    sealed = fx.pi_disarmed_variant(tmp_path / "sealed", sops_dir=secrets / "hosts")
 
-    shipped = f"/usr/lib/homelab/secrets/{fx.HOST}.sops.yaml"
+    shipped = f"/usr/lib/homelab/secrets/{own.relative_to(secrets)}"
     assert _installed(sealed) == _installed(plain)
     assert (sealed / f"root{shipped}").read_text() == cipher
     differing = {

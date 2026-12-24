@@ -14,9 +14,9 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 - The zigbee2mqtt Kustomization depends on this one. The Deployment is `Recreate`, so a change that
   rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`, and the
   role declares no snapshot claim, so the tag renders no `-snapshot` Job.
-- **Its checks.** `cluster_vars.py write` refuses a hash that holds a colon (below).
-  Observability's `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN
-  address. The Kustomization's `wait` holds the rollout.
+- **Its checks.** `secret.py set` refuses a hash that holds a colon (below). Observability's
+  `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN address. The
+  Kustomization's `wait` holds the rollout.
 - **Must deploy before `zigbee2mqtt`** â€” z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
@@ -38,8 +38,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   a colon and the hash, with no transform on the hash, so a stored `mosquitto_passwd` line
   would render `user:user:$7$...` and fail that login.
   `scripts/secrets_mgmt/cluster_vars.py:successor_refusals` refuses either hash when it holds
-  a colon, so `write` stops before the value reaches the cluster file, and names the key
-  without the value.
+  a colon, so `secret.py set` writes nothing, and names the key without the value.
 - **The ACL denies every topic a user's block does not name.**
   `k8s/roles/mosquitto/builder.py:acl` gives the shared login `readwrite #`, which
   zigbee2mqtt and Home Assistant use. It gives the agent login only what

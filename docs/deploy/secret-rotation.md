@@ -369,10 +369,9 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   get 401 between the deletion and that restart.
 - `mqtt_password_hash` and `mqtt_agent_password_hash`: `mosquitto_passwd` writes a
   `username:hash` line. Store only the part after the first `:`, because the builder prepends
-  the username itself. `cluster_vars.py write` refuses either hash when it holds a colon,
-  before the value reaches the cluster file. The plaintext `mqtt_agent_password` has a file of
-  its own, which the claude-code host component renders into `/etc/homelab/mqtt-agent.json` on
-  both hosts. Set it with `secret.py set mqtt_agent_password` in the same PR as its hash.
+  the username itself. `secret.py set` refuses either hash when it holds a colon. The
+  claude-code host component renders the plaintext `mqtt_agent_password` into
+  `/etc/homelab/mqtt-agent.json` on both hosts, so set it in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer since E7 retired the Docker edge and its `dockertraefik` key) and the agent password
   (`crowdsec_k8s_agent_password`, shared by all four agents and the `crowdsec-verify` machine).
