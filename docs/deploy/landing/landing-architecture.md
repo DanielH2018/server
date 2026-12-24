@@ -812,7 +812,8 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   `LAND-RESULT:` line prints. A signal or an exception can end a landing before it names a
   verdict, and its record then names `aborted`. That record's `next` is `rerun` when the PR had
   merged, because nothing graded the deploy, and "" when it had not
-  (`scripts/deploy_tools/land_lib/ledger.py:Ledger`). A record before the verdict holds "", an
+  (`scripts/deploy_tools/land_lib/ledger.py:Ledger`). A landing stopped before it read whether
+  its PR had merged writes no record, so the record of the PR's earlier landing stands. A record before the verdict holds "", an
   empty list and "" in those three. `land.sh --status` carries all three on each `ended` row, so the deploy UI
   can name a daniel-server landing's next action without its log. Its `promotion_causes`
   list names the causes whose landing's one open action is promoting a merge commit master CI

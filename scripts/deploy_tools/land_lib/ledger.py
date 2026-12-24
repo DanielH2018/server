@@ -49,6 +49,8 @@ class Ledger:
     # Seconds the parent landing had run before a fresh checkout continued it
     # (`fresh.LEDGER_ENV`). Only the annotation adds them, to `wait_merge` and `total`.
     inherited_s: int = 0
+    # Whether this landing continues a parent's, whose state record it has to end.
+    continues: bool = False
     t_merged: float | None = None
     t_ci: float | None = None
     t_deploy: float | None = None

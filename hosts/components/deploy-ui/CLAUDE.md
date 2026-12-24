@@ -521,7 +521,10 @@ ruling as `needs_action`, and the page only filters on it
   A landing that a signal or an exception ended before its verdict records `aborted`. Its
   `next` is `rerun` when its PR had merged, because nothing graded the deploy. It is empty
   before the merge, so a landing the operator cancels there needs nothing
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged`);
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged`).
+  A re-run stopped before it read whether its PR had merged writes no record, so the row keeps
+  the earlier landing's `next`
+  (`scripts/deploy_tools/tests/land/test_land_status_endings.py::test_a_rerun_stopped_at_its_first_read_leaves_the_earlier_ending_standing`);
 - a landing that died, or whose liveness is unknown;
 - a running batch throttled over its MemoryHigh;
 - an open PR whose CI failed.

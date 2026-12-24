@@ -169,9 +169,10 @@ def parent_ledger(ledger: "Ledger", now: float) -> str:
 def inherit_ledger(ledger: "Ledger") -> None:
     """Start `ledger` from the parent's that `LEDGER_ENV` carries.
 
-    Sets `inherited_s` to the parent's elapsed seconds, `t_merged` to when the parent saw the PR
-    merged, and each wait the parent passed, and leaves `t_start` alone. A field that is not a whole number is skipped, and `ledger` is left
-    alone when no parent passed one. Removes the variable, so no landing this one starts counts
+    Sets `continues`, `inherited_s` to the parent's elapsed seconds, `t_merged` to when the
+    parent saw the PR merged, and each wait the parent passed, and leaves `t_start` alone. A
+    field that is not a whole number is skipped, and `ledger` is left alone when no parent
+    passed one. Removes the variable, so no landing this one starts counts
     them again.
     """
     raw = os.environ.pop(LEDGER_ENV, "")
@@ -180,6 +181,7 @@ def inherit_ledger(ledger: "Ledger") -> None:
         for name, _, value in (field.partition("=") for field in raw.split())
         if value.isdigit()
     }
+    ledger.continues = bool(raw)
     ledger.inherited_s = values.get("elapsed", ledger.inherited_s)
     if "merged" in values:
         ledger.t_merged = ledger.t_start - values["merged"]
