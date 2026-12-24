@@ -46,6 +46,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from lib import image_digests
@@ -72,6 +73,8 @@ ACCEPT = ", ".join(
     )
 )
 ATTEMPTS = 3
+# How many registry reads `reuse` holds open at once.
+READERS = 8
 # Seconds between a failed build and its one retry.
 BUILD_RETRY_PAUSE_S = 30
 
@@ -303,7 +306,8 @@ def reuse(
 
     Args:
         known: The digest a signed bundle recorded for each `<name>:<content tag>`.
-        status: The HTTP status for a name and a digest, as `Registry.status` reads it.
+        status: The HTTP status for a name and a digest, as `Registry.status` reads it. Several
+            threads call it at once.
 
     Returns:
         None when `known` lacks an image, or the registry does not answer 200 for its digest.
@@ -311,25 +315,30 @@ def reuse(
     Raises:
         Refused: `plan` refuses the render.
     """
-    digests = {}
-    for name, tag in plan(out):
-        image = f"{name}:{tag}"
-        if image not in known:
-            print(
-                f"{ref(name, tag)} is in no signed bundle, so the images job settles it"
-            )
-            return None
+    images = [(name, f"{name}:{tag}") for name, tag in plan(out)]
+    if new := [image for _, image in images if image not in known]:
+        print(
+            f"no signed bundle records {', '.join(new)}, so the images job settles them"
+        )
+        return None
+
+    def answer(image: tuple[str, str]) -> int | Exception:
         try:
-            held = status(name, known[image])
+            return status(image[0], known[image[1]])
         except (OSError, RuntimeError, ValueError) as exc:
-            held = exc
-        if held != 200:
-            print(
-                f"{ref(name, tag)}: {known[image]} answered {held}, so the images job settles it"
-            )
-            return None
-        digests[image] = known[image]
-    return digests
+            return exc
+
+    with ThreadPoolExecutor(max_workers=READERS) as pool:
+        answers = list(pool.map(answer, images))
+    unserved = [
+        f"{known[image]} of {image} answered {got}"
+        for (_, image), got in zip(images, answers, strict=True)
+        if got != 200
+    ]
+    if unserved:
+        print(f"the images job settles this render: {'; '.join(unserved)}")
+        return None
+    return {image: known[image] for _, image in images}
 
 
 def push(
