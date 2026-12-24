@@ -620,7 +620,9 @@ jobs:
     if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true }}
     # No leg count in the name: a run starts only the legs its plan names.
     name: pytest (shard ${{ matrix.shard }})
-    runs-on: ubuntu-26.04
+    # GitHub's x64 runners come at two speeds, one 1.6 times the other, and the slowest leg ends the
+    # run. The arm64 runners all match the faster one. The nightly sweep runs every module on x64.
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     # Every leg computes `scope` from the same diff and table, so whichever writes last writes the
     # same word.
