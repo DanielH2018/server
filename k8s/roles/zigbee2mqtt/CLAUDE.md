@@ -9,7 +9,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=zigbee2mqtt` gates the rollout
 - **Images:** `ghcr.io/koenkk/zigbee2mqtt` (`zigbee2mqtt_k8s_image`), `alpine`
   (`k8s_alpine_image`)
-- **Route:** `zigbee2mqtt.<domain>` · `zigbee2mqtt.local.<domain>`, Authelia one_factor
+- **Route:** `zigbee2mqtt.local.<domain>` (LAN only), Authelia one_factor
 - **Claim:** `zigbee2mqtt-data` (daily -> R2)
 <!-- /generated_from -->
 

@@ -58,7 +58,6 @@ REQUIRED_PUBLIC_ROUTERS = frozenset(
         "n8n-public-webhook",
         "grafana-public",
         "livesync-sync-public",
-        "livesync-utils-public",
     }
 )
 

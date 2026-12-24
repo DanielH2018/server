@@ -139,7 +139,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
 6. **The router's WireGuard port-forward.** UDP `51820` forwards to daniel-box, where
    wg-easy runs as a k8s workload (`k8s/roles/wg-easy/`). If daniel-box is rebuilt on new
    hardware, the forward's destination IP needs updating to match; the client subnet
-   (`10.8.0.0/24`) and admin UI (`wg-easy.daniel-hunter.com`, behind Authelia) do not
+   (`10.8.0.0/24`) and admin UI (`wg-easy.local.daniel-hunter.com`, behind Authelia) do not
    change. The router also forwards `51822/udp` to `daniel-pi`, whose own VPN is the backup
    way in when the cluster's endpoint is down. The operator confirmed that forward on
    2026-12-16. If the Pi is rebuilt, the forward's destination must match `server_ip` in

@@ -10,7 +10,7 @@ is broken. daniel-pi runs the backup way in, a second VPN with no web page
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=wg-easy` gates the rollout
 - **Image:** `ghcr.io/wg-easy/wg-easy` (`wg_easy_k8s_image`)
-- **Route:** `wg-easy.<domain>` · `wg-easy.local.<domain>`, Authelia one_factor
+- **Route:** `wg-easy.local.<domain>` (LAN only), Authelia one_factor
 - **Claim:** `wg-easy-config` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
