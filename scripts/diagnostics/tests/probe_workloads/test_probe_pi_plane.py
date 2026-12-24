@@ -8,6 +8,7 @@ equivalent.
 import argparse
 import json
 
+import pytest
 
 from diagnostics import probe
 from diagnostics.probe_lib import pi_plane
@@ -50,6 +51,11 @@ def _target(
         "labels": labels,
         "lastError": last_error,
     }
+
+
+def _targets_body(*active: JsonObject) -> JsonObject:
+    """Prometheus' answer to `/api/v1/targets` with `active` as its targets."""
+    return {"status": "success", "data": {"activeTargets": list(active)}}
 
 
 def test_format_pi_targets_all_up_is_clean():
@@ -147,7 +153,7 @@ def test_run_pi_containers_dry_run_prints_the_ssh_argv(capsys):
 
 def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
     def fake_fetch(url, resolve=None):
-        return json.dumps({"data": {"activeTargets": [_target("node-pi")]}})
+        return json.dumps(_targets_body(_target("node-pi")))
 
     client = observability.Client(fetch=fake_fetch)
 
@@ -173,7 +179,7 @@ def test_format_targets_flags_only_the_down_target():
 
 
 def test_run_targets_prints_the_count(capsys):
-    payload: JsonObject = {"data": {"activeTargets": [_target("node")]}}
+    payload = _targets_body(_target("node"))
 
     code = pi_plane.run_targets(
         argparse.Namespace(pi=False),
@@ -185,12 +191,19 @@ def test_run_targets_prints_the_count(capsys):
     assert capsys.readouterr().out == "1/1 targets up\n"
 
 
+def test_run_targets_with_no_target_listed_is_unreadable(capsys):
+    client = observability.Client(fetch=lambda *_, **__: json.dumps(_targets_body()))
+    with pytest.raises(observability.Unreadable):
+        pi_plane.run_targets(argparse.Namespace(pi=False), client=client)
+    assert "targets up" not in capsys.readouterr().out
+
+
 def _run_targets_one_down(scaled):
     """Run plain `targets` on one down `terraria-stats` target; `scaled` is the lookup's answer."""
     target = _target(
         "terraria-stats", health="down", last_error="refused", job="terraria-stats"
     )
-    payload: JsonObject = {"data": {"activeTargets": [_target("node"), target]}}
+    payload = _targets_body(_target("node"), target)
 
     return pi_plane.run_targets(
         argparse.Namespace(pi=False),

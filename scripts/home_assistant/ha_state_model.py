@@ -457,30 +457,33 @@ def load_external_services() -> set[str]:
 
 
 def cmd_refresh(
-    get_states: Callable[[], Iterable[str]] | None = None,
+    get_states: Callable[[], Iterable[JsonObject]] | None = None,
     get_services: Callable[[], Iterable[str]] | None = None,
 ) -> int:
     """Snapshot live external entity ids and the service registry into their YAML files.
 
-    Writes external_entities.yml and external_services.yml. get_states/get_services are injected
-    for tests; both default to live HA (needs the host age key + a running HA, reached through the
-    cluster ingress VIP).
+    Writes external_entities.yml and external_services.yml. An entity Home Assistant only
+    restored has no provider, so it stays out, and each id the old snapshot held that nothing
+    provides is printed. get_states answers `/api/states` objects and get_services service ids.
+    Both are injected for tests, and default to live HA (needs the host age key + a running HA,
+    reached through the cluster ingress VIP).
 
     Talks to HA the same way probe.py's own `ha` subcommands do — base URL + --resolve pin.
     The helpers live in core (ha_base/ha_resolve) and ha (ha_token/ha_get/ha_get_url), so a bare
     `probe.` prefix raises AttributeError. This is the ONLY live path in this script, so a
     failure here leaves a stale external_entities.yml in place.
     """
-    if get_states is None or get_services is None:
-        # DECIDED: deferred, the reverse edge of probe_lib/ha.py:581's `run_ha_state`. That
-        # function needs build_model() to render `ha state`; `refresh` here needs core/ha's
-        # live-HTTP helpers (ha_base/ha_resolve/ha_token/ha_get_json) to snapshot external entities.
-        # Both edges stay inside the one function that needs them, so neither runs at import
-        # time. Fixing it means carving the HA HTTP client out of probe_lib.ha into a module
-        # neither side owns — real restructuring, so it is pinned in ALLOWED_CYCLES instead.
-        from diagnostics.probe_lib import core
-        from diagnostics.probe_lib import ha
+    # DECIDED: deferred, the reverse edge of probe_lib/ha.py:581's `run_ha_state`. That
+    # function needs build_model() to render `ha state`; `refresh` here needs core/ha's
+    # live-HTTP helpers (ha_base/ha_resolve/ha_token/ha_get_json) and ha's snapshot helpers to
+    # snapshot external entities.
+    # Both edges stay inside the one function that needs them, so neither runs at import
+    # time. Fixing it means carving the HA HTTP client out of probe_lib.ha into a module
+    # neither side owns — real restructuring, so it is pinned in ALLOWED_CYCLES instead.
+    from diagnostics.probe_lib import core
+    from diagnostics.probe_lib import ha
 
+    if get_states is None or get_services is None:
         base = core.ha_base()
         resolve = core.ha_resolve()
         token = ha.ha_token()
@@ -490,18 +493,22 @@ def cmd_refresh(
                 ha.ha_get_json(ha.ha_get_url(base, path), token, resolve=resolve), path
             )
 
-        read_states = get_states or (
-            lambda: [str(s["entity_id"]) for s in fetch("states")]
-        )
+        read_states = get_states or (lambda: fetch("states"))
         read_services = get_services or (lambda: parse_services(fetch("services")))
     else:
         read_states, read_services = get_states, get_services
-    live = list(read_states())
+    provided = ha.provided_entity_ids(read_states())
     services = set(read_services())
     config = load_role()
     derived = config_entities(config, config.get("scene") or [])
-    external = sorted(e for e in live if e not in derived)
+    external = sorted(provided - derived)
     external_services = sorted(services - config_services(config))
+    held = (
+        ha.snapshot_entity_ids(EXTERNAL_YAML.read_text())
+        if EXTERNAL_YAML.is_file()
+        else set()
+    )
+    left_out = ha.vanished_snapshot_entities(held, provided)
     STATE_DIR.mkdir(exist_ok=True)
     EXTERNAL_YAML.write_text(_GENERATED_BANNER + _dump_yaml({"entities": external}))
     EXTERNAL_SERVICES_YAML.write_text(
@@ -510,6 +517,9 @@ def cmd_refresh(
     print(
         f"snapshotted {len(external)} external entities + {len(external_services)} services"
     )
+    if left_out:
+        print(f"{len(left_out)} id(s) left out, because nothing provides them:")
+        print("\n".join(f"  {e}" for e in left_out))
     return 0
 
 

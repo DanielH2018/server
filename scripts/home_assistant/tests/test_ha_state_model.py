@@ -346,14 +346,20 @@ def test_config_services_registers_each_shell_command():
     assert hsm.config_services(config) == {"shell_command.example_command"}
 
 
-def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch):
+def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(hsm, "STATE_DIR", tmp_path)
     monkeypatch.setattr(hsm, "EXTERNAL_YAML", tmp_path / "external_entities.yml")
     monkeypatch.setattr(
         hsm, "EXTERNAL_SERVICES_YAML", tmp_path / "external_services.yml"
     )
+    (tmp_path / "external_entities.yml").write_text(
+        "entities:\n  - sensor.outdoor_pm2_5\n  - timer.removed\n"
+    )
     rc = hsm.cmd_refresh(
-        get_states=lambda: ["light.bedroom_lights", "sensor.outdoor_pm2_5"],
+        get_states=lambda: [
+            {"entity_id": "sensor.outdoor_pm2_5", "attributes": {}},
+            {"entity_id": "timer.removed", "attributes": {"restored": True}},
+        ],
         get_services=lambda: {"notify.mobile_app_pixel_watch_3", "light.turn_on"},
     )
     assert rc == 0
@@ -362,6 +368,9 @@ def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch):
         "external_services.yml",
     )
     assert "notify.mobile_app_pixel_watch_3" in saved["services"]
+    entities = (tmp_path / "external_entities.yml").read_text()
+    assert ha.snapshot_entity_ids(entities) == {"sensor.outdoor_pm2_5"}
+    assert "  timer.removed" in capsys.readouterr().out.splitlines()
 
 
 def test_ha_state_rows_renders_cell_values_and_anomaly():

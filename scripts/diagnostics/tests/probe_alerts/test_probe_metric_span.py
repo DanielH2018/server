@@ -27,7 +27,7 @@ def _fake_prometheus(covered_s=COVERED_S, span_body=None):
                 '{"status":"success","data":{"resultType":"vector","result":'
                 '[{"metric":{},"value":[1788691702.874,"%s"]}]}}' % covered_s
             )
-        return '{"data":{"resultType":"vector","result":[]}}'
+        return '{"status":"success","data":{"resultType":"vector","result":[]}}'
 
     return observability.Client(fetch=fake_fetch), seen
 
