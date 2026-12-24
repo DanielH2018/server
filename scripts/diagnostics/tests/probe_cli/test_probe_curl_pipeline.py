@@ -85,6 +85,16 @@ def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):
     assert "&end=" in stages[0][-1] and "&start=" in stages[0][-1]
 
 
+def test_plan_loki_query_asks_for_one_value_when_the_step_covers_the_window(
+    fake_k8s_endpoint,
+):
+    argv = ["loki-query", 'count_over_time({job="x"}[1d])', "--since", "2d"]
+    stages = curl_pipeline.plan(
+        _parse([*argv, "--until", "1d", "--step", "1d"]), fake_k8s_endpoint
+    )
+    assert "/loki/api/v1/query?" in stages[0][-1]
+
+
 def test_plan_loki_query_without_step_leaves_it_to_loki(fake_k8s_endpoint):
     stages = curl_pipeline.plan(
         _parse(["loki-query", 'count_over_time({job="x"}[5m])']), fake_k8s_endpoint
