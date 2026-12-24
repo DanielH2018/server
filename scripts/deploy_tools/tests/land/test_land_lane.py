@@ -1,4 +1,4 @@
-"""Which lane of the line a landing stands in, from its PR's branch, milestone and files.
+"""Which lane of the line a landing stands in, from its PR's branch and milestone.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_lane.py
 """
@@ -11,28 +11,16 @@ from deploy_tools.land_lib.core.landing_state import State
 from dev.findings_lib.milestone import GROUP_DESCRIPTION, description_for
 from test_land_status import NOW, _landing, _rows
 
-HEAD = "a" * 40
-LANE_VIEW = "headRefName,headRefOid,milestone"
-SERIAL_FILE = "k8s/roles/flux/defaults/main.yml"
+LANE_VIEW = "headRefName,milestone"
 
 
-def _bulk(branch: str, milestone: str | None = None, files: tuple[str, ...] = ()):
+def _bulk(branch: str, milestone: str | None = None):
     """`lane.bulk` for a PR on `branch`, filed under a milestone whose description is `milestone`."""
     view = {
         "headRefName": branch,
-        "headRefOid": HEAD,
         "milestone": None if milestone is None else {"description": milestone},
     }
-    fakes = Fakes(
-        gh_views={
-            LANE_VIEW: view,
-            "files,headRefOid": {
-                "files": [{"path": f} for f in files],
-                "headRefOid": HEAD,
-            },
-        }
-    )
-    ln, calls = make_landing(fakes)
+    ln, calls = make_landing(Fakes(gh_views={LANE_VIEW: view}))
     return lane.bulk(ln), ln, calls
 
 
@@ -80,10 +68,6 @@ def test_a_pr_in_a_milestone_its_branch_did_not_start_stands_in_the_single_task_
     milestone,
 ):
     assert not _bulk("worktree-fix-dns", milestone)[0]
-
-
-def test_a_serial_pr_keeps_the_single_task_lane_on_a_fanout_branch_is_clean():
-    assert not _bulk("worktree-fanout-7", files=(SERIAL_FILE,))[0]
 
 
 def test_a_landing_whose_pr_cannot_be_read_stands_in_the_single_task_lane_is_clean():

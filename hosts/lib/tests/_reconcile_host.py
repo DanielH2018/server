@@ -25,7 +25,6 @@ COMMANDS = (
     "systemd-tmpfiles",
     "locale-gen",
     "sshd",
-    "fail2ban-client",
     "squid",
     "rsyslogd",
     "ufw",

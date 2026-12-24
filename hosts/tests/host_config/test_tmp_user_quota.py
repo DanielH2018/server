@@ -1,4 +1,4 @@
-"""/tmp and /dev/shm each carry a per-user block quota on the k3s nodes.
+"""/tmp and /dev/shm each carry a per-user block quota on daniel-box.
 
 tmpfs pages are shared memory that MemAvailable does not count, so without the cap one user's
 scratch files can hold GiBs of RAM until swap takes them.
@@ -11,7 +11,7 @@ from _host_packages import package, shipped_text
 
 DROP_IN = "/usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-quota.conf"
 USER_RECORDS = ("/usr/lib/userdb/ubuntu.user", "/usr/lib/userdb/1000.user")
-NODES = ("daniel-box", "daniel-server")
+NODES = ("daniel-box",)
 
 
 def mount_options(host: str) -> list[str]:

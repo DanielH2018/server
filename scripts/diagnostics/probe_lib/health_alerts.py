@@ -94,8 +94,8 @@ def gated_selectors(tag: str) -> tuple[str, str]:
     return (base + ',severity="critical"}', base + ',verify="true"}')
 
 
-# Rules evaluate every minute; an alert already firing at Prometheus start reads an activation
-# within one evaluation.
+# An alert already firing at Prometheus start reads an activation within one evaluation, which this
+# covers with room for a slow start.
 RESTART_SLACK_S = 120
 
 # One 1m scrape interval plus slack, the plan's bound on waiting for a fresh probe sample.

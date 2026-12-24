@@ -592,11 +592,16 @@ has posted the `Worked by` comment naming your branch on each of them.
 {_review_landing(target) if review else _landing(host, batch, target)}
 {_finishing(host, target, review)}
 ## Anything you do not fix
-File it with {findings} (flags: `findings.py open --help`). Never leave it unmentioned.
-That includes a problem with this batch's own setup: a file or command this brief names that is
-missing, a credential that fails, a tool that returned nothing where it should have answered.
-Name it in the PR body as `Filed for later: #N`. A closing keyword before the number — close,
-fixes, resolved and the rest, with or without a colon — closes that issue when the PR merges,
+File it with {findings} (flags: `findings.py open --help`) when it affects a service, its
+data, access, security or something the operator sees or uses, or when it stopped a deploy or a
+landing. Any other fault, such as one in a check, a test, a script or a doc that serves only
+Claude's own work, gets one line in the PR body and no issue. Judge by what the fault touches,
+never by its severity.
+A problem with this batch's own setup gets that line too: a file or command this brief names that
+is missing, a credential that fails, a tool that returned nothing where it should have answered.
+File it only when it stopped the batch.
+Name a filed issue in the PR body as `Filed for later: #N`. A closing keyword before the number,
+such as close, fixes or resolved, with or without a colon, closes that issue when the PR merges,
 whatever the sentence around it says.
 The landing refuses a body that carries one before it arms the merge.
 

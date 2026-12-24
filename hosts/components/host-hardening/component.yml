@@ -28,6 +28,11 @@
 # lxd-installer.socket installs the LXD snap as root for any member of the lxd group, which the
 # sys user is. LXD is not installed, so its drop-in, like apport's, keeps the socket from starting.
 #
+# DECIDED: no host runs fail2ban (2026-12-24). It found nothing to act on. A host that installed it
+# keeps the distro package, whose own jail.d would configure the unit at its next start, so the
+# drop-in's condition never holds. Delete the drop-in only once no host has the package: reconcile
+# restarts a unit that loses its drop-in.
+#
 # Keep the sudoers file valid: a malformed drop-in locks sudo out. `visudo -cf` in
 # hosts/lib/tests/host_baselines/test_pi_host_hardening.py holds it under each visudo the runner has: classic
 # sudo's and sudo-rs's, which 26.04 selects. Any setting either one refuses stays out of the file.
@@ -52,6 +57,7 @@ files:
   - {src: templates/coredump-disable.conf, dst: /etc/systemd/coredump.conf.d/disable.conf}
   - {src: templates/apport-dropin.conf, dst: /usr/lib/systemd/system/apport.service.d/50-homelab.conf}
   - {src: templates/lxd-installer-dropin.conf, dst: /usr/lib/systemd/system/lxd-installer.socket.d/50-homelab.conf}
+  - {src: templates/fail2ban-dropin.conf, dst: /usr/lib/systemd/system/fail2ban.service.d/50-homelab.conf}
   - {src: tmpfiles.d/homelab-hardening.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-hardening.conf}
   - {src: templates/53homelab-keep-conffiles, dst: /etc/apt/apt.conf.d/53homelab-keep-conffiles}
   - {src: templates/i915.conf, dst: /etc/modprobe.d/i915.conf, when: has_igpu}

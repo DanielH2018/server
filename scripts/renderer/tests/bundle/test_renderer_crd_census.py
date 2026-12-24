@@ -130,6 +130,8 @@ def test_a_member_with_flux_prune_removed_is_flagged(tmp_path, member):
 
 
 def test_no_render_target_renders_a_crd_under_prune(tmp_path):
+    # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
+    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     directories = _render(tmp_path / "out", tmp_path)
     assert len(directories) >= 50
     targets = set(render_targets())

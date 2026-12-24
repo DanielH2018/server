@@ -51,6 +51,11 @@ An alert stops at the first route it matches
 An inhibit on a warning needs a copy in `templates/config/alertmanager.yml.j2`
 (`tests/services/alertmanager/test_warning_escalation_exemptions.py`).
 
+## A warning posts to Discord only if it fires for longer than 15 minutes
+
+Make a rule that reports one event critical, or give it a window well over that wait
+(`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`).
+
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 
 Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files

@@ -41,7 +41,7 @@ RESTRICTED = {
 }
 # `Install required packages`, `Install Raspberry Pi-specific packages` and `Install auditd`.
 INSTALLED = {
-    *("unzip", "unattended-upgrades", "update-notifier-common", "fail2ban"),
+    *("unzip", "unattended-upgrades", "update-notifier-common"),
     *("libpam-tmpdir", "debsums", "jq", "linux-raspi", "wireguard", "auditd"),
 }
 

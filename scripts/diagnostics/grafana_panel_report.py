@@ -14,10 +14,10 @@ identical from an assertion and must not be treated alike:
     This is a client-side race in the harness, not a broken dashboard: it hit 5 dashboards in
     one run and a disjoint 2 in another, and every one of them rendered fully on a re-navigate.
     Retry it — never report it.
-  * The dashboard is row-only. `crowdsec-details-per-machine` (4 panels, all `type: row`) and
-    `crowdsec-insight` (1 row) mount correctly — hundreds of testids, a slug in the URL, row
-    elements present — and draw no panel header until a row is expanded. That is the
-    dashboard's real shape, so it is a pass with `rows`, not a failure with `headers`.
+  * The dashboard is row-only. `crowdsec-details-per-machine` (every panel `type: row`)
+    mounts correctly — hundreds of testids, a slug in the URL, row elements present — and
+    draws no panel header until a row is expanded. That is the dashboard's real shape, so it
+    is a pass with `rows`, not a failure with `headers`.
 
 Anything else with no panels is the failure this is for: the dashboard mounted and drew
 nothing. That is the shape of provisioning Angular `graph` panels to a Grafana that has dropped
@@ -73,7 +73,7 @@ class Verdict:
         """Whether to load the page again before believing this.
 
         A page that mounted and then drew NOTHING — no panel, no row — is the one verdict
-        worth a second load. `crowdsec-details-per-machine` draws its 12 rows in 2.1s on an
+        worth a second load. `crowdsec-details-per-machine` draws in 2.1s on an
         isolated load, and drew nothing as the fourth dashboard of a run in the same browser.
         Re-navigating cannot hide a real break, because a dashboard that is actually empty is
         empty on every attempt and still reported.

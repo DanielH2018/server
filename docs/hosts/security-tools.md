@@ -268,42 +268,6 @@ The `S` flag means the process ran with superuser privileges.
 
 ---
 
-## fail2ban (Intrusion Prevention)
-
-**What it does:** Watches the journal and bans the IPs its jails match, enforcing the ban at the firewall (`banaction = ufw`). Jails are enabled for **sshd** and **postfix**, plus a **recidive** jail that re-bans repeat offenders for much longer. Configured in `/etc/fail2ban/jail.d/homelab.conf` (deployed from `hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2`).
-
-**It does nothing for SSH logins.** sshd logs a failed login at `info`, and journald stores `notice` and above (`hosts/components/host-tuning/templates/50-homelab-journald.conf`), so the `sshd` jail never sees one and bans nobody. SSH is protected by key-only login on all three hosts, and by UFW's connection limit for sources outside the LAN. The jail stays that way on purpose: the failed logins the hosts record come from the LAN, so a working jail would ban the operator's own machines. To read failed logins on daniel-box or daniel-server, use `/var/log/auth.log`.
-
-**Schedule:** Runs continuously as a systemd service — it reacts to log events in real time, not on a cron.
-
-**Ban policy:**
-
-<!-- Generated from the fail2ban jail template; edit that. -->
---8<-- "assets/generated/fragments/fail2ban-jails.md"
-
-For `recidive` a "failure" is a ban by another jail, so its row reads as bans within the
-window.
-
-**Check for findings:**
-
-```bash
-# Overall status + which jails are active
-sudo fail2ban-client status
-
-# Currently-banned IPs for a jail
-sudo fail2ban-client status sshd
-
-# Ban / unban history
-sudo grep -E 'Ban|Unban' /var/log/fail2ban.log
-
-# Manually unban a false-positive IP
-sudo fail2ban-client set sshd unbanip <IP>
-```
-
-Because bans are enforced through UFW, a banned IP also shows up in `sudo ufw status numbered`.
-
----
-
 ## unattended-upgrades (Automatic Security Patching)
 
 **What it does:** Automatically installs security updates so the host doesn't drift behind on known-vulnerable packages. The distro's `50unattended-upgrades` enables the **security** origins; a local drop-in (`/etc/apt/apt.conf.d/52unattended-upgrades-local`) sets the homelab policy: **no automatic reboot** (the weekly "system restart" cron owns reboots) plus cleanup of obsolete kernels and unused dependencies. `/etc/apt/apt.conf.d/20auto-upgrades` turns on the daily package-list update, download, and unattended run, with an autoclean every 7 days.

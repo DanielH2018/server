@@ -1,0 +1,17 @@
+# The updater's early trigger on every host. It starts the host's updater when the builder
+# publishes a new version of a homelab package the host installs, so a landing that changes a
+# host settles soon after the publish instead of at the next homelab-updater.timer fire.
+#
+# homelab-updater-poll.timer fires every `updater_poll_interval`: one minute, or the value a host
+# sets in its vars.yml. The script asks the repository in homelab.sources for the Packages index
+# only if it changed, and starts homelab-updater.service once per published version that is newer
+# than the installed one. homelab-updater.timer stays as the fallback, and the by-hand route stays
+# `sudo systemctl start homelab-updater.service` on the host.
+defaults:
+  updater_poll_interval: 1min
+files:
+  - {src: homelab-updater-poll, dst: /usr/lib/homelab/homelab-updater-poll, mode: "0755"}
+  - {src: units/homelab-updater-poll.service, dst: /usr/lib/systemd/system/homelab-updater-poll.service}
+  - {src: units/homelab-updater-poll.timer.j2, dst: /usr/lib/systemd/system/homelab-updater-poll.timer}
+enable:
+  homelab-updater-poll.timer: timers.target

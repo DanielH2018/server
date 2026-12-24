@@ -203,7 +203,6 @@ observability_dashboard_folders:
     - traefik-custom.json
   Security:
     - crowdsec-details-per-machine.json
-    - crowdsec-insight.json
     - crowdsec-overview.json
     - lapi-metrics.json
   Sports:
@@ -280,6 +279,7 @@ observability_rule_groups:
   - edge
   - storage
   - hosts
+  - smart
   - extra-probes
   - pod-producers
   - pods

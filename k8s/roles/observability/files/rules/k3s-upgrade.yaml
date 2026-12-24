@@ -116,7 +116,9 @@ groups:
       # - A SUC upgrade changes git_version, so a version absent an hour ago is an upgrade.
       # `for: 7m` outlasts the planned restart's lag: the unit's 300 s poll plus one 60 s node
       # scrape. An unplanned start still fires within 10 minutes, after one kubelet scrape and
-      # the hold. The hour window keeps it firing long enough to be read.
+      # the hold. The hour window keeps it firing long enough to be read. A second restart drops
+      # the series and restarts the hold, so `keep_firing_for` carries a fired alert across it and
+      # past a warning's `group_wait`.
       - alert: K3sUnplannedRestart
         expr: >-
           time() - max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}) < 3600
@@ -137,6 +139,7 @@ groups:
               max by (instance, git_version) (kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box"} offset 1h)
             )
         for: 7m
+        keep_firing_for: 20m
         labels:
           severity: warning
           service: daniel-box

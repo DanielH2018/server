@@ -9,12 +9,12 @@ docs/deploy/flux-deploy-plane.md, *The soak Job*, is the operator's view. The bu
   `ordering.drop_suspended`, because they are outside the soak's scope (D5.1b). With no
   edges the Job starts beside the tags, so its wait for them to read Ready at R gets
   `chained_timeout.promote_timeout` over the bundle's other Kustomizations, every one
-  counted as changed. Its `timeout` adds the fleet W and two margins, so the Job's wait never
+  counted as changed. Its `timeout` adds `fleet_wait` and two margins, so the Job's wait never
   outlives it;
 - `cluster/soak/`: the Job `soak-<spec digest8>` in `flux-system`, which runs
   `scripts/renderer/job_files/flux_soak.py` with R's SHA in its arguments; the ConfigMap
   `soak-<content digest8>` holding that script, a byte copy of each module it imports, and
-  `services.json`, the per-service map W reads; and the ServiceAccount `soak` with its RBAC, whose pod and ReplicaSet reads are a ClusterRole.
+  `services.json`, the per-service map its waits read; and the ServiceAccount `soak` with its RBAC, whose pod and ReplicaSet reads are a ClusterRole.
 
 `services.json` maps each published tag to the longest `for:` among the Prometheus rules that
 can page for it, critical or `verify="true"` and neither `shadow` nor `soak: "false"`, and to
@@ -75,11 +75,14 @@ NORMALISED_REVISION = "0" * 40
 # kube-state-metrics' `scrape_interval` in observability's prometheus.yml.j2, which the Job
 # uses to bound a scrape gap. test_renderer_soak.py fails a drift.
 SCRAPE_SECONDS = 60
-# `flux_soak.SCRAPE_AND_EVAL_SECONDS`: the scrape and the rule evaluation W adds to the longest
-# `for:`. test_renderer_soak.py fails a drift.
-SCRAPE_AND_EVAL_SECONDS = 120
+# The global `evaluation_interval` in the same file. test_renderer_soak.py fails a drift.
+EVAL_SECONDS = 15
+# `flux_soak.SCRAPE_AND_EVAL_SECONDS`, which each wait adds to a `for:`: a scrape, the evaluation
+# of the recording rule that labels a workload's service, and the alert's own.
+# test_renderer_soak.py fails a drift.
+SCRAPE_AND_EVAL_SECONDS = SCRAPE_SECONDS + 2 * EVAL_SECONDS
 # How far below the `timeout` the Job's `activeDeadlineSeconds` sits, and how far below the
-# deadline less W its Kustomization wait ends, so each fails with its own message first.
+# deadline less `fleet_wait` its Kustomization wait ends, so each fails with its own message first.
 DEADLINE_MARGIN_S = 60
 _SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -142,7 +145,7 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
                     "alert" not in rule
                     or rule["alert"] == "Watchdog"
                     or str(labels.get("shadow")) == "true"
-                    # DECIDED: `soak: "false"` drops a rule from W and the soak's verdict but still
+                    # DECIDED: `soak: "false"` drops a rule from the soak's waits and verdict but still
                     # pages; the soak then misses a deploy that trips that rule (#10603).
                     or str(labels.get("soak")) == "false"
                     or not (
@@ -197,7 +200,7 @@ def service_map(
 
 
 def fleet_wait(services: Mapping[str, Mapping], stabilise: int) -> int:
-    """W for a scope of every service in `services`, as `flux_soak.wait_seconds` computes it."""
+    """The wait the Job's deadlines leave room for: `flux_soak.longest_wait` over every service."""
     longest = max((entry["for"] for entry in services.values()), default=0)
     return max(stabilise, longest) + SCRAPE_AND_EVAL_SECONDS
 

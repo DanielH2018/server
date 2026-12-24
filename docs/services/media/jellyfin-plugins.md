@@ -26,7 +26,7 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
   revert of the image and plugin pins. Watch history recorded after the upgrade is lost. The Job
   keeps that snapshot until the next change of the Jellyfin image, a rebuild of the same version
   included (`k8s/roles/volume-snapshot/CLAUDE.md`). The 10.11 snapshot was pruned before
-  the Job had that rule, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps
+  the Job had that rule, and no B2 backup predates the upgrade, so no way back to 10.11 keeps
   the library database.
 - **A full library scan is required after the upgrade.** 12.0 removes alternate versions that
   were auto-resolved rather than merged by hand, and the scan restores them. The first scan
@@ -176,7 +176,7 @@ overshoots what the filesystem holds.
 ## Transcoding settings
 
 The transcoding settings in /config/encoding.xml are dashboard state on
-`jellyfin-config`, which has no B2 backup. A lost volume loses them. This section is the written copy.
+`jellyfin-config`, which B2 backs up weekly. A restore brings them back as of the last run. This section is the written copy.
 
 Jellyfin rewrites encoding.xml on every admin save, so the repo does not
 template it: a template would revert every dashboard change.

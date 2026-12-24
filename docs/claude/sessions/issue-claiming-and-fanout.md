@@ -1123,8 +1123,7 @@ under *Decisions, with their dates*.
   typed it once, in the sub-coordinator's chat, until the ruling of 2026-11-20 below moved
   where it is given. Refills stay inside that milestone, and a new milestone needs a new
   approval.
-- **2026-11-15: build the serial turnstile, and defer a root status command.** The
-  turnstile landed as a wait in the landing turn. The root reads recaps until a real run
+- **2026-11-15: defer a root status command.** The root reads recaps until a real run
   shows that it needs more.
 - **2026-11-19: an open project reserves its backlog.** The first two-project run lost
   #9314 to an orchestrator outside the tree, 42 minutes after its project filed it. The
@@ -1146,15 +1145,10 @@ under *Decisions, with their dates*.
   with `--fresh`. `land.sh` makes that re-run itself, so a coordinator passes no extra flag
   (`docs/deploy/landing/landing.md`, *Before the merge, a stale checkout re-runs the landing from a fresh
   one without asking*).
-- **2026-11-20: the serial pause runs from the start of the serial PR's landing to its
-  verdict.** The rule had the root pause the other projects when a recap named a serial
-  PR. #9386 was named at triage, hours before it could land. The root paused the other
-  project while #9386 was a draft in review, lost about half an hour of refills, lifted
-  the pause, and applied it again once the landing was live. `land.sh` already keeps every
-  other merge out while a serial PR drains (`scripts/deploy_tools/land_lib/slots.py`). The
-  pause only stops the other project launching batches whose landings would be refused
-  meanwhile, so a sub-coordinator reports a serial PR under `asks:` when its landing
-  starts, and its verdict in the same place.
+- **2026-12-24: no project pauses for another project's serial PR.** `promote` deploys such
+  a PR's commit alone, and other PRs keep merging (`docs/deploy/landing/landing.md`, *Rules
+  that refuse a merge*). The root had paused refills from the start of such a landing to its
+  verdict since 2026-11-20, because `land.sh` kept every other merge out meanwhile.
 - **2026-11-20: telling the root to start a project is the launch approval.** The operator
   told the root "Start 24 and 26" to start two projects, then had to type a second
   approval into each sub-coordinator's chat. The operator's question "Is there anyway so

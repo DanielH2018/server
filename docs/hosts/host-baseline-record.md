@@ -75,7 +75,7 @@ component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
   `hosts/tests/host_config/test_ssh_rate_limit_lan_exempt.py` pins the exemption and its ordering.
   The exemption exists because `limit` REJECTs a source at 6 connections in 30 seconds on a
   rolling window, counting SUCCESSFUL ones, so retries sustain the block — parallel Claude
-  sessions over ssh crossed it twice. Key-only login is what answers a credential attack: fail2ban's sshd jail sees no failed login.
+  sessions over ssh crossed it twice. Key-only login is what answers a credential attack.
 - **On daniel-pi (H7.30), the UFW arm of `homelab-reconcile` owns the firewall instead of the tasks.** The
   `ssh-firewall` component declares the two SSH rules as `keep`, `lan-ssh` before
   `ssh-limit`, and `hosts/daniel-pi/package.yml` declares the Pi's three LAN metrics rules.
@@ -118,7 +118,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
 
 - **On every host since H7.32 (daniel-pi in H7.30, daniel-server in H7.31, daniel-box in
   H7.32), the package runs the scans and the maintenance jobs.** The
-  `integrity-scans`, `fail2ban`, `postfix`, `accounting` and `host-maintenance` components
+  `integrity-scans`, `postfix`, `accounting` and `host-maintenance` components
   render this role's templates in place (`role: initial_setup`), and each cron becomes a timer
   at the cron's slot. The weekly reboot refuses while the validation flag of `homelab-reconcile` exists. The
   push tokens and the Healthchecks.io key arrive as unit credentials, not as `/etc` env files.
@@ -170,7 +170,7 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   kubelet volumes, container root filesystems, worktrees and caches) are never scanned, and
   no exclusion list has to name them. `aide --path-check=f:<path>` with that `--config`
   shows whether a path is in or out.
-- `templates/fail2ban_homelab.conf.j2`, the fail2ban jail, carries host-specific config. Pi-only tasks are individually `when:`-guarded rather than block-scoped, so a server run
+- Pi-only tasks are individually `when:`-guarded rather than block-scoped, so a server run
   simply skips them.
 
 ## Setup-plane drift reader (retired in H7.63)
@@ -289,9 +289,8 @@ forwards, and `Store` and `Syslog` are applied to their sinks independently. `Ma
 read `notice` from 2026-08-01 to 2026-08-29 and deleted the host's SSH authentication trail:
 `Accepted publickey ... SHA256:` and every `pam_unix(...:session)` line is priority info. sshd's
 `LogLevel VERBOSE` was correct throughout and irrelevant — an application's log level bounds
-what it emits, not what survives. Two things depended on those lines: which key authenticated is
-recorded nowhere else, since auditd has the login but never the fingerprint, and the `crowdsec`
-node agent tails `auth.log` for the SSH brute-force signal.
+what it emits, not what survives. Which key authenticated is recorded nowhere else, since
+auditd has the login but never the fingerprint.
 
 **The filter's exemptions are load-bearing.** `auth` and `authpriv` carry the records; `kern`
 and `mail` must be exempt because they do *not* arrive via journald — rsyslog reads kernel

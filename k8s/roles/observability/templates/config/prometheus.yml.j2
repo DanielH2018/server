@@ -16,6 +16,9 @@
 {%- endmacro %}
 global:
   scrape_interval: 15s
+  # DECIDED: 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert
+  # with no `for:` can page on a mismatch between two series that lasts under a minute.
+  evaluation_interval: 15s
 # The role's own Alertmanager (builder.py:alertmanager), by its in-namespace Service name.
 alerting:
   alertmanagers:
@@ -267,6 +270,21 @@ scrape_configs:
         target_label: origin
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: instance
+  # One pod per node, so discovery, as for `gpu`. No `origin` label: ScrapeTargetsMissing counts
+  # the `origin="daniel-server"` series against a floor.
+  - job_name: smartctl
+    scrape_interval: 1m
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: smartctl-exporter
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        action: keep
+        regex: "{{ services | entry_port('smartctl-exporter') }}"
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
   # `origin` carries the node name so monitor-bridge's origin="daniel-server" checks keep their
   # scope.
   - job_name: node
@@ -372,21 +390,6 @@ scrape_configs:
         labels:
           origin: daniel-box
           instance: daniel-box
-  - job_name: crowdsec-node-agents
-    scrape_interval: 1m
-    kubernetes_sd_configs:
-      - role: pod
-        namespaces:
-          names: [{{ k8s_namespace }}]
-    relabel_configs:
-      - source_labels: [__meta_kubernetes_pod_label_app]
-        regex: crowdsec-node-agent
-        action: keep
-      - source_labels: [__meta_kubernetes_pod_container_port_number]
-        regex: "6060"
-        action: keep
-      - source_labels: [__meta_kubernetes_pod_node_name]
-        target_label: node
   # The keep on containerPort 6060 selects the sidecar: pod-role SD emits one target per
   # declared port. Needs the per-app grant k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars writes; grant and
   # job work as a pair.

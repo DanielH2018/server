@@ -121,13 +121,13 @@ groups:
             anon memory is past what MemoryLow can protect against. Read `free -h` and the top
             memory cgroups on the host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-      # `for: 5m`, not CLAUDE_CGROUP_CONSECUTIVE x 300s: the 10m window holds one event for only two
-      # bridge cycles, so `for: 10m` would never complete.
+      # The 1h window keeps one event firing past a warning's `group_wait`, as ContainerOOMKilled's
+      # does. No other rule reports a cgroup's own OOM kill on a host.
       - alert: ClaudeCgroupMemoryEvent
         hosts: {component: claude-code}
         expr: |
           sum by (origin, job, instance, cgroup, event) (
-            increase(claude_cgroup_memory_events_total{origin="${host}", event=~"max|oom|oom_kill|oom_group_kill"}[10m])
+            increase(claude_cgroup_memory_events_total{origin="${host}", event=~"max|oom|oom_kill|oom_group_kill"}[1h])
           ) > 0
         for: 5m
         labels:
@@ -138,7 +138,7 @@ groups:
             {{ $labels.origin }}: a Claude Code cgroup logged a {{ $labels.event }} memory event.
           description: >-
             {{ $labels.origin }}/{{ $labels.cgroup }} had {{ $value | printf "%.0f" }} `{{
-            $labels.event }}` memory events in the last 10 minutes. The kernel killed something in
+            $labels.event }}` memory events in the last hour. The kernel killed something in
             that cgroup or a hard cap was hit.
       # `for: 10m` is CLAUDE_CGROUP_CONSECUTIVE (2) x 300s.
       - alert: ClaudeCgroupMemoryStalled
@@ -207,7 +207,7 @@ groups:
       # (20, 150] is no declaration, which
       # drops the 65261.85 sentinel. A sensor with none takes a flat 85 raw. Every
       # series of one sensor shares one label set, so `or` keeps the first source that answers.
-      # Chips matching nvme_ are Scrutiny's. `for: 1h` is the bridge's 12-cycle streak x 300s.
+      # Chips matching nvme_ are NvmeTemperatureHot's. `for: 1h` is the bridge's 12-cycle streak x 300s.
       # DECIDED: HostTemperatureHot holds for 1h (12 x 300s), not the 15 minutes (3 cycles) the
       # bridge shipped with. daniel-box's k10temp/Tctl boosts into the low 90s as ordinary
       # workload. Measured over a true 7 days (a [30d] query here truncates to about 11.4) at the
@@ -277,6 +277,29 @@ groups:
             its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's
             crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on
             Infrastructure/hardware-thermal.
+      # The NVMe drives, which the two rules around this one exclude. Each sensor is compared with
+      # 0.9 of the drive's own max (about 75C on daniel-box, 86C on daniel-server). A sensor
+      # that declares only the 65261.85 sentinel has no limit, so it is not read. Over 21 days the
+      # composite sensors peaked at 59C and 63C.
+      - alert: NvmeTemperatureHot
+        hosts: {job: node}
+        expr: |
+          node_hwmon_temp_celsius{origin="${host}", chip=~"nvme_.*"}
+          >=
+          0.9 * ((node_hwmon_temp_max_celsius{origin="${host}"} > 20) <= 150)
+        for: 15m
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: >-
+            {{ $labels.origin }}: NVMe {{ $labels.chip }}/{{ $labels.sensor }} is at {{ $value |
+            printf "%.1f" }}C.
+          description: >-
+            {{ $labels.origin }} drive sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or
+            over 90% of the drive's own maximum for 15 minutes. Check the node's airflow and what
+            is writing to the drive.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
       # The bridge's empty-vector and per-host coverage arm of check_host_temp
       # (3 hosts, over the series that survive the nvme_ exclusion). `for: 25m` is the bridge's
       # 5-cycle streak x 300s.
@@ -429,12 +452,14 @@ groups:
             The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks TOTP
             logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on
             the host.
-      # No `for:`: UNDERVOLTAGE_CONSECUTIVE is 1 and the firmware latched the bit. node_exporter
-      # scales the alarm file from millivolts to volts, so a set bit reads 0.001.
+      # No `for:`: one alarmed reading counts. The driver refreshes the alarm every few seconds, so
+      # one scrape can be the only one to see a dip, and the 1h window keeps that reading firing
+      # past a warning's `group_wait`. node_exporter scales the alarm file from millivolts to volts,
+      # so a set bit reads 0.001.
       - alert: PiUndervoltage
         hosts: [daniel-pi]
         expr: |
-          node_hwmon_in_lcrit_alarm_volts{origin="${host}"} > 0
+          max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="${host}"}[1h]) > 0
         labels:
           severity: warning
           service: ${host}
@@ -585,7 +610,7 @@ groups:
       # runtime in seconds.
       # DECIDED: `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (300s on
       # battery) powers off both nodes, and Prometheus and Alertmanager with them.
-      # tests/services/alert_rules/test_ups_on_battery_hold.py holds the hold under that delay.
+      # tests/services/alertmanager/test_ups_on_battery_hold.py holds the hold under that delay.
       - alert: UPSOnBattery
         expr: |
           max by (job, instance) (network_ups_tools_ups_status{flag="OB"}) > 0.5

@@ -37,7 +37,8 @@ SYNC = "### A broken sync object"
 BOOTSTRAP = "## Bootstrapping Flux on a rebuilt cluster"
 REVERT_RUNBOOK = "## The revert runbook"
 BRANCH_1 = "### Branch 1: a snapshot role failed"
-SHED = "### Scenario: one node is down and the survivor runs short of memory"
+HOLD = "### Before you clear `DEPLOY_HOLD` or resume a suspended tag"
+STOP = "## Stopping one service: `flux_suspend`"
 PLANNED_SHUTDOWN = "### Scenario: a planned shutdown of the whole lab"
 POWER_RETURN = "### Scenario: power returns after both nodes went down"
 DAMAGED_IMAGES = "#### Images damaged by the power loss"
@@ -64,12 +65,11 @@ _HOLD_FIRST_REASON = (
 )
 _OFFLINE_ORDER = (
     "Once the WAN returns, run this step's `gh variable set DEPLOY_HOLD` first, before any "
-    "resume and before step 4, because a queued `promote` run can start as soon as GitHub "
-    "answers."
+    "resume, because a queued `promote` run can start as soon as GitHub answers."
 )
 _PINNED = "<the pinned offline order>"
 # The last line of the bullet in the document, which the nested-item and continuation reds extend.
-_OFFLINE_ORDER_LINE = "      before step 4, because a queued `promote` run can start as soon as GitHub answers."
+_OFFLINE_ORDER_LINE = "      `promote` run can start as soon as GitHub answers."
 
 
 def _offline_order(text: str) -> list[str]:
@@ -180,12 +180,16 @@ ROWS = (
             doc=doc,
             heading=(heading,),
             unit=COMMANDS,
-            select=_KUBECTL_PATCH,
+            select=select,
             require=(OPERATOR_MANAGER,),
-            min_matches=2,
+            min_matches=min_matches,
             red=(edit(f"\n      {OPERATOR_MANAGER} -p", "\n      -p"),),
         )
-        for doc, heading in ((SNAPSHOT_DRILLS, REVERT_RUNBOOK), (BREAK_GLASS, SHED))
+        for doc, heading, select, min_matches in (
+            (SNAPSHOT_DRILLS, REVERT_RUNBOOK, _KUBECTL_PATCH, 2),
+            (BREAK_GLASS, HOLD, _SUSPEND, 1),
+            (FLUX, STOP, _SUSPEND, 1),
+        )
     ),
     *(
         RunbookRule(
@@ -203,7 +207,7 @@ ROWS = (
                 edit("`gh variable get DEPLOY_HOLD -R DanielH2018/server`", "nothing"),
             ),
         )
-        for scenario, heading in (("shed", SHED), ("power-return", POWER_RETURN))
+        for scenario, heading in (("hold", HOLD), ("power-return", POWER_RETURN))
     ),
     RunbookRule(
         name="unbalanced-restart-names-the-operator-manager",
@@ -272,45 +276,41 @@ ROWS = (
         red=(move_step(2, before=1),),
     ),
     RunbookRule(
-        name="shed-offline-branch-sets-the-hold-before-any-resume",
+        name="hand-suspend-offline-branch-sets-the-hold-before-any-resume",
         reason=(
-            "When GitHub cannot be reached, the shed scenario sets DEPLOY_HOLD before any "
+            "When GitHub cannot be reached, the hand suspend sets DEPLOY_HOLD before any "
             "resume, because a queued `promote` run can start as soon as GitHub answers. A "
             "rule that parsed the ordering words opened a new bypass with each fix, so this "
             "row pins the one sentence. It refuses any second statement of the order beside "
-            "it: a resume, a clear, another `gh variable set` or a mention of step 4. To "
-            "reword the bullet, reword `_OFFLINE_ORDER` in the same commit."
+            "it: a resume, a clear or another `gh variable set`. To reword the bullet, "
+            "reword `_OFFLINE_ORDER` in the same commit."
         ),
-        doc=BREAK_GLASS,
-        heading=(SHED,),
+        doc=FLUX,
+        heading=(STOP,),
         unit=_offline_order,
         select=re.compile(r"^- \*\*When GitHub cannot be reached\*\*"),
         require=(_PINNED,),
         forbid=re.compile(
-            r'\bresum\w*|--body none|"suspend":false|\bgh variable set\b|\bstep 4\b'
+            r'\bresum\w*|--body none|"suspend":false|\bgh variable set\b'
             rf"|{re.escape(_PINNED)}.*{re.escape(_PINNED)}",
             re.IGNORECASE,
         ),
         red=tuple(
             edit_words(_OFFLINE_ORDER, sentence)
             for sentence in (
-                "Once the WAN returns, before step 4 resume each suspended tag, then run "
-                "this step's `gh variable set DEPLOY_HOLD`.",
-                "Once the WAN returns, resume each suspended tag, then after that run "
-                "`gh variable set DEPLOY_HOLD`, before step 4.",
+                "Once the WAN returns, resume each suspended tag, then run this step's "
+                "`gh variable set DEPLOY_HOLD`.",
                 "Once the WAN returns, run this step's `gh variable set DEPLOY_HOLD`. "
                 "Before that, resume each suspended tag.",
                 "Once the WAN returns, resume each suspended tag first, then run this "
-                "step's `gh variable set DEPLOY_HOLD`, before step 4, because a queued "
-                "`promote` run can start as soon as GitHub answers.",
+                "step's `gh variable set DEPLOY_HOLD`, because a queued `promote` run can "
+                "start as soon as GitHub answers.",
                 _OFFLINE_ORDER.replace("DEPLOY_HOLD", "SOMETHING_ELSE"),
                 _OFFLINE_ORDER.replace("DEPLOY_HOLD", "DEPLOY_HOLD --body none"),
-                f"{_OFFLINE_ORDER} Before step 4 and before that set, resume each "
-                "suspended tag.",
+                f"{_OFFLINE_ORDER} Before that set, resume each suspended tag.",
                 f"Resume each suspended tag. {_OFFLINE_ORDER}",
                 f"{_OFFLINE_ORDER} Then run `gh variable set DEPLOY_HOLD --body none`.",
                 f"{_OFFLINE_ORDER} Then run `gh variable set SOMETHING_ELSE --body x`.",
-                f"{_OFFLINE_ORDER} Then go to step 4.",
                 f"{_OFFLINE_ORDER} {_OFFLINE_ORDER}",
             )
         )

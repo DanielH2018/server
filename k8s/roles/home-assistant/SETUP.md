@@ -140,7 +140,7 @@ of use:
 
 | Severity | Behavior | Examples |
 |---|---|---|
-| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality, sensor-offline recovery, away |
+| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not VOC, which alerts only when severe), sensor-offline recovery, away |
 | **Watch** | also buzzes the Pixel Watch | sensor-offline, any air-quality bad |
 | **Critical (`pierce`)** | high-importance "Bedroom critical" channel — sounds through DND | **severe** air quality, the occupancy tripwire |
 
@@ -156,6 +156,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | How long a reading must stay past or clear of a threshold before the push | `delay_on` / `delay_off` of its `_held` sensor in `files/templates.yaml` |
 | FP300 correction while the AirGradient is out | `FP300_OFFSET_F` in `custom_templates/fan.jinja` |
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
+| Automatic light level by time of day, and how much daylight dims it | `natural_brightness` macro in `custom_templates/lighting.jinja` (the `base` / `least` pairs) |
 | Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
 | How old a fan "off" must be for Sleep to end it (30 min; 2 h after the end of a Sleep that kept it) | `FAN_OFF_HOLD_S` and `FAN_OFF_SLEPT_HOLD_S` in `custom_templates/fan.jinja` |
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |

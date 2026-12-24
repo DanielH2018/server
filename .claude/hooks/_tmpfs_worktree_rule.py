@@ -3,7 +3,7 @@
 #   reason: imported by block-footguns.py for its tenth rule
 """The `block-footguns` rule that keeps a git worktree off a tmpfs.
 
-`/tmp` is a tmpfs on daniel-box and daniel-server, so every file under it is shared memory
+`/tmp` is a tmpfs on daniel-box, so every file under it is shared memory
 that `MemAvailable` does not count. A worktree of this repo is about 76 MiB of checkout, and
 the first `uv run` in it builds a 600 MiB `.venv`. uv hardlinks from its cache only within one
 filesystem, and the cache is on disk, so the venv is a full copy held in RAM. The fleet's swap

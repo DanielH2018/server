@@ -29,7 +29,6 @@ MUST_FIND = frozenset(
         "hosts/components/nut-secondary/templates/host-upsmon.conf.j2",
         "hosts/components/hypervisor/templates/staging-nwfilter.xml.j2",
         "hosts/components/claude-code/templates/claude-rootq.sudoers.j2",
-        "hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2",
         "hosts/components/integrity-scans/templates/rkhunter.conf.local.j2",
     }
 )

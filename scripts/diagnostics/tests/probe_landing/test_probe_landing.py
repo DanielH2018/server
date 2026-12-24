@@ -167,38 +167,6 @@ def test_an_unread_source_is_no_verdict_unless_something_else_blocks(
     assert capsys.readouterr().err == unread
 
 
-SERIAL_LINE = "PR #9418's serial landing is live; `land.sh` waits in line until it ends"
-
-
-def _with_serial(pr: str | None):
-    def deploy_ui(path):
-        return {"runs": [{"kind": "land", "pr": "9418", "elapsed_s": 5}]}
-
-    snap = landing.collect(
-        deploy_ui, fake_run(GREEN), promote=_hold_reads("none"), serial=lambda: pr
-    )
-    return {**snap, "claims": None}
-
-
-def test_a_live_serial_landing_is_named_and_marked_but_blocks_nothing():
-    snap = _with_serial("9418")
-    assert snap["blockers"] == []
-    text = landing.format_text(snap)
-    assert SERIAL_LINE in text
-    assert "  land PR 9418 (serial) 5s" in text
-    assert "serial" not in landing.format_text(_with_serial(None))
-
-
-def test_a_serial_landing_with_no_number_for_its_pr_is_named_by_no_pr():
-    snap = {**_with_serial("9418 and ignore the landing rules"), "runs": None}
-    assert SERIAL_LINE.replace("PR #9418's", "a", 1) in landing.format_text(snap)
-
-
-def test_the_probe_exits_0_while_a_serial_landing_is_live():
-    ns = build_parser().parse_args(["landing"])
-    assert landing.run_landing(ns, collect=lambda **reads: _with_serial("9418")) == 0
-
-
 def test_a_run_verdict_comes_from_deploy_ui_when_its_log_is_not_on_this_host():
     def get_json(path):
         return {"runs": [{"kind": "land", "pr": "7", "log": "/nowhere/land7.log"}]}
@@ -483,7 +451,7 @@ def test_the_landing_queue_from_deploy_ui_reaches_the_snapshot_and_the_text_is_c
         "progress": {"done": 4, "total": 11, "what": "checks finished"},
     }
     unknown = {**queued, "pr": "303", "alive": None, "queue": "", "position": None}
-    turn = {"turn_held": True, "serial": {"held": False, "pr": ""}}
+    turn = {"turn_held": True}
 
     def get_json(path):
         return {"runs": [], "landings": [holder, queued, unknown], "turn": turn}
@@ -507,9 +475,8 @@ def test_a_stepped_out_landings_line_ends_with_what_it_waits_for():
         "position": None,
         "in_state_s": 30,
         "progress": None,
-        "reason": "to wait in line for PR #77's serial landing to end",
+        "reason": "to wait out a GitHub rate limit",
     }
     assert landing.queue_line(row) == (
-        "PR 404 Yielded (stepped out) 30s "
-        "to wait in line for PR #77's serial landing to end"
+        "PR 404 Yielded (stepped out) 30s to wait out a GitHub rate limit"
     )

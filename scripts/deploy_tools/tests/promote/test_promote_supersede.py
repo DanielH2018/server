@@ -52,8 +52,10 @@ def world(tmp_path):
     return world
 
 
-def _decide(world, on: bool = True) -> tuple[promote.Decision, Clock]:
-    _, p, *_ = world.commits
+def _decide(
+    world, on: bool = True, p: str | None = None
+) -> tuple[promote.Decision, Clock]:
+    p = p or world.commits[1]
 
     def settle(now: float) -> None:
         if now >= 90:  # P's run settles good and moves last-good to P
@@ -174,3 +176,30 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
     assert _waited(decision, clock, world)
     assert decision.stateful == ("sonarr",)
     assert "a forward-only tag or a snapshot role" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("alone", ["P", "T"])
+def test_a_serial_commit_shares_no_verification_is_flagged(world, capsys, alone):
+    tip = world.commits[-1]
+    paths = {"P": "k8s/roles/bento-pdf/a.yml", "T": "k8s/roles/sonarr/a.yml"}
+    paths[alone] = "k8s/services.yml"
+    del world.transport.tags[f"sha-{tip}"]
+    p = world.commit_files("P", {paths["P"]: "p"})
+    t = world.commit_files("T", {paths["T"]: "t"})
+    world.set_prod(p, files=files(bento_pdf="b", sonarr="s"))
+    world.publish(t, files=files(bento_pdf="b", sonarr="t"))
+    decision, clock = _decide(world, p=p)
+    assert (decision.target, decision.supersedes, clock.now) == (t, "", 90)
+    serial = {"P": p, "T": t}[alone]
+    assert f"{serial} deploys alone" in capsys.readouterr().err
+
+
+def test_a_serial_t_supersedes_a_p_that_changes_no_tag_is_clean(world):
+    tip = world.commits[-1]
+    del world.transport.tags[f"sha-{tip}"]
+    p = world.commit_files("P", {"scripts/a.py": "p"})
+    t = world.commit_files("T", {"k8s/services.yml": "t"})
+    world.set_prod(p, files=files(bento_pdf="a", sonarr="s"))
+    world.publish(t, files=files(bento_pdf="a", sonarr="t"))
+    decision, clock = _decide(world)
+    assert (decision.target, decision.supersedes, clock.now) == (t, p, 0)

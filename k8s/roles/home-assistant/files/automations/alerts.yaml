@@ -1,8 +1,8 @@
 ---
 # Threshold and sensor-offline alerts, and the notification action/hold plumbing. Conventions: see README.md in this directory.
 
-# Unified threshold alert engine: ALL `threshold` binary-sensors in thresholds.yaml (air
-# quality CO2/PM2.5/VOC/NOx + the SEVERE tier, battery FP300/Tap Dial/T1/window sensor, humidity
+# Unified threshold alert engine: the `threshold` binary-sensors in thresholds.yaml (air
+# quality CO2/PM2.5/NOx + the SEVERE tier with VOC, battery FP300/Tap Dial/T1/window sensor, humidity
 # high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
 # sensor in templates.yaml, which owns the hold time and keeps its state through an HA restart and a
 # source outage. An alert is `to: "on"` with no `from:`, because a held sensor HA has no saved state
@@ -10,21 +10,22 @@
 # encoded in each trigger id (<category>_bad / <category>_ok); everything else is derived
 # generically from the triggering sensor. Per-category differences live in the `cfg` map: title, `pulse` (light flash, air quality
 # only), `watch` (wrist buzz), `pierce` (sound through DND — severe air quality only), `recovery`
-# (whether to send a "back to normal" notice). All notify routes through script.bedroom_notify
+# (whether to send an all-clear). All notify routes through script.bedroom_notify
 # (DND/sleep-aware channel + importance + watch mirroring). Adding a metric = one threshold sensor,
 # its `_held` sensor, and that sensor in its category's two trigger lists; a NEW category = two
 # trigger blocks + one `cfg` entry.
 - id: bedroom_threshold_alert
   alias: Bedroom threshold alert
-  description: Notify when any air-quality/battery/humidity threshold crosses; recovery when it clears; pulse the lights for air quality only.
+  description: Notify when an air-quality/battery/humidity threshold crosses (VOC only when severe); recovery when it clears; pulse the lights for air quality only.
   mode: queued
   max: 10
   trigger:
+    # DECIDED: bedroom_voc_high_held is in neither moderate list (operator, 2026-12-24). The air
+    # purifier runs on high VOC by itself, and severe VOC still alerts.
     - platform: state
       entity_id:
         - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
-        - binary_sensor.bedroom_voc_high_held
         - binary_sensor.bedroom_nox_high_held
       to: "on"
       id: airquality_bad
@@ -32,7 +33,6 @@
       entity_id:
         - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
-        - binary_sensor.bedroom_voc_high_held
         - binary_sensor.bedroom_nox_high_held
       from: "on"
       to: "off"
@@ -149,17 +149,19 @@
         # only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
         # it is held while away (notify_route in custom_templates/notify.jinja; temperature is
         # `safety` because it is the net for an AC or heating failure in an empty home). `recovery` =
-        # send a "back to normal" notice (severe skips it; the moderate recovery covers it). All
-        # notify goes through script.bedroom_notify (DND-aware).
+        # send an all-clear (a severe alert skips it where a moderate recovery follows, which VOC
+        # does not have). All notify goes through script.bedroom_notify (DND-aware).
         cfg: >-
           {{ {'airquality':       {'bad': '⚠️ Air quality', 'ok': '✅ Air quality', 'pulse': true,  'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false},
+              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold == 'binary_sensor.bedroom_voc_severe'},
               'battery':          {'bad': '🔋 Battery low', 'ok': '🔋 Battery OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'upkeep', 'recovery': true},
               'humidity':         {'bad': '💧 Humidity', 'ok': '💧 Humidity OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'comfort', 'recovery': true},
               'temperature':      {'bad': '🌡️ Temperature', 'ok': '🌡️ Temperature OK', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'safety', 'recovery': true},
               'watch':            {'bad': '⌚ Pixel Watch not reporting', 'ok': '⌚ Pixel Watch reporting', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'alert_chain', 'recovery': true},
               'airqualityoutdoor':       {'bad': '🌫️ Outdoor air', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
               'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
+        # A reading clear of the severe tier can still be high.
+        all_clear: "{{ 'no longer severe' if category.endswith('severe') else 'back to normal' }}"
         boost_actions: "{{ [{'action': 'BEDROOM_BOOST_FAN', 'title': 'Boost fan'}] if category in ['airquality', 'airqualitysevere'] else [] }}"
         # A sudden spike can cross both _high and _severe within one 30s window and fire two alerts;
         # flag a moderate whose severe threshold is already on so it is suppressed. This reads the
@@ -198,12 +200,12 @@
             - service: script.bedroom_notify
               data:
                 title: "{{ cfg.ok }}"
-                message: "{{ label }} back to normal ({{ value }}{{ unit_sp }})"
+                message: "{{ label }} {{ all_clear }} ({{ value }}{{ unit_sp }})"
                 tag: "{{ tag }}"
                 recovery: true
                 alert_class: "{{ cfg.alert_class }}"
           else:
-            # Severe air quality sends no recovery push by design, but its pierced alert left a
+            # The moderate recovery is this alert's all-clear, but its pierced alert left a
             # persistent HIGH note; dismiss it directly so it does not linger.
             - service: persistent_notification.dismiss
               data:

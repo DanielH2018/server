@@ -180,20 +180,6 @@ def role_workload_targets(
     return targets
 
 
-def role_scalable_targets(
-    role: str, default_namespace: str, roles_dir: Path = K8S_ROLES
-) -> list[tuple[str, str, str]] | None:
-    """[(namespace, kind, name)] for every Deployment and StatefulSet `role` renders.
-
-    The workloads `kubectl scale` reaches, which is what `probe.py shed-set` lists. A
-    DaemonSet runs one pod per node and has no replica count to lower. None on the same terms
-    as role_workload_targets.
-    """
-    return _role_kind_targets(
-        role, default_namespace, {"Deployment", "StatefulSet"}, roles_dir
-    )
-
-
 def role_cronjob_targets(
     role: str, default_namespace: str, roles_dir: Path = K8S_ROLES
 ) -> list[tuple[str, str]] | None:

@@ -14,7 +14,7 @@ from pathlib import Path
 from deploy_tools.land_lib import turn
 
 _PLANTED = """import os, sys
-from deploy_tools.land_lib import pr_lock, serial_lock
+from deploy_tools.land_lib import pr_lock
 from lib import flock
 here = sys.argv[1]
 def raises(call):
@@ -24,13 +24,9 @@ def raises(call):
         return "raises"
     return "returns"
 os.mkfifo(f"{here}/turn.lock")
-os.mkfifo(f"{here}/holder")
 open(f"{here}/elsewhere", "w").close()
 os.symlink(f"{here}/elsewhere", f"{here}/pr.lock")
-serial = flock.lock_file(f"{here}/serial")
 print(flock.lock_file(f"{here}/turn.lock") is not None)
-print(raises(lambda: serial_lock.note_holder(f"{here}/holder", "7")))
-print(repr(serial_lock.holder(f"{here}/serial", f"{here}/holder", f"{here}/{{pr}}")))
 print(raises(lambda: pr_lock._lock(f"{here}/pr.lock")))
 """
 
@@ -47,4 +43,4 @@ def test_a_fifo_or_a_link_at_a_lock_files_name_neither_blocks_nor_is_followed(
         timeout=10,
         check=True,
     )
-    assert done.stdout.split() == ["True", "raises", "''", "raises"]
+    assert done.stdout.split() == ["True", "raises"]

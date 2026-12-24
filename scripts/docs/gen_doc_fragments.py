@@ -66,15 +66,12 @@ from docs.fragment_readers import (
     container_udp_port,
     hosts_listing_component,
     module_constant,
-    parse_jails,
 )
 from docs.fragment_renderers import (
     render_autodeploy_coverage,
-    render_crowdsec_agent_liveness,
     DeadmanInputs,
     render_deadman_cadences,
     render_etcd_offbox_retention,
-    render_fail2ban_jails,
     render_lan_addresses,
     render_longhorn_tiers,
     render_record_keys,
@@ -117,14 +114,6 @@ PI_PEER_ROLE = K8S_ROLES / "pi-peer-backup"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
 PI_DOCKER = REPO / "hosts" / "components" / "pi-docker"
 WORKTREE_SWEEP = REPO / "hosts" / "components" / "worktree-sweep"
-FAIL2BAN_CONF = (
-    REPO
-    / "hosts"
-    / "components"
-    / "fail2ban"
-    / "templates"
-    / "fail2ban_homelab.conf.j2"
-)
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
 K3S_SERVER_COMPONENT = REPO / "hosts" / "components" / "k3s-server" / "component.yml"
@@ -157,17 +146,6 @@ def _autodeploy_coverage() -> tuple[str, list[str]]:
     return render_autodeploy_coverage(eligible, denied, not_declaring), [
         "scripts/dev/k8s_autodeploy_counts.py",
     ]
-
-
-def _crowdsec_agent_liveness() -> tuple[str, list[str]]:
-    source = "k8s/roles/crowdsec/builder_lib/node_agent.py"
-    text = (REPO / source).read_text()
-    after_probe = text[text.index('"livenessProbe":') :]
-    period_line = next(
-        line for line in after_probe.splitlines() if '"periodSeconds":' in line
-    )
-    period_s = int(period_line.split(":")[1].strip().rstrip(","))
-    return render_crowdsec_agent_liveness(period_s), [source]
 
 
 def _etcd_offbox_retention() -> tuple[str, list[str]]:
@@ -250,12 +228,6 @@ def _deadman() -> tuple[str, list[str]]:
     ]
 
 
-def _fail2ban() -> tuple[str, list[str]]:
-    return render_fail2ban_jails(parse_jails(FAIL2BAN_CONF.read_text())), [
-        "hosts/components/fail2ban/templates/fail2ban_homelab.conf.j2"
-    ]
-
-
 def _lan() -> tuple[str, list[str]]:
     estate = Estate()
     group = estate.group_vars
@@ -295,13 +267,11 @@ def _record_keys() -> tuple[str, list[str]]:
 FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "longhorn-tiers": _longhorn,
     "autodeploy-coverage": _autodeploy_coverage,
-    "node-agent-liveness": _crowdsec_agent_liveness,
     "etcd-offbox-retention": _etcd_offbox_retention,
     "traefik-ports": _traefik_ports,
     "secret-tiers": _secrets,
     "record-keys": _record_keys,
     "deadman-cadences": _deadman,
-    "fail2ban-jails": _fail2ban,
     "lan-addresses": _lan,
 }
 

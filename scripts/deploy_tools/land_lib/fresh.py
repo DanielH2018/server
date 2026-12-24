@@ -26,8 +26,7 @@ the lock back names the log its output goes to.
 
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
-and its `turn_wait`, `serial_wait`, `yield_wait`, `batch`, `batched` and `drain_wait` start at
-the parent's. A PR the parent saw merged starts the child's `t_merged`, so a child stopped
+and its `turn_wait`, `batch` and `batched` start at the parent's. A PR the parent saw merged starts the child's `t_merged`, so a child stopped
 before its own first read of the PR still records that the PR merged. Its `t_start` stays its
 own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
 
@@ -157,11 +156,8 @@ def parent_ledger(ledger: "Ledger", now: float) -> str:
         "elapsed": int(now - ledger.t_start) + ledger.inherited_s,
         "merged": None if ledger.t_merged is None else int(now - ledger.t_merged),
         "turn_wait": ledger.turn_wait,
-        "serial_wait": ledger.serial_wait,
-        "yield_wait": ledger.yield_wait,
         "batch": ledger.batch,
         "batched": ledger.batched,
-        "drain_wait": ledger.drain_wait,
     }
     return " ".join(f"{k}={v}" for k, v in fields.items() if v is not None)
 
@@ -187,11 +183,8 @@ def inherit_ledger(ledger: "Ledger") -> None:
         ledger.t_merged = ledger.t_start - values["merged"]
     if "turn_wait" in values:
         ledger.turn_wait = values["turn_wait"]
-    ledger.serial_wait = values.get("serial_wait", ledger.serial_wait)
-    ledger.yield_wait = values.get("yield_wait", ledger.yield_wait)
     ledger.batch = values.get("batch", ledger.batch)
     ledger.batched = values.get("batched", ledger.batched)
-    ledger.drain_wait = values.get("drain_wait", ledger.drain_wait)
 
 
 def grading_argv(opts: Options, since: str) -> list[str]:

@@ -215,9 +215,9 @@ Covered by a signal downstream of the timer:
   `PiSdHealthFailed` pages it.
 - `homelab-log2ram-hold` (daniel-pi) also runs at every boot. An upgrade that gets past
   the hold unmounts the `/var/log` tmpfs, which `PiSdHealthFailed` pages.
-- `homelab-updater-poll` (daniel-pi) only shortens the wait for a published package.
-  `homelab-updater.timer` still runs daily, and `HostUpdateStale` pages an updater with no
-  success in 25 hours.
+- `homelab-updater-poll` (every host) only shortens the wait for a published package.
+  `homelab-updater.timer` still runs, daily on daniel-pi and every 5 minutes on the two nodes,
+  and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
 - `homelab-promote-window-end` (daniel-box) only moves the Sunday promotion earlier. The
   `schedule:` cron in `.github/workflows/promote.yml` promotes later that day, and
   `PromotionStalled` pages a green commit that prod lacks.
@@ -370,6 +370,24 @@ pace. No message announces an alert that fires and clears between two of those m
 `probe.py alerts` still lists it.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
 holds the pace.
+
+## A warning waits 15 minutes before its first message, and only a firing critical mentions
+
+A new group of warnings waits 15 minutes before its first Discord message, so a warning that
+clears inside that time posts nothing, neither the alert nor its resolved notice. A critical keeps
+the root `group_wait`, and so does `PiHostDown`. A warning that joins a group already open goes
+out at that group's next flush, one `group_interval` later at most. Its resolved notice is as
+fast as any other.
+`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
+holds the wait.
+
+A rule that reports one event must therefore stay firing for longer than the wait. It is either
+critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
+`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour.
+
+A Discord message that carries at least one firing critical has `@everyone` as its `content`,
+which `homelab.mention` in `homelab.tmpl` renders. A warning and a resolved message carry no
+mention, so a channel set to notify on mentions alone notifies only for a firing critical alert.
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 

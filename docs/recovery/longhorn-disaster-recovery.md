@@ -485,9 +485,8 @@ The steps, all operator-only:
 1. Restore the backup into a new volume. Name it `recover-<pvc>`, never `restore-drill-<pvc>`:
     the nightly drill deletes every object with that prefix. Copy the size, the block size
     and the target from *Find the volume and the backup*. Copy the source volume's
-    `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label:
-    `longhorn-reconcile` leaves a volume of the weekly tier that sits in `no-backup` alone there, so
-    the claim would never be backed up again. Leave `numberOfReplicas` out, so the
+    `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label,
+    which puts the volume in no backup job. Leave `numberOfReplicas` out, so the
     `default-replica-count` Setting applies as it does for every claim:
 
     ```yaml
@@ -575,7 +574,7 @@ The steps, all operator-only:
     and compare it with step 2's reason. The hold does not stop a `promote` run that was
     already past `decide`. A different value means such a run's `verify` failed and wrote its
     revision over the reason, and it may have reset `prod` to `last-good`. In that case, follow
-    step 4 of break-glass's *one node is down and the survivor runs short of memory* scenario
+    break-glass's *Before you clear `DEPLOY_HOLD` or resume a suspended tag*
     before you resume. Otherwise, resume each Kustomization with the same command and `false`.
     Flux re-applies the claim, which is unchanged, and the workload at its rendered replica
     count. Wait until each Kustomization reads Ready, then clear the hold:

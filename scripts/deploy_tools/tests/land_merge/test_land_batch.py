@@ -18,7 +18,7 @@ from deploy_tools.land_lib import (
     batch_github,
     batch_members,
     line,
-    live_limit,
+    slots,
     turn,
 )
 from deploy_tools.land_lib.core import queue_machine
@@ -74,7 +74,7 @@ def test_a_holder_that_stepped_out_of_the_turn_before_its_batch_merges_the_green
         pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
     )
     ln, hub, _ = batch_of(drafts=("7",), fakes=moved)
-    # As a wait in line for a serial landing leaves it (`turn.held`'s `step_out`).
+    # As a wait outside the turn leaves it (`turn.held`'s `step_out`).
     ln.turn_interrupted = True
     land(ln)
     assert hub.merged == [OWN, "7"]
@@ -133,10 +133,13 @@ def test_the_ledger_records_how_many_prs_the_holders_run_tested(
 @pytest.mark.parametrize(
     ("fakes", "why"),
     [
-        (Fakes(deploy_hold="abc123"), "holds 'abc123', and this PR changes a k8s role"),
+        (
+            Fakes(deploy_hold="abc123"),
+            "holds 'abc123', and this PR changes what Flux applies",
+        ),
         (
             Fakes(in_window=True),
-            "k8s role inside the weekly reboot's no-promotion window",
+            "what Flux applies inside the weekly reboot's no-promotion window",
         ),
     ],
     ids=["under-a-hold", "inside-the-window"],
@@ -153,12 +156,6 @@ def test_a_draft_a_rule_bars_is_left_out_of_the_batch(batch_of, capsys, fakes, w
 @pytest.mark.parametrize(
     ("over", "github", "why"),
     [
-        pytest.param(
-            {"files": [{"path": "k8s/roles/flux/defaults/main.yml"}]},
-            {},
-            f"it changes {live_limit.SERIAL_WHAT}",
-            id="a-serial-pr",
-        ),
         pytest.param(
             {"isCrossRepository": True},
             {},
@@ -250,12 +247,22 @@ def test_a_landing_that_could_merge_no_member_forms_no_batch(batch_of, opts):
     assert answers(the_line, "7") == [""]
 
 
-def test_a_holder_that_must_land_alone_forms_no_batch(batch_of):
-    serial = {"files": [{"path": "secrets/cluster-vars.sops.yaml"}]}
-    ln, hub, the_line = batch_of(drafts=("7",), over={OWN: serial})
+def test_prs_whose_commits_deploy_alone_share_a_batch(batch_of):
+    secrets = {"files": [{"path": "secrets/cluster-vars.sops.yaml"}]}
+    services = {"files": [{"path": "k8s/services.yml"}]}
+    ln, hub, _ = batch_of(drafts=("7", "9"), over={OWN: secrets, "7": services})
     land(ln)
-    assert hub.merged == [OWN]
-    assert hub.stacked == {}
+    assert hub.merged == [OWN, "7", "9"]
+
+
+def test_a_draft_of_a_forward_only_pins_role_is_left_out_of_the_batch(batch_of, capsys):
+    pin = {"files": [{"path": "k8s/roles/longhorn/defaults/main.yml"}]}
+    ln, hub, the_line = batch_of(drafts=("7", "9"), over={"7": pin})
+    land(ln)
+    assert hub.merged == [OWN, "9"]
+    assert (
+        f"leaving PR #7 out of the batch: {slots.PIN_ALONE}" in capsys.readouterr().out
+    )
     assert answers(the_line, "7") == [""]
 
 

@@ -409,17 +409,15 @@ Without the `record`, run `sync` once the new value is committed. Examples:
     - **The agent password: delete the machines, then land.** `lapi-register` never updates a
       machine that exists, so a rotation that skips the deletes leaves every machine on the old
       password. Once the PR is open, run one `cscli machines delete <name>` per machine. There are
-      five: `k8s-traefik-agent`, `k8s-authelia-agent`, `k8s-node-agent-daniel-box`,
-      `k8s-node-agent-daniel-server` and `crowdsec-verify`. The two node agents come from
-      `crowdsec_k8s_node_agent_machines` in the role's `defaults/main.yml`; a node joining the
-      cluster adds a name there. The landing restarts the node-agent DaemonSet, because the
-      renderer stamps a restart checksum on each workload that reads a Secret of its own render.
-      That restart is what rotates them: `AGENT_PASSWORD` arrives through a `secretKeyRef`, and
-      env resolves once at pod start, so only a new pod reads the new value. Expect the node agents
-      to fail their LAPI login from the delete until the new engine pod's `lapi-register` runs.
-      The delete comes before the landing, so that window spans CI, the merge and Flux's apply.
-      The changed Secret is what rolls the engine pod. The agents converge without help: each
-      agent's liveness probe restarts the container until registration lands.
+      three: `k8s-traefik-agent`, `k8s-authelia-agent` and `crowdsec-verify`. The landing restarts
+      the traefik and authelia pods, because the renderer stamps a restart checksum on each
+      workload that reads a Secret of its own render. That restart is what rotates them:
+      `AGENT_PASSWORD` arrives through a `secretKeyRef`, and env resolves once at pod start, so
+      only a new pod reads the new value. Expect the agents to fail their LAPI login from the
+      delete until the new engine pod's `lapi-register` runs. The delete comes before the landing,
+      so that window spans CI, the merge and Flux's apply. The changed Secret is what rolls the
+      engine pod. The agents converge without help: each sidecar restarts its agent inside the
+      container until registration lands.
 
   **What a rejected bouncer key does.** While a row named `k8straefik` holds the old key, the LAPI
   rejects the new one. The bouncer sends its LAPI key to AppSec too,
@@ -456,9 +454,6 @@ Without the `record`, run `sync` once the new value is committed. Examples:
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
   (`crowdsec_bouncer_api_key` — the retired local LAPI's legacy key — and
   `crowdsec_bouncer_docker_traefik_key` were both RETIRED 2026-08-13 with the Docker edge.)
-
-<!-- Generated from periodSeconds on the node-agent DaemonSet's livenessProbe; edit that. -->
---8<-- "assets/generated/fragments/node-agent-liveness.md"
 
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
 - `google_assistant_service_account`: create a new JSON key for the service account in the

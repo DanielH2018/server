@@ -81,9 +81,9 @@ def test_no_other_recurring_job_claims_the_default_group():
     assert on_default == ["daily-backup"], on_default
 
 
-def test_the_reconcile_returns_only_the_unlisted_volumes_to_default(monkeypatch):
-    """The script's default-group rule: a `no-backup` volume returns to `default` only when its
-    PVC is `longhorn`-class and on neither the weekly nor the no-backup list."""
+def test_the_reconcile_takes_only_a_longhorn_class_volume_out_of_nobackup(monkeypatch):
+    """The script's way out of `no-backup`: only for a `longhorn`-class PVC off the no-backup
+    list, to its shard when on the weekly list and to `default` when on neither."""
     monkeypatch.syspath_prepend(str(K8S_ROLES / "longhorn-reconcile" / "files"))
     script = importlib.import_module("longhorn_reconcile")
     tiers = {
@@ -103,9 +103,10 @@ def test_the_reconcile_returns_only_the_unlisted_volumes_to_default(monkeypatch)
     # list fall out of every backup.
     assert groups("ns/r2-only") == {"default"}
     assert groups("ns/listed-out") == {"no-backup"}
-    assert groups("ns/weekly") == {"no-backup"}
-    # A claim whose class is not `longhorn` never returns: the class is the intent.
+    assert groups("ns/weekly") == {"weekly-backup-d2"}
+    # A claim whose class is not `longhorn` never leaves: the class is the intent.
     assert groups("ns/plain", classes=set()) == {"no-backup"}
+    assert groups("ns/weekly", classes=set()) == {"no-backup"}
 
 
 def test_a_pvc_in_no_list_and_a_pvc_in_two_lists_both_break_the_identity():

@@ -234,7 +234,8 @@ The hook fires on every path into apt, so the 04:20 and 05:20 UTC apt timers do 
 
 - `homelab-updater` fetches its own source with a scoped `apt-get update`. The hook ignores that
   scope and refreshes the whole catalogue. `homelab-updater-poll.timer` starts the updater once
-  per published `homelab-daniel-pi`, so a publish can start a refresh at any hour. The process
+  per published version of a package the Pi installs, so a publish can start a refresh at any
+  hour. The process
   table read on 2026-11-05 at 01:35 UTC showed `appstreamcli` in `homelab-updater.service`'s
   cgroup, under the updater's `apt-get update`.
 - **HISTORY —** `initial_setup`'s *Update and upgrade system packages* task ran the hook through
@@ -856,7 +857,7 @@ Prometheus on the `node-pi` job shows the pressure over the 01:00-01:08 window, 
 
 ## Updater poll memory peak (#7065)
 
-`homelab-updater-poll` runs every 15 minutes, so its common path has to stay far below H3's
+`homelab-updater-poll` runs every 15 minutes on the Pi, so its common path has to stay far below H3's
 threshold of a quarter of the apt baseline, 23.8 MB. An agent measured it on daniel-pi on
 2026-11-03 at about 20:30 UTC, with `homelab-daniel-pi` 0.6721+g11375cb8d4e9 both published and installed.
 That is the common path: one fetch of the 32 kB `Packages.gz`, the version loop, then an exit
@@ -895,6 +896,9 @@ than an order of magnitude. Every reading is under the threshold. Like H3.6's fi
 cgroup peaks that count the page cache the run charged. The cause of the spread from 6.3 to
 17.0 MiB is unmeasured. The 10 MiB resident figure does not bound it, because that figure covers
 one process and the cgroup also holds `sh`, `curl`, `gzip`, `awk` and `dpkg`.
+
+The measured script downloaded and parsed the index on every run. The shipped one asks for it
+only if it changed, so a run with nothing new published skips both.
 
 The trigger path is unmeasured. It adds one `systemctl start --no-block` to the common path and
 runs once per published version, so it does not repeat every 15 minutes the way the common path

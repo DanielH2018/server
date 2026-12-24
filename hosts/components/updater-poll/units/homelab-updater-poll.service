@@ -1,4 +1,4 @@
-# Shipped by homelab-daniel-pi. Started by homelab-updater-poll.timer.
+# Shipped by the updater-poll component. Started by homelab-updater-poll.timer.
 [Unit]
 Description=Start homelab-updater when the builder publishes a newer host package
 Wants=network-online.target

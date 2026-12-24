@@ -451,13 +451,13 @@ checks each gate suppresses.
   stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **all four** Discord notification webhooks: Alertmanager's
-  `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which CrowdSec posts
-  ban alerts to *directly*, not via Alertmanager; `discord_alert_webhook`, which delivers the
+  `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which nothing posts
+  to, because no CrowdSec profile names a notification; `discord_alert_webhook`, which delivers the
   `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
   marker greens even when the POST fails); and `arr_discord_webhook_url`, which
   Sonarr/Radarr/Prowlarr POST their own onHealthIssue alerts to through in-app Discord Connect (the config lives in the
   app DBs, and the Arr Queue check covers stuck downloads, not indexer or download-client
-  health). The latter three have no Alertmanager backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
+  health). The GitOps/Renovate and *arr webhooks have no Alertmanager backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check
   stays green. No other monitor, not even the off-box UptimeRobot host dead-man, exercises this delivery
   hop. A webhook GET returns Discord's metadata (200) when valid and 404 once gone, and posts no

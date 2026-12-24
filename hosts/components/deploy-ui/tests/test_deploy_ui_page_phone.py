@@ -22,7 +22,7 @@ DESKTOP = "1280x900"
 TITLE = (
     "Move the example exporter to its own namespace and keep its alert rule beside it"
 )
-WAITS_ON = "the turn, held by PR #9001's serial landing"
+WAITS_ON = "the turn, held by PR #9001's batch"
 
 # Runs inside each frame, then hands the frame's measurements to the page around it.
 _MEASURE = """

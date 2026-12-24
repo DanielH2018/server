@@ -7,7 +7,7 @@ The read sees the landings of both hosts from the turn host alone. A landing wri
 state record, `<pr>.<uid>.state`, into the line's directory there at each change of state
 (`transitions.py`), through ssh from daniel-server. The same directory holds each waiting
 landing's place, with its ticket, and the holder's record `tip.<uid>` (`line.py`). The turn,
-serial, `next`, slot and PR locks are files beside that directory, read from `/proc/locks`
+`next`, slot and PR locks are files beside that directory, read from `/proc/locks`
 (`flock.holder_pid`), so the read takes no lock and cannot make a landing's own attempt
 fail. Off the turn host it refuses, because that host's directory holds no landing.
 
@@ -31,7 +31,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
+from deploy_tools.land_lib import line, next_grant, lock_files, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Place
@@ -469,7 +469,7 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
         if r.host.split(".")[0] == hostname.split(".")[0]:
             alive = Path(f"/proc/{r.pid}").exists()
         else:
-            pr_lock = lock_dir / serial_lock.lock_name(r.pr)
+            pr_lock = lock_dir / lock_files.lock_name(r.pr)
             alive = None if flock.holder_pid(str(pr_lock)) is None else True
         where, queued_at = r.queue() if alive else ("", r.since)
         place = places.get(r.pr)
@@ -534,7 +534,6 @@ class TurnLocks:
     """
 
     turn_held: bool
-    serial: Held
     slots: Slots
     next: Held
     batch: Batch | None
@@ -542,13 +541,12 @@ class TurnLocks:
 
 
 def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks:
-    """The turn, serial and `next` locks, the slots in use, the batch in the turn and the jobs.
+    """The turn and `next` locks, the slots in use, the batch in the turn and the jobs.
 
     The jobs are the count a landing asking for the `next` grant last wrote beside the line,
     stale past `line.FRESH_S` of `now`.
 
-    The serial holder's number counts only while that PR's own landing lock is held
-    (`serial_lock.holder`). The `next` lock names its holder by the live landing in `ahead`,
+    The `next` lock names its holder by the live landing in `ahead`,
     because the lock's pid can be an ssh session's. The holder's record also outlives its
     landing, so its batch counts only while the PR it names holds the turn in `rows`. A lock
     file that does not exist is free.
@@ -567,14 +565,8 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks
         next((r.pr for r in live if r.state == State.AHEAD), "") if next_held else ""
     )
     tip = _tip(lock_dir / line.DIR.name)
-    serial_pr = serial_lock.holder(
-        str(lock_dir / serial_lock.SERIAL_NAME),
-        str(lock_dir / serial_lock.HOLDER_NAME),
-        str(lock_dir / serial_lock.lock_name("{pr}")),
-    )
     return TurnLocks(
         turn_held=held(turn.LOCK.name),
-        serial=Held(serial_pr is not None, serial_pr or ""),
         slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),
         next=Held(next_held, next_pr),
         batch=Batch(*tip) if tip and tip[0] == turn_pr else None,
@@ -693,15 +685,15 @@ def read(
 
 def main(hostname: str) -> int:
     """Print the status as one compact JSON line; exit 1, naming why, when it cannot be read."""
-    moved = os.environ.get(serial_lock.TURN_DIR_ENV)
-    if not moved and not serial_lock.is_turn_host(hostname):
+    moved = os.environ.get(lock_files.TURN_DIR_ENV)
+    if not moved and not lock_files.is_turn_host(hostname):
         print(
-            f"land.sh --status reads the landing line on {serial_lock.TURN_HOST}; "
+            f"land.sh --status reads the landing line on {lock_files.TURN_HOST}; "
             "run it there",
             file=sys.stderr,
         )
         return 1
-    lock_dir = Path(moved) if moved else serial_lock.LOCK_DIR
+    lock_dir = Path(moved) if moved else lock_files.LOCK_DIR
     try:
         found = read(lock_dir, hostname, time.time())
     except OSError as exc:

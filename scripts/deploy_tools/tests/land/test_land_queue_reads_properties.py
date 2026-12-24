@@ -1,6 +1,6 @@
 """`queue_machine.schedule` asks only for a fact the landing has not read yet.
 
-`slots._decided`, the `batch_members` loop and the two `batch_ahead` loops answer each `Read`
+`slots._ask`, the `batch_members` loop and the two `batch_ahead` loops answer each `Read`
 by filling the field it names, and each `ReadKind` by filling that place's kind, until
 `schedule` returns something else. They end only because `schedule` never asks again for a
 fact they filled in. A `schedule` that did would spin a real landing, and hang the land
@@ -23,15 +23,11 @@ from deploy_tools.land_lib.core.queue_state import (
     QueueState,
     Read,
     ReadKind,
-    SerialLock,
 )
 
 FIELD = {
     Fact.HOLD: "hold",
     Fact.WINDOW: "in_window",
-    Fact.BUDGET: "first_budget_left",
-    Fact.LINE: "places",
-    Fact.SERIAL_LOCK: "serial_lock",
     Fact.PAST_MERGE: "past_merge",
     Fact.AHEAD: "ahead",
     Fact.JOBS: "jobs",
@@ -61,8 +57,6 @@ def queues(asks: Asks) -> st.SearchStrategy[QueueState]:
         unfit=st.frozensets(prs, max_size=2),
         hold=st.sampled_from([None, "", "hold"]),
         in_window=st.none() | st.booleans(),
-        first_budget_left=st.none() | st.integers(-2, 2),
-        serial_lock=st.none() | st.sampled_from(SerialLock),
         past_merge=st.none() | st.booleans(),
         ahead=st.none() | st.lists(prs, max_size=2).map(tuple),
         tip=trees,

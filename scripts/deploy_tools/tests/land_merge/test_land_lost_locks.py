@@ -24,11 +24,11 @@ from deploy_tools.land_lib import detach, fresh, pr_lock, slots, turn
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict
 from lib.proc_testing import fake_bin
 
-_SERIAL_PR = {
+_OPEN_PR = {
     "state,mergeable,headRefOid": [OPEN, OPEN, MERGED],
     START_VIEW: {"isDraft": False, **OPEN},
     "files,headRefOid": {
-        "files": [{"path": "k8s/roles/longhorn/defaults/main.yml"}],
+        "files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}],
         "headRefOid": HEAD,
     },
 }
@@ -79,7 +79,7 @@ def test_a_landing_whose_pr_lock_another_landing_took_merges_nothing(
 ):
     other = pr_lock.take("999", "daniel-box", tmp_path)
     assert isinstance(other, pr_lock.Held)
-    ln, calls = landing(Fakes(gh_views=_SERIAL_PR))
+    ln, calls = landing(Fakes(gh_views=_OPEN_PR))
     ln.direct_merge_subject = "Take turns"
     ln.pr_lock = silent_pr_lock
     try:
@@ -120,7 +120,7 @@ def test_a_fresh_checkouts_landing_reads_its_parents_lost_pr_lock_before_the_mer
     monkeypatch.delenv(pr_lock.HELD_ENV)
     other = pr_lock.take("999", "daniel-box", tmp_path)
     assert isinstance(other, pr_lock.Held)
-    ln, calls = landing(Fakes(gh_views=_SERIAL_PR))
+    ln, calls = landing(Fakes(gh_views=_OPEN_PR))
     ln.direct_merge_subject = "Take turns"
     ln.pr_lock = child
     try:
@@ -193,22 +193,6 @@ def test_a_detached_landing_reads_its_live_pr_lock_as_held(
     assert read.read_text() == "False"
 
 
-def test_a_serial_lock_whose_ssh_session_ended_is_taken_again_before_the_merge(
-    landing, ended, capsys
-):
-    ln, calls = landing(Fakes(gh_views=_SERIAL_PR, serial=[ended, True]))
-    ln.direct_merge_subject = "Take turns"
-    land_in_turn(ln)
-    serial = ("try_serial", "release_serial", "merge")
-    assert [n for n in _names(calls) if n in serial] == [
-        "try_serial",
-        "release_serial",
-        "try_serial",
-        "merge",
-    ]
-    assert "the ssh session that held the serial lock ended" in capsys.readouterr().out
-
-
 def test_a_slot_whose_ssh_session_ended_is_taken_again_before_the_next_step(
     landing, ended
 ):
@@ -222,31 +206,6 @@ def test_a_slot_whose_ssh_session_ended_is_taken_again_before_the_next_step(
         "try_slot",
         "release_slot",
     ]
-
-
-def test_a_serial_lock_lost_after_the_merge_is_taken_again_before_the_next_step(
-    landing, ended
-):
-    ln, calls = landing(Fakes(serial=[True]))
-    ln.serial_lock = turn.SshLock(ended, lambda: calls.append(("release_serial",)))
-    with slots.held(ln) as keep:
-        keep()
-    assert [n for n in _names(calls) if n.endswith("_serial")] == [
-        "release_serial",
-        "try_serial",
-    ]
-    assert ln.serial_lock is not None and not turn.lost(ln.serial_lock)
-
-
-def test_a_serial_lock_another_landing_took_after_the_merge_warns_on_the_verdict(
-    landing, ended
-):
-    ln, _ = landing(Fakes(serial=[False]))
-    ln.serial_lock = turn.SshLock(ended, lambda: None)
-    with slots.held(ln) as keep:
-        keep()
-    assert ln.serial_lock is None
-    assert any("lost the serial lock after its merge" in w for w in ln.warnings)
 
 
 def test_a_pipeline_reads_its_locks_before_each_step_past_the_merge(land_run, ended):

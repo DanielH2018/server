@@ -151,7 +151,7 @@ def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(
     tmp_path, make_app
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
-    reason = "to wait in line for PR #77's serial landing to end"
+    reason = "to wait up to 60s for GitHub's core quota to reset"
     _landing(
         _records(tmp_path), "4242", "daniel-box", [(State.HOLDING, NOW - 200)]
     ).enter(State.YIELDED, reason)

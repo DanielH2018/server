@@ -1,12 +1,13 @@
 # daniel-server's host package. It ships reconcile, the secrets unit and the enable link for
 # homelab-updater.timer, which arms the host's unattended updates. The timer keeps the shared
-# schedule: daniel-server ships no drop-in on it.
+# schedule: daniel-server ships no drop-in on it. `updater-poll` starts the updater within about a
+# minute of a publish, and the timer is its fallback.
 #
 # Each secret this tree names is in its own file under secrets/values/.
 #
 # The initial_setup subjects ship as the same components as daniel-pi: apt's unattended upgrades,
-# the sshd drop-ins, the kernel, journald, limits and login hardening, the fail2ban group
-# (fail2ban, integrity-scans for rkhunter and aide-scan for AIDE, postfix and accounting), the
+# the sshd drop-ins, the kernel, journald, limits and login hardening, the scans
+# (integrity-scans for rkhunter and aide-scan for AIDE), postfix and accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove and dpkg purge; this
 # host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
 # (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
@@ -56,7 +57,7 @@
 # `pi-ssh-name` gives every user `ssh daniel-pi`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
-# `tmp-quota` caps each user's share of /tmp and of /dev/shm at 4 GiB, as on daniel-box.
+# `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot; daniel-box still mounts it in memory.
 description: daniel-server's homelab host package
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
@@ -70,7 +71,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, fail2ban, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-quota]
+components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-on-disk]
 units:
   k3s-agent.service: {policy: windowed}
 credentials:

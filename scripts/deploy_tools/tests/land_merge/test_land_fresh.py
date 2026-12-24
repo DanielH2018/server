@@ -138,7 +138,7 @@ def test_a_fresh_landing_is_told_its_parents_ledger(primary):
         seen.append(inherit)
         return _exits(0)
 
-    parent = "elapsed=900 turn_wait=540 serial_wait=0 yield_wait=0"
+    parent = "elapsed=900 turn_wait=540"
     fresh.land_fresh(primary, ["--pr", "7"], parent=parent, popen=popen)
     [inherit] = seen
     assert inherit["env"][fresh.LEDGER_ENV] == parent
@@ -483,20 +483,14 @@ def test_a_merged_pr_graded_fresh_passes_on_its_elapsed_time_and_turn_wait(
 def test_a_fresh_landing_writes_its_ledger_line_from_its_parents_start_and_waits(
     land_run, monkeypatch
 ):
-    monkeypatch.setenv(
-        fresh.LEDGER_ENV, "elapsed=900 turn_wait=540 serial_wait=30 yield_wait=60"
-    )
+    monkeypatch.setenv(fresh.LEDGER_ENV, "elapsed=900 turn_wait=540 batched=30")
     fakes = Fakes(gh_views=_DRAFT_VIEWS)
     rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
     assert rc == 0, out
     fields = _fields(logline)
     assert int(fields["wait_merge"]) >= 900
     assert int(fields["total"]) >= 900
-    assert (fields["turn_wait"], fields["serial_wait"], fields["yield_wait"]) == (
-        "540",
-        "30",
-        "60",
-    )
+    assert (fields["turn_wait"], fields["batched"]) == ("540", "30")
     assert fresh.LEDGER_ENV not in os.environ
 
 

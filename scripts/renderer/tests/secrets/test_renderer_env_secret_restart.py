@@ -26,13 +26,12 @@ from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.restart import RESTART_ANNOTATION, pod_template
 from renderer.renderer_lib.restart import opted_out, outside_secrets, sops_secrets
 
-# secretKeyRef on an extra rollout, envFrom.secretRef, a DaemonSet, a workload rendered in a
+# secretKeyRef on an extra rollout, envFrom.secretRef, a workload rendered in a
 # deferred directory, and authelia's session store.
 MEMBERS = frozenset(
     {
         ("karakeep", "karakeep-time-tagger"),
         ("code-server", "code-server"),
-        ("crowdsec", "crowdsec-node-agent"),
         ("pihole", "pihole-2"),
         ("authelia", "authelia-redis"),
     }

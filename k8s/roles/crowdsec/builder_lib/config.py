@@ -1,11 +1,11 @@
-"""The two Secrets the LAPI pod and the node agents read."""
+"""The two Secrets the LAPI pod reads."""
 
 from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 
 
 def config_secret(ctx: Context) -> Manifest:
-    """`crowdsec-config`: the engine's seed files, which the node agents mount too.
+    """`crowdsec-config`: the engine's seed files.
 
     A Secret because `discord.yaml` embeds the webhook URL and the MapQuest key. The traefik
     and authelia Secrets read the same whitelist files from `files/`.

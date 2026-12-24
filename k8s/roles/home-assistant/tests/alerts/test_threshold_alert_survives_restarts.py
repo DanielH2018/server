@@ -1,4 +1,4 @@
-"""Every row of bedroom_threshold_alert alerts once and recovers once, whatever interrupts it."""
+"""Every row that alerts in bedroom_threshold_alert does so once and recovers once, whatever interrupts it."""
 
 from collections.abc import Callable
 
@@ -6,6 +6,8 @@ import pytest
 from home_sim import STARTUP_SECONDS, HomeSim, seconds, templates, thresholds
 
 ROWS = thresholds()
+MODERATE_VOC = "binary_sensor.bedroom_voc_high"
+ALERTING = [threshold for threshold in ROWS if threshold != MODERATE_VOC]
 HOUR = 3600
 SETTLE = 6 * 60
 
@@ -95,7 +97,7 @@ def _restarted_into_the_band_after_the_alert(row: Row) -> None:
     row.read(row.bad)
 
 
-@pytest.mark.parametrize("threshold", ROWS)
+@pytest.mark.parametrize("threshold", ALERTING)
 @pytest.mark.parametrize(
     "interrupt",
     [
@@ -119,12 +121,40 @@ def test_a_row_alerts_once_and_recovers_once(
     assert (row.alerts(), row.recoveries()) == (1, 1)
 
 
-@pytest.mark.parametrize("threshold", ROWS)
+@pytest.mark.parametrize("threshold", ALERTING)
 def test_a_reading_that_cleared_while_ha_was_down_still_recovers(threshold: str):
     row = Row(threshold)
     row.read(row.bad)
     row.restart(row.clear)
     assert (row.alerts(), row.recoveries()) == (1, 1)
+
+
+def test_moderate_voc_pushes_nothing():
+    row = Row(MODERATE_VOC)
+    row.read(row.bad)
+    row.read(row.clear)
+    assert row.home.calls == []
+
+
+@pytest.mark.parametrize(
+    ("threshold", "still_high", "all_clear"),
+    [
+        pytest.param(
+            "binary_sensor.bedroom_voc_severe",
+            "300",
+            ["Bedroom VOC no longer severe (300)"],
+            id="VOC has no moderate alert to follow it",
+        ),
+        pytest.param("binary_sensor.bedroom_co2_severe", "1500", [], id="CO2 has one"),
+    ],
+)
+def test_a_severe_alert_says_so_when_no_moderate_recovery_will(
+    threshold: str, still_high: str, all_clear: list[str]
+):
+    row = Row(threshold)
+    row.read(row.bad)
+    row.read(still_high)
+    assert [p["message"] for p in row.home.pushes(recovery=True)] == all_clear
 
 
 def test_an_outage_of_a_clear_reading_pushes_nothing():

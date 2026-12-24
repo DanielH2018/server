@@ -70,7 +70,7 @@ def _panel_unwraps(title: str) -> set[str]:
 @pytest.mark.parametrize("title", ["Landing phases", "Queueing over the range"])
 def test_each_queueing_panel_unwraps_every_wait_the_ledger_writes(title):
     waits = set(re.findall(r"(\w+_wait)=", _sample_line()))
-    assert {"turn_wait", "serial_wait", "yield_wait"} <= waits, waits
+    assert "turn_wait" in waits, waits
     assert waits - _panel_unwraps(title) == set()
 
 

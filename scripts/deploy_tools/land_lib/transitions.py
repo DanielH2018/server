@@ -28,31 +28,21 @@ Each state change writes two records:
   landing asks with a draft's head, which a holder may stack (`turn._wait`), and
   `draft=false` when it asks with none. A head an `alone` answer drops later in the same
   wait writes no new line.
-  A line out of the turn, from a state of `landing_state.IN_TURN` to one outside it, ends with
-  `drain=<seconds>` when the landing waited in that turn for the verdicts of the landings past
-  their merge: the seconds of the ledger's `drain_wait` it counted since it took the turn.
   A line into `testing` ends with `tip=true` when the landing has published a commit for the
   `next` grant to stack on (`next_grant.publish`) since it took the turn, and `tip=false`
   when it has published none. A landing takes the turn as it enters `holding`. A landing
   that adopts a turn handed over to it (`turn._adopt`) enters no `holding`: it holds the
-  turn from its first state, so its first line out of the turn counts from there, past the
-  drain its ledger inherited (`fresh.inherit_ledger`).
+  turn from its first state.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
-A landing that holds the serial lock gives it up after its verdict (`slots.give_up_serial`),
-and `serial_released` then logs one more line through `Tools.logger`:
-`event=land_serial_released pr=<n> at=<epoch seconds>`. The lock bars other landings' merges
-until then.
-
-A landing that reads a `DEPLOY_HOLD` that bars k8s and serial PRs (`slots`, for its own PR or
-a draft it would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at
+A landing that reads a `DEPLOY_HOLD` that bars k8s PRs (`slots`, for its own PR or a draft it
+would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at
 each such read. That bar refuses a landing in its turn, withholds the `next` grant and leaves
 a draft out of a batch, and neither a transition line nor the state record names it.
 
 DECIDED: keep the queue's debugging fields and events, though no code reads them (#12983).
-They are `kind=`, `draft=`, `drain=`, `tip=`, `land_serial_released` and `land_hold`, a record
-for a person who debugs the landing queue with `scripts/diagnostics/probe.py loki-query`.
+They are `kind=`, `draft=`, `tip=` and `land_hold`, a record for a person who debugs the landing queue with `scripts/diagnostics/probe.py loki-query`.
 
 `progress` rewrites the state record alone, and only when the triple changes.
 
@@ -71,7 +61,7 @@ from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from deploy_tools.land_lib import line
-from deploy_tools.land_lib.core.landing_state import IN_TURN, State
+from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.outcome import Ending, say
 
@@ -79,7 +69,6 @@ from lib import host_modules
 from host_lib import logfmt
 
 EVENT = "land_transition"
-SERIAL_RELEASED = "land_serial_released"
 HOLD_READ = "land_hold"
 # What a count of progress counts: a CI read's check-runs, `land_wait`'s Kustomizations.
 CHECKS = "checks finished"
@@ -96,13 +85,12 @@ def transition_line(
     verdict: str,
     kind: Kind | None = None,
     draft: bool | None = None,
-    drain: int = 0,
     tip: bool | None = None,
 ) -> str:
     """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds.
 
-    `kind` and `draft`, when given, end the line as `kind=<value>` and `draft=true|false`,
-    a `drain` above 0 as `drain=<seconds>`, and a `tip` given as `tip=true|false`.
+    `kind`, `draft` and `tip`, when given, end the line as `kind=<value>`,
+    `draft=true|false` and `tip=true|false`.
     """
     fields = {
         "event": EVENT,
@@ -116,22 +104,15 @@ def transition_line(
         fields["kind"] = kind.value
     if draft is not None:
         fields["draft"] = "true" if draft else "false"
-    if drain:
-        fields["drain"] = str(drain)
     if tip is not None:
         fields["tip"] = "true" if tip else "false"
     return logfmt(fields)
 
 
-def serial_released_line(pr: str, at: float) -> str:
-    """The logfmt line for a landing of `pr` that gave the serial lock up at `at` epoch seconds."""
-    return logfmt({"event": SERIAL_RELEASED, "pr": pr or "unknown", "at": f"{at:.3f}"})
-
-
 def hold_read(logger: Callable[[str], None], pr: str, at: float, hold: str) -> None:
     """Log through `logger` that a landing of `pr` read at `at` the hold `hold`.
 
-    The hold bars k8s and serial PRs. A failed send is ignored, as for every other line.
+    The hold bars k8s PRs. A failed send is ignored, as for every other line.
     """
     text = logfmt(
         {"event": HOLD_READ, "pr": pr or "unknown", "at": f"{at:.3f}", "hold": hold}
@@ -171,13 +152,9 @@ class Transitions:
         pr: The PR the landing lands.
         tools: The landing's `Tools`. None writes nothing, for a batch member, whose own
             landing writes its PR's records.
-        drained: The seconds of the ledger's `drain_wait` so far. A line out of the turn
-            names those counted since the landing took the turn.
     """
 
-    def __init__(
-        self, pr: str, tools: Boundaries | None, drained: Callable[[], int] = lambda: 0
-    ) -> None:
+    def __init__(self, pr: str, tools: Boundaries | None) -> None:
         self._pr = pr
         self._tools = tools
         self._host = tools.hostname() if tools else ""
@@ -195,8 +172,6 @@ class Transitions:
         self.kind: Kind | None = None
         self._draft = False
         self.published = False
-        self._drained = drained
-        self._drained_at_take = 0
 
     def enter(self, state: State, reason: str = "", draft: bool | None = None) -> None:
         """Move into `state`, unless the landing has its verdict.
@@ -215,17 +190,6 @@ class Transitions:
     def end(self, verdict: str, ending: Ending = NO_ENDING) -> None:
         """Move into `State.VERDICT`, naming `verdict` and `ending`. Later calls change nothing."""
         self._move(State.VERDICT, verdict, "", ending)
-
-    def serial_released(self) -> None:
-        """Write the release line, naming now as when the landing gave the serial lock up.
-
-        It writes after the verdict too, since a landing gives the lock up last.
-        """
-        tools = self._tools
-        if tools is None:
-            return
-        with contextlib.suppress(Exception):
-            tools.logger(serial_released_line(self._pr, tools.now()))
 
     def progress(self, done: int, total: int, what: str) -> None:
         """Record how far the landing is through its state; a new state clears it."""
@@ -255,11 +219,8 @@ class Transitions:
         self._progress, self._verdict, self._reason = None, verdict, reason
         self._ending = ending
         queued = state is State.QUEUED
-        drain = 0
         if before is None or state is State.HOLDING:
-            self.published, self._drained_at_take = False, self._drained()
-        elif before in IN_TURN and state not in IN_TURN:
-            drain = self._drained() - self._drained_at_take
+            self.published = False
         text = transition_line(
             self._pr,
             before or "",
@@ -268,7 +229,6 @@ class Transitions:
             verdict,
             self.kind if queued else None,
             self._draft if queued else None,
-            drain,
             self.published if state is State.TESTING else None,
         )
         with contextlib.suppress(Exception):

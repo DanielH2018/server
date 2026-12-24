@@ -101,8 +101,8 @@ projects to about 140,540, over the budget. The offset is the operator's decisio
 
 **The deploy's gaps.** D1.6 rolled Prometheus, through its config checksum, and
 kube-state-metrics, through its new argument. Rule evaluation stopped for 4 minutes: the
-Watchdog, which every 1-minute evaluation writes to `ALERTS`, has a sample at 02:49:45Z and
-the next at 02:53:45Z, so three evaluations were missed. Scraping resumed sooner, because the
+Watchdog, which each evaluation writes to `ALERTS`, once a minute at the time, has a sample at
+02:49:45Z and the next at 02:53:45Z, so three evaluations were missed. Scraping resumed sooner, because the
 new pod scrapes before its rule manager starts. Prometheus's own `up{job="prometheus"}` has a
 sample at 02:50:43Z and the next at 02:51:01Z. kube-state-metrics' `up` has a sample at
 02:49:52Z and the next at 02:51:17Z, one missed 1-minute scrape. The M2 soak
@@ -215,7 +215,7 @@ M1's Alertmanager. Every rule carries `service="flux"`.
       the timeout leaves them out. When as many of them fail at once as there are workers,
       every apply queues, the fix included, and `verify` times out on a changed name that
       never applied. This rule is what reports that state.
-    - **The shed bound is one `timeout`.** Suspending an unhealthy Kustomization needs no
+    - **A suspend frees a worker within one `timeout`.** Suspending an unhealthy Kustomization needs no
       worker, because a suspend is an API write. Nothing shows that a suspend ends a
       health-check wait already in progress, so each held worker frees when its current wait
       ends. The suspended Kustomization then does not retry.
@@ -807,20 +807,37 @@ three checks hold it there (D5.1d):
   suspend from git reads as `kustomize-controller`'s, and a hand suspend as
   `homelab-operator`'s.
 
-**A hand suspend uses its own field manager.** It is operator-only, because it needs the k3s
-admin kubeconfig:
+**A hand suspend uses its own field manager.** It is **operator-only**, because it needs the
+k3s admin kubeconfig. To stop one service now:
 
-```bash
-sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
-  --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
-```
+1. Set the promotion hold with
+   `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`, and note the reason.
+   A hand suspend is not in `digests.json`, so a revision that changes a hand-suspended tag
+   times out `verify`.
+    - **When GitHub cannot be reached**, skip this step and record the reason and the time in
+      a local file on daniel-box. Steps 2 and 3 need only the LAN. Once the WAN returns, run
+      this step's `gh variable set DEPLOY_HOLD` first, before any resume, because a queued
+      `promote` run can start as soon as GitHub answers.
+2. Suspend the tag:
 
-The resume is the same command with `false`. `homelab-operator` matches none of the managers
-`kustomize-controller` cleans, so the applier of the suspended object leaves the field alone.
-kubectl's default manager, `kubectl-patch`, matches the `kubectl` prefix, and the next
-reconcile would revert it. A hand suspend is not in `digests.json`, so a revision that
-changes a hand-suspended tag times out `verify`. Set `DEPLOY_HOLD` first, as
-`docs/recovery/break-glass.md`'s shed scenario does.
+    ```bash
+    sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
+      --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
+    ```
+
+3. Scale the workload to zero, because a suspend stops nothing that runs:
+
+    ```bash
+    sudo k3s kubectl -n <ns> scale deployment/<app> --replicas=0
+    ```
+
+    For a StatefulSet, scale `statefulset/<app>`. The suspend keeps Flux from scaling it back.
+4. To bring it back, first follow break-glass's *Before you clear `DEPLOY_HOLD` or resume a
+   suspended tag* (`docs/recovery/break-glass.md`). The resume is step 2's command with `false`.
+
+`homelab-operator` matches none of the managers `kustomize-controller` cleans, so the applier of
+the suspended object leaves the field alone. kubectl's default manager, `kubectl-patch`, matches
+the `kubectl` prefix, and the next reconcile would revert it.
 
 ## Publishing and promotion
 
@@ -840,7 +857,8 @@ move changes nothing in the cluster but the commit Flux reports. A promotion run
    it with cosign, under a certificate that names the workflow's own identity.
 1. `promote` runs `promote.py decide`, read-only. `decide` walks master from its tip back to
    `prod`'s commit and takes the first commit that is published, signed and green in CI, and
-   that loses no object without a declaration (*Removing an object on purpose*). It prints
+   that loses no object without a declaration (*Removing an object on purpose*). A serial
+   commit changes that order (*A serial commit deploys alone*). `decide` prints
    one line, `trigger=<sha> verdict=<verdict> target=<sha>`, where the verdict is
    `promote`, `held`, `current` or `error`. On `promote` it pulls `prod`'s bundle and the
    target's before anything moves, and hands both to `verify`. Its one write is
@@ -1040,6 +1058,20 @@ A first run on an empty registry has two costs:
   on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
   and moves and verifies nothing. The first run's `settle` then dispatches one more run, so
   the second run's commit does not wait for the next merge (*Publishing and promotion*).
+
+**A serial commit deploys alone.** A serial commit changes the role of a forward-only pin,
+the `flux` role, `cluster-vars`, a secret's own file or the service list
+(`scripts/deploy_tools/promote_lib/serial.py:is_serial`). Its failure is hard to undo or reaches
+every service, so its verdict covers no other change:
+
+- `decide` promotes the commits that merged before it, then the serial commit, then the ones that
+  merged after. Each is a promotion of its own, and `settle` dispatches the next.
+- A commit before it that changes no deploy tag costs no promotion of its own.
+- When a commit before it still has CI running or no bundle, `decide` waits up to 10 minutes for
+  it (`serial.py:ISOLATE_WAIT_S`). After that, or when that commit's CI is red, the serial commit
+  deploys with it, and `decide` prints which commits it carries.
+- A serial commit shares no verification through a superseding promotion either, unless the
+  other commit changes no deploy tag.
 
 **A superseding promotion skips the wait** (D7.5). With `promote.SUPERSEDE` on, a
 `decide` that finds a verification in flight may promote T over it instead of waiting, under
@@ -1373,10 +1405,10 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
 - a rotation that changes `cluster-vars` and the one tag that substitutes from it: the same
   32.4 minutes for the tags;
 - the soak, which every set holding a tag also holds: its `timeout` is the tags' chain with
-  every Kustomization in the bundle counted as changed, plus the fleet W and two minutes. It
-  is longer than the tags' terms, so it sets the wait. For a bundle holding that rotation's
-  two Kustomizations alone, with a 3-minute W, the wait is 40.7 minutes. `land-wait` restates
-  that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
+  every Kustomization in the bundle counted as changed, plus the fleet's longest soak wait and
+  two minutes. It is longer than the tags' terms, so it sets the wait. For a bundle holding that
+  rotation's two Kustomizations alone, with a longest soak wait of 210 seconds, the wait is
+  40.2 minutes. `land-wait` restates that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
   every Kustomization in the bundle, so it grows by a 10-minute queueing round for each five
   more 10-minute ones. Once Graham's bound is the smaller, each added Kustomization no longer
   than the longest adds a fifth of its `timeout`. With the 16 tags published at `0758aa3f5`
@@ -1996,14 +2028,24 @@ from. The Job's exit is the `flux/soak` status.
 - **W.** The ConfigMap's `services.json` maps each published tag to the longest `for:` among
   the critical or `verify="true"` rules under `k8s/roles/observability/files/rules/`
   that can fire for it, and to the namespaces its tag renders into. A rule with no static
-  `service` label counts for every tag. The fleet W is the map's largest entry plus the
-  scrape and evaluation allowance.
+  `service` label counts for every tag, so the map's smallest entry is the hold that every
+  tag shares, 120 s. W is that entry plus the 90 s scrape and evaluation allowance: 210 s past
+  the last Ready pod, whatever R changes.
+- **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
+  none pending it passes. With one pending it reads them again every 15 s, and ends when one
+  fires, which fails R, or when none is pending. It then judges the pods again. An alert that
+  starts after W counts only if another is still pending. The Job stops waiting at the longest
+  entry among the changed tags plus the allowance, counted from the last Ready pod. An alert
+  pending when W ends moves that limit to the end of its own hold
+  (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
+  chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
-  changes. `activeDeadlineSeconds` adds the fleet W and a minute, and the Kustomization's
-  `timeout` adds another minute. With the eleven tags published on 2026-10-17, that is 3210s,
-  3450s and 3510s.
+  changes. `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
+  largest entry plus the allowance, and a minute. The Job stops waiting on an alert before that
+  deadline. The Kustomization's `timeout` adds another minute. With the eleven tags published on
+  2026-10-17, that is 3210s, 3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
   `flux-system`, and list its Events. The soak dates T0 from R's first store, A, by the earlier
   of two records. kube-state-metrics' `gotk_resource_info` series for `homelab` names the
@@ -2021,8 +2063,8 @@ from. The Job's exit is the `flux/soak` status.
 - **It gates promotion.** A `failure` holds, and for a revision with no snapshot role resets
   `prod` (*Verification*). To read why a soak failed, read the failed Job's termination
   message, its `failed-services:` line. A pass prints the revision, the services it judged
-  and the window, then the cluster's `event=deploy` annotation line, which Grafana reads
-  through `observability_flux_deploy_annotation_expr`.
+  and the seconds from T0 to the last alert read, then the cluster's `event=deploy` annotation
+  line, which Grafana reads through `observability_flux_deploy_annotation_expr`.
 
 #### Ending a stuck soak
 
@@ -2033,6 +2075,9 @@ holds every later promotion's `soak` behind it. The Job prints `soak: waiting fo
 ```bash
 kubectl -n flux-system logs job/soak-<digest8>
 ```
+
+A soak that prints `soak: waiting on pending: <alert> on <service>` is past W, and its own limit
+ends it (*Past W*, above).
 
 When a named Kustomization is broken, fix that. When you decide the wait cannot finish, ending
 the Job is **operator-only**, because it needs `sudo k3s kubectl`:

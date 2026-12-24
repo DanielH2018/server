@@ -24,7 +24,7 @@ def test_override_writer_errors_clean_when_match():
     assert hsm.override_writer_errors(writes, expected) == []
 
 
-_HELD = ("bedroom_co2_high_held", "bedroom_voc_high_held")
+_HELD = ("bedroom_co2_high_held", "bedroom_nox_high_held", "bedroom_voc_high_held")
 
 
 def _threshold_config(declared, triggers, cfg=None, held=_HELD):
@@ -48,6 +48,12 @@ _CO2 = {
     "platform": "threshold",
     "name": "Bedroom CO2 high",
     "entity_id": "sensor.x",
+    "upper": 1,
+}
+_NOX = {
+    "platform": "threshold",
+    "name": "Bedroom NOx high",
+    "entity_id": "sensor.z",
     "upper": 1,
 }
 _VOC = {
@@ -77,9 +83,13 @@ def test_threshold_pairing_clean_when_wired_both_directions():
 
 
 def test_threshold_pairing_flags_declared_but_unwired_sensor():
-    # VOC declared but not added to any trigger list -> flagged (the half-added-metric case).
-    errs = hsm.threshold_pairing_errors(_threshold_config([_CO2, _VOC], _AQ_PAIR))
-    assert any("bedroom_voc_high" in e for e in errs)
+    # NOx declared but not added to any trigger list -> flagged (the half-added-metric case).
+    errs = hsm.threshold_pairing_errors(_threshold_config([_CO2, _NOX], _AQ_PAIR))
+    assert any("bedroom_nox_high" in e for e in errs)
+
+
+def test_threshold_pairing_accepts_moderate_voc_without_an_alert():
+    assert hsm.threshold_pairing_errors(_threshold_config([_CO2, _VOC], _AQ_PAIR)) == []
 
 
 def test_threshold_pairing_flags_a_threshold_with_no_held_sensor():

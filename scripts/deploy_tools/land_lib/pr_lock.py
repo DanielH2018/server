@@ -60,7 +60,7 @@ from deploy_tools.land_lib import turn
 from deploy_tools.land_lib.fresh import PR_LOCK_FD_ENV, PR_LOCK_LOG_ENV
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Cause, Verdict, say
-from deploy_tools.land_lib.serial_lock import (
+from deploy_tools.land_lib.lock_files import (
     LOCK_DIR,
     TURN_DIR_ENV,
     TURN_HOST,
