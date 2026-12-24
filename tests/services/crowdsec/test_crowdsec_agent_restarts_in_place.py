@@ -13,7 +13,7 @@ import pytest
 from _container_script import DEADLINE, running, wait_until
 from _k8s_render import pod_spec, rendered_role_docs
 
-ENTRYPOINT = "/docker_start.sh"
+ENTRYPOINT = "/crowdsec_start.sh"
 
 
 def _rendered(role: str) -> list[str]:
@@ -31,7 +31,7 @@ def _command(role: str, entrypoint: str, tmp_path: Path) -> list[str]:
     shell, flag, script = _rendered(role)
     assert script.count(ENTRYPOINT) == 1
     assert script.count("sleep 30") == 1
-    stub = tmp_path / "docker_start.sh"
+    stub = tmp_path / "crowdsec_start.sh"
     stub.write_text(entrypoint)
     script = script.replace(ENTRYPOINT, str(stub)).replace("sleep 30", "sleep 0.1")
     return [shell, flag, script]

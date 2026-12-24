@@ -1,9 +1,9 @@
 """The CrowdSec log-parsing agent that rides inside an application pod.
 
 The agent touches three lists of the host pod's spec, so it is three functions: the init
-containers that seed its `/etc/crowdsec` and data directory, the sidecar, and the volumes
-the four share. The host role places each in its own pod spec and writes the
-`<app>-crowdsec` Secret, which carries `AGENT_PASSWORD`, `acquis.yaml` and the three
+container that seeds its `/etc/crowdsec`, the sidecar, and the volumes the two share. The host
+role places each in its own pod spec, names `crowdsec` in its `image_builder_uses`, and writes
+the `<app>-crowdsec` Secret, which carries `AGENT_PASSWORD`, `acquis.yaml` and the three
 whitelist parsers.
 
 DECIDED: the Secret stays a per-app shape in each host role rather than a shared one (#4088).
@@ -34,74 +34,18 @@ class AgentLog:
     file: str
 
 
-def _seed(
-    ctx: Context, name: str, script: str, security: Manifest, mounts: list[Manifest]
-) -> Manifest:
-    return {
-        "name": name,
-        "image": ctx["crowdsec_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["/bin/sh", "-c", script],
-        "securityContext": security,
-        "volumeMounts": mounts,
-        "resources": workload.container_resources(
-            cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
-        ),
-    }
+def config_install(ctx: Context, log: AgentLog) -> Manifest:
+    """The init container that seeds the agent's `/etc/crowdsec` and creates the host app's log.
 
-
-def _root(add: list[str]) -> Manifest:
-    """A root container's `securityContext`, with ALL dropped and `add` put back.
-
-    Root with ALL dropped cannot read another uid's files or chown its own, so each caller
-    names the capability its copy needs. DAC_READ_SEARCH is the read half of root's
-    permission-bit override; neither caller needs the write half, because each writes into
-    an emptyDir that is root-owned and empty until it runs.
-    """
-    return {
-        "allowPrivilegeEscalation": False,
-        "readOnlyRootFilesystem": True,
-        "runAsUser": 0,
-        "capabilities": {"add": add, "drop": ["ALL"]},
-    }
-
-
-def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Manifest]:
-    """The three containers that seed the agent, in the order they must run: hub, config, data.
-
-    Each exits 0 on a partial copy, except the config seed on an rsync status other than
-    23. A host pod rolls under Recreate, so a failed init container is an outage of the
-    host app, where a partial copy costs one parser.
+    The seeds land before `/crowdsec_start.sh` copies the image's own config, which leaves an
+    existing file alone, so they win.
 
     Args:
         ctx: The host role's render context.
-        log: The host app's log. The config seed creates the file, owned by the pod uid, so
-            the app can write it and the agent finds it at start.
-        uid: The pod uid, which the hub tree is handed to: the agent's entrypoint writes
-            into it on every start.
-        gid: The pod gid.
+        log: The host app's log. The container creates the file, owned by the pod uid, so the
+            app can write it and the agent finds it at start.
     """
-    # First: the staged hub tree is root-only, so the config seed's rsync, which runs as the
-    # pod uid, never copies it, and creates a directory here that root could not then write.
-    hub = (
-        "mkdir -p /etc/crowdsec/hub && "
-        "cp -a /staging/etc/crowdsec/hub/. /etc/crowdsec/hub/ && "
-        f"chown -R {uid}:{gid} /etc/crowdsec/hub && "
-        "chmod -R a+rX,u+w /etc/crowdsec/hub || "
-        'echo "hub stage incomplete" >&2; exit 0'
-    )
-    # The rsync is the image entrypoint's own first-start step. The seeds install after it,
-    # so they win.
-    # DECIDED: tolerate exit 23 only, never `|| true`. This moves the failure from a
-    # sidecar restart to a failed init container, and both host pods roll under
-    # Recreate — the old pod is already gone, so a non-23 rsync failure takes the edge or
-    # SSO down rather than costing one restart. Exit 23 alone is safe because the files
-    # it skips are the LAPI and online credentials, which the agent regenerates (`cscli
-    # lapi register`) on start regardless; any OTHER rsync status is a real seed failure
-    # and must fail the pod rather than start an agent with a half-populated config.
-    config = (
-        "(rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec "
-        '|| [ "$?" -eq 23 ]) && '
+    script = (
         "install -m 644 /seed/acquis.yaml /etc/crowdsec/ && "
         "install -d /etc/crowdsec/parsers/s02-enrich && "
         "install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml "
@@ -109,41 +53,22 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
         "/etc/crowdsec/parsers/s02-enrich/ && "
         f"install -m 640 /dev/null {log.directory}/{log.file}"
     )
-    # Copied world-readable, per file: the entrypoint symlinks the image's 0600 datafiles,
-    # which the non-root agent cannot read through, and skips a name that already exists.
-    data = (
-        "for f in /staging/var/lib/crowdsec/data/*; do "
-        '[ -f "$f" ] || continue; '
-        'case "${f##*/}" in crowdsec.db*) continue ;; esac; '
-        'install -m 644 "$f" /var/lib/crowdsec/data/ || '
-        'echo "skipped ${f##*/}" >&2; '
-        "done; exit 0"
-    )
-    etc = {"name": "crowdsec-etc", "mountPath": "/etc/crowdsec"}
-    return [
-        _seed(
-            ctx, "crowdsec-hub-install", hub, _root(["CHOWN", "DAC_READ_SEARCH"]), [etc]
+    return {
+        "name": "crowdsec-config-install",
+        "image": workload.built_image(ctx, "crowdsec"),
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["/bin/sh", "-c", script],
+        # The pod uid, not root: it creates the log file the app must then write.
+        "securityContext": workload.hardened_security_context(non_root=True),
+        "volumeMounts": [
+            {"name": "crowdsec-secret", "mountPath": "/seed", "readOnly": True},
+            {"name": "crowdsec-etc", "mountPath": "/etc/crowdsec"},
+            {"name": log.volume, "mountPath": log.directory},
+        ],
+        "resources": workload.container_resources(
+            cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
-        _seed(
-            ctx,
-            "crowdsec-config-install",
-            config,
-            # The pod uid, not root: it creates the log file the app must then write.
-            workload.hardened_security_context(non_root=True),
-            [
-                {"name": "crowdsec-secret", "mountPath": "/seed", "readOnly": True},
-                etc,
-                {"name": log.volume, "mountPath": log.directory},
-            ],
-        ),
-        _seed(
-            ctx,
-            "crowdsec-data-install",
-            data,
-            _root(["DAC_READ_SEARCH"]),
-            [{"name": "crowdsec-data", "mountPath": "/var/lib/crowdsec/data"}],
-        ),
-    ]
+    }
 
 
 def sidecar(
@@ -195,16 +120,16 @@ def sidecar(
         env.append({"name": "PARSERS", "value": parsers})
     return {
         "name": "crowdsec-agent",
-        "image": ctx["crowdsec_k8s_image"],
+        "image": workload.built_image(ctx, "crowdsec"),
         "imagePullPolicy": "IfNotPresent",
         "command": [
             "/bin/bash",
             "-c",
-            workload.restart_in_place("crowdsec-agent", "/bin/bash /docker_start.sh"),
+            workload.restart_in_place("crowdsec-agent", "/bin/bash /crowdsec_start.sh"),
         ],
         "env": env,
         # The pod uid, not root: root with ALL dropped cannot write the tree the init
-        # containers hand to the pod uid.
+        # container seeds as the pod uid.
         "securityContext": workload.hardened_security_context(non_root=True),
         # Declared so Prometheus finds it: pod-role discovery emits a target per declared port.
         "ports": [{"name": "cs-metrics", "containerPort": 6060}],

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from deploy_tools import forge, forge_state
+from deploy_tools.chained_timeout import OCI_INTERVAL_S
 from deploy_tools.flux_host import FluxHost
 from lib.repo_paths import REPO
 from deploy_tools.promote_lib import reboot_window
@@ -76,6 +77,10 @@ for _found in _SOAK_DIGESTS.values():
 _GROWN_SOAK = "4110s"
 
 
+# What `verify` waits past the soak: the source's poll and the largest `retryInterval`.
+_TAIL = OCI_INTERVAL_S + 2 * 60
+
+
 def _with_soak(commit: str, timeout: str | None) -> list[dict]:
     soak = kustomization("soak", f"master@sha1:{commit}", ready=False)
     if timeout is not None:
@@ -84,7 +89,9 @@ def _with_soak(commit: str, timeout: str | None) -> list[dict]:
 
 
 def test_the_soak_deadline_is_twice_verifys_wait_on_the_listed_soak():
-    assert promote_wait.soak_deadline_s(_with_soak(M, _GROWN_SOAK)) == 2 * (4110 + 180)
+    assert promote_wait.soak_deadline_s(_with_soak(M, _GROWN_SOAK)) == 2 * (
+        4110 + _TAIL
+    )
     assert promote_wait.soak_deadline_s(_with_soak(M, "soon")) == 0
     assert promote_wait.soak_deadline_s(at(M, "bento-pdf")) == 0
 
@@ -98,7 +105,7 @@ def test_a_promotion_verify_still_counts_on_time_settles_only_with_the_soak_dead
     The red half lists `soak` with no `timeout`, which leaves the one-tag constant: the wait
     gives up first.
     """
-    covered_at = 4110 + 180 + publish_pipeline_s()
+    covered_at = 4110 + _TAIL + publish_pipeline_s()
     assert covered_at > promote_wait.LAND_WAIT_TIMEOUT_S
     polls = [_with_soak(P, listed)] * _polls_until(covered_at) + [_with_soak(M, listed)]
     sim = Sim(polls=polls, published=_SOAK_DIGESTS, soak={M: ["success"]})

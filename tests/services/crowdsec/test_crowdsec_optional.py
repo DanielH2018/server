@@ -96,13 +96,14 @@ def test_nothing_names_crowdsec_once_the_flag_is_off(role: str) -> None:
     role_vars = load_yaml(K8S_ROLES / role / "defaults" / "main.yml")
     crowdsec_vars: dict[str, object] = {
         name: sentinel
-        for name in list(role_vars) + ["crowdsec_k8s_image", "crowdsec_k8s_lapi_port"]
+        for name in [*role_vars, "crowdsec_k8s_lapi_port"]
         # The flag's own name matches and a sentinel STRING is truthy, so setting it here would
         # switch the subsystem back on and the check would pass vacuously.
         if ("crowdsec" in name or "bouncer" in name) and name != _FLAGS[role]
     }
     # The crowdsec builder indexes this map by app, so its sentinel must be a map.
     crowdsec_vars["crowdsec_k8s_sidecar_agents"] = {role: sentinel}
+    crowdsec_vars["k8s_built_image_tags"] = {"crowdsec": sentinel}
     assert crowdsec_vars, (
         f"{role} names no CrowdSec variable — the sentinel proves nothing"
     )
@@ -167,7 +168,7 @@ def test_the_agent_sidecar_ships_with_crowdsec_on_and_not_with_it_off(
 
 
 def test_authelia_drops_the_init_container_key_rather_than_emptying_it() -> None:
-    """Three sources feed it: CrowdSec's seeding steps, the claude-ui TOTP seed and
+    """Three sources feed it: CrowdSec's seeding step, the claude-ui TOTP seed and
     `wait-for-redis`. Gating on CrowdSec alone emitted a bare `initContainers:` whenever CrowdSec
     was off and redis on; all three off is the only branch with no contributor, and there the
     key goes entirely."""
@@ -182,111 +183,6 @@ def test_authelia_drops_the_init_container_key_rather_than_emptying_it() -> None
     assert [c["name"] for c in only_seed["initContainers"]] == ["seed-claude-totp"]
     assert "initContainers" not in _pod_spec(
         "authelia", False, authelia_k8s_redis_sessions=False, **no_claude
-    )
-
-
-def test_traefik_prestages_the_agent_config_so_the_entrypoint_never_rsyncs() -> None:
-    """The sidecar's first start dies on every cold boot without the seed: the image entrypoint
-    populates /etc/crowdsec with ``rsync`` under ``set -e``, and about twenty staged
-    files are root-only, so the non-root sidecar's rsync exited 23. The init container
-    runs that rsync itself, tolerating exit 23 alone, so config.yaml exists before the
-    sidecar starts and the entrypoint skips the block."""
-    inits = {c["name"]: c for c in _pod_spec("traefik", True)["initContainers"]}
-    script = inits["crowdsec-config-install"]["command"][-1]
-    assert "rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec" in script
-    assert '|| [ "$?" -eq 23 ]' in script, "only a partial transfer may be tolerated"
-    assert script.index("rsync") < script.index("install -m 644 /seed/acquis.yaml"), (
-        "the seeds must be installed after the rsync so they win over the staged copies"
-    )
-
-
-def _copies_the_staged_datafiles(script: str) -> bool:
-    """True when the script copies the staged datafiles in per file, readable, and never fails.
-
-    Split out from the assertions below so the reject cases can drive it RED. A guard over the
-    rendered tree is only ever observed passing, which is indistinguishable from one that fires
-    on nothing.
-
-    Three properties. It must read the staged data
-    directory, or it seeds nothing. It must `install -m 644` per file rather than `cp -r`, or
-    the copies keep the 0600 the non-root agent cannot read and `trace/` (0700) fails the run.
-    And it must end in `exit 0`, because both pods roll under Recreate: the old pod is already
-    gone, so an init container that exits non-zero takes the workload down rather than costing
-    one dead parser.
-    """
-    if "/staging/var/lib/crowdsec/data/*" not in script:
-        return False
-    if "install -m 644" not in script:
-        return False
-    if "crowdsec.db*" not in script:
-        return False
-    return script.rstrip().endswith("exit 0")
-
-
-@pytest.mark.parametrize("role", sorted(_FLAGS))
-def test_the_staged_datafiles_are_copied_in_so_geoip_can_initialise(role: str) -> None:
-    """The image ships its datafiles 0600 root:root and the entrypoint symlinks them into the
-    data volume, so the non-root agent cannot read through the link and GeoIP never initialises
-    — `unable to open GeoLite2-City.mmdb: permission denied` behind a pod that reads healthy.
-    A root init container copies them in world-readable, which also defeats the symlink: the
-    entrypoint skips a name that already exists.
-
-    Parameterized over `_FLAGS`, which names both pods carrying the sidecar literally — a third
-    pod that gains the sidecar without the init container, or a rename of either, fails here
-    rather than shrinking the census to nothing.
-    """
-    spec = _pod_spec(role, True)
-    inits = {c["name"]: c for c in spec["initContainers"]}
-    assert "crowdsec-data-install" in inits, (
-        f"{role}'s pod runs the crowdsec agent non-root but has no crowdsec-data-install "
-        "init container, so GeoIP cannot initialise (#1177)"
-    )
-    init = inits["crowdsec-data-install"]
-    assert _copies_the_staged_datafiles(init["command"][-1])
-
-    sc = init["securityContext"]
-    assert sc["runAsUser"] == 0
-    assert "DAC_READ_SEARCH" in sc["capabilities"]["add"]
-    assert sc["capabilities"]["drop"] == ["ALL"]
-
-    mounts = {m["name"]: m["mountPath"] for m in init["volumeMounts"]}
-    assert mounts == {"crowdsec-data": "/var/lib/crowdsec/data"}, (
-        "this container must reach nothing but the data volume it seeds"
-    )
-
-
-@pytest.mark.parametrize(
-    ("label", "script"),
-    [
-        # `cp -r` keeps the source 0600 and dies on the 0700 trace/ directory.
-        (
-            "recursive copy instead of a per-file install",
-            "cp -r /staging/var/lib/crowdsec/data/* /var/lib/crowdsec/data/; exit 0",
-        ),
-        # Copying the db is the entrypoint's own documented skip.
-        (
-            "no db skip",
-            'for f in /staging/var/lib/crowdsec/data/*; do install -m 644 "$f" '
-            "/var/lib/crowdsec/data/; done; exit 0",
-        ),
-        # Without the trailing exit 0 an unreadable file fails the pod, and both roles roll under
-        # Recreate.
-        (
-            "no trailing exit 0",
-            'for f in /staging/var/lib/crowdsec/data/*; do case "${f##*/}" in crowdsec.db*) '
-            'continue ;; esac; install -m 644 "$f" /var/lib/crowdsec/data/; done',
-        ),
-        # Seeding the wrong tree copies nothing the agent reads.
-        (
-            "the wrong staged tree",
-            'for f in /staging/etc/crowdsec/*; do case "${f##*/}" in crowdsec.db*) continue '
-            ';; esac; install -m 644 "$f" /var/lib/crowdsec/data/; done; exit 0',
-        ),
-    ],
-)
-def test_scripts_that_leave_geoip_broken_are_rejected(label: str, script: str) -> None:
-    assert not _copies_the_staged_datafiles(script), (
-        f"{label} should not have been accepted"
     )
 
 

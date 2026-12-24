@@ -164,7 +164,7 @@ def _oci_repository(ctx: Context, name: str, spec: Manifest) -> Manifest:
         "apiVersion": SOURCE,
         "kind": "OCIRepository",
         "metadata": {"name": name, "namespace": ctx["flux_namespace"]},
-        "spec": {"interval": "1m", **spec},
+        "spec": {"interval": "15s", **spec},
     }
 
 

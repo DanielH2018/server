@@ -39,6 +39,7 @@ from lib import secret_store
 from lib.repo_paths import REPO
 from lib.role_paths import SECRETS_FILE, tag_for
 from lib.yaml_fast import UnparsableYaml, parse_yaml
+from renderer.renderer_lib.task_inputs import image_users
 from secrets_mgmt.consumers import tree_consumers
 from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
 
@@ -181,6 +182,9 @@ def derive(
     range. The tag list returned alongside it is empty on purpose: a partial list is worse
     than none, because it looks like an answer.
 
+    A file that an image is built from also names each role that runs the image from another
+    role, because the new tag rolls their pods too.
+
     `quiet` is `quiet_paths`'s set: a comment-only k8s `defaults/` edit renders the same
     manifests, so it deploys nothing.
     """
@@ -189,7 +193,9 @@ def derive(
         return Derivation([], DeriveSource.FALLBACK)
     declared = declared_tags() if declared is None else declared
     quiet = frozenset(quiet)
-    tags = {t for p in files if p not in quiet and (t := tag_for(p, declared))}
+    loud = [p for p in files if p not in quiet]
+    tags = {t for p in loud if (t := tag_for(p, declared))}
+    tags |= {role for p in loud for role in image_users(p)} & declared
     return Derivation(sorted(tags), DeriveSource.PR)
 
 

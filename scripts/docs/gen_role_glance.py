@@ -211,6 +211,11 @@ def glance_lines(
 
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [
+        f"`{GHCR}/{built}` (built by {owner})"
+        for owner in defaults.get("image_builder_uses") or []
+        for built in built_images(role_defaults(k8s_roles / owner))
+    ]
+    images += [
         f"`{image_repository(ref)}` (`{var}`)"
         for var, ref in image_vars(role_dir, defaults, group_vars)
     ]

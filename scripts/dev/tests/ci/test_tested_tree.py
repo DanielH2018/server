@@ -157,6 +157,78 @@ def test_a_head_without_a_green_record_from_this_repositorys_ci_is_not_proven(st
     assert _prove_head(statuses) is False
 
 
+TIP = "e" * 40
+CHECK = "pull + boot changed images"
+
+
+def _batch_api(*answers: list[JsonValue], tip=TIP, statuses=None):
+    """A `get` for a head a batch recorded: each check-run read takes the next of `answers`."""
+    pages = iter(answers)
+    fixed: dict[str, JsonValue] = {
+        f"repos/{REPO_NAME}/commits/{HEAD}/statuses?per_page=100": (
+            _status() if statuses is None else statuses
+        ),
+        f"repos/{REPO_NAME}/actions/runs/123456": {"head_sha": tip},
+    }
+    checks = f"repos/{REPO_NAME}/commits/{tip}/check-runs?check_name=pull%20%2B%20boot%20changed%20images&per_page=100"
+
+    def get(path: str) -> JsonValue:
+        return {"check_runs": next(pages)} if path == checks else fixed[path]
+
+    return get
+
+
+def _check(conclusion: str | None, name=CHECK) -> JsonValue:
+    status = "completed" if conclusion else "in_progress"
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+def _prove_check(get) -> tuple[bool, list[float]]:
+    slept: list[float] = []
+    proven, _ = tested_tree.check_is_proven(get, REPO_NAME, HEAD, CHECK, slept.append)
+    return proven, slept
+
+
+def test_a_check_green_on_the_batchs_tip_is_proven_without_a_wait():
+    assert _prove_check(_batch_api([_check("success")])) == (True, [])
+
+
+def test_a_check_the_batch_is_still_running_is_waited_for():
+    ends = [_check(None)], [_check(None)], [_check("success")]
+    poll = tested_tree.CHECK_POLL_S
+    assert _prove_check(_batch_api(*ends)) == (True, [poll, poll])
+
+
+def test_a_check_that_outlasts_the_wait_is_not_proven():
+    polls = tested_tree.CHECK_WAIT_S // tested_tree.CHECK_POLL_S + 1
+    proven, slept = _prove_check(_batch_api(*[[_check(None)]] * polls))
+    assert (proven, sum(slept)) == (False, tested_tree.CHECK_WAIT_S)
+
+
+@pytest.mark.parametrize(
+    "get",
+    [
+        _batch_api([_check("failure")]),
+        _batch_api([_check("success"), _check("failure")]),
+        _batch_api([_check("skipped")]),
+        _batch_api([_check("cancelled")]),
+        _batch_api([]),
+        _batch_api([_check("success", name="another check")]),
+        _batch_api([_check("success")], statuses=[]),
+        # The PR's own earlier run: the check on this head is the one that is asking.
+        _batch_api([_check("success")], tip=HEAD),
+        _batch_api([_check("success")], tip="main"),
+        _api([], OSError("down")),
+    ],
+    ids=[
+        *["red", "one-red", "skipped", "cancelled", "absent", "another-name"],
+        *["no-record", "own-run", "no-commit", "unreadable"],
+    ],
+)
+def test_a_check_with_no_green_run_on_a_batchs_tip_is_not_proven(get):
+    assert _prove_check(get) == (False, [])
+
+
 def test_main_answers_the_pull_request_question_from_the_head_alone(
     tmp_path, monkeypatch
 ):

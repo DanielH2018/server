@@ -88,7 +88,7 @@ def deployment(ctx: Context) -> Manifest:
 
 
 def init_containers(ctx: Context) -> list[Manifest]:
-    image = ctx["crowdsec_k8s_image"]
+    image = workload.built_image(ctx, "crowdsec")
     machines = [
         *ctx["crowdsec_k8s_sidecar_agents"].values(),
         *ctx["crowdsec_k8s_node_agent_machines"],
@@ -148,7 +148,7 @@ def lapi_register(ctx: Context, machines: list[str]) -> Manifest:
     """
     return {
         "name": "lapi-register",
-        "image": ctx["crowdsec_k8s_image"],
+        "image": workload.built_image(ctx, "crowdsec"),
         "imagePullPolicy": "IfNotPresent",
         "command": ["/bin/sh", "-c", LAPI_REGISTER % " ".join(machines)],
         "env": [
@@ -176,7 +176,7 @@ def engine(ctx: Context) -> Manifest:
     status = {"exec": {"command": ["cscli", "lapi", "status"]}}
     return {
         "name": "crowdsec",
-        "image": ctx["crowdsec_k8s_image"],
+        "image": workload.built_image(ctx, "crowdsec"),
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"name": "lapi", "containerPort": ctx["crowdsec_k8s_lapi_port"]},

@@ -798,6 +798,16 @@ B3 lands in four steps, each one exercised before the next:
    merge GitHub built at the PR's last push, and the batch tested a different one. The
    landing merges a head a batch tested only while master is still the commit the batch
    stacked it on, and master's run compares the tree again after.
+
+   The required checks beside the gate ask too. `flux-deletion-drill`, `renovate config
+   validator` and `pull + boot changed images` each run once on the batch's tip, and the
+   gate's record says nothing about them. Each starts with `.github/actions/batch-check`,
+   which runs `tested_tree.py prove-check`: the record names the batch's run, that run names
+   its tip, and the check passes on the member when it was green there. A check still running
+   on the tip is waited for, and a red, skipped or missing one is run in full. In the 7 days
+   to 2026-12-24 these three, not the gate, were the last to finish on 153 of 200 merged
+   members. The landing holds its turn through that wait, 20,134 s in total. Had each ended
+   with the gate, the same merges would have taken 12,899 s.
 1. **The batch's gate records each member's tree (#8721).** On a PR from a `queue/` branch
    of this repository, the `pr_gates` job reads the member numbers from the PR's body,
    rebuilds each stacked tree from the run's base and the members' heads, and answers a

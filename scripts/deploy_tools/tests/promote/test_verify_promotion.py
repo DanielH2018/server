@@ -8,6 +8,8 @@ with a fake clock, so a timeout costs no real time.
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_verify_promotion.py
 """
 
+import math
+
 import pytest
 import yaml
 from _promote_fakes import bundle_files
@@ -139,7 +141,7 @@ def test_an_empty_status_list_keeps_waiting_and_never_reads_good():
     clock = Clock()
     verdict = vp.verify(reads({}, clock), T, PRIOR, expected)
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("homelab",))
-    assert clock.sleeps == expected.timeout_s // vp.POLL_S
+    assert clock.sleeps == math.ceil(expected.timeout_s / vp.POLL_S)
 
 
 def test_a_failed_status_read_is_retried_rather_than_read_as_good():

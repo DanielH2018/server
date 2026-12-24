@@ -1,6 +1,6 @@
 """traefik and authelia build their CrowdSec agent from one library module, driven by one map.
 
-`scripts/renderer/builders/crowdsec.py` carries the three seeding init containers, the
+`scripts/renderer/builders/crowdsec.py` carries the seeding init container, the
 `crowdsec-agent` sidecar and the volumes they share.
 
 `crowdsec_k8s_sidecar_agents` in group_vars maps each host app to the LAPI machine its agent
@@ -27,10 +27,9 @@ from lib.json_types import as_object
 CALLERS = ("authelia", "traefik")
 
 # The three shapes of `scripts/renderer/builders/crowdsec.py`, and a copy of what they write.
-_SHAPES = ("init_containers", "sidecar", "volumes")
+_SHAPES = ("config_install", "sidecar", "volumes")
 _COPIED_IN_BUILDER = re.compile(
-    r'"name": "(crowdsec-(?:agent|hub-install|config-install|data-install|etc|data|'
-    r'agent-tmp|secret))"'
+    r'"name": "(crowdsec-(?:agent|config-install|etc|data|agent-tmp|secret))"'
 )
 
 
@@ -53,7 +52,7 @@ def builder_offences(text: str) -> list[str]:
 
 
 def test_a_builder_that_writes_a_copy_is_flagged():
-    copy = 'sidecar = {"name": "crowdsec-agent", "image": ctx["crowdsec_k8s_image"]}\n'
+    copy = 'sidecar = {"name": "crowdsec-agent", "image": workload.built_image(ctx, "crowdsec")}\n'
     offences = builder_offences(copy)
     assert "no crowdsec.sidecar() call" in offences
     assert "`crowdsec-agent` written out instead of the shape" in offences
@@ -61,7 +60,7 @@ def test_a_builder_that_writes_a_copy_is_flagged():
 
 def test_a_builder_that_calls_the_shapes_is_clean():
     text = (
-        "init = crowdsec.init_containers(ctx, LOG, uid, gid)\n"
+        "init = [crowdsec.config_install(ctx, LOG)]\n"
         'containers.append(crowdsec.sidecar(ctx, "x", LOG, collections, resources))\n'
         'volumes = [{"name": "crowdsec-key"}, *crowdsec.volumes("x")]\n'
     )

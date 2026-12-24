@@ -31,6 +31,7 @@ BUILT_IMAGES = frozenset(
         "airflow",
         "bazarr",
         "code-server",
+        "crowdsec",
         "home-assistant",
         "homelab-mcp",
         "ical-proxy",
@@ -136,6 +137,24 @@ def test_a_role_render_that_names_no_builder_writes_no_images(tmp_path):
     assert homelab_render.main(argv) == RENDER_OK
     assert (out / "cluster" / "pihole").is_dir()
     assert not (out / images.IMAGES_DIR).exists()
+
+
+def test_a_role_that_uses_another_roles_image_renders_that_context_and_names_its_tag(
+    tmp_path,
+):
+    out = tmp_path / "out"
+    argv = ["cluster", "--out", str(out), "--role", "authelia"]
+    assert homelab_render.main(argv) == RENDER_OK
+    assert set(_tags(out)) == _contexts(out) == {"crowdsec"}
+    ref = f"{images.GHCR}/crowdsec:{_tags(out)['crowdsec']}"
+    agent = _container(
+        out / "cluster" / "authelia" / "deployment.yaml", "crowdsec-agent"
+    )
+    assert agent["image"].startswith(ref)
+    stubbed = cluster.render_tag(
+        "authelia", placeholders.placeholder_vars(secret_store.names())
+    )
+    assert ref in stubbed.files["deployment.yaml"]
 
 
 def test_all_images_writes_every_image_whatever_the_role_names(tmp_path):

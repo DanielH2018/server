@@ -36,7 +36,7 @@ def node_agent_acquis(ctx: Context) -> Manifest:
 
 
 def node_agent_daemonset(ctx: Context) -> Manifest:
-    image = ctx["crowdsec_k8s_image"]
+    image = workload.built_image(ctx, "crowdsec")
     port = ctx["crowdsec_k8s_lapi_port"]
     return {
         "apiVersion": "apps/v1",
@@ -117,7 +117,7 @@ def agent(ctx: Context) -> Manifest:
     """
     return {
         "name": "crowdsec-agent",
-        "image": ctx["crowdsec_k8s_image"],
+        "image": workload.built_image(ctx, "crowdsec"),
         "imagePullPolicy": "IfNotPresent",
         "env": [
             {"name": "TZ", "value": str(ctx["tz"])},

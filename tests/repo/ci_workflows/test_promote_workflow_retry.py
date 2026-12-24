@@ -192,7 +192,7 @@ def test_a_bare_call_in_a_step_with_a_colliding_name_is_flagged(workflow, added)
 # GHCR refuses a second signature on an already-signed digest, so a second publish must find the
 # signature.
 SIGN = "retry sign_unless_signed"
-PUBLISH_GROUP = "publish-${{ needs.render.outputs.sha }}"
+PUBLISH_GROUP = "publish-${{ needs.contexts.outputs.sha }}"
 
 
 def _push(wf: dict) -> dict:

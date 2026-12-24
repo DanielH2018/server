@@ -422,7 +422,7 @@ def render_placeholders(
     rendered, sops = [], {}
     for tag in tags:
         kept, dropped = exclude_sops_manifests(
-            render_tag(tag, overrides, role_tags(images, tag), roles),
+            render_tag(tag, overrides, role_tags(images, tag, roles), roles),
             entries(tag),
         )
         rendered.append(kept)

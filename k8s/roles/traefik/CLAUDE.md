@@ -8,8 +8,8 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=traefik` gates the rollout
-- **Images:** `traefik` (`traefik_k8s_image`), `alpine` (`k8s_alpine_image`),
-  `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
+- **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `traefik`
+  (`traefik_k8s_image`), `alpine` (`k8s_alpine_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `traefik-acme` (daily -> R2)
 <!-- /generated_from -->
@@ -20,7 +20,7 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 
 The working-out behind the rules below is `docs/edge/traefik-plugins-and-startup.md` (how
 the plugins ship, how a failed load looks, the forwarded-header chain, origin-pull, the 421 incidents).
-The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
+How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 
 ## Flux applies it
 
@@ -113,16 +113,11 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
 - An initContainer runs `chmod 600 /data/acme.json` on every start: kubelet's `fsGroup`
   handling ORs group bits into every file on the volume at mount time, which flips
   Traefik's own `0600` back to `0660` and makes it refuse to load the ACME account.
-- **Three more initContainers set the CrowdSec sidecars up, and their ORDER is load-bearing**:
-  the hub-tree copy runs before the config seed, or the agent drops `geoip-enrich` on every
-  start. The second seeds the agent sidecar's `/etc/crowdsec`: its acquisition and its
-  whitelists. The traefik `containers_list` entry declares `depends_on: [crowdsec]` because that
-  sidecar logs into the crowdsec engine's LAPI, whose machine credential the crowdsec role
-  registers. The third copies
-  the image's datafiles world-readable; it and the first are the pod's two `runAsUser: 0`
-  containers. All three and the agent sidecar come from `scripts/renderer/builders/crowdsec.py`,
-  which authelia's pod shares. `docs/edge/crowdsec-waf-record.md` has what each one is
-  working around.
+- **A second initContainer, `crowdsec-config-install`, seeds the CrowdSec sidecar's
+  `/etc/crowdsec`** with its acquisition and its whitelists, and creates the access log. It and
+  the sidecar come from `scripts/renderer/builders/crowdsec.py`, which authelia's pod shares. The
+  traefik `containers_list` entry declares `depends_on: [crowdsec]` because that sidecar logs
+  into the crowdsec engine's LAPI, whose machine credential the crowdsec role registers.
 - Ports are unprivileged inside the pod (`8000`/`8443`/`8082`); the Service maps the
   public `80`/`443` to them, avoiding `NET_BIND_SERVICE`. `runAsUser` is pinned to
   `traefik_k8s_uid` (65532).

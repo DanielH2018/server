@@ -1,8 +1,9 @@
-"""The promote workflow's `images` job computes image-builder's content tag and pins each image.
+"""The promote workflow computes image-builder's content tag and pins each image.
 
 The tag half compares `ci_images.content_tag` and `derived.content_tag`, the renderer's copy of
 the rule, with the tag ansible-core 2.22 computed for one fixture, and then with every context
-a real render writes. The push half drives `ci_images.push` with a fake registry and a fake build,
+a real render writes. The reuse and push halves drive `ci_images.reuse` and `ci_images.push`
+with a fake registry and a fake build,
 and the check-build half drives `ci_images.build`, which CI runs on a pull request, against
 a base render.
 
@@ -159,6 +160,43 @@ def _push(out, fakes: Fakes, known=()) -> tuple[dict[str, str], list[str]]:
     return ci_images.push(
         out, dict(known), fakes.status, fakes.build, sleep=lambda _: None
     )
+
+
+def test_a_render_whose_every_image_is_recorded_and_served_needs_no_images_job(out):
+    known = dict.fromkeys(_images(out), DIGEST)
+    assert (
+        ci_images.reuse(out, known | {"old:sha-" + "0" * 12: OTHER}, Fakes().status)
+        == known
+    )
+
+
+@pytest.mark.parametrize("held", [404, 403, 503])
+def test_a_recorded_digest_the_registry_does_not_answer_200_for_needs_the_images_job(
+    out, held
+):
+    known = dict.fromkeys(_images(out), DIGEST)
+    assert ci_images.reuse(out, known, Fakes(held=held).status) is None
+
+
+def test_an_image_no_bundle_records_needs_the_images_job(out):
+    known = dict.fromkeys(_images(out)[1:], DIGEST)
+    assert ci_images.reuse(out, known, Fakes().status) is None
+
+
+def test_a_failed_registry_read_leaves_the_render_to_the_images_job(out):
+    def refuse(name: str, digest: str) -> int:
+        raise RuntimeError("ghcr.io issued no pull token")
+
+    known = dict.fromkeys(_images(out), DIGEST)
+    assert ci_images.reuse(out, known, refuse) is None
+
+
+def test_reuse_refuses_a_context_that_does_not_hash_to_its_tag(copy):
+    known = dict.fromkeys(_images(copy), DIGEST)
+    dockerfile = copy / "images" / "nut" / "Dockerfile"
+    dockerfile.write_text(dockerfile.read_text() + "RUN true\n")
+    with pytest.raises(Refused, match="nut's context hashes to"):
+        ci_images.reuse(copy, known, Fakes().status)
 
 
 def test_a_known_digest_is_reused_and_its_image_is_not_built(out):

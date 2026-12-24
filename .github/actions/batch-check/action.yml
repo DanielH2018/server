@@ -1,0 +1,36 @@
+name: Ask whether the landing batch already passed this check
+description: >-
+  For a required check outside ci.yml's gate. The landing batch ran the check once on the stack
+  that holds this pull request, and `passed` is `true` when it was green there. The caller then
+  skips its work. The answer is anything else on a pull request no batch tested, and on any
+  failed lookup. The caller checks the repository out first and grants `actions`, `checks` and
+  `statuses` read.
+
+inputs:
+  check:
+    description: The check-run name of the calling job.
+    required: true
+
+outputs:
+  passed:
+    description: "`true` when the batch passed the check."
+    value: ${{ steps.ask.outputs.proven }}
+
+runs:
+  using: composite
+  steps:
+    - name: Ask whether the batch passed this check
+      id: ask
+      if: >-
+        contains(github.event.pull_request.labels.*.name, 'landing-batch')
+        && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        PYTHONPATH: scripts
+        GITHUB_TOKEN: ${{ github.token }}
+        CHECK: ${{ inputs.check }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        python3 scripts/dev/tested_tree.py prove-check \
+          --repo "$GITHUB_REPOSITORY" --head "$PR_HEAD" --check "$CHECK"

@@ -134,9 +134,9 @@ def deployment(ctx: Context) -> Manifest:
         },
         "resources": resources,
     }
-    # Hub, config and data first. They need no network, so they overlap the policy lag
-    # that `wait-for-redis` waits out last.
-    init = crowdsec.init_containers(ctx, LOG, uid, gid) if agent else []
+    # The agent's seed first. It needs no network, so it overlaps the policy lag that
+    # `wait-for-redis` waits out last.
+    init = [crowdsec.config_install(ctx, LOG)] if agent else []
     if ansible_bool(ctx["authelia_k8s_manage_claude_user"]):
         init.append(seed_claude_totp(ctx, env, mounts, resources))
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):

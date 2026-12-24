@@ -345,7 +345,6 @@ def break_glass_source(pubkey: str) -> tuple[dict, dict]:
     source = next(
         d for d in sync if (d["kind"], d["metadata"]["name"]) == ("OCIRepository", ROOT)
     )
-    source["spec"]["interval"] = "15s"
     name = as_object(
         yaml_fast.safe_load(FLUX_DEFAULTS.read_text()), str(FLUX_DEFAULTS)
     )["flux_break_glass_secret"]
