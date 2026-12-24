@@ -306,6 +306,7 @@ ends here too.
 k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
 boot or k3s version change explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
+The alert stays firing for 20 minutes past that hour, and through a second restart.
 
 - Every in-cluster API client read `503 apiserver not ready` for 20 to 40 seconds, so expect
   downstream log-error alerts from the same minute.
