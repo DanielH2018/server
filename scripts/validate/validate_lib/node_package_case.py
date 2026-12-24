@@ -79,7 +79,9 @@ GETTY_TEMPLATES = ("getty@.service", "autovt@.service")
 # Every container shares the runner kernel's binfmt_misc table, so one container's registration
 # fails the next with "File exists". Never stopped: its ExecStop unregisters every format.
 BINFMT_UNIT = "systemd-binfmt.service"
-# Long enough for a forked service that dies, or a restart loop's RestartSec, to show.
+# DECIDED: 30 s, long enough for a forked service that dies, or a restart loop's RestartSec, to
+# show (operator, 2026-12-24). A shorter wait gives up part of that check, and `by_hand` then
+# bounds the CI job at 72 to 101 s of cases, so the run would end little sooner.
 SETTLE_SECONDS = 30
 # Under `Container.sh`'s 900-second default, which kills the exec and drops its output.
 STEP_SECONDS = 840
