@@ -178,7 +178,6 @@ def _store(
 
 
 def loki(ctx: Context) -> list[Manifest]:
-    # A query for a week of raw events filled 1 GiB and stalled Loki for minutes.
     return _store(
         ctx,
         "loki",

@@ -378,8 +378,7 @@ groups:
           / on(node)
             kube_node_status_allocatable{resource="memory"}
       # Kubernetes never moves a running pod, so an outage of daniel-server leaves its pods on
-      # daniel-box. The usual gap between the two shares is 0.05 to 0.35, and an outage leaves
-      # 0.75 to 0.9.
+      # daniel-box. 0.5 clears the usual gap between the two shares, which is up to 0.35.
       - alert: K8sNodesUnbalanced
         expr: |
           (
