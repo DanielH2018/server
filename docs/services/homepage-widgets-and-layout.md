@@ -223,11 +223,11 @@ To check a change against the monitor, size a `homelab-ui` page to 1536x779, add
 `html { font-size: 18px }`, and compare `#inner_wrapper`'s `scrollHeight` against its
 `clientHeight`. The page itself never scrolls: `#inner_wrapper` does.
 
-## `custom.js` refreshes every widget each 5 minutes, because nine tiles have no timer
+## `custom.js` refreshes every widget each 5 minutes, because eight tiles have no timer
 
 In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
-`refreshInterval`. The Headlamp, Karma, Home Assistant and calendar widgets pass one. The Pihole,
-Karakeep, `FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
+`refreshInterval`. The Headlamp, Karma, Home Assistant and calendar widgets pass one. The Karakeep,
+`FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
 do not, and no config key adds one. They fetch again only when SWR, Homepage's data library,
 hears `focus` on `window` or `visibilitychange` on `document`.
 
@@ -298,8 +298,8 @@ This section and the three after it hold the full reasons behind the role doc's 
   key adds homepage to the entry's fence, and `homepage_widget_url` builds the URL only for an
   entry carrying it (`scripts/renderer/template_filters/homepage_tiles.py`, #3691). ENFORCED on the
   rendered URLs by `tests/services/homepage/test_homepage_tiles_filter.py`. So a widget also
-  deploys the target's fence. Headlamp's and pihole's widgets are the two exceptions, each
-  behind a `DECIDED:` marker in `services.yaml.j2`.
+  deploys the target's fence. Headlamp's widget is the exception, behind
+  a `DECIDED:` marker in `services.yaml.j2`.
 - **A layout entry matches a group by NAME, and an unmatched one is silently dead.** `layout:`
   in `templates/config/settings.yaml.j2` and the group headings in `services.yaml.j2` are two
   lists that must agree. A layout key naming no group does nothing; a group with no layout key
