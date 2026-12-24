@@ -48,7 +48,7 @@ def deployment(
 
     The root filesystem is read-only, where the LSIO init skips its `PUID` usermod and every
     `DOCKER_MODS` entry. So the pod runs the role's built image, which bakes the estate's
-    uid and gid into abc and carries any mod's payload.
+    uid and gid into abc.
 
     Args:
         ctx: The role's render context. The port is its entry's.
@@ -262,9 +262,21 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
     """The exportarr metrics sidecar of `app`, which reads the app over `localhost`.
 
     It shares the pod's network namespace, so it needs no entry in the app's caller fence,
-    and the baseline admits Prometheus to its port. It has no readiness probe on purpose: a
-    sidecar that is not ready takes the whole pod out of its Service, so an exporter outage
-    would become an application outage.
+    and the baseline admits Prometheus to its port.
+
+    It has no readiness probe, so a slow or failed scrape cannot take the app out of its
+    Service. A sidecar in restart backoff still does, because pod Ready needs every container
+    running. exportarr v2.3.0 stays up while the app is starting and on a well-formed key the
+    app refuses: only the scrape fails, and `ScrapeTargetDown` on the job `exportarr` reports
+    it. Two faults make it exit again and again:
+
+    - An API key that is not 20 to 32 letters and digits, such as an empty one or one with a
+      trailing newline. Only a key change brings that, and its rollout never becomes Ready.
+    - A 200 answer from the app's queue API with no `pageSize`, which the queue collector of
+      every app but prowlarr divides by.
+
+    The image holds no shell, so it cannot run the restart loop that keeps the container of
+    `renderer.builders.crowdsec.sidecar` running.
 
     Args:
         ctx: The role's render context. The app's port is its entry's.

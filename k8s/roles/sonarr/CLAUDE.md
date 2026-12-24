@@ -1,6 +1,6 @@
 # sonarr — TV library management (\*arr)
 
-Sonarr with an exportarr metrics sidecar, on an image that carries the striptracks mod
+Sonarr with an exportarr metrics sidecar, on an image that sets the estate's uid
 (`k8s/roles/sonarr/templates/Dockerfile.j2`). Shares the `media-data`
 RWX volume with the rest of the \*arr stack
 (`k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_media_claim`). See repo-root `CLAUDE.md` for shared
@@ -65,11 +65,7 @@ conventions.
   applies `PUID`, and every `DOCKER_MODS` entry. The show folders on `media-data` are owned by
   the estate uid with mode 2755, so the app must run as that uid to import into them. Each
   role's `templates/Dockerfile.j2` therefore sets abc's uid and gid from the estate's `puid`
-  and `pgid` at build time, as bazarr's does. sonarr's and radarr's also copy striptracks'
-  scripts to `/usr/local/bin` from the pinned `ghcr.io/linuxserver/mods:radarr-striptracks`
-  stage and install `mkvtoolnix` and `sqlite`, the packages the mod's init would add. The app's
-  Custom Script connection names that path. Only the scripts are copied: the mod's s6 oneshot
-  chowns and chmods them at start, which a read-only root refuses. `/run` is a Memory emptyDir
+  and `pgid` at build time, as bazarr's does. `/run` is a Memory emptyDir
   and `/tmp` a disk emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp`
   sits on the 64Mi `/run` and the scheduled backup copies the whole database there.
   `tests/services/apps/test_arr_apps_run_read_only.py` holds these properties. Changing
