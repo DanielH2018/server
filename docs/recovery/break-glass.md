@@ -876,10 +876,11 @@ Two paths in the tree already stop the whole cluster, and both stop the two node
   on every host at the slot the `weekly_reboot_*` keys in `estate/vars.yml` set, and schedules
   `shutdown -r` a few minutes later.
 - **The UPS chain.** Once the UPS has run on battery for `nut_onbatt_shutdown_delay`
-  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery, whichever comes first, the
-  `nut` pod raises a forced shutdown. Then the `nut-secondary` component's `upsmon` on each node runs `systemctl poweroff` within
-  seconds of the other. `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the
-  reason the chain does not stagger the two nodes.
+  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery, whichever
+  comes first, the `nut` pod raises a forced shutdown. Then the `nut-secondary` component's
+  `upsmon` on each node runs `systemctl poweroff` within seconds of the other.
+  `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the reason the chain does not
+  stagger the two nodes.
 
 This scenario follows the same order, and never stops one node before the other. kubelet's
 graceful node shutdown stops a node's pods before the node goes down, and their controllers

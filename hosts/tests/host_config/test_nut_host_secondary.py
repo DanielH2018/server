@@ -116,7 +116,7 @@ def onbatt_delay_verdict(delay: int, armed_beyond_ups_host: bool) -> str | None:
     if delay > ceiling:
         return (
             "delay %ds leaves under the %ds reserve against %ds of measured runtime; the "
-            "poweroffs would race the battery, and LOWBATT would become the real trigger"
+            "poweroffs would race the battery, and low battery would become the real trigger"
             % (delay, SHUTDOWN_RESERVE_S, MEASURED_RUNTIME_S)
         )
     return None

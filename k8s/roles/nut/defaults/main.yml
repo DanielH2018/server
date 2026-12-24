@@ -27,8 +27,8 @@ nut_k8s_mem_request: 16Mi
 # arming it.
 #
 # WHY 300 AND NOT THE WHOLE BATTERY. This timer is the ride-out knob, not the safety net.
-# `AT LOWBATT * EXECUTE lowbatt` in templates/config/upssched.conf.j2 raises FSD as soon as the UPS
-# asserts LB, which this unit does at battery.charge.low 10 or battery.runtime.low 120, so the
+# upsmon itself raises FSD once the UPS reports on battery and low battery together. This unit
+# asserts low battery at battery.charge.low 10 or battery.runtime.low 120, so the
 # end of the battery is already covered by a different trigger. 300 rides out the blips that
 # dominate residential outages while leaving ~11 minutes of measured runtime for two poweroffs,
 # and that margin absorbs battery ageing and a load above 43%. Going higher is a
