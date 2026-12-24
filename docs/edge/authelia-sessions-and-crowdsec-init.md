@@ -60,19 +60,33 @@ and the 6379 agreement between the containerPort, the Service and the NetworkPol
 **`authelia_secret` is load-bearing now.** The pinned template says it "is only used with Redis
 / Redis Sentinel," so until the redis block existed it encrypted nothing.
 
-**The store is an emptyDir and persists nothing.** Sessions are a cache with a one-month
-ceiling, and redis runs with `save ''` and `appendonly no`, so a node reboot, an eviction or a
-Renovate bump of `authelia_k8s_redis_image` still logs everyone out. A roll of this role no
-longer does, which is the whole point. A Longhorn volume here would be a backed-up disk holding
-live session credentials.
+**The store keeps sessions on a claim in no backup.** `authelia-redis-data` is on
+`longhorn-nobackup`, so sessions survive a node reboot, an eviction and a Renovate bump of
+`authelia_k8s_redis_image`. Sessions are a cache with a one-month ceiling, so a lost volume
+costs one new sign-in and no restore.
+
+- **Redis saves a snapshot each minute that had a write, and a last one on SIGTERM.** A crash or a
+  power cut loses at most about the last minute of sessions. A sign-in made in that minute has to
+  be repeated.
+- **A full or read-only volume does not refuse a sign-in.** `stop-writes-on-bgsave-error no`
+  keeps redis accepting writes after a failed save, and `shutdown-on-sigterm force` lets it exit
+  when the last save fails. A restart then loads the last save that succeeded.
+- **A damaged dump starts an empty store.** Redis exits on a dump it cannot load, so the
+  `check-dump` init container runs `redis-check-rdb` first and renames a rejected file to
+  `dump.rdb.damaged`.
+- **A volume that does not attach stops sign-in** until it attaches, or until the rollback lever
+  below lands.
 
 **Rotating `authelia_redis_password` rolls redis.** The password and redis.conf live in the
 `authelia-redis` Secret, so a change to either moves redis's `checksum/restart` and Flux rolls
-it (#7575). Redis reads both only at start, and the roll logs everyone out once.
+it (#7575). Redis reads both only at start. The stored sessions survive the roll, and sign-in is
+unavailable until the new pod is up. **To sign everyone out, rotate `authelia_secret`**, which
+encrypts the stored sessions; a redis restart no longer does it.
 
 **The rollback lever is `authelia_k8s_redis_sessions: false` plus a redeploy.** Authelia goes
-back to memory sessions; the redis Deployment and Service stay applied but unused, because
-`kubectl apply` does not prune. Flipping it either way logs everyone out once.
+back to memory sessions; the redis Deployment, Service and claim stay applied but unused, because
+`kubectl apply` does not prune. Turning it off signs everyone out once. Turning it back on signs
+out whoever signed in while it was off.
 
 **An unreachable redis at boot used to crashloop the portal, and the `wait-for-redis` init
 container is what stops it.** If redis is unreachable at boot Authelia retries the session
