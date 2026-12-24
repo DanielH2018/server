@@ -11,8 +11,8 @@ Alloy replaced Promtail on 2026-09-02 (Promtail reached end of life 2026-03-02).
 
 Each `stage.replace` substitutes the capture group only, so the rest of the record survives.
 
-- Home Assistant's cast `refresh_token`, which a failed cast logs (issue #3015) unless HA's
-  own `logger.filters` drops the record first, so this stage is the backstop.
+- Any `refresh_token` in Home Assistant's lines. The Google Cast integration, deleted on
+  2026-12-23, logged one when a cast failed (issue #3015).
 - Prowlarr's `apikey=` in the *arr indexer error URLs (#6276).
 - The token half of any Discord webhook URL, which Flux's notification-controller logs when
   a post fails. This stage is unscoped, because other workloads hold Discord webhook URLs

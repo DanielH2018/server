@@ -107,12 +107,6 @@ that reports rather than actuates.
   devices join automatically; gated to only fire when ≥1 update is pending. **Notify-only — never
   auto-flashes.** Routine via `bedroom_notify`. Zigbee versions/names are opaque (build ints / IEEE)
   until devices are renamed in Z2M.
-- **CO₂ calibration reminder (since 2026-06-18).** `automation.bedroom_co2_calibration_reminder` —
-  quarterly (1st of Jan/Apr/Jul/Oct at 10:00, daily-trigger + date condition like the update digest)
-  notify-only nudge to recalibrate the AirGradient's drifting SenseAir CO₂ sensor. Message carries the
-  live reading + an air-out-FIRST instruction (manual calibration sets the CURRENT reading as the 400
-  ppm baseline). **No one-tap calibrate button by design** — an accidental tap on stale indoor air
-  would lock in a wrong baseline. Routine via `bedroom_notify`. Keeps the air-quality thresholds honest.
 - **UPS power-event alert (since 2026-06-18).** `automation.ups_power_event` (homelab-wide, no
   `bedroom_` prefix) — nothing watched the UPS before. Driven off the **raw NUT flags**
   `sensor.apc_ups_status_data` (`OL`=online, `OB`=on battery, `LB`=low battery, `CHRG`=charging — more
@@ -121,7 +115,11 @@ that reports rather than actuates.
   `unavailable→OL` reconnect on each HA restart can't fire a spurious "Power restored" (same startup-spam
   trap as the sensor-offline recovery; verified `last_triggered=None` post-deploy). Three edges:
   on-battery (`watch`), low-battery (`watch`+`pierce` — server may shut down), restored (routine), one
-  coalescing `ups_power` tag. Routes through `bedroom_notify`.
+  coalescing `ups_power` tag. Routes through `bedroom_notify`. The on-battery message says when the
+  servers shut down, not how long the battery lasts: NUT powers both nodes off after
+  `nut_onbatt_shutdown_delay` (`k8s/roles/nut/defaults/main.yml`), well before the battery is empty.
+  The message holds a copy of that number, and `tests/test_lux_gate_sync.py` fails when the two
+  differ.
 - **UPS energy for the Energy dashboard (since 2026-06-21).** The NUT integration exposes `ups.load`
   as a **percentage only** — the Energy dashboard needs energy (kWh). Two-hop chain: `sensor.ups_power`
   (`files/templates.yaml`, HA Jinja) converts load% to watts via `load% / 100 * 900`, where **900 W is

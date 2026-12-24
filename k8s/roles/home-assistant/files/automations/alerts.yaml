@@ -1,5 +1,5 @@
 ---
-# Threshold, sensor-offline and calibration alerts, and the notification action/hold plumbing. Conventions: see README.md in this directory.
+# Threshold and sensor-offline alerts, and the notification action/hold plumbing. Conventions: see README.md in this directory.
 
 # Unified threshold alert engine: ALL `threshold` binary-sensors in thresholds.yaml (air
 # quality CO2/PM2.5/VOC/NOx + the SEVERE tier, battery FP300/Tap Dial/T1/window sensor, humidity
@@ -366,28 +366,3 @@
         alert_class: safety
         watch: true
         pierce: true
-
-# NOTIFY-ONLY with an air-out-FIRST instruction: calibration sets the CURRENT reading as the 400 ppm
-# baseline, so it must be done outdoors.
-# No one-tap button: an accidental tap on stale indoor air would lock in a wrong baseline. Daily
-# trigger + date condition (1st of Jan/Apr/Jul/Oct).
-- id: bedroom_co2_calibration_reminder
-  alias: Bedroom CO2 calibration reminder
-  description: Quarterly nudge to recalibrate the AirGradient CO2 sensor against the outdoor ~400 ppm baseline.
-  mode: single
-  trigger:
-    - platform: time
-      at: "10:00:00"
-  condition:
-    - condition: template
-      value_template: "{{ now().day == 1 and now().month in [1, 4, 7, 10] }}"
-  action:
-    - service: script.bedroom_notify
-      data:
-        title: "🌬️ CO₂ sensor calibration due"
-        message: >-
-          Air the room out (~15 min, window open) to reach the outdoor ~400 ppm baseline, then press
-          the AirGradient "Calibrate CO₂" button (Settings → Devices → AirGradient ONE). Current
-          reading: {{ states('sensor.bedroom_airgradient_one_carbon_dioxide') }} ppm.
-        tag: co2_calibration_reminder
-        alert_class: upkeep

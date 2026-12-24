@@ -104,7 +104,7 @@ of use:
 - **`docs/lighting-and-presence.md`** — presence, Adaptive Lighting, the Tap Dial, the lux gate,
   manual override, bedtime and wake.
 - **`docs/alerts-and-notifications.md`** — threshold alerts, `bedroom_notify` routing, away-hold,
-  UPS/CO2/sensor-offline/Zigbee-bridge alerts.
+  UPS/sensor-offline/Zigbee-bridge alerts.
 - **`docs/climate-and-air.md`** — fan control, the dashboard, outdoor AQI and the window advisor.
 - **`docs/platform.md`** — auth, Marketplace, entity naming, the PVC, pod networking.
 - The file headers in `files/automations/*.yaml` and `files/scripts/*.yaml` carry the per-file
@@ -124,7 +124,7 @@ of use:
 |---------|----------------|------|
 | **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan; resumes a stopped wake light) |
 | **Button 2 — Sleep** | Bedtime routine: lights that are on fade and go off in about 20 s; it also stops the wake light | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) |
-| **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual) |
+| **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual); Sleep ends an "off" over 30 min old |
 | **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; closes the light-dial window) | open or close the **light-dial window** (5 min: the dial then steps the lights ±12%) |
 | **Dial** | fan ±1 level (sets fan-manual; max fan is L9); in the light-dial window, brightness ±12% (from off, a right turn lights the natural colour at 12%) | — |
 
@@ -159,6 +159,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | FP300 correction while the AirGradient is out | `FP300_OFFSET_F` in `custom_templates/fan.jinja` |
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
 | Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
+| How old a fan "off" must be for Sleep to end it (30 min; 2 h after the end of a Sleep that kept it) | `FAN_OFF_HOLD_S` and `FAN_OFF_SLEPT_HOLD_S` in `custom_templates/fan.jinja` |
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |
 | How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
