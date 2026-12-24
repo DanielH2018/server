@@ -552,7 +552,7 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   `legacy:` entry removes the check file. The PR that sets it false deletes the two alert rules.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
-- **Abort valves:** `claude update` gets 280 seconds, inside the unit's 5-minute limit. After a
+- **Abort valves:** `claude update` gets 240 seconds, inside the unit's 5-minute limit. After a
   failure, a timeout or a version that does not start, the script points the launcher back at
   the version it found
   (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
