@@ -547,6 +547,13 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 - **Scope:** the copy `~/.local/bin/claude` starts, which fan-out batches and
   `homelab-claude-rc.service` run. The agent user, triage, the Renovate agent and the desktop
   app each have a copy of their own, which this run never touches.
+- **The agent user's copy may stay old.** No unattended session runs it. Prometheus held no
+  session of that user from 2026-12-03 to 2026-12-24. `claude-agent-browser` only registers an
+  MCP server with it, and a session opened by hand as `claude` updates the copy itself. A
+  second weekly run would add a unit, a check file and two alert rules for a copy nothing
+  depends on. Setting `claude_code_user` to the agent ends that: the phone host then runs the
+  agent's copy, so the same PR makes this unit update it
+  (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_copy_the_phone_host_runs`).
 - **Mode:** `claude_code_update_enabled`, true only in `hosts/daniel-box/vars.yml`. False drops
   the timer, its unit and its script from the next package version, and the toggle-gated
   `legacy:` entry removes the check file. The PR that sets it false deletes the two alert rules.
