@@ -20,7 +20,7 @@ from _bedroom_journal import (
     state,
 )
 from bedroom.day import ZONE
-from bedroom.room import BULBS, NEXT_ALARM, PRESENCE, TRACKER
+from bedroom.room import AIR, BULBS, NEXT_ALARM, PRESENCE, TRACKER
 from bedroom.rules import judge
 from test_bedroom_sim_rules import (
     ALARM,
@@ -263,6 +263,10 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             ("10:10", "ha", {"state": "killed"}),
             push("10:12", HOT, "Bedroom temp is 95"),
         ],
+    ),
+    "VOC is high but not severe": lambda: (
+        "a_crossed_limit_always_alerts",
+        [reads("10:00", AIR + "voc_index", 260)],
     ),
     "the phone has no internet": lambda: (
         "a_crossed_limit_always_alerts",

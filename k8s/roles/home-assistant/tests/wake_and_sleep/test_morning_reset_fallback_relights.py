@@ -104,7 +104,7 @@ NIGHTLIGHT = {"color_mode": "xy", "brightness": 8}
 @pytest.mark.parametrize(
     ("light", "last_wake_h", "level"),
     [
-        pytest.param(NIGHTLIGHT, 24, 45, id="left on since an arrival before 05:00"),
+        pytest.param(NIGHTLIGHT, 24, 90, id="left on since an arrival before 05:00"),
         pytest.param(NIGHTLIGHT, 3, 3, id="chosen after today's wake"),
         pytest.param(
             {"color_mode": "color_temp", "brightness": 10}, 24, 4, id="dimmed by hand"

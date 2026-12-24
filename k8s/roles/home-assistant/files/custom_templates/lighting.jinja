@@ -175,21 +175,25 @@
 {%- endmacro -%}
 
 {# Ambient-fill auto-on brightness: the level to turn the lights on at, from the time of day AND the
-   current ambient illuminance. Time-of-day base (the level if the room were pitch dark): morning
-   (05-09) 55, daytime (09-17) 45, evening (else) 35. Then dimmed by ambient: factor falls linearly
-   1.0 -> 0.2 across 0 -> 75 lux, so a brighter room gets less added light. Output floored at 5% so
+   current ambient illuminance. Each time band has a base, the level if the room were pitch dark, and
+   `least`, the share of the base that a bright room still gets. The factor falls linearly from 1.0 to
+   `least` across 0 -> 75 lux, so a brighter room gets less added light. Output floored at 5% so
    it's always visibly on. Read illuminance while the lights are OFF (true ambient — the FP300 is
    dominated by the bulbs when on). Color comes from Adaptive Lighting in the caller; this is
-   brightness only. TUNE the bases / factor here.
+   brightness only. TUNE the bases / `least` here.
+   DECIDED: the operator chose the 90 and 0.7 by day and the 70 from 17:00 to 21:00 (2026-12-24).
    The 75 here is this curve's OWN scale, no longer the auto_light_allowed ceiling — that gate moved
    to the T1 at 90 lux. This curve still reads the FP300, so the two numbers are on different scales
    and must NOT be resynced. Moving this curve onto the T1 is a separate change needing its own
-   recalibration of the 0.8 slope. #}
+   recalibration of the slopes. #}
 {%- macro natural_brightness(hour, illuminance) -%}
 {%- set h = hour | int(12) -%}
 {%- set lux = illuminance | float(0) -%}
-{%- set base = 55 if (5 <= h < 9) else (45 if (9 <= h < 17) else 35) -%}
-{%- set factor = [[1.0 - 0.8 * lux / 75, 1.0] | min, 0.2] | max -%}
+{%- set base, least = (55, 0.2) if 5 <= h < 9
+                      else (90, 0.7) if 9 <= h < 17
+                      else (70, 0.2) if 17 <= h < 21
+                      else (35, 0.2) -%}
+{%- set factor = [[1.0 - (1 - least) * lux / 75, 1.0] | min, least] | max -%}
 {{ [(base * factor) | round(0) | int, 5] | max }}
 {%- endmacro -%}
 
