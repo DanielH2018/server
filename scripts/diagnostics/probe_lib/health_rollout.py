@@ -211,9 +211,9 @@ def format_k8s_health(
     """Summarize a workload's rollout + its pods' restarts. Returns (text, exit_code).
 
     Pure: takes the parsed workload, its pods and a `now`, returns what to print.
-    `deploy` is a Deployment or a DaemonSet — six workloads here are DaemonSets (promtail,
-    node-exporter, the crowdsec node agent, dri-device-plugin, ...) and a gate that silently
-    could not check them would be a gate with holes exactly where the node-level agents are.
+    `deploy` is a Deployment or a DaemonSet — several workloads here are DaemonSets (alloy,
+    node-exporter, dri-device-plugin, ...) and a gate that silently could not check them
+    would be a gate with holes exactly where the node-level agents are.
 
     exit_code is 0 only when the rollout is COMPLETE (the observed generation has caught up and
     every replica is updated, ready and available, and no old-ReplicaSet pod is still

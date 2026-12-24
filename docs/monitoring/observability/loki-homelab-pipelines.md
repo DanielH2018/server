@@ -78,6 +78,14 @@ the read-only one. A `uv run` cron logs under the tag `uv`, so the line names th
 redraw. The unit's `drop-redraw` filter drops the redraw before journald stores it, so neither
 `/var/log/syslog` nor Alloy ever reads it (`docs/hosts/host-baseline-record.md`).
 
+## Longhorn's log lines that page
+
+`LonghornReplicasDisagree` and `LonghornVolumeDetachedWhileUnmounting` each read a line that
+longhorn-manager writes once, with no metric behind it. Both capture a name from the line with
+`regexp` and group by it, so one message lists every volume or pod.
+`tests/services/alert_rules/test_longhorn_log_rules.py` runs both rules over Longhorn's line
+shapes. A Longhorn upgrade can reword a line, and then its rule goes silent without an error.
+
 ## k3s's own log
 
 k3s's own log ships warnings and worse only, as `{job="k3s"}` on each node (#6177).

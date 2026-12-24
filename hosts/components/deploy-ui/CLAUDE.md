@@ -175,7 +175,7 @@ title and the master CI read below.
   the time in that state, the states it passed through, and its progress (`done`/`total`
   `what`).
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
-  for, such as the serial landing's PR or the seconds to a quota's reset
+  for, such as the seconds to a quota's reset
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
   The *Changes* row and `probe.py landing` name it too. A waiting draft's record carries
   why it holds no `next` grant in the same field, which the page shows the same way. A
@@ -230,10 +230,9 @@ title and the master CI read below.
   without following a link or blocking, reads only a regular file of at most
   `MAX_RECORD_BYTES`, and skips one that does not decode
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged`).
-- **The turn's locks** show above the table as gauges: the turn lock, the serial lock and the
-  PR in `homelab-land-serial.holder` while that PR's own lock is held, and the slots in use,
-  all from `/proc/locks` through `flock.holder_pid` (`turn`;
-  `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean`).
+- **The turn's locks** show above the table as gauges: the turn lock and the slots in use,
+  both from `/proc/locks` through `flock.holder_pid` (`turn`;
+  `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_count_the_slots_in_use_is_clean`).
 - **The `next` grant** is the lock `homelab-land-next.lock`, and its holder is the live
   landing in `ahead`: a waiting draft whose batch's CI run started before its turn
   (`scripts/deploy_tools/land_lib/next_grant.py`). The lock's pid can be an ssh session's, so

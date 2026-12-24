@@ -26,7 +26,13 @@ This page holds the procedures an operator runs when the pipeline stops or must 
    signed `Release` carries `Valid-Until` seven days after its `Date`, and the signer re-signs
    the unchanged tree once its `Date` is 24 hours old.
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
-   `homelab-updater.timer` installs the newest versions and runs reconcile.
+   `homelab-updater-poll.timer` asks it for a changed index, every minute on daniel-box and
+   daniel-server and every 15 minutes on daniel-pi, and starts `homelab-updater.service` once
+   per new version of a package the host installs (`hosts/components/updater-poll/`). The updater
+   installs the newest versions and runs reconcile.
+4. `homelab-updater.timer` starts the same service on its own schedule, every 5 minutes on
+   daniel-box and daniel-server and once a day on daniel-pi. It is the fallback for a poll that
+   did not start the updater, and it retries an updater run that failed.
 
 The builder's state is `/var/lib/homelab-builder/state.json`. Its `last_built` key names the
 commit it last built. `/var/lib/homelab-builder/published/` holds the render of each package as
@@ -167,7 +173,7 @@ carries `activate:`, and reconcile runs that action in step 3b when the installe
 changes. The grammar and the validations are the docstring of
 `hosts/lib/reconcile_lib/activate.py`.
 
-- **A validation failure is a fault.** `sshd -t` or `fail2ban-client -t` fails, or reconcile
+- **A validation failure is a fault.** `sshd -t` or `rsyslogd -N1` fails, or reconcile
   cannot parse a sysctl or journald file. The running service stays as it was, the run exits 1,
   the host holds, and reconcile writes `/run/homelab/validate-failed`. The next run that passes
   every validation removes the flag. `homelab-reboot.timer`, which H7.7 adds, refuses to reboot
@@ -411,6 +417,8 @@ as root on the held host, from a LAN session:
 `homelab-daniel-pi` links these timers in `timers.target`:
 
 - `homelab-updater.timer` installs the newest packages and runs reconcile;
+- `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
+  about 15 minutes of a publish;
 - `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`, `homelab-pi-recovery.timer`,
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the five heartbeats
   of `hosts/components/pi-heartbeats/`;
@@ -438,6 +446,10 @@ To stop one host installing anything, mask its updater timer on that host:
 ```bash
 sudo systemctl mask --now homelab-updater.timer
 ```
+
+The mask stops both routes to an install: `homelab-updater-poll.timer` keeps running, but it
+starts no updater while `homelab-updater.timer` is masked. `systemctl stop` alone does not hold
+it back.
 
 Reconcile never starts or restarts a masked unit, so no later package undoes the mask.
 The Pi's `homelab-docker-engine.service` uses the same lever when it upgrades the engine. It

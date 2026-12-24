@@ -36,9 +36,9 @@ SERVICES = {
     "authelia": {"for": 300, "namespaces": ["authelia"]},
     "sonarr": {"for": 3600, "namespaces": ["media"]},
 }
-# W for authelia alone, and the longer one once sonarr is judged too.
+# W, which every soak waits, and the longest a pending alert can hold one that judges sonarr.
 W = 300 + flux_soak.SCRAPE_AND_EVAL_SECONDS
-W_SONARR = 3600 + flux_soak.SCRAPE_AND_EVAL_SECONDS
+LONGEST = 3600 + flux_soak.SCRAPE_AND_EVAL_SECONDS
 
 
 def iso(at: float) -> str:

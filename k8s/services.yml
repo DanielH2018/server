@@ -13,8 +13,7 @@
 # claude_access: what Claude's two Authelia accounts may do on the LAN name, when that is less
 #   than the tier allows: closed, tests_only or read_only, with the paths it reads by POST
 #   (k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules).
-# tier: home-edge | home-automation | platform (template_filters/service_tier.py). An untiered
-#   service can be shed when a node is lost.
+# tier: home-edge | home-automation | platform (template_filters/service_tier.py).
 # backup_claims: a home-critical entry's volumes on the daily R2 list.
 # r2_backup_claims: the same for an untiered entry whose data nothing can re-derive (ADR 0007).
 # weekly_backup_claims: {claim: B2 shard}, 0 (Sunday) to 6. Change a shard only to rebalance

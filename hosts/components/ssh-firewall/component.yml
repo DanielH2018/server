@@ -15,9 +15,7 @@
 # block never lifts until 90 seconds of silence let a connection through. The staging gate reaches daniel-stage through an ssh hop to daniel-server, so a
 # self-inflicted block surfaces as NO VERDICT on every commit.
 #
-# WHAT IT COSTS. Nothing limits or bans a LAN source that keeps failing to log in: fail2ban's sshd
-# jail sees no failed login (hosts/components/fail2ban/component.yml). Key-only login is the
-# protection there, since 10-homelab.conf turns passwords off. Non-LAN sources keep the limiter,
+# WHAT IT COSTS. The LAN has no limiter. Key-only login is the protection there, since 10-homelab.conf turns passwords off. Non-LAN sources keep the limiter,
 # WireGuard peers included, whose source is the wg subnet rather than lan_subnet.
 #
 # Both rules are `keep`: no revert and no floor ever deletes them, so a revert leaves SSH reachable.

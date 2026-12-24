@@ -29,7 +29,7 @@ State keys:
     unit's "invocation" is what `systemctl show -p InvocationID` prints, and a start, restart or
     try-restart changes it.
     commands: command -> stderr. `sysctl`, `systemd-tmpfiles`, `locale-gen`, `sshd`,
-        `fail2ban-client`, `squid` and `rsyslogd` exit 1 with that text.
+        `squid` and `rsyslogd` exit 1 with that text.
     ufw: {"active": bool, "rules": [[spec, comment], ...], "fail": ["<argv joined>", ...]}. The
         stub replays what `ufw` 0.36.2-6 did when measured (docs/deploy/host-packages.md, *The ufw
         arm*): appending a spec that exists relabels it in place, `insert` of one skips, a delete
@@ -286,10 +286,6 @@ def rsyslogd(state: dict, args: list[str]) -> int:
     return refusing(state, "rsyslogd")
 
 
-def fail2ban_client(state: dict, args: list[str]) -> int:
-    return refusing(state, "fail2ban-client")
-
-
 def squid(state: dict, args: list[str]) -> int:
     return refusing(state, "squid")
 
@@ -403,7 +399,6 @@ HANDLERS = {
     "systemd-tmpfiles": systemd_tmpfiles,
     "locale-gen": locale_gen,
     "sshd": sshd,
-    "fail2ban-client": fail2ban_client,
     "squid": squid,
     "rsyslogd": rsyslogd,
     "ufw": ufw,

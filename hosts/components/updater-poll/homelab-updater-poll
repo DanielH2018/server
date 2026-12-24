@@ -1,0 +1,142 @@
+#!/bin/sh
+# homelab-updater-poll: start homelab-updater.service when the builder has published a newer
+# version of a homelab package this host installs. Shipped by homelab-<host>
+# (hosts/components/updater-poll); edits are overwritten.
+#
+# An updater run is expensive: its common path peaked at 114 MB on the Pi and 549 MB on
+# daniel-box. This poll costs one conditional GET while nothing new is published, so it can run
+# far more often, and the expensive run happens only once per published version.
+#
+# A run:
+#   1. reads the repository's URI, suite and component from homelab.sources, the file apt reads;
+#   2. asks for binary-<arch>/Packages.gz only if it changed since the last poll. A 304 keeps the
+#      versions the last changed index gave, so every later step still runs and a skipped start
+#      is retried;
+#   3. does nothing unless a published version is greater than the installed one, for the host
+#      package or any other homelab-* package dpkg holds, the set the updater installs (dpkg
+#      never downgrades through the updater, so "differs" would retrigger forever after a lower
+#      publish);
+#   4. does nothing when it already started the updater for each of those versions. A failed,
+#      held or lock-refused run therefore waits for homelab-updater.timer, never for this poll's
+#      next fire;
+#   5. skips, recording nothing, while anything that owns dpkg or the updater is busy:
+#      homelab-docker-engine.service (the Pi's; it reads inactive on a host without it), a masked
+#      homelab-updater.timer (the operator's lever, and the engine's interlock), the updater,
+#      reconcile or its wait unit, or apt's two daily services. The next poll retries, and a skip
+#      that repeats is logged once;
+#   6. starts homelab-updater.service without waiting for it, then records the versions.
+#
+# The index is not verified here: the poll trusts nothing it reads. The updater fetches the
+# signed InRelease itself, so a forged index can cost one updater run per forged version, and no
+# install.
+#
+# Exit codes: 0 nothing to do, skipped or started; 1 the index could not be fetched or read.
+#
+# HOMELAB_ROOT prefixes every path it reads or writes. Only the tests set it.
+
+set -u
+
+ROOT=${HOMELAB_ROOT:-}
+STATE=$ROOT/var/lib/homelab-updater-poll
+# Both hold `<package> <version>` lines. PUBLISHED carries the index's Last-Modified as its mtime.
+PUBLISHED=$STATE/published
+TRIGGERED=$STATE/triggered
+SKIPPED=$STATE/skipped
+SOURCES=$ROOT/etc/apt/sources.list.d/homelab.sources
+HOST_PKG=homelab-$(hostname)
+# The units whose activity means dpkg or the updater is spoken for (step 5).
+BUSY="homelab-docker-engine.service homelab-updater.service homelab-reconcile-wait.service homelab-reconcile.service apt-daily.service apt-daily-upgrade.service"
+
+say() { echo "homelab-updater-poll: $*" >&2; }
+
+skip() {
+    if [ "$(cat "$SKIPPED" 2>/dev/null)" != "$1" ]; then
+        say "$1"
+        printf '%s\n' "$1" >"$SKIPPED"
+    fi
+    exit 0
+}
+
+# Step 1. Deb822 fields; the homelab source names one URI, one suite and one component.
+field() { awk -v k="$1:" '$1 == k { print $2; exit }' "$SOURCES" 2>/dev/null; }
+uri=$(field URIs)
+suite=$(field Suites)
+component=$(field Components)
+if [ -z "$uri" ] || [ -z "$suite" ] || [ -z "$component" ]; then
+    say "$SOURCES names no URIs, Suites or Components"
+    exit 1
+fi
+arch=$(dpkg --print-architecture)
+
+# Step 2. The download goes to a file so a failed curl is not mistaken for an empty index.
+mkdir -p "$STATE" || exit 1
+index=$STATE/Packages.gz
+url=$uri/dists/$suite/$component/binary-$arch/Packages.gz
+set --
+[ ! -e "$PUBLISHED" ] || set -- --time-cond "$PUBLISHED"
+if ! status=$(curl -fsS --max-time 60 --remote-time "$@" -w '%{http_code}' -o "$index" "$url"); then
+    say "could not fetch $url"
+    exit 1
+fi
+if [ "$status" != 304 ]; then
+    if ! gzip -t "$index" 2>/dev/null; then
+        say "$url is not a gzip file"
+        exit 1
+    fi
+    # The awk keeps only the builder's highest 0.<count>+g<sha> of each package by count and
+    # passes any other shape through, so dpkg compares a handful of versions however many the
+    # index lists (#8884).
+    gzip -dc "$index" | awk '
+        /^Package: / { p = $2 }
+        /^Version: / && p ~ /^homelab-/ {
+            if ($2 !~ /^0\.[0-9]+\+g[0-9a-f]+$/) { print p, $2; next }
+            split($2, f, /[.+]/)
+            if (!(p in top) || f[2] + 0 > count[p]) { count[p] = f[2] + 0; top[p] = $2 }
+        }
+        /^$/ { p = "" }
+        END { for (p in top) print p, top[p] }' >"$PUBLISHED.tmp" &&
+        touch -r "$index" "$PUBLISHED.tmp" && mv "$PUBLISHED.tmp" "$PUBLISHED" || exit 1
+    rm -f "$index"
+    grep -q "^$HOST_PKG " "$PUBLISHED" || say "$url lists no $HOST_PKG"
+fi
+
+# Steps 3 and 4. Each published version that differs from the installed one and that no earlier
+# poll started the updater for. The host package counts even when dpkg does not hold it.
+candidates=$({
+    dpkg-query -W -f 'installed ${db:Status-Status} ${Package} ${Version}\n' 'homelab-*' 2>/dev/null
+    sed 's/^/triggered /' "$TRIGGERED" 2>/dev/null
+    sed 's/^/published /' "$PUBLISHED"
+} | awk -v host="$HOST_PKG" '
+    $1 == "installed" { if ($2 != "not-installed" && $2 != "config-files") have[$3] = $4; next }
+    $1 == "triggered" { started[$2, $3] = 1; next }
+    ($2 in have || $2 == host) && have[$2] != $3 && !(($2, $3) in started) { print $2, $3, have[$2] }')
+newer=""
+while read -r package version installed; do
+    [ -n "$package" ] || continue
+    if [ -z "$installed" ] || dpkg --compare-versions "$version" gt "$installed"; then
+        newer="${newer:+$newer, }$package $version over ${installed:-nothing}"
+    fi
+done <<EOF
+$candidates
+EOF
+[ -n "$newer" ] || exit 0
+
+# Step 5.
+if [ "$(systemctl is-enabled homelab-updater.timer 2>/dev/null)" = masked ]; then
+    skip "published: $newer, but homelab-updater.timer is masked; not starting the updater"
+fi
+# A running oneshot reads `activating`, for which `is-active` exits 3, so read the state itself.
+for unit in $BUSY; do
+    state=$(systemctl show -p ActiveState --value "$unit" 2>/dev/null)
+    case $state in
+        active | activating | deactivating | reloading)
+            skip "published: $newer, but $unit is $state; retrying on the next poll"
+            ;;
+    esac
+done
+
+# Step 6.
+say "published: $newer; starting homelab-updater.service"
+systemctl start --no-block homelab-updater.service || exit 1
+rm -f "$SKIPPED"
+cp "$PUBLISHED" "$TRIGGERED.tmp" && mv "$TRIGGERED.tmp" "$TRIGGERED"

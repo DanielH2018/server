@@ -160,6 +160,32 @@ def test_a_holder_whose_turn_a_members_wait_lost_updates_its_branch_before_its_r
     assert hub.trees[hub.master] == {updated}
 
 
+def test_a_draft_the_next_holder_merges_while_it_steps_out_is_not_marked_ready(
+    batch_of,
+):
+    ln, hub, _ = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
+    refused, readied = [], []
+
+    def gh_json(*args, **kwargs):
+        # GitHub refuses PR 7's file read once; during that wait the next holder merges the PR.
+        if args[:3] == ("pr", "view", "7") and "files,headRefOid" in args:
+            if not refused:
+                refused.append(args)
+                hub.merge_outside(OWN)
+                raise LIMITED
+        return hub.gh_json(*args, **kwargs)
+
+    def gh(*args, **kwargs):
+        if args[:2] == ("pr", "ready"):
+            readied.append(args)
+        return hub.gh(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
+    land(ln)
+    assert refused and readied == []
+    assert hub.merged == []
+
+
 def test_a_holder_whose_own_wait_lost_the_turn_stacks_no_batch(batch_of, capsys):
     ln, hub, the_line = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
     refused = []

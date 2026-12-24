@@ -14,8 +14,8 @@
 #
 # The initial_setup subjects ship as the same components as daniel-pi and daniel-server: apt's
 # unattended upgrades, the sshd drop-ins, the kernel, journald, limits and login hardening, the
-# fail2ban group (fail2ban, integrity-scans for rkhunter and aide-scan for AIDE, postfix and
-# accounting), the maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
+# scans (integrity-scans for rkhunter and aide-scan for AIDE), postfix and accounting, the
+# maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
 # purge and, as `has_fwupd` is true only here, the firmware update; this host has no Docker) and
 # ufw (ssh-firewall). The scans and the reboot read one more credential,
 # `healthchecks_ping_key` (`host_secrets.py sync daniel-box`, operator-only).
@@ -68,6 +68,8 @@ lines:
     mode: "0600"
 components:
   - reconcile
+  # Starts the updater within about a minute of a publish; homelab-updater.timer is the fallback.
+  - updater-poll
   - secrets-unit
   - k3s-gates
   - k3s-restart
@@ -75,7 +77,6 @@ components:
   - check-lib
   # The shared Python modules at /usr/lib/homelab, which the components below import.
   - host-lib
-  - fail2ban
   - integrity-scans
   - aide-scan
   - postfix

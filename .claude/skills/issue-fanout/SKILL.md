@@ -114,9 +114,9 @@ Two shapes collide across roles as well, so they are bounded per wave rather tha
   Do not pass `--allow-shared-file` for the file within one launch either. The gates
   read citations, so an issue that needs a secret and does not cite the file is still yours
   to hold. Hold the second secret issue until the first batch's PR has merged.
-- **A batch that touches a path every tag renders runs alone.** `land.sh` holds this
-  itself for `k8s/services.yml`, where a `containers_list` entry lives: a PR that
-  changes the file lands as a serial PR (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*).
+- **A batch that touches a path every tag renders runs alone.** `promote` holds this
+  itself for `k8s/services.yml`, where a `containers_list` entry lives: it deploys that
+  commit alone (`docs/deploy/flux-deploy-plane.md`, *A serial commit deploys alone*).
   For any other such path the rule is yours. `promote` publishes the whole bundle, so one
   crashlooping service anywhere fails that promotion and sets `DEPLOY_HOLD`, which reports
   `deploy-failed` to every other batch's landing, and the hold can outlive the outage.
@@ -669,10 +669,11 @@ Each agent starts with none of this conversation's context, so its brief must ca
 - That it closes a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`, and may
   **not** use `--refuted` or `--accepted` — those are terminal and operator-only; an agent
   holding that authority could bury a real finding invisibly.
-- That anything it does not fix gets filed with `findings.py open`, not left unmentioned, and
-  named in the PR body as `Filed for later: #N`. GitHub reads a closing keyword before the
-  number as a close whatever the sentence says. `land.sh --arm-merge` refuses such a body,
-  which costs the landing session a `gh pr edit` on a body it did not write.
+- That anything it does not fix is filed with `findings.py open` when it affects the homelab, as
+  the repo `CLAUDE.md` *Review & Findings* defines that, and named in the PR body as
+  `Filed for later: #N`. Any other fault gets one line in the PR body. GitHub reads a closing
+  keyword before the number as a close whatever the sentence says. `land.sh --arm-merge` refuses
+  such a body, which costs the landing session a `gh pr edit` on a body it did not write.
 
 **Width is bounded by memory, not by a number here.** This fallback path takes no
 agent-count parameter: the host cgroup caps described under *Width is bounded by memory,
