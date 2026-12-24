@@ -741,7 +741,8 @@ decides on the verdict token, never on the sentence after it.
   rebase changed in the PR's own commits (`git range-diff`) before anything lands. The
   record's reviewed head moves to the rebased head only once that review has read it. A
   finding of medium severity or worse at confidence 0.8 or more holds the PR, as one left
-  after the fix round does, and so does a review that fails.
+  after the fix round does, and so does a review that fails. So does a PR head that cannot
+  be read after the resume, because the pipeline cannot tell what the resume pushed.
 - **The re-land.** The pipeline runs the same landing again from a fresh checkout of the
   base. On daniel-server the rebased head first passes
   `scripts/dev/fanout_lib/review/review_ci.py:server_lands` again.
@@ -794,9 +795,13 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   and a PR with no landing log whose branch merges cleanly.
 - **A PR its review held.** When the batch's last record holds the PR for a review that did
   not complete or for a confident finding, the unit runs nothing until a landing newer than
-  that record has run. The batch ends `needs input:` with the same hold, pages nobody, and
-  the resume does not count towards the bound below. Review the diff
-  and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
+  that record has run. A unit killed before its review ended leaves such a record too. The
+  pipeline saves it once the PR is open, and again before each `conflict` resume and each
+  `ci-fix` resume of an ended batch
+  (`scripts/dev/fanout_lib/review/batch_run.py:BatchRun.save_unreviewed`). A `--no-review`
+  batch saves no record, so nothing holds its PR. The resumed batch ends `needs input:` with
+  the same hold, pages nobody, and the resume does not count towards the bound below. Review
+  the diff and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
   (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its

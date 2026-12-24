@@ -7,13 +7,16 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_conflict.p
 """
 
 import json
+import subprocess
+from datetime import UTC, datetime
 
 import pytest
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import PR, Killed, _finding, _pipeline, _report, kill_in
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST, REVIEW_RUNTIME_MAX_S
 from dev.fanout_lib.review.review_land import LAND_MARGIN_S
+from dev.fanout_lib.review_stats import load, summarize
 
 CONFLICT = (
     "VERDICT: merge-conflict (PR #4000 conflicts with master — rebase it, push, "
@@ -219,6 +222,102 @@ def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
     assert _phases(run) == [] and not _landings(run)
     # A record of this run would be the newest, and would hold nothing.
     assert len(list(state.iterdir())) == 1
+
+
+def _killed_in_base_check(*_):
+    raise Killed
+
+
+def test_a_pr_whose_first_unit_was_killed_before_its_review_ended_is_not_resumed(
+    tmp_path,
+):
+    first, _ = _pipeline(
+        tmp_path, [_report(f"Opened {PR}")], base_check=_killed_in_base_check
+    )
+    with pytest.raises(Killed):
+        first.run_all()
+    second, run = _ended(tmp_path)
+    result = review_unit.run(second, [RESUME_FLAG])["result"]
+    assert result.startswith(
+        "needs input: the batch's unit stopped before its review of the PR ended."
+    )
+    assert _phases(run) == [] and not _landings(run)
+
+
+def test_a_resolution_whose_unit_was_killed_before_its_review_ended_is_not_landed(
+    tmp_path,
+):
+    first, run = _conflicted(tmp_path, [CONFLICT])
+    kill_in(first, run, "conflict")
+    with pytest.raises(Killed):
+        first.run_all()
+    second, run = _ended(tmp_path)
+    result = review_unit.run(second, [RESUME_FLAG])["result"]
+    assert result.startswith(
+        "needs input: the batch's unit stopped before its review of the conflict "
+        "resolution ended."
+    )
+    assert not _landings(run)
+
+
+def test_a_pr_killed_in_its_landing_after_a_clean_review_is_resumed(tmp_path):
+    first, _ = _pipeline(tmp_path, [_report(f"Opened {PR}"), CLEAN])
+    inner = first.run
+
+    def killed_in_landing(argv, stdin):
+        if any(str(arg).endswith("land.sh") for arg in argv):
+            raise Killed
+        return inner(argv, stdin)
+
+    first.run = killed_in_landing
+    with pytest.raises(Killed):
+        first.run_all()
+    second, run = _ended(tmp_path, heads=("bbb",))
+    run.given.append("aaa")
+    final = review_unit.run(second, [RESUME_FLAG])
+    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
+    assert len(_landings(run)) == 1
+
+
+def test_a_finished_batch_leaves_one_record_that_counts_once_and_holds_nothing(
+    tmp_path,
+):
+    saves = []
+
+    def a_minute_later():
+        saves.append(datetime(2026, 12, 4, 0, len(saves), tzinfo=UTC))
+        return saves[-1]
+
+    pipeline, _ = _conflicted(tmp_path, [CONFLICT])
+    pipeline.now = a_minute_later
+    pipeline.run_all()
+    (path,) = (tmp_path / "state").glob("1345-*")
+    assert len(saves) > 1
+    assert path.name == f"1345-{saves[-1]:%Y%m%dT%H%M%SZ}.json"
+    (record,) = load([tmp_path / "state"])
+    assert record["review_error"] == "" and record["outcome"] == "pr"
+    assert summarize([record])["batches"] == 1
+
+
+def test_a_pr_head_unread_after_a_pushed_rebase_holds_the_pr(tmp_path):
+    first, run = _ended(tmp_path)
+    inner = first.run
+
+    def unanswered(argv, stdin):
+        if argv[-2:] == ["--json", "headRefOid"]:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        return inner(argv, stdin)
+
+    first.run = unanswered
+    result = review_unit.run(first, [RESUME_FLAG])["result"]
+    assert result.startswith(
+        "needs input: the PR's head could not be read after the conflict resume"
+    )
+    assert "A person must review the resolution at head bbb" in result
+    assert _phases(run) == ["conflict"] and not _landings(run)
+    second, run = _ended(tmp_path)
+    assert review_unit.run(second, [RESUME_FLAG])["ran_nothing"]
+    assert not _landings(run)
 
 
 def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path):

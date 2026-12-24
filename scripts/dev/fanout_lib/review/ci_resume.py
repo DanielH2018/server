@@ -19,9 +19,10 @@ medium severity or worse holds the PR, as one left after the fix round does. A P
 that cannot be read after the fix holds it too, and one that cannot be read before the fix
 ends the batch with no resume, because the range to review is unknown.
 
-A HELD FIX STAYS PUSHED. `run_resume` therefore runs nothing for a PR the last record's
-review held, until a person has started a landing. A second resume would otherwise land the
-fix unread once its CI is green.
+A HELD FIX STAYS PUSHED. So does the fix of a unit killed before its review ended, so
+`repair` saves a record that holds the PR before it resumes the implementer. `run_resume`
+therefore runs nothing for a PR the last record's review held, until a person has started a
+landing. A second resume would otherwise land the fix unread once its CI is green.
 
 THE BOUND. One resume, and only with `LAND_MARGIN_S` of run time left, checked before the
 resume and again before the re-land. A second `pr-ci-red` ends `needs input:` with the
@@ -117,6 +118,7 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
                 "not resumed. Run `fanout.py place resume <run-id> <batch>` again"
             )
             return landing, {**_needs_input(record.pr, why), RAN_NOTHING: True}
+        pipe.save_unreviewed("the CI fix")
         ci_fix(pipe, landing.line, failures)
         after = pr_head(pipe.run, record.pr, repo)
         if not after:
