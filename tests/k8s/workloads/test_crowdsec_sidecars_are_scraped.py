@@ -1,7 +1,6 @@
 """Every CrowdSec pod sidecar must be scraped by Prometheus.
 
-The central LAPI (`crowdsec`) and the node-agent DaemonSet (`crowdsec-node-agents`) have their
-own scrape jobs, and the pod sidecars need theirs. The traefik sidecar parses the busiest log in
+The central LAPI (`crowdsec`) has its own scrape job, and the pod sidecars need theirs. The traefik sidecar parses the busiest log in
 the fleet and the authelia one parses the portal's failed logins, so a sidecar in no scrape job
 has its parser, acquisition and bucket counters nowhere — a sidecar that stops parsing reads as
 nothing at all rather than as a drop.
@@ -83,13 +82,13 @@ def the_policy_admits_prometheus_on(policy, port):
 
 
 def test_a_job_pointed_at_another_pod_is_flagged():
-    """The node-agent job's shape with the app regex left pointing at the DaemonSet."""
-    node_agent_shaped = {
+    """A sidecar job with the app regex left pointing at the engine pod."""
+    engine_shaped = {
         "job_name": "crowdsec-traefik-agent",
         "relabel_configs": [
             {
                 "source_labels": ["__meta_kubernetes_pod_label_app"],
-                "regex": "crowdsec-node-agent",
+                "regex": "crowdsec",
                 "action": "keep",
             },
             {
@@ -99,12 +98,10 @@ def test_a_job_pointed_at_another_pod_is_flagged():
             },
         ],
     }
-    assert not the_job_keeps_the_pod_on_its_metrics_port(node_agent_shaped, "traefik")
-    assert not the_job_keeps_the_pod_on_its_metrics_port(node_agent_shaped, "authelia")
+    assert not the_job_keeps_the_pod_on_its_metrics_port(engine_shaped, "traefik")
+    assert not the_job_keeps_the_pod_on_its_metrics_port(engine_shaped, "authelia")
     assert not the_job_keeps_the_pod_on_its_metrics_port(None, "traefik")
-    assert the_job_keeps_the_pod_on_its_metrics_port(
-        node_agent_shaped, "crowdsec-node-agent"
-    )
+    assert the_job_keeps_the_pod_on_its_metrics_port(engine_shaped, "crowdsec")
 
 
 def test_a_sidecar_declaring_no_port_is_flagged():

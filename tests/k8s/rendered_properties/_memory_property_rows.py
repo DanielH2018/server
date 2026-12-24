@@ -129,7 +129,7 @@ MEMORY_PROPERTIES = (
         red=("pihole", {"request_mib": 128, "p95_mib": 304}),
         green=("pihole", {"request_mib": 152, "p95_mib": 304}),
         more_green=(("traefik", {"request_mib": 192, "p95_mib": 224}),),
-        min_matches=25,
+        min_matches=24,
         must_find=MUST_RECORD,
     ),
 )

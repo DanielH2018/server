@@ -1,12 +1,11 @@
 ---
-# Log-parsing agents live next to the logs: sidecars in the traefik and authelia pods, and the
-# node-agent DaemonSet.
+# Log-parsing agents live next to the logs, as sidecars in the traefik and authelia pods.
 
 # crowdsec_k8s_sidecar_agents / crowdsec_k8s_lapi_port / crowdsec_k8s_appsec_port live in
 # k8s/vars.yml — the app pods' sidecars and traefik's bouncer middleware consume them too, and
 # role defaults are invisible across roles.
 
-# The engine, the node agent and the traefik and authelia sidecars run this one image: upstream's,
+# The engine and the traefik and authelia sidecars run this one image: upstream's,
 # with the rules baked in, so a start needs no internet. The other two roles name it through their
 # `image_builder_uses`.
 image_builder_builds:
@@ -54,13 +53,6 @@ crowdsec_k8s_cpu_limit: "1"
 crowdsec_k8s_mem_limit: 512Mi
 crowdsec_k8s_cpu_request: 100m
 crowdsec_k8s_mem_request: 128Mi
-
-# Machine names must match the DaemonSet's AGENT_USERNAME pattern k8s-node-agent-<nodeName>; add a
-# line when a node joins.
-crowdsec_k8s_node_agent_machines:
-  - k8s-node-agent-daniel-box
-  - k8s-node-agent-daniel-server
-crowdsec_k8s_node_agent_collections: "crowdsecurity/linux crowdsecurity/whitelist-good-actors"
 
 # The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
 # onto k8s_primary_node before the crowdsec Kustomization applies

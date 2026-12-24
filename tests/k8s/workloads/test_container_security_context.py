@@ -157,7 +157,6 @@ _ENTRYPOINT_DROPS = {
 _HOST_OR_NETWORK_ROOT = {
     # DAC_READ_SEARCH over a wholesale /var/log hostPath; syslog and auth.log are syslog:adm 640.
     ("loki-homelab", "alloy"),
-    ("crowdsec", "crowdsec-agent"),
     # NET_ADMIN for wg-quick and iptables, plus two pod sysctls.
     ("wg-easy", "wg-easy"),
     # NET_ADMIN + NET_RAW to insert the FORWARD drops for peer traffic to the cluster CIDRs.
@@ -203,7 +202,6 @@ _UID_PIN_DECLINED = {
 _UNMEASURED_SHORT_LIVED = {
     ("crowdsec", "config-install"),
     # A `nc` retry loop from the crowdsec image, whose default user is root.
-    ("crowdsec", "wait-for-lapi"),
     ("homepage", "seed-config"),
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),

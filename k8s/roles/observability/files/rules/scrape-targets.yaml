@@ -128,7 +128,7 @@ groups:
             gone stale. Read the exporter pod's events and log, or the host's unit for a static
             target.
       - alert: ScrapeTargetDown
-        expr: up{job=~"crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent"} == 0
+        expr: up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"} == 0
         for: 10m
         labels:
           severity: warning
@@ -314,7 +314,7 @@ groups:
             gone stale. Read the exporter pod's events and log, or the host's unit for a static
             target.
       - alert: ScrapeTargetDown
-        expr: up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"} == 0
+        expr: up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"} == 0
         for: 10m
         labels:
           severity: warning
@@ -460,7 +460,7 @@ groups:
             rather than staying down.
             Read the host's load and memory, then the exporter pod's restarts and log.
       - alert: ScrapeTargetFlapping
-        expr: avg_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]) < 0.7 and resets(up{job=~"crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]) >= 2 and min_over_time(max_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent"}[11m])[30m:1m]) == 1
+        expr: avg_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]) < 0.7 and resets(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]) >= 2 and min_over_time(max_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"}[11m])[30m:1m]) == 1
         for: 10m
         labels:
           severity: warning
@@ -672,7 +672,7 @@ groups:
             rather than staying down.
             Read the host's load and memory, then the exporter pod's restarts and log.
       - alert: ScrapeTargetFlapping
-        expr: avg_over_time(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[30m]) < 0.7 and resets(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[30m]) >= 2 and min_over_time(max_over_time(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-node-agents|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[11m])[30m:1m]) == 1
+        expr: avg_over_time(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[30m]) < 0.7 and resets(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[30m]) >= 2 and min_over_time(max_over_time(up{job!~"prometheus|otel-collector|otel-collector-internal|kube-state-metrics|loki-internal|tempo-internal|alertmanager|loki-homelab|alloy|node-pi|dockerd-pi|containerd-pi|node|gpu|deploy-pipeline|monitor-bridge|autofix-bridge|flux|crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent|traefik-k8s|speedtest|navidrome|pihole|qui|home-assistant|nut|valheim-stats|longhorn|coredns-host|exportarr|kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd|blackbox-ingress|blackbox-extra"}[11m])[30m:1m]) == 1
         for: 10m
         labels:
           severity: warning

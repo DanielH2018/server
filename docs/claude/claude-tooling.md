@@ -541,10 +541,10 @@ Four things it separates:
   the bare `/d/<uid>/` — Grafana rewrites it to `/d/<uid>/<slug>` once it has the dashboard —
   or fewer than 10 `data-testid` attributes. Grafana's own chrome is 27 to 53 of them, so a
   testid count alone reads a dashboard-shaped hole as a mounted page.
-- **A row-only dashboard passes on rows.** `crowdsec-details-per-machine` is 4 panels, every
-  one a `row`; it draws no panel header until a row is expanded.
+- **A row-only dashboard passes on rows.** In `crowdsec-details-per-machine` every panel is a
+  `row`; it draws no panel header until a row is expanded.
 - **A dashboard that drew *nothing* gets a second load before it is reported.** That same
-  dashboard drew its 12 rows in 2.1s on 6 of 6 isolated loads and drew nothing as the fourth
+  dashboard drew in 2.1s on 6 of 6 isolated loads and drew nothing as the fourth
   dashboard of a run in the same browser. Re-navigating cannot hide a
   real break — an empty dashboard is empty on every attempt. A **partial** render is never
   retried: some panels drawn and some missing is the finding.

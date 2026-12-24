@@ -347,7 +347,7 @@ def _daemonset(generation=1, observed=1, desired=2, updated=2, ready=2, availabl
 
 
 def test_k8s_health_reads_a_daemonset():
-    """Six workloads here are DaemonSets — alloy, node-exporter, the crowdsec node agent.
+    """Several workloads here are DaemonSets, alloy and node-exporter among them.
 
     They carry the same four numbers under different status field names.
     """
