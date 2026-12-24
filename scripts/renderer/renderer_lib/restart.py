@@ -42,7 +42,7 @@ from pathlib import Path
 
 import yaml
 
-from lib import secret_store
+from lib import secret_store, yaml_fast
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.documents import parse_documents
 from lib.repo_paths import K8S_ROLES, builder_constant
@@ -319,7 +319,7 @@ def stamp(text: str, values: Mapping[str, str], where: str) -> str:
         return text
     lines = text.splitlines(keepends=True)
     inserts = []
-    for doc in yaml.compose_all(text, Loader=yaml.SafeLoader):
+    for doc in yaml.compose_all(text, Loader=yaml_fast.Loader):
         kind = _child(doc, "kind")
         name = _child(_child(doc, "metadata"), "name")
         if not (

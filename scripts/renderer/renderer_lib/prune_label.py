@@ -13,6 +13,7 @@ drop the quotes around a `"${key}"` and change the type Flux substitutes into it
 
 import yaml
 
+from lib import yaml_fast
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.restart import _child, _insertion
@@ -36,7 +37,7 @@ def label(text: str, where: str) -> str:
     lines = text.splitlines(keepends=True)
     inserts = []
     entry = f"{PRUNE_LABEL}: {PRUNE_DISABLED}"
-    for doc in yaml.compose_all(text, Loader=yaml.SafeLoader):
+    for doc in yaml.compose_all(text, Loader=yaml_fast.Loader):
         kind = _child(doc, "kind")
         if not (isinstance(kind, yaml.ScalarNode) and kind.value in EXEMPT_KINDS):
             continue
