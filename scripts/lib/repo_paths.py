@@ -50,9 +50,6 @@ def primary_checkout_of(repo: Path) -> Path:
 PRIMARY_CHECKOUT = primary_checkout_of(REPO)
 SCRIPTS = REPO / "scripts"
 DOCS = REPO / "docs"
-# Where a validator puts its scratch files: on disk, because /tmp is a tmpfs with a per-user
-# quota on daniel-server and daniel-box that other sessions' files can fill.
-SCRATCH_ROOT = "/var/tmp"
 
 K8S = REPO / "k8s"
 K8S_ROLES = K8S / "roles"

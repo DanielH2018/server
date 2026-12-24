@@ -65,10 +65,11 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from validate.validate_lib.host_specs import load_package
+from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.validate_lib.shipped_render import render_shipped
 from lib.render_context import render_context
 from lib.git import tracked_matching
-from lib.repo_paths import K8S_ROLES, SCRATCH_ROOT
+from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib import host as host_mode
 from lib.render_guard import (
     REPO,

@@ -141,9 +141,10 @@ from pathlib import Path
 from lib.cli_help import ArgumentParser
 from lib.k8s_roles import k8s_entries
 from lib.render_context import render_context
-from lib.repo_paths import K8S_ROLES, REPO, SCRATCH_ROOT
+from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
+from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.alert_conventions import (
     RULE_TESTS_DIR,
     RULES_CONFIGMAP,

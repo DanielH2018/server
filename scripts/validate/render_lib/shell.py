@@ -38,8 +38,9 @@ from lib.estate import role_defaults
 from lib.render_context import render_context
 from lib.render_guard import dump_numbered
 from lib.git import tracked_matching
-from lib.repo_paths import K8S_ROLES, REPO, SCRATCH_ROOT
+from lib.repo_paths import K8S_ROLES, REPO
 from validate.validate_lib.host_specs import load_component, load_package
+from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.validate_lib.shipped_render import render_shipped
 from validate.validate_lib.shell_lint import (
     bash_syntax_check,
