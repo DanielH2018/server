@@ -717,7 +717,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
 
 1. To bring up the static LAN address, reboot before anything starts k3s. The package's netplan
    pin activates only at boot, and k3s binds etcd's listener to `server_ip`, which the package sets
-   as [`node-ip`](https://docs.k3s.io/cli/server#networking). Without the address, k3s exits and
+   as [`node-ip`](https://docs.k3s.io/cli/server#k3s-server-cli-help). Without the address, k3s exits and
    restarts every few seconds. That kept the cluster down for about 70 hours in
    [#3882](https://github.com/DanielH2018/server/issues/3882). `k3s.service` is not enabled at
    this point, so the reboot does not start it:
@@ -966,8 +966,8 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
 
 1. From daniel-box, check that Longhorn accepts the disk. `allowScheduling` above is only a
    setting, and it can read `true` while Longhorn refuses the disk. This read is Longhorn's own
-   status, and it must print `/var/lib/longhorn/ True`. Repeat it until it prints a line, because
-   Longhorn fills the status in after the node joins:
+   status, and its line must start with `/var/lib/longhorn/ True`. Repeat it until it prints a line,
+   because Longhorn fills the status in after the node joins:
 
     ```bash
     sudo k3s kubectl -n longhorn-system get nodes.longhorn.io daniel-server \
@@ -978,6 +978,8 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     old disk's ID. That can happen even after the delete above, because Longhorn refuses to drop
     its own record of a node that has replicas. Remove the old disk from the node and add it back,
     by [Longhorn's page for a replaced node that reuses its name](https://longhorn.io/docs/1.13.1/maintenance/maintenance/#reusing-the-node-name).
+    Longhorn refuses the removal until scheduling is off for that disk and no replica is recorded
+    on it. Those replicas died with the old disk, so they cannot be evicted and must be deleted.
     Never do this to a disk that survived.
 
 1. As the operator, apply the dotfiles. They install the per-user uv, `prek` and the pinned Python,
