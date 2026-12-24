@@ -21,18 +21,48 @@ def keep(n: int) -> str:
     return f"keep-{n:064x}"
 
 
-class FakeKube(zot_tagger.Http):
-    """Serves `pods` as the pod list and `others` as every other workload list."""
+def oci_repository(name, revision):
+    status = {"artifact": {"revision": revision}} if revision else {}
+    return {"metadata": {"name": name}, "status": status}
 
-    def __init__(self, pods=(), others=(), status=200):
+
+def kustomization(revision, source="homelab", suspend=False):
+    return {
+        "spec": {"sourceRef": {"name": source}, "suspend": suspend},
+        "status": {"lastAppliedRevision": revision} if revision else {},
+    }
+
+
+SETTLED = (
+    [
+        oci_repository("homelab", f"prod@{digest(1)}"),
+        oci_repository("last-good", f"last-good@{digest(1)}"),
+    ],
+    [kustomization(f"prod@{digest(1)}")],
+)
+
+
+class FakeKube(zot_tagger.Http):
+    """Serves `pods` as the pod list and `others` as every other workload list.
+
+    `flux` is the OCIRepository list and the Kustomization list.
+    """
+
+    def __init__(self, pods=(), others=(), status=200, flux=SETTLED):
         super().__init__("https://api", {}, 1)
-        self.lists = {"pods": list(pods), "others": list(others)}
+        self.others = list(others)
+        repositories, kustomizations = flux
+        self.lists = {
+            "/api/v1/pods": list(pods),
+            zot_tagger.OCI_REPOSITORIES: repositories,
+            zot_tagger.KUSTOMIZATIONS: kustomizations,
+        }
         self.status = status
         self.calls = []
 
     def call(self, method, path, body=None, headers=None, timeout=None):
         self.calls.append(path)
-        items = self.lists["pods" if path == "/api/v1/pods" else "others"]
+        items = self.lists.get(path, self.others)
         return self.status, {}, json.dumps({"items": items}).encode()
 
 
@@ -250,6 +280,72 @@ def test_the_sweep_untags_only_a_stale_keep_tag_under_an_upstream_prefix():
     assert run(FakeKube(others=[deployment(f"nginx@{digest(50)}")]), zot) == 0
     assert zot.tags(repo) == sorted(["1.29", keep(50), keep(51)])
     assert zot.tags("homelab-manifests") == [keep(53)]
+
+
+OLD, NEW = f"prod@{digest(1)}", f"prod@{digest(2)}"
+LAST_GOOD = oci_repository("last-good", f"last-good@{digest(1)}")
+
+
+@pytest.mark.parametrize(
+    "flux",
+    [
+        pytest.param(
+            ([oci_repository("homelab", NEW), LAST_GOOD], [kustomization(NEW)]),
+            id="a promotion is applied and not yet verified, or it failed",
+        ),
+        pytest.param(
+            (
+                [oci_repository("homelab", OLD), LAST_GOOD],
+                [kustomization(OLD), kustomization(NEW)],
+            ),
+            id="a reset to last-good is fetched and one Kustomization has not applied it",
+        ),
+        pytest.param(
+            (
+                [oci_repository("homelab", OLD), LAST_GOOD],
+                [
+                    kustomization(OLD),
+                    kustomization(NEW, suspend=True),
+                ],
+            ),
+            id="a suspended Kustomization is on another release",
+        ),
+        pytest.param(
+            ([oci_repository("homelab", OLD)], [kustomization(OLD)]),
+            id="last-good does not exist",
+        ),
+        pytest.param(
+            (
+                [oci_repository("homelab", None), oci_repository("last-good", None)],
+                [kustomization(None)],
+            ),
+            id="no source has an artifact",
+        ),
+    ],
+)
+def test_an_image_only_last_good_names_stays_held_until_the_cluster_is_on_it(
+    flux, capsys
+):
+    # fact: k8s/roles/zot/CLAUDE.md#What the tagger writes (the autonomous-role contract)
+    repo = "ghcr/a/b"
+    zot = FakeZot()
+    zot.hold(repo, digest(110), tags=[keep(110)])
+    zot.hold(repo, digest(111))
+    kube = FakeKube(others=[deployment(f"ghcr.io/a/b@{digest(111)}")], flux=flux)
+    assert run(kube, zot) == 0
+    assert zot.tags(repo) == sorted([keep(110), keep(111)])
+    assert "the sweep is skipped" in capsys.readouterr().out
+
+
+def test_a_kustomization_of_another_source_does_not_hold_the_sweep():
+    repositories, kustomizations = SETTLED
+    flux = (repositories, [*kustomizations, kustomization(NEW, source="other")])
+    zot = FakeZot()
+    zot.hold("ghcr/a/b", digest(120), tags=[keep(120)])
+    zot.hold("ghcr/a/b", digest(121))
+    kube = FakeKube(others=[deployment(f"ghcr.io/a/b@{digest(121)}")], flux=flux)
+    assert run(kube, zot) == 0
+    assert zot.tags("ghcr/a/b") == [keep(121)]
 
 
 def test_a_repository_a_ref_failed_in_is_not_swept_and_the_run_fails(capsys):

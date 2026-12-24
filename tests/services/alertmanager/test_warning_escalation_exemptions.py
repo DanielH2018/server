@@ -144,8 +144,14 @@ def sample(matchers: list[str]) -> dict[str, str]:
         if op == "!=":
             assert labels.get(name) != value, matcher
             continue
-        assert op == "=" or (op == "=~" and value.startswith(".+")), matcher
-        labels[name] = "Sample" + value[2:] if op == "=~" else value
+        if op == "=~":
+            value = value.split("|")[0]
+            if value.startswith(".+"):
+                value = "Sample" + value[2:]
+            assert re.fullmatch(r"[\w-]+", value), matcher
+        else:
+            assert op == "=", matcher
+        labels[name] = value
     return labels
 
 
