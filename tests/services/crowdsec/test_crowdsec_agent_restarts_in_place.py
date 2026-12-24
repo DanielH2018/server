@@ -47,12 +47,15 @@ def test_a_start_that_keeps_failing_is_logged_and_tried_again(role, tmp_path):
         assert proc.poll() is None
 
 
-def test_a_stop_request_reaches_the_agent_and_ends_the_container(tmp_path):
+# The delay before each command lands the signal between the agent's start and the next line.
+@pytest.mark.parametrize("prelude", ["", "trap 'sleep 0.3' DEBUG\n"])
+def test_a_stop_request_reaches_the_agent_and_ends_the_container(prelude, tmp_path):
     out = tmp_path / "out"
     agent = (
         "trap 'echo stopped; exit 0' TERM\necho up\nwhile true; do sleep 0.05; done\n"
     )
-    with running(_command("traefik", agent, tmp_path), out) as proc:
+    shell, flag, script = _command("traefik", agent, tmp_path)
+    with running([shell, flag, prelude + script], out) as proc:
         wait_until(lambda: "up" in out.read_text(), "the agent runs")
         proc.send_signal(signal.SIGTERM)
         assert proc.wait(timeout=DEADLINE) == 0

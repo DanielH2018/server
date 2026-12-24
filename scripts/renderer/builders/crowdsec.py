@@ -150,17 +150,16 @@ def init_containers(ctx: Context, log: AgentLog, uid: int, gid: int) -> list[Man
 # Running. `$x` and never `${x}`: Flux substitutes the braced form.
 #
 # The trap is what ends the container: a shell that is PID 1 ignores a TERM it does not handle,
-# and each Recreate roll would then wait out the grace period with the host app down.
+# and each Recreate roll would then wait out the grace period with the host app down. It reads
+# `$!`, because a TERM can land before a variable holding the new process's ID is assigned.
 _KEEP_RUNNING = """\
-trap 'kill "$child"; wait "$child"; exit 0' TERM INT
+trap 'kill $! 2>/dev/null; wait $!; exit 0' TERM INT
 while true; do
   /bin/bash /docker_start.sh &
-  child=$!
-  wait "$child"
+  wait $!
   echo "crowdsec-agent exited $?, starting it again in 30s" >&2
   sleep 30 &
-  child=$!
-  wait "$child"
+  wait $!
 done
 """
 
