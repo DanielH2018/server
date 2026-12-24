@@ -207,7 +207,7 @@ groups:
       # (20, 150] is no declaration, which
       # drops the 65261.85 sentinel. A sensor with none takes a flat 85 raw. Every
       # series of one sensor shares one label set, so `or` keeps the first source that answers.
-      # Chips matching nvme_ are Scrutiny's. `for: 1h` is the bridge's 12-cycle streak x 300s.
+      # Chips matching nvme_ are NvmeTemperatureHot's. `for: 1h` is the bridge's 12-cycle streak x 300s.
       # DECIDED: HostTemperatureHot holds for 1h (12 x 300s), not the 15 minutes (3 cycles) the
       # bridge shipped with. daniel-box's k10temp/Tctl boosts into the low 90s as ordinary
       # workload. Measured over a true 7 days (a [30d] query here truncates to about 11.4) at the
@@ -277,6 +277,29 @@ groups:
             its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's
             crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on
             Infrastructure/hardware-thermal.
+      # The NVMe drives, which the two rules around this one exclude. Each sensor is compared with
+      # 0.9 of the drive's own max (about 75C on daniel-box, 86C on daniel-server). A sensor
+      # that declares only the 65261.85 sentinel has no limit, so it is not read. Over 21 days the
+      # composite sensors peaked at 59C and 63C.
+      - alert: NvmeTemperatureHot
+        hosts: {job: node}
+        expr: |
+          node_hwmon_temp_celsius{origin="${host}", chip=~"nvme_.*"}
+          >=
+          0.9 * ((node_hwmon_temp_max_celsius{origin="${host}"} > 20) <= 150)
+        for: 15m
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: >-
+            {{ $labels.origin }}: NVMe {{ $labels.chip }}/{{ $labels.sensor }} is at {{ $value |
+            printf "%.1f" }}C.
+          description: >-
+            {{ $labels.origin }} drive sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or
+            over 90% of the drive's own maximum for 15 minutes. Check the node's airflow and what
+            is writing to the drive.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
       # The bridge's empty-vector and per-host coverage arm of check_host_temp
       # (3 hosts, over the series that survive the nvme_ exclusion). `for: 25m` is the bridge's
       # 5-cycle streak x 300s.
