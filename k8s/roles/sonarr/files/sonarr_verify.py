@@ -11,7 +11,7 @@ A third check, `check_maintainerr`, sends the reads Maintainerr sends sonarr and
 answer to the fields Maintainerr reads. Maintainerr acts on its collections through sonarr's V3
 API while sonarr runs the v5 beta, and this Job runs on every sonarr bump, so a bump that breaks
 those reads fails here before a collection acts. `SERIES_FIELDS` and its siblings copy the
-fields Maintainerr 3.33.0's `SonarrSeries` and `SonarrEpisode` interfaces read; a Maintainerr
+fields Maintainerr 3.34.0's `SonarrSeries` and `SonarrEpisode` interfaces read; a Maintainerr
 bump re-reads them. The check sends no write, so the writes stay a source read per sonarr bump.
 
 Inputs come from the Job's environment: `SONARR_URL`, the Service's in-cluster address, and

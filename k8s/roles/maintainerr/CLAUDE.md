@@ -21,8 +21,8 @@ repo-root `CLAUDE.md` for shared conventions.
   the collections and their hold timers, and the Sonarr, Radarr and Jellyfin
   connections with their API keys. The `maintainerr-snapshot` Job snapshots the claim before
   each revision applies, because Maintainerr migrates the database on boot.
-- **The pod prefers daniel-server.** Maintainerr deletes media only through the Sonarr and
-  Radarr APIs, so it mounts no `media-data`; its own file writes stay under `/opt/data`.
+- **The pod prefers daniel-server.** Maintainerr deletes media only through the Sonarr,
+  Radarr and Jellyfin APIs, so it mounts no `media-data`; its own file writes stay under `/opt/data`.
 
 ## Notable
 
@@ -41,18 +41,35 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Sonarr runs the v5 beta, and sonarr-verify sends Maintainerr's Sonarr reads, not its
   writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
   revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
-  writes, so after each Sonarr or Maintainerr bump read them again before a collection deletes.
-  The last read covers no later version of either. That source read of Maintainerr
-  `v3.33.0` and Sonarr `v5.0.0.3041` on 2026-12-04 found every call binding to a V3 handler
-  that v5 still ships:
-  - `PUT series/` sends the whole series with no id in the path. `[RestPutById]` routes
-    `{id:int?}`, and `Series.ApplyChanges` copies `Seasons`, so a season unmonitor takes
-    effect.
+  writes, so after each Sonarr, Radarr or Maintainerr bump read them again before a collection deletes.
+  The last source read was on 2026-12-24. It covers Maintainerr `v3.34.0`, Sonarr
+  `v5.0.0.3041` and Radarr `v7.0.3.10918`, and no later version of any of them. Every call
+  binds to a V3 handler in those versions. The calls to Sonarr:
+  - `PUT series/` and `PUT series` send the whole series with no id in the path.
+    `[RestPutById]` routes `{id:int?}`, and `Series.ApplyChanges` copies `Seasons`,
+    `Monitored` and `QualityProfileId`, so a season unmonitor takes effect.
   - `PUT episode/{id}` sends the whole episode, and `SetEpisodeMonitored` reads only
     `Monitored`.
   - `PUT series/editor` sends `seriesIds`, `tags` and `applyTags`, which `SaveAll` binds.
   - `DELETE series/{id}?deleteFiles=&addImportListExclusion=` and `DELETE episodefile/{id}`
     match `DeleteSeries` and `DeleteEpisodeFile`.
+- **No check sends Maintainerr's writes to Radarr either.** The same source read covers them:
+  - `DELETE movie/{id}?deleteFiles=&addImportExclusion=` and `DELETE moviefile/{id}` match
+    `DeleteMovie` and `DeleteMovieFile`.
+  - `PUT movie/{id}` sends the whole movie, and `Movie.ApplyChanges` copies `Monitored` and
+    `QualityProfileId`.
+  - `PUT movie/editor` sends `movieIds`, `tags` and `applyTags`, which `SaveAll` binds.
+  - `POST exclusions/bulk` sends a list of `tmdbId`, `movieTitle` and `movieYear`, which
+    `AddImportListExclusions` binds.
+- **Two writes go to both apps.** `POST tag` sends `label`, which `Create` binds.
+  `POST command` starts `SeriesSearch` or `MoviesSearch` after a quality profile change, and
+  both apps ship the matching command class.
+- **A delete of a title Sonarr or Radarr does not track goes to Jellyfin.** Maintainerr then
+  sends Jellyfin a delete for the item. Jellyfin mounts the library read-only
+  (`k8s/roles/jellyfin/builder.py`), so it cannot remove the files.
+- **A whole-show or whole-movie delete can repeat on additional Sonarr or Radarr servers.** A
+  collection's `additionalArrSettingsIds` names them, and it is empty by default. The repeat
+  sends the same `DELETE` with `deleteFiles=true`, and a failure there only logs a warning.
 - **Its health signal is monitor-bridge's `maintainerr` row**
   (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`), every 5 minutes. It
   counts `[ERROR]` and `[FATAL]` lines in Maintainerr's log in Loki, past a 10-minute startup
@@ -61,9 +78,9 @@ repo-root `CLAUDE.md` for shared conventions.
   Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
   `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
 - **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
-  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Maintainerr's
-  Sonarr and Radarr rules offer *Remaining disk space (GB)*, so a rule states that floor in
-  GB. `DiskHealthFailed` at 75% used
+  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both rules
+  test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
+  *Remaining disk space (%)*, which neither rule uses. `DiskHealthFailed` at 75% used
   (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
   way.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr
