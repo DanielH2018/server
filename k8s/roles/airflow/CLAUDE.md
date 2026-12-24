@@ -235,14 +235,14 @@ the catalogue of what each DAG loads.
   after the new value deploys. Nothing else changes the stored hash.
 
 - **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI under their profile's Security tab, stores it as
-  `docs/deploy/secret-rotation.md`, *Storing a value from a prompt*, shows, runs
-  `cluster_vars.py write`, and deletes the old token in HA once the new one deploys.
+  operator makes a new one in HA's UI under their profile's Security tab, takes the steps of
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old
+  token in HA once the new one deploys.
 
 - **`airflow_github_token` is a fine-grained GitHub token** with read-only access to this
   repo's Actions, issues, metadata and pull requests. It expires; to rotate it, the operator
-  makes a new one with the same access, stores it the same way, runs `cluster_vars.py write`,
-  and deletes the old one on GitHub once the new one deploys.
+  makes a new one with the same access, stores it the same way, and deletes the old one on
+  GitHub once the new one deploys.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads

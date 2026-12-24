@@ -420,10 +420,10 @@ Longhorn needs far fewer: the step 1 scratch key backed up and deleted with
 [#9934](https://github.com/DanielH2018/server/issues/9934) trims the key once the old one is
 deleted.
 
-Then set `longhorn_b2_key_id` and `longhorn_b2_application_key` to the printed pair with
-`sops`, and run `cluster_vars.py write` so Flux carries them to the cluster
-([Secret rotation](../../deploy/secret-rotation.md)). Delete the old key with `b2 key delete` only after a
-weekly backup has completed with the new one.
+Then set `longhorn_b2_key_id` and `longhorn_b2_application_key` to the printed pair, as
+[Rotating a value the cluster reads](../../deploy/secret-rotation.md#rotating-a-value-the-cluster-reads)
+shows. Delete the old key with `b2 key delete` only after a weekly backup has completed with
+the new one.
 
 ### Step 2b: give the daily sweep a key that can extend retention
 

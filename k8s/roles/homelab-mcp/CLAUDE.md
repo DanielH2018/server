@@ -70,12 +70,9 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 - **The token Secret substitutes from `homelab-cluster-vars`.** `homelab_mcp_token` and
   `claude_ha_token` are `${<key>}` placeholders in the published render. Flux substitutes the
-  values from the `homelab-cluster-vars` Secret, which it decrypts from
-  `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
-  rotated value is live before homelab-mcp reconciles. A rotation reaches the cluster only
-  through `cluster_vars.py write`, which the operator runs after the hand rotation: both keys
-  are `assisted`-tier in `secrets/secret_rotation.yml`. The rotation rolls the pod through the
-  restart checksum.
+  values from the `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so
+  a rotated value is live before homelab-mcp reconciles, and the restart checksum rolls the
+  pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **A `homelab_mcp_token` rotation crosses two Kustomizations.** traefik's gate Secret
   matches the same token in the `homelab-mcp-local` router's `Authorization` header. One
   promotion carries both copies, but traefik's Kustomization applies the edge's copy and

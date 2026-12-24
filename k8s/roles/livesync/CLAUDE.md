@@ -46,11 +46,10 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   a Flux apply of a new class to the bound claim fails as immutable and writes the stateful hold.
 - **The CouchDB credentials Secret substitutes from `homelab-cluster-vars`.**
   `livesync_db_password` is a `${<key>}` placeholder in the published render. Flux substitutes
-  the value from the `homelab-cluster-vars` Secret, which it decrypts from
-  `secrets/cluster-vars.sops.env`. The Kustomization depends on `cluster-vars`, so a
-  rotated value is live before livesync reconciles. A rotation reaches the cluster only through
-  `cluster_vars.py write`, which only the operator runs, after a rotation. The renderer stamps a restart checksum on the
-  Deployment, so a changed value or a `local.ini` edit rolls the pod.
+  the value from the `homelab-cluster-vars` Secret. The Kustomization depends on
+  `cluster-vars`, so a rotated value is live before livesync reconciles. The renderer stamps a
+  restart checksum on the Deployment, so a changed value or a `local.ini` edit rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **Its snapshot, rollout and routes.** The `livesync-snapshot` Job takes the pre-apply
   snapshot, and the Kustomization's `wait` holds the rollout. The builder lists
   `ingressroute.yaml` in `OMITTED_DEFAULTS`, so the published render holds no

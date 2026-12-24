@@ -97,8 +97,8 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   `DECIDED:` marker in `defaults/main.yml`. `NEVER_SHED` names the tag, which is untiered.
 - **The credentials substitute from `homelab-cluster-vars`.** The three Secrets are
   `stringData:` whose values are the secret keys alone, and the `r2` BackupTarget URL holds one
-  (`${r2_bucket}`). A rotation reaches the cluster only through `cluster_vars.py write`
-  (operator-only). The regions are plain variables, so no filter runs over a secret.
+  (`${r2_bucket}`). `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has
+  the steps for a new value. The regions are plain variables, so no filter runs over a secret.
   `scripts/renderer/renderer_lib/secret_checks.py:PLACEHOLDER_KIND_EXEMPT` admits the bucket
   placeholder in a BackupTarget and nowhere else.
 - **B2's bucket is plaintext inventory, not SOPS.** The `default` URL renders

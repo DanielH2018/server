@@ -186,9 +186,9 @@ it to curl on stdin, so it reaches neither a URL nor argv.
 
 **It is the read-only key.** Uptime Robot issues a read-only API key (Dashboard → Integrations
 & API → API → Read-Only API Key) that serves every `get*` method and changes nothing. The
-account's main key can edit and delete monitors, which neither reader needs. To rotate it,
-follow `docs/deploy/secret-rotation.md`: `sops set` the value, run `cluster_vars.py write`
-(**operator-only**), and land the PR, which rolls monitor-bridge.
+account's main key can edit and delete monitors, which neither reader needs. To rotate it
+(**operator-only**), follow `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
+reads*. Landing the PR rolls monitor-bridge.
 
 Managing the monitors as code is a further step that nothing here takes. It would mean a
 declared monitor list and a reconcile script that writes to the console, which needs the main
