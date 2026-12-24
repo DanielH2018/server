@@ -7,35 +7,13 @@ Chrome is installed; a GitHub runner has one.
 
 import html
 import json
-import re
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 
+from _chrome import needs_chrome, page_result
 from test_deploy_ui_page_js import PAGE, STAGES, _change, _inflight, _row, _run
 
-CHROME = next(
-    (
-        found
-        for name in ("google-chrome", "chromium", "chromium-browser")
-        if (found := shutil.which(name))
-    ),
-    None,
-) or next(
-    (
-        str(shell)
-        for shell in sorted(
-            Path.home().glob(
-                ".cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"
-            )
-        )
-    ),
-    None,
-)
-
-pytestmark = pytest.mark.skipif(CHROME is None, reason="no Chrome is installed")
+pytestmark = needs_chrome
 
 UPRIGHT = ["360x740", "390x844", "430x932"]
 SIDEWAYS = ["740x360", "844x390", "932x430"]
@@ -116,19 +94,7 @@ def measured(tmp_path_factory) -> dict[str, dict]:
         " document.querySelector('pre').textContent = JSON.stringify(all); };</script>"
         + "".join(frames)
     )
-    assert CHROME
-    out = subprocess.run(
-        [CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--dump-dom"]
-        + [f"--user-data-dir={host.parent / 'profile'}", "--virtual-time-budget=2000"]
-        + [host.as_uri()],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=True,
-    )
-    found = re.search(r"<pre>(\{.*?\})</pre>", out.stdout, re.S)
-    assert found, out.stderr[-2000:]
-    return json.loads(html.unescape(found.group(1)))
+    return page_result(host)
 
 
 @pytest.mark.parametrize("size", [*UPRIGHT, *SIDEWAYS])

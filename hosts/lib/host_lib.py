@@ -2,7 +2,7 @@
 """Shared I/O-shell helpers for the host-run scripts.
 
 Used by the host components (checkout_sync.py, the builder, deploy_ui.py, renovate_notify.py,
-the renovate agent, the triage poller and runner, the fake-remux scripts), by the repo's own
+the renovate agent, the triage poller and runner, the mkv attachment repair), by the repo's own
 tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host package installs it once,
 at /usr/lib/homelab/host_lib.py, through the ``host-lib`` component, and each importing script
 does a ``sys.path.append("/usr/lib/homelab")`` after its own directory. deploy-ui keeps a copy

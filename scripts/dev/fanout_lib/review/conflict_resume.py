@@ -38,13 +38,18 @@ from functools import partial
 
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.brief import lands
-from dev.fanout_lib.land_result import reland_command
 from dev.fanout_lib.review.delta_confirm import split_confirmed
-from dev.fanout_lib.review.review_ci import land_draft, pr_head, server_lands
+from dev.fanout_lib.review.review_ci import (
+    land_draft,
+    left_to_a_person,
+    pr_head,
+    server_lands,
+)
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
     MERGE_CONFLICT,
     Landing,
+    left_reviewed,
     out_of_time,
 )
 from dev.fanout_lib.review.review_prompts import conflict_prompt, conflict_review_prompt
@@ -108,11 +113,8 @@ def _review(pipe: BatchRun, files: list[str], before: str, after: str) -> dict |
     if left is None:
         record.review_error = f"conflict review: {error}"
         why = f"the review of the conflict resolution did not complete ({error})"
-        return {
-            "type": "result",
-            "is_error": False,
-            "result": f"needs input: {why}, so the PR was not landed again.\n{record.pr}",
-        }
+        step = f"A person must review the resolution at head {after[:8]}"
+        return left_to_a_person(pipe, why, step)
     confirmed, unverified = split_confirmed(
         actionable(left), partial(pipe._read_at, after)
     )
@@ -134,18 +136,6 @@ def land_resolving(pipe: BatchRun) -> tuple[Landing, dict | None]:
     return resolve(pipe, landing)
 
 
-def _left_reviewed(pipe: BatchRun, after: str) -> dict:
-    """The report for a reviewed resolution that this pipeline does not land."""
-    record = pipe.record
-    number = record.pr.rstrip("/").rsplit("/", 1)[-1]
-    text = (
-        f"needs input: the conflict resolution of {record.pr} passed its review at head "
-        f"{after[:8]}, and the pipeline did not land it: {record.land_hold}. "
-        f"Land it with `{reland_command(number)}`."
-    )
-    return {"type": "result", "is_error": False, "result": f"{text}\n{record.pr}"}
-
-
 def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     """Resume the implementer once for the conflict `landing` ended on, review, and land again.
 
@@ -154,7 +144,7 @@ def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     last review read, and `pipe.session` the implementer's session.
 
     A PR this host's pipeline does not land (`review_ci.server_lands`) stops at its reviewed
-    head, and the report carries the command that lands it.
+    head, and the report says what comes next (`review_land.left_reviewed`).
 
     Returns the landing that ended last, and the `needs input:` report that ends the batch
     when one does; else None.
@@ -177,7 +167,9 @@ def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     if held:
         return landing, held
     if not lands(pipe.host, pipe.target.repo) and not server_lands(pipe, after):
-        return landing, _left_reviewed(pipe, after)
+        return landing, left_reviewed(
+            record.pr, "conflict resolution", after, record.land_hold
+        )
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     landing, stopped = land_draft(pipe)

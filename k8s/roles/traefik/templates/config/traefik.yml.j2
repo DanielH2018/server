@@ -118,13 +118,12 @@ accessLog:
 
 {% if traefik_k8s_manage_crowdsec %}
 experimental:
-  plugins:
-    bouncer:
-      moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
-      version: {{ traefik_k8s_bouncer_plugin_version }}
-  # A local plugin: nothing is downloaded. The key must match the Middleware's `plugin:` key and
-  # moduleName the manifest's `import` prefix; a mismatch disables every plugin.
+  # Local plugins only: Traefik downloads an entry under `plugins` at every start, and serves no
+  # route when that fails. Each key must match its Middleware's `plugin:` key and each moduleName
+  # the manifest's `import` prefix; a mismatch disables every plugin.
   localPlugins:
+    bouncer:
+      moduleName: {{ traefik_k8s_bouncer_plugin_module }}
     {{ traefik_k8s_realip_plugin_name }}:
       moduleName: {{ traefik_k8s_realip_plugin_module }}
 {% endif %}

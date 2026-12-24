@@ -201,7 +201,7 @@ LAND_REFUSED = (
 def test_a_land_sh_refusal_on_an_unmerged_pr_exits_as_a_refusal(tmp_path):
     rc, result = _main(tmp_path, _Run(GOOD, land_out=LAND_REFUSED, land_rc=1))
     assert rc == lander.REFUSED_EXIT
-    assert result.startswith("VERDICT: refused (PR #3340")
+    assert result.startswith("REFUSED: VERDICT: refused (PR #3340")
 
 
 @pytest.mark.parametrize(
@@ -215,8 +215,8 @@ def test_a_land_sh_refusal_on_an_unmerged_pr_exits_as_a_refusal(tmp_path):
 )
 def test_a_land_sh_refusal_on_a_merged_or_unread_pr_keeps_its_exit(tmp_path, rest_pr):
     run = _Run(GOOD, land_out=LAND_REFUSED, land_rc=1, rest_pr=rest_pr)
-    rc, _ = _main(tmp_path, run)
-    assert rc == 1
+    rc, result = _main(tmp_path, run)
+    assert rc == 1 and result.startswith("VERDICT: refused (")
 
 
 def test_a_land_sh_crash_on_an_unmerged_pr_keeps_its_exit(tmp_path):
@@ -227,8 +227,8 @@ def test_a_land_sh_crash_on_an_unmerged_pr_keeps_its_exit(tmp_path):
         '  File "land.py", line 332, in main\n'
         "KeyError: 'files'\n"
     )
-    rc, _ = _main(tmp_path, _Run(GOOD, land_out=out, land_rc=1))
-    assert rc == 1
+    rc, result = _main(tmp_path, _Run(GOOD, land_out=out, land_rc=1))
+    assert rc == 1 and result.startswith("VERDICT: refused (")
 
 
 def test_a_failure_after_the_merge_keeps_land_sh_s_exit(tmp_path):
@@ -267,7 +267,8 @@ def test_a_refusal_for_want_of_approval_says_why_it_was_needed(tmp_path):
     files = [{"status": "modified", "filename": f"hosts/{n}"} for n in "abcde"]
     run = _Run(GOOD, files=files, land_out=LAND_REFUSED, land_rc=1)
     rc, result = _main(tmp_path, run)
-    assert rc == lander.REFUSED_EXIT and result.startswith("VERDICT: refused (")
+    assert rc == lander.REFUSED_EXIT
+    assert result.startswith("REFUSED: VERDICT: refused (")
     assert "Needs approval: hosts/a is on the approval floor;" in result
     assert result.endswith("and 2 more\n") and result.count("\n") == 1
 

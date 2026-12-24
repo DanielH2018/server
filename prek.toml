@@ -25,19 +25,19 @@ rev = "v6.0.0"
 id = "trailing-whitespace"
 stages = ["pre-commit"]
 # A vendored upstream manifest is pinned byte for byte to a sha256, so no fixer may rewrite it.
-exclude = "^k8s/roles/[^/]+/files/upstream/"
+exclude = "^k8s/roles/[^/]+/files/(upstream|plugins)/"
 
 [[repos.hooks]]
 id = "end-of-file-fixer"
 stages = ["pre-commit"]
-exclude = "^k8s/roles/[^/]+/files/upstream/"
+exclude = "^k8s/roles/[^/]+/files/(upstream|plugins)/"
 
 [[repos.hooks]]
 id = "check-yaml"
 stages = ["pre-commit"]
 # Allowing multiple documents repo-wide would pass a stray `---` in every other file, so the one
 # stream is excluded.
-exclude = "^k8s/roles/(flux/files/gotk-components\\.yaml$|[^/]+/files/upstream/)"
+exclude = "^k8s/roles/(flux/files/gotk-components\\.yaml$|[^/]+/files/(upstream|plugins)/)"
 
 [[repos.hooks]]
 # Guards renovate.json (a syntax error there silently disables ALL dependency management)
@@ -61,7 +61,7 @@ stages = ["pre-commit"]
 id = "mixed-line-ending"
 stages = ["pre-commit"]
 args = ["--fix=lf"]
-exclude = "^k8s/roles/[^/]+/files/upstream/"
+exclude = "^k8s/roles/[^/]+/files/(upstream|plugins)/"
 
 # Secret scanning
 [[repos]]

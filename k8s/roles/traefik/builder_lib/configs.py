@@ -1,7 +1,17 @@
 """traefik's ConfigMaps and Secrets: static config, plugin source, tokens and the LiveSync gate."""
 
-from renderer.builders.payload import opaque_secret, payload, role_file
+from pathlib import Path
+
+from renderer.builders.payload import (
+    flat_key,
+    opaque_secret,
+    payload,
+    role_file,
+    role_file_base64,
+)
 from renderer.builders.role import Context, Manifest
+
+BOUNCER_SOURCE = "files/plugins/crowdsec-bouncer"
 
 # The log the crowdsec-agent sidecar tails, shared through the `traefik-logs` volume.
 LOG_DIRECTORY = "/var/log/traefik"
@@ -34,6 +44,30 @@ def realip_plugin(ctx: Context) -> Manifest:
                 ctx, "files/cloudflare-realip/traefik-plugin.yml"
             )
             + "\n",
+        },
+    }
+
+
+def bouncer_files(ctx: Context) -> list[str]:
+    """The path of each file of the bouncer plugin's source, relative to its module root."""
+    root = Path(ctx["role_path"]) / BOUNCER_SOURCE
+    return sorted(
+        p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()
+    )
+
+
+def bouncer_plugin(ctx: Context) -> Manifest:
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+            "name": "traefik-crowdsec-bouncer",
+            "namespace": ctx["k8s_namespace"],
+        },
+        # Not `data`: Flux substitutes into this tag, so a `${` in upstream's Go would change.
+        "binaryData": {
+            flat_key(path): role_file_base64(ctx, f"{BOUNCER_SOURCE}/{path}")
+            for path in bouncer_files(ctx)
         },
     }
 

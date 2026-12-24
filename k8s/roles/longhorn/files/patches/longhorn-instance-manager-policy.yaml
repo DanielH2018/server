@@ -1,8 +1,10 @@
 ---
 # Names the nodes as callers of the instance manager's iSCSI port. Each node's iscsid dials the engine on
 # its own node, so it arrives from that node's cni0 address (`k3s_cni0_gateways`).
+# Upstream ships no rule for this port, because Kubernetes always admits a pod's own node. The patch
+# states it so that an attach does not depend on how the CNI treats host traffic.
 # A list in a NetworkPolicy has no merge key, so the patch replaces `ingress` whole and carries
-# upstream's first rule unchanged.
+# upstream's rule unchanged.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

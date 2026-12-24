@@ -25,7 +25,7 @@ so each row names the section that holds its rules.
 | 3 | Merged agent work lands and deploys through a lander unit | [Landing through the lander](#landing-through-the-lander) | Done |
 | 4 | The phone host `claude-rc.service` runs as `claude` | [The phone host and `claude_code_user`](#the-phone-host-and-claude_code_user) | Built. daniel-box still runs it as `ubuntu`: `hosts/daniel-box/vars.yml:claude_code_user`. |
 | 5 | The homelab-ui login, the agent's browser, and a fan-out agent on daniel-server | [The fan-out agent on daniel-server](#the-fan-out-agent-on-daniel-server), [The homelab-ui login](#the-homelab-ui-login), [The agent's own browser](#the-agents-own-browser) | Built. Peer users were dropped. |
-| 6 | Retire Claude sessions as `ubuntu` | [Sessions that start as `claude`](#sessions-that-start-as-claude) | Plain `claude` in `~/server` starts as `claude` (dotfiles #853), and the caps render for both users. Background jobs and fan-out still start as `ubuntu`. |
+| 6 | Retire Claude sessions as `ubuntu` | [Sessions that start as `claude`](#sessions-that-start-as-claude) | Plain `claude` runs as the user who types it, and the dotfiles functions `claude-agents` and `claude-shell` start as `claude`. The caps render for both users. Background jobs and fan-out still start as `ubuntu`. |
 | 7 | A pre-merge dry run without secrets | [A pre-merge dry run](#a-pre-merge-dry-run) | Built. daniel-box's host package writes the agent's dry-run kubeconfig. |
 | Triage | A monitor alert starts an unattended run that diagnoses, fixes, lands and reports | [Alert-triggered triage](#alert-triggered-triage) | Slices 1 and 2 built: a run started by hand works on daniel-box, and the poller starts one when a routed alert fires. |
 
@@ -551,9 +551,10 @@ runs as `claude`:
 
 ## Sessions that start as `claude`
 
-Interactive sessions start as `claude` through two dotfiles functions. Plain `claude` typed in
-`~/server` routes there (dotfiles #853), `claude-ubuntu` bypasses it, and `claude-agents`
-runs `sudo machinectl shell claude@ /bin/bash -lc 'cd ~/server && exec claude agents "$@"'`. A
+Two dotfiles functions open a session as `claude`, each by name. `claude-agents`
+runs `sudo machinectl shell claude@ /bin/bash -lc 'cd ~/server && exec claude agents "$@"'`, and
+`claude-shell` opens a login shell in the agent's clone. Plain `claude` runs as the user who
+types it, in every directory. A
 `claude-agents` session runs in `user.slice/user-900.slice/session-<n>.scope` beside
 `claude-rc.service`, and the phone host still connects. daniel-server still runs sessions as
 `ubuntu`.

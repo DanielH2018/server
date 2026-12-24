@@ -10,9 +10,9 @@ run, after the review and its fix round.
 WHERE THE RUN COMES FROM. A batch that lands its PR lands it as a draft (`land_draft`):
 `land.sh` marks it ready, or a landing batch tests it with other drafts, so no run is spent
 before the landing (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
-batch's red run. Every daniel-box batch lands, and a daniel-server batch lands when
-`server_lands` passes it. A daniel-server batch the server lander's PR rule holds stays a
-draft with no run, and the server lander leaves it for a person, whose `land.sh` marks it ready
+batch's red run. A daniel-box batch lands unless the pipeline holds it, and a daniel-server
+batch lands when `server_lands` passes it too. A batch held for a person
+(`Record.person_lands`) stays a draft with no run, and that person's `land.sh` marks it ready
 at its turn. A batch held for another reason waits for its PR's own run here (`ready_gate`,
 then `ci_gate`).
 
@@ -62,7 +62,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 
-from dev.fanout_lib.land_result import FINISHED_VERDICTS
+from dev.fanout_lib.land_result import FINISHED_VERDICTS, reland_command
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.body_refs import pr_body
 from dev.fanout_lib.review.processes import Runner
@@ -76,7 +76,7 @@ from dev.fanout_lib.review.review_land import (
     login,
     out_of_time,
 )
-from dev.fanout_lib import operator_hold, own_surface
+from dev.fanout_lib import operator_hold, operator_waits, own_surface
 from dev.fanout_lib.review.review_prompts import ci_fix_prompt
 from dev.fanout_lib.review.review_record import Phase, Record
 from dev.fanout_lib.brief import drafts_pr, lands
@@ -427,10 +427,12 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
     except ValueError:
         pr = None
     record.person_lands = False
+    asks = operator_hold.hold("", record.operator_ask)
     if not isinstance(pr, dict):
-        record.land_hold = "the PR could not be read"
+        record.land_hold = operator_hold.first(asks, "the PR could not be read")
     elif str(pr.get("headRefOid") or "") != head:
-        record.land_hold = f"the head moved from {head[:8]}"
+        moved = f"the head moved from {head[:8]}"
+        record.land_hold = operator_hold.first(asks, moved)
     else:
         record.land_hold = own_surface.pr_problems(
             pr, pipe.batch, own_surface.live_testpaths_only, record.operator_ask
@@ -587,6 +589,39 @@ def operator_held(pipe: BatchRun) -> dict | None:
         return None
     record.land_hold = why
     return needs_input(record, f"{OPERATOR_ASK}: {why}")
+
+
+def left_to_a_person(pipe: BatchRun, why: str, step: str) -> dict:
+    """The `needs input:` report for a PR whose head no review vouches for.
+
+    It sets `record.land_hold`, and keeps this repo's PR a draft (`record.person_lands`). An
+    open operator question leads, and the report then names no landing command. A PR body
+    that could not be read may hold such a question, so that report names none either.
+
+    Args:
+        pipe: the batch.
+        why: what keeps the pipeline from landing the PR.
+        step: the sentence, without its full stop, that says what comes before the landing.
+    """
+    record = pipe.record
+    asks = operator_hold.hold(pr_body(pipe), record.operator_ask)
+    hold = record.land_hold = operator_hold.first(asks, why)
+    # The ready gate would start CI on a head no review read.
+    record.person_lands = pipe.target.is_server
+    if operator_waits.reason_of(hold) == "operator-step":
+        # The hold comes last, because `status_view.one_line` cuts what follows the question.
+        text = (
+            "pass its operator step to the operator before anyone lands it. "
+            f"{step}. The hold: {hold}"
+        )
+    elif asks == operator_hold.UNREAD:
+        text = f"{hold}. {step}. {asks}, so check it for an operator step before anyone lands it"
+    elif pipe.target.is_server:
+        number = record.pr.rstrip("/").rsplit("/", 1)[-1]
+        text = f"{hold}. {step}, then land it: `{reland_command(number)}`"
+    else:
+        text = f"{hold}. {step} before you land it"
+    return needs_input(record, text)
 
 
 def needs_input(record: Record, why: str) -> dict:
