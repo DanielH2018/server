@@ -486,11 +486,11 @@ npx wrangler login
 ```
 
 ```bash
-cd /home/ubuntu/server && npx wrangler r2 bucket lock add "$(sops -d --extract '["r2_bucket"]' secrets/secrets.yml)" etcd-snapshots-7d etcd-snapshots/ --retention-days 7
+cd /home/ubuntu/server && npx wrangler r2 bucket lock add "$(sops -d --extract '["r2_bucket"]' secrets/values/r2_bucket.sops.env)" etcd-snapshots-7d etcd-snapshots/ --retention-days 7
 ```
 
 ```bash
-cd /home/ubuntu/server && npx wrangler r2 bucket lock list "$(sops -d --extract '["r2_bucket"]' secrets/secrets.yml)"
+cd /home/ubuntu/server && npx wrangler r2 bucket lock list "$(sops -d --extract '["r2_bucket"]' secrets/values/r2_bucket.sops.env)"
 ```
 
 The list must show the one rule over `etcd-snapshots/`, for 7 days, and nothing over
