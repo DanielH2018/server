@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 
 NOTIFY_PREFIXES = ("script.bedroom_notify", "notify.mobile_app_")
 

@@ -4,7 +4,7 @@
    verdict REQUIRES outdoor air to be under the safe caps (pm_safe / pm10_safe) — so the system can
    never advise ventilating into unsafe air (the smoke guard). Args coerce inside (like lighting.jinja)
    so a caller may pass strings or numbers. Unavailable -> safe 'none'.
-   Unit-tested in tests/test_ventilation_macros.py. Tune the comfort band / cool delta / PM cap here.
+   Unit-tested in tests/climate/test_ventilation_macros.py. Tune the comfort band / cool delta / PM cap here.
    'stale' outranks 'cool' when both apply. #}
 {%- macro ventilation_advice(indoor_temp, outdoor_temp, indoor_pm, outdoor_pm, air_stale,
                              outdoor_pm10=0, comfort_lo=55, comfort_hi=78, cool_delta=5,
@@ -63,7 +63,7 @@
    Precedence is smoke > rain > cold: all three are reasons to close, so the most urgent one wins
    the message. The PM caps default to ventilation_advice's, so a window opened on advice is told
    to close on the same thresholds it was opened under — keep the two in step when tuning.
-   Unit-tested in tests/test_ventilation_macros.py. #}
+   Unit-tested in tests/climate/test_ventilation_macros.py. #}
 {%- macro close_window_advice(indoor_temp, outdoor_temp, outdoor_pm, raining,
                               outdoor_pm10=0, comfort_lo=55, indoor_floor=68,
                               pm_safe=25, pm10_safe=50) -%}

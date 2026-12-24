@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 
 TRACKER = "input_number.bedroom_light_expected_color_temp"
 LIGHTS = "light.bedroom_lights"

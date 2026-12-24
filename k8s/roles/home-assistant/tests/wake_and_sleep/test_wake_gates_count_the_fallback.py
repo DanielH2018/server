@@ -12,7 +12,7 @@ import yaml
 from fake_home import FakeHome
 from jinja_harness import render_macro, render_template
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 WINDOW_SENSOR = "binary_sensor.bedroom_in_wake_window"
 
 NOW = datetime(2026, 11, 13, 6, 20, tzinfo=timezone.utc)

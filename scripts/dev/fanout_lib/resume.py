@@ -337,7 +337,8 @@ def resumable(
             f"{b.host}:{detach.batch_log_path(b.worktree)} "
             f"or under {', '.join(str(d) for d in dirs)}, and its branch merges cleanly "
             f"with {SERVER_TARGET.base}; "
-            f"name the log with --log <path>, or land the PR with `{reland_command(pr)}`"
+            f"name the log with --log <path>, or land the PR with `{reland_command(pr)}` "
+            "once a person has cleared any hold in the batch's last report"
         )
     # A unit killed before it reports leaves the last run's report in place.
     if "Result=success" in head.splitlines() and sections.get("idle", "").strip():

@@ -4,6 +4,8 @@ from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import metrics_port
 
+# DECIDED: this role stays, because Homepage's Pi-hole tile reads its series through Prometheus.
+# No alert or dashboard names a `pihole_*` metric, so a search of those alone finds no reader.
 NAME = "pihole-exporter"
 # A `pihole_password` rotation rolls this pod.
 OUTSIDE_SECRETS = {"pihole-env": ["pihole_password"]}

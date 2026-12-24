@@ -11,7 +11,7 @@ import yaml
 
 from _k8s_render import pod_spec, rendered_role_docs
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 
 
 def _resync() -> dict:

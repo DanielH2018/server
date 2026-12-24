@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-ROLE = Path(__file__).resolve().parent.parent
+ROLE = Path(__file__).resolve().parents[2]
 
 MANIFEST_VERSION = "2026.12.3"
 MANIFEST_DEPENDENCIES = frozenset(

@@ -16,7 +16,8 @@ The repo prefers a rebase to a merge for a pushed PR branch, and auto mode clear
 what the rebase changed in the PR's own commits (`git range-diff`) as the `review-conflict`
 phase. `record.head` moves to the rebased head only once that review has read it. A
 confident finding of medium severity or worse holds the PR, as one left after the fix round
-does. A review that fails holds it too.
+does. A review that fails holds it too, and so do a unit killed before that review ended
+and a PR head that cannot be read after the resume.
 
 THE BOUND. One resume per batch, and only with `LAND_MARGIN_S` of run time left, checked
 before the resume and again before the re-land. A second conflict, too little time, a
@@ -158,9 +159,19 @@ def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
         return landing, _stopped(record.pr, landing, files, why)
     before = record.head
     prompt = conflict_prompt(record.pr, landing.line, files, pipe.target.base)
+    pipe.save_unreviewed("the conflict resolution")
     pipe._claude("conflict", pipe._resume(), prompt)
     after = pipe._git("rev-parse", "HEAD")
-    if after == before or pr_head(pipe.run, record.pr, pipe.target.repo) != after:
+    pushed = pr_head(pipe.run, record.pr, pipe.target.repo)
+    if after != before and not pushed:
+        why = (
+            "the PR's head could not be read after the conflict resume, so no review "
+            "read the resolution"
+        )
+        record.review_error = f"conflict review: {why}"
+        step = f"A person must review the resolution at head {after[:8]}"
+        return landing, left_to_a_person(pipe, why, step)
+    if after == before or pushed != after:
         why = "and the one resume for it pushed no new head"
         return landing, _stopped(record.pr, landing, files, why)
     held = _review(pipe, files, before, after)

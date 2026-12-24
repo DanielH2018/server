@@ -13,7 +13,7 @@ import yaml
 from jinja_harness import render_template
 
 LIGHTING = (
-    Path(__file__).resolve().parent.parent / "files" / "automations" / "lighting.yaml"
+    Path(__file__).resolve().parents[2] / "files" / "automations" / "lighting.yaml"
 )
 
 

@@ -37,10 +37,6 @@ def options_configmap(ctx: Context) -> Manifest:
         for outcome in ("succeeded", "errored", "cancelled")
     )
     options = (
-        "transfers:\n"
-        "  upload:\n"
-        f"    slots: {ctx['slskd_k8s_upload_slots']}\n"
-        f"    speed_limit: {ctx['slskd_k8s_upload_speed_limit_kib']}\n"
         "retention:\n"
         f"  search: {ctx['slskd_k8s_search_retention_minutes']}\n"
         "  transfers:\n"
@@ -73,7 +69,6 @@ def deployment(ctx: Context) -> Manifest:
     uid = ctx["slskd_k8s_uid"]
     downloads = ctx["slskd_k8s_downloads_dir"]
     incomplete = ctx["slskd_k8s_incomplete_dir"]
-    share = ctx["slskd_k8s_share_library"]
     torrents = {"name": "media", "mountPath": "/data/torrents", "subPath": "torrents"}
     tz = {"name": "TZ", "value": ctx["tz"]}
     soularr_resources = workload.container_resources(
@@ -126,7 +121,6 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "SLSKD_CONFIG", "value": "/etc/slskd/slskd.yml"},
             {"name": "SLSKD_DOWNLOADS_DIR", "value": downloads},
             {"name": "SLSKD_INCOMPLETE_DIR", "value": incomplete},
-            *([{"name": "SLSKD_SHARED_DIR", "value": "/music"}] if share else []),
             tz,
         ],
         "volumeMounts": [
@@ -136,21 +130,8 @@ def deployment(ctx: Context) -> Manifest:
             # DOTNET_BUNDLE_EXTRACT_BASE_DIR, which the image sets to /.net on the root.
             {"name": "slskd-bundle", "mountPath": "/.net"},
             {"name": "slskd-tmp", "mountPath": "/tmp"},
-            # torrents/ only, as qbittorrent mounts it: slskd needs no write access to the
-            # library.
+            # torrents/ only, as qbittorrent mounts it: slskd needs no access to the library.
             torrents,
-            *(
-                [
-                    {
-                        "name": "media",
-                        "mountPath": "/music",
-                        "subPath": "media/music",
-                        "readOnly": True,
-                    }
-                ]
-                if share
-                else []
-            ),
         ],
         "readinessProbe": {
             "tcpSocket": {"port": port},

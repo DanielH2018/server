@@ -8,7 +8,7 @@ import yaml
 from jinja_harness import render_macro, render_template
 
 NOTIFY = "notify.jinja"
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 
 HELD = {
     "window_advice": {"title": "Open a window?", "message": "Air's stale"},

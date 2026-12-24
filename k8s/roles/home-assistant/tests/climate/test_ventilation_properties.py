@@ -1,7 +1,7 @@
 """The open and close window advice agree, a smoke verdict names its pollutants, and a spell
 ends only on complete readings.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_ventilation_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/climate/test_ventilation_properties.py
 """
 
 from hypothesis import given

@@ -18,7 +18,7 @@ import yaml
 from fake_home import GROUP, LAMP, FakeHome, automation
 
 SCRIPTS = (
-    Path(__file__).resolve().parent.parent / "files" / "scripts" / "wake-and-sleep.yaml"
+    Path(__file__).resolve().parents[2] / "files" / "scripts" / "wake-and-sleep.yaml"
 )
 
 

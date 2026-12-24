@@ -93,6 +93,34 @@ def _fs_group_walk_offence(role: str, context: dict) -> str | None:
     )
 
 
+def _slskd_deployment(role: str, tpl: str, doc: dict):
+    if role == "slskd" and doc.get("kind") == "Deployment":
+        yield doc["metadata"]["name"], doc
+
+
+def _library_write_offence(role: str, doc: dict) -> str | None:
+    spec = pod_spec(doc)
+    for container in [*spec.get("initContainers", []), *spec["containers"]]:
+        for mount in container.get("volumeMounts", []):
+            if (
+                mount["name"] == "media"
+                and not mount.get("readOnly")
+                and mount.get("subPath") != "torrents"
+            ):
+                return (
+                    f"{container['name']} can write {mount.get('subPath', 'all')!r} of the "
+                    "media volume, not `torrents` alone"
+                )
+    return None
+
+
+def _slskd_pod(**media_mount: str | bool) -> dict:
+    """An slskd Deployment whose one container mounts the media volume as given."""
+    mount = {"name": "media", "mountPath": "/data", **media_mount}
+    container = {"name": "slskd", "volumeMounts": [mount]}
+    return {"spec": {"template": {"spec": {"containers": [container]}}}}
+
+
 VOLUME_PROPERTIES = (
     Property(
         name="pods-with-fsgroup-skip-the-ownership-walk",
@@ -143,5 +171,20 @@ VOLUME_PROPERTIES = (
             ),
         ),
         must_find=PIHOLE_INSTANCES,
+    ),
+    Property(
+        name="slskd-writes-only-torrents-on-the-media-volume",
+        reason=(
+            "slskd and Soularr handle files from strangers on the Soulseek network. They need "
+            "`torrents/` of the shared `media-data` volume, where downloads land, and Lidarr "
+            "does the import. A mount without that subPath lets either one change or delete "
+            "the library, which nothing backs up."
+        ),
+        select=_slskd_deployment,
+        offence=_library_write_offence,
+        red=("slskd", _slskd_pod()),
+        green=("slskd", _slskd_pod(subPath="torrents")),
+        more_red=(("slskd", _slskd_pod(subPath="media/music")),),
+        must_find=frozenset({"slskd"}),
     ),
 )

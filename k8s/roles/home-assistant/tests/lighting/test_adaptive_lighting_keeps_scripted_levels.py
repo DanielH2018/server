@@ -15,7 +15,7 @@ import yaml
 from fake_home import AL, LAMP, LEFT, OFF, RIGHT, FakeHome, automation
 from jinja_harness import render_template
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 LIGHTS = "light.bedroom_lights"
 COLORS = {"color_temp_kelvin", "rgb_color"}
 

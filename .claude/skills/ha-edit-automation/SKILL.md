@@ -47,11 +47,11 @@ and time reads (`states()`, `now()`) stay in the YAML caller and are passed in a
 1. Add/extend the macro in `custom_templates/fan.jinja` / `lighting.jinja` (or a new `*.jinja` —
    a new file also goes in `home_assistant_template_files` in `defaults/main.yml`; the validator fails until it does,
    `scripts/home_assistant/tests/test_validate_ha_config.py::test_template_file_list_flags_unlisted_macro`).
-2. Add a test in `tests/` (e.g. `test_fan_macros.py`, `test_lighting_macros.py`) via the
+2. Add a test in its subject's group under `tests/` (e.g. `climate/test_fan_macros.py`, `lighting/test_lighting_macros.py`) via the
    `jinja_harness.py` env
-   (`k8s/roles/home-assistant/tests/test_macro_coverage.py::test_every_macro_has_a_test`). **HA's `round` is banker's rounding** (`forgiving_round`, half-to-even)
+   (`k8s/roles/home-assistant/tests/harness/test_macro_coverage.py::test_every_macro_has_a_test`). **HA's `round` is banker's rounding** (`forgiving_round`, half-to-even)
    — the harness mirrors it
-   (`k8s/roles/home-assistant/tests/test_ha_round_semantics.py::test_half_rounds_to_even_not_away_from_zero`) and the fan curve hits `.5` midpoints by design, so test the midpoints.
+   (`k8s/roles/home-assistant/tests/harness/test_ha_round_semantics.py::test_half_rounds_to_even_not_away_from_zero`) and the fan curve hits `.5` midpoints by design, so test the midpoints.
 3. Import the macro from the YAML caller; don't duplicate the formula anywhere.
 
 Keep cross-cutting logic single-sourced: the lux gate lives **only** in
@@ -177,7 +177,7 @@ REST API with the `claude_ha_token` (`scripts/diagnostics/probe_lib/ha.py:ha_tok
   trace. Traces are in-memory and wiped on every HA restart, and an automation whose trigger
   NEVER matched leaves no trace — for that case use `ha get logbook/<entity>` + `last_triggered`.
   The logbook is empty for the high-churn automations `configuration.yaml`'s `recorder:` excludes
-  (`k8s/roles/home-assistant/tests/test_recorder_keeps_automation_attribution.py::test_no_automation_or_script_domain_exclude`).
+  (`k8s/roles/home-assistant/tests/ha_config/test_recorder_keeps_automation_attribution.py::test_no_automation_or_script_domain_exclude`).
 - **Live error log:** `probe.py ha get error_log` — catches a template that parsed structurally
   but throws at render time, or an integration that failed to set up.
 

@@ -10,7 +10,7 @@
    Home Assistant fault that can stop other alerts) and `away_only` (only an absent person can
    act on it). `pierce` pushes whatever the class.
 
-   Pure (values in, token out); tested in tests/test_notify_macros.py. #}
+   Pure (values in, token out); tested in tests/alerts/test_notify_macros.py. #}
 {%- macro notify_route(away, alert_class, pierce, recovery) -%}
 {%- set can_wait = (alert_class | string) in ['comfort', 'upkeep'] -%}
 {%- if not (away | bool) or (pierce | bool) or not can_wait -%}
