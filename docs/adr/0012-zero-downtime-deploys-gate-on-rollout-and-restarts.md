@@ -3,7 +3,8 @@ id: "0012"
 title: A deploy is not finished until the rollout completes and the pod stays up
 status: Accepted
 date: 2026-08-20
-governs: []
+governs:
+  - "scripts/renderer/job_files/flux_soak.py#waits only while a gated alert is pending"
 ---
 
 # ADR-0012: A deploy is not finished until the rollout completes and the pod stays up
@@ -133,6 +134,7 @@ statements below, because every k8s `containers_list` entry is Flux-owned and
 
 ## Governs
 
-No single line. `governs:` is empty. The Ansible gate lives in `scripts/diagnostics/probe.py health`
+`governs:` names one marker, the one on the soak's wait past W. The gates themselves have no
+single line. The Ansible gate lives in `scripts/diagnostics/probe.py health`
 and in the shared rollout tasks. The Flux gate lives in
 `k8s/roles/manifests/files/flux_soak.py` and in `promote.py verify`.
