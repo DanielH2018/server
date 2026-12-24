@@ -56,7 +56,7 @@ def test_the_census_credits_a_role_rendering_the_secret_out_of_another_roles_fil
 
 def test_the_census_names_the_pi_package_as_a_consumer_of_autoheals_webhook():
     """daniel-pi counts because its compose component declares the key in its `outputs`. Without it
-    the operator would never be told to run `host_secrets.py sync`."""
+    `secret.py set` would encrypt the file for the cluster alone, and the Pi could not open it."""
     consumers = tree_consumers("monitor_discord_webhook_url")
 
     assert consumers["daniel-pi"] == "host"
@@ -64,14 +64,14 @@ def test_the_census_names_the_pi_package_as_a_consumer_of_autoheals_webhook():
 
 
 def test_the_repair_commands_give_the_operator_only_sync_and_the_package_path():
-    commands = consumer_commands("monitor_discord_webhook_url")
+    commands = consumer_commands("deploy_ui_proxy_key")
 
     (sync,) = [c for c in commands if "host_secrets.py sync" in c]
     assert sync.startswith(
-        "`uv run python scripts/secrets_mgmt/host_secrets.py sync daniel-pi`"
+        "`uv run python scripts/secrets_mgmt/host_secrets.py sync daniel-box`"
     )
     assert "operator-only" in sync
-    assert "`hosts/daniel-pi/package.yml`" in sync
+    assert "`hosts/daniel-box/package.yml`" in sync
 
 
 def test_the_census_separates_the_host_plane_from_the_k8s_plane():
@@ -79,21 +79,21 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
 
     assert consumers["daniel-box"] == "host", (
         "daniel-box's mkv-attachment-repair is a host-plane consumer, which Flux cannot reach; if it "
-        "stops being classified as a host package, the census stops sending the operator to "
-        "`host_secrets.py sync`"
+        "stops being classified as a host package, `secret.py set` stops encrypting the file for "
+        "daniel-box"
     )
     assert consumers["autofix-bridge"] == "k8s"
 
 
 def test_the_repair_commands_route_each_plane_to_the_path_that_reaches_it():
-    commands = consumer_commands("arr_discord_webhook_url")
+    commands = consumer_commands("deploy_ui_proxy_key")
 
     host_cmd = [c for c in commands if "host_secrets.py sync" in c]
     flux_cmd = [c for c in commands if "is a k8s entry, so Flux applies it" in c]
 
     assert len(host_cmd) == 1
     assert "sync daniel-box" in host_cmd[0]
-    assert any(c.startswith("autofix-bridge is a k8s entry") for c in flux_cmd)
+    assert any(c.startswith("traefik is a k8s entry") for c in flux_cmd)
     assert not any("ansible-playbook" in c for c in commands)
 
 

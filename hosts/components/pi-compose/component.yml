@@ -15,7 +15,6 @@
 # The `outputs:` entry below is the Compose env file. Autoheal's webhook is the one secret a compose
 # file reads. The includes carry `env_file:` and `keys:` lists exactly
 # the secrets the compose files read.
-# The Pi's SOPS file must hold each key: the operator runs `host_secrets.py sync daniel-pi`.
 compose: services
 outputs:
   - src: compose.env.j2

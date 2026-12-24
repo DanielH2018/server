@@ -35,9 +35,7 @@ PACKAGE = f"hosts/{HOST}/package.yml"
 
 # The equality fails until a new member is named, so the live check can never pass over an empty
 # set.
-LIVE_HOST_FILES: frozenset[str] = frozenset(
-    {"daniel-server", "daniel-pi", "daniel-box"}
-)
+LIVE_HOST_FILES: frozenset[str] = frozenset({"daniel-box"})
 
 
 def enc(tag: str) -> str:

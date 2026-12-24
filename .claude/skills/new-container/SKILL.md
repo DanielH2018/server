@@ -70,8 +70,8 @@ example.
 **A secret**
 - Reference it in the compose file as `${<key>}`, add the key to `keys:` on the `compose.env`
   output in `hosts/components/pi-compose/component.yml`, and give the include `env_file:`.
-- **Operator-only:** run `host_secrets.py sync daniel-pi` and commit the Pi's SOPS file. An
-  agent never decrypts a secret.
+- **Operator-only:** once the tree names the key, run `secret.py set <key>`, which prompts for
+  the value and encrypts its file under `secrets/values/` for the Pi. Commit that file.
 
 **Check before committing**
 - `uv run python scripts/validate/render_templates.py -v` renders every `compose_services`
