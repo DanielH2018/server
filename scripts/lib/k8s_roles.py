@@ -286,6 +286,9 @@ class RoleDefaults:
             snapshots before each apply. A non-empty tuple calls for `<tag>-snapshot`
             (D5.2a), so `digests.json`'s `claims` and the publish census
             (`deploy_tools/bundle_census.py`) read this one field.
+        snapshot_migrators: `flux_snapshot_migrators`, each snapshot claim whose data another
+            pod migrates over the network, mapped to the container that does. The snapshot
+            Job records that container's image as the claim's app image.
         health_check_exprs: `flux_health_check_exprs`, written as `spec.healthCheckExprs` on
             `<tag>` alone (H6.1b).
         prepull_timeout: `flux_prepull_timeout`, which alone calls for `<tag>-prepull` and
@@ -305,6 +308,7 @@ class RoleDefaults:
     suspend: bool = False
     timeout: str | None = None
     snapshot_pvcs: tuple[str, ...] = ()
+    snapshot_migrators: dict[str, str] = dataclasses.field(default_factory=dict)
     health_check_exprs: tuple[dict, ...] = ()
     prepull_timeout: str | None = None
     prepull_workloads: tuple[str, ...] | None = None
@@ -363,6 +367,24 @@ def _snapshot_pvcs(defaults: JsonObject) -> tuple[str, ...]:
             f"k8s_autodeploy_snapshot_pvcs is {value!r}, not a literal list"
         )
     return tuple(sorted(str(claim) for claim in value or []))
+
+
+def _snapshot_migrators(defaults: JsonObject) -> dict[str, str]:
+    value = defaults.get("flux_snapshot_migrators")
+    if value is None:
+        return {}
+    claims = _snapshot_pvcs(defaults)
+    if not (
+        isinstance(value, dict)
+        and value
+        and all(claim in claims for claim in value)
+        and all(isinstance(name, str) and name for name in value.values())
+    ):
+        raise RoleDefaultsError(
+            f"flux_snapshot_migrators is {value!r}, not a non-empty mapping of claims in "
+            "k8s_autodeploy_snapshot_pvcs to container names"
+        )
+    return {str(claim): str(name) for claim, name in value.items()}
 
 
 def _health_check_exprs(defaults: JsonObject) -> tuple[dict, ...]:
@@ -496,6 +518,7 @@ def _role_defaults(roles: Path, tag: str) -> RoleDefaults:
         suspend=_bool(defaults, "flux_suspend", False),
         timeout=own_timeout or _rollout_timeout(roles / tag),
         snapshot_pvcs=_snapshot_pvcs(defaults),
+        snapshot_migrators=_snapshot_migrators(defaults),
         health_check_exprs=_health_check_exprs(defaults),
         prepull_timeout=_duration(
             defaults, "flux_prepull_timeout", "3600s", WHOLE_DURATION
@@ -513,7 +536,8 @@ def role_defaults(
 
     A value must be a literal: a bool for `flux_prune` and `flux_suspend`, a Go duration
     for either timeout and a whole h/m/s one for `flux_prepull_timeout`, a list for
-    `k8s_autodeploy_snapshot_pvcs`, a list of CustomHealthCheck mappings for
+    `k8s_autodeploy_snapshot_pvcs`, a mapping of those claims to container names for
+    `flux_snapshot_migrators`, a list of CustomHealthCheck mappings for
     `flux_health_check_exprs`, a non-empty list of names for `flux_prepull_workloads` and
     `flux_verify_after`, and a mapping of gate classes for `flux_cronjob_gates`. A Jinja expression is a
     problem rather than a guess, and its tag is left out of the mapping.

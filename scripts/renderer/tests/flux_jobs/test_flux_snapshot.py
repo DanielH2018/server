@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import pytest
 
 import flux_snapshot
+from backup import volume_revert
 from renderer.renderer_lib.snapshot import rbac
 from flux_job_kube import Kube
 from flux_snapshot import Claim, Config, Failed
@@ -22,6 +23,8 @@ from flux_snapshot import Claim, Config, Failed
 TAG = "sonarr"
 DIGEST8 = "0a1b2c3d"
 TOKEN = "20261016120000"
+# The app image being deployed, and the one before the app's last update.
+IMAGE, OLDER = "sonarr:5@sha256:bb", "sonarr:4@sha256:aa"
 LONGHORN = "/apis/longhorn.io/v1beta2/namespaces/longhorn-system"
 KUSTOMIZATION = (
     f"/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/{TAG}"
@@ -47,6 +50,7 @@ class World:
         self.snapshots: dict[str, dict] = {}
         self.becomes_ready = True
         self.snapshot_read_status = 200
+        self.patch_status = 200
         self.listing_hides: set[str] = set()
         # The answers the next snapshot listings get in place of the list.
         self.listing_fails: list[int] = []
@@ -64,9 +68,16 @@ class World:
             {"id": _pvc_id(n), "v": "v1"} for n in names
         ]
 
-    def snapshot(self, name: str, volume: str, created: str, removed=False, size=0):
+    def snapshot(
+        self, name: str, volume: str, created: str, removed=False, size=0, image=""
+    ):
+        annotations = {flux_snapshot.IMAGE_ANNOTATION: image} if image else {}
         self.snapshots[name] = {
-            "metadata": {"name": name, "creationTimestamp": created},
+            "metadata": {
+                "name": name,
+                "creationTimestamp": created,
+                "annotations": annotations,
+            },
             "spec": {"volume": volume},
             "status": {"readyToUse": not removed, "markRemoved": removed, "size": size},
         }
@@ -107,6 +118,9 @@ class World:
             if name in self.snapshots:
                 return 409, {"message": "already exists"}
             self.snapshot(name, body["spec"]["volume"], "2026-10-16T12:00:00Z")
+            self.snapshots[name]["metadata"]["annotations"] = body["metadata"].get(
+                "annotations", {}
+            )
             self.snapshots[name]["status"]["readyToUse"] = self.becomes_ready
             return 201, self.snapshots[name]
         if path.startswith(f"{LONGHORN}/snapshots/"):
@@ -115,6 +129,12 @@ class World:
                 return 404, {}
             if method == "GET" and self.snapshot_read_status != 200:
                 return self.snapshot_read_status, {"message": "forbidden"}
+            if method == "PATCH":
+                if self.patch_status != 200:
+                    return self.patch_status, {"message": "refused"}
+                assert body is not None
+                found = self.snapshots[name]["metadata"]["annotations"]
+                found.update(body["metadata"]["annotations"])
             if method == "DELETE":
                 self.snapshots[name]["status"]["markRemoved"] = True
             return 200, self.snapshots[name]
@@ -137,7 +157,7 @@ def world():
             self.end_headers()
             self.wfile.write(raw)
 
-        do_GET = do_POST = do_DELETE = _serve
+        do_GET = do_POST = do_PATCH = do_DELETE = _serve
 
         def log_message(self, format, *args):
             pass
@@ -165,7 +185,9 @@ class Clock:
 
 def _run(world: World, *claims: str, retain: int = 3) -> list[str]:
     """Run the Job over `claims` in `media`; return what it logged."""
-    cfg = Config(TAG, DIGEST8, tuple(Claim(c, "media") for c in claims), retain, 120, 2)
+    cfg = Config(
+        TAG, DIGEST8, tuple(Claim(c, "media", IMAGE) for c in claims), retain, 120, 2
+    )
     clock, logged = Clock(), []
     flux_snapshot.run(
         Kube(world.base, "token"),
@@ -182,13 +204,19 @@ def _name(claim: str) -> str:
     return flux_snapshot.snapshot_name(TAG, DIGEST8, claim, TOKEN)
 
 
-def _old(world: World, claim: str, *stamps: str, removed: str = "") -> list[str]:
+def _old(
+    world: World, claim: str, *stamps: str, removed: str = "", image: str = ""
+) -> list[str]:
     """Earlier runs' snapshots of `claim`, one per creation time; the `removed` one markRemoved."""
     names = []
     for stamp in stamps:
         name = f"autodeploy-{TAG}-ffffffff-config-{stamp.replace('-', '')}"
         world.snapshot(
-            name, f"pvc-{claim}", f"{stamp}T00:00:00Z", removed=stamp == removed
+            name,
+            f"pvc-{claim}",
+            f"{stamp}T00:00:00Z",
+            removed=stamp == removed,
+            image=image,
         )
         names.append(name)
     return names
@@ -228,6 +256,39 @@ def test_an_existing_snapshot_of_the_same_name_fails_and_is_not_adopted(world):
     assert world.methods("DELETE") == []
 
 
+def _recorded(world: World, name: str) -> str | None:
+    """The app image the snapshot `name` records."""
+    annotations = world.snapshots[name]["metadata"]["annotations"]
+    return annotations.get(flux_snapshot.IMAGE_ANNOTATION)
+
+
+def test_a_config_only_revision_leaves_the_copy_from_before_the_last_update(world):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
+    world.claim("sonarr-config")
+    [earlier] = _old(world, "sonarr-config", "2026-10-01", image=OLDER)
+    before_update, middle, newest = _old(
+        world, "sonarr-config", "2026-10-02", "2026-10-03", "2026-10-04", image=IMAGE
+    )
+    _run(world, "sonarr-config")
+    assert world.methods("DELETE") == [
+        f"{LONGHORN}/snapshots/{name}" for name in (earlier, middle)
+    ]
+    assert _recorded(world, _name("sonarr-config")) == IMAGE
+    assert not world.snapshots[before_update]["status"]["markRemoved"]
+    assert not world.snapshots[newest]["status"]["markRemoved"]
+
+
+def test_the_revert_finds_this_revisions_copy_beside_the_spared_one(world):
+    world.claim("sonarr-config")
+    _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03", image=IMAGE)
+    _run(world, "sonarr-config")
+    assert volume_revert.newest_snapshot(
+        list(world.snapshots.values()),
+        "pvc-sonarr-config",
+        volume_revert.snapshot_prefix(TAG, DIGEST8, "sonarr-config"),
+    ) == _name("sonarr-config")
+
+
 def _same_version(world: World, claim: str) -> str:
     """A ready snapshot of `claim` from an earlier run at `DIGEST8`, newer than every `_old` one."""
     name = flux_snapshot.snapshot_name(TAG, DIGEST8, claim, "20261015000000")
@@ -245,6 +306,26 @@ def test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned(worl
         f"media/sonarr-config: kept {kept}, taken before this same version"
     ]
     assert world.methods("POST") == world.methods("DELETE") == []
+
+
+def test_a_kept_snapshot_that_records_no_image_gets_this_revisions(world):
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
+    world.claim("sonarr-config")
+    older = _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
+    kept = _same_version(world, "sonarr-config")
+    _run(world, "sonarr-config")
+    assert _recorded(world, kept) == IMAGE
+    assert [_recorded(world, name) for name in older] == [None, None, None]
+    assert world.methods("POST") == world.methods("DELETE") == []
+
+
+@pytest.mark.parametrize("failure", [403, CUT_OFF])
+def test_an_image_that_cannot_be_recorded_does_not_stop_the_deploy(world, failure):
+    world.claim("sonarr-config")
+    kept = _same_version(world, "sonarr-config")
+    world.patch_status = failure
+    logged = _run(world, "sonarr-config")
+    assert logged[-1].startswith(f"{kept} does not record its app image: ")
 
 
 def test_a_kept_snapshot_passes_a_volume_at_its_cap(world):
@@ -297,26 +378,28 @@ def test_a_list_still_unreadable_at_the_prune_fails_and_deletes_nothing(world):
 def test_a_mark_removed_snapshot_does_not_count_toward_retention(world):
     # fact: k8s/roles/volume-snapshot/CLAUDE.md#Pruning is asynchronous, and a lingering CR is normal
     world.claim("sonarr-config")
-    # Retain 3: this run's plus two older live ones. The markRemoved CR sits between them, so
-    # counting it would push one more live snapshot out of the window.
-    oldest, *_ = _old(
+    # Retain 3: this run's, the newest older live one and the oldest. The markRemoved CR sits
+    # between the first two, so counting it would push one more live snapshot out of the window.
+    _, second, *_ = _old(
         world,
         "sonarr-config",
         "2026-10-01",
         "2026-10-02",
         "2026-10-03",
         "2026-10-04",
-        removed="2026-10-03",
+        removed="2026-10-04",
     )
     _run(world, "sonarr-config", retain=3)
-    assert world.methods("DELETE") == [f"{LONGHORN}/snapshots/{oldest}"]
+    assert world.methods("DELETE") == [f"{LONGHORN}/snapshots/{second}"]
 
 
-def test_a_retain_below_two_still_keeps_two(world):
+def test_a_retain_below_three_still_keeps_three(world):
     world.claim("sonarr-config")
-    oldest, _ = _old(world, "sonarr-config", "2026-10-01", "2026-10-02")
+    _, middle, _ = _old(
+        world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03"
+    )
     _run(world, "sonarr-config", retain=0)
-    assert world.methods("DELETE") == [f"{LONGHORN}/snapshots/{oldest}"]
+    assert world.methods("DELETE") == [f"{LONGHORN}/snapshots/{middle}"]
 
 
 def test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted(world):
@@ -411,7 +494,7 @@ def test_a_refused_snapshot_read_fails_at_once_naming_the_status(world):
     assert world.methods("DELETE") == []
 
 
-_VERBS = {"POST": "create", "DELETE": "delete"}
+_VERBS = {"POST": "create", "PATCH": "patch", "DELETE": "delete"}
 
 
 def _request(method: str, path: str) -> tuple[str, str, str | None, str, str | None]:
@@ -448,25 +531,29 @@ def _uncovered(calls, docs) -> set[tuple]:
     return missing
 
 
+_CLAIMS = ("sonarr-config", "sonarr-logs")
+
+
 def _every_call(world: World) -> list[tuple[str, str]]:
-    """A run that makes every kind of call the script has: read, cap list, create, prune."""
-    world.inventory("sonarr-config")
+    """A run that makes every kind of call the script has: read, cap list, create, prune, record."""
     world.claim("sonarr-config")
+    world.claim("sonarr-logs")
+    _same_version(world, "sonarr-logs")
     world.caps["pvc-sonarr-config"] = str(10**12)
     _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
-    _run(world, "sonarr-config")
-    assert {m for m, _ in world.calls} == {"GET", "POST", "DELETE"}
+    _run(world, *_CLAIMS)
+    assert {m for m, _ in world.calls} == {"GET", "POST", "PATCH", "DELETE"}
     return world.calls
 
 
 def test_the_rendered_rbac_grants_every_call_the_script_makes(world):
     calls = _every_call(world)
-    assert _uncovered(calls, rbac(TAG, {"sonarr-config": "media"})) == set()
+    assert _uncovered(calls, rbac(TAG, _CLAIMS)) == set()
 
 
 def test_rbac_without_the_snapshot_get_leaves_the_readiness_read_uncovered(world):
     calls = _every_call(world)
-    docs = rbac(TAG, {"sonarr-config": "media"})
+    docs = rbac(TAG, _CLAIMS)
     for role in docs:
         for rule in role.get("rules") or []:
             if rule["resources"] == ["snapshots"]:

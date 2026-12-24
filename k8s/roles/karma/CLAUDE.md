@@ -45,6 +45,15 @@ See repo-root `CLAUDE.md` for shared conventions.
   and `paged_by` alerts), **and the `email` receiver.** Every email route continues from a
   discord route, so a critical would otherwise show twice, once per receiver. The Watchdog is
   a healthcheck filter: Karma hides it, and shows an error when it stops firing.
+- **The alert history graph queries Prometheus through its Service.** Prometheus stamps its pod
+  name on each alert's source link, so `history.rewrite` in the config replaces that address, and
+  `k8s/roles/netpol-baseline/builder.py:prometheus_callers` admits Karma.
+  - The graph counts re-fires, not firing time: Karma queries `changes(ALERTS_FOR_STATE[1h])`.
+    An alert that fired once and stayed up shows an empty graph.
+  - A Loki alert shows one red error bar, and Karma logs `History query failed` for it. Loki's
+    ruler stamps a relative `/explore` link and serves no Prometheus API there. Rewriting that
+    link to an empty `uri` skips the lookup but draws an empty graph, which reads as "never
+    fired".
 - **Homepage's Karma tile reads `/alerts.json` in-cluster** with the default filters copied
   into each request. The `homepage_widget: true` key on the karma entry admits homepage
   through Karma's fence. Karma proxies silence writes, so that fence also gives homepage a

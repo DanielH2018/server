@@ -8,19 +8,25 @@ cap before any snapshot is created, so a failing claim leaves nothing behind. Th
 creates `autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that
 claim's `autodeploy-<tag>-` snapshots down to the retention window.
 
+Each snapshot records the app image of the revision it precedes, in the annotation
+`IMAGE_ANNOTATION`. The prune reads it to spare the snapshot from before the app's last update,
+which takes one of the window's places (`retained`).
+
 A claim whose newest `autodeploy-<tag>-` snapshot is ready and carries this revision's
 `<digest8>` keeps it: the Job creates and prunes nothing for that claim, and no cap can fail it.
-So a run that only a change to this script or its image started costs no recovery point. When
-the snapshot list cannot be read, every claim takes a snapshot.
+So a run that only a change to this script or its image started costs no recovery point. A kept
+snapshot that does not record this revision's app image gets the annotation: the same
+`<digest8>` is the same manifests, so the image is known. When the snapshot list cannot be
+read, every claim takes a snapshot.
 
 A claim whose PVC is absent live is new in this revision when `<tag>`'s `status.inventory`
 does not list it, because `<tag>` has never applied it and it holds no data. The Job skips it
 and logs the skip. A PVC the inventory lists and the cluster lacks fails the Job, naming it.
 
 The Job's environment carries the inputs, and its spec digest covers them:
-`SNAPSHOT_TAG`, `SNAPSHOT_DIGEST8`, `SNAPSHOT_CLAIMS` (a JSON list of `{name, namespace}`),
-`SNAPSHOT_RETAIN`, `SNAPSHOT_TIMEOUT` and `SNAPSHOT_POLL`, the last two in seconds. It reaches
-the API server with the pod's ServiceAccount token, through `flux_job_kube`, and the API
+`SNAPSHOT_TAG`, `SNAPSHOT_DIGEST8`, `SNAPSHOT_CLAIMS` (a JSON list of
+`{name, namespace, image}`), `SNAPSHOT_RETAIN`, `SNAPSHOT_TIMEOUT` and `SNAPSHOT_POLL`, the last
+two in seconds. It reaches the API server with the pod's ServiceAccount token, through `flux_job_kube`, and the API
 server's CA reaches `urlopen` through `SSL_CERT_FILE`, which the Job sets. Standard library
 only. Exit 0 when every claim is snapshotted, kept or skipped, 1 on the first failure, naming it.
 
@@ -33,7 +39,7 @@ import json
 import os
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,9 +57,11 @@ LONGHORN_DRIVER = "driver.longhorn.io"
 TOKEN_FORMAT = "%Y%m%d%H%M%S"
 # Longhorn's delete webhook refuses a longer name, so nothing could prune the snapshot.
 NAME_LIMIT = 63
-# `claim.yml` clamps retention to this: a rollback takes its own snapshot and prunes before
-# `volume-revert` reads the chain.
-RETAIN_FLOOR = 2
+# The newest, the one before it, which a revert needs because a rollback snapshots and prunes
+# first, and the one from before the app's last update.
+RETAIN_FLOOR = 3
+# An annotation, because an image ref is no legal label value.
+IMAGE_ANNOTATION = "homelab/app-image"
 
 
 class Failed(Exception):
@@ -62,8 +70,17 @@ class Failed(Exception):
 
 @dataclass(frozen=True)
 class Claim:
+    """One PVC to snapshot.
+
+    Attributes:
+        name: The PVC's name.
+        namespace: The PVC's namespace.
+        image: The app image that writes the volume in the revision being deployed.
+    """
+
     name: str
     namespace: str
+    image: str
 
 
 @dataclass(frozen=True)
@@ -81,7 +98,7 @@ class Config:
         return cls(
             env["SNAPSHOT_TAG"],
             env["SNAPSHOT_DIGEST8"],
-            tuple(Claim(c["name"], c["namespace"]) for c in claims),
+            tuple(Claim(c["name"], c["namespace"], c["image"]) for c in claims),
             int(env["SNAPSHOT_RETAIN"]),
             float(env["SNAPSHOT_TIMEOUT"]),
             float(env["SNAPSHOT_POLL"]),
@@ -99,6 +116,7 @@ class Snapshot:
         ready: Whether Longhorn reports it `readyToUse`.
         removed: Whether it is `markRemoved`, so Longhorn is already deleting it.
         size: The bytes it holds.
+        image: The app image of the revision it precedes, or "" when it records none.
     """
 
     name: str
@@ -107,6 +125,7 @@ class Snapshot:
     ready: bool
     removed: bool
     size: int
+    image: str
 
     @classmethod
     def parse(cls, item: Mapping) -> "Snapshot":
@@ -118,6 +137,7 @@ class Snapshot:
             status.get("readyToUse") is True,
             bool(status.get("markRemoved")),
             _bytes(status.get("size")),
+            (meta.get("annotations") or {}).get(IMAGE_ANNOTATION) or "",
         )
 
 
@@ -217,7 +237,7 @@ def newest_first(
 
 def covering(
     snapshots: Iterable[Snapshot], volume: str, tag: str, digest8: str, claim: str
-) -> str | None:
+) -> Snapshot | None:
     """The snapshot that already precedes `digest8` on `volume`, or None when one is due.
 
     Only the newest one can answer. An older one of the same `digest8` predates whatever ran in
@@ -231,7 +251,33 @@ def covering(
         or not newest.name.startswith(snapshot_name(tag, digest8, claim, token=""))
     ):
         return None
-    return newest.name
+    return newest
+
+
+def retained(live: Sequence[Snapshot], image: str, window: int) -> list[Snapshot]:
+    """The `window` snapshots of one volume that a prune keeps while `image` is being deployed.
+
+    One is from before the app's last update: going back from the newest, the last ready
+    snapshot before the first that records another image. The others are the newest.
+
+    A snapshot that records no image does not stop the walk. So among only such snapshots the
+    oldest is kept: if any of them precedes the last update, the oldest does.
+
+    Args:
+        live: The volume's snapshots, newest first, none of them `markRemoved`.
+        image: The app image of the revision being deployed.
+        window: How many to keep.
+    """
+    kept = list(live[:window])
+    spared = None
+    for snapshot in live:
+        if snapshot.image not in (image, ""):
+            break
+        if snapshot.ready:
+            spared = snapshot
+    if spared is not None and spared not in kept:
+        kept[-1] = spared
+    return kept
 
 
 def _bytes(value: object) -> int:
@@ -278,12 +324,16 @@ def check_cap(
     log(f"{label}: {used} of {cap} snapshot bytes used")
 
 
-def create(kube: Kube, name: str, volume: str) -> None:
+def create(kube: Kube, name: str, volume: str, image: str) -> None:
     """Create the Snapshot CR `name`; an existing one fails and is never adopted."""
     body = {
         "apiVersion": "longhorn.io/v1beta2",
         "kind": "Snapshot",
-        "metadata": {"name": name, "namespace": "longhorn-system"},
+        "metadata": {
+            "name": name,
+            "namespace": "longhorn-system",
+            "annotations": {IMAGE_ANNOTATION: image},
+        },
         "spec": {"volume": volume, "createSnapshot": True},
     }
     status, answer = kube.call("POST", f"{LONGHORN}/snapshots", body)
@@ -297,6 +347,18 @@ def create(kube: Kube, name: str, volume: str) -> None:
         raise Failed(
             f"creating Snapshot {name} answered HTTP {status}: {answer.get('message', '')}"
         )
+
+
+def record_image(kube: Kube, name: str, image: str, log: Callable[[str], None]) -> None:
+    """Write `image` on the snapshot `name`; a failure is logged and never stops the deploy."""
+    body = {"metadata": {"annotations": {IMAGE_ANNOTATION: image}}}
+    try:
+        status, _ = kube.call("PATCH", f"{LONGHORN}/snapshots/{name}", body)
+        failure = "" if status == 200 else f"HTTP {status}"
+    except Exception as err:
+        failure = repr(err)
+    if failure:
+        log(f"{name} does not record its app image: {failure}")
 
 
 def wait_ready(
@@ -328,9 +390,14 @@ def wait_ready(
 
 
 def prune(
-    kube: Kube, name: str, volume: str, cfg: Config, log: Callable[[str], None]
+    kube: Kube,
+    name: str,
+    volume: str,
+    image: str,
+    cfg: Config,
+    log: Callable[[str], None],
 ) -> None:
-    """Delete this claim's live `autodeploy-<tag>-` snapshots beyond the retention window.
+    """Delete this claim's live `autodeploy-<tag>-` snapshots that `retained` does not keep.
 
     A `markRemoved` CR is already being deleted, so it never counts toward the window.
     """
@@ -339,14 +406,16 @@ def prune(
         raise Failed(
             f"listing the snapshots of volume {volume} failed; nothing was deleted"
         )
-    names = [s.name for s in newest_first(snapshots, volume, cfg.tag) if not s.removed]
-    if name not in names:
+    live = [s for s in newest_first(snapshots, volume, cfg.tag) if not s.removed]
+    if all(s.name != name for s in live):
         raise Failed(
             f"the snapshot listing for volume {volume} lacks {name}, which this run just "
             f"created and waited for. The listing is the input to a delete, so nothing was "
-            f"deleted. It read {len(names)} live snapshot(s) with prefix autodeploy-{cfg.tag}-"
+            f"deleted. It read {len(live)} live snapshot(s) with prefix autodeploy-{cfg.tag}-"
         )
-    for old in names[max(cfg.retain, RETAIN_FLOOR) :]:
+    kept = retained(live, image, max(cfg.retain, RETAIN_FLOOR))
+    # Oldest first: when a delete fails, the copy that ends the walk in `retained` is still there.
+    for old in reversed([s.name for s in live if s not in kept]):
         status, body = kube.call("DELETE", f"{LONGHORN}/snapshots/{old}")
         if status not in (200, 202, 404):
             raise Failed(
@@ -384,14 +453,16 @@ def run(
             continue
         kept = covering(snapshots, volume, cfg.tag, cfg.digest8, claim.name)
         if kept:
-            log(f"{label}: kept {kept}, taken before this same version")
+            log(f"{label}: kept {kept.name}, taken before this same version")
+            if kept.image != claim.image:
+                record_image(kube, kept.name, claim.image, log)
             continue
         check_cap(kube, volume, snapshots, label, log)
-        planned.append((name, volume, label))
-    for name, volume, label in planned:
-        create(kube, name, volume)
+        planned.append((name, volume, claim.image, label))
+    for name, volume, image, label in planned:
+        create(kube, name, volume, image)
         wait_ready(kube, name, volume, cfg, sleep, clock)
-        prune(kube, name, volume, cfg, log)
+        prune(kube, name, volume, image, cfg, log)
         log(f"{label}: {name} is ready")
 
 

@@ -1,8 +1,8 @@
 """The `k3s-restart` component as daniel-box's package renders it.
 
 The unit, the timer, the credential and the two files the unit runs. `k3s_gates.py` arrives through the `k3s-gates` component, which the package lists
-beside this one. The package needs `k3s_readonly_token` in `secrets.yml` and a daniel-box SOPS file to
-render, so the fixtures below stand in for both; the operator adds the real ones.
+beside this one. The package needs every secret it names to render, so the fixtures below stand in
+for them.
 """
 
 import json

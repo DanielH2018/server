@@ -52,8 +52,7 @@ lists.
   join, so `kubectl`, `probe.py` and a landing read the cluster from a session on that node.
 - `homelab-daniel-box` ships reconcile (H6.2), and since H6.3b the secrets unit and the
   `k3s-restart` component, with the `k3s-gates` component that ships the script the restart
-  imports. Its one credential is `k3s_readonly_token`, which
-  `secrets/hosts/daniel-box.sops.yaml` carries. Before H7, the Ansible-era roles kept the builder, the
+  imports. Its one credential is `k3s_readonly_token`. Before H7, the Ansible-era roles kept the builder, the
   repository and every other daniel-box timer, and before H6.4a the GitOps deployer kept k3s's
   files. Since H6.4a the package owns files that `k3s.service`'s `ExecStart` names, and removing it deletes them.
   daniel-server's package does not ship `k3s-restart` yet, so a k3s-agent restart there stays a
@@ -663,9 +662,8 @@ No other LVM volume exists on either node.
 
 1. To keep the node's existing age recipient, restore its key to `/etc/homelab/age.key` (root,
    mode 0600) before the first run. Otherwise step 3 creates a fresh key, and the host decrypts
-   nothing until the key is a recipient. On daniel-server the key joins only its own host file,
-   by the recipient steps in the header of `secrets/.sops.yaml`. On daniel-box it joins six
-   rules: follow *Re-keying a rebuilt daniel-box* in
+   nothing until the key is a recipient. On daniel-server, follow *To restore it* in item 11 of
+   [the kit](../recovery/break-glass.md). On daniel-box, follow *Re-keying a rebuilt daniel-box* in
    [the break-glass doc](../recovery/break-glass.md#re-keying-a-rebuilt-daniel-box), between
    the two script runs below.
 
@@ -1747,7 +1745,8 @@ The builder refuses to grade anything, because `CI_CONTEXTS` is empty or
 ### `reason="token"` and `reason="build"`
 
 `token` means the settings carry no `GITHUB_TOKEN`, or the check-runs API refused the token with
-401 or 403. Replace `homelab_builder_github_token` with the `add-secret` skill. `build` is a render or an `nfpm` run that failed at the chosen commit. Its journal line
+401 or 403. Store a replacement with `secret.py set homelab_builder_github_token`
+(**operator-only**). `build` is a render or an `nfpm` run that failed at the chosen commit. Its journal line
 names the package, and the fix lands on master.
 
 ### `reason="tools"`: a `homelab-tools` pin did not verify

@@ -43,6 +43,9 @@ GHCR = "ghcr.io/danielh2018"
 GHCR_REF = re.compile(
     re.escape(GHCR) + r"/[^:\s]+:sha-[0-9a-f]{12}(?:@sha256:[0-9a-f]{64})?"
 )
+_FROM = re.compile(
+    r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*$", re.MULTILINE | re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +116,34 @@ def role_tags(images: Mapping[str, BuiltImage], role: str) -> dict[str, str]:
         for name, image in images.items()
         if image.role == role
     }
+
+
+def app_image(ref: str, images: Mapping[str, BuiltImage]) -> str:
+    """The ref that moves when the app in the container image `ref` changes.
+
+    That is `ref` itself, digest included, for an image this repo does not build. A built image's
+    content tag also moves for a comment in its Dockerfile, so its app is what its last stage
+    is `FROM`.
+
+    Raises:
+        RenderError: `ref` is a built image that `images` lacks, or whose Dockerfile has no
+            literal `FROM`.
+    """
+    if not GHCR_REF.fullmatch(ref):
+        return ref
+    name = ref.removeprefix(f"{GHCR}/").partition(":")[0]
+    if name not in images:
+        raise RenderError(f"{ref} is a built image, and this render builds no {name}")
+    base = ""
+    stages: dict[str, str] = {}
+    for stage in _FROM.finditer(images[name].data.get("Dockerfile", "")):
+        source, alias = stage.group(1), stage.group(2)
+        base = stages.get(source, source)
+        if alias:
+            stages[alias] = base
+    if not base or "$" in base:
+        raise RenderError(f"{name}'s Dockerfile names no literal base image")
+    return base
 
 
 def image_files(images: Mapping[str, BuiltImage]) -> dict[str, str]:

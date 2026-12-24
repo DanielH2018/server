@@ -20,8 +20,9 @@ Three modes:
                    again and compares the two values in memory. Only then does it remove the
                    name from `secrets.yml`, the cluster file, `cluster-vars.source` and each
                    host file. Before that it records the date git gives the value's last
-                   change in `secrets/secret_rotation.yml`. A failure leaves every file as it
-                   was. It prints names and readers only.
+                   change in `secrets/secret_rotation.yml`. A renamed value has no such date
+                   and keeps the registry's. A failure leaves every file as it was. It prints
+                   names and readers only.
 
 A value may span lines when only hosts read it. The dotenv holds each line break as
 `\\n`, and `homelab-secrets` gets the line breaks back from sops. The cluster's
@@ -412,8 +413,6 @@ def move(
             f"{', '.join(unlisted)}: no row in {_REGISTRY} (`secret_rotation.py sync`)"
         )
     dates = ciphertext_rotation_dates(tools)
-    if undated := [name for name in names if name not in dates]:
-        raise Refused(f"{', '.join(undated)}: no commit of secrets.yml holds it")
     rendered = _render(tree, expected)
     _refuse_manifest_keys(names, rendered)
     found = {name: readers(tree, name, rendered) for name in names}
@@ -446,7 +445,7 @@ def move(
             _replace(path, _encrypt(name, plain[name], keys, run))
             if decrypt(tree, path, run) != {name: plain[name]}:
                 raise Refused(f"{name}: the new file does not read back the same")
-        if advance_last_rotated(registry, {name: dates[name] for name in names}):
+        if advance_last_rotated(registry, {n: dates[n] for n in names if n in dates}):
             tools.save_registry(registry, str(registry_path))
         _remove_copies(tree, names, hosts, run)
     return found

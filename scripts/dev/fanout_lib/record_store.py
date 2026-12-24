@@ -1,4 +1,4 @@
-"""Where the review pipeline saves one record per finished batch, and how a batch's are read."""
+"""Where the review pipeline saves one record per batch run, and how a batch's are read."""
 
 import json
 import re

@@ -47,6 +47,24 @@ def _finding(title, severity="high", confidence=0.9, category="correctness"):
     }
 
 
+class Killed(BaseException):
+    """The unit's end by SIGKILL: no handler in the pipeline catches it."""
+
+
+def kill_in(pipeline, run, phase):
+    """End the unit once the `claude` call of `phase` has done its work, before it returns."""
+    inner = pipeline.run
+
+    def killed(argv, stdin):
+        calls = len(run.claude)
+        done = inner(argv, stdin)
+        if len(run.claude) > calls and run.claude[-1][2] == phase:
+            raise Killed
+        return done
+
+    pipeline.run = killed
+
+
 def unprefixed(argv):
     """`argv` from its command, past a leading `env K=V ...`.
 
@@ -268,7 +286,7 @@ def _pipeline(
     base_check=None,
     sleep=None,
 ):
-    (tmp_path / ".fanout").mkdir()
+    (tmp_path / ".fanout").mkdir(exist_ok=True)
     brief = render_brief(ISSUES, host, "1345", [], review=True)
     run = FakeRunner(tmp_path, reports, heads)
     run.follows = not awaits_ci(host, target)
