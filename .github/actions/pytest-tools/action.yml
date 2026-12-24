@@ -14,9 +14,9 @@ runs:
   steps:
     # `cluster_vars.py write`'s tests (target slice D3) run the real sops against a throwaway
     # age key, and they fail rather than skip without it. The step reads the hosts' pin, the
-    # amd64 `version` and `sha256` of `sops` in homelab-tools' package.yml, as the
-    # sops_manifest_type_proof job does, so a sops bump has no CI copy to move. Renovate moves
-    # the version and the digest together there. age comes from apt, as the hosts install it.
+    # `version` and `sha256` of `sops` for the runner's architecture in homelab-tools'
+    # package.yml, so a sops bump has no CI copy to move. Renovate moves the version and the
+    # digest together there. age comes from apt, as the hosts install it.
     # apt-utils is for the repository signer's tests, which drive apt-ftparchive as the
     # signer does on daniel-box (hosts/lib/tests/package_builder/test_repo_signer.py).
     # busybox-static is for the node-exporter mirror-pull tests, which run busybox's wget as
@@ -30,9 +30,10 @@ runs:
     #
     # The download runs once per runner image version: an apt-get install took a median 4.1s
     # of a leg's 28s outside `Run the test suite`. The unpacked binaries are cached
-    # under a key that carries the image version, because they link against the image's own
-    # libraries, and the package list, because a cache hit is never saved again. A copy that
-    # does not run falls back to the download, as does a runner that sets no `ImageVersion`.
+    # under a key that carries the image version and the architecture, because they link against
+    # the image's own libraries, and the package list, because a cache hit is never saved again.
+    # A copy that does not run falls back to the download, as does a runner that sets no
+    # `ImageVersion`.
     - name: Read the runner image version
       id: image
       shell: bash
@@ -42,15 +43,16 @@ runs:
       uses: actions/cache@v6.1.0 # zizmor: ignore[unpinned-uses]
       with:
         path: ${{ runner.temp }}/pinned/apt-tools
-        key: apt-tools-unpacked-age-apt-utils-busybox-${{ runner.os }}-${{ steps.image.outputs.version }}
+        key: apt-tools-unpacked-age-apt-utils-busybox-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}
     - name: Read the sops pin
       id: sops
       shell: bash
       run: |
         set -euo pipefail
         tools=hosts/packages/homelab-tools/package.yml
-        sops_version=$(awk '/^  sops:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-        sops_sha256=$(awk '/^  sops:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
+        arch=$(dpkg --print-architecture)
+        sops_version=$(awk -v arch="$arch:" '/^  sops:/ {s=1} s && $1 == arch {a=1} a && /version:/ {print $2; exit}' "$tools")
+        sops_sha256=$(awk -v arch="$arch:" '/^  sops:/ {s=1} s && $1 == arch {a=1} a && /sha256:/ {print $2; exit}' "$tools")
         [ -n "$sops_version" ] && [ -n "$sops_sha256" ]
         echo "version=$sops_version" >> "$GITHUB_OUTPUT"
         echo "sha256=$sops_sha256" >> "$GITHUB_OUTPUT"
@@ -61,15 +63,16 @@ runs:
         version: ${{ steps.sops.outputs.version }}
         sha256: ${{ steps.sops.outputs.sha256 }}
     # The tree-diff tests run the real dyff, so they check its output and not a stand-in's.
-    # The pin is the hosts' amd64 one in homelab-tools' package.yml, as for sops.
+    # The pin is the hosts' own for the runner's architecture, as for sops.
     - name: Read the dyff pin
       id: dyff
       shell: bash
       run: |
         set -euo pipefail
         tools=hosts/packages/homelab-tools/package.yml
-        dyff_version=$(awk '/^  dyff:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-        dyff_sha256=$(awk '/^  dyff:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
+        arch=$(dpkg --print-architecture)
+        dyff_version=$(awk -v arch="$arch:" '/^  dyff:/ {s=1} s && $1 == arch {a=1} a && /version:/ {print $2; exit}' "$tools")
+        dyff_sha256=$(awk -v arch="$arch:" '/^  dyff:/ {s=1} s && $1 == arch {a=1} a && /sha256:/ {print $2; exit}' "$tools")
         [ -n "$dyff_version" ] && [ -n "$dyff_sha256" ]
         echo "version=$dyff_version" >> "$GITHUB_OUTPUT"
         echo "sha256=$dyff_sha256" >> "$GITHUB_OUTPUT"

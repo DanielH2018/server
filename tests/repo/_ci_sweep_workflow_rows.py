@@ -27,6 +27,7 @@ SCANS = {
 FULL_SWEEP = "Run hooks (full sweep)"
 HOOKS_JOB = "hooks"
 LEG_SELECTION = "${{ matrix.hooks }}"
+CHROME_STEP = "Run the tests that load a page in Chrome"
 REJECT = "Reject a PR whose merge changes no files"
 NO_DISPATCH_ARM = (
     "${{ github.workflow }}-${{ github.event_name == 'pull_request' "
@@ -241,6 +242,24 @@ def _hooks_leg_problems(wf: Workflow) -> list[str]:
     ]
 
 
+def _chrome_step_problems(wf: Workflow) -> list[str]:
+    job = jobs(wf).get(HOOKS_JOB, {})
+    step = next((s for s in steps(job) if s.get("name") == CHROME_STEP), None)
+    if step is None:
+        return [f"the {HOOKS_JOB} job has no step {CHROME_STEP!r}"]
+    legs = [f"matrix.hooks == '{leg.get('hooks')}'" for leg in _hooks_legs(wf)]
+    found = []
+    if step.get("if") not in legs:
+        found.append(f"{CHROME_STEP!r} runs in no one leg of {legs}")
+    if str(job.get("runs-on")).endswith("-arm"):
+        found.append(f"the {HOOKS_JOB} job runs on arm64, whose image has no Chrome")
+    if "google-chrome --version" not in runs(step):
+        found.append(f"{CHROME_STEP!r} passes as skips on an image without Chrome")
+    if "git grep -l 'from _chrome import'" not in runs(step):
+        found.append(f"{CHROME_STEP!r} does not run every module that needs Chrome")
+    return found
+
+
 def _hooks_legs(wf: Workflow) -> list[dict]:
     return jobs(wf)[HOOKS_JOB]["strategy"]["matrix"]["include"]
 
@@ -375,6 +394,33 @@ SWEEP_ROWS = (
                 ),
                 a_sweep_that_ignores_its_leg=_edit_step(
                     FULL_SWEEP, {"env": {"RENDER_TEMPLATES_SKIP": "k8s"}}
+                ),
+            ),
+        )
+    ),
+    Census(
+        **ci_row(
+            name="ci-runs-the-chrome-tests-where-there-is-a-chrome",
+            reason=(
+                "GitHub's arm64 image ships no Chrome, so a module that imports `_chrome` skips "
+                "in every `pytest` leg and the leg stays green. The `hooks` job runs on x64 and "
+                "runs those modules."
+            ),
+            offence=judge(_chrome_step_problems),
+            red=mutants(
+                CI,
+                no_step=lambda wf: jobs(wf)[HOOKS_JOB]["steps"].remove(
+                    _named_steps(wf, CHROME_STEP)[0]
+                ),
+                a_leg_that_does_not_exist=_set_if(CHROME_STEP, "matrix.hooks == 'x'"),
+                a_job_moved_to_arm64=lambda wf: jobs(wf)[HOOKS_JOB].update(
+                    {"runs-on": "ubuntu-26.04-arm"}
+                ),
+                a_step_that_skips_without_chrome=_edit_step(
+                    CHROME_STEP, {"run": "git grep -l 'from _chrome import'"}
+                ),
+                a_step_that_names_its_modules=_edit_step(
+                    CHROME_STEP, {"run": "google-chrome --version\npytest one.py"}
                 ),
             ),
         )

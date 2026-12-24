@@ -46,6 +46,23 @@ def test_the_validator_red_proof_census_runs_before_a_pr_opens():
     assert any(repo_guards.covers(g, census) for g in repo_guards.GUARDS)
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/tests/test_renovate_cosign_release.py",
+        "scripts/tests/test_renovate_flux_cli.py",
+        "scripts/validate/tests/pins/test_validate_renovate_extract.py",
+        "scripts/validate/tests/pins/test_validate_asset_pins.py",
+        "scripts/validate/tests/pins/test_validate_cluster_pins.py",
+        "scripts/validate/tests/pins/test_validate_k3s_binary_sum.py",
+    ],
+)
+def test_a_pin_module_that_reads_the_tree_runs_when_the_branch_affects_it(path):
+    """A moved release download turns a census red, and no test beside the workflow does."""
+    assert (REPO / path).is_file()
+    assert repo_guards.affected_guards(Selection([path], False, "")) == (path,)
+
+
 def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds_it(
     tmp_path,
 ):

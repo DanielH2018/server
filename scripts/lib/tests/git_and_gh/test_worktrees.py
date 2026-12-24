@@ -178,7 +178,7 @@ def test_a_session_lock_is_judged_by_its_own_reason(tmp_path):
         "abc",
         "b",
         locked=True,
-        lock_reason="claude session gone (pid 1 start 0)",
+        lock_reason="claude session gone (pid 999999 start 999999)",
     )
 
     assert has_live_session(held, in_use=lambda path: [])

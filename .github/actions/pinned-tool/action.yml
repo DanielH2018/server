@@ -50,6 +50,7 @@ runs:
       run: |  # zizmor: ignore[github-env]
         set -euo pipefail
         member=""
+        arch=$(dpkg --print-architecture)
         case "$TOOL" in
           flux)
             url="https://github.com/fluxcd/flux2/releases/download/$VERSION/flux_${VERSION#v}_linux_amd64.tar.gz"
@@ -60,7 +61,7 @@ runs:
             member=nfpm
             probe=(--version) ;;
           sops)
-            url="https://github.com/getsops/sops/releases/download/$VERSION/sops-$VERSION.linux.amd64"
+            url="https://github.com/getsops/sops/releases/download/$VERSION/sops-$VERSION.linux.$arch"
             probe=(--version --disable-version-check) ;;
           kind)
             url="https://github.com/kubernetes-sigs/kind/releases/download/$VERSION/kind-linux-amd64"
@@ -73,7 +74,7 @@ runs:
             member=vale
             probe=(--version) ;;
           dyff)
-            url="https://github.com/homeport/dyff/releases/download/$VERSION/dyff_${VERSION#v}_linux_amd64.tar.gz"
+            url="https://github.com/homeport/dyff/releases/download/$VERSION/dyff_${VERSION#v}_linux_$arch.tar.gz"
             member=dyff
             probe=(version) ;;
           *)
