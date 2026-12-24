@@ -103,7 +103,9 @@ def log_unevented_loads(event: HookEvent, reason: str = "session_start") -> None
 
     `event` is the SessionStart `HookEvent`; its `session_id` keys the rows and its `cwd`
     picks the checkout. An event with no session id writes nothing, and neither does a
-    file that does not exist.
+    file that does not exist. An event with an `agent_id` tags its rows ` agent=<id>`, as
+    `log-instructions.py` does: a subagent shares its parent's session id, and an untagged
+    row counts as the parent's load.
 
     `reason` is the row's load reason. A `compact` call rows `MEMORY.md` only. Claude Code
     2.1.288's post-compact cleanup clears its memory-file cache, so the next turn re-reads
@@ -115,6 +117,7 @@ def log_unevented_loads(event: HookEvent, reason: str = "session_start") -> None
     if not session:
         return
     cwd = str(event.cwd)
+    agent = f" agent={event.agent_id}" if event.agent_id else ""
     loads = [("AutoMem", memory_md_path(cwd))]
     if reason != "compact":
         loads.append(("Style", output_style_path(cwd)))
@@ -126,5 +129,5 @@ def log_unevented_loads(event: HookEvent, reason: str = "session_start") -> None
         except OSError:
             continue
         append_instructions_row(
-            reason, mtype, path, session, f" bytes={size}", start=cwd
+            reason, mtype, path, session, f"{agent} bytes={size}", start=cwd
         )

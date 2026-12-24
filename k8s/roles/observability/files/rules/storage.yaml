@@ -95,8 +95,11 @@ groups:
             longhorn: the claim {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is over
             85% full.
           description: >-
-            {{ $labels.persistentvolumeclaim }} is {{ $value | printf "%.0f" }}% full. A claim
-            cannot borrow space, so expand the volume in its role.
+            {{ $labels.persistentvolumeclaim }} is {{ $value | printf "%.0f" }}% full.
+            {{ if eq
+            $labels.persistentvolumeclaim "zot-data" }}Lower `zot_k8s_keep_versions` in the zot
+            role's defaults, or{{ else }}A claim cannot borrow space, so{{ end }} expand the volume
+            in its role.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfull
       # The `pvc_fullness` free-bytes floor, for a claim whose peak is a step rather than a
       # slope. The floor is valheim-server's largest transient, 3 GiB.

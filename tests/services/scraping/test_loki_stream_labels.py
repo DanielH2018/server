@@ -45,7 +45,6 @@ from renderer.renderer_lib import host as host_mode
 OWNER = shared_vars()["loki_streams"]
 OWNER_JOBS = {labels["job"] for labels in OWNER.values()}
 
-OWNER_MACHINES = {labels["machine"] for labels in OWNER.values() if "machine" in labels}
 
 _OBSERVABILITY = REPO / "k8s/roles/observability"
 _LOKI_RULES = REPO / "k8s/roles/loki-homelab/files/rules"
@@ -350,11 +349,22 @@ def test_a_loki_rule_grouping_by_an_absent_label_is_flagged():
     assert _unknown_grouping({"r": expr}) == {"r": ["tag"]}
 
 
+def _cluster_hosts() -> set[str]:
+    observability: dict = as_object(
+        load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
+    )
+    return set(observability["observability_expected_hosts"]) - {"daniel-pi"}
+
+
 def _unknown_machines(exprs: dict[str, str]) -> dict[str, list[str]]:
+    # Alloy stamps a cluster host's own name, so loki_streams lists no machine for its streams.
+    known = _cluster_hosts() | {
+        labels["machine"] for labels in OWNER.values() if "machine" in labels
+    }
     return {
-        name: sorted(_label_values(expr, "machine") - OWNER_MACHINES)
+        name: sorted(_label_values(expr, "machine") - known)
         for name, expr in exprs.items()
-        if _label_values(expr, "machine") - OWNER_MACHINES
+        if _label_values(expr, "machine") - known
     }
 
 
@@ -363,7 +373,7 @@ def test_loki_rules_name_owner_machines_is_clean():
     named = set().union(*(_label_values(e, "machine") for e in exprs.values()))
     assert "daniel-pi" in named, "no rule names a machine, so this check reads nothing"
     assert not _unknown_machines(exprs), (
-        "a Loki rule names a machine no loki_streams stream carries; a `!=` on it excludes "
+        "a Loki rule names a machine no shipped stream carries; a `!=` on it excludes "
         "nothing and an `=` on it matches nothing"
     )
 
@@ -383,6 +393,7 @@ _RULE_CONTAINERS = {
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
     "karakeep": ("karakeep", "deployment.yaml"),
     "loki": ("loki-homelab", "deployment.yaml"),
+    "access-log-rotate": ("traefik", "deployment.yaml"),
 }
 
 
@@ -425,15 +436,16 @@ def test_loki_rules_select_declared_containers_is_clean():
 def test_workload_log_errors_gives_soularr_its_own_threshold():
     expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
     generic, _, soularr = expr.split(" or ")
-    assert 'container!~"soularr|loki"' in generic and generic.rstrip().endswith("> 20")
+    assert 'container!~"soularr|loki|access-log-rotate"' in generic
+    assert generic.rstrip().endswith("> 20")
     assert 'container="soularr"' in soularr and soularr.rstrip().endswith("> 60")
 
 
-def test_workload_log_errors_skips_the_queries_loki_logs():
+def test_workload_log_errors_skips_the_queries_loki_and_the_access_log_hold():
     expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
-    _, loki, _ = expr.split(" or ")
-    assert 'container="loki"' in loki and "!= `query=`" in loki
-    assert loki.rstrip().endswith("> 20")
+    _, queried, _ = expr.split(" or ")
+    assert 'container=~"loki|access-log-rotate"' in queried and "!= `query=`" in queried
+    assert queried.rstrip().endswith("> 20")
 
 
 def test_a_loki_rule_on_an_undeclared_container_is_flagged():
@@ -485,15 +497,15 @@ def _pi_boundary_problems(
     problems = []
     for name, own in rules.items():
         selectors = _stream_selectors(exprs.get(name, ""))
-        if len(selectors) != 1:
-            problems.append(f"{name}: {len(selectors)} stream selectors, not one")
+        if not selectors:
+            problems.append(f"{name}: no stream selector")
             continue
         on_pi = own <= set(_PI_STREAMS)
         for role in OWNER:
             labels = _stream_labels(role)
             if role == "cluster_pods":
                 labels = {**labels, **_SILENCE_STREAM_EXTRA.get(name, {})}
-            matches = _selector_matches(selectors[0], labels)
+            matches = any(_selector_matches(s, labels) for s in selectors)
             if role in own and not matches:
                 problems.append(f"{name}: misses its own {role} stream")
             elif matches and (role in _PI_STREAMS) != on_pi:
@@ -520,6 +532,37 @@ def test_a_cluster_silence_rule_that_counts_a_pi_stream_is_flagged():
     assert _pi_boundary_problems({"r": expr}, rules) == [
         "r: also matches pi_health, across the Pi boundary"
     ]
+
+
+def _hosts_without_their_own_arm(expr: str, hosts: set[str]) -> set[str]:
+    """The hosts whose silence no selector of `expr` shows on its own.
+
+    A selector that also matches another host's stream stays non-empty while that host ships.
+    """
+    streams = {
+        host: {**OWNER[role], "machine": host}
+        for role in ("host_syslog", "host_authlog")
+        for host in hosts
+    }
+    alone = set()
+    for selector in _stream_selectors(expr):
+        matched = {h for h, s in streams.items() if _selector_matches(selector, s)}
+        if len(matched) == 1:
+            alone |= matched
+    return hosts - alone
+
+
+def test_the_host_silence_rule_judges_each_host_alone_is_clean():
+    hosts = _cluster_hosts()
+    assert {"daniel-box", "daniel-server"} <= hosts
+    expr = _loki_rule_exprs()["homelab-logs.yaml LokiHostLogsSilent"]
+    assert not _hosts_without_their_own_arm(expr, hosts)
+
+
+def test_one_selector_over_both_hosts_is_flagged():
+    expr = 'absent_over_time({job=~"authlog|syslog", machine!="daniel-pi"}[3h])'
+    hosts = _cluster_hosts()
+    assert _hosts_without_their_own_arm(expr, hosts) == hosts
 
 
 def test_host_oom_rule_has_an_arm_for_the_pi_journal_file():

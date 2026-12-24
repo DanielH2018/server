@@ -185,9 +185,10 @@ def k8s_workloads_set(alert: str) -> dict[str, str]:
 
 
 def rules_of(name: str) -> list[dict]:
+    """The alerting rules of rules file `name`."""
     doc: dict = as_object(yaml_fast.safe_load((RULES_DIR / name).read_text()), name)
     [group] = doc["groups"]
-    return group["rules"]
+    return [rule for rule in group["rules"] if "alert" in rule]
 
 
 def rule_sets(name: str, shadow: bool) -> dict[str, dict[str, str]]:

@@ -18,13 +18,15 @@ groups:
       # THE WAN FAMILY: the gate row and the six rows behind it. Each rule reads one row's
       # `homelab_check_success` gauge, which the exporter sets to 0 when the row's verdict is
       # down. A dependent whose gate reads down is skipped and exports 0 in the same cycle as
-      # the gate, so source and targets reach Alertmanager in one batch. No rule has a `for:`:
-      # monitor-bridge's WAN body already needs both providers to fail, and no dependent is a
-      # `startup_grace` row. `requires: wan` marks a dependent for the inhibit rule in
-      # templates/config/alertmanager.yml.j2, whose source is WANUnreachable. A row with no series stays
-      # quiet here: BridgeCheckStale owns a missing row.
+      # the gate, so source and targets reach Alertmanager in one batch. All nine rules share
+      # `for: 10m`: the first cycle after a host restart runs before the pod has DNS, and a cycle
+      # takes up to 7 minutes while the WAN is down. A dependent with a shorter hold than the
+      # gate's would page before its inhibit source exists. `requires: wan` marks a dependent for
+      # the inhibit rule in templates/config/alertmanager.yml.j2, whose source is WANUnreachable. A
+      # row with no series stays quiet here: BridgeCheckStale owns a missing row.
       - alert: WANUnreachable
         expr: homelab_check_success{job="monitor-bridge", check="wan_reachable"} == 0
+        for: 10m
         labels:
           severity: critical
           service: wan
@@ -38,6 +40,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wanunreachable
       - alert: DiscordDeliveryFailing
         expr: homelab_check_success{job="monitor-bridge", check="discord"} == 0
+        for: 10m
         labels:
           severity: critical
           service: discord
@@ -55,6 +58,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#discorddeliveryfailing
       - alert: R2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="r2_usage"} == 0
+        for: 10m
         labels:
           severity: critical
           service: r2
@@ -72,6 +76,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: R2EtcdLockNotHolding
         expr: homelab_check_success{job="monitor-bridge", check="r2_etcd_lock"} == 0
+        for: 10m
         labels:
           severity: warning
           service: r2
@@ -85,6 +90,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: CloudflareIPRangesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="cloudflare_ips_drift"} == 0
+        for: 10m
         labels:
           severity: warning
           service: cloudflare
@@ -103,6 +109,7 @@ groups:
             a match is re-checked daily.
       - alert: HealthchecksConsoleDrifted
         expr: homelab_check_success{job="monitor-bridge", check="healthchecks_drift"} == 0
+        for: 10m
         labels:
           severity: warning
           service: healthchecks
@@ -122,6 +129,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/
       - alert: DotfilesMacTestOwed
         expr: homelab_check_success{job="monitor-bridge", check="dotfiles_mac_test"} == 0
+        for: 10m
         labels:
           severity: warning
           service: dotfiles
@@ -140,6 +148,7 @@ groups:
             The line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN dotfiles_mac_test '`.
       - alert: UptimeRobotMonitorMissing
         expr: homelab_check_success{job="monitor-bridge", check="uptime_robot_monitors"} == 0
+        for: 10m
         labels:
           severity: warning
           service: uptime-robot
@@ -158,6 +167,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
       - alert: DomainRegistrationUnreadable
         expr: homelab_check_success{job="monitor-bridge", check="domain_registration"} == 0
+        for: 10m
         labels:
           severity: warning
           service: domain
@@ -457,7 +467,7 @@ groups:
             {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the newest result is stale,
             incomplete or under 100 Mbps.{{ end }}
           description: >-
-            The last speedtest-tracker run is older than 8 h, did not complete, or downloaded
+            The last speedtest-tracker run is older than 14 h, did not complete, or downloaded
             under 100 Mbps. Open the speedtest UI and check its scheduler and last result.
       - alert: HomeAssistantTrustedProxiesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="ha_trusted_proxies"} == 0

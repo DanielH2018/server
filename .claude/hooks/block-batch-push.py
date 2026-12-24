@@ -52,6 +52,7 @@ from _hook_common import (
     batch_tree,
     emit_pretooluse_decision,
     git_invocation,
+    invokes,
     read_payload,
     stage_argvs,
     strip_shell_keywords,
@@ -161,9 +162,7 @@ def pr_create_args(words: list[str]) -> list[str] | None:
     rest = found[0][1:]
     while len(rest) > 1 and rest[0] in ("-R", "--repo"):
         rest = rest[2:]
-    if rest[:1] == ["pr"] and rest[1:2] in (["create"], ["new"]):
-        return rest[2:]
-    return None
+    return rest[2:] if invokes(["gh", *rest[:2]], ("gh", "pr", "create")) else None
 
 
 def gh_head(args: list[str]) -> str | None:

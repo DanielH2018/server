@@ -450,6 +450,8 @@ def test_the_zot_tagger_role_grants_every_call_its_script_makes(monkeypatch) -> 
             ("apps", "daemonsets"),
             ("batch", "cronjobs"),
             ("batch", "jobs"),
+            ("source.toolkit.fluxcd.io", "ocirepositories"),
+            ("kustomize.toolkit.fluxcd.io", "kustomizations"),
         )
     }
     assert missing(needs, grants(_zot_tagger_rbac(), "homelab", "zot-tagger")) == []
