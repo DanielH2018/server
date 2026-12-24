@@ -14,7 +14,8 @@ every path, so the module is selected by any add or delete as if it had no paths
 any change at all when the command read a revision:
 
 - only `git ls-files`, `git grep`, `git diff`, `git log`, `git archive` and `git ls-tree`,
-  with no option before the subcommand but `-C` with an absolute directory;
+  with no option before the subcommand but `-C` with an absolute directory, `-c` and
+  `_GLOBAL_FLAGS`;
 - started, after any `-C`, at the repository root or a directory below it, whose path then
   prefixes each relative pathspec; an absolute pathspec under the root loses the root;
 - for `grep`, `diff`, `log` and `archive`, only the arguments after `--`, because a pattern
@@ -97,6 +98,7 @@ _NO_CONTENT = frozenset(
         "symbolic-ref", "verify-tag",
     }
 )  # fmt: skip
+_GLOBAL_FLAGS = frozenset({"--no-optional-locks", "--no-pager"})
 _GLOB = ":(glob)"
 _LONG_EXCLUDE = ":(exclude)"
 _SHORT_EXCLUDES = (":!", ":^")
@@ -153,8 +155,15 @@ def _command(start: Start | None) -> _Command | None:
     if start is None or not start.argv or not _is_git(start.argv):
         return None
     cwd, rest = start.cwd, list(start.argv[1:])
-    while len(rest) > 1 and rest[0] == "-C" and rest[1].startswith("/"):
-        cwd, rest = os.path.normpath(rest[1]), rest[2:]
+    while len(rest) > 1:
+        if rest[0] in _GLOBAL_FLAGS:
+            rest = rest[1:]
+        elif rest[0] == "-c":
+            rest = rest[2:]
+        elif rest[0] == "-C" and rest[1].startswith("/"):
+            cwd, rest = os.path.normpath(rest[1]), rest[2:]
+        else:
+            break
     return _Command(cwd, rest[0], rest[1:]) if rest else None
 
 
@@ -168,7 +177,9 @@ def _content_specs(start: Start | None, repo: str) -> frozenset[Spec]:
     command = _command(start)
     if command is None:
         return _WHOLE
-    if command.subcommand in _NO_CONTENT:
+    # `git worktree add` checks files out, so `_NO_CONTENT` cannot hold `worktree`.
+    lists_worktrees = command.subcommand == "worktree" and command.args[:1] == ["list"]
+    if command.subcommand in _NO_CONTENT or lists_worktrees:
         return frozenset()
     if command.subcommand not in _NAMES_OBJECTS:
         return _specs(command, repo)

@@ -377,7 +377,42 @@ def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(
             {WHOLE_INDEX},
             id="a-path-from-the-working-directory",
         ),
+        pytest.param(
+            (
+                "git",
+                "--no-pager",
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "HEAD:docs/a.md",
+            ),
+            "",
+            {"docs/a.md"},
+            {Spec("docs/a.md")},
+            id="options-before-the-subcommand",
+        ),
         pytest.param(("git", "rev-parse", "HEAD"), "", set(), set(), id="no-content"),
+        pytest.param(
+            ("git", "-C", "/", "--no-optional-locks", "status", "--porcelain"),
+            "",
+            set(),
+            set(),
+            id="no-content-behind-options",
+        ),
+        pytest.param(
+            ("git", "worktree", "list", "--porcelain"),
+            "",
+            set(),
+            set(),
+            id="worktree-list",
+        ),
+        pytest.param(
+            ("git", "worktree", "add", "--detach", "/elsewhere", "HEAD"),
+            "",
+            {"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"},
+            {WHOLE_INDEX},
+            id="worktree-add-checks-files-out",
+        ),
         pytest.param(
             ("git", "log", "--name-only", "--", "docs"), "", set(), set(), id="history"
         ),

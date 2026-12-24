@@ -166,3 +166,29 @@ def test_a_command_reads_no_path_at_a_revision_that_its_recorded_specs_miss(
     assert {
         path for path in read if not any(s.matches(path) for s in recorded)
     } == set()
+
+
+@given(
+    options=st.lists(
+        st.sampled_from(
+            (("--no-pager",), ("--no-optional-locks",), ("-c", "a.b=c"), ("-C", "/r/a"))
+        ),
+        max_size=4,
+    ),
+    command=st.sampled_from(
+        (
+            ("status", "--porcelain"),
+            ("worktree", "list"),
+            ("show", "HEAD:a/b"),
+            ("cat-file", "--batch"),
+        )
+    ),
+)
+def test_options_before_a_subcommand_do_not_change_what_it_read(options, command):
+    """None of these commands takes a path from the directory `-C` names."""
+    leading = [arg for option in options for arg in option]
+
+    def read(*argv: str) -> frozenset[pathspec.Spec]:
+        return pathspec.read_at_revision([trace.Start(("git", *argv), "/r")], "/r")
+
+    assert read(*leading, *command) == read(*command)
