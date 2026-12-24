@@ -150,6 +150,16 @@ def test_an_airgradient_outage_of_a_whole_day_passes_and_is_logged(caplog):
     ]
 
 
+def test_one_airgradient_sensor_out_while_its_device_reports_fails():
+    rows = full_day()
+    del rows["sensor.bedroom_airgradient_one_pm2_5"]
+
+    assert ha.quality_problems(DAY, list(rows.values())) == [
+        f"{DAY}: no row for sensor.bedroom_airgradient_one_pm2_5, "
+        "so it was unavailable all day"
+    ]
+
+
 def test_a_day_with_every_sensor_off_fails():
     assert ha.quality_problems(DAY, [])
 
@@ -157,7 +167,9 @@ def test_a_day_with_every_sensor_off_fails():
 def test_an_airgradient_value_out_of_bounds_fails_even_on_a_day_it_was_off():
     rows = full_day()
     co2 = "sensor.bedroom_airgradient_one_carbon_dioxide"
-    rows[co2].update(max=20000.0, unavailable_s=10 * 3600)
+    for name in AIRGRADIENT:
+        rows[name]["unavailable_s"] = 10 * 3600
+    rows[co2]["max"] = 20000.0
 
     assert ha.quality_problems(DAY, list(rows.values())) == [
         f"{DAY}: {co2} 300.0-20000.0 outside [300.0, 10000.0]"

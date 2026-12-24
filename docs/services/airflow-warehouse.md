@@ -58,9 +58,9 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   it changes, so the mean is weighted by how long each value held, and time spent
   `unavailable` or `unknown` stands in for a gap. The recorder keeps seven days
   (`purge_keep_days`), so this DAG's `catchup` reaches back six, and an outage of the DAG longer
-  than that loses days for good. A sensor with an `offline_detector` belongs to a device whose
-  outage Home Assistant itself alerts on, so `check` logs that outage and passes. Any other
-  sensor fails the day once it is out for more than four hours.
+  than that loses days for good. A sensor out for more than four hours fails the day, with one
+  exception. When every sensor that shares an `offline_detector` is out, the whole device is
+  offline and Home Assistant itself alerts on it, so `check` logs the outage and passes.
   `k8s/roles/airflow/tests/test_ha_rollup.py::test_the_backfill_window_matches_the_recorders_purge_setting`
   holds the window to HA's setting. Task pods reach HA through home-assistant's `netpol_from`
   entry in `k8s/services.yml`. Only `load` holds `airflow_ha_token`, through its

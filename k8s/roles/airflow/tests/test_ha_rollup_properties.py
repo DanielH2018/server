@@ -9,13 +9,11 @@ from dags.homelab_warehouse import ha_rollup as ha
 
 DAY = date(2026, 11, 18)
 NAMES = [sensor.entity_id for sensor in ha.SENSORS]
-EXCUSED = {
-    sensor.entity_id
-    for sensor in ha.SENSORS
-    if sensor.entity_id.startswith(
-        ("sensor.bedroom_airgradient_one_", "sensor.aqara_fp300_")
-    )
-}
+# The sensors of each device that Home Assistant has an offline alert for.
+DEVICES = [
+    {name for name in NAMES if name.startswith(prefix)}
+    for prefix in ("sensor.bedroom_airgradient_one_", "sensor.aqara_fp300_")
+]
 FOUR_HOURS_S = 4 * 3600
 # Seconds a sensor was unavailable; None is a sensor with no row.
 OUTAGES = st.none() | st.integers(min_value=FOUR_HOURS_S + 1, max_value=86400)
@@ -39,11 +37,17 @@ def failing(unavailable: dict[str, int | None]) -> set[str]:
     return {name for name in NAMES if any(name in problem for problem in problems)}
 
 
-@given(st.data(), st.sets(st.sampled_from(NAMES)))
-def test_a_day_fails_on_exactly_the_sensors_out_that_no_offline_alert_covers(data, out):
+@given(
+    st.data(),
+    st.sets(st.sampled_from(NAMES)),
+    st.lists(st.sampled_from(DEVICES)),
+)
+def test_an_outage_is_excused_only_when_its_whole_device_is_out(data, singles, devices):
+    out = singles.union(*devices)
     unavailable = {name: data.draw(OUTAGES if name in out else SHORT) for name in NAMES}
+    excused = set().union(*(device for device in DEVICES if device <= out))
 
-    assert failing(unavailable) == out - EXCUSED
+    assert failing(unavailable) == out - excused
 
 
 @given(st.sets(st.sampled_from(NAMES), min_size=len(NAMES) // 2 + 1))

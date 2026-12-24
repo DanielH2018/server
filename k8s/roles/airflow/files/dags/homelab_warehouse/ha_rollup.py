@@ -68,7 +68,7 @@ class Sensor:
       bounds: The range every value must fall in, inclusive, in the entity's own unit.
       total: Whether the state is a cumulative counter, whose daily increase is kept.
       offline_detector: The HA detector that alerts when the sensor's device is offline. The
-        check logs such a sensor's outage instead of failing on it.
+        check logs an outage of every sensor that shares it, instead of failing on it.
     """
 
     entity_id: str
@@ -262,8 +262,10 @@ def quality_problems(
 ) -> list[str]:
     """Every reason the day's `sensor_daily` rows are not trustworthy; empty when they are.
 
-    An outage of a sensor with an `offline_detector` is logged, not returned. A broken import
-    still fails the day, because it also loses the sensors that have none.
+    An outage of every sensor that shares an `offline_detector` is logged, not returned, because
+    HA alerts on the device. The detector does not see one sensor out while its device still
+    reports, so that fails the day. A broken import does too, because it also loses the
+    sensors that have no detector.
 
     Args:
       day: The day checked.
@@ -271,17 +273,24 @@ def quality_problems(
       sensors: The sensors the day must hold.
     """
     by_entity = {row["entity_id"]: row for row in rows}
+    outages = {}
+    for sensor in sensors:
+        row = by_entity.get(sensor.entity_id)
+        name = sensor.entity_id
+        if row is None:
+            outages[name] = f"{day}: no row for {name}, so it was unavailable all day"
+        elif row["unavailable_s"] > MAX_UNAVAILABLE_S:
+            minutes = row["unavailable_s"] // 60
+            outages[name] = f"{day}: {name} was unavailable for {minutes} minutes"
+    reporting = {s.offline_detector for s in sensors if s.entity_id not in outages}
     problems = []
     for sensor in sensors:
         row = by_entity.get(sensor.entity_id)
         name = sensor.entity_id
-        outage = None
-        if row is None:
-            outage = f"{day}: no row for {name}, so it was unavailable all day"
-        elif row["unavailable_s"] > MAX_UNAVAILABLE_S:
-            outage = f"{day}: {name} was unavailable for {row['unavailable_s'] // 60} minutes"
-        if outage and sensor.offline_detector:
-            log.warning("%s; %s alerts on it", outage, sensor.offline_detector)
+        outage = outages.get(name)
+        detector = sensor.offline_detector
+        if outage and detector and detector not in reporting:
+            log.warning("%s; %s covers its device", outage, detector)
         elif outage:
             problems.append(outage)
         if row is None:
