@@ -508,8 +508,7 @@ def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
 
     Just before the merge call, a landing reads whether the ssh session that held each of
     its locks has ended. It takes a lost PR lock again, and ends `refused` when another
-    landing of the PR took it in between (`pr_lock.keep`). It gives a lost serial lock up and
-    polls on, so the rules take the lock again before the merge (`slots.drop_lost_serial`).
+    landing of the PR took it in between (`pr_lock.keep`).
     A landing whose turn was held over an ssh session that has since ended
     (`turn.SshLock.lost`) does not merge: another landing may hold the turn by then. It gives
     the turn back and asks for it again, as after a rate-limit wait, and polls on. A batch
@@ -636,9 +635,8 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
             return act.Tested(stale_base.batch_tested(ln, head), interrupted)
         case act.RefuseStaleOverlap(head=head):
             stale_base.refuse_stale_overlap(ln, head)
-        case act.KeepLocks():
+        case act.KeepPrLock():
             pr_lock.keep(ln)
-            return act.Answer(slots.drop_lost_serial(ln))
         case act.ReadTurnLost():
             return act.Answer(ln.turn_lost())
         case act.StepOut(reason=reason):

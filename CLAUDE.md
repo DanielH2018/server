@@ -85,10 +85,7 @@ blocks.
   operator's decision.
 - A classifier denial. Report the denied command; do not reach for a bypass flag.
 
-A live serial landing is not a reason to stop, because `land.sh` waits in line for it
-(`scripts/deploy_tools/tests/land_merge/test_land_slots.py::test_a_landing_waits_for_the_serial_landing_past_drain_s_while_its_budgets_last`).
-Re-run `land.sh` after a `refused` verdict that names one. If the weekly reboot's no-promotion
-window refused the PR, re-run it after the window.
+If the weekly reboot's no-promotion window refused the PR, re-run `land.sh` after the window.
 
 To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then re-run
 `land.sh`.

@@ -105,7 +105,6 @@ def _inflight(landings: list[dict], **turn) -> dict:
         "landings_unavailable": "",
         "turn": {
             "turn_held": True,
-            "serial": {"held": False, "pr": ""},
             "slots": {"used": 2, "of": 6},
             "next": {"held": False, "pr": ""},
             "batch": None,
@@ -127,7 +126,6 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
             _row("4", "", alive=False),
             _row("5", "", alive=None),
         ],
-        serial={"held": True, "pr": "9"},
     )
     html = page_eval(f"queue({json.dumps(inflight)})")
     table = html[html.index("<table>") :]
@@ -146,7 +144,7 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
 
 def test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    reason = "to wait in line for PR #77's serial landing to end"
+    reason = "to wait up to 60s for GitHub's core quota to reset"
     row = _row("3", "stepped-out", state="yielded", reason=reason)
     html = page_eval(f"queue({json.dumps(_inflight([row]))})")
     shown = reason.replace("'", "&#39;")

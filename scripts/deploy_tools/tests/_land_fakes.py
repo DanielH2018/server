@@ -21,7 +21,7 @@ from typing import Any
 
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
-from deploy_tools.land_lib import next_grant, pr_json, slots, turn
+from deploy_tools.land_lib import next_grant, pr_json, turn
 from _land_attempt_fakes import Attempts
 from _land_host_fakes import host_fakes
 from _land_pin_fakes import pin_fakes
@@ -140,10 +140,6 @@ class Fakes:
     slot: list[bool | subprocess.Popen[str] | Exception] = field(
         default_factory=lambda: [True]
     )
-    # The same, for each call on the serial lock.
-    serial: list[bool | subprocess.Popen[str] | Exception] = field(
-        default_factory=lambda: [True]
-    )
     # Whether `tools.in_reboot_window` reads now as inside the reboot's no-promotion window.
     in_window: bool = False
     # The core quota's `(remaining, reset epoch)` as `gh api rate_limit` answers it.
@@ -236,8 +232,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     views.setdefault("headRefOid,state", [{"state": "OPEN", **views["headRefOid"][0]}])
     views.setdefault("commits", [{"commits": []}])
     views.setdefault("body,commits", [{"body": "", "commits": []}])
-    # What a wait for the serial landing reads (`slots._conflict_reads`).
-    views.setdefault("mergeable", [{"mergeable": "MERGEABLE"}])
     # What `Landing.changed_paths` reads for the merge wait's rules: no file, so no rule bars.
     head = polls[0].get("headRefOid", "") if polls else ""
     views.setdefault("files,headRefOid", [{"files": [], "headRefOid": head}])
@@ -413,20 +407,17 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         return release_turn if answer else None
 
     slot_seq = _seq(f.slot, calls, "try_slot")
-    serial_seq = _seq(f.serial, calls, "try_serial")
 
     def try_slot(names, cap):
         if list(names) == [next_grant.LOCK_NAME]:
             calls.append(("try_next", (), {}))
             return lambda: calls.append(("release_next", (), {}))
-        serial = list(names) == [slots.SERIAL_NAME]
-        answer = (serial_seq if serial else slot_seq)(cap)
+        answer = slot_seq(cap)
         if isinstance(answer, Exception):
             raise answer
-        freed = "release_serial" if serial else "release_slot"
 
         def release() -> None:
-            calls.append((freed, (), {}))
+            calls.append(("release_slot", (), {}))
 
         if isinstance(answer, subprocess.Popen):
             return turn.SshLock(answer, release)

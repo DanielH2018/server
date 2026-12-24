@@ -269,11 +269,6 @@ A blocker is one of two states: a `DEPLOY_HOLD` that reads anything but `none`, 
 master CI run. The command computes that list itself, so every surface that shows it agrees.
 Each fact comes from a reader that already exists:
 
-- The serial landing comes from `land_lib.serial_lock.serial_landing`. It answers from
-  `/proc/locks` on daniel-box and through one ssh call on daniel-server. A live serial landing
-  is no blocker, because `land.sh` waits in line behind it. The text view names the PR that
-  holds the serial lock, and the run of that PR is marked `(serial)` in the list of runs in
-  flight. `docs/deploy/landing/landing.md` says when the line names no PR.
 - `DEPLOY_HOLD` comes from one `gh variable get`. The blocker line says the hold is set and
   leaves its value to the text view, because the value is free text.
 - Master CI is the newest `ci.yml` run on master. A run in progress is pending, and a

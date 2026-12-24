@@ -4,7 +4,7 @@
 not read is None there, and `schedule` asks for it with a `Read` or a `ReadKind`. The landing
 builds the state from what it reads: `turn._wait` from its own place and the fresh tickets
 its stand reads, `batch_members.choose` from the drafts' places the line lists (`line.py`), and
-`slots._ask` from the hold, the no-promotion window, the serial lock and the slots, and
+`slots._ask` from the hold, the no-promotion window and the slots, and
 `batch_ahead.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
 """
 
@@ -15,15 +15,23 @@ from enum import Enum
 class Kind(Enum):
     """What a PR changes, as the queue's rules read it."""
 
-    # A forward-only pin, the flux role, cluster-vars or the service list.
-    SERIAL = "serial"
+    # A k8s role, cluster-vars, a secret's own file or the service list.
     K8S = "k8s"
-    # It moves a bundle and changes no k8s role.
+    # The role of a forward-only pin. It meets every rule K8S meets, and no batch holds it.
+    PIN = "pin"
+    # It may move a bundle and changes none of those.
     OTHER = "other"
     # Documents and tests alone: it moves no bundle, so no promotion it shares can fail it.
     QUIET = "quiet"
     # Its files could not be read. No rule bars it, and no batch holds it.
     UNREAD = "unread"
+
+
+# What Flux applies, so `DEPLOY_HOLD` and the no-promotion window bar it.
+FLUX_APPLIES = frozenset({Kind.K8S, Kind.PIN})
+# No batch holds one. CI judges a batch as one diff, and `validate/cluster_pins.py` refuses
+# a diff that bumps a forward-only pin beside any other change.
+NO_BATCH = frozenset({Kind.PIN, Kind.UNREAD})
 
 
 class Asks(Enum):
@@ -39,23 +47,11 @@ class Asks(Enum):
     NEXT = "next"
 
 
-class SerialLock(Enum):
-    """Who holds the serial lock."""
-
-    # No landing, or the lock could not be read.
-    FREE = "free"
-    MINE = "mine"
-    ANOTHERS = "anothers"
-
-
 class Fact(Enum):
     """A fact of the whole queue that `schedule` asks a landing to read into its state."""
 
     HOLD = "hold"
     WINDOW = "window"
-    BUDGET = "budget"
-    LINE = "line"
-    SERIAL_LOCK = "serial-lock"
     PAST_MERGE = "past-merge"
     # The PRs of the batch the turn's holder tests (`QueueState.ahead`).
     AHEAD = "ahead"
@@ -64,35 +60,10 @@ class Fact(Enum):
     MASTER = "master"
 
 
-class Clears(Enum):
-    """What clears a bar, which decides how a landing waits for it."""
-
-    # Nothing a wait can see: the landing is refused at once.
-    NEVER = "never"
-    # Landings past their merge wait for their verdicts holding the turn, so no other landing
-    # merges meanwhile.
-    VERDICTS = "verdicts"
-    # A landing waits for the serial landing's process end with the turn given back, because
-    # the serial landing may need the turn before its merge.
-    SERIAL_ENDS = "serial-ends"
-    # A serial PR gives the turn to the landings in the line, and waits with it given back
-    # until the line empties or the first of its two merge budgets ends.
-    LINE_EMPTIES = "line-empties"
-
-
-# The bars a landing waits out with the turn given back (`Landing.without_turn`).
-OUT_OF_TURN = frozenset({Clears.SERIAL_ENDS, Clears.LINE_EMPTIES})
-
-
 class Rule(Enum):
     """The rule that bars a merge."""
 
     HOLD = "hold"
-    # A serial PR, while drafts stand in the line.
-    YIELDS = "yields"
-    SERIAL_LIVE = "serial-live"
-    # A serial PR, while another landing is past its merge.
-    PAST_MERGE = "past-merge"
     # A k8s PR inside the no-promotion window, while another landing is past its merge.
     WINDOW = "window"
     # A k8s draft inside the no-promotion window, which no holder stacks.
@@ -109,7 +80,7 @@ class NextRule(Enum):
     # The turn's holder stacked the draft in its own batch.
     IN_BATCH = "in-batch"
     OLDER_TICKET = "older-ticket"
-    # A serial PR, or one whose files could not be read.
+    # A PR of a kind no batch holds (`NO_BATCH`).
     LANDS_ALONE = "lands-alone"
     # The jobs in flight leave no room under the cap for one more run's peak.
     JOB_CAP = "job-cap"
@@ -187,8 +158,6 @@ class QueueState:
         unfit: The PRs of the drafts a check outside the queue's rules left out of the batch.
         hold: Why `DEPLOY_HOLD` refuses a k8s PR, or "" when it does not.
         in_window: Whether the weekly reboot's no-promotion window is open.
-        first_budget_left: The seconds left of the first of the landing's two merge budgets.
-        serial_lock: Who holds the serial lock.
         past_merge: Whether another landing holds a landing slot.
         ahead: The PRs whose merges make the tip the turn's holder published, in order, or
             () when it published none. No other landing stacks one of them.
@@ -214,8 +183,6 @@ class QueueState:
     unfit: frozenset[str] = frozenset()
     hold: str | None = None
     in_window: bool | None = None
-    first_budget_left: int | None = None
-    serial_lock: SerialLock | None = None
     past_merge: bool | None = None
     ahead: tuple[str, ...] | None = None
     tip: str = ""
@@ -288,15 +255,6 @@ class Merge:
 
 
 @dataclass(frozen=True)
-class TakeSerialLock:
-    """The landing takes the serial lock and keeps it until its process ends.
-
-    It then asks again, with `SerialLock.MINE`, or `SerialLock.ANOTHERS` when another landing
-    holds the lock, or `SerialLock.FREE` when the lock cannot be opened.
-    """
-
-
-@dataclass(frozen=True)
 class Read:
     """The landing reads `fact` into the state and asks again."""
 
@@ -315,19 +273,6 @@ class Barred:
     """A rule keeps the landing's PR from merging now."""
 
     rule: Rule
-    clears: Clears
 
 
-Grant = (
-    Turn
-    | Stack
-    | Next
-    | Keep
-    | Drop
-    | Merge
-    | TakeSerialLock
-    | Read
-    | ReadKind
-    | Barred
-    | Withheld
-)
+Grant = Turn | Stack | Next | Keep | Drop | Merge | Read | ReadKind | Barred | Withheld

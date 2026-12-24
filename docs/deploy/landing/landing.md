@@ -135,7 +135,7 @@ Three landings still end `refused` before the merge, with nothing merged:
   ended and takes the lock again, as any landing does (`pr_lock.keep`). Under `--detach` it
   also inherits the log's path (`LAND_PR_LOCK_LOG`), so the record it writes then names that
   log, and a refused landing of the PR prints the `cc-wait land <n> --log <path>` command.
-- **The landing turn, the slots and the serial lock.** The comparison runs before the
+- **The landing turn and the slots.** The comparison runs before the
   landing asks for the turn, stands in the line or takes a slot, so the stale landing holds
   none of them and loses no place. The fresh checkout's landing takes each as any landing
   does.
@@ -221,124 +221,49 @@ name is taken. Two landings that go on without the lock therefore still write tw
 
 ### Rules that refuse a merge
 
-**Three rules bar a merge inside the landing turn.** A landing checks them when a draft
-takes the turn, before its CI run, and again just before the merge. A bar a wait can clear
-is waited out first, as the bullets below say. A refused landing exits 75 with
-`VERDICT: refused` and merges nothing; re-run the same command once the rule clears.
-`queue_machine.schedule` owns the rules, as one pure function. `slots._ask` reads what it
-asks for and takes the serial lock when it says to, and each read that fails bars nothing.
+**Two rules bar a merge inside the landing turn.** A landing checks them when a draft
+takes the turn, before its CI run, and again just before the merge. No landing waits out a
+bar: a refused one exits 75 with `VERDICT: refused` and merges nothing. Re-run the same
+command once the rule clears. `queue_machine.schedule` owns the rules, as one pure function.
+`slots._ask` reads what it asks for, and each read that fails bars nothing.
 
-- A PR that changes a k8s role, and every serial PR, is refused while `DEPLOY_HOLD` reads
-  anything but `none`.
-- A serial PR is refused while another landing holds a slot, and waits while another landing
-  holds the serial lock, as the bullet on the serial lock's wait says. Otherwise, once it
-  stops yielding the turn to the line, it takes the
-  serial lock, `/run/lock/homelab-land-serial.lock` on daniel-box, and keeps it
-  until its process ends, so every other PR waits meanwhile. `live_limit.kind` decides
-  which PR is serial. A serial PR changes the `longhorn` or `metallb` role, which hold the
-  forward-only pins, the `flux` role, the cluster-vars file, or a path in
-  `promote_lib/serial.py:SERIAL_PATHS`.
-- `SERIAL_PATHS` holds `k8s/services.yml`, the service list. Every tag promotes with
-  the bundle that list declares. One crashlooping new service fails the whole promotion and
-  sets `DEPLOY_HOLD`, which reports `deploy-failed` to every landing that shared it. So
-  every edit to the file lands alone, a field change on one service included: the operator
-  accepted that cost on 2026-11-19 in place of a rule that reads the diff. A refusal names
-  what a serial PR changes from `live_limit.SERIAL_WHAT`.
-- A landing that takes the serial lock writes its PR number into
-  `/run/lock/homelab-land-serial.holder` beside it. `serial_lock.serial_landing` reads the
-  lock and that number without taking the lock. `probe.py landing` names a live serial
-  landing in its text view and marks its run `(serial)`, but it does not count it as a
-  blocker, and `cc-wait landing-clear` does not read the lock. The number is trusted only
-  while that PR's own lock is held, because the file outlives the landing that wrote it. A
-  holder that could not write its number reads as `a serial landing is live`, with no PR.
-  From 2026-11-20 to 2026-11-23 both tools counted a live serial landing as a blocker, after
-  a coordinator re-landed two parked PRs while
-  [#9418](https://github.com/DanielH2018/server/pull/9418) held the lock
-  ([#9434](https://github.com/DanielH2018/server/issues/9434)). Once every landing waited in
-  line behind the serial lock instead of refusing
-  ([#10010](https://github.com/DanielH2018/server/issues/10010)), a re-land under it costs
-  nothing, so the blocker only stopped sessions before a `land.sh` that would have waited
-  itself ([#10031](https://github.com/DanielH2018/server/issues/10031)).
-- The cost was first measured on 2026-11-20, when two PRs that change the file landed in
-  a row. [#9386](https://github.com/DanielH2018/server/pull/9386) merged at 00:05 UTC and
-  ended `settled` at 00:29. [#9418](https://github.com/DanielH2018/server/pull/9418)
-  merged 15 seconds later and ended `settled` at 01:01. Every other k8s landing was
-  refused for between 55 and 84 minutes. The lower bound runs from the first recorded
-  refusal, at 00:06, to #9418's verdict. The upper bound runs from 23:37 on 2026-11-19,
-  when #9386's previous landing ended, because no log kept the time its last landing took
-  the serial lock. Two PRs were refused in that span,
-  [#9423](https://github.com/DanielH2018/server/pull/9423) and
-  [#9424](https://github.com/DanielH2018/server/pull/9424), and they reached their
-  verdicts 76 and 115 minutes after the refusal. The times are from each host's
-  `landing-verdicts.jsonl` and GitHub's merge times. The measurement records what the
-  2026-11-19 decision costs. It does not reopen the decision.
-- A serial PR yields the landing turn while other landings stand in the line, before it
-  takes the serial lock. It gives the turn back and waits until the line is empty, then
-  asks for the turn again and reads the rules once more. Its log prints `yielding the
-  landing turn to the landings in the line`. The wait ends once the landing's merge budgets
-  leave one `merge_timeout`, the length the merge wait gets after the turn, and the PR then
-  takes the turn whoever stands in the line. The rule reads only the places of drafts that
-  have had no CI run, so it does not see a green ready head that waits for the turn, a
-  landing that lands alone, a landing out of the turn for a wait, or a landing that runs as
-  another UNIX user. A line that cannot be read yields nothing, and inside the no-promotion window a
-  serial PR does not yield. The serial PR still lands alone and still drains, as the next
-  bullet says. The operator ruled this on 2026-11-27
-  ([#10284](https://github.com/DanielH2018/server/issues/10284),
-  `scripts/deploy_tools/land_lib/core/queue_machine.py:DECIDED: 2026-11-27, the operator ruled that a serial PR yields`).
-  On 2026-11-26 the waits behind serial landings totalled 6.3 hours across 17 waits.
-- A serial PR that holds the turn waits for those landings instead of refusing. At the
-  draft's turn its CI run starts anyway. Just before the merge it waits in the turn, up to
-  `queue_machine.DRAIN_S`, for the landings past their merge to reach their verdicts. Its log prints
-  `waiting in the landing turn for the landings past their merge to reach their verdicts`.
-  No other landing merges while it holds the turn, so those landings only finish. The drain
-  reads the landing slots, so it waits only for the landings that still hold one. A landing
-  gives its slot up once `promote.py land-wait` reads its merge commit's `digests.json` and
-  the changed set reads `homelab` alone, because it gates no tag. It waits on to its verdict
-  without the slot, and still ends `deploy-failed` on a hold or a failed promotion. A
-  landing whose changed set names a tag, or is not read yet, or is widened because a
-  `digests.json` is missing or unreadable, keeps its slot, and the drain waits for it. The
-  operator ruled this on 2026-11-28
-  ([#10538](https://github.com/DanielH2018/server/issues/10538)). The rule inside the
-  no-promotion window reads the slots too, so a landing that gave its slot up does not count
-  there either. The wait
-  ends when the bar clears, when a rule that waiting cannot clear starts to apply, or at the
-  cap, and the last two refuse. On 2026-11-18, #9047, #9057 and #9059 were refused three or
-  four times each under the rule without the wait, each time after up to 82 minutes in line.
-  Inside the no-promotion window, under `DEPLOY_HOLD`, and in a landing that went on without
-  the turn, a serial PR is still refused at once.
-- A PR of documents and tests alone passes a live serial landing without waiting
-  (`queue_state.Kind.QUIET`). It moves no bundle, so it waits on no promotion
-  (`lib/path_kinds.py:moves_the_bundle`), and a promotion the serial landing fails cannot reach
-  it. On 2026-11-26, 2 of the 15 landings that waited behind a serial landing were such PRs,
-  and the waits behind serial landings that day totalled 6.3 hours.
-- Every other PR waits in line while another landing holds the serial lock, instead of refusing.
-  It gives the landing turn back for the wait, because the serial landing may need the turn
-  again before its merge, and its log prints `waiting in line for the serial landing to
-  end`. It asks for the turn again once the lock is free, and reads the rules once more in
-  the turn. A ready head that master moved past meanwhile rejoins the line as a draft, as
-  after a rate-limit wait. The wait runs until the landing's two merge budgets run out,
-  which `LAND_DEADLINE` counts, then refuses. It is not capped at `queue_machine.DRAIN_S`, which
-  measures merge to verdict: the serial lock is held from the serial draft's turn, through
-  its CI run, its merge and its deploy. A draft waits before its run, so it spends no run beside
-  the serial landing. Inside the no-promotion window the serial landing cannot reach its
-  verdict, so a k8s PR there is still refused at once. On 2026-11-20, 20 of the day's 28
-  `refused` verdicts came from landing under a live serial landing
-  ([#10010](https://github.com/DanielH2018/server/issues/10010)). No holder of the turn reads
-  the head of a landing that waits for the serial landing, so the wait reads its own PR's
-  `mergeable` every `slots.CONFLICT_READ_S`, and two CONFLICTING reads in a row end it
-  `merge-conflict` (`slots._conflict_reads`). On 2026-11-26, 6 of the 15 landings that waited
-  behind a serial landing ended `merge-conflict`, each only once it took the turn again
-  ([#10281](https://github.com/DanielH2018/server/issues/10281)).
-- A PR that changes a k8s role is refused inside the no-promotion window around the weekly
-  reboot while another landing holds a slot, so one landing at a time waits out the window.
+- A PR that changes what Flux applies is refused while `DEPLOY_HOLD` reads anything but
+  `none`. Such a PR changes a k8s role, the cluster-vars file, a secret's own file or
+  `k8s/services.yml` (`live_limit.kind`).
+- The same PR is refused inside the no-promotion window around the weekly reboot while
+  another landing holds a slot, so one landing at a time waits out the window.
+
+The window's rule counts only the landings that hold a slot. A landing gives its slot up once
+`promote.py land-wait` reads its merge commit's `digests.json` and the changed set reads
+`homelab` alone, because it gates no tag. It waits on to its verdict without the slot, and
+still ends `deploy-failed` on a hold or a failed promotion. A landing whose changed set names
+a tag, or is not read yet, or is widened because a `digests.json` is missing or unreadable,
+keeps its slot. The operator ruled this on 2026-11-28
+([#10538](https://github.com/DanielH2018/server/issues/10538)).
 
 A batch leaves out a draft these rules bar, and inside the window it leaves out every k8s
-draft, because the holder merges its members before any of them holds a slot. A serial PR
-can still pass while another landing is between its merge and its step 1: only slots and
-the serial lock are counted. When daniel-box does not answer, the serial lock is
-on the landing's own host, as the slots are. The fan-out server lander starts a PR again on
+draft, because the holder merges its members before any of them holds a slot. A k8s PR
+can still pass while another landing is between its merge and its step 1, because the rule
+counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
+The fan-out server lander starts a PR again on
 its next run when its last landing ended this way, after every PR it has not started. A
 lander unit has no retry, so the refusal pages through its unit.
+
+**A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
+its order, and no landing waits for its verdict. It can share a batch, except a PR that
+changes the `longhorn` or `metallb` role (`queue_state.NO_BATCH`): CI judges a batch as one
+diff, and `cluster_pins.py` refuses a pin bump beside any other change. `promote` isolates the
+commit instead: it promotes what merged before the commit, then the commit alone, then the
+rest (`docs/deploy/flux-deploy-plane.md`, *A serial commit deploys alone*). A failure of that
+promotion therefore still reaches no other PR's verdict, except through the `DEPLOY_HOLD` it
+sets.
+
+**HISTORY — the serial lock.** Until 2026-12-25 `land.sh` isolated such a PR at its merge,
+under the operator's ruling of 2026-11-19. Its landing held a lock from its turn to its
+verdict, and every other landing waited for it. It first waited for the landings past their
+merge to reach their verdicts, and from 2026-11-27 it gave the turn to the drafts in the line
+first. In the week to 2026-12-24 the other landings waited 13.0 hours behind it. The operator
+ruled on 2026-12-24 that the isolation moves to the promotion, so other PRs keep merging.
 
 
 ### Exit codes and verdicts
@@ -455,8 +380,8 @@ jobs. Every landing that merges its PR directly takes the turn.
   landing keeps its ticket through a wait out of the turn.
 - A single-task landing goes ahead of the bulk landings that asked less than an hour before
   it (`land_lib/core/queue_machine.py:BULK_BEHIND_NS`). A landing is bulk when its PR is a
-  fan-out batch's, or comes from the branch that started its session milestone, and is not
-  serial (`land_lib/lane.py`).
+  fan-out batch's, or comes from the branch that started its session milestone
+  (`land_lib/lane.py`).
   The session of one task can then be closed out without waiting on a fan-out's line, and
   no coordinator has to step its own landings out for it. A bulk place is marked `@bulk`
   after its ticket. A single-task holder stacks no bulk draft, and a bulk holder stacks
@@ -555,7 +480,7 @@ jobs. Every landing that merges its PR directly takes the turn.
 - A lock held over ssh also ends when daniel-server vanishes. sshd on daniel-box never probes a
   client, so a host that loses power or its network sends no close. The landing writes a
   heartbeat into the session every `turn.HEARTBEAT_S`, and the script on daniel-box frees the
-  lock once three intervals pass without one. The turn, the landing slots, the serial lock and
+  lock once three intervals pass without one. The turn, the landing slots and
   the PR lock (`pr_lock.py`) are held this way. A detached landing inherits the PR lock
   without its caller's heartbeat thread, so it starts its own (`pr_lock.Held.for_fork`).
 - A landing on daniel-server that stops or stalls for three heartbeat intervals loses the
@@ -563,13 +488,6 @@ jobs. Every landing that merges its PR directly takes the turn.
   reads whether that session has ended (`turn.SshLock.lost`). When it has, the holder gives
   the turn back and asks for it again instead of merging in a turn another landing may have
   taken. A batch member reads its holder's session, and a lost one ends the batch there.
-- The landing reads its serial lock the same way just before the merge. When the session
-  that held it has ended, the landing gives the lock up and polls again, so the merge rules
-  take the lock again or wait for the serial landing that took it. Before each step past the
-  merge, it takes a lost serial lock again while no other landing holds it. When another
-  landing holds it by then, two serial landings run between merge and verdict at once. The
-  landing's PR has merged, so it goes on to grade it, and its verdict carries a warning that
-  names the overlap.
 - The turn is not a safety gate. A landing that waits `merge_timeout` for it, or that cannot
   reach daniel-box, goes on without it, marks its draft ready and merges.
 - The wait for the turn counts as waited. The merge wait gets one `merge_timeout` after it,
@@ -763,7 +681,7 @@ check that is in progress or queued keeps the wait going. GitHub also refuses wi
 names no check, `N of M required status checks are <state>.`. For that form the wait reads the
 ruleset's required contexts and the head's latest check runs, and ends `pr-ci-red` when one of
 them has failed (`land_lib/failing_checks.py:find`). A failing check turns green only on a
-push or a re-run, so waiting held the landing turn for nothing: on 2026-11-27 the serial landing
+push or a re-run, so waiting held the landing turn for nothing: on 2026-11-27 the landing
 of [#10458](https://github.com/DanielH2018/server/pull/10458) held the turn this way while
 other landings waited.
 
@@ -1512,31 +1430,28 @@ deployed it a minute later (issue #1544).
 
 Every run sends one logfmt line to syslog on exit, under the `landing-annotation` tag: the PR, the
 merge SHA, the verdict, and seconds spent in each phase — `wait_merge`, `wait_ci`, `deploy`,
-`total`. `deploy` runs from master CI's answer to the end of the promotion wait. Four more
+`total`. `deploy` runs from master CI's answer to the end of the promotion wait. Three more
 fields measure the queueing before the merge. `turn_wait` is the seconds the landing spent
 waiting for the turn, a batch's run excluded. It counts every ask, including the one after
-the landing gave the turn back for a rate-limit wait or a serial landing. `serial_wait` is the
-seconds the landing waited in line for a serial landing to end, the wait the log closes with
-`the serial landing ended after Ns`. `yield_wait` is the seconds a serial PR gave the turn
-back to the drafts in the line, the wait the log closes with
-`stopped yielding the landing turn after Ns`. It is the serial PR's own cost of the yield.
-`drain_wait` is the seconds a serial PR held the turn while it waited for the verdicts of the
-landings past their merge, capped at `queue_machine.DRAIN_S`. The four waits grow
-with each poll of their wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`, therefore
+the landing gave the turn back for a rate-limit wait. It grows with each poll of the wait, so
+a landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`,
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
 `batched` is set for a landing that another landing's batch merged. It holds the seconds
 from the start of the batch run that tested its head to its merge. `turn_wait` counts those
 seconds too, so `turn_wait` less `batched` is the landing's queue wait, the measure
 `probe.py queue-wait` reads (`docs/deploy/landing/landing-architecture.md`, *Queue wait*).
-`turn_wait`, `batch` and `batched` are empty for a landing that never reached them;
-`serial_wait`, `yield_wait` and `drain_wait` read `0`. The board's *Queueing over the range*
-panel sums the four waits, and the *Landing phases* panel plots all four.
+The three are empty for a landing that never reached them. The board's *Queueing over the
+range* panel sums `turn_wait`, and the *Landing phases* panel plots it.
 Neither shows `batched`, because it is a part of `turn_wait` and would count twice.
+
+**HISTORY — the serial landing's fields.** Lines written before 2026-12-25 also carry
+`serial_wait`, `yield_wait` and `drain_wait`, the waits of the serial lock `land.sh` held
+then (*Rules that refuse a merge*). No panel reads them.
 
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
 only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`
-and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its three waits and
+and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its `turn_wait` and
 its `batched` start at the parent's. It also starts from the parent's merge, so a grading landing
 stopped before its own first read of the PR still records `rerun`. A batch member whose grading moved to a fresh checkout therefore reads its
 whole time from arm to merge. Its two merge budgets and its `LAND_DEADLINE` cap still count
@@ -1573,11 +1488,7 @@ holds the state names and the record's fields. A landing that hangs or dies ther
 uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=land_transition" | logfmt'
 ```
 
-A landing that held the serial lock gives it up after its verdict line and then writes one
-more line under the tag, `event=land_serial_released pr=<n> at=<epoch seconds>`. The lock
-bars other landings' merges until then.
-
-A landing that reads a `DEPLOY_HOLD` barring k8s and serial PRs writes
+A landing that reads a `DEPLOY_HOLD` barring k8s PRs writes
 `event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
 for a draft it would stack. No transition line names that bar, though it refuses a landing
 in its turn, withholds the `next` grant and leaves a draft out of a batch.

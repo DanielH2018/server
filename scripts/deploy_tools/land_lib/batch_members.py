@@ -4,8 +4,7 @@ A member is a draft from the line, written there by a landing of the holder's ow
 the holder would have been allowed to land: `merge.arm_merge` runs on it with the holder's
 options, the landing policy included. Its own landing ran the same checks with its own
 options before it stood in the line. `queue_machine.schedule` names the drafts to stack,
-oldest first, and leaves a serial PR (`live_limit.kind`) in the line. A fork's branch is left
-there too. `batch_stack.py` stacks and tests the members this module chooses, and `batch.py` merges them.
+oldest first. A fork's branch is left in the line. `batch_stack.py` stacks and tests the members this module chooses, and `batch.py` merges them.
 
 A member's gh read that GitHub refuses for its rate waits out the limit with the holder's
 turn given back (`Landing.without_turn`), and ends the batch (`TurnGivenBack`).

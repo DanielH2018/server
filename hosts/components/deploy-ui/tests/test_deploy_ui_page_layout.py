@@ -153,7 +153,7 @@ def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean()
     assert "<code>worktree-fanout-7</code>" in opened and "minimize all" in opened
     assert '<tr class="mini">' not in opened and '<tr class="mini">' in shut
     named, plain = page_eval(
-        "[waitsOn(\"the turn, held by PR #11129's serial landing\"), waitsOn('its review session')]"
+        "[waitsOn(\"the turn, held by PR #11129's batch\"), waitsOn('its review session')]"
     )
     assert (
         named.startswith('<span title="the turn, held by PR #11129')

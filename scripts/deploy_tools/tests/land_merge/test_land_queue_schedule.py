@@ -18,7 +18,6 @@ from deploy_tools.land_lib.core.queue_machine import MAX_STACKED
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
-    Clears,
     Fact,
     Grant,
     Kind,
@@ -29,9 +28,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Read,
     ReadKind,
     Rule,
-    SerialLock,
     Stack,
-    TakeSerialLock,
     Turn,
     Withheld,
 )
@@ -76,7 +73,7 @@ def test_schedule_grants_the_turn_to_the_oldest_ticket(mine, other, takes):
 
 NEXT_ME = Place("20", "head-20", 20, Kind.K8S)
 OLDER, OLDER_GREEN = Place("15", "head-15", 15), Place("15", ticket=15)
-SERIAL, UNREAD = (replace(NEXT_ME, kind=k) for k in (Kind.SERIAL, Kind.UNREAD))
+UNREAD = replace(NEXT_ME, kind=Kind.UNREAD)
 ALONE = Withheld(NextRule.LANDS_ALONE)
 ROOM = queue_machine.JOB_CAP - queue_machine.RUN_PEAK_JOBS
 
@@ -104,8 +101,8 @@ NOT_GRANTED = {
         _next(places=(OLDER_GREEN,)),
         Withheld(NextRule.OLDER_TICKET, OLDER_GREEN),
     ),
-    "a-serial-pr": (_next(SERIAL), ALONE),
     "its-files-unread": (_next(UNREAD), ALONE),
+    "a-pins-role": (_next(replace(NEXT_ME, kind=Kind.PIN)), ALONE),
     "one-job-past-the-cap": (_next(jobs=ROOM + 1), Withheld(NextRule.JOB_CAP)),
 }
 
@@ -123,7 +120,7 @@ def _drafts(*kinds: Kind | None) -> tuple[Place, ...]:
 
 def test_schedule_asks_for_no_kind_past_the_batchs_cap():
     holder = Place("99", "head-99", kind=Kind.K8S)
-    known = _drafts(*[Kind.K8S] * (MAX_STACKED - 2), Kind.SERIAL)
+    known = _drafts(*[Kind.K8S] * (MAX_STACKED - 2), Kind.UNREAD)
     unread = Place("50", "head-50", 50)
     last = Place("51", "head-51", 51)
     queue = QueueState(holder, Asks.MEMBERS, (*known, unread, last))
@@ -138,13 +135,6 @@ def test_schedule_asks_for_no_kind_past_the_batchs_cap():
     [
         pytest.param(
             Kind.K8S, _drafts(Kind.QUIET, Kind.OTHER), (), ["1", "2"], id="is_clean"
-        ),
-        pytest.param(
-            Kind.K8S,
-            _drafts(Kind.SERIAL, Kind.K8S),
-            (),
-            ["2"],
-            id="a-serial-draft-is_flagged",
         ),
         pytest.param(
             Kind.K8S,
@@ -168,10 +158,17 @@ def test_schedule_asks_for_no_kind_past_the_batchs_cap():
             id="a-place-with-no-head-is_flagged",
         ),
         pytest.param(
-            Kind.SERIAL, _drafts(Kind.K8S), (), [], id="a-serial-holder-is_flagged"
+            Kind.UNREAD, _drafts(Kind.K8S), (), [], id="an-unread-holder-is_flagged"
         ),
         pytest.param(
-            Kind.UNREAD, _drafts(Kind.K8S), (), [], id="an-unread-holder-is_flagged"
+            Kind.K8S,
+            _drafts(Kind.PIN, Kind.K8S),
+            (),
+            ["2"],
+            id="a-draft-of-a-pins-role-is_flagged",
+        ),
+        pytest.param(
+            Kind.PIN, _drafts(Kind.K8S), (), [], id="a-holder-of-a-pins-role-is_flagged"
         ),
     ],
 )
@@ -193,12 +190,8 @@ _FAILED = replace(
     _UNREAD,
     hold="",
     in_window=False,
-    first_budget_left=600,
-    places=(),
-    serial_lock=SerialLock.FREE,
     past_merge=False,
 )
-_LINE = _drafts(Kind.K8S)
 
 
 def _asks_to_merge(kind: Kind, queue: QueueState) -> Grant:
@@ -217,61 +210,25 @@ def test_a_pr_of_any_kind_merges_when_every_read_failed(kind):
         pytest.param(
             Kind.K8S,
             replace(_FAILED, hold="held"),
-            Barred(Rule.HOLD, Clears.NEVER),
+            Barred(Rule.HOLD),
             id="k8s-under-a-hold",
         ),
         pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, places=_LINE),
-            Barred(Rule.YIELDS, Clears.LINE_EMPTIES),
-            id="serial-yields",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, serial_lock=SerialLock.ANOTHERS),
-            Barred(Rule.SERIAL_LIVE, Clears.SERIAL_ENDS),
-            id="serial-beside-serial",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, past_merge=True),
-            Barred(Rule.PAST_MERGE, Clears.VERDICTS),
-            id="serial-drains",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, past_merge=True, in_window=True),
-            Barred(Rule.PAST_MERGE, Clears.NEVER),
-            id="serial-in-the-window",
-        ),
-        pytest.param(
-            Kind.K8S,
-            replace(_FAILED, serial_lock=SerialLock.ANOTHERS),
-            Barred(Rule.SERIAL_LIVE, Clears.SERIAL_ENDS),
-            id="k8s-beside-serial",
-        ),
-        pytest.param(
-            Kind.K8S,
-            replace(_FAILED, serial_lock=SerialLock.ANOTHERS, in_window=True),
-            Barred(Rule.SERIAL_LIVE, Clears.NEVER),
-            id="k8s-beside-serial-in-the-window",
-        ),
-        pytest.param(
-            Kind.UNREAD,
-            replace(_FAILED, serial_lock=SerialLock.ANOTHERS),
-            Barred(Rule.SERIAL_LIVE, Clears.SERIAL_ENDS),
-            id="unread-beside-serial",
+            Kind.PIN,
+            replace(_FAILED, hold="held"),
+            Barred(Rule.HOLD),
+            id="a-pins-role-under-a-hold",
         ),
         pytest.param(
             Kind.K8S,
             replace(_FAILED, past_merge=True, in_window=True),
-            Barred(Rule.WINDOW, Clears.NEVER),
+            Barred(Rule.WINDOW),
             id="k8s-in-the-window",
         ),
         pytest.param(
             Kind.K8S,
             replace(_FAILED, in_window=True, stacked=True),
-            Barred(Rule.WINDOW_STACKED, Clears.NEVER),
+            Barred(Rule.WINDOW_STACKED),
             id="a-stacked-k8s-draft-in-the-window",
         ),
     ],
@@ -289,9 +246,7 @@ def test_schedule_bars_a_merge_is_flagged(kind, facts, barred):
             id="a-hold-beside-a-pr-of-no-role",
         ),
         pytest.param(
-            Kind.QUIET,
-            replace(_FAILED, hold="held", serial_lock=SerialLock.ANOTHERS),
-            id="quiet-beside-serial",
+            Kind.QUIET, replace(_FAILED, hold="held"), id="a-hold-beside-a-quiet-pr"
         ),
         pytest.param(
             Kind.OTHER,
@@ -306,26 +261,6 @@ def test_schedule_bars_a_merge_is_flagged(kind, facts, barred):
         pytest.param(
             Kind.K8S, replace(_FAILED, in_window=True), id="k8s-alone-in-the-window"
         ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, places=_LINE, serial_lock=SerialLock.MINE),
-            id="serial-holding-the-lock-never-yields",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, places=_LINE, first_budget_left=0),
-            id="serial-past-its-first-budget",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, places=_LINE, in_window=True),
-            id="serial-in-the-window-never-yields",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_FAILED, places=(Place("1"),)),
-            id="serial-beside-a-place-with-no-head",
-        ),
     ],
 )
 def test_schedule_bars_a_merge_is_clean(kind, facts):
@@ -339,12 +274,6 @@ def _failed(queue: QueueState, fact: Fact) -> QueueState:
             return replace(queue, hold=_FAILED.hold)
         case Fact.WINDOW:
             return replace(queue, in_window=_FAILED.in_window)
-        case Fact.BUDGET:
-            return replace(queue, first_budget_left=_FAILED.first_budget_left)
-        case Fact.LINE:
-            return replace(queue, places=_FAILED.places)
-        case Fact.SERIAL_LOCK:
-            return replace(queue, serial_lock=_FAILED.serial_lock)
         case Fact.PAST_MERGE:
             return replace(queue, past_merge=_FAILED.past_merge)
         case Fact.AHEAD | Fact.JOBS | Fact.MASTER:
@@ -354,12 +283,10 @@ def _failed(queue: QueueState, fact: Fact) -> QueueState:
 def _asked_in_order(kind: Kind, queue: QueueState) -> list[Grant]:
     """Each grant `schedule` returns before its `Merge`, every read answered as failed."""
     asked: list[Grant] = []
-    while (grant := _asks_to_merge(kind, queue)) != Merge():
+    while isinstance(grant := _asks_to_merge(kind, queue), Read):
         asked.append(grant)
-        if isinstance(grant, Read):
-            queue = _failed(queue, grant.fact)
-        else:
-            queue = replace(queue, serial_lock=SerialLock.MINE)
+        queue = _failed(queue, grant.fact)
+    assert grant == Merge()
     return asked
 
 
@@ -367,37 +294,19 @@ def _asked_in_order(kind: Kind, queue: QueueState) -> list[Grant]:
     ("kind", "given", "asked"),
     [
         pytest.param(Kind.QUIET, _UNREAD, [], id="quiet"),
-        pytest.param(Kind.OTHER, _UNREAD, [Read(Fact.SERIAL_LOCK)], id="other"),
-        pytest.param(
-            Kind.K8S,
-            _UNREAD,
-            [Read(Fact.HOLD), Read(Fact.WINDOW), Read(Fact.SERIAL_LOCK)],
-            id="k8s",
-        ),
+        pytest.param(Kind.OTHER, _UNREAD, [], id="other"),
+        pytest.param(Kind.K8S, _UNREAD, [Read(Fact.HOLD), Read(Fact.WINDOW)], id="k8s"),
         pytest.param(
             Kind.K8S,
             replace(_UNREAD, stacked=True),
-            [Read(Fact.WINDOW), Read(Fact.HOLD), Read(Fact.SERIAL_LOCK)],
+            [Read(Fact.WINDOW), Read(Fact.HOLD)],
             id="a-stacked-k8s-draft",
         ),
         pytest.param(
-            Kind.SERIAL,
-            _UNREAD,
-            [
-                Read(Fact.HOLD),
-                Read(Fact.WINDOW),
-                Read(Fact.BUDGET),
-                Read(Fact.LINE),
-                TakeSerialLock(),
-                Read(Fact.PAST_MERGE),
-            ],
-            id="serial",
-        ),
-        pytest.param(
-            Kind.SERIAL,
-            replace(_UNREAD, serial_lock=SerialLock.MINE),
-            [Read(Fact.HOLD), Read(Fact.WINDOW), Read(Fact.PAST_MERGE)],
-            id="serial-holding-the-lock",
+            Kind.K8S,
+            replace(_UNREAD, in_window=True),
+            [Read(Fact.HOLD), Read(Fact.PAST_MERGE)],
+            id="k8s-inside-the-window",
         ),
     ],
 )
@@ -406,39 +315,30 @@ def test_schedule_asks_only_for_the_reads_a_kinds_rules_need(kind, given, asked)
 
 
 @pytest.mark.parametrize(
-    ("kind", "live", "past_merge", "holds"),
+    ("kind", "in_window", "past_merge", "holds"),
     [
-        pytest.param(Kind.SERIAL, False, 0, True, id="serial-alone-is_clean"),
-        pytest.param(
-            Kind.SERIAL,
-            False,
-            1,
-            False,
-            id="serial-beside-a-landing-past-its-merge-is_flagged",
-        ),
-        pytest.param(Kind.SERIAL, True, 0, False, id="serial-beside-serial-is_flagged"),
-        pytest.param(
-            Kind.K8S, False, 3, True, id="k8s-beside-landings-past-their-merge-is_clean"
-        ),
-        pytest.param(Kind.K8S, True, 0, False, id="k8s-beside-serial-is_flagged"),
-        pytest.param(Kind.QUIET, True, 0, True, id="quiet-beside-serial-is_clean"),
+        pytest.param(Kind.K8S, True, 0, True, id="k8s-alone-in-the-window-is_clean"),
+        pytest.param(Kind.K8S, False, 3, True, id="k8s-outside-the-window-is_clean"),
+        pytest.param(Kind.OTHER, True, 1, True, id="no-role-in-the-window-is_clean"),
+        pytest.param(Kind.K8S, True, 1, False, id="two-k8s-in-the-window-is_flagged"),
+        pytest.param(Kind.PIN, True, 1, False, id="a-pin-in-the-window-is_flagged"),
     ],
 )
-def test_serial_merges_alone(kind, live, past_merge, holds):
-    assert invariants.serial_merges_alone(kind, live, past_merge) is holds
+def test_window_merges_one_at_a_time(kind, in_window, past_merge, holds):
+    assert invariants.window_merges_one_at_a_time(kind, in_window, past_merge) is holds
 
 
 @pytest.mark.parametrize(
     ("stacked", "holds"),
     [
-        pytest.param(["1", "2"], True, id="no-serial-pr-is_clean"),
-        pytest.param(["9"], True, id="a-serial-pr-alone-is_clean"),
-        pytest.param(["1", "9"], False, id="a-serial-member-is_flagged"),
-        pytest.param(["9", "1"], False, id="a-serial-holder-with-members-is_flagged"),
+        pytest.param(["1", "2"], True, id="every-pr-stacks-is_clean"),
+        pytest.param(["9"], True, id="its-own-batch-is_clean"),
+        pytest.param(["1", "9"], False, id="as-a-member-is_flagged"),
+        pytest.param(["9", "1"], False, id="as-a-holder-with-members-is_flagged"),
     ],
 )
-def test_serial_lands_alone(stacked, holds):
-    assert invariants.serial_lands_alone(stacked, {"9"}) is holds
+def test_lands_alone(stacked, holds):
+    assert invariants.lands_alone(stacked, {"9"}) is holds
 
 
 @pytest.mark.parametrize(

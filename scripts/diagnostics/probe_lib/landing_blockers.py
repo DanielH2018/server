@@ -15,8 +15,8 @@ Every fact comes from a reader that already exists; this module only joins them:
   endpoint serves only the logs of runs deploy-ui started, so a terminal run's verdict shows
   only on daniel-box.
 - **The landing queue.** The same read's `landings` and `turn`, as deploy-ui answers them:
-  each landing's state from its state record, on either host, in queue order, and the turn,
-  serial and slot locks. The text view prints one line per landing.
+  each landing's state from its state record, on either host, in queue order, and the turn's
+  locks. The text view prints one line per landing.
 - **Last verdict.** The newest `land*.log` in `land_lib.detach.default_log_dir()`, as this
   process sees it: `$CLAUDE_JOB_DIR/tmp` when that variable is set, otherwise
   `/tmp/homelab-landings-<user>`. A log with no `VERDICT:` line reports its last `land:`
@@ -33,12 +33,6 @@ Every fact comes from a reader that already exists; this module only joins them:
   joins a worktree on its branch, or on the issue numbers a fan-out batch worktree's name
   carries (`fanout_lib.launch.worktree_path`: `fanout-<n>-<n>`), because a fan-out batch's
   issues are claimed under the orchestrator's branch, not the batch's.
-
-- **The serial landing.** `land_lib.serial_lock.serial_landing`: whether a landing holds the
-  serial lock on daniel-box, and which PR's. On daniel-box it reads `/proc/locks`; on
-  daniel-server it is one ssh call. The text view names it and marks its run in flight, but
-  it is no blocker: `land.sh` waits in line behind it (`land_lib/slots.py:refuse_before_merge`), as it
-  waits on a pending master CI.
 
 `blockers` is the list a landing would stop on: a `DEPLOY_HOLD` other than `none` or a red
 master CI. It is computed here rather than in the mod so that the band, the model's
@@ -75,7 +69,6 @@ from deploy_tools.land_lib.detach import (
     error_in,
     verdict_in,
 )
-from deploy_tools.land_lib.serial_lock import serial_landing
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import LANDING_HOST, host_vars_file
 from lib.repo_paths import REPO
@@ -132,7 +125,6 @@ _RUN_URL = re.compile(
     r"(/attempts/\d{1,5})?",
     re.ASCII,
 )
-_PR_NUMBER = re.compile(r"\d{1,9}", re.ASCII)
 UNSAFE_TOKEN = "<entry not shown>"
 
 
@@ -163,11 +155,6 @@ def blockers(snap: dict) -> list[str]:
             )
         )
     return out
-
-
-def serial_state(pr: str | None) -> dict:
-    """`serial_lock.serial_landing`'s answer as the snapshot's `serial` field."""
-    return {"live": pr is not None, "pr": pr or ""}
 
 
 @functools.cache
@@ -228,7 +215,6 @@ def collect(
     run: Callable[[list[str]], str] = _run,
     get_text: Callable[[str], str] = _get_text,
     promote: PromoteReads | None = None,
-    serial: Callable[[], str | None] | None = None,
 ) -> dict:
     """Read every source once. A source that fails is named in `errors`, its field `null`.
 
@@ -237,9 +223,6 @@ def collect(
         run: runs an argv in the repo and answers its stdout.
         get_text: GETs one deploy-ui API path as text, for `/api/log`.
         promote: the promotion reads. None reads none of them and leaves each field `null`.
-        serial: reads the PR whose landing holds the serial lock, as
-            `serial_lock.serial_landing` answers. None reads nothing and leaves `serial`
-            `null`.
     """
     snap: dict = {
         "host": socket.gethostname(),
@@ -247,7 +230,6 @@ def collect(
         "ci": None,
         "runs": None,
         "last_verdict": None,
-        "serial": None,
         "worktrees": None,
         "claims": None,
         "promote": {
@@ -362,12 +344,6 @@ def collect(
                 snap["promote"]["reconcile_disabled"] = read_annotated()
 
             attempt("reconcile_disabled", read_reconcile_disabled)
-    if serial is not None:
-
-        def read_serial() -> None:
-            snap["serial"] = serial_state(serial())
-
-        attempt("serial", read_serial)
     attempt("ci", read_ci)
     attempt("runs", read_runs)
     attempt("last_verdict", read_last_verdict)
@@ -447,20 +423,11 @@ def format_text(snap: dict) -> str:
         state.append("master CI: unknown")
     elif ci["state"] != "green":
         state.append(f"master CI: {ci['state']} {ci['sha']}".strip())
-    serial = snap.get("serial")
-    if serial and serial["live"]:
-        who = f"PR #{serial['pr']}'s" if _PR_NUMBER.fullmatch(serial["pr"]) else "a"
-        state.append(
-            f"{who} serial landing is live; `land.sh` waits in line until it ends"
-        )
     sections.append(state)
     if snap["runs"]:
         in_flight = ["In flight:"]
-        serial_pr = (snap.get("serial") or {}).get("pr")
         for r in snap["runs"]:
             what = f"PR {r['pr']}" if r["pr"] else r["tag"][:60]
-            if r["pr"] and str(r["pr"]) == serial_pr:
-                what += " (serial)"
             in_flight.append(
                 f"  {r['kind']} {what} {r['elapsed_s']}s  {r['verdict'] or ''}".rstrip()
             )
@@ -486,10 +453,7 @@ def format_text(snap: dict) -> str:
 
 
 def run_landing(ns: argparse.Namespace, collect: Callable[..., dict] = collect) -> int:
-    snap = collect(
-        promote=LIVE_PROMOTE_READS,
-        serial=lambda: serial_landing(socket.gethostname()),
-    )
+    snap = collect(promote=LIVE_PROMOTE_READS)
     print(json.dumps(snap) if ns.json else format_text(snap))
     sources = {"DEPLOY_HOLD": snap["promote"]["deploy_hold"], "master CI": snap["ci"]}
     unread = [name for name, value in sources.items() if value is None]

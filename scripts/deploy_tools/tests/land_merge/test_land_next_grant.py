@@ -30,7 +30,6 @@ from deploy_tools.land_lib.core.queue_machine import JOB_CAP, RUN_PEAK_JOBS
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
-    Clears,
     Drop,
     Fact,
     Grant,
@@ -123,7 +122,7 @@ def test_a_holder_keeps_its_run_only_while_master_holds_the_tree_it_stacked_on()
 def test_a_landing_that_holds_next_is_barred_from_merging_whatever_its_pr_changes():
     for kind in Kind:
         asked = QueueState(Place("20", kind=kind), Asks.MERGE, holds_next=True)
-        assert queue_machine.schedule(asked) == [Barred(Rule.NEXT, Clears.NEVER)]
+        assert queue_machine.schedule(asked) == [Barred(Rule.NEXT)]
     free = QueueState(Place("20", kind=Kind.QUIET), Asks.MERGE)
     assert queue_machine.schedule(free) == [Merge()]
 
