@@ -108,7 +108,7 @@ class SnapshotClaim:
 
     Attributes:
         namespace: The PVC's namespace.
-        image: The app image that writes it (`_app_image`).
+        image: Its app image (`_app_image`).
     """
 
     namespace: str
@@ -129,26 +129,46 @@ def _writes(pod: Mapping, container: Mapping, claim: str) -> bool:
 
 
 def _app_image(
-    tag: str, files: Mapping[str, str], claim: str, images: Mapping[str, BuiltImage]
+    tag: str,
+    files: Mapping[str, str],
+    claim: str,
+    migrator: str | None,
+    images: Mapping[str, BuiltImage],
 ) -> str:
-    """The app image of `claim`: what the container that writes the volume runs.
+    """The app image of `claim`: the one whose update can migrate the data on the volume.
 
-    Only the regular containers of `tag`'s Deployments and StatefulSets count. An init
-    container or a Job that writes the volume is a helper, and its image is no app's.
+    That is what the container that writes the volume runs. Only the regular containers of
+    `tag`'s Deployments and StatefulSets count: an init container or a Job that writes the
+    volume is a helper, and its image is no app's. When the app migrates the data through a
+    database server, the server writes the volume, so the role names the container that runs
+    the migration, an init container or a regular one, as `migrator`.
 
     Raises:
         RenderError: Those containers run no image or more than one, so none is the app's.
     """
-    found = {
-        app_image(str(container["image"]), images)
-        for _, pod in pod_specs(files)
-        for container in pod.get("containers") or []
-        if _writes(pod, container, claim)
-    }
+    pods = [pod for _, pod in pod_specs(files)]
+    if migrator is None:
+        source = "written by containers"
+        containers = [
+            container
+            for pod in pods
+            for container in pod.get("containers") or []
+            if _writes(pod, container, claim)
+        ]
+    else:
+        source = f"migrated by containers named {migrator}"
+        containers = [
+            container
+            for pod in pods
+            for key in ("initContainers", "containers")
+            for container in pod.get(key) or []
+            if container["name"] == migrator
+        ]
+    found = {app_image(str(container["image"]), images) for container in containers}
     if len(found) != 1:
         raise RenderError(
-            f"{tag}'s snapshot claim {claim} is written by containers of {len(found)} app "
-            f"images {sorted(found)}, and the snapshot Job records exactly one"
+            f"{tag}'s snapshot claim {claim} is {source} of {len(found)} app images "
+            f"{sorted(found)}, and the snapshot Job records exactly one"
         )
     return found.pop()
 
@@ -157,9 +177,17 @@ def snapshot_claims(
     tag: str,
     files: Mapping[str, str],
     claims: Iterable[str],
+    migrators: Mapping[str, str],
     images: Mapping[str, BuiltImage],
 ) -> dict[str, SnapshotClaim]:
     """Each of `claims` mapped to what `tag`'s render says of it.
+
+    Args:
+        tag: The deploy tag.
+        files: The tag's rendered files, by name.
+        claims: The role's `snapshot_pvcs`.
+        migrators: The role's `snapshot_migrators`.
+        images: The images the tag's role builds.
 
     Raises:
         RenderError: A claim matches no rendered PersistentVolumeClaim, or has no one app
@@ -177,7 +205,10 @@ def snapshot_claims(
             "and its render holds no PersistentVolumeClaim of that name"
         )
     return {
-        claim: SnapshotClaim(rendered[claim], _app_image(tag, files, claim, images))
+        claim: SnapshotClaim(
+            rendered[claim],
+            _app_image(tag, files, claim, migrators.get(claim), images),
+        )
         for claim in claims
     }
 
@@ -422,8 +453,7 @@ def attach_snapshots(
     defaults, problems = role_defaults(published & {t.tag for t in rendered}, roles)
     if problems:
         raise RenderError("; ".join(problems))
-    claims = {tag: own.snapshot_pvcs for tag, own in defaults.items()}
-    if not any(claims.values()):
+    if not any(own.snapshot_pvcs for own in defaults.values()):
         return rendered
     deadline = seconds(timeout) - DEADLINE_MARGIN_S
     if deadline <= 0:
@@ -435,13 +465,16 @@ def attach_snapshots(
     scripts = {name: file.read_text() for name, file in closure(SCRIPT).items()}
     attached = []
     for tag in rendered:
-        if not claims.get(tag.tag):
+        own = defaults.get(tag.tag)
+        if own is None or not own.snapshot_pvcs:
             attached.append(tag)
             continue
         files = snapshot_files(
             tag.tag,
             role_digest8(tag),
-            snapshot_claims(tag.tag, tag.files, claims[tag.tag], images),
+            snapshot_claims(
+                tag.tag, tag.files, own.snapshot_pvcs, own.snapshot_migrators, images
+            ),
             image,
             int(volume["volume_snapshot_retain"]),
             int(volume["volume_snapshot_timeout"]),

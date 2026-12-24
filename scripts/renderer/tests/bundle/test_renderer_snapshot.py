@@ -39,16 +39,16 @@ TAG = "speedtest"
 UPSTREAM = "bento-pdf"
 
 
-def _render(tmp_path):
+def _render(tmp_path, tag: str, upstream: list[str]):
     cluster_file = tmp_path / CLUSTER_VARS_FILE
     cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
-        [TAG],
+        [tag],
         None,
         cluster_file=cluster_file,
-        ordering=lambda: Ordering(deps={TAG: [UPSTREAM], UPSTREAM: []}),
+        ordering=lambda: Ordering(deps={tag: upstream} | {u: [] for u in upstream}),
     )
     assert code == RENDER_OK
     return out
@@ -56,7 +56,7 @@ def _render(tmp_path):
 
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory):
-    return _render(tmp_path_factory.mktemp("snapshot"))
+    return _render(tmp_path_factory.mktemp("snapshot"), TAG, [UPSTREAM])
 
 
 def _kustomizations(out) -> dict[str, dict]:
@@ -67,10 +67,10 @@ def _kustomizations(out) -> dict[str, dict]:
     return {doc["metadata"]["name"]: doc for doc in docs}
 
 
-def _job(out) -> dict:
+def _job(out, tag: str = TAG) -> dict:
     return as_object(
         yaml_fast.safe_load(
-            (out / "cluster" / f"{TAG}-snapshot" / "job.yaml").read_text()
+            (out / "cluster" / f"{tag}-snapshot" / "job.yaml").read_text()
         ),
         "job.yaml",
     )
@@ -204,11 +204,11 @@ def _container(image: str, *, read_only: bool = False) -> dict:
 
 def test_a_snapshot_claim_the_tag_renders_no_pvc_for_fails_the_render():
     files = _workload(_container("app:1"))
-    assert snapshot_claims(TAG, files, ["speedtest-config"], {}) == {
+    assert snapshot_claims(TAG, files, ["speedtest-config"], {}, {}) == {
         "speedtest-config": CLAIM
     }
     with pytest.raises(RenderError, match=r"\['speedtest-data'\]"):
-        snapshot_claims(TAG, files, ["speedtest-data"], {})
+        snapshot_claims(TAG, files, ["speedtest-data"], {}, {})
 
 
 def test_a_helper_containers_image_is_not_the_apps():
@@ -219,7 +219,7 @@ def test_a_helper_containers_image_is_not_the_apps():
         _container("app:1"),
         init=_container("python:3"),
     )
-    assert snapshot_claims(TAG, files, ["speedtest-config"], {}) == {
+    assert snapshot_claims(TAG, files, ["speedtest-config"], {}, {}) == {
         "speedtest-config": CLAIM
     }
 
@@ -230,7 +230,7 @@ def test_a_built_images_app_is_its_base_image(dockerfile):
     tag = content_tag({"Dockerfile": dockerfile})
     built = {"speedtest": BuiltImage(TAG, {"Dockerfile": dockerfile}, tag)}
     files = _workload(_container(f"{GHCR}/speedtest:{tag}"))
-    assert snapshot_claims(TAG, files, ["speedtest-config"], built) == {
+    assert snapshot_claims(TAG, files, ["speedtest-config"], {}, built) == {
         "speedtest-config": CLAIM
     }
 
@@ -239,4 +239,45 @@ def test_a_built_images_app_is_its_base_image(dockerfile):
 def test_a_claim_with_no_one_app_image_fails_the_render(images):
     files = _workload(*(_container(image) for image in images))
     with pytest.raises(RenderError, match=f"containers of {len(images)} app images"):
-        snapshot_claims(TAG, files, ["speedtest-config"], {})
+        snapshot_claims(TAG, files, ["speedtest-config"], {}, {})
+
+
+def _migrated(*images: str) -> dict[str, str]:
+    """A database that writes the claim, and one pod per image whose init container migrates it."""
+    files = _workload(_container("postgres:19"))
+    for n, image in enumerate(images):
+        pod = {
+            "initContainers": [{"name": "migrate", "image": image}],
+            "containers": [{"name": "app", "image": "other:1"}],
+        }
+        files[f"app-{n}.yaml"] = dump_all(
+            [
+                {
+                    "kind": "Deployment",
+                    "metadata": {"name": f"app-{n}", "namespace": "homelab"},
+                    "spec": {"template": {"spec": pod}},
+                }
+            ]
+        )
+    return files
+
+
+def test_a_named_migrators_image_is_the_apps():
+    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
+    claims, migrators = ["speedtest-config"], {"speedtest-config": "migrate"}
+    assert snapshot_claims(TAG, _migrated("app:1"), claims, migrators, {}) == {
+        "speedtest-config": CLAIM
+    }
+
+
+@pytest.mark.parametrize("images", [[], ["app:1", "app:2"]])
+def test_a_migrator_with_no_one_image_fails_the_render(images):
+    claims, migrators = ["speedtest-config"], {"speedtest-config": "migrate"}
+    with pytest.raises(RenderError, match=f"named migrate of {len(images)} app images"):
+        snapshot_claims(TAG, _migrated(*images), claims, migrators, {})
+
+
+def test_airflows_snapshot_records_the_image_that_migrates_its_database(tmp_path):
+    env = _env(_job(_render(tmp_path, "airflow", []), "airflow"))
+    [claim] = json.loads(env["SNAPSHOT_CLAIMS"])
+    assert claim["image"].startswith("apache/airflow:")

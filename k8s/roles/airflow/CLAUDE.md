@@ -173,7 +173,8 @@ the catalogue of what each DAG loads.
   this role and sports-db together, because both run `k8s_postgres_image`:
   it moves the next image into `k8s_postgres_image`, the next claim into
   `airflow_k8s_postgres_claim`, sets the phase back to `off`, removes the old claim from
-  `k8s/services.yml`, repoints `k8s_autodeploy_snapshot_pvcs` and removes the next keys from the
+  `k8s/services.yml`, repoints `k8s_autodeploy_snapshot_pvcs` and
+  `flux_snapshot_migrators`, and removes the next keys from the
   defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
   The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`, so the merge
   leaves the old PVC and its volume in place. Once that PR settles, the operator deletes the

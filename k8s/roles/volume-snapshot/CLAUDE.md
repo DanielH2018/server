@@ -34,6 +34,9 @@ A role that declares nothing gets no Job.
 - **One app image must write each claim.** The render refuses a claim that containers of two
   images write, or that none does
   (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_claim_with_no_one_app_image_fails_the_render`).
+- **A claim behind a database server may need `flux_snapshot_migrators`.** Set it when the app
+  migrates the data over the network, because the server is what mounts the claim. It maps the
+  claim to the container that runs the migration. No check can tell that a role needs it.
 
 ## The snapshot name is deterministic, and the revert depends on that
 
@@ -86,6 +89,12 @@ count toward the volume's `snapshotMaxSize`. The other two are the newest, which
   that mounts the claim read-write, chosen per claim. An init container, a read-only mount and a
   sidecar without the claim do not count
   (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_helper_containers_image_is_not_the_apps`).
+- **A database server is not the app when another container migrates its data.** Airflow's
+  claim is written by Postgres, and an Airflow update migrates the schema on it. The role names
+  `airflow-db-migrate` in `flux_snapshot_migrators`, so the Job records the Airflow image and a
+  Postgres rebuild moves nothing
+  (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_named_migrators_image_is_the_apps`).
+  Scrutiny names none, because its snapshot is there for an InfluxDB update.
 - **For an image this repo builds, it is the base image.** The built tag moves for a comment in
   the Dockerfile, so the record is the last stage's `FROM`
   (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_built_images_app_is_its_base_image`).

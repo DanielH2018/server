@@ -12,6 +12,9 @@ k8s_autodeploy_reason: "migrating state: an Airflow base bump runs `airflow db m
 # A base bump migrates the metadata schema in place, and the warehouse rollups exist nowhere
 # else, so Flux's airflow-snapshot Job snapshots the claim before each revision applies.
 k8s_autodeploy_snapshot_pvcs: [airflow-postgres-data-19]
+# Postgres writes the claim, and this init container migrates the schema on it, so its image is
+# the one whose change marks an app update.
+flux_snapshot_migrators: {airflow-postgres-data-19: airflow-db-migrate}
 
 # Preferred, not required: a down daniel-server moves the stack to daniel-box.
 airflow_k8s_node: daniel-server
