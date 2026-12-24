@@ -7,8 +7,7 @@ H1.7a. The schedule, retain and arm keys are the ``longhorn-backup`` role's sinc
 (``repo_paths.LONGHORN_BACKUP_ROLE``). A raw YAML read of those defaults returns the expressions
 rather than the volumes. Every
 Python reader of the tier lists resolves them here, through the same filters
-``scripts/renderer/template_filters/service_tier.py`` and ``longhorn_groups.py`` the playbook runs. ``shed_set`` is the lost-node
-shed set ``probe.py shed-set`` prints, from the same module.
+``scripts/renderer/template_filters/service_tier.py`` and ``longhorn_groups.py`` the playbook runs.
 """
 
 from lib.k8s_roles import k8s_entries
@@ -18,7 +17,6 @@ from renderer.template_filters.longhorn_groups import (
     longhorn_r2_claims,
     longhorn_weekly_claims,
 )
-from renderer.template_filters.service_tier import shed_entries
 
 
 def r2_volumes(
@@ -36,17 +34,6 @@ def r2_volumes(
     if namespace is None:
         namespace = str(shared_vars()["k8s_namespace"])
     return longhorn_r2_claims(entries, namespace)
-
-
-def shed_set(entries: list[dict] | None = None) -> list[str]:
-    """The k8s services to scale down when one node is lost, in ``k8s/services.yml`` order.
-
-    Args:
-        entries: the service entries to derive from; ``k8s/services.yml``'s when omitted.
-    """
-    if entries is None:
-        entries = list(k8s_entries().values())
-    return [entry["name"] for entry in shed_entries(entries)]
 
 
 _DERIVED = {

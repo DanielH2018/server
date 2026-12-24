@@ -574,7 +574,7 @@ The steps, all operator-only:
     and compare it with step 2's reason. The hold does not stop a `promote` run that was
     already past `decide`. A different value means such a run's `verify` failed and wrote its
     revision over the reason, and it may have reset `prod` to `last-good`. In that case, follow
-    step 4 of break-glass's *one node is down and the survivor runs short of memory* scenario
+    break-glass's *Before you clear `DEPLOY_HOLD` or resume a suspended tag*
     before you resume. Otherwise, resume each Kustomization with the same command and `false`.
     Flux re-applies the claim, which is unchanged, and the workload at its rendered replica
     count. Wait until each Kustomization reads Ready, then clear the hold:
