@@ -73,9 +73,9 @@ into `media/music`.
   such as "(live)", "(remix)" or "(a cappella)", must match on both sides, and a file in a live
   or covers album's folder never stands in for a studio track
   (`k8s/roles/slskd/files/track_titles.py:title_key`). Lidarr's tracks carry no per-track
-  artist, so a compilation's track is matched on title and length alone. The album stays wanted until it is complete. Soularr
-  clears slskd's completed transfers every run, so the sidecar watches for the file on disk,
-  not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
+  artist, so a compilation's track is matched on title and length alone. The album stays wanted until it is complete. slskd
+  drops a finished transfer's record after `slskd_k8s_transfer_retention_minutes`, so the
+  sidecar watches for the file on disk, not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
   first revision and sets `DEPLOY_HOLD` for the fleet.
 
