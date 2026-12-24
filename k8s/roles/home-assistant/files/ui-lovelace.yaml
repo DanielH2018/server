@@ -143,7 +143,8 @@ views:
               # On = presence won't auto-on the lights (Tap Dial button 1 sets it; morning reset clears).
               - entity: input_boolean.bedroom_manual_off
                 name: Hold lights off
-              # On = temperature automation won't drive the fan (Tap Dial button 4 / morning reset clears).
+              # On = temperature automation won't drive the fan (Tap Dial button 4 / morning reset clears;
+              # Sleep clears it for a fan that has been off for over 30 min).
               - entity: input_boolean.bedroom_fan_manual
                 name: Fan manual
               # On = quiet fan cap + AL sleep mode (bedtime sets it; morning reset clears).

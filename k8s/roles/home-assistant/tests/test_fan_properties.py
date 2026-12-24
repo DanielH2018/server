@@ -139,3 +139,16 @@ def test_the_control_temperature_always_has_a_reading_to_run_on(airgradient, fp3
         assert abs(used - airgradient) <= 0.05
     else:
         assert fp300 < used < fp300 + 3
+
+
+@given(
+    off_at=st.one_of(st.none(), st.integers(0, 10**10)),
+    waited=st.integers(-(10**6), 10**6),
+    slept=st.booleans(),
+)
+def test_an_off_ends_only_at_a_known_age_over_its_hold(off_at, waited, slept):
+    hold = int(render_macro(FAN, "fan_off_hold_s", slept))
+    held_until = None if off_at is None else off_at + hold
+    now = (off_at or 0) + waited
+    old = render_macro(FAN, "fan_off_is_old", held_until, now) == "True"
+    assert old == (off_at is not None and waited > (120 if slept else 30) * 60)
