@@ -17,7 +17,7 @@ from fake_home import automation
 from home_sim import HomeSim, passes
 from jinja_harness import render_template
 
-AUTOMATIONS = Path(__file__).resolve().parent.parent / "files" / "automations"
+AUTOMATIONS = Path(__file__).resolve().parents[2] / "files" / "automations"
 
 DETECTORS = {
     "bedroom_manual_light_detect": "lighting.yaml",

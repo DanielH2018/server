@@ -13,10 +13,7 @@ from home_sim import HomeSim
 from jinja_harness import render_template
 
 AUTOMATIONS = (
-    Path(__file__).resolve().parent.parent
-    / "files"
-    / "automations"
-    / "fan-and-air.yaml"
+    Path(__file__).resolve().parents[2] / "files" / "automations" / "fan-and-air.yaml"
 )
 INDOOR_TEMP = "sensor.bedroom_airgradient_one_temperature"
 CLEAN = {

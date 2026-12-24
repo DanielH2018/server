@@ -22,7 +22,7 @@ bedroom_apply_fan:
         cur_level: "{% from 'fan.jinja' import pct_to_level %}{{ pct_to_level(cur_pct) | int }}"
         # Clock + sleep flag + outdoor temp stay here (entity/time reads); the curve, hysteresis
         # deadband, the night cap, and the sleep-mode seasonal floor/ceiling live in fan.jinja's
-        # fan_target_level (single source of truth, unit-tested in tests/test_fan_macros.py). TUNE
+        # fan_target_level (single source of truth, unit-tested in tests/climate/test_fan_macros.py). TUNE
         # the curve/bands there.
         is_night: "{{ now().hour >= 22 or now().hour < 6 }}"
         sleep: "{{ is_state('input_boolean.bedroom_sleep_mode', 'on') }}"

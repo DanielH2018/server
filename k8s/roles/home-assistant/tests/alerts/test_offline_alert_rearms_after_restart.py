@@ -10,7 +10,7 @@ import pytest
 import yaml
 from jinja_harness import render_template
 
-FILES = Path(__file__).resolve().parent.parent / "files"
+FILES = Path(__file__).resolve().parents[2] / "files"
 WATCHED = {
     "sensor.bedroom_airgradient_one_carbon_dioxide",
     "binary_sensor.aqara_fp300_presence",

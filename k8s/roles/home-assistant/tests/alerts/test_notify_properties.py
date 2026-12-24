@@ -4,7 +4,7 @@
 attribute and passes that attribute back in on the next event. The machine replays that loop
 against a plain dict, starting from each value the attribute has before its first event.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_notify_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/alerts/test_notify_properties.py
 """
 
 import json

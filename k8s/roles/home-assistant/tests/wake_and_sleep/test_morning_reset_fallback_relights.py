@@ -23,7 +23,7 @@ from fake_home import FakeHome
 from jinja_harness import render_template
 
 AUTOMATIONS = (
-    Path(__file__).resolve().parent.parent
+    Path(__file__).resolve().parents[2]
     / "files"
     / "automations"
     / "wake-and-sleep.yaml"

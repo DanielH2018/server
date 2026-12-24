@@ -4,7 +4,7 @@ Each apply runs the loop the live system runs: `fan_target_level` picks a level,
 `level_to_pct` sends its %, the DREO integration ceils that % to a level, and `pct_to_level`
 reads the reported % back as the level the next apply starts from.
 
-Run: uv run pytest k8s/roles/home-assistant/tests/test_fan_properties.py
+Run: uv run pytest k8s/roles/home-assistant/tests/climate/test_fan_properties.py
 """
 
 import math

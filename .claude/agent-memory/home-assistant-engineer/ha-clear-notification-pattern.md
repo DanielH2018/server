@@ -22,7 +22,7 @@ Clearing a bedroom alert has TWO surfaces, and they need TWO different calls:
   its sequence. `continue_on_error: true` covers a failed delivery only: a re-paired phone renames the
   `notify.mobile_app_*` slug, and HA re-raises the resulting ServiceNotFound even under
   `continue_on_error`, so it aborts every step after the notify.
-  `tests/test_notify_runs_after_state_changes.py` fails on a state change placed after any notify.
+  `tests/alerts/test_notify_runs_after_state_changes.py` fails on a state change placed after any notify.
 
 `notify.mobile_app_pixel_9_pro` is the phone notify service (used by `bedroom_notify`
 files/scripts/alerts.yaml + `bedroom_flush_held_notifications` in files/automations/alerts.yaml). `bedroom_notify` is NOT the right tool for a
