@@ -6,7 +6,7 @@ from lib.repo_paths import REPO
 
 def test_the_real_config_names_the_pins_it_must_find():
     """Both pin shapes Renovate edits in YAML: an `_image:` ref and a `# renovate:` version."""
-    assert "crowdsec_k8s_image" in pinned_keys(REPO, "k8s/vars.yml")
+    assert "k8s_python_image" in pinned_keys(REPO, "k8s/vars.yml")
     assert "code_server_k8s_node_version" in pinned_keys(
         REPO, "k8s/roles/code-server/defaults/main.yml"
     )
@@ -43,10 +43,7 @@ def test_the_real_tree_names_the_image_pins_it_must_find():
     assert ("zot_k8s_image", "k8s/roles/zot/defaults/main.yml") in {
         p[1:] for p in pins["ghcr.io/project-zot/zot"]
     }
-    assert pins["crowdsecurity/crowdsec"][0][1:] == (
-        "crowdsec_k8s_image",
-        "k8s/vars.yml",
-    )
+    assert pins["grafana/loki"][0][1:] == ("k8s_loki_image", "k8s/vars.yml")
     assert (
         "image:",
         "hosts/components/pi-compose/services/autoheal/compose.yaml.j2",

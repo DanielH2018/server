@@ -11,14 +11,15 @@ from renderer.builders.role import Context, Manifest
 
 
 def built_image(ctx: Context, name: str) -> str:
-    """The ref of an image this role builds, on GHCR at its content tag.
+    """The ref of an image this role builds or uses, on GHCR at its content tag.
 
     Args:
         ctx: The role's render context.
-        name: The `image_builder_name` of an entry in the role's `image_builder_builds`.
+        name: The `image_builder_name` of an entry in the `image_builder_builds` of the role,
+            or of a role its `image_builder_uses` names.
 
     Raises:
-        KeyError: The role builds no such image.
+        KeyError: The role neither builds nor uses such an image.
     """
     return f"{ctx['k8s_ghcr_pull_host']}/{name}:{ctx['k8s_built_image_tags'][name]}"
 

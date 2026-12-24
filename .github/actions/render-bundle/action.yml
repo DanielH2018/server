@@ -1,0 +1,91 @@
+name: Render and check the promotion bundle
+description: >-
+  Renders the published bundle to out/ with each built image pinned at its digest, runs the
+  publish census, the ciphertext check and the gitleaks scan over it, and uploads it as the
+  artifact `bundle`, which promote.yml's publish job pushes.
+
+# The caller checks out the commit it publishes, runs the setup action, and leaves out/ absent,
+# because everything under out/ is published. It holds read permissions only.
+
+inputs:
+  image-digests:
+    description: The JSON map from each built image to the digest the bundle pins it at.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The bundle publishes the tags of every k8s entry in k8s/services.yml and every shared kind,
+    # such as `cluster-vars`. The renderer writes each tag's `cluster/<tag>/` and its
+    # Kustomization `flux/<tag>.yaml`, each shared kind's `cluster/<kind>/` and
+    # `flux/<kind>.yaml`, the root's `flux/kustomization.yaml` and `digests.json`. Passing no
+    # --secret-stubs is what selects placeholder mode, the only mode that publishes
+    # (contract C1).
+    #
+    # With no published tag the step passes --shared-only, because `cluster` without `--role`
+    # renders every tag. The bundle then holds the shared kinds and a root listing them, so
+    # the first decryption of the cluster file gets a revision of its own (D3.3a).
+    # A --role render writes only the named tags' image contexts, and --shared-only writes
+    # none, so both branches pass --all-images: out/images/digests.json then records every
+    # image, and the next run's `contexts` job reads it from the signed bundle.
+    # The promote-render-no-tag-branch-renders-the-shared-kinds and
+    # promote-render-tag-branch-writes-every-image-context rows of
+    # tests/repo/census_rows/test_census_rows_workflows.py fail either branch without it.
+    - name: Build the bundle
+      id: build
+      shell: bash
+      env:
+        IMAGE_DIGESTS: ${{ inputs.image-digests }}
+      run: |
+        set -euo pipefail
+        # A command substitution, so set -e stops the step when the read fails.
+        listed="$(uv run python scripts/deploy_tools/promote.py published-tags)"
+        if [ -z "$listed" ]; then
+          uv run python scripts/renderer/homelab_render.py cluster --image-digests "$IMAGE_DIGESTS" --out out --shared-only --all-images
+        else
+          roles=()
+          while read -r tag; do roles+=(--role "$tag"); done <<< "$listed"
+          uv run python scripts/renderer/homelab_render.py cluster --image-digests "$IMAGE_DIGESTS" --out out --all-images "${roles[@]}"
+        fi
+
+    # A refusal fails the job before any push, so `prod` stays where it was; --against-prod adds
+    # the tag rule against the bundle at `prod`.
+    - name: Check the bundle
+      id: check-bundle
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: uv run python scripts/deploy_tools/promote.py check-bundle out --against-prod
+
+    # .gitleaks.toml's allowlist skips the bundle's SOPS copies, the cluster file under
+    # out/cluster/cluster-vars/ and, from D3.3c, each role's manifest copy. This step is the
+    # guard that stands in for the scan there: each copy must hold ciphertext only. find
+    # lists them rather than a glob, so an empty list fails here instead of reaching
+    # cluster_vars.py as a literal pattern.
+    - name: Check the bundle's SOPS copies hold ciphertext
+      id: ciphertext
+      shell: bash
+      run: |
+        set -euo pipefail
+        mapfile -t copies < <(find out/cluster -type f -name '*.sops.*' | sort)
+        if [ "${#copies[@]}" -eq 0 ]; then
+          echo "::error::out/cluster holds no SOPS copy, but the cluster-vars kind always carries one"
+          exit 1
+        fi
+        uv run python scripts/secrets_mgmt/cluster_vars.py check --ciphertext-only "${copies[@]}"
+
+    # The scan reads the release prek.toml pins, so the bundle and the commit hook meet one ruleset.
+    - uses: $/.github/actions/gitleaks
+
+    - name: Scan the bundle for secrets
+      id: gitleaks
+      shell: bash
+      run: |
+        "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
+
+    - uses: actions/upload-artifact@v7.0.2  # zizmor: ignore[unpinned-uses]
+      with:
+        name: bundle
+        path: out/
+        if-no-files-found: error
+        retention-days: 7

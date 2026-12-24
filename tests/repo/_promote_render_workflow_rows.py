@@ -7,14 +7,21 @@ row modules hold the workflow's guards, permissions and handoffs.
 from _promote_render_workflow import (
     AFTER_PROMOTE,
     CIPHERTEXT,
+    NEEDS_A_BUILD,
+    RENDER_BUNDLE,
     SCHEDULED,
     SCHEDULED_PROMOTE,
+    USES_RENDER_BUNDLE,
     after_promote_problems,
+    bundle_row,
+    bundle_source_problems,
     bundle_step_problems,
     CENSUS,
+    drop_bundle_step,
     history_problems,
     move_step_after,
     no_tag_branch_problems,
+    render_bundle_step,
     render_schedule_problems,
     replace_in_build,
     replace_in_condition,
@@ -33,12 +40,12 @@ from _promote_render_workflow import (
     window_end_tag_problems,
 )
 from _promote_workflow import drop_steps, promote_row, step_by
-from _row_table import Census
+from _row_table import Census, Subject, tracked
 from _workflow_rows import PROMOTE, judge, mutants
 
 PROMOTE_RENDER_ROWS = (
     Census(
-        **promote_row(
+        **bundle_row(
             name="promote-render-censuses-the-bundle-before-gitleaks",
             reason=(
                 "With no published tag the build step calls `cluster --shared-only "
@@ -48,13 +55,11 @@ PROMOTE_RENDER_ROWS = (
             ),
             offence=judge(bundle_step_problems("check-bundle", CENSUS)),
             red=mutants(
-                PROMOTE,
+                RENDER_BUNDLE,
                 the_census_after_gitleaks=move_step_after("check-bundle", "gitleaks"),
-                no_census_step=drop_steps(
-                    "render", lambda s: s.get("id") != "check-bundle"
-                ),
-                a_census_that_skips_the_tag_rule=lambda wf: step_by(
-                    wf, "render", id="check-bundle"
+                no_census_step=drop_bundle_step("check-bundle"),
+                a_census_that_skips_the_tag_rule=lambda action: next(
+                    s for s in action["runs"]["steps"] if s.get("id") == "check-bundle"
                 ).update(
                     run="uv run python scripts/deploy_tools/promote.py check-bundle out"
                 ),
@@ -62,7 +67,7 @@ PROMOTE_RENDER_ROWS = (
         )
     ),
     Census(
-        **promote_row(
+        **bundle_row(
             name="promote-render-checks-sops-ciphertext-before-gitleaks",
             reason=(
                 "`.gitleaks.toml` skips the bundle's SOPS copies, so `cluster_vars.py check "
@@ -71,35 +76,74 @@ PROMOTE_RENDER_ROWS = (
             ),
             offence=judge(bundle_step_problems("ciphertext", CIPHERTEXT)),
             red=mutants(
-                PROMOTE,
+                RENDER_BUNDLE,
                 the_ciphertext_check_after_gitleaks=move_step_after(
                     "ciphertext", "gitleaks"
                 ),
-                no_ciphertext_check=drop_steps(
-                    "render", lambda s: s.get("id") != "ciphertext"
+                no_ciphertext_check=drop_bundle_step("ciphertext"),
+            ),
+        )
+    ),
+    Census(
+        **bundle_row(
+            name="promote-render-hands-out-after-its-checks",
+            reason=(
+                "The step that hands `out/` to `publish`, the job that pushes, runs after the "
+                "census, the ciphertext check and gitleaks."
+            ),
+            offence=judge(upload_problems),
+            red=mutants(
+                RENDER_BUNDLE,
+                gitleaks_after_the_handoff=move_step_after("gitleaks", None),
+            ),
+        )
+    ),
+    Census(
+        **promote_row(
+            name="promote-publishes-the-bundle-one-job-checked",
+            reason=(
+                "`contexts` hands the bundle on when a signed bundle records every image, and "
+                "`render` does after `images` otherwise. Both run the render-bundle action, so "
+                "both run its checks. `publish` accepts a skipped `render` only on `contexts`' "
+                "own word: without that clause it would push nothing or run on a failed render."
+            ),
+            offence=judge(bundle_source_problems),
+            red=mutants(
+                PROMOTE,
+                a_publish_job_that_does_not_need_render=lambda wf: wf["jobs"][
+                    "publish"
+                ].update(needs="contexts"),
+                a_publish_that_runs_whatever_render_did=replace_in_condition(
+                    "publish", "needs.render.result == 'success'", "true"
+                ),
+                a_publish_on_the_implicit_success=replace_in_condition(
+                    "publish", "!cancelled() &&", ""
+                ),
+                a_publish_after_a_failed_contexts=replace_in_condition(
+                    "publish", "needs.contexts.result == 'success' &&", ""
+                ),
+                images_built_beside_a_finished_bundle=replace_in_condition(
+                    "images", NEEDS_A_BUILD, "true"
+                ),
+                contexts_that_renders_with_an_image_unsettled=lambda wf: (
+                    render_bundle_step(wf, "contexts").pop("if")
+                ),
+                contexts_that_pins_digests_nothing_checked=lambda wf: (
+                    render_bundle_step(wf, "contexts")["with"].update(
+                        {"image-digests": "contexts/known-digests.json"}
+                    )
+                ),
+                a_render_job_that_skips_the_action=drop_steps(
+                    "render", lambda s: s.get("uses") != USES_RENDER_BUNDLE
+                ),
+                contexts_that_never_asks_the_registry=drop_steps(
+                    "contexts", lambda s: s.get("id") != "reuse"
                 ),
             ),
         )
     ),
     Census(
-        **promote_row(
-            name="promote-render-hands-out-after-its-checks",
-            reason=(
-                "The step that hands `out/` to `publish`, the job that pushes, runs after the "
-                "census, the ciphertext check and gitleaks, and `publish` needs `render`."
-            ),
-            offence=judge(upload_problems),
-            red=mutants(
-                PROMOTE,
-                gitleaks_after_the_handoff=move_step_after("gitleaks", None),
-                a_publish_job_that_does_not_need_render=lambda wf: wf["jobs"][
-                    "publish"
-                ].pop("needs"),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
+        **bundle_row(
             name="promote-render-builds-in-placeholder-mode",
             reason=(
                 "The build passes no `--secret-stubs`, which is what selects placeholder mode "
@@ -107,7 +151,7 @@ PROMOTE_RENDER_ROWS = (
             ),
             offence=judge(stub_mode_problems),
             red=mutants(
-                PROMOTE,
+                RENDER_BUNDLE,
                 a_stub_mode_build=replace_in_build(
                     "--out out", "--out out --secret-stubs s.yml"
                 ),
@@ -126,7 +170,7 @@ PROMOTE_RENDER_ROWS = (
         )
     ),
     Census(
-        **promote_row(
+        **bundle_row(
             name="promote-render-no-tag-branch-renders-the-shared-kinds",
             reason=(
                 "With no published tag, `cluster` without `--role` renders every tag, so the "
@@ -137,7 +181,7 @@ PROMOTE_RENDER_ROWS = (
             ),
             offence=judge(no_tag_branch_problems),
             red=mutants(
-                PROMOTE,
+                RENDER_BUNDLE,
                 a_no_tag_branch_that_renders_no_shared_kind=replace_in_build(
                     " --shared-only", ""
                 ),
@@ -157,7 +201,7 @@ PROMOTE_RENDER_ROWS = (
         )
     ),
     Census(
-        **promote_row(
+        **bundle_row(
             name="promote-render-tag-branch-writes-every-image-context",
             reason=(
                 "A `--role` render records only the named tags' images, and the next run "
@@ -166,7 +210,7 @@ PROMOTE_RENDER_ROWS = (
             ),
             offence=judge(tag_branch_problems),
             red=mutants(
-                PROMOTE,
+                RENDER_BUNDLE,
                 a_tag_branch_that_renders_only_the_named_tags_images=replace_in_build(
                     " --all-images", ""
                 ),
@@ -209,6 +253,9 @@ PROMOTE_RENDER_ROWS = (
                 PROMOTE,
                 render_on_the_schedule=lambda wf: wf["jobs"]["render"].update(
                     {"if": f"{SCHEDULED} || {wf['jobs']['render']['if']}"}
+                ),
+                contexts_on_the_schedule=lambda wf: wf["jobs"]["contexts"].update(
+                    {"if": f"{SCHEDULED} || {wf['jobs']['contexts']['if']}"}
                 ),
             ),
         )
@@ -321,19 +368,29 @@ PROMOTE_RENDER_ROWS = (
         )
     ),
     Census(
-        **promote_row(
-            name="promote-uv-calls-ask-for-no-group",
-            reason=(
-                "A `uv run` or `uv sync` with `--dev`, `--only-dev`, `--group` or "
-                "`--all-groups` installs a group the workflow env drops."
-            ),
-            offence=judge(uv_group_flag_problems),
-            red=mutants(
-                PROMOTE,
-                a_step_asks_for_a_group=replace_in_build(
+        name="promote-uv-calls-ask-for-no-group",
+        reason=(
+            "A `uv run` or `uv sync` with `--dev`, `--only-dev`, `--group` or "
+            "`--all-groups` installs a group the workflow env drops, in a job's own step or "
+            "in the render-bundle action's."
+        ),
+        files=lambda: tracked(PROMOTE, RENDER_BUNDLE),
+        must_find=frozenset({PROMOTE, RENDER_BUNDLE}),
+        green=(Subject(PROMOTE), Subject(RENDER_BUNDLE)),
+        offence=judge(uv_group_flag_problems),
+        red=(
+            *mutants(
+                RENDER_BUNDLE,
+                a_bundle_step_asks_for_a_group=replace_in_build(
                     "uv run python", "uv run --group dev python"
                 ),
             ),
-        )
+            *mutants(
+                PROMOTE,
+                a_job_step_asks_for_a_group=lambda wf: step_by(
+                    wf, "contexts", id="build"
+                ).update(run="uv sync --dev"),
+            ),
+        ),
     ),
 )

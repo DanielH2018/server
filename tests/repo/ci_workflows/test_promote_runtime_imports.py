@@ -56,6 +56,7 @@ CHILD_ENTRIES = {
     ),
     "scripts/validate/render_diff_gates.py": ("scripts/renderer/homelab_render.py",),
 }
+LOCAL_ACTION = re.compile(r"\$/(\.github/actions/[\w-]+)")
 SCRIPT = re.compile(r"\bpython\s+(?:\\\s+)?(scripts/[\w/]+\.py)\b")
 
 
@@ -77,6 +78,16 @@ def no_dev_jobs(workflow: dict) -> dict[str, dict]:
     }
 
 
+def action_steps(job: dict) -> list[dict]:
+    """The job's steps, with those of each composite action it calls from this repository."""
+    found = []
+    for step in steps(job):
+        found.append(step)
+        if m := LOCAL_ACTION.fullmatch(str(step.get("uses", ""))):
+            found += action_steps(load(f"{m[1]}/action.yml")["runs"])
+    return found
+
+
 def no_dev_entries(
     workflows: tuple[Path | str, ...] = (PROMOTE, CI_WORKFLOW),
 ) -> set[str]:
@@ -84,7 +95,7 @@ def no_dev_entries(
     found = set()
     for path in workflows:
         for job in no_dev_jobs(load(path)).values():
-            for step in steps(job):
+            for step in action_steps(job):
                 found.update(SCRIPT.findall(str(step.get("run", ""))))
     for entry in list(found):
         found.update(CHILD_ENTRIES.get(entry, ()))

@@ -3,7 +3,8 @@
 Three files carry the map through a promotion:
 
 - `known-digests.json`, what the newest signed bundle recorded (`promote.py known-digests`);
-- `image-digests.json`, what the `images` job reused or pushed (`ci_images.py push`);
+- `image-digests.json`, what the `contexts` job reused (`ci_images.py reuse`), or the `images`
+  job reused or pushed (`ci_images.py push`);
 - `images/digests.json` in the bundle, what the render pinned (`homelab_render.py cluster`).
 
 Stdlib only, because the job that pushes images runs on the runner's own python3.

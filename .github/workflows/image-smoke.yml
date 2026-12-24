@@ -99,7 +99,7 @@ jobs:
           # does for every scoped job in ci.yml. Its file lists go unused: this step needs the
           # diff TEXT of a pathspec, which smoke_extract.py reads for the changed refs.
           "$GITHUB_WORKSPACE/scripts/dev/pr_changed_files.sh"
-          # Scope is the k8s image plane: role defaults plus k8s/vars.yml (crowdsec_k8s_image
+          # Scope is the k8s image plane: role defaults plus k8s/vars.yml (k8s_loki_image
           # lives there). Compose templates are out of scope: both cluster hosts are drained
           # and daniel-pi has no CI deploy path, so that glob would match nothing deployable.
           #

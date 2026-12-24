@@ -18,7 +18,8 @@ this role.
 
 - **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
   `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`, `bazarr`,
-  `sonarr`, `radarr`, `lidarr`, `qbittorrent`
+  `sonarr`, `radarr`, `lidarr`, `qbittorrent`, `crowdsec`,
+  `jupyterlab`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.
 - **Renovate does not automerge here**
@@ -36,6 +37,9 @@ this role.
   - The renderer computes `k8s_built_image_tags` (name → tag) for the roles that deploy these
     images. **`scripts/renderer/builders/workload.py:built_image` puts it in every built image's ref**
     (`tests/k8s/flux/test_built_images_name_the_content_tag.py` requires it).
+- **A role runs another role's image by naming that role in `image_builder_uses`** in its own
+  `defaults/main.yml` (`scripts/renderer/renderer_lib/task_inputs.py:used_builders`), as
+  `traefik` and `authelia` name `crowdsec`. `built_image` then returns that image's ref too.
 
 ## Flux-owned roles
 
@@ -46,7 +50,10 @@ this role.
 - **For a flux-owned role, the content tag comes from `DIR/images/tags.json`.** The
   consumer's ref renders from the same computation, and the render refuses a ref that
   differs.
-- **The promote workflow's `images` job settles every image's digest**, and `render`
+- **A promotion with no new image skips the `images` job.** When the newest signed bundle
+  records every image and GHCR serves each digest, the `contexts` job reuses them all
+  (`scripts/deploy_tools/ci_images.py:reuse`) and renders the bundle itself.
+- **Otherwise the promote workflow's `images` job settles every image's digest**, and `render`
   needs it. It recomputes each context's content tag from the files under
   `DIR/images/<name>/`, and refuses one that differs from `tags.json`. It reuses the
   digest the newest signed bundle records for that image

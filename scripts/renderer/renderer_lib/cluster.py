@@ -24,7 +24,7 @@ of them, so the fleet guards, except the per-container resources guard, never re
 docs/deploy/homelab-render.md, *Vendored upstream manifests*, says why that is accepted.
 
 A value a role task computes, such as a content tag or a script checksum, comes from
-`task_inputs.derived_facts`, under every other layer.
+`task_inputs.built_image_tags`, under every other layer.
 """
 
 from collections.abc import Mapping
@@ -57,7 +57,11 @@ from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
 from renderer.renderer_lib.ordering import Ordering
 from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
-from renderer.renderer_lib.task_inputs import derived_facts
+from renderer.renderer_lib.task_inputs import (
+    BUILT_IMAGE_TAGS,
+    built_image_tags,
+    used_builders,
+)
 
 
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
@@ -227,8 +231,8 @@ def role_context(
     Args:
         tag: The deploy tag.
         stubs: The extra vars that outrank every other layer: a mode's secret values.
-        built: The images `tag`'s role builds, each mapped to its content tag. None computes
-            them here.
+        built: The images `tag`'s role builds or uses, each mapped to its content tag. None
+            computes them here.
         roles: The role tree `tag`'s role is read from.
         inventory: Where the inventory files live.
 
@@ -239,11 +243,15 @@ def role_context(
     try:
         ctx = tag_context(role_dir, tag, stubs, inventory)
         # DECIDED: no role default reads a derived fact, so one pass resolves the context. A
-        # builder names an image its role builds with `workload.built_image`.
-        facts = derived_facts(role_dir, ctx, built)
+        # builder names an image its role builds or uses with `workload.built_image`.
+        if built is None:
+            built = built_image_tags(role_dir, ctx)
+            for owner in used_builders(role_dir):
+                owned = tag_context(roles / owner, owner, stubs, inventory)
+                built |= built_image_tags(roles / owner, owned)
     except (ValueError, jinja2.TemplateError) as exc:
         raise RenderError(f"{tag}: {exc}") from exc
-    return {**facts, **ctx, "manifests_service": tag}
+    return {BUILT_IMAGE_TAGS: built, **ctx, "manifests_service": tag}
 
 
 def render_tag(
@@ -262,8 +270,8 @@ def render_tag(
     Args:
         tag: The deploy tag.
         stubs: The extra vars that outrank every other layer: a mode's secret values.
-        built: The images `tag`'s role builds, each mapped to its content tag, as the
-            caller computed them for `DIR/images/tags.json`. None computes them here.
+        built: The images `tag`'s role builds or uses, each mapped to its content tag, as
+            the caller computed them for `DIR/images/tags.json`. None computes them here.
         roles: The role tree `tag`'s role is read from; a test passes a fixture copy.
         inventory: Where the inventory files live; a test passes a fixture's.
 

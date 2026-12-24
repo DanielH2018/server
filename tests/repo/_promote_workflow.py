@@ -50,7 +50,7 @@ NEEDS = {
     "reset-move": "reset-check",
     "images": "contexts",
     "render": ["contexts", "images"],
-    "publish": "render",
+    "publish": ["contexts", "render"],
     "promote": "publish",
     "tag": "promote",
     "verify": ["promote", "tag"],

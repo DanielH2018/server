@@ -2,18 +2,24 @@
 # Log-parsing agents live next to the logs: sidecars in the traefik and authelia pods, and the
 # node-agent DaemonSet.
 
-# crowdsec_k8s_image / crowdsec_k8s_sidecar_agents / crowdsec_k8s_lapi_port /
-# crowdsec_k8s_appsec_port live in k8s/vars.yml — the app pods' sidecars and traefik's
-# bouncer middleware consume them too, and role defaults are invisible across roles.
+# crowdsec_k8s_sidecar_agents / crowdsec_k8s_lapi_port / crowdsec_k8s_appsec_port live in
+# k8s/vars.yml — the app pods' sidecars and traefik's bouncer middleware consume them too, and
+# role defaults are invisible across roles.
+
+# The engine, the node agent and the traefik and authelia sidecars run this one image: upstream's,
+# with the rules baked in, so a start needs no internet. The other two roles name it through their
+# `image_builder_uses`.
+image_builder_builds:
+  - image_builder_name: crowdsec
+    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+    image_builder_context_files:
+      "{{ role_file('files/crowdsec-start.sh') }}": crowdsec-start.sh
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Platform: the in-cluster LAPI + AppSec + decision engine every bouncer (including traefik's
 # middleware) queries. A failed deploy could open or close traffic unpredictably fleet-wide.
 # Also Recreate + PVC (the decision DB) on its own state, which compounds the risk but isn't
-# the primary reason. crowdsec_k8s_image itself lives in k8s/vars.yml (shared with the
-# traefik sidecar and bouncer middleware), not here — this declaration covers the role, and
-# renovate.json's `manual — k8s_autodeploy: false` rule names k8s/vars.yml beside this
-# file so the pin's bump opens without automerge like any denied role's.
+# the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — LAPI/AppSec/decision engine every bouncer queries; a failed deploy can open or close traffic unpredictably fleet-wide. COUPLING NOTE for a future promotion: crowdsec-db also holds LAPI machine registrations; a revert past an agent registration leaves that agent's stored password valid but the machine unknown"
 
@@ -29,11 +35,16 @@ k8s_claims:
     size: "{{ crowdsec_k8s_size }}"
 
 # Includes the two transitive deps `cscli hub upgrade` never installs, and two AppSec starter
-# collections (NOT the full OWASP CRS).
+# collections (NOT the full OWASP CRS). The image bakes these in, for the readers' containers too:
+# tests/services/crowdsec/test_crowdsec_image_bakes_every_rule.py holds each reader's list inside
+# this one, because an offline container exits on a collection the image lacks.
 crowdsec_k8s_collections: >-
   crowdsecurity/linux crowdsecurity/traefik LePresidente/authelia crowdsecurity/http-cve
   crowdsecurity/whitelist-good-actors crowdsecurity/appsec-virtual-patching
   crowdsecurity/appsec-generic-rules
+
+# The parsers a reader installs on top of its collections, baked in for the same reason.
+crowdsec_k8s_baked_parsers: crowdsecurity/jellyfin-whitelist
 
 # The engine pod's in-pod agent registers under this name; the sidecar machines are registered by
 # the lapi-register initContainer.
@@ -54,9 +65,9 @@ crowdsec_k8s_node_agent_collections: "crowdsecurity/linux crowdsecurity/whitelis
 # The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
 # onto k8s_primary_node before the crowdsec Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the
-# LAPI is down for the whole pull. The pinned amd64 images are alpine/k8s's 330.0 MB,
-# crowdsec_k8s_image's 169.3 MB and python's 20.4 MB, 519.7 MB in all, every one from Docker
-# Hub. 600s covers the set down to 0.87 MB/s. The Job has no deadline, so a pull
+# LAPI is down for the whole pull. The amd64 images are alpine/k8s's 330.0 MB and python's
+# 20.4 MB from Docker Hub, and this role's own, about 245 MB, from GHCR: about 595 MB in all.
+# 600s covers the set down to 1.0 MB/s. The Job has no deadline, so a pull
 # slower still costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec
 # on a later retry.
 flux_prepull_timeout: 600s
