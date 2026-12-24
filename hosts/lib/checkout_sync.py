@@ -27,6 +27,8 @@ records the decision. The run:
 
 It writes `checkout_sync.prom` in the node-exporter textfile directory: the
 `homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`.
+`homelab_checkout_head_info{sha}` names the commit the checkout is on once the run is over, after a
+refusal too. The Renovate agent's runner waits on it, because it cannot read the checkout.
 A refusal exits 0 with `homelab_check_success` 0, which CheckoutSyncFailed pages on for as long
 as it lasts. A run that crashes exits 1, and the unit's `OnFailure=homelab-alert@%n.service`
 pages that.
@@ -291,6 +293,16 @@ class CheckoutSync:
                 for r in REASONS
             ),
         ]
+        try:
+            head = self.git("rev-parse", "HEAD")
+        except RuntimeError as exc:
+            log(f"could not read HEAD: {exc}", err=True)
+        else:
+            lines += [
+                "# HELP homelab_checkout_head_info 1 for the commit the checkout is on.",
+                "# TYPE homelab_checkout_head_info gauge",
+                f'homelab_checkout_head_info{{sha="{head}"}} 1',
+            ]
         if dirty is not None:
             lines += [
                 "# HELP homelab_checkout_dirty 1 when git status --porcelain listed anything.",

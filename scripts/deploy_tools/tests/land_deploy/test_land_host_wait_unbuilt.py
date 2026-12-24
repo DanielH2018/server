@@ -243,14 +243,14 @@ def test_a_deferral_naming_the_updater_s_start_command_needs_the_operator():
     built = _fetch([_published("homelab-daniel-pi", AFTER)])
     line = _result_line(_pi(PI_DROPIN), built, _clock(_at(12, 0)))
     assert "verdict=deferred cause=updater-not-due " in line
-    assert line.endswith(" next=operator")
+    assert " next=operator " in line
 
 
 def test_a_held_reconcile_records_its_cause_and_needs_the_operator():
     held = _fetch([_published("homelab-daniel-pi", AFTER)], reconcile_ok="0")
     line = _result_line(_pi(PI_DROPIN), held, _clock(_at(12, 0)))
     assert "verdict=deploy-failed cause=reconcile-held " in line
-    assert line.endswith(" next=operator")
+    assert " next=operator " in line
 
 
 def test_a_deferral_past_the_host_s_deadline_is_done():
@@ -258,14 +258,14 @@ def test_a_deferral_past_the_host_s_deadline_is_done():
     clock = _clock(_at(12, 0), _at(12, 30), _at(12, 32))
     line = _result_line(_pi(QUARTER_HOUR_DROPIN), built, clock)
     assert "verdict=deferred cause=- " in line
-    assert line.endswith(" next=done")
+    assert " next=done " in line
 
 
 def test_an_unbuilt_host_s_next_action_is_a_builder_repair():
     stale = _fetch([_published("homelab-daniel-pi", BEFORE)])
     line = _result_line(_pi(PI_DROPIN), stale, _clock(_at(12, 0)))
     assert "verdict=unbuilt cause=- " in line
-    assert line.endswith(" next=fix-builder-and-rerun")
+    assert " next=fix-builder-and-rerun " in line
 
 
 def test_a_shared_package_target_is_unbuilt_on_the_shared_package_not_its_own():

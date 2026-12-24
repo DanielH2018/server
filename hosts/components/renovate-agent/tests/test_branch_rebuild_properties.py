@@ -4,6 +4,7 @@ import json
 
 import agent_toolbox
 import branch_rebuild
+import checkout_wait
 from ci_verdict import CIVerdict
 from hypothesis import given
 from hypothesis import strategies as st
@@ -87,4 +88,21 @@ def test_an_answer_of_another_shape_never_starts_a_retry(answer, view_reads):
         lambda: now[0],
         sleep,
     )
-    assert rebuilt.asked and rebuilt.problem
+    assert rebuilt.retried and rebuilt.problem
+
+
+@given(answer=_answers, prom=st.sampled_from(("", "1" * 40)))
+def test_a_checkout_wait_on_an_answer_of_another_shape_starts_no_retry(answer, prom):
+    head = f'homelab_checkout_head_info{{sha="{prom}"}} 1\n'
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    tools = agent_toolbox.AgentTools(
+        run=lambda argv, **kwargs: (0, answer), read_file=lambda path: head
+    )
+    wait = checkout_wait.CheckoutWait("o/r", tools, 9e9, lambda: now[0], sleep)
+    remedy = wait.catch_up(71, OLD, "2" * 40)
+    assert not remedy.retried and remedy.problem
+    assert now[0] == checkout_wait.WAIT_S

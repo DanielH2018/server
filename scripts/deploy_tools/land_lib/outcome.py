@@ -108,6 +108,13 @@ class Cause(StrEnum):
     and re-runs with it. The unattended Renovate lander reads it
     (`hosts/components/renovate-agent/files/land_renovate_pr.py`).
 
+    `checkout-behind` rides beside a `refused` with exit 1 from a lander unit whose checkout
+    holds older landing code than master, before anything merges
+    (`classify.refuse_stale_code_before_merge`). The unit cannot take `--fresh`, so the same
+    command lands once `homelab-checkout-sync` has brought the checkout to the commit
+    `LAND-RESULT:` names in `needs`. The
+    unattended Renovate lander reads this cause too.
+
     `read-failed` rides beside a `refused` with exit 1 when a GitHub read or a git fetch still
     failed after its retries and nothing has merged. GitHub never answered or refused the
     caller's rate, so the PR needs no fix. A 4xx answer carries no cause.
@@ -131,6 +138,7 @@ class Cause(StrEnum):
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
     HEAD_STALE = "head-stale"
+    CHECKOUT_BEHIND = "checkout-behind"
     READ_FAILED = "read-failed"
     NEEDS_APPROVAL = "needs-approval"
     PR_CLOSED = "pr-closed"
@@ -315,6 +323,7 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.REFUSED, LAND_GAVE_UP): Next.RERUN,
     (Verdict.REFUSED, Cause.LANDING_LIVE): Next.FOLLOW_LAND,
     (Verdict.REFUSED, Cause.MASTER_MOVED): Next.RERUN,
+    (Verdict.REFUSED, Cause.CHECKOUT_BEHIND): Next.RERUN,
     (Verdict.REFUSED, Cause.READ_FAILED): Next.RERUN,
     (Verdict.REFUSED, Cause.NEEDS_APPROVAL): Next.OPERATOR,
     (Verdict.HANDOFF_TIMEOUT, None): Next.RERUN,
