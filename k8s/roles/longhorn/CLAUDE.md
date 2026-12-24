@@ -112,7 +112,7 @@ A bad apply here detaches volumes under every stateful service while host probes
     `prune: false` the live objects stay until the operator deletes them (**operator-only**).
 - **The builder writes the Settings, the no-backup class and two NetworkPolicies**
   (`k8s/roles/longhorn/builder.py`; `docs/deploy/homelab-render.md`, *A role's builder*).
-  - `settings` writes the eight `Setting` objects, each from one
+  - `settings` writes the nine `Setting` objects, each from one
     `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
     annotation and status on the object, and the render declares neither, so Flux never takes
     them.

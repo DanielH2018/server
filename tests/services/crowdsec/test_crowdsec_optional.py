@@ -134,9 +134,8 @@ def test_the_middleware_ships_with_crowdsec_on_and_not_with_it_off() -> None:
 
 
 def test_the_bouncer_plugin_is_declared_with_crowdsec_on_and_gone_with_it_off() -> None:
-    assert "bouncer" in _static_config(True)["experimental"]["plugins"]
-    # The whole `experimental` key goes: the bouncer is its only entry, and Traefik silently
-    # disables an unresolvable plugin.
+    assert "bouncer" in _static_config(True)["experimental"]["localPlugins"]
+    # The whole `experimental` key goes: with the flag off, no plugin's source is mounted.
     assert "experimental" not in _static_config(False)
 
 

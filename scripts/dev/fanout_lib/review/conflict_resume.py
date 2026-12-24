@@ -39,7 +39,12 @@ from functools import partial
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.delta_confirm import split_confirmed
-from dev.fanout_lib.review.review_ci import land_draft, pr_head, server_lands
+from dev.fanout_lib.review.review_ci import (
+    land_draft,
+    left_to_a_person,
+    pr_head,
+    server_lands,
+)
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
     MERGE_CONFLICT,
@@ -108,11 +113,8 @@ def _review(pipe: BatchRun, files: list[str], before: str, after: str) -> dict |
     if left is None:
         record.review_error = f"conflict review: {error}"
         why = f"the review of the conflict resolution did not complete ({error})"
-        return {
-            "type": "result",
-            "is_error": False,
-            "result": f"needs input: {why}, so the PR was not landed again.\n{record.pr}",
-        }
+        step = f"A person must review the resolution at head {after[:8]}"
+        return left_to_a_person(pipe, why, step)
     confirmed, unverified = split_confirmed(
         actionable(left), partial(pipe._read_at, after)
     )

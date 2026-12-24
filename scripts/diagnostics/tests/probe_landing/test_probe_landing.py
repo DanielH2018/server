@@ -12,6 +12,7 @@ from lib import observability
 from diagnostics.probe_lib.subcommands import build_parser
 from diagnostics.probe_lib import landing_blockers as landing
 from diagnostics.probe_lib.promote_state import PromoteReads
+from lib.exit_codes import PROBE_FAILED, PROBE_UNREADABLE
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from ci_verdict import WorkflowRun
@@ -57,6 +58,9 @@ GREEN = [
 ]
 
 
+GREEN_CI = fake_run(GREEN)
+
+
 def test_ci_state_reads_only_a_failing_conclusion_as_red():
     assert (
         landing.ci_state(
@@ -89,9 +93,13 @@ def test_nothing_in_flight_and_green_ci_is_not_blocked():
     assert snap["errors"] == []
 
 
-def _with_hold(value: str | None):
-    reads = PromoteReads(lambda: value, lambda: {}, lambda: None)
-    return landing.collect(fake_deploy_ui, fake_run(GREEN), promote=reads)
+def _hold_reads(value: str | None) -> PromoteReads:
+    prod = {"commit": "", "digest": ""}
+    return PromoteReads(lambda: value, lambda: prod, lambda: None)
+
+
+def _with_hold(value: str | None, run=GREEN_CI):
+    return landing.collect(fake_deploy_ui, run, promote=_hold_reads(value))
 
 
 def test_a_deploy_hold_is_a_blocker_that_does_not_carry_its_value():
@@ -120,17 +128,43 @@ def test_a_run_url_reaches_the_blocker_only_in_its_closed_shape():
     assert landing.blockers(injected) == [f"master CI is red: {landing.UNSAFE_TOKEN}"]
 
 
+RED = [
+    {
+        "status": "completed",
+        "conclusion": "failure",
+        "headSha": "b" * 40,
+        "url": RUN_URL,
+    }
+]
+
+
 def test_red_master_ci_is_a_blocker():
-    red = [
-        {
-            "status": "completed",
-            "conclusion": "failure",
-            "headSha": "b" * 40,
-            "url": RUN_URL,
-        }
-    ]
-    snap = landing.collect(fake_deploy_ui, fake_run(red))
+    snap = landing.collect(fake_deploy_ui, fake_run(RED))
     assert snap["blockers"] == [f"master CI is red: {RUN_URL}"]
+
+
+def _gh_refused(argv):
+    if argv[0] == "gh":
+        raise OSError("HTTP 403")
+    return fake_run(GREEN)(argv)
+
+
+@pytest.mark.parametrize(
+    ("hold", "run", "code", "unread"),
+    [
+        (None, GREEN_CI, PROBE_UNREADABLE, "not read: DEPLOY_HOLD\n"),
+        ("none", _gh_refused, PROBE_UNREADABLE, "not read: master CI\n"),
+        (None, fake_run(RED), PROBE_FAILED, "not read: DEPLOY_HOLD\n"),
+    ],
+    ids=["unread-hold", "unread-ci", "unread-hold-beside-red-ci"],
+)
+def test_an_unread_source_is_no_verdict_unless_something_else_blocks(
+    capsys, hold, run, code, unread
+):
+    ns = build_parser().parse_args(["landing"])
+    snap = {**_with_hold(hold, run), "claims": None}
+    assert landing.run_landing(ns, collect=lambda **reads: snap) == code
+    assert capsys.readouterr().err == unread
 
 
 SERIAL_LINE = "PR #9418's serial landing is live; `land.sh` waits in line until it ends"
@@ -140,7 +174,9 @@ def _with_serial(pr: str | None):
     def deploy_ui(path):
         return {"runs": [{"kind": "land", "pr": "9418", "elapsed_s": 5}]}
 
-    snap = landing.collect(deploy_ui, fake_run(GREEN), serial=lambda: pr)
+    snap = landing.collect(
+        deploy_ui, fake_run(GREEN), promote=_hold_reads("none"), serial=lambda: pr
+    )
     return {**snap, "claims": None}
 
 

@@ -18,6 +18,11 @@ from diagnostics import postflight
 from lib import observability
 
 
+def resolve_services(monkeypatch, resolve):
+    """Answer every ClusterIP lookup with `resolve(name, cluster)`."""
+    monkeypatch.setattr(postflight.health_docker, "resolve_service_ip", resolve)
+
+
 @pytest.fixture(autouse=True)
 def stub_host(monkeypatch):
     """Every workload resolves, and every secret decrypts to a placeholder.
@@ -28,9 +33,8 @@ def stub_host(monkeypatch):
     """
     resolved = []
     monkeypatch.setattr(socket, "gethostname", lambda: "daniel-box")
-    monkeypatch.setattr(
-        postflight.health_docker,
-        "resolve_service_ip",
+    resolve_services(
+        monkeypatch,
         lambda name, cluster: (resolved.append((name, cluster)), "10.0.0.1")[1],
     )
     monkeypatch.setattr(postflight, "secret", lambda name: (f"<{name}>", ""))
@@ -252,6 +256,23 @@ def test_the_service_ip_read_skips_on_a_host_in_no_known_cluster(monkeypatch):
         postflight.service_ip("sonarr")
 
 
+@pytest.mark.parametrize(
+    ("answer", "raised"),
+    [
+        ('Error from server (NotFound): services "sonarr" not found', postflight.Skip),
+        ("Unable to connect to the server: i/o timeout", RuntimeError),
+    ],
+    ids=["no-service", "failed-read"],
+)
+def test_only_a_service_that_does_not_exist_skips(monkeypatch, answer, raised):
+    def refuse(name, cluster):
+        raise observability.Unreadable(f"kubectl get service {name} failed: {answer}")
+
+    resolve_services(monkeypatch, refuse)
+    with pytest.raises(raised, match="kubectl get service sonarr failed"):
+        postflight.service_ip("sonarr")
+
+
 def test_jellyfin_key_mismatch_fails(monkeypatch):
     respond(monkeypatch, 401)
     assert postflight.check_jellyfin_key()[0] == postflight.FAIL
@@ -273,9 +294,23 @@ def test_the_jellyfin_key_goes_in_the_authorization_header(monkeypatch):
     ), sent
 
 
-def test_ha_token_rejected_fails(monkeypatch):
-    respond(monkeypatch, 401)
-    assert postflight.check_ha_token("claude_ha_token")[0] == postflight.FAIL
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_ha_token_is_to_be_minted_again(monkeypatch, status):
+    respond(monkeypatch, status)
+    result, detail = postflight.check_ha_token("claude_ha_token")
+    assert result == postflight.FAIL
+    assert "re-mint" in detail
+
+
+@pytest.mark.parametrize("status", [0, 502])
+def test_a_home_assistant_that_did_not_answer_says_nothing_of_the_token(
+    monkeypatch, status
+):
+    respond(monkeypatch, status)
+    assert postflight.check_ha_token("claude_ha_token") == (
+        postflight.FAIL,
+        "Home Assistant did not answer, token not checked",
+    )
 
 
 def test_ha_token_missing_from_sops_fails(monkeypatch):

@@ -52,8 +52,8 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 The pod's upsmon (primary) only **raises FSD** — it cannot power off the node. Each HOST
 runs `nut-client` with a `secondary`-mode upsmon (the `nut-secondary` component of the host's
 package) watching the same upsd; it performs the real `systemctl poweroff`.
-Sequence: 300 s on battery (upssched) or LOWBATT → pod `upsmon -c fsd` → every armed host
-secondary powers off.
+Sequence: 300 s on battery (upssched runs `upsmon -c fsd`), or a low battery while on battery
+(upsmon's own rule) → the pod's upsmon raises FSD → every armed host secondary powers off.
 
 **Both nodes are armed.** daniel-server reaches upsd over the pod's
 `127.0.0.1:3493` hostPort; daniel-box crosses nodes to the Service's pinned ClusterIP
@@ -82,11 +82,14 @@ secondary mode, which `upsmon.conf(5)` documents for **primary** mode only. Henc
 ### Timer vs. safety net
 
 `nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out
-before a planned stop. The end of the battery is a *different* trigger: `AT LOWBATT * EXECUTE
-lowbatt` raises FSD as soon as the UPS asserts LB (`battery.charge.low` 10,
-`battery.runtime.low` 120). Measured runtime on 2026-08-28 was 987 s at 43 % load, so 300 leaves
-roughly 11 minutes for the poweroffs. `hosts/tests/host_config/test_nut_host_secondary.py` asserts the
-delay stays inside that band while a host beyond `ups_host` is armed.
+before a planned stop. The end of the battery is a *different* trigger, and no line in this role
+configures it: upsmon raises FSD by itself once the UPS reports on battery (OB) and low battery
+(LB) together. This UPS asserts LB at `battery.charge.low` 10 or `battery.runtime.low` 120. LB
+with mains on, such as on a battery that is recharging, raises nothing.
+
+Measured runtime on 2026-08-28 was 987 s at 43 % load, so 300 leaves roughly 11 minutes for the
+poweroffs. `hosts/tests/host_config/test_nut_host_secondary.py` asserts the delay
+stays inside that band while a host beyond `ups_host` is armed.
 
 **Pinned ClusterIP.** The Service pins `spec.clusterIP`, because daniel-box's package
 renders the address literally into `upsmon.conf`. A Service recreate keeps the address. Both

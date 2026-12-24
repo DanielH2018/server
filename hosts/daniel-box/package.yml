@@ -133,14 +133,6 @@ units:
 credentials:
   - k3s_readonly_token
   - healthchecks_ping_key
-  # No unit reads it. host_secrets.py check refuses a key in this host's SOPS file that no tree
-  # names, so it goes in the commit where the operator re-syncs that file.
-  - sonarr_api_key
-# The last verdicts of the retired fake-remux jobs. HostCheckOverdue fires on each once its deadline
-# passes.
-legacy:
-  - {path: /var/lib/node-exporter-textfile/fake-remux-scan.prom}
-  - {path: /var/lib/node-exporter-textfile/fake-remux-replace.prom}
 # On the host, not the component: host_secrets.py names every output key a component declares for
 # each host that lists it, and daniel-server's SOPS file must not carry these.
 outputs:

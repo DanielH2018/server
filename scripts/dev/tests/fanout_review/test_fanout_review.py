@@ -150,6 +150,18 @@ def test_a_confident_medium_leftover_holds_the_pr_instead_of_landing(tmp_path):
     assert run.lands == []
 
 
+def test_a_finding_no_session_is_left_to_fix_holds_the_pr(tmp_path):
+    reports = [
+        _report(f"Opened {PR}", session=""),
+        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
+    ]
+    pipeline, run = _pipeline(tmp_path, reports)
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: the review left a confident medium-or-worse")
+    assert "off by one (scripts/x.py)" in result
+    assert run.lands == []
+
+
 def test_a_leftover_under_the_hold_bar_still_lands(tmp_path):
     left = [_finding("maybe off by one", severity="medium", confidence=0.79)]
     pipeline, run = _pipeline(tmp_path, _fix_round(left))
@@ -202,16 +214,20 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
     assert "token leaks" in record.read_text()
 
 
-def test_a_failed_review_is_said_on_the_pr_and_the_batch_still_lands(tmp_path):
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(is_error=True),
-    ]
+def test_a_failed_review_is_said_on_the_pr_and_holds_it_for_a_person(tmp_path):
+    reports = [_report(f"Opened {PR}"), _report(is_error=True)]
     pipeline, run = _pipeline(tmp_path, reports)
-    pipeline.run_all()
-    assert "did not complete" in run.comments[0]
-    assert [phase for _, _, phase in run.claude] == ["implement", "review"]
-    assert len(run.lands) == 2
+    run.draft = True
+    # A run would register at once, so a pipeline that marked the draft ready would go on.
+    run.ci_runs = [[1], [1, 2]]
+    final = pipeline.run_all()
+    assert final["result"].startswith(
+        "needs input: the review did not complete (the review session failed (error)). "
+        "A person must review the diff at head aaa, then land it: `land.sh --pr 4000 "
+    )
+    assert "the review did not complete" in run.comments[0]
+    # Marking the draft ready would start a CI run on a head no review read.
+    assert run.lands == [] and run.readied == []
 
 
 def test_the_landing_is_skipped_when_too_little_run_time_is_left(tmp_path):
