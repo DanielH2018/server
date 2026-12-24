@@ -26,7 +26,9 @@ notification-controller posts as `flux/soak`. In order, it:
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
    outside the scope is printed as advisory instead. A restart counts for a container or a native sidecar (an
-   initContainer with `restartPolicy: Always`), never for a plain init container's retries.
+   initContainer with `restartPolicy: Always`), never for a plain init container's retries;
+5. passes at W when no such alert is pending. Otherwise it reads the alerts every poll until
+   one fires, none is pending or `wait_limit` is reached, then judges the pods once more.
 
 A pass prints the services it judged, then one `event=deploy` logfmt line, the cluster's deploy
 annotation. A failure prints the same line with `result=fail` and `duration_s`, writes
@@ -45,7 +47,7 @@ import os
 import sys
 import tarfile
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -94,7 +96,7 @@ STORES = (
 STORES_LOOKBACK_SECONDS = 3600
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
-# What W adds to the longest `for:`: a kube-state-metrics scrape, and one evaluation each of a
+# What every wait adds to a `for:`: a kube-state-metrics scrape, and one evaluation each of a
 # recording rule and the alert that reads it.
 SCRAPE_AND_EVAL_SECONDS = 90
 POLL_SECONDS = 15
@@ -162,7 +164,7 @@ class Scope:
 
 @dataclass
 class Verdict:
-    """The failures, and on a judged run the services judged and the seconds from T0 to W's end."""
+    """The failures, and on a judged run the services judged and how long after T0 it judged them."""
 
     failures: list[tuple[str, str]] = field(default_factory=list)
     judged: list[str] = field(default_factory=list)
@@ -373,7 +375,18 @@ def workload_pods(
     return pods
 
 
-def wait_seconds(inputs: Inputs, services: Iterable[str]) -> int:
+def shared_wait(inputs: Inputs) -> int:
+    """W, the wait every soak makes past the last Ready.
+
+    A rule that names no service counts for all of them, so the smallest entry is the hold that
+    every service has.
+    """
+    shared = min((entry["for"] for entry in inputs.services.values()), default=0)
+    return max(inputs.stabilise_seconds, shared) + SCRAPE_AND_EVAL_SECONDS
+
+
+def longest_wait(inputs: Inputs, services: Iterable[str]) -> int:
+    """How long the slowest rule of `services` needs to fire on a fault present from the start."""
     longest = max((inputs.services[s]["for"] for s in services), default=0)
     return max(inputs.stabilise_seconds, longest) + SCRAPE_AND_EVAL_SECONDS
 
@@ -483,11 +496,21 @@ def _alert_key(metric: Mapping) -> frozenset:
     )
 
 
-def judge_alerts(reads: Reads, scope: Scope, t0: float, verdict: Verdict) -> None:
-    """A critical or `verify="true"` alert on an in-scope service, activated after T0.
+@dataclass(frozen=True)
+class Alert:
+    """An alert that can fail the soak, firing or still pending, and when it activated."""
 
-    Every read finishes before the first `verdict.fail`, so a caller may retry the whole call.
-    A retry must be of the whole call, because the reads are compared with each other.
+    service: str
+    name: str
+    activated: float
+    firing: bool
+
+
+def gated_alerts(reads: Reads, scope: Scope, t0: float) -> list[Alert]:
+    """Each critical or `verify="true"` alert on an in-scope service, activated after T0.
+
+    A caller may retry the whole call. A retry must be of the whole call, because the reads are
+    compared with each other.
     """
     preexisting: set[frozenset] = set()
     if reads.prometheus_start() > t0:
@@ -504,24 +527,66 @@ def judge_alerts(reads: Reads, scope: Scope, t0: float, verdict: Verdict) -> Non
         _alert_key(s["metric"])
         for s in reads.query(f'ALERTS{{alertstate="firing",{ALERT_FILTER}}}', None)
     }
+    found = []
     for series in reads.query(f"ALERTS_FOR_STATE{{{ALERT_FILTER}}}", None):
-        metric = series["metric"]
+        metric, activated = series["metric"], float(series["value"][1])
         if (
-            _alert_key(metric) not in firing
-            or metric.get("shadow") == "true"
+            metric.get("shadow") == "true"
             or metric.get("soak") == "false"
             or metric.get("alertname") == "Watchdog"
             or metric.get("service") not in scope.services
             or not (
                 metric.get("severity") == "critical" or metric.get("verify") == "true"
             )
-            or float(series["value"][1]) < t0
+            or activated < t0
             or _alert_key(metric) in preexisting
         ):
             continue
-        verdict.fail(
-            metric["service"], f"alert {metric.get('alertname')} fired after T0"
+        found.append(
+            Alert(
+                metric["service"],
+                str(metric.get("alertname")),
+                activated,
+                _alert_key(metric) in firing,
+            )
         )
+    return found
+
+
+def wait_limit(
+    inputs: Inputs, services: Iterable[str], ready: float, alerts: Iterable[Alert]
+) -> float:
+    """When the soak stops waiting for a pending alert, given the `alerts` read at W's end.
+
+    An alert that activated after `ready` gets its service's whole hold, which can end later than
+    the hold of `services` counted from `ready`.
+    """
+    ends = [a.activated + longest_wait(inputs, [a.service]) for a in alerts]
+    return max([ready + longest_wait(inputs, services), *ends])
+
+
+def next_pause(alerts: Collection[Alert], limit: float, now: float) -> float:
+    """Seconds until the next read of the alerts, or 0 when `alerts` or `limit` ends the wait."""
+    # DECIDED: past W the soak waits only while a gated alert is pending, by the operator. The
+    # accepted cost: a fault that starts after W pages but does not stop the deploy (ADR-0012).
+    if not alerts or any(alert.firing for alert in alerts):
+        return 0
+    return min(POLL_SECONDS, max(limit - now, 0))
+
+
+def await_alerts(
+    reads: Reads, read: Callable[[], list[Alert]], alerts: list[Alert], limit: float
+) -> list[Alert]:
+    """`alerts`, read again every poll until `next_pause` ends the wait."""
+    logged: list[str] = []
+    while pause := next_pause(alerts, limit, reads.clock()):
+        names = sorted({f"{alert.name} on {alert.service}" for alert in alerts})
+        if names != logged:
+            print(f"soak: waiting on pending: {', '.join(names)}", file=sys.stderr)
+            logged = names
+        reads.sleep(pause)
+        alerts = read()
+    return alerts
 
 
 def soak(reads: Reads, inputs: Inputs) -> Verdict:
@@ -529,7 +594,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     start = reads.clock()
     deadline = start + inputs.wait_seconds
     # A minute below the Job's `activeDeadlineSeconds`, so an outage ends in the soak's message.
-    judge_deadline = deadline + wait_seconds(inputs, inputs.services)
+    judge_deadline = deadline + longest_wait(inputs, inputs.services)
     sources, artifact = retry_transient(
         reads, deadline, lambda: read_sources(reads, inputs.revision)
     )
@@ -560,18 +625,35 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     readies = [
         since for key in judged if (since := _ready_since(first[key].pod)) is not None
     ]
-    until = max(readies, default=t0) + wait_seconds(inputs, scope.services)
+    ready = max(readies, default=t0)
+    until = ready + shared_wait(inputs)
     if until > reads.clock():
         reads.sleep(until - reads.clock())
-    verdict.judged, verdict.window = sorted(scope.services), until - t0
-    retry_transient(
-        reads,
-        judge_deadline,
-        lambda: judge_pods(reads, inputs, scope, t0, before, verdict),
-    )
-    retry_transient(
-        reads, judge_deadline, lambda: judge_alerts(reads, scope, t0, verdict)
-    )
+    verdict.judged = sorted(scope.services)
+
+    def read_alerts() -> list[Alert]:
+        def read() -> list[Alert]:
+            verdict.window = reads.clock() - t0
+            return gated_alerts(reads, scope, t0)
+
+        return retry_transient(reads, judge_deadline, read)
+
+    def judge_restarts() -> None:
+        retry_transient(
+            reads,
+            judge_deadline,
+            lambda: judge_pods(reads, inputs, scope, t0, before, verdict),
+        )
+
+    alerts = read_alerts()
+    judge_restarts()
+    limit = min(wait_limit(inputs, scope.services, ready, alerts), judge_deadline)
+    if not verdict.failures and next_pause(alerts, limit, reads.clock()):
+        alerts = await_alerts(reads, read_alerts, alerts, limit)
+        judge_restarts()
+    for alert in alerts:
+        if alert.firing:
+            verdict.fail(alert.service, f"alert {alert.name} fired after T0")
     return verdict
 
 

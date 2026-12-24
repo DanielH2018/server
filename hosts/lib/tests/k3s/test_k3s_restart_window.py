@@ -69,6 +69,7 @@ WINDOW_TIMER = "homelab-k3s-restart.timer"
 # Each entry names the exclusion that replaces the schedule check.
 EXEMPT = {
     "homelab-updater.timer": "the `windowed` mark: reconcile never restarts k3s",
+    "homelab-updater-poll.timer": "only starts the updater, whose reconcile never restarts k3s",
     "homelab-claude-cgroup-metrics.timer": "writes Claude cgroup metrics; never touches k3s",
     "homelab-claude-clone-sync.timer": "syncs a git clone; never touches k3s",
     "homelab-claude-worktree-sweep.timer": "prunes the agent's git worktrees; never touches k3s",

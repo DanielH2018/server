@@ -215,9 +215,9 @@ Covered by a signal downstream of the timer:
   `PiSdHealthFailed` pages it.
 - `homelab-log2ram-hold` (daniel-pi) also runs at every boot. An upgrade that gets past
   the hold unmounts the `/var/log` tmpfs, which `PiSdHealthFailed` pages.
-- `homelab-updater-poll` (daniel-pi) only shortens the wait for a published package.
-  `homelab-updater.timer` still runs daily, and `HostUpdateStale` pages an updater with no
-  success in 25 hours.
+- `homelab-updater-poll` (every host) only shortens the wait for a published package.
+  `homelab-updater.timer` still runs, daily on daniel-pi and every 5 minutes on the two nodes,
+  and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
 - `homelab-promote-window-end` (daniel-box) only moves the Sunday promotion earlier. The
   `schedule:` cron in `.github/workflows/promote.yml` promotes later that day, and
   `PromotionStalled` pages a green commit that prod lacks.

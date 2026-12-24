@@ -10,6 +10,11 @@ published `sha-<T>` tag, a green CI verdict and a signature cosign accepts, and 
 loses no object that `prod`'s holds unless a `Removes-Object:` line in (`prod`, T] declares
 it (`object_loss.py`).
 
+A SERIAL COMMIT DEPLOYS ALONE. When (`prod`, tip] holds a commit that changes a forward-only
+pin's role, the flux role, `cluster-vars`, a secret's own file or the service list, `decide`
+tries the commits before it first, then that commit, then the ones after it
+(`promote_lib/serial.py`). `settle` dispatches the next run, which promotes the rest.
+
 THE VERDICTS.
   promote  T was found. `target` is T, and `digest` is the digest of `sha-<T>`.
   held     DEPLOY_HOLD reads something other than `none`. Nothing else is read, unless the
@@ -127,6 +132,7 @@ from pathlib import Path
 
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK
+from lib.path_kinds import moves_the_bundle
 from lib.repo_paths import REPO
 
 from deploy_tools import bundle_census
@@ -135,7 +141,7 @@ from deploy_tools.changed_set import suspended_changed
 from deploy_tools import object_loss
 from deploy_tools import tag_rule
 from deploy_tools.promote_lib import forward_only, known_digests, reset, stateful
-from deploy_tools.promote_lib import supersede
+from deploy_tools.promote_lib import serial, supersede
 from deploy_tools.promote_lib import verify_promotion as verify, wait, wait_reads
 from deploy_tools.promote_lib.decision import (
     Decision as Decision,
@@ -175,8 +181,20 @@ SUPERSEDE = True
 FIRST_RUN_WALK_MAX = 50
 
 
+def _ready(reads: Reads, commit: str, required: frozenset[str]) -> str | None:
+    """The digest of `sha-<commit>`, or None unless it is published and its CI is green."""
+    digest = reads.tag(commit)
+    if digest is None:
+        return None
+    green = ci_verdict(reads.check_runs(commit), required) is CIVerdict.PASS
+    return digest if green else None
+
+
 def decide(
-    reads: Reads, revert_rule: bool = REVERT_RULE, supersede_on: bool = SUPERSEDE
+    reads: Reads,
+    revert_rule: bool = REVERT_RULE,
+    supersede_on: bool = SUPERSEDE,
+    isolate_by: float | None = None,
 ) -> Decision:
     """Pick the commit `prod` moves to, reading each fact only when the decision needs it.
 
@@ -188,6 +206,9 @@ def decide(
     With `supersede_on`, a verification in flight that `supersede.supersedable` allows does
     not wait: T is promoted over it unless `supersede.refusal` or T's forward-only tags or
     snapshot roles refuse, and then `decide` runs again with the wait.
+
+    `isolate_by` is the `reads.clock` time at which a run stops waiting for the commits
+    before a serial one. The first such wait sets it.
     """
     try:
         settled = verify.wait_settled(
@@ -220,15 +241,18 @@ def decide(
             )
 
         candidates = reads.walk(prod, tip)
-        if prod is None:
-            candidates = candidates[:FIRST_RUN_WALK_MAX]
+        groups = (
+            (tuple(candidates[:FIRST_RUN_WALK_MAX]),)
+            if prod is None
+            else serial.groups(candidates, reads.changed_paths)
+        )
         last_good_bundle = prod_bundle = None
         skipped = 0
-        for candidate in candidates:
-            digest = reads.tag(candidate)
+        unready: list[str] = []
+        for group, candidate in [(g, c) for g in groups for c in g]:
+            digest = _ready(reads, candidate, required)
             if digest is None:
-                continue
-            if ci_verdict(reads.check_runs(candidate), required) is not CIVerdict.PASS:
+                unready.append(candidate)
                 continue
             target_bundle = None
             if held is not None:
@@ -240,6 +264,26 @@ def decide(
                 target_bundle = reads.bundle(digest)
                 if not verify.footprints_match(target_bundle, last_good_bundle, names):
                     continue
+            earlier = [
+                c
+                for c in unready
+                if c not in group and moves_the_bundle(reads.changed_paths(c))
+            ]
+            if awaited := [
+                c
+                for c in earlier
+                if ci_verdict(reads.check_runs(c), required) is not CIVerdict.FAIL
+            ]:
+                if isolate_by is None:
+                    isolate_by = reads.clock() + serial.ISOLATE_WAIT_S
+                    print(
+                        f"promote.py: {candidate} waits for the CI or the bundle of "
+                        f"{', '.join(awaited)}, so a serial commit deploys alone",
+                        file=sys.stderr,
+                    )
+                if reads.clock() < isolate_by:
+                    reads.sleep(serial.ISOLATE_POLL_S)
+                    return decide(reads, revert_rule, supersede_on, isolate_by)
             reads.verify(digest)
             # Holds the rule that prod never moves backwards even if the walk changes.
             if prod is not None and (
@@ -265,6 +309,17 @@ def decide(
                 if skip:
                     print(skip, file=sys.stderr)
                     skipped += 1
+                    continue
+                if (
+                    len(groups) > 1
+                    and group is groups[0]
+                    and forward_only.changed_tags(
+                        verify.bundle_digests(target_bundle),
+                        verify.bundle_digests(prod_bundle),
+                    )
+                    == frozenset()
+                    and _ready(reads, groups[1][0], required)
+                ):
                     continue
                 # `last-good`'s bundle: `prod`'s while they agree.
                 if last_good is None or last_good == prod_digest:
@@ -301,7 +356,19 @@ def decide(
             why = ""
             if flight:
                 why = supersede.refusal(
-                    reads, prod, prod_bundle, last_good_bundle, target_bundle
+                    reads,
+                    lower,
+                    prod,
+                    candidate,
+                    prod_bundle,
+                    last_good_bundle,
+                    target_bundle,
+                )
+            if not why and earlier:
+                print(
+                    f"promote.py: {candidate} deploys with {', '.join(earlier)}, which "
+                    "have no green, published bundle of their own",
+                    file=sys.stderr,
                 )
             if not why:
                 decision = _promotion(
@@ -326,7 +393,7 @@ def decide(
                 f"promote.py: {candidate} waits rather than supersede {prod}: {why}",
                 file=sys.stderr,
             )
-            return decide(reads, revert_rule, supersede_on=False)
+            return decide(reads, revert_rule, False, isolate_by)
     except READ_ERRORS as err:
         return Decision("error", reason=str(err))
 

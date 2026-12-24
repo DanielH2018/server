@@ -244,7 +244,9 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   after each green CI run on master. GitHub may evict a queued run, so a run is not tied
   to one commit. Each run promotes the newest published master commit: `promote.py decide`
   walks `origin/master` from its tip back to `prod`'s commit and takes the first commit T with
-  a published `sha-<T>` tag, a signature that verifies and a green CI verdict. It prints
+  a published `sha-<T>` tag, a signature that verifies and a green CI verdict. A serial
+  commit is promoted alone, after what merged before it and before what merged after it
+  (`promote_lib/serial.py`). It prints
   `promote`, `held`, `current`, `deferred` or `error`, and moves `prod` to T only when:
   - the repo variable `DEPLOY_HOLD` reads `none`;
   - T descends from the current `prod`;
@@ -379,7 +381,8 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   `promote_lib/supersede.py` holds the conditions: `DEPLOY_HOLD` reads `none`, `prod` is
   not the `held` or the `superseding` digest, P has no failure yet, T's own change is
   disjoint from P's changed set, neither touches `longhorn`, `flux` or `cluster-vars` nor
-  widened, and T names no forward-only tag or snapshot role. Any failed condition leaves
+  widened, no serial commit would share the verification with another change, and T names no
+  forward-only tag or snapshot role. Any failed condition leaves
   the wait above in place.
     - T's changed set, its record of statuses and its reboot-window timeout are taken
       against `last-good` rather than `prod`, so T's verification covers P's changes too.
