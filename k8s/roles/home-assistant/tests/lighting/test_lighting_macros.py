@@ -152,20 +152,21 @@ def _natural(hour, illuminance):
     return int(render_macro(LIGHT, "natural_brightness", hour, illuminance))
 
 
-def test_natural_brightness_time_bands_dark_room():
-    assert _natural(7, 0) == 55  # morning base, dark room -> factor 1.0
-    assert _natural(12, 0) == 45  # daytime base
-    assert _natural(20, 0) == 35  # evening base
-
-
-def test_natural_brightness_dims_with_ambient():
-    assert _natural(12, 75) == 9  # at this curve's own FP300 ceiling: 45 * 0.2
-    assert _natural(12, 750) == 9  # above it: factor clamps at 0.2
-    assert _natural(20, 0) > _natural(20, 70)  # brighter room -> dimmer output
-
-
-def test_natural_brightness_deep_night_falls_back_low():
-    assert _natural(3, 0) == 35  # 00:00-05:00 is the nightlight path; fallback base
+@pytest.mark.parametrize(
+    ("first_hour", "last_hour", "dark", "at_40_lux", "at_75_lux"),
+    [
+        pytest.param(5, 8, 55, 32, 11, id="morning"),
+        pytest.param(9, 16, 90, 76, 63, id="day"),
+        pytest.param(17, 20, 70, 40, 14, id="evening"),
+        pytest.param(21, 4, 35, 20, 7, id="night"),
+    ],
+)
+def test_natural_brightness_by_time_band_and_daylight(
+    first_hour, last_hour, dark, at_40_lux, at_75_lux
+):
+    for hour in (first_hour, last_hour):
+        levels = [_natural(hour, lux) for lux in (0, 40, 75, 750)]
+        assert levels == [dark, at_40_lux, at_75_lux, at_75_lux]
 
 
 def _decision(

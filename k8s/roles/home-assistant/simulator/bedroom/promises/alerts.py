@@ -102,6 +102,9 @@ def a_crossed_limit_always_alerts(trace: Trace) -> Iterator[Finding]:
     for limit in _limits():
         if "overdue" in limit.reading:
             continue
+        # docs/alerts-and-notifications.md: moderate VOC sends no alert.
+        if limit.id == "binary_sensor.bedroom_voc_high":
+            continue
         severe = next(
             (x for x in _limits() if x.id == limit.id.replace("_high", "_severe")),
             limit,

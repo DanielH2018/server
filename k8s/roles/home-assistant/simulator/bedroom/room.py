@@ -45,7 +45,7 @@ BULB_ACK = 0.3
 BULB_LUX, BULB_LUX_AT_WINDOW = 560, 30
 TICK = 10
 # A bulb's `brightness` follows the eye, so its light grows faster than the number. This curve gives the
-# FP300 about 55 lx at 35%, which is what it reads in the evening.
+# FP300 about 55 lx at 35%, which is what the real one reads at that level after dark.
 LUX_CURVE = 2.2
 
 
