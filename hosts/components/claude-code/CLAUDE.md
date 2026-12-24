@@ -603,12 +603,15 @@ A bad release reaches every batch on the host at once. As the operator, on that 
    `sudo systemctl restart homelab-claude-rc.service`. It ends the host's phone sessions.
 1. To stop the next Sunday's run from moving it forward again, run
    `sudo systemctl mask --now homelab-claude-update.timer`. A plain `stop` does not last, because
-   reconcile starts an enabled timer again. A masked timer on daniel-box holds daniel-server back
-   too. To stay back longer than a week, set `claude_code_update_enabled: false` in a PR.
+   reconcile starts an enabled timer again. To stay back longer than a week, set
+   `claude_code_update_enabled: false` in a PR.
+1. After a rollback on daniel-box, run the same `mask` command on daniel-server. Its run reads
+   only whether daniel-box's last run was good, and a rollback by hand does not change that. For
+   a day after that run, daniel-server still installs the release.
 1. An interactive session updates itself in the background too. While you stay back, set
    `DISABLE_AUTOUPDATER` to `"1"` under `env` in the dotfiles repo's `settings.base.json`.
 
-To move forward again, take back steps 4 and 5, then run
+To move forward again, take back steps 4 to 6, then on daniel-box first run
 `sudo systemctl start homelab-claude-update.service`.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
