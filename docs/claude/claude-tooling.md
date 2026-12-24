@@ -744,6 +744,15 @@ parts by test group, because `promtool` runs a file's groups one after another
 source file with the 1-based numbers of the groups it held. To rerun them by hand, run the
 source file whole.
 
+At commit, the hook skips a rule-test file that already passed. The file runs again when the
+content of one of its inputs changes: the test file, a rule file it names, the splitter or the
+`promtool` version (`scripts/validate/validate_lib/rule_test_passes.py`). Only
+`promtool test rules` is skipped, and only a file whose every part passed is remembered. The
+passes are in `alert-rule-passes/` under the git common dir, so every worktree of a clone shares
+them. An entry unused for 14 days is deleted. To run every test, run
+`uv run python scripts/validate/alert_rules.py` without `--skip-passed`. CI runs every test,
+because the script ignores the flag where `CI` is set.
+
 The hook also checks the `loki-homelab` ruler's LogQL rules in
 `k8s/roles/loki-homelab/files/rules/`. It runs `lokitool rules lint --dry-run` on each
 file, which parses every expression. It fails when the files, `loki_homelab_rule_groups` and

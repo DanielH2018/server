@@ -352,7 +352,7 @@ def test_ci_provisions_the_tools_then_runs_the_red_proof():
     hooks = workflow.find("- name: Run hooks")
     assert -1 < provision < prove < hooks, (provision, prove, hooks)
     assert re.search(
-        r'entry = "uv run --frozen python scripts/validate/alert_rules\.py"',
+        r'entry = "uv run --frozen python scripts/validate/alert_rules\.py --skip-passed"',
         (REPO / "prek.toml").read_text(),
     )
 
