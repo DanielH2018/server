@@ -169,12 +169,12 @@ tolerances hold for both, and a change to one is a change to both (#3741). Authe
 The image entrypoint opens with a "Populating configuration directory" step, an
 `rsync -a --ignore-existing /staging/etc/crowdsec/* /etc/crowdsec` that runs under `set -e` and only
 while `/etc/crowdsec/config.yaml` is absent. About twenty staged files are root-only: the LAPI and
-online credentials and the bundled hub tree. The non-root sidecar therefore exits 23 on that rsync,
-and the kubelet restarts it. The restart finds `config.yaml`, skips the block, and the pod settles
-at 2/2 Running with one restart on the clock. That restart failed every authelia deploy's health
-gate, because `probe.py health` fails closed on any container restart inside its 180s window
-(#1173; traefik hit it first as #976). Each init container below works around one half of that
-staging behaviour.
+online credentials and the bundled hub tree. A non-root agent therefore exits 23 on that rsync, and
+its next start finds `config.yaml` and skips the block. That one failed start loses detection on
+every roll. **HISTORY —** while the kubelet restarted the sidecar, it also failed every authelia
+deploy's health gate, because `probe.py health` fails closed on any container restart inside its
+180s window (#1173; traefik hit it first as #976). Each init container below works around one half
+of that staging behaviour.
 
 1. **`crowdsec-hub-install` runs first, as root with `CHOWN` and `DAC_READ_SEARCH`.** The rsync
    skips the staged hub tree, which is part of the exit 23 it tolerates, but it copies the parser
@@ -222,11 +222,42 @@ Three tests hold both pods to this:
 `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
 `tests/services/crowdsec/test_crowdsec_optional.py` and
 `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
-To verify a deploy of either host role, read the sidecar's restart count rather than pod readiness:
+To verify a deploy of either host role, read `up{job="crowdsec-traefik-agent"}` or
+`up{job="crowdsec-authelia-agent"}`. Pod readiness and the restart count both read healthy while the
+agent keeps failing, for the reason in the next section.
 
-```
-kubectl get pod -n homelab -l app=<traefik|authelia> -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}'
-```
+## A sidecar that crash-loops takes its host app out of the Service
+
+A container is Ready only while it runs, whatever probes it carries, and one container that is not
+Ready makes its pod not Ready. Measured 2026-12-24 on a throwaway `kind` cluster at Kubernetes
+v1.37.0 ([run 51472892828](https://github.com/DanielH2018/server/actions/runs/51472892828)). Each
+pod held a healthy web server and a second container with no readinessProbe, sampled every 2s for
+about 6 minutes. The reader pods used the init containers and sidecar the roles render, with no DNS
+or no engine:
+
+| Second container | Pod Ready | Restarts |
+|---|---|---|
+| `exit 1` in a loop | 1% of samples | 6 |
+| Traefik's reader, restarted by the kubelet | 31% | 5 |
+| Traefik's reader, restarted in its container, with a `livenessProbe` on `cscli lapi status` | 61% | 6 |
+| Either reader, restarted in its container, with no `livenessProbe` | every sample after the first | 0 |
+
+The Service had no ready endpoint whenever the pod was not Ready. The share falls the longer a
+failure lasts, because the kubelet's backoff grows to 5 minutes.
+
+So `scripts/renderer/builders/crowdsec.py:sidecar` starts the agent again inside its running
+container, 30s after each exit, and logs a line that holds `starting it again`. It carries no
+`livenessProbe`. `cscli lapi status` logs in to the engine from a process of its own, so it fails when
+the engine is down and says nothing about the agent. The test's probe ran every 10s, so that row's
+kills came faster than a 60s probe's would.
+
+In the same run both readers started without a container restart once a late engine came up, and
+their heartbeats resumed after the engine was gone for two and a half minutes. A stopped pod was
+gone within 2s.
+
+The restart alerts and the deploy's health gate do not see a reader that keeps failing.
+`ScrapeTargetDown` does: a failing agent serves nothing on 6060, so `up` reads 0 for the jobs
+`crowdsec-traefik-agent` and `crowdsec-authelia-agent`, and the rule fires after 10 minutes.
 
 ## What a sidecar scrape job needs, and three dashboard findings
 

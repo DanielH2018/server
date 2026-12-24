@@ -274,7 +274,8 @@ def deployment(ctx: Context) -> Manifest:
         init += crowdsec.init_containers(ctx, LOG, uid, uid)
     containers = [_edge_container(ctx, acme, crowdsec_on, gate)]
     if crowdsec_on:
-        # The bouncer fails open, so a dead agent costs detection, not serving.
+        # Traefik leaves its Service while any container here is down, so the agent restarts
+        # inside its own.
         containers.append(_agent_sidecar(ctx))
     containers.append(_access_log_rotate(ctx))
     pod: Manifest = {
