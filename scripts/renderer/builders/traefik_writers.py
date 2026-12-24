@@ -57,10 +57,18 @@ def traefik_writers(library_sources: Sequence[str]) -> frozenset[str]:
     return frozenset(writers)
 
 
+# Keyed on the source text: one bundle render orders the services about 95 times.
+@functools.cache
+def _syntax(source: str) -> tuple[bool, frozenset[str]]:
+    """Whether `source` spells a `traefik.io/` apiVersion, and the name of each function it calls."""
+    tree = ast.parse(source)
+    return _spells_traefik_api(tree), frozenset(_names_called(tree))
+
+
 def writes_traefik_crd(source: str, writers: Collection[str]) -> bool:
     """Whether a builder's `source` spells a `traefik.io/` apiVersion or calls one of `writers`."""
-    tree = ast.parse(source)
-    return _spells_traefik_api(tree) or bool(_names_called(tree) & set(writers))
+    spells, called = _syntax(source)
+    return spells or not called.isdisjoint(writers)
 
 
 @functools.cache
