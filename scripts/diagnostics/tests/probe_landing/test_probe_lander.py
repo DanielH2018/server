@@ -4,8 +4,11 @@ The pass lines and landing logs are the ones daniel-box held on 2026-10-25, in t
 `host_reader.READER` returns them.
 """
 
+import pytest
+
 from diagnostics.probe_lib import lander
 from dev.fanout_lib import autoland
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 
 NOW = 1792959300.0
@@ -100,6 +103,13 @@ def test_a_disarmed_lander_says_so():
     text, code = _report(_doc(load="not-found"))
     assert code == PROBE_FAILED
     assert "is not-found on daniel-box" in text
+
+
+def test_a_unit_whose_load_state_was_not_read_is_unreadable():
+    doc = _doc()
+    doc["show"] = {lander.UNIT: {}}
+    with pytest.raises(observability.Unreadable, match="gave no LoadState"):
+        _report(doc)
 
 
 def test_unreadable_landing_logs_are_named_and_leave_the_journal_verdict():

@@ -38,7 +38,7 @@ from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.record_store import STATE_DIR, saved_records
 from dev.fanout_lib.target import HEADLESS_PYTHON, SERVER, Target, branch_name
-from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.batch_state import RAN_NOTHING, BatchState
 from dev.fanout_lib.status import (
     VERDICT,
     BatchStatus,
@@ -66,7 +66,7 @@ ALERT_UNIT = "fanout-alert@{unit}:{state}.service"
 START_TIMEOUT_S = 30.0
 # The Prometheus rule that pages a `needs-input` batch `gauge_counts`, 3 hours after it stopped.
 DELAYED_ALERT = "FanoutBatchNeedsInput"
-# The pipeline saves its record as its last act, so an older one is an earlier launch's.
+# A run that ran a phase saves its record as its last act, so an older one is an earlier run's.
 RECORD_FRESH_S = 600
 # This file, relative to a checkout, as `launch.REVIEW_SCRIPT` is.
 NOTIFY_SCRIPT = "scripts/dev/fanout_lib/notify.py"
@@ -217,13 +217,17 @@ def notify(
 ) -> str:
     """Page for `b` when its unit stopped on a paged state; return the line to log.
 
-    A `needs-input` batch that `delayed` accepts is left to `DELAYED_ALERT`.
+    A `needs-input` batch that `delayed` accepts is left to `DELAYED_ALERT`. A resume that
+    ran nothing pages for nobody, because the run that held its PR already did.
     """
     if stopped_on_request(env):
         return f"{b.unit}: stopped on request, no page"
     state = classify(b, env, fanout, merged_pr).state
     if state not in PAGED_STATES:
         return f"{b.unit}: {state}, no page"
+    report = _tail(fanout / "report.json", 1 << 22)
+    if state == BatchState.NEEDS_INPUT and f'"{RAN_NOTHING}": true' in report:
+        return f"{b.unit}: {state}, a resume that ran nothing, no page"
     if state == BatchState.NEEDS_INPUT and delayed(b):
         return f"{b.unit}: {state}, no page now, {DELAYED_ALERT} pages after 3 hours"
     proc = run(

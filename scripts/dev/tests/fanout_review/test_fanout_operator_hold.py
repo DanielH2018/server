@@ -52,6 +52,19 @@ def test_the_11429_body_is_refused_on_the_daniel_box_path(tmp_path):
     assert pipeline.record.land_hold.startswith(operator_hold.BODY)
 
 
+def test_an_operator_step_in_the_body_leads_the_hold_for_a_failed_review(tmp_path):
+    pipeline, run = _pipeline(
+        tmp_path, [_report(f"Opened {PR}"), _report(is_error=True)]
+    )
+    run.pr_body = BODY_11429
+    result = pipeline.run_all()["result"]
+    assert result.startswith("needs input: pass its operator step to the operator")
+    assert result.index(operator_hold.BODY) < result.index(
+        "the review did not complete"
+    )
+    assert "land.sh" not in result and run.lands == []
+
+
 def test_the_daniel_box_review_comment_names_the_operator_hold(tmp_path):
     pipeline, run = _pipeline(tmp_path, _reviewed())
     run.pr_body = BODY_11429

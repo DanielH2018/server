@@ -95,7 +95,8 @@ pod vault-mcp --+-- livesync-cli daemon --> /vault (plaintext, no backup)
 - **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of
   `secrets/secrets.yml`, so git cannot merge two such edits even when their keys differ.
 - **The plaintext lives in a PVC without a backup.** A lost `vault-mcp-vault` claim rebuilds
-  from CouchDB, and a lost CouchDB rebuilds from an Obsidian device.
+  from CouchDB once `vault-mcp-db` is emptied with it (`k8s/roles/vault-mcp/CLAUDE.md`), and a lost
+  CouchDB rebuilds from an Obsidian device.
 - **The static client is public, with no secret.** As a confidential client, claude.ai's token
   calls failed, although the stored secret validated against its digest. Authelia answered "The
   provided client secret did not match the registered client secret." The operator ruled on

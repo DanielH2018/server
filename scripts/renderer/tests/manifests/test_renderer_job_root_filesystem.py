@@ -21,8 +21,7 @@ def _snapshot() -> dict[str, str]:
         600,
         5,
         540,
-        "s",
-        "h",
+        {"flux_snapshot.py": "s"},
     )
 
 

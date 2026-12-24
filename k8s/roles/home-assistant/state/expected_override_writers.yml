@@ -6,6 +6,7 @@ input_boolean.bedroom_fan_manual:
   - automation.bedroom_fan_startup_reconcile
   - automation.bedroom_tap_dial_control
   - script.bedroom_clear_overrides
+  - script.bedroom_fan_end_old_off
   - script.bedroom_fan_nudge
   - script.bedroom_fan_set
   - script.bedroom_run_scenario

@@ -272,7 +272,11 @@ def test_resume_restarts_a_finished_batch_on_the_verdict_of_a_landing_run_outsid
     ((host, command, request),) = _started(run)
     assert host == "daniel-box" and "--resume-conflict" in command
     assert request is not None
-    assert json.loads(request) == {"pr": PR, "line": CONFLICT}
+    assert json.loads(request) == {
+        "pr": PR,
+        "line": CONFLICT,
+        "landed": "20261120-100000",
+    }
     (batch,) = load(RUN_ID, tmp_path / "runs").batches
     assert batch.conflict_resumes == 1
     assert capsys.readouterr().out == (
@@ -388,6 +392,7 @@ def test_resume_takes_a_pr_that_conflicts_with_master_before_any_landing(tmp_pat
         "pr": PR,
         "line": "VERDICT: merge-conflict (PR #4000 conflicts with origin/master in "
         "2 file(s), read with git merge-tree; no landing has run on it)",
+        "landed": "",
     }
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
 
@@ -401,7 +406,11 @@ def test_resume_takes_a_landing_that_ended_with_its_ci_red(tmp_path):
     ((_, command, request),) = _started(run)
     assert "--resume-conflict" in command
     assert request is not None
-    assert json.loads(request) == {"pr": PR, "line": red}
+    assert json.loads(request) == {
+        "pr": PR,
+        "line": red,
+        "landed": "20261120-100000",
+    }
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
 
 
@@ -444,6 +453,15 @@ def test_resume_past_the_limit_refuses_and_names_the_conflicting_files(
     err = capsys.readouterr().err
     assert "was resumed 2 times, which is the limit" in err
     assert "conflicts with origin/master in: scripts/a.py, docs/b.md" in err
+
+
+def test_a_resume_that_ran_nothing_is_not_counted_against_the_limit(tmp_path):
+    spent = RESUMED.resumed_for_conflict().resumed_for_conflict()
+    idle = _host_read(tree='standing\n--- idle\n{"ran_nothing": true}\n')
+    reads = [idle, ok("free\n"), ok(HEADROOM), ok("")]
+    code, run = _resume(tmp_path, batch=spent, reads=reads)
+    assert code == 0 and len(_started(run)) == 1
+    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 2
 
 
 def test_a_conflict_before_any_landing_counts_against_the_same_limit(tmp_path, capsys):

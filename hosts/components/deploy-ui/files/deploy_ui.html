@@ -35,9 +35,9 @@ td.w code{font-size:12px}
 #attention{--accent:var(--red)}
 #attention:has(table){border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 7%,var(--panel))}
 #attention:not(:has(table)){padding:10px 20px;box-shadow:none}
-#attention p{margin:0}#attention h2.unavail{color:var(--text)}
+#attention p{margin:0}#attention table+p{margin-top:10px}#attention h2.unavail{color:var(--text)}
 #attention p.clear{position:relative;padding-left:16px}#attention p.clear::before{content:"";position:absolute;left:0;top:.5em;width:8px;height:8px;border-radius:50%;background:var(--green)}
-#msg{color:var(--yellow);font-size:14px}#msg:empty{display:none}
+#msg{color:var(--yellow);font-size:14px}#msg.unavail{color:var(--red)}#msg:empty{display:none}
 /* The strip stays in view while the page scrolls, so the page's state and the read's age are always on screen. */
 #status{position:sticky;top:8px;z-index:5;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);padding:7px 18px;margin:0 0 18px;font-size:13px}
 #status a{text-decoration:none}#status a:not([class]){color:inherit}#status a:hover{text-decoration:underline}#status .grow{flex:1}
@@ -146,8 +146,12 @@ const changeName=c=>c.pr?prLink(c.pr):'batch '+esc(c.batch.id);
 const word=(s,parts)=>{const w=String(s).replace(/\b(?:ci|pr)\b/gi,m=>m.toUpperCase());return esc(parts?w.replace(/-([a-z])/g,(_,c)=>'-'+c.toUpperCase()):w);};
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
-async function post(path,payload){const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
-  const m=document.getElementById('msg');m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';refresh();}
+// A write with no answer may still have been carried out, so the message says only that none came, and nothing retries it.
+async function post(path,payload){const m=document.getElementById('msg');
+  try{const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
+    m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';}
+  catch(e){m.textContent=`no answer: ${e}`;m.className='unavail';}
+  refresh();}
 // What a write answered, in words: the daemon's own sentence, or its refusal.
 const said=(status,text)=>status<300?text:`refused (${status}): ${text}`;
 // Cancelling sends SIGTERM to a landing, so it asks first and names the PR.
@@ -292,14 +296,17 @@ function clearChg(){document.getElementById('chgText').value='';setChg(readChg(n
 // The changes that stand still until someone acts: a failed or unfinished landing, a dead one, a red PR.
 // What a change waits on reads as the PR it names, when it names one; the sentence is the tooltip.
 const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:word(t);};
-function attention(rows){const need=rows.filter(c=>c.needs_action);
-  if(!need.length)return '<p class="clear">nothing needs you</p>';
-  return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${changeName(c)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td><td class="t">${dismissCtl(c)}</td></tr>`).join('')+'</table>';}
+// The sources a flagged row could be missing from. An unread dismissal or gate keeps every flag, so neither is one.
+const unread=b=>['prs','landings','batches'].filter(k=>b[k+'_unavailable']||b[k+'_lagging']);
+function attention(b){const need=b.changes.filter(c=>c.needs_action),gaps=unread(b);
+  const note=gaps.length?`<p class="warn-text">what needs attention may be incomplete: ${gaps.join(', ')} not read</p>`:'';
+  if(!need.length)return note||'<p class="clear">nothing needs you</p>';
+  return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${changeName(c)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td><td class="t">${dismissCtl(c)}</td></tr>`).join('')+'</table>'+note;}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${word(c.label)}</span>`:`<b>${word(c.label,true)}</b>`;
 let chgRead=false,chgOk=false,chgShown=[];
 function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const gone=[...folded].filter(k=>k.startsWith('chg:')&&!b.changes.some(c=>'chg:'+c.key===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}
-  document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches','dismissals'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+  document.getElementById('attention').innerHTML=attention(b);const notes=['prs','landings','batches','dismissals'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
@@ -405,8 +412,8 @@ const STALE_S=30;
 const since=s=>s<90?`${Math.round(s)}s`:dur(s);
 function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading the queue</span>';
   const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci;
-  return [b.landings_unavailable?'<a href="#inflight" class="unavail">queue not read</a>':`<a href="#inflight"><b>${n}</b> ${n===1?'landing':'landings'} in flight</a>`,
-    !c?'<a href="#attention" class="warn-text">attention not read</a>':need?`<a href="#attention" class="unavail"><b>${need}</b> ${need===1?'needs':'need'} attention</a>`:'<span class="mute">none need attention</span>',
+  return [b.landings_unavailable?'<a href="#inflight" class="unavail">queue not read</a>':b.landings_lagging?'<a href="#inflight" class="warn-text">queue not read</a>':`<a href="#inflight"><b>${n}</b> ${n===1?'landing':'landings'} in flight</a>`,
+    need?`<a href="#attention" class="unavail"><b>${need}</b> ${need===1?'needs':'need'} attention</a>`:!c||unread(c).length?'<a href="#attention" class="warn-text">attention not read</a>':'<span class="mute">none need attention</span>',
     h?(h.active?`<span class="unavail">deploy held ${dur(h.age_s)}</span>`:'<span class="mute">no deploy hold</span>'):g?'<span class="warn-text">hold not read</span>':'',
     ci?`<span>master CI <span class="chip tone-${esc(ci.tone)}">${esc(ci.state)}</span></span>`:g?'<span class="warn-text">master CI not read</span>':'',
     '<span class="grow"></span>',

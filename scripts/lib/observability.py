@@ -139,11 +139,12 @@ class Client:
     def json_object(
         self, url: str, resolve: str | None = None, timeout: float | None = None
     ) -> tuple[JsonObject, None] | tuple[None, int]:
-        """The body at `url`, parsed as a JSON object.
+        """The Prometheus or Loki API response at `url`, parsed as a JSON object.
 
-        Returns (data, None) on success, or (None, PROBE_UNREADABLE) after printing the raw
-        body to stderr. A body that is not a JSON object, such as `null`, is a source the probe
-        could not read, so a caller that sees no error can read `data` as a dict.
+        Returns (data, None) when the envelope's `status` is `success`, or
+        (None, PROBE_UNREADABLE) after printing the raw body to stderr. A refused query answers
+        with an error envelope and holds no result, so it is a source the probe could not read,
+        as is a body that is not a JSON object.
         """
         if timeout:
             body = self.fetch(url, resolve=resolve, timeout=timeout)
@@ -153,7 +154,7 @@ class Client:
             data = json.loads(body)
         except json.JSONDecodeError:
             data = None
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or data.get("status") != "success":
             print(body.strip(), file=sys.stderr)
             return None, PROBE_UNREADABLE
         return data, None

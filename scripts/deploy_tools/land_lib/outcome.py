@@ -174,8 +174,8 @@ class Ending:
     Attributes:
         cause: The verdict's `Cause`, or "".
         tags: The landing's deploy tags, as `Ledger.tags_label` lists them.
-        next: The landing's `Next` action, the `next` of its `LAND-RESULT:` line, or
-            "" for a landing that named no verdict.
+        next: The landing's `Next` action, or "" for a landing that named no verdict and
+            merged nothing (`Ledger.ending`).
     """
 
     cause: str = ""

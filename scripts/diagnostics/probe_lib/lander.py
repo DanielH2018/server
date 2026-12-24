@@ -36,7 +36,7 @@ from diagnostics.probe_lib.host_reader import (
     read_host,
     unit_span_s,
 )
-from lib import yaml_fast
+from lib import observability, yaml_fast
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.json_types import as_object
 from lib.estate import shared_vars
@@ -117,12 +117,21 @@ def _landings(logs: dict | None, pr: int | None) -> list[str]:
 def report(
     doc: dict, *, now: float, period: int, ceiling: int, pr: int | None = None
 ) -> tuple[str, int]:
-    """The text view and the exit code for one read of daniel-box."""
+    """The text view and the exit code for one read of daniel-box.
+
+    Raises:
+        observability.Unreadable: the journal was not read, or systemd gave no LoadState.
+    """
     entries = journal_entries(doc, "lander")
     unit = (doc.get("show") or {}).get(UNIT) or {}
-    if unit.get("LoadState") != "loaded":
+    # systemd answers LoadState for every name, so a missing one is a failed read.
+    if not unit.get("LoadState"):
+        raise observability.Unreadable(
+            f"lander: systemd on {doc.get('host')} gave no LoadState for {UNIT}"
+        )
+    if unit["LoadState"] != "loaded":
         return (
-            f"lander: {UNIT} is {unit.get('LoadState') or 'unknown'} on {doc.get('host')} "
+            f"lander: {UNIT} is {unit['LoadState']} on {doc.get('host')} "
             "(claude_code_fanout_server_lander_enabled is false there?)",
             PROBE_FAILED,
         )

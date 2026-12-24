@@ -83,8 +83,7 @@ def _ships(k3s_block: str, line: str) -> bool:
         if kind == "match":
             selector = _river_attr(body, "selector")
             assert re.search(r'action\s*=\s*"drop"', body), body
-            # Alloy's match-stage parser rejects a backtick LogQL string, and a quote or backslash
-            # in the double-quoted one needs a LogQL escape.
+            # A quote or backslash in a double-quoted LogQL string needs a LogQL escape.
             m = re.fullmatch(r'\{job="k3s"\} (!~|\|~) "([^"\\`]*)"', selector)
             assert m, f"unexpected selector shape: {selector}"
             hit = re.search(m[2], line) is not None
