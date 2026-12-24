@@ -931,6 +931,16 @@ Instead it reads the cluster every 30 seconds:
   has moved to a descendant of R does not end the wait: a later revision superseded R's
   soak, which exits once `homelab` leaves R (#5704), and the wait reads that revision's soak
   instead (D7.2).
+
+  The wait also goes on after a failure that the `soak` Kustomization does not confirm. A PR
+  that changes `kustomize-controller`'s flags or resources replaces the pod that is waiting on
+  the soak Job. The old pod posts `failure` as it stops, with the message `context canceled`,
+  and the new pod waits on the same Job. GitHub's status does not carry that message, so the
+  wait reads the Kustomization's `Ready` condition. Only `False` with reason
+  `HealthCheckFailed` and any other message is a failed soak
+  (`scripts/deploy_tools/kustomizations.py:health_check_failed`). A failure that no health
+  check produced, such as a manifest that does not apply, ends the wait through `verify`'s
+  hold.
 - **`deploy-failed`, cause `promote-held`.** `DEPLOY_HOLD` holds a value other than `none`. The
   line names the held SHA and, for a `failed=` hold, the failed names, and says whether any
   of them is one of this PR's services. The held SHA is the newest commit the promotion
@@ -1188,7 +1198,7 @@ was, and each one leaves a different state:
   held commit changes a forward-only tag or a snapshot role. An earlier promotion can also have
   carried this merge before the hold. To see where it stands, compare the merge commit with the
   `prod` and `last-good` commits `probe.py landing` prints.
-- `soak-failed`: Flux applied revision R and R's `flux/soak` then read `failure`, so the change is
+- `soak-failed`: Flux applied revision R and R's soak then failed, so the change is
   live and `promote`'s verify holds it.
 - `reconcile-held`: a host the landing waited on reads `homelab_host_reconcile_ok` 0. Its failed
   reconcile holds every update, the package of this merge included, until the operator fixes the

@@ -146,6 +146,11 @@ See repo-root `CLAUDE.md` for shared conventions.
   (`k8s/roles/vault-mcp/tests/test_vault_server.py::test_a_400_logs_the_transport_headers_and_method_but_not_the_token`).
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
   `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
+- **A daemon that keeps exiting takes the MCP server out of its Service, on purpose.** A pod is
+  Ready only while every container in it runs. Without the daemon the server would answer from a
+  stale or part-empty `/vault` and accept writes that reach no device. `K8sContainerCrashLooping`
+  reports the daemon by its restart count, so do not wrap it in
+  `scripts/renderer/builders/workload.py:restart_in_place`, which holds that count at 0.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon
   serves nothing, so a crash shows as a restart. The server's readiness probe calls `/health`,
   which the OAuth check exempts. blackbox-extra's `http_401` target calls `/mcp` on the LAN

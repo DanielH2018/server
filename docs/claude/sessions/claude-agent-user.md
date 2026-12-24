@@ -341,6 +341,8 @@ refuses such a file on any branch.
 daniel-box still sets it to `ubuntu`, because switching restarts the host and needs one
 interactive `/login` as `claude`. The variable routes the unit's `User=`, `Group=`, `HOME`,
 `PATH`, `KUBECONFIG`, `ExecStart` and `WorkingDirectory`, and `claude_code_memory_sync_dir`.
+It does not route `homelab-claude-update.service`, which updates the operator's Claude Code
+alone. The PR that makes the switch extends that update to the agent's copy.
 
 - **Hardening renders only for a non-operator user.** `ProtectHome=tmpfs`, `NoNewPrivileges=yes`
   and `PrivateTmp=yes` render when `claude_code_user` is not `sys_user`. As `ubuntu`,
