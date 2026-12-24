@@ -4,13 +4,14 @@ After `nut_onbatt_shutdown_delay` on battery, NUT powers off both nodes, and Pro
 Alertmanager with them. The page leaves after one scrape sees the flag, one rule evaluation reads
 it, the rule's `for:` runs out and Alertmanager's `group_wait` passes.
 
-Run: uv run pytest tests/services/alert_rules/test_ups_on_battery_hold.py
+Run: uv run pytest tests/services/alertmanager/test_ups_on_battery_hold.py
 """
 
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_role_docs
 from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
+from test_alertmanager_routing import inherited
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "hosts.yaml"
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
@@ -46,26 +47,21 @@ def scrape_and_evaluation() -> tuple[float, float]:
     )
 
 
-def group_waits(route: dict) -> list[float]:
-    """Every `group_wait` set on `route` or below it."""
-    own = [seconds(route["group_wait"])] if "group_wait" in route else []
-    return own + [
-        wait for child in route.get("routes", []) for wait in group_waits(child)
-    ]
-
-
-def longest_group_wait() -> float:
-    config = rendered_config(
-        "Secret", "alertmanager-config", "stringData", "alertmanager.yml"
-    )
-    return max(group_waits(config["route"]))
-
-
-def on_battery_hold() -> float:
+def on_battery_rule() -> dict:
     doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
     [group] = doc["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == "UPSOnBattery"]
-    return seconds(rule["for"])
+    return rule
+
+
+def longest_group_wait() -> float:
+    """The longest `group_wait` on a route `UPSOnBattery` reaches."""
+    labels = {"alertname": "UPSOnBattery", **on_battery_rule()["labels"]}
+    return max(seconds(wait) for wait in inherited("group_wait", labels))
+
+
+def on_battery_hold() -> float:
+    return seconds(on_battery_rule()["for"])
 
 
 def shutdown_delay() -> int:

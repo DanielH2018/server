@@ -237,6 +237,7 @@ def test_go_templates_that_survive_the_render_are_clean():
     # here.
     assert '{{ template "homelab.title" . }}' in alert_rules.RAW_BLOCK.findall(source)
     assert set(alert_rules.TEMPLATE_DEFINE.findall(templates)) == {
+        "homelab.mention",
         "homelab.title",
         "homelab.message",
         "homelab.email",

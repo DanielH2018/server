@@ -306,6 +306,7 @@ ends here too.
 k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
 boot or k3s version change explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
+The alert stays firing for 20 minutes past that hour, and through a second restart.
 
 - Every in-cluster API client read `503 apiserver not ready` for 20 to 40 seconds, so expect
   downstream log-error alerts from the same minute.
@@ -1019,7 +1020,8 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
   `requestURI` holds the command.
 - Each session logs two lines, one when it opens and one when it closes, so the count in the
   alert is about twice the number of sessions. The alert clears 15 minutes after the last line, and
-  a longer session fires it again when it closes.
+  a longer session fires it again when it closes. It is critical, so a hand-run session also sends
+  an email and mentions in Discord.
 
 ### `KubernetesRbacChangedOutsideFlux`
 
