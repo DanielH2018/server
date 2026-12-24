@@ -429,9 +429,8 @@ groups:
       summary: 'daniel-box: the weekly Claude Code update failed.'
       description: >-
         claude-update on daniel-box ended with status=down: `claude update` failed, ran past its limit,
-        or left a version that does not start. On daniel-server it also means that daniel-box had no good
-        run that day. Batches keep the version from before the run. Read `journalctl -t claude-update`
-        on daniel-box.
+        or left a version that does not start. On daniel-server it can also mean no good daniel-box run.
+        Batches keep the version from before the run. Read `journalctl -t claude-update` on daniel-box.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
   - alert: ClaudeUpdateFailed
@@ -443,9 +442,8 @@ groups:
       summary: 'daniel-server: the weekly Claude Code update failed.'
       description: >-
         claude-update on daniel-server ended with status=down: `claude update` failed, ran past its limit,
-        or left a version that does not start. On daniel-server it also means that daniel-box had no good
-        run that day. Batches keep the version from before the run. Read `journalctl -t claude-update`
-        on daniel-server.
+        or left a version that does not start. On daniel-server it can also mean no good daniel-box run.
+        Batches keep the version from before the run. Read `journalctl -t claude-update` on daniel-server.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
   - alert: ClaudeUpdateNotReporting
