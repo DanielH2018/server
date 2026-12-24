@@ -251,31 +251,11 @@ def _install(
             f"DEBIAN_FRONTEND=noninteractive timeout {STEP_SECONDS} {APT_INSTALL} {installs}"
             " < /dev/null"
         )
-    for what in (
-        "cat /etc/dpkg/dpkg.cfg.d/*",
-        "cat /var/log/dpkg.log",
-        "journalctl _PID=1 --no-pager -o short-precise",
-        "nproc; cat /proc/loadavg /proc/pressure/*",
-    ):
-        print(
-            f"::group::MEASURE {what}\n{c.sh(what).stdout}::endgroup::", file=sys.stderr
-        )
     # Joins the reconcile the postinst queued, and returns once it ends.
     with _timed(cases, "reconcile"):
         c.sh(f"timeout {STEP_SECONDS} systemctl start homelab-reconcile.service")
     with _timed(cases, "settle"):
         c.ok(f"sleep {SETTLE_SECONDS}")
-    print(
-        "MEASURE baseline "
-        + c.sh(
-            "journalctl -t rkhunter-propupd --no-pager | tail -5;"
-            " ls -l /var/lib/rkhunter/db/rkhunter.dat;"
-            " ls /etc/aide/aide.conf.d;"
-            " systemctl show -p Result,ExecMainStatus,ActiveState,ExecMainStartTimestamp"
-            " homelab-rkhunter-propupd dailyaidecheck-buildcache"
-        ).stdout,
-        file=sys.stderr,
-    )
     with _timed(cases, "check"):
         problems = unit_problems(c.ok(f"systemctl show -p {UNIT_PROPERTIES} '*'"))
         for unit in problems:

@@ -108,13 +108,12 @@ def shard_arg(text: str) -> tuple[int, int]:
 def groups(
     cases_class: type[CaseRun], shard: tuple[int, int] | None = None
 ) -> list[tuple[str, Callable]]:
-    """Every case group but bootstrap_case, longest first, or shard K of N's share of them.
+    """Every case group but bootstrap_case, or shard K of N's share of them.
 
-    The order is the groups' wall times on the two shards of CI run 46135097191, where the
-    node groups ran 201 s and 179 s. `upgrade_path` and `bootstrap_age_case` are placed by
-    those times less the 171 s that `Container.cap_apt_retry_delay` takes off each one's dead
-    source. A shard takes every N-th group from the K-th, so the longest groups land on
-    different shards.
+    A shard takes every N-th group from the K-th, and the order deals for ci.yml's three shards.
+    Each node group is bound by its `apt install`, which slows beside another long group, so a
+    node group shares its shard with groups under 40 s. The third shard holds the long ones:
+    `by_hand`, `engine_case`, `disarm` and `upgrade_path`.
 
     `bootstrap_case` is left out: it runs alone under `host_package_cases.py --bootstrap`, in a
     CI job of its own.
@@ -125,27 +124,20 @@ def groups(
     ordered = [
         *map(_node_group, node_package_case.NODES),
         ("by_hand", cases_class.by_hand),
-        ("engine_case", engine_case.run),
-        ("disarm", disarm_case.run),
-        ("upgrade_path", cases_class.upgrade_path),
         ("node_units_case", node_units_case.run),
         ("bootstrap_age_case", bootstrap_age_case.run),
-        ("conffile_case", conffile_case.run),
+        ("engine_case", engine_case.run),
         ("secrets_case", secrets_case.run),
-        ("bootstrap_repo_case", bootstrap_repo_case.run),
-        ("repos_case", repos_case.run),
+        ("conffile_case", conffile_case.run),
+        ("disarm", disarm_case.run),
         ("cold_install", cases_class.cold_install),
+        ("repos_case", repos_case.run),
+        ("upgrade_path", cases_class.upgrade_path),
+        ("bootstrap_repo_case", bootstrap_repo_case.run),
     ]
     if shard is None:
         return ordered
     number, count = shard
-    if count == 3:
-        by_name = dict(ordered)
-        nodes = [f"node_package_case-{host}" for host in node_package_case.NODES]
-        names = [*nodes, "by_hand", "node_units_case", "bootstrap_age_case"]
-        names += ["engine_case", "secrets_case", "conffile_case", "disarm"]
-        names += ["cold_install", "repos_case", "upgrade_path", "bootstrap_repo_case"]
-        ordered = [(name, by_name[name]) for name in names]
     return ordered[number - 1 :: count]
 
 
