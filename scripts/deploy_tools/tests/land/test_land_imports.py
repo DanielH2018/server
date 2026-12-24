@@ -225,10 +225,13 @@ ALLOWED = {
     "closing_refs": {"closing_keywords", "gh_read", "landing", "outcome", "pr_json"},
     "ci": {"landing", "outcome", "transitions"},
     "deploy": {
+        "bundle_moved",
         "landing",
         "outcome",
         "promotion",
     },
+    # Whether a merge changes the bundle, through the host wait's snapshot render.
+    "bundle_moved": {"host_shared", "host_wait", "outcome", "tools"},
     "promotion": {"landing", "outcome", "transitions"},
     "health_verdict": {
         "landing",

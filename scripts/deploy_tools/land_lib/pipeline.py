@@ -30,7 +30,7 @@ and frozen; `plane` is a read-only property over it:
 | `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag; before each step it takes back a slot or serial lock whose ssh session ended) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start`, `serial_lock` | `give_up_slot`, `serial_lock` |
 | `ci.wait_master_ci` | `merge_sha`, `opts.ci_timeout` | `ledger.t_ci` |
 | `host_wait.host_targets` (in step 2, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
-| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
+| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `opts.primary`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
 | `host_wait.wait_for_hosts` (step 4) | `host_targets`, `merge_sha`, `opts.pr`, `opts.primary` | -- |
 | `health_verdict.health` | `resolved_tags`, `host_targets`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 

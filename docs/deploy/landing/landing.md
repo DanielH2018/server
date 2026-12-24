@@ -874,8 +874,8 @@ nothing would apply it.
 
 A landing waits on the promotion for a PR's k8s tags, on the host wait for a host package,
 and on the health gate, and nothing else. H7.53 deleted its setup and Pi arms with the GitOps
-deployer: **a PR that reaches only a setup role waits for master CI and the promotion, then ends
-`nothing-to-deploy`**, because nothing applies a setup role on its own.
+deployer: **a PR that reaches only a setup role waits for master CI, then ends `nothing-to-deploy`**,
+because nothing applies a setup role on its own.
 
 **It scopes the derivation to the PR's own file list rather than a SHA range**, so another session's
 merged work is not swept in. `gh` paginates that list at 100 files, so it falls back to
@@ -883,20 +883,38 @@ the diff from `--since` to the merge commit when the count disagrees — the onl
 exists. That range is wider than the PR, which is the safe direction, and the promotion's changed
 set still names the k8s tags it gates. `--tags` overrides the scope entirely.
 
-### Every landing waits on promotion
+### Which landings wait on promotion
 
 **Every derived tag is a k8s tag.** Step 4 reads the k8s entries at the merge commit
 (`land_lib/promotion.py:split_k8s`) and takes every such tag out of the list.
 
 **The changed set names the k8s tags, not the PR's paths.** `split_k8s` drops a path-derived
-k8s tag and keeps one `--tags` named. Every PR with a path other than a document or a test waits
-on the promotion (`lib/path_kinds.py:moves_the_bundle`), and land-wait's changed set, joined
-with any `--tags`, names the k8s tags the gate grades and the annotation names. A
+k8s tag and keeps one `--tags` named. Land-wait's changed set, joined with any `--tags`, names
+the k8s tags the gate grades and the annotation names. A
 shared template, an inventory edit or a `manifests` change therefore gates exactly the tags whose
-render moved. A PR that moves no bundle file waits on `homelab` alone and gates nothing. The
+render moved. The
 gate renders the merge commit from a snapshot, because the primary checkout may not hold it yet.
 A `cluster-vars` change moves the footprint of every substituting tag, so
 D3.4's interim `--also cluster-vars` went in the same PR.
+
+**A PR that leaves the bundle as it was does not wait.** After master CI is green, the landing
+renders the bundle at the merge commit and at its first parent and compares every byte
+(`land_lib/bundle_moved.py:bundle_moved`). When they are equal, Flux has nothing of the PR's to
+apply, so the landing goes to the host wait, or ends `nothing-to-deploy`. The two renders take
+about 20 seconds. In a replay of 96 landings from the week to 2026-12-24, 47 had an unchanged
+bundle, and each had waited 463 s on average for a promotion that applied none of its changes.
+Four cases wait without a comparison, or whatever it says:
+
+- `--tags` named a k8s tag.
+- GitHub truncated the PR's file list.
+- The PR changes code, a pin or a dependency that `promote.yml` runs with
+  (`land_lib/bundle_moved.py:PROMOTION_CODE`). PR CI cannot run that workflow, so the promotion
+  is the first run of the change. A wait whose changed set names no tag waits on `homelab` alone
+  and gates nothing.
+- A snapshot or a render failed.
+
+A PR of documents and tests alone needs no render
+(`lib/path_kinds.py:moves_the_bundle`).
 
 `land.sh` runs `promote.py land-wait <merge commit>`. The wait never follows one
 `promote` run, because GitHub may evict a queued run and a later run may promote a newer commit.
@@ -1455,9 +1473,10 @@ timer periods plus the unit's `TimeoutStartSec`. Past that deadline the reason s
 
 Decided from the PR's file list right after the merge, before any CI wait: a PR that reaches no
 service tag, no plane a hand applies, no host package and no path outside documents and tests has
-nothing to wait on. A PR that reaches a setup role is a path outside both, so it waits for master CI
-and for a promotion of `homelab` alone, then ends `nothing-to-deploy` in step 4: the host package
-applies the role, and the host wait covers a change to a host's package. The one exception to the early
+nothing to wait on. A PR that reaches a setup role is a path outside both, so it waits for master CI,
+then ends `nothing-to-deploy` in step 4: the host package
+applies the role, and the host wait covers a change to a host's package. So does any PR whose
+bundle renders the same as its first parent's (*Which landings wait on promotion*). The one exception to the early
 decision is a file list GitHub truncated, which is derived from the diff in step 4.
 
 **A document under a role is not a manual apply.** A `.md` — a role's `CLAUDE.md`, a

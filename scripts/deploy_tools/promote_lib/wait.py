@@ -3,7 +3,7 @@
 `land.sh` runs it after merging M for every PR that may move the bundle. It waits until a
 promotion covers M, never on one `promote` run, because GitHub may evict a queued run and a run
 may promote a newer commit. Contract C6 in docs/archive/contracts.md
-states the rule, and docs/deploy/landing/landing.md, *Every landing waits on promotion*, is
+states the rule, and docs/deploy/landing/landing.md, *Which landings wait on promotion*, is
 the operator's view.
 
 - It waits on `homelab` and M's changed set (`changed_set.py`), taken between M's

@@ -45,8 +45,8 @@ def _reaches_no_render(path: str) -> bool:
 def moves_the_bundle(paths: Iterable[str]) -> bool:
     """Whether a changed path may move the bundle `promote` publishes (D6.12).
 
-    Every path but a document or a test may: the landing waits on land-wait, whose changed
-    set says what moved, and a PR that moved nothing waits on `homelab` alone. A prefix list
-    of render inputs would end a PR it missed at `nothing-to-deploy` unwaited.
+    Every path but a document or a test may. `land_lib/bundle_moved.py` renders both sides to
+    say whether one did. A prefix list of render inputs would end a PR it missed at
+    `nothing-to-deploy` unwaited.
     """
     return not all(_reaches_no_render(p) for p in paths)
