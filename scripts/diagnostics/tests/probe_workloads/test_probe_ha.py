@@ -5,6 +5,8 @@ than erroring — which reads as "the automation did not fire". `match_automatio
 that, and the WebSocket codec and trace parser are what `ha why` / `ha trace` are built on.
 """
 
+import argparse
+import json
 import os
 import subprocess
 
@@ -350,6 +352,40 @@ def test_vanished_snapshot_entities_reports_only_absent_ids():
     # Only snapshot ids missing live are reported; live-only ids are not the gate's business.
     assert vanished_snapshot_entities(snapshot, live) == ["sensor.gone"]
     assert vanished_snapshot_entities(snapshot, list(snapshot)) == []
+
+
+GONE = {"state": "unavailable", "attributes": {"restored": True}}
+DOWN = {"state": "unavailable", "attributes": {}}
+
+
+def test_a_restored_entity_has_no_provider_and_an_unavailable_one_does():
+    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
+    states: list[JsonObject] = [
+        {"entity_id": "sensor.removed", **GONE},
+        {"entity_id": "sensor.battery_flat", **DOWN},
+    ]
+    assert ha.provided_entity_ids(states) == {"sensor.battery_flat"}
+
+
+def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, capsys):
+    with open(ha.EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
+        down, removed, missing, *others = sorted(ha.snapshot_entity_ids(f.read()))
+    states = [{"entity_id": e, "state": "on", "attributes": {}} for e in others]
+    states += [{"entity_id": down, **DOWN}, {"entity_id": removed, **GONE}]
+
+    def run(argv, **_):
+        reply = "token\n" if argv[0] == "sops" else json.dumps(states)
+        return subprocess.CompletedProcess(argv, 0, reply, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    ns = argparse.Namespace(ha_cmd="verify-entities", dry_run=False)
+    assert ha.run_ha(ns) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].endswith("1 absent, 1 restored")
+    assert f"  {down}\n" not in out
+    absent, restored = out.split("Restored, ")
+    assert f"  {missing}\n" in absent and f"  {removed}\n" not in absent
+    assert f"  {removed}\n" in restored and "do not refresh" in restored
 
 
 def test_verify_entities_snapshot_path_exists():

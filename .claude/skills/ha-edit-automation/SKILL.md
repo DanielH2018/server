@@ -86,6 +86,10 @@ override-boolean tripwire (`state/expected_override_writers.yml`,
 `scripts/home_assistant/tests/test_ha_state_checks.py::test_override_writer_errors_flags_undeclared_writer`) fires, declare the new writer
 there deliberately — those two are hand-maintained on purpose; don't widen them on reflex.
 
+If the PR removes or renames an automation, script or helper, also delete the old id's line from
+`state/external_entities.yml`, where it has one. Delete it by hand: a refresh reads live HA, so it
+drops the id only after the deploy.
+
 ## 4. Validate
 
 ```
@@ -133,10 +137,13 @@ The change reaches the cluster when its PR merges and `promote` publishes it (Co
      the live instance and not `unavailable`. A non-zero exit lists the dropped/errored ids
      (a schema error HA silently skipped at load;
      `scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_automation_load_errors_flags_missing_and_unavailable`).
-   - **Assert every referenced entity still EXISTS**: `uv run python scripts/diagnostics/probe.py ha
+   - **Assert something still PROVIDES every referenced entity**: `uv run python scripts/diagnostics/probe.py ha
      verify-entities` — it diffs `state/external_entities.yml` against live HA and exits non-zero
      on anything that vanished
-     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_vanished_snapshot_entities_reports_only_absent_ids`).
+     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_vanished_snapshot_entities_reports_only_absent_ids`)
+     or that Home Assistant only restored
+     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_a_restored_entity_has_no_provider_and_an_unavailable_one_does`).
+     A restored id has two causes, and the output names what to do for each.
      Run it every deploy, not only when you touched entities. Nothing
      else in this repo can see a disappearance: `validate_ha_config.py` resolves references against
      that snapshot (`scripts/home_assistant/ha_state_checks.py:resolution_errors`), so a name that

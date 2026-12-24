@@ -9,6 +9,7 @@ import argparse
 
 import pytest
 from diagnostics.probe_lib import core, host_unit
+from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
 NOW = 1794777200.0
@@ -73,6 +74,14 @@ def test_a_unit_that_is_not_installed_fails_and_names_its_load_state():
     text, code = _report(_doc(load="not-found"))
     assert code == PROBE_FAILED
     assert "homelab-builder.service is not-found on daniel-box" in text
+
+
+@pytest.mark.parametrize("unread", [f"{BASE}.service", f"{BASE}.timer"])
+def test_a_unit_whose_load_state_was_not_read_is_unreadable(unread):
+    doc = _doc()
+    doc["show"][unread] = {}
+    with pytest.raises(observability.Unreadable, match=f"no LoadState for {unread}"):
+        _report(doc)
 
 
 def test_a_loaded_timer_with_no_next_trigger_fails():

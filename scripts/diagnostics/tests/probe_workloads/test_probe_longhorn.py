@@ -12,6 +12,7 @@ import pytest
 
 from diagnostics.probe_lib import b2_api, longhorn
 from lib import b2 as b2_lib
+from lib import observability
 
 LSF = [
     "backupstore/volumes/aa/bb/pvc-authelia/volume.cfg;120",
@@ -149,25 +150,34 @@ def test_format_longhorn_summary_treats_no_objects_as_failure():
     assert code == 1 and "no Longhorn backup objects" in text
 
 
-def test_volume_backup_targets_reads_the_spec_field_and_survives_a_failed_read():
+def _volume_targets(returncode, stdout, stderr=""):
+    result = subprocess.CompletedProcess([], returncode, stdout, stderr)
+    return longhorn.volume_backup_targets(_run=lambda *_args: result)
+
+
+def test_volume_backup_targets_reads_the_spec_field():
     items = [
         {"metadata": {"name": "pvc-b2"}, "spec": {"backupTargetName": "default"}},
         {"metadata": {"name": "pvc-r2"}, "spec": {"backupTargetName": "r2"}},
         {"metadata": {"name": "pvc-no-target"}, "spec": {}},
     ]
 
-    def answer(returncode, stdout):
-        result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
-        return longhorn.volume_backup_targets(_run=lambda *_args: result)
-
-    assert answer(0, json.dumps({"items": items})) == {
+    assert _volume_targets(0, json.dumps({"items": items})) == {
         "pvc-b2": "default",
         "pvc-r2": "r2",
         "pvc-no-target": "",
     }
-    # A failed or unparseable read is {}, so format_longhorn_summary holds every volume to B2.
-    assert answer(1, "") == {}
-    assert answer(0, "not json") == {}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [(1, "", "Error from server (Forbidden)"), (0, "not json")],
+    ids=["failed", "not-json"],
+)
+def test_volume_targets_that_were_not_read_are_unreadable(answer):
+    """Without the targets, an R2 volume's leftover B2 metadata reads as a lost backup."""
+    with pytest.raises(observability.Unreadable):
+        _volume_targets(*answer)
 
 
 def _inventory_bucket():
@@ -189,7 +199,6 @@ def _bucket_b2_was_asked_for(monkeypatch, tmp_path):
     import urllib.request
 
     from diagnostics.probe_lib import subcommands
-    from lib import observability
     from lib import proc_testing
 
     stubs = proc_testing.fake_bin(
