@@ -282,13 +282,19 @@ def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
             yield e, to_val
 
 
+# Held sensors that send no alert on purpose; other automations read them. The DECIDED marker on
+# bedroom_threshold_alert's triggers has the reason.
+_HELD_WITHOUT_ALERT = frozenset({"binary_sensor.bedroom_voc_high_held"})
+
+
 def threshold_pairing_errors(config: dict) -> list[str]:
     """HARD: every threshold sensor has a held sensor, wired into the alert in both directions.
 
     Four parts: every `<cat>_bad` trigger id has a `<cat>_ok`; every declared threshold has a
-    `<threshold>_held` template sensor; each held sensor is wired into the automation in BOTH
-    directions (on via a _bad list, off via a _ok list); and every triggered binary sensor is the
-    held sensor of a declared threshold. Catches a half-added metric and a half-added category.
+    `<threshold>_held` template sensor; each held sensor outside `_HELD_WITHOUT_ALERT` is wired into
+    the automation in BOTH directions (on via a _bad list, off via a _ok list); and every triggered
+    binary sensor is the held sensor of a declared threshold. Catches a half-added metric and a
+    half-added category.
     """
     auto = _threshold_automation(config)
     if not auto:
@@ -316,7 +322,7 @@ def threshold_pairing_errors(config: dict) -> list[str]:
         errs.append(
             f"threshold {ent.removesuffix('_held')} has no {ent} template sensor"
         )
-    for ent in sorted(held - trig_entities):
+    for ent in sorted(held - trig_entities - _HELD_WITHOUT_ALERT):
         errs.append(f"{ent} is not wired into bedroom_threshold_alert triggers")
     for ent in sorted(held & trig_entities):
         missing = {"on", "off"} - entity_directions.get(ent, set())

@@ -281,7 +281,8 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent
 
   # K3sUnplannedRestart: k3s on daniel-box restarts at 90.5m with no planned cause. Pending from
-  # the 91m scrape, it fires at 98m, inside 10 minutes, and resolves an hour after the start.
+  # the 91m scrape, it fires at 98m, inside 10 minutes. An hour after the start the expression
+  # goes false, and `keep_firing_for` resolves it 20 minutes later.
   - interval: 1m
     input_series:
       - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box", plan_upgrade_cattle_io_k3s_server="abc"}'
@@ -313,9 +314,37 @@ tests:
                 homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
                 warning` on daniel-box for the exit.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
-      - eval_time: 151m
+      - eval_time: 172m
         alertname: K3sUnplannedRestart
         exp_alerts: []
+
+  # A second restart at 103.5m, after the alert fired. The series is missing for one scrape and the
+  # 7m hold starts again, and the alert keeps firing through both.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
+        values: '0x90 5430x11 _ 6210x60'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x170'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x170'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '1x170'
+    alert_rule_test:
+      - eval_time: 108m
+        alertname: K3sUnplannedRestart
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              instance: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              description: >-
+                k3s.service on daniel-box started 4m 30s ago, and no homelab-k3s-restart run,
+                boot or upgrade explains it. Read `journalctl -u k3s -p warning` on daniel-box
+                for the exit.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
 
   # homelab-k3s-restart restarts k3s at 90.5m and records its success at 95m. The condition is
   # pending until that sample arrives, and the 7m hold outlasts it.

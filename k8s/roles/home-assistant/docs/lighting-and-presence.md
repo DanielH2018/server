@@ -333,7 +333,7 @@ and the bedtime/wake routines that drive them.
   re-run the same lights-off filter rather than eyeballing the raw distribution.
 - **One FP300 consumer was deliberately left alone**, because it is on the FP300's scale and
   resyncing it to 90 would be wrong. `natural_brightness` (lighting.jinja) dims the auto-on brightness
-  across `lux / 75` — moving it to the T1 needs its 0.8 slope recalculated, a separate change.
+  across `lux / 75` — moving it to the T1 needs its slopes recalculated, a separate change.
 - **`auto_light_allowed` takes a `dark_fallback` argument (added with the swap).** The T1 reports only on
   change, so it parks at `unknown` after an HA restart or a Z2M rename. The macro's old
   `| float(9999)` treated that as "bright" and shut the gate, which on the FP300 was harmless (it stays
