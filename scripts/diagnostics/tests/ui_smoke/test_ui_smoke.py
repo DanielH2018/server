@@ -46,21 +46,12 @@ WRAPPER = REPO_ROOT / "scripts" / "diagnostics" / "ui_mcp.sh"
 SERVICES = [
     # DECIDED: homepage's expectation stays `My Awesome Homepage`; do NOT relax it to
     # `Homepage`. `Homepage` is the app's OWN fallback — `initialSettings.title || "Homepage"`
-    # at `src/pages/index.jsx:410` in gethomepage/homepage v1.13.2, the revision this cluster
-    # runs — so seeing it means the page rendered with NO settings at all, which is the
-    # failure this entry exists to catch. The live pod's
+    # in gethomepage's `src/pages/index.jsx` — so seeing it means the page rendered with NO
+    # settings at all, which is the failure this entry exists to catch. The live pod's
     # `__NEXT_DATA__.props.pageProps.initialSettings.title` reads `My Awesome Homepage`, and
     # `title:` at `k8s/roles/homepage/templates/config/settings.yaml.j2:2` is what puts it
     # there. A `Homepage` failure is not a stale expectation: relaxing this line or deleting that
     # setting would make the check permanently green on the broken state.
-    #
-    # The MECHANISM behind a `Homepage` failure here is not an
-    # unreadable config Secret: the image bakes a config-less render of `/` (`en.json` reads
-    # `"initialSettings":{}`), and upstream re-renders only for a browser whose stored
-    # `/api/hash` value mismatches the pod's. This suite drives a FRESH Chromium with no
-    # localStorage, so it never triggered that re-render and saw the baked page. The
-    # `lifecycle.postStart` hook in the homepage role revalidates at startup; that is what
-    # makes this entry deterministic rather than dependent on someone's browser having visited.
     ("homepage", "My Awesome Homepage", "/"),
     ("freshrss", "Login · FreshRSS", "/i/"),
     # `/login` is Grafana's own page behind one_factor, so it proves ingress, Authelia and backend,

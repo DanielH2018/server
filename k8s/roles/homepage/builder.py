@@ -141,11 +141,6 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "Host", "value": f"{entry['hostname']}.local.{domain}"}
         ],
     }
-    revalidate = (
-        'i=0; while [ "$i" -lt 60 ]; do '
-        f'wget -q -O /dev/null "http://127.0.0.1:{port}/api/revalidate" && break; '
-        "i=$((i+1)); sleep 1; done; exit 0"
-    )
     container = {
         "name": "homepage",
         "image": ctx["homepage_k8s_image"],
@@ -172,11 +167,6 @@ def deployment(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        # Regenerate `/` once at startup: the image's build-time render has no settings, and
-        # upstream re-renders only on a browser hash mismatch. The command never exits
-        # non-zero, because a failing postStart kills the container, and it stops at the
-        # first success.
-        "lifecycle": {"postStart": {"exec": {"command": ["sh", "-c", revalidate]}}},
         "readinessProbe": {
             "httpGet": health,
             "initialDelaySeconds": 15,

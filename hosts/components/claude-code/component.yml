@@ -6,8 +6,8 @@
 #     host, and ships the agent's per-uid login-slice cap;
 #   - the Remote Control host (homelab-claude-rc.service), installed but not enabled while
 #     claude_code_rc_enabled is false, its weekly restart and its failure page;
-#   - the background-session resume at boot, the cgroup metrics timer, and the agent's clone and
-#     dotfiles syncs;
+#   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
+#   - the weekly update of the operator's Claude Code, armed only in daniel-box's host_vars;
 #   - the fleet and login-session caps, and the pytest fan-out cap;
 #   - the session stop alert and the fan-out alert, with the polkit rules that let a session start
 #     them;
@@ -121,8 +121,9 @@ files:
   - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service}
   - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}
   - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
-  - {src: files/bg_session_resume.py, dst: /usr/local/lib/claude-bg-resume/bg_session_resume.py}
-  - {src: templates/claude-bg-resume.service.j2, dst: /usr/lib/systemd/system/homelab-claude-bg-resume.service}
+  - {src: files/claude-update.sh, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
+  - {src: units/homelab-claude-update.service.j2, dst: /usr/lib/systemd/system/homelab-claude-update.service, when: "claude_code_update_enabled"}
+  - {src: units/homelab-claude-update.timer, dst: /usr/lib/systemd/system/homelab-claude-update.timer, when: "claude_code_update_enabled"}
   - {src: files/claude-cgroup-metrics.sh, dst: /usr/local/bin/claude-cgroup-metrics.sh, mode: "0755"}
   - {src: templates/claude-cgroup-metrics.service.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.service}
   - {src: templates/claude-cgroup-metrics.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.timer}
@@ -230,8 +231,6 @@ files:
 units:
   # A restart drops every session the host runs, so a changed unit waits for the operator.
   homelab-claude-rc.service: {policy: manual}
-  # Its job is the next boot; a restart would respawn sessions the operator stopped.
-  homelab-claude-bg-resume.service: {policy: manual}
   # Started by claude-triage@ for one episode's session; a package install never starts it.
   homelab-claude-triage-session.service:
     policy: manual
@@ -241,7 +240,7 @@ enable:
   homelab-claude-agent-browser.timer: {target: timers.target, when: claude_code_agent_user_enabled}
   homelab-claude-rc.service: {target: multi-user.target, when: claude_code_rc_enabled}
   homelab-claude-rc-restart.timer: {target: timers.target, when: claude_code_rc_enabled}
-  homelab-claude-bg-resume.service: multi-user.target
+  homelab-claude-update.timer: {target: timers.target, when: claude_code_update_enabled}
   homelab-claude-cgroup-metrics.timer: timers.target
   homelab-claude-guardrail-audit.timer: timers.target
   homelab-claude-guardrail-ack.timer: {target: timers.target, when: claude_code_guardrail_ack_enabled}
@@ -275,6 +274,7 @@ checks:
   claude-guardrail-ack: {timer: homelab-claude-guardrail-ack.timer}
   claude-dotfiles-mirror: {timer: homelab-claude-dotfiles-mirror.timer}
   claude-weekly-summary: {timer: homelab-claude-weekly-summary.timer}
+  claude-update: {timer: homelab-claude-update.timer}
   claude-config-render: {timer: homelab-claude-config-render.timer}
   claude-clone-sync: {timer: homelab-claude-clone-sync.timer}
   claude-worktree-sweep: {timer: homelab-claude-worktree-sweep.timer}
@@ -300,6 +300,8 @@ legacy:
     when: not claude_code_dotfiles_mirror_enabled
   - path: /var/lib/node-exporter-textfile/claude-weekly-summary.prom
     when: not claude_code_weekly_summary_enabled
+  - path: /var/lib/node-exporter-textfile/claude-update.prom
+    when: not claude_code_update_enabled
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
   - path: /var/lib/node-exporter-textfile/homelab_triage_undiagnosed.prom

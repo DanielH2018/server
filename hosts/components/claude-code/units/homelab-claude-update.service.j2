@@ -1,0 +1,16 @@
+# Shipped by a host's package while claude_code_update_enabled. Started by
+# homelab-claude-update.timer.
+[Unit]
+Description=Update the Claude Code of {{ sys_user }} and write the claude-update textfile verdict
+
+[Service]
+Type=oneshot
+# The install belongs to this user, and root must not write in that home.
+User={{ sys_user }}
+Environment=HOME=/home/{{ sys_user }}
+Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The script gives up before this, so a hung download still leaves a verdict.
+TimeoutStartSec=5min
+ExecStart=/usr/lib/homelab/claude-update
+SyslogLevel=notice
+SyslogIdentifier=claude-update

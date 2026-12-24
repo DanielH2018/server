@@ -4,7 +4,8 @@ A container with no readinessProbe AND no startupProbe is Ready the instant it s
 Service publishes it before it can serve. That is worth fixing where a Service fronts it — and
 actively harmful for a sidecar, because pod Ready is the AND of all containers: giving traefik's
 CrowdSec agent a readinessProbe would take every route in the homelab out of service whenever
-the agent hiccups. `traefik/builder_lib/deployment.py` says so in as many words.
+the agent hiccups. Omitting the probe covers a hiccup only. A container that has exited is not
+Ready whatever probes it carries, so a sidecar in restart backoff gates its pod's Service too.
 
 The `startupProbe` half of that first sentence is load-bearing. The kubelet holds a container's Ready condition at its zero value — false — for as long
 as its startupProbe runs: `pkg/kubelet/prober/prober_manager.go`, `UpdatePodStatus`, which
@@ -19,9 +20,9 @@ next one.
 
 The livenessProbe half is the same census with its own record, `_NO_LIVENESS`. A container with
 no livenessProbe is never restarted when it hangs without exiting; readiness only takes it out of
-its Service. The two records hold different reasons: a sidecar's liveness probe restarts that
-sidecar alone, so the "would gate the Service" argument that exempts it from readiness does not
-exempt it from liveness.
+its Service. The two records hold different reasons: one liveness restart takes the pod out of its
+Service for seconds, so the "would gate the Service" argument that exempts a sidecar from
+readiness does not by itself exempt it from liveness.
 """
 
 from _k8s_render import rendered_docs
@@ -62,10 +63,6 @@ _NO_READINESS = {
     (
         "slskd",
         "soularr",
-    ): "a poll loop with no port; readiness would gate slskd's Service",
-    (
-        "slskd",
-        "track-fetch",
     ): "a poll loop with no port; readiness would gate slskd's Service",
     (
         "tft-assistant",
@@ -131,6 +128,15 @@ _NO_READINESS = {
 
 # (role, container) -> why this container has no livenessProbe.
 _NO_LIVENESS = {
+    (
+        "traefik",
+        "crowdsec-agent",
+    ): "its shell loop restarts an agent that exits; `cscli lapi status` tests the engine, so an "
+    "engine outage would restart this container and take the edge out of its Service",
+    (
+        "authelia",
+        "crowdsec-agent",
+    ): "same shape as traefik's sidecar; an engine outage would take SSO out of its Service",
     (
         "vault-mcp",
         "livesync-cli",

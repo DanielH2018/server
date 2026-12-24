@@ -25,7 +25,6 @@ UNITS = "/usr/lib/systemd/system"
 SLICE_ONE = (
     f"{UNITS}/homelab-claude-rc.service",
     f"{UNITS}/homelab-claude-rc-restart.timer",
-    f"{UNITS}/homelab-claude-bg-resume.service",
     f"{UNITS}/homelab-claude-cgroup-metrics.timer",
     f"{UNITS}/homelab-claude-clone-sync.timer",
     f"{UNITS}/homelab-claude-dotfiles-sync.timer",

@@ -120,54 +120,6 @@ def _chrome_deployment(fontconfig_volume: dict) -> dict:
     }
 
 
-HOMEPAGE_REVALIDATE_PATH = "/api/revalidate"
-
-
-def _homepage_deployment(role: str, tpl: str, doc: dict):
-    if (
-        role == "homepage"
-        and doc.get("kind") == "Deployment"
-        and doc["metadata"]["name"] == "homepage"
-    ):
-        yield "homepage", doc
-
-
-def _startup_revalidation_offence(role: str, doc: dict) -> str | None:
-    """Why the `homepage` container does not re-render `/` at startup, or None.
-
-    The postStart hook must call /api/revalidate and must never exit non-zero: a failing
-    postStart kills the container, which turns a cosmetic defect into a crashloop.
-    """
-    container = next(
-        (c for c in pod_spec(doc).get("containers", []) if c.get("name") == "homepage"),
-        None,
-    )
-    if container is None:
-        return "no container named homepage"
-    command = (
-        container.get("lifecycle", {})
-        .get("postStart", {})
-        .get("exec", {})
-        .get("command")
-    )
-    if not command:
-        return "no lifecycle.postStart hook on the homepage container"
-    text = " ".join(command)
-    if HOMEPAGE_REVALIDATE_PATH not in text:
-        return f"postStart hook does not call {HOMEPAGE_REVALIDATE_PATH}"
-    if "exit 0" not in text:
-        return "postStart hook can exit non-zero, which would kill the container"
-    return None
-
-
-def _homepage_with_post_start(command: list[str]) -> dict:
-    container = {
-        "name": "homepage",
-        "lifecycle": {"postStart": {"exec": {"command": command}}},
-    }
-    return {"spec": {"template": {"spec": {"containers": [container]}}}}
-
-
 def pod_specs(role: str, tpl: str, doc: dict):
     # The object name is in the key because one template can carry two Deployments.
     if doc.get("kind") in POD_KINDS:
@@ -367,44 +319,6 @@ WORKLOAD_PROPERTIES = (
             _chrome_deployment({"name": "chrome-fontconfig-cache", "emptyDir": {}}),
         ),
         must_find=frozenset({KARAKEEP_CHROME}),
-    ),
-    Property(
-        name="homepage-revalidates-on-start",
-        reason=(
-            "The homepage image ships a build-time render of `/` that carries no settings: "
-            "`getStaticProps` has no `revalidate` key, so `next build` bakes the page and "
-            "nothing expires it. Upstream re-renders only when a browser's stored `/api/hash` "
-            "MISMATCHES the pod's, so a fresh pod visited by fresh browsers serves the "
-            "config-less page for its whole life, at 1/1 and with `probe.py health homepage` "
-            "exiting 0. The `lifecycle.postStart` hook calling `/api/revalidate` removes that "
-            "state. k8s/roles/homepage/CLAUDE.md has the measurements."
-        ),
-        select=_homepage_deployment,
-        offence=_startup_revalidation_offence,
-        # Calls the endpoint but can fail, and a failing postStart kills the container.
-        red=(
-            "homepage",
-            _homepage_with_post_start(
-                [
-                    "sh",
-                    "-c",
-                    "wget -q -O /dev/null http://127.0.0.1:3000/api/revalidate",
-                ]
-            ),
-        ),
-        green=(
-            "homepage",
-            _homepage_with_post_start(
-                [
-                    "sh",
-                    "-c",
-                    'i=0; while [ "$i" -lt 60 ]; do wget -q -O /dev/null '
-                    '"http://127.0.0.1:3000/api/revalidate" && break; i=$((i+1)); sleep 1; '
-                    "done; exit 0",
-                ]
-            ),
-        ),
-        must_find=frozenset({"homepage"}),
     ),
     Property(
         name="no-mount-shadows-the-serviceaccount-token",

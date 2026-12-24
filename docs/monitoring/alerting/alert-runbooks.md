@@ -768,6 +768,29 @@ each activation.
 - Read the `claude-weekly-summary` file in `/var/lib/node-exporter-textfile/`.
 - If `claude_code_weekly_summary_enabled` is false on purpose, delete this rule.
 
+### `ClaudeUpdateFailed`
+
+The last weekly `claude update` on the host did not leave a newer or current version that
+starts. Batches and the phone host keep the version from before the run.
+
+- Read `journalctl -t claude-update` on the host. It holds the command's output and the version
+  the launcher starts.
+- To try again, run `sudo systemctl start homelab-claude-update.service`. A clean run clears the
+  alert. Without one, the alert stays until the next Sunday.
+- To go back to an earlier version, follow the component `CLAUDE.md`, *Going back to the Claude
+  Code version before*.
+
+### `ClaudeUpdateNotReporting`
+
+No `claude-update` verdict newer than 612000 seconds reached Prometheus, so nothing confirms that
+the host's Claude Code is still updated. The timer runs every Sunday at 09:30 UTC, and a Sunday
+the host was off is not caught up.
+
+- Read `systemctl status homelab-claude-update.timer` and `journalctl -t claude-update` on the
+  host. A timer you masked to stay on an old version shows here.
+- Read the `claude-update` file in `/var/lib/node-exporter-textfile/`.
+- If `claude_code_update_enabled` is false on purpose, delete this rule.
+
 ### `ClaudeCloneSyncNotReporting`
 
 No `claude-clone-sync` verdict newer than 2100 seconds reached Prometheus, so the agent's clone
