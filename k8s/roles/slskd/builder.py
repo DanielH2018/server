@@ -1,7 +1,7 @@
-"""slskd's manifests: slskd, Soularr and track-fetch behind their own Mullvad tunnel."""
+"""slskd's manifests: slskd and Soularr behind their own Mullvad tunnel."""
 
 from renderer.builders import edge, wireguard, workload
-from renderer.builders.payload import opaque_secret, payload, role_file, role_scripts
+from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 
 
@@ -22,7 +22,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             )
         ],
         "configmap-options.yaml": [options_configmap(ctx)],
-        "configmap-track-fetch.yaml": [track_fetch_configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "secret-soularr.yaml": [soularr_secret(ctx)],
@@ -31,7 +30,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def options_configmap(ctx: Context) -> Manifest:
-    """slskd's YAML options. Search retention has no environment variable, only this key."""
+    """slskd's YAML options. The retention keys have no environment variable."""
     kept = ctx["slskd_k8s_transfer_retention_minutes"]
     outcomes = "".join(
         f"      {outcome}: {kept}\n"
@@ -45,27 +44,14 @@ def options_configmap(ctx: Context) -> Manifest:
         "retention:\n"
         f"  search: {ctx['slskd_k8s_search_retention_minutes']}\n"
         "  transfers:\n"
-        "    upload:\n" + outcomes + "    download:\n" + outcomes
+        "    upload:\n" + outcomes + "    download:\n" + outcomes + "  files:\n"
+        f"    complete: {ctx['slskd_k8s_download_retention_minutes']}\n"
     )
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "slskd-options", "namespace": ctx["k8s_namespace"]},
         "data": {"slskd.yml": options},
-    }
-
-
-def track_fetch_configmap(ctx: Context) -> Manifest:
-    """The track-fetch sidecar's script and the modules it imports, mounted at /app.
-
-    The pod names the ConfigMap, so the renderer's `checksum/restart` hashes it and an edit
-    to any of these files rolls the pod.
-    """
-    return {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {"name": "slskd-track-fetch", "namespace": ctx["k8s_namespace"]},
-        "data": role_scripts(ctx, "files/track_fetch.py"),
     }
 
 
@@ -78,10 +64,7 @@ def soularr_secret(ctx: Context) -> Manifest:
     return opaque_secret(
         ctx,
         "slskd-soularr",
-        {
-            "lidarr_api_key": f"{ctx['lidarr_api_key']}",
-            "config.ini": payload(ctx, "config/soularr.ini.j2"),
-        },
+        {"config.ini": payload(ctx, "config/soularr.ini.j2")},
     )
 
 
@@ -226,65 +209,6 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "resources": soularr_resources,
     }
-    track_fetch = {
-        "name": "track-fetch",
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python", "/app/track_fetch.py"],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=uid, run_as_group=uid
-        ),
-        "env": [
-            {
-                "name": "LIDARR_URL",
-                "value": f"http://lidarr.{ctx['k8s_namespace']}.svc.cluster.local:8686",
-            },
-            workload.secret_env("LIDARR_API_KEY", "slskd-soularr", "lidarr_api_key"),
-            {"name": "SLSKD_URL", "value": f"http://127.0.0.1:{port}"},
-            {"name": "DOWNLOADS_DIR", "value": downloads},
-            {"name": "STATE_FILE", "value": "/state/track-fetch.json"},
-            {
-                "name": "DRY_RUN",
-                "value": str(ctx["slskd_k8s_track_fetch_dry_run"]).lower(),
-            },
-            {
-                "name": "UNLINKED_DAYS",
-                "value": str(ctx["slskd_k8s_unlinked_download_days"]),
-            },
-            {"name": "PYTHONUNBUFFERED", "value": "1"},
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-            tz,
-        ],
-        "volumeMounts": [
-            {"name": "track-fetch-script", "mountPath": "/app", "readOnly": True},
-            # The claim's root, which slskd writes as the same uid; the state file sits
-            # beside it.
-            {"name": "slskd-config", "mountPath": "/state"},
-            torrents,
-            {"name": "track-fetch-tmp", "mountPath": "/tmp"},
-        ],
-        # track_fetch.py touches /tmp/heartbeat after every cycle, failed or not; a stale
-        # one means the loop hung.
-        "livenessProbe": {
-            "exec": {
-                "command": [
-                    "python",
-                    "-c",
-                    "import os,sys,time; sys.exit(0 if time.time()"
-                    "-os.stat('/tmp/heartbeat').st_mtime<3600 else 1)",
-                ]
-            },
-            "initialDelaySeconds": 1800,
-            "periodSeconds": 300,
-            "failureThreshold": 3,
-        },
-        "resources": workload.container_resources(
-            cpu_limit=ctx["slskd_k8s_track_fetch_cpu_limit"],
-            mem_limit=ctx["slskd_k8s_track_fetch_mem_limit"],
-            cpu_request=ctx["slskd_k8s_track_fetch_cpu_request"],
-            mem_request=ctx["slskd_k8s_track_fetch_mem_request"],
-        ),
-    }
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -301,13 +225,8 @@ def deployment(ctx: Context) -> Manifest:
                     **workload.pod_shell("homelab-standard"),
                     **wireguard.src_valid_mark(),
                     "initContainers": [sidecar, dirs],
-                    "containers": [slskd, soularr, track_fetch],
+                    "containers": [slskd, soularr],
                     "volumes": [
-                        {
-                            "name": "track-fetch-script",
-                            "configMap": {"name": "slskd-track-fetch"},
-                        },
-                        {"name": "track-fetch-tmp", "emptyDir": {}},
                         {"name": "slskd-bundle", "emptyDir": {"sizeLimit": "256Mi"}},
                         {"name": "slskd-tmp", "emptyDir": {"sizeLimit": "256Mi"}},
                         {

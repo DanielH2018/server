@@ -61,8 +61,6 @@ def deployment(ctx: Context, port: int) -> Manifest:
             {"name": "DRY_RUN", "value": "false"},
             {"name": "GRACE_CYCLES", "value": "3"},
             {"name": "MAX_ACTIONS_PER_CYCLE", "value": "5"},
-            {"name": "BACKLOG_INTERVAL", "value": "21600"},
-            {"name": "BACKLOG_BATCH", "value": "10"},
             {
                 "name": "DANGEROUS_MSG_PATTERNS",
                 "value": "executable file with extension,potentially dangerous,sample",

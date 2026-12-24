@@ -27,13 +27,13 @@ the container's name, because it names the *check* and the rules select it. A gr
 
 ## Never fork a second copy of a shared module here, and a setting never goes in the Secret
 
-- Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py`,
-  `files/lidarr_backlog.py` and `files/lidarr_imports.py`, mounted from a ConfigMap along
-  with monitor-bridge's `bridge/common.py` and `scripts/lib/check_exporter.py`, the check
-  exporter, at `lib/check_exporter.py`.
+- Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py` and
+  `files/lidarr_imports.py`, mounted from a ConfigMap along with monitor-bridge's
+  `bridge/common.py` and `scripts/lib/check_exporter.py`, the check exporter, at
+  `lib/check_exporter.py`.
   **Never fork a second copy of either shared module here**; edit it where it lives.
   `builder.py:script_configmap` embeds every module `autofix.py` imports into the rendered ConfigMap
-  `autofix-bridge-script`, so an edit to any of the six changes this role's render, and an
+  `autofix-bridge-script`, so an edit to any of the five changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
   embed and the checksum.
@@ -62,8 +62,8 @@ and targets were surveyed and refused (`docs/monitoring/alerting/autofix-bridge-
 This is a **change-producing autonomous role**, so its authority is written down and a change
 here must satisfy this summary.
 
-- **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents, Lidarr's backlog
-  search and Lidarr's failed imports, and nothing else. The
+- **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents and Lidarr's
+  failed imports, and nothing else. The
   failed-import actuator acts **only** on an item whose every message is a match failure
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_that_is_not_a_match_failure_is_left_alone`),
   so a full disk or a permission error is never blocklisted. It **never** imports onto an
@@ -83,14 +83,7 @@ here must satisfy this summary.
   It counts toward `MAX_ACTIONS_PER_CYCLE`, and later cycles take it after every item that failed
   longer ago or not at all
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_items_that_keep_timing_out_fill_one_cycle_and_then_let_the_next_through`).
-  The backlog search sends one
-  `AlbumSearch` for at most `BACKLOG_BATCH` missing albums, and **never** while any missing
-  album was searched within `BACKLOG_INTERVAL`
-  (`k8s/roles/autofix-bridge/tests/test_lidarr_backlog.py::test_an_album_searched_within_the_interval_holds_the_whole_batch`)
-  or before this process's own last batch is an interval old
-  (`k8s/roles/autofix-bridge/tests/test_lidarr_backlog.py::test_the_process_waits_out_the_interval_even_when_lidarr_records_no_search`).
-  It **never** sends Lidarr's `MissingAlbumSearch`, which searches every missing album at
-  once. **Never** a Lidarr torrent that has run under 2 hours or
+  **Never** a Lidarr torrent that has run under 2 hours or
   received data in the last hour, and never one outside qBittorrent's `lidarr` category
   (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:is_dead`).
   **Never** a legit in-progress download — the sidecar acts on a bare `trackedDownloadStatus=error`
@@ -125,11 +118,8 @@ here must satisfy this summary.
 
 The sidecar (`files/autofix.py`) polls the *arr queues and auto-blocklists stuck or poisoned
 items. Its third actuator, `files/lidarr_stalls.py`, removes Lidarr's dead torrents; an empty
-`LIDARR_API_KEY` turns that one off alone. Its fourth, `files/lidarr_backlog.py`, searches
-Lidarr's indexers for a batch of missing albums every few hours, because Lidarr itself searches
-an album only when it is added; `BACKLOG_BATCH=0` turns it off alone. Its fifth,
-`files/lidarr_imports.py`, imports each album of a failed Lidarr import whose files fit one
-release, and blocklists a download that fits none. **LIVE (`DRY_RUN=false`)**, bounded by
+`LIDARR_API_KEY` turns that one off alone. Its fourth, `files/lidarr_imports.py`,
+imports each album of a failed Lidarr import whose files fit one release, and blocklists a download that fits none. **LIVE (`DRY_RUN=false`)**, bounded by
 `GRACE_CYCLES=3`, `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
 `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr versions, and **an *arr bump
 re-opens that**: re-check the three premises in

@@ -250,26 +250,21 @@ any text in the search box. The operator accepted that on 2026-12-23. ENFORCED b
 
 The browser tab title comes from `title:` in `templates/config/settings.yaml.j2`, and `Homepage`
 is the app's default when it has none. The `<title>` fallback in gethomepage's
-`src/pages/index.jsx` at v1.13.2 renders `initialSettings.title || "Homepage"`, and
-`getStaticProps` returns `initialSettings: {}` when it renders with no settings — so a tab
-reading `Homepage` says the page rendered with NO settings, not that the setting was dropped.
+`src/pages/index.jsx` renders `initialSettings.title || "Homepage"`, so a tab reading `Homepage`
+says the page rendered with NO settings, not that the setting was dropped.
 The `-m ui` smoke test pins the configured title for exactly this reason; issue #1399 misread a
 `Homepage` failure as a stale expectation.
 
-That is the symptom of the baked page the image ships (#1414, settled 2026-09-06 against the
-pinned digest). `getStaticProps` carries no `revalidate` key, so `next build` bakes `/` into the
-image against the build's own skeleton config, whose `settings.yaml` is empty. In the image:
-`/app/.next/server/pages/en.json` reads `"initialSettings":{}`, `en.html` reads `<title
-data-next-head="">Homepage</title>`, and `prerender-manifest.json` records
-`"initialRevalidateSeconds": false` — nothing expires it. Upstream re-renders only when a
-browser's stored `/api/hash` value MISMATCHES the pod's (`src/pages/index.jsx`), and a browser
-with no stored value stores it and triggers nothing. A fresh pod visited only by fresh browsers
-therefore served the page without settings for the container's whole life, at 1/1 and with
-`probe.py health homepage` exiting 0. The `lifecycle.postStart` hook in
-`k8s/roles/homepage/builder.py` calls `/api/revalidate` once at startup, which regenerates `/`
-from the config the pod can read. The catch branch of `getStaticProps` is a DIFFERENT failure
-and logs `<index>`; the baked page came from the success path and logs nothing, so a pod-log gate
-cannot see this one.
+**The server renders `/` on every request, so a fresh pod needs no startup hook.**
+`src/pages/index.jsx` at v2.11.0 exports `getServerSideProps`, the image holds no built
+`en.html`, and `/` answers `Cache-Control: no-store`. On 2026-12-23 the pinned v2.11.0 image ran
+in a throwaway sandbox with the rendered config and no hook. Its first load of `/` held the
+configured title and all 28 tiles of `services.yaml`.
+
+**HISTORY —** v1.13.2 used `getStaticProps`, so `next build` baked a render of `/` with no
+settings into the image, and a fresh pod served it until a browser with an old `/api/hash` value
+visited (#1414). A `lifecycle.postStart` hook called `/api/revalidate` to replace that page. It
+was removed on 2026-12-23 (#13250).
 
 ## Incident record behind the config-edit rules
 
@@ -341,19 +336,13 @@ This section and the three after it hold the full reasons behind the role doc's 
   tile renders empty, and the Deployment stays 1/1. ENFORCED by
   `tests/services/homepage/test_homepage_longhorn_widget_url.py`.
 
-## The tile list is curated, and the image ships a render of `/` that only a startup hook replaces
+## The tile list is curated, and the server renders `/` from the config on every load
 
 - **The tile list is CURATED, not a census of what is routed.** Nine routed link tiles are
   deliberately absent, because the operator does not want them on the dashboard. Do not
   "restore" them by comparing `services.yaml.j2` against `containers_list`. `livesync` is absent
   for a different reason: it has no IngressRoute at all.
-- **The image ships a render of `/` made with no settings, and only a startup hook replaces
-  it.** `next build` bakes the page, nothing expires it, and the pod serves it at 1/1 with
-  `probe.py health homepage` exiting 0. The `lifecycle.postStart` hook in
-  `k8s/roles/homepage/builder.py` calls `/api/revalidate` once at startup, which regenerates `/`
-  from the config the pod can read. ENFORCED by the `homepage-revalidates-on-start` row of
-  `tests/k8s/rendered_properties/_workload_property_rows.py`; a browser tab reading
-  `Homepage` is the symptom, and the measurements are on the docs page.
+- **The pod needs no startup hook.** The browser-tab section above has the measurement.
 
 ## Flux prunes the cluster-scoped RBAC, and a rotated config key reaches homepage only through cluster_vars.py write
 

@@ -10,8 +10,7 @@ into `media/music`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=slskd` gates the rollout
 - **Images:** `slskd/slskd` (`slskd_k8s_image`), `ghcr.io/mrusse/soularr`
-  (`slskd_k8s_soularr_image`), `python` (`k8s_python_image`), `lscr.io/linuxserver/wireguard`
-  (`k8s_wireguard_image`)
+  (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `slskd-config` (no backup (StorageClass longhorn-nobackup)), `media-data` (not
   Longhorn (media-local))
@@ -29,7 +28,7 @@ into `media/music`.
   under one manifest only, so `mullvad_account` cannot ship in a second one.
 - **slskd and Soularr run as the sidecar's PUID**, because `netns-reset.sh` fences only that uid
   off `eth0` while the tunnel is down. A container added here at another uid could leak.
-- **slskd, Soularr and track-fetch run on a read-only root.** slskd writes its database and
+- **slskd and Soularr run on a read-only root.** slskd writes its database and
   logs under `/app`, the `slskd-config` claim. Its single-file .NET bundle extracts native
   libraries into `/.net`, the image's `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, so `/.net` and `/tmp`
   are emptyDirs (`k8s/roles/slskd/builder.py:deployment`). Soularr writes its state under
@@ -63,78 +62,17 @@ into `media/music`.
 - **Soulseek returns nothing for some artists.** Its server sends clients a list of excluded
   search phrases, and peers drop matching results. A Beatles or Gorillaz album returns zero
   results on every search, so only the torrent path can find it.
-- **The track-fetch sidecar fetches a stuck album one track at a time**
-  (`k8s/roles/slskd/files/track_fetch.py`). A missing album that Soularr and Lidarr have not
-  found within `STUCK_DAYS` of its first being seen is stuck, typically a compilation or box
-  set no one shares whole. The sidecar searches slskd for its missing tracks one per search,
-  downloads a file whose length matches the track's and whose name carries the whole title,
-  and imports it onto that one track. A title must fill a whole piece of the file name between
-  separators, so "Honey" never matches "Milk n' Honey". A bracketed note that names a version,
-  such as "(live)", "(remix)" or "(a cappella)", must match on both sides, and a file in a live
-  or covers album's folder never stands in for a studio track
-  (`k8s/roles/slskd/files/track_titles.py:title_key`). Lidarr's tracks carry no per-track
-  artist, so a compilation's track is matched on title and length alone. The album stays wanted until it is complete. Soularr
-  clears slskd's completed transfers every run, so the sidecar watches for the file on disk,
-  not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
+- **An album nobody shares whole stays missing until the operator gets it by hand.** The
+  operator accepted that on 2026-12-23, when the sidecar that fetched single tracks was
+  removed.
+- **slskd deletes its own old downloads.** Every 30 minutes, and at start-up, it deletes each file
+  under `torrents/slskd` last written more than
+  `k8s/roles/slskd/defaults/main.yml:slskd_k8s_download_retention_minutes` ago. The age is the
+  file's modification time, so a move into `failed_imports` does not restart it. An imported
+  track is a second hardlink under `media/music`, outside that directory, and stays. slskd leaves
+  the emptied folders behind. It logs each clean-up at Debug, so the pod's log shows none.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
   first revision and sets `DEPLOY_HOLD` for the fleet.
-
-## Autonomous-role contract for track-fetch
-
-The sidecar downloads files, imports them into the library and deletes old downloads with no
-human in the loop.
-
-- **Cleanup:** each cycle deletes a file under `torrents/slskd` that has one hardlink and has
-  not changed for `slskd_k8s_unlinked_download_days`, then the folders that empties
-  (`k8s/roles/slskd/files/downloads_dir.py:prune`). A library file is a second link, so the
-  cleanup never removes one (`k8s/roles/slskd/tests/test_downloads_dir.py::test_an_old_unlinked_file_is_deleted_and_an_imported_one_is_kept`).
-  It does delete a track the library has no copy of: the operator ruled 30 days is enough to
-  import one by hand. `slskd_k8s_track_fetch_dry_run` stops the deletions too.
-- **Scope / exclusions:** missing tracks of monitored Lidarr albums that have been missing
-  for `STUCK_DAYS`, and nothing else. It **never** imports a file whose tags Lidarr matches
-  to another song: when Lidarr's tag match names tracks and none is this track, shares its
-  title or is the same MusicBrainz recording, it deletes the file
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_name_another_song_is_deleted_not_imported`).
-  The recording id lets a title in another script or romanization through
-  (`k8s/roles/slskd/files/track_fetch.py:tags_agree`).
-  A file Lidarr matches to no track at all is imported, because Lidarr shown one file of a
-  release often cannot settle on the release, and the file's name and length already matched
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_match_no_track_is_imported`).
-  It **never** touches a track that already has a file, and it imports only onto the album's
-  monitored release as it stands at import. It reads the release again before each import,
-  moves the file onto that release's file-less track of the same title, and deletes the file
-  when there is none
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_for_an_album_moved_to_another_release_is_imported_onto_that_release`,
-  `k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_track_is_gone_by_import_is_deleted_not_imported`).
-- **Mode:** live. `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml` is
-  the switch back. Dry run searches and logs each match, and downloads and imports nothing
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_dry_run_downloads_and_imports_nothing`).
-- **Authoritative sources:** Lidarr's `wanted/missing`, `album/<id>` and
-  `track?albumReleaseId=` for what is wanted, slskd's search responses for what exists, and Lidarr's manual-import tag match
-  for what a downloaded file is.
-- **Abort valves:** `SEARCHES_PER_CYCLE` searches every `INTERVAL`, one track per album in
-  turn, so a 382-track box set cannot take the budget. A track that finds nothing waits
-  `RETRY_HOURS`, doubling up to `MAX_RETRY_DAYS`. A download slskd refuses, such as one from
-  a peer who went offline, backs off its track the same way and the cycle goes on
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on`).
-  A disconnected slskd (HTTP 409) ends the cycle. A download that has not arrived in 6 hours is dropped.
-  An arrived file whose album read answers 404 is dropped too: its album is gone from Lidarr, so
-  its track backs off and the file stays for the cleanup
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_album_is_gone_is_dropped_in_place_and_the_next_is_imported`).
-  Any other HTTP error or a timeout from Lidarr during an import logs a `kept` line and keeps the file pending with no age limit,
-  and the cycle goes on to the next file
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_lidarr_fails_on_stays_pending_and_the_next_is_imported`).
-  A stuck album whose tracks Lidarr cannot list is skipped, logs a `skipped` line and takes the
-  last turn, so the albums behind it are still searched
-  (`k8s/roles/slskd/tests/test_track_fetch.py::test_an_album_whose_tracks_cannot_be_read_takes_the_last_turn`).
-  A Lidarr that cannot be reached at all ends the cycle.
-- **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
-  import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat
-  is an hour old.
-- **Next-run review:** read the `imported` and `deleted` lines of a day's cycles. An
-  `imported` line names a file Lidarr now serves as that track; spot-check a few in Navidrome.
-  A run of `deleted` lines means the filename check is letting through songs Lidarr's tags
-  disagree with.
 
 ## Editing
 
