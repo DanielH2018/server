@@ -486,6 +486,42 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: thermal_thermal_zone0/temp1 is at 86.0C.'
               description: "daniel-pi sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+  # NvmeTemperatureHot. box's composite sensor at 70 passes 0.9 of its 74.85 max and fires after
+  # 15m; its second sensor declares only the sentinel, so 79.85 is not read. server's drive at
+  # 63 is under 0.9 of 85.85.
+  - interval: 1m
+    input_series:
+      - series: 'node_hwmon_temp_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '70x20'
+      - series: 'node_hwmon_temp_max_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '74.85x20'
+      - series: 'node_hwmon_temp_celsius{chip="nvme_nvme0", sensor="temp3", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '79.85x20'
+      - series: 'node_hwmon_temp_max_celsius{chip="nvme_nvme0", sensor="temp3", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '65261.85x20'
+      - series: 'node_hwmon_temp_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '63x20'
+      - series: 'node_hwmon_temp_max_celsius{chip="nvme_nvme0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '85.85x20'
+    alert_rule_test:
+      - alertname: NvmeTemperatureHot
+        eval_time: 14m
+        exp_alerts: []
+      - alertname: NvmeTemperatureHot
+        eval_time: 16m
+        exp_alerts:
+          - exp_labels:
+              chip: nvme_nvme0
+              sensor: temp1
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: NVMe nvme_nvme0/temp1 is at 70.0C.'
+              description: "daniel-box drive sensor nvme_nvme0/temp1 has been at or over 90% of the drive's own maximum for 15 minutes. Check the node's airflow and what is writing to the drive."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
   # HostTemperatureNotReporting. box is scraped and publishes only NVMe sensors, which the
   # check excludes, and daniel-pi is scraped and publishes none: both fire after 25m. server
   # publishes a coretemp sensor and stays silent.

@@ -605,4 +605,6 @@ containers_list:
     public_route: false
     port: 8888
     auth_tier: two_factor  # a kernel and a terminal run code as the notebook user
+  - name: smartctl-exporter
+    port: 9633
   - name: netpol-baseline
