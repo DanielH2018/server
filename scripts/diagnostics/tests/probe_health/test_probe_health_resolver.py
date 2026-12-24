@@ -48,7 +48,6 @@ _MULTI_WORKLOAD_ROLES = {
         "tempo",
     },
     "cloudflare-ddns": {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"},
-    "crowdsec": {"crowdsec", "crowdsec-node-agent"},
     "freshrss": {"freshrss", "freshrss-feed-cache"},
     "karakeep": {
         "karakeep",

@@ -14,7 +14,6 @@ from _k8s_render import pod_spec, rendered_build_text, rendered_docs
 READERS = frozenset(
     {
         ("crowdsec", "crowdsec"),
-        ("crowdsec-node-agent", "crowdsec-agent"),
         ("traefik", "crowdsec-agent"),
         ("authelia", "crowdsec-agent"),
     }

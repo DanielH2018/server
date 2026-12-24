@@ -71,18 +71,6 @@ def render_autodeploy_coverage(
     return "\n".join(lines) + "\n"
 
 
-def render_crowdsec_agent_liveness(period_s: int) -> str:
-    """Renders the CrowdSec node-agent's liveness probe interval.
-
-    Args:
-        period_s: `periodSeconds` on the node-agent DaemonSet's `cscli lapi status` probe.
-    """
-    return (
-        f"The CrowdSec node-agent's `livenessProbe` runs `cscli lapi status` every "
-        f"{period_s}s and restarts the container until registration lands.\n"
-    )
-
-
 def render_etcd_offbox_retention(retention: int) -> str:
     """Renders the off-box etcd snapshot retain count.
 
