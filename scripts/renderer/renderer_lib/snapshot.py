@@ -8,8 +8,9 @@ Job*). It holds:
   `scripts/renderer/job_files/flux_snapshot.py`. Its spec carries the role's `digest8`,
   the first eight hex characters of `digests.json`'s `own` for `<tag>`, and the claims, so a
   change to the role's content renames the Job and Flux runs it again;
-- the ConfigMap `snapshot-<tag>-<content digest8>` with the script and a byte copy of
-  `flux_job_connect.py`. The Job's spec names it, so a script fix renames the Job too;
+- the ConfigMap `snapshot-<tag>-<content digest8>` with the script and a byte copy of each
+  module it imports. The Job's spec names it, so a script fix renames the Job too, and that run
+  keeps a claim's newest snapshot when it is ready and carries the same `digest8`;
 - the ServiceAccount `snapshot-<tag>` and its RBAC: create, list and delete Snapshots and
   read Volumes in `longhorn-system`, read the `<tag>` Kustomization, and, in a ClusterRole,
   read the claims' PVCs by name and every PV, whose names Longhorn generates.
@@ -32,6 +33,7 @@ from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import yaml_fast
 from lib.estate import group_var
+from lib.import_closure import closure
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import JOB_FILES, K8S_ROLES
@@ -47,9 +49,7 @@ from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.environment import RenderError
 
-FILES = JOB_FILES
-SCRIPT = FILES / "flux_snapshot.py"
-HELPER = FILES / "flux_job_connect.py"
+SCRIPT = JOB_FILES / "flux_snapshot.py"
 SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
 MOUNT = "/opt/snapshot"
 # Longhorn's delete webhook refuses a longer snapshot name through every route.
@@ -215,8 +215,7 @@ def snapshot_files(
     timeout: int,
     poll: int,
     deadline: int,
-    script: str,
-    helper: str,
+    scripts: Mapping[str, str],
 ) -> dict[str, str]:
     """The files of `cluster/<tag>-snapshot/`, by name, `kustomization.yaml` included.
 
@@ -229,8 +228,7 @@ def snapshot_files(
         timeout: `volume_snapshot_timeout`, the seconds a snapshot has to become ready.
         poll: `volume_snapshot_poll_interval`, in seconds.
         deadline: The Job's `activeDeadlineSeconds`, below its Kustomization's `timeout`.
-        script: The text of `flux_snapshot.py`.
-        helper: The text of `flux_job_connect.py`, copied byte for byte.
+        scripts: The text of `flux_snapshot.py` and of each module it imports, by file name.
 
     Raises:
         RenderError: The longest snapshot name would pass `NAME_LIMIT` bytes.
@@ -246,7 +244,7 @@ def snapshot_files(
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "", "namespace": FLUX_NAMESPACE},
-        "data": {SCRIPT.name: script, HELPER.name: helper},
+        "data": dict(scripts),
     }
     configmap["metadata"]["name"] = f"{base}-{configmap_digest8(configmap)}"
     env = {
@@ -367,7 +365,7 @@ def attach_snapshots(
         )
     volume = _defaults(SNAPSHOT_DEFAULTS)
     image = group_var("k8s_python_image")
-    script, helper = SCRIPT.read_text(), HELPER.read_text()
+    scripts = {name: file.read_text() for name, file in closure(SCRIPT).items()}
     attached = []
     for tag in rendered:
         if not claims.get(tag.tag):
@@ -382,8 +380,7 @@ def attach_snapshots(
             int(volume["volume_snapshot_timeout"]),
             int(volume["volume_snapshot_poll_interval"]),
             deadline,
-            script,
-            helper,
+            scripts,
         )
         attached.append(tag.with_kind(SNAPSHOT, files))
     return attached
