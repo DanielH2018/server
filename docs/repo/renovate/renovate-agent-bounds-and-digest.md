@@ -245,7 +245,8 @@ ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also r
 1. Create a fine-grained token for the repo with exactly the permissions above.
 2. Run `claude setup-token`.
 3. Store the first with `secret.py set renovate_agent_gh_token` and the second with
-   `secret.py set renovate_agent_claude_oauth_token`.
+   `secret.py set renovate_agent_claude_oauth_token`. Commit both files, then run
+   `secret_rotation.py sync`.
 4. Set `renovate_agent_enabled: true` in `hosts/daniel-box/vars.yml`, and let the next
    package version arm the timer.
 5. Start one run by hand and watch it. Auto mode's classifier decides whether the session may

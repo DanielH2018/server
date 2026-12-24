@@ -303,7 +303,8 @@ media streaming slow down while it carries them.
 
 To change the network or its password, run `secret.py set wifi_ssid` or
 `secret.py set wifi_password` (**operator-only**), which reads the value from a hidden prompt,
-and commit. Each node's package then restarts `homelab-netplan-wifi.service`. To back the
+and commit. Then run `uv run python scripts/secrets_mgmt/secret_rotation.py sync` and commit
+again. Each node's package restarts `homelab-netplan-wifi.service`. To back the
 fallback out, empty `k3s_node_wifi_link`: the next package drops the file.
 
 To check the fallback, unplug the node's cable and confirm three things. First, `ip route get

@@ -243,10 +243,11 @@ value again, through `set`.
 cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/secret.py move <name> [<name>...]
 ```
 
-The audit dates a rotation from the file's git history, as it does for `secrets.yml`. A move is
-no rotation, so the secret keeps the date it had.
+After you commit a value that `set` wrote, run `secret_rotation.py sync` and commit the registry,
+as for `secrets.yml` (*Daily use*, above). `sync` takes the date from the file's git history. A
+move is no rotation, so the secret keeps the date it had.
 
-Two gaps remain. A key that ships as a SOPS manifest cannot move. The audit reads any new
+Two gaps remain. A key that ships as a SOPS manifest cannot move. `sync` reads any new
 ciphertext as a rotation, so a `set` that repeats the same value for a new reader resets the
 secret's date.
 

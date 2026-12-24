@@ -694,7 +694,8 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
 To switch it on, the operator:
 
 1. Runs `claude setup-token` as `claude`, from `sudo machinectl shell claude@ /bin/bash -l`.
-1. Stores the token with `secret.py set claude_code_triage_claude_oauth_token`.
+1. Stores the token with `secret.py set claude_code_triage_claude_oauth_token` and commits it,
+   then runs `secret_rotation.py sync`.
 1. Sets `claude_code_triage_enabled: true` in `hosts/daniel-box/vars.yml`, and lets the next
    daniel-box package version install it.
 
