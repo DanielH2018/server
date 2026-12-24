@@ -27,11 +27,9 @@ repo-root `CLAUDE.md` for shared conventions.
   image bump. The revert drill breaks speedtest on purpose.
 - **The APP_KEY Secret substitutes from `homelab-cluster-vars`.** `speedtest_app_key` is a
   `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
-  The Kustomization depends on `cluster-vars`, so a rotated value is live before speedtest
-  reconciles. A rotation reaches the cluster only through `cluster_vars.py write`, which only
-  the operator runs, after a rotation. The renderer stamps a restart checksum on the Deployment, so a changed
-  value rolls the pod.
+  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
+  value is live before speedtest reconciles, and the restart checksum rolls the pod.
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **`ADMIN_EMAIL` and `ADMIN_PASSWORD` seed the first admin only.** They come from the SOPS keys
   `speedtest_admin_email` and `speedtest_admin_password`, and the app reads them when it
   creates the admin in an empty database. A rebuilt instance therefore comes back with the same
