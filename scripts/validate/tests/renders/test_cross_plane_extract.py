@@ -8,6 +8,7 @@ none of the named trees must unpack nothing rather than the whole commit.
 Run: uv run pytest scripts/validate/tests/renders/test_cross_plane_extract.py
 """
 
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -41,3 +42,12 @@ def test_a_commit_holding_none_of_the_named_trees_unpacks_nothing(repo, tmp_path
     sha = commit(repo, "c", **{"docs/d.md": "d"})
     extract(sha, tmp_path / "out", ("k8s", "hosts"), repo=repo)
     assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_the_archive_is_written_beside_what_it_unpacks(repo, tmp_path, monkeypatch):
+    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill. A temporary
+    # directory made with no `dir=` fails here.
+    sha = commit(repo, "c", **{"k8s/a.yml": "a"})
+    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
+    extract(sha, tmp_path / "out", TREES, repo=repo)
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["k8s"]

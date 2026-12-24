@@ -427,7 +427,7 @@ def test_a_side_is_rendered_to_a_directory_on_disk(monkeypatch):
     assert out[0].is_relative_to("/var/tmp")
 
 
-def test_gate_unpacks_both_trees_on_disk(tmp_path):
+def test_gate_gives_each_side_a_directory_on_disk(tmp_path):
     _git(tmp_path, "init", "-q")
     _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Base")
     dests: list[Path] = []
