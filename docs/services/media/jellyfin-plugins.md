@@ -20,10 +20,13 @@ Webhook 22.0.0.0 and Merge Versions `12.0.1` declare 12.0.
 Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 
 - **The database migration is one-way.** A 12 server rewrites the library database on first
-  boot, and a 10.11 image cannot open the result. The rollback is the `jellyfin-config` snapshot
-  the `jellyfin-snapshot` Job takes before the 12 revision, restored with
+  boot, and a 10.11 image cannot open the result. Right after such a move, the rollback is the
+  `jellyfin-config` snapshot the `jellyfin-snapshot` Job took before it, restored with
   `scripts/backup/volume_revert.py` (`docs/recovery/drills/volume-snapshot-drills.md`, *The entry point*), and a
-  revert of the image and plugin pins. Watch history recorded after the upgrade is lost.
+  revert of the image and plugin pins. Watch history recorded after the upgrade is lost. The Job
+  keeps the newest three snapshots, so three later revisions prune it. That has happened to the
+  10.11 snapshot, and B2 never backs up `jellyfin-config`, so no way back to 10.11 keeps the
+  library database.
 - **A full library scan is required after the upgrade.** 12.0 removes alternate versions that
   were auto-resolved rather than merged by hand, and the scan restores them. The first scan
   takes much longer than usual.

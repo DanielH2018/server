@@ -52,12 +52,12 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   Deployment mounts it at `/etc/loki-rules/fake`, because `fake` is the tenant Loki uses when
   `auth_enabled` is false. The ruler's scratch copy, `rule_path`, sits on the claim.
 
-## A LogQL selector in Alloy is a double-quoted string, never a backtick one
+## A `stage.match` selector in Alloy takes line filters only, never a parser stage
 
-Alloy's match-stage parser rejects a backtick string that Loki accepts, and that
-crash-loops the DaemonSet. The `validate-alert-rules` hook boots the pinned Alloy on the rendered config
-(`scripts/validate/alert_rules.py:run_alloy_load`), because `alloy validate` never builds
-the stages and so accepts the bad selector.
+Alloy's match stage rejects a selector with a parser stage such as `| json`, which Loki
+accepts, and that crash-loops the DaemonSet. The `validate-alert-rules` hook boots the pinned
+Alloy on the rendered config (`scripts/validate/alert_rules.py:run_alloy_load`), because
+`alloy validate` never builds the components and misses an error only the build finds.
 
 ## The `job` label values are not this role's to choose; `loki_streams` renders them
 

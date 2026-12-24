@@ -35,12 +35,12 @@ globalThis.localStorage = {getItem: () => null, setItem: () => {}};
 globalThis.fetch = () => new Promise(() => {});
 globalThis.setInterval = () => 0;
 vm.runInThisContext(process.argv[1]);
-process.stdout.write(JSON.stringify(vm.runInThisContext(process.argv[2])));
+Promise.resolve(vm.runInThisContext(process.argv[2])).then(v => process.stdout.write(JSON.stringify(v)));
 """
 
 
 def page_eval(expr: str):
-    """The JSON value of `expr`, evaluated after the page's script has run."""
+    """The JSON value of `expr`, awaited, evaluated after the page's script has run."""
     found = re.search(r"<script>(.*)</script>", PAGE.read_text(), re.S)
     assert found, f"{PAGE.name} has no <script> block"
     out = subprocess.run(
@@ -369,11 +369,54 @@ def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagge
         "waits_on": "master CI to clear",
     }
     rows = [row | {"pr": "5", "label": "settled", "waits_on": "nothing"}, failed]
-    html = page_eval(f"attention({json.dumps(rows)})")
+    html = page_eval(f"attention({json.dumps({'changes': rows})})")
     assert re.findall(r"/pull/(\d+)", html) == ["7"]
     assert '<span class="chip tone-bad">deploy-failed</span>' in html
     assert "16h 34m" in html and "master CI to clear" in html
-    assert "nothing needs you" in page_eval(f"attention({json.dumps(rows[:1])})")
+    calm = page_eval(f"attention({json.dumps({'changes': rows[:1]})})")
+    assert "nothing needs you" in calm
+
+
+@pytest.mark.parametrize(
+    ("field", "source"),
+    [
+        ("prs_unavailable", "prs"),
+        ("landings_unavailable", "landings"),
+        ("landings_lagging", "landings"),
+        ("batches_unavailable", "batches"),
+        ("batches_lagging", "batches"),
+    ],
+)
+def test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged(
+    field, source
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    failed = _change("7", "ended", 60) | {
+        "key": "pr:7",
+        "label": "deploy-failed",
+        "tone": "bad",
+        "needs_action": True,
+        "waits_on": "the operator",
+    }
+    bodies = [
+        {"changes": rows, "stages": STAGES, field: "timed out"}
+        for rows in ([], [failed])
+    ]
+    (calm, calm_strip), (flagged, flagged_strip) = page_eval(
+        f"{json.dumps(bodies)}.map(b => (changes(b),"
+        " [document.getElementById('attention').innerHTML,"
+        f" statusLine({json.dumps(_inflight([]))}, b, 4)]))"
+    )
+    note = (
+        '<p class="warn-text">what needs attention may be incomplete:'
+        f" {source} not read</p>"
+    )
+    assert calm == note
+    assert "attention not read" in calm_strip and "none need" not in calm_strip
+    # Folding the block hides its table alone, so the note sits after the table.
+    assert "/pull/7" in flagged and flagged.endswith(f"</table>{note}")
+    assert "<b>1</b> needs attention" in flagged_strip
 
 
 def test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagged():
@@ -388,7 +431,7 @@ def test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagge
         "waits_on": "throttled: 4.78 GiB over its MemoryHigh of 4.00 GiB",
         "batch": {"id": "12378", "host": "daniel-server", "state": "running"},
     }
-    html = page_eval(f"attention({json.dumps([throttled])})")
+    html = page_eval(f"attention({json.dumps({'changes': [throttled]})})")
     assert "batch 12378" in html and "/pull/" not in html
 
 
@@ -461,6 +504,23 @@ def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
     answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
+
+
+def test_a_write_whose_request_fails_shows_the_error_in_red_and_is_not_retried_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
+    text, shown_as, sent = page_eval(
+        "(async () => { const sent = [];"
+        " globalThis.fetch = async (path, init) => { sent.push([init?.method, path]);"
+        " throw new TypeError('Failed to fetch'); };"
+        " await post('/api/cancel', {pid: 4321}); const m = document.getElementById('msg');"
+        " return [m.textContent, m.className, sent]; })()"
+    )
+    assert text == "no answer: TypeError: Failed to fetch"
+    assert shown_as == "unavail"
+    # `#msg` sets its own colour, which outranks `.unavail` alone.
+    assert "#msg.unavail{color:var(--red)}" in PAGE.read_text()
+    assert [path for method, path in sent if method == "POST"] == ["/api/cancel"]
+    assert [None, "/api/changes"] in sent
 
 
 def _run(kind: str, pr: str, pid: int) -> dict:

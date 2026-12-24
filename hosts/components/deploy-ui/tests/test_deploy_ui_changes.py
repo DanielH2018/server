@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib import line
+from deploy_tools.land_lib.ledger import Ledger
 from deploy_tools.land_lib.outcome import NEXT_LABELS, Cause, Ending, Next, Verdict
 from dev.fanout_lib import batch_board
 from dev.fanout_lib.manifest import Batch, Manifest, save
@@ -222,6 +223,22 @@ def test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_fla
     assert (row["next"], row["tone"], row["needs_action"]) == ("", "bad", True)
 
 
+def test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    for pr, state, t_merged in (("78", State.MERGED, 1.0), ("79", State.TESTING, None)):
+        died = Ledger(pr=pr, t_start=0.0, t_merged=t_merged)
+        _landing(_records(tmp_path), pr, "daniel-box", [(state, NOW - 400)]).end(
+            "aborted", died.ending(1)
+        )
+    app = _left_app(make_app, {"78": "MERGED"}, unpromoted_s=0)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert rows["78"]["needs_action"]
+    assert rows["78"]["waits_on"] == NEXT_LABELS[Next.RERUN]
+    assert not rows["79"]["needs_action"]
+
+
 def _left_app(
     make_app,
     states: dict[str, str],
@@ -334,6 +351,40 @@ def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
     assert not rows["70"]["needs_action"] and "closed" in rows["70"]["waits_on"]
     for pr in ("71", "73"):
         assert not rows[pr]["needs_action"] and "promotion" in rows[pr]["waits_on"]
+
+
+def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagged(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    github = {"70": "CLOSED"}
+    app = _left_app(make_app, github, unpromoted_s=0)
+    app.land_status._cache_s = 0
+    listed, asked = app.run, []
+
+    def run(argv, **kw):
+        if argv[:3] == ["gh", "pr", "view"] and "state" in argv:
+            asked.append(argv[3])
+        return listed(argv, **kw)
+
+    app.run = run
+
+    def row() -> dict:
+        return {r["pr"]: r for r in app.change_view.changes()["changes"]}["70"]
+
+    _ended(
+        tmp_path,
+        "70",
+        Verdict.PR_CI_RED,
+        Ending("", (), Next.FIX_AND_RERUN),
+        NOW - 900,
+    )
+    assert not row()["needs_action"] and not row()["needs_action"]
+    assert asked == ["70"]
+    github["70"] = "MERGED"
+    _ended(tmp_path, "70", Verdict.UNHEALTHY, UNHEALTHY)
+    assert row()["needs_action"] and row()["needs_action"]
+    assert asked == ["70", "70"]
 
 
 def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(

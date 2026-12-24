@@ -116,9 +116,17 @@ and all three were repaired in that pass.
 - **`[1m]` against a 1-minute scrape returns nothing.** Every application job here sets
   `scrape_interval: 1m` (`k8s/roles/observability/templates/config/prometheus.yml.j2`), so a
   `rate()`/`increase()` over a literal `[1m]` — or over `$__interval`, which is SHORTER than 1m
-  on a typical range — sees one sample and yields no result. Use `$__rate_interval`, which
-  Grafana derives from the datasource's `timeInterval`. This killed panels on `traefik-custom`
-  and all three CrowdSec boards.
+  on a typical range — sees one sample and yields no result. Two forms work:
+    - **For a rate, use `$__rate_interval`,** which Grafana derives from the datasource's
+      `timeInterval`. Its windows overlap, so a count per step would count one event in several
+      points.
+    - **For a count per step, use `$__interval` and set the panel's minimum `interval` to at least
+      two scrape intervals.** The windows then do not overlap. The two CrowdSec boards that count
+      this way use `4m`, because at `2m` the sparse bucket counters still read about a fifth low.
+
+  `tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py::test_every_step_window_holds_two_scrapes_is_clean`
+  refuses a panel with a shorter minimum or none. One-sample windows killed panels on
+  `traefik-custom` and all three CrowdSec boards.
 - **The right data in the wrong Loki.** Both Claude Code boards queried uid `bf4q19tuivta8e`
   (`loki-homelab`), which has no `service_name=~"claude-code.*"` stream — the collector exports to
   `http://loki:3100`, uid `loki`. The deploy annotation on those boards reads `{job="syslog"}`
@@ -328,6 +336,12 @@ spend per session kind. A launcher this repo owns sets `session_kind` on its ses
 (`scripts/dev/fanout_lib/telemetry.py:SessionKind`). The desktop app starts a session with no
 environment, so the root coordinator, every sub-coordinator and the operator's own desktop
 sessions reach Prometheus with no `session_kind` label.
+
+A session's cost is the peak of its cost counter inside the window, less the counter's last value
+before the window (`scripts/diagnostics/probe_lib/claude_spend.py:cost_query`). `increase()` drops
+the first sample of each new session, so it read about a fifth low over a day. A counter that
+resets inside the window still loses a little. A window near Prometheus' retention has no sample
+before it, so it counts a session's whole lifetime.
 
 The probe splits that bucket with a join on `session_id`, which both the cost counter and
 every Loki event carry. An unlabelled desktop session is `desktop-coordinator` when Loki holds

@@ -12,7 +12,10 @@ THE PHASES, each one `claude -p` in the batch's worktree:
 2. review — a fresh session with the issue text and the diff only, never the implementer's
    transcript. Edit and Write are denied to it, and it returns findings as structured output.
    Before it, this repo's batch runs `base_check`, and the reviewer is told which of the PR's
-   new tests pass with its code changes taken out.
+   new tests pass with its code changes taken out. When this review or a delta review does
+   not complete, the batch ends `needs input:` on every host and lands nothing
+   (`Pipeline._unreviewed`). The PR stays a draft with no CI until a person has read the
+   diff and runs `land.sh`. `run_resume` runs nothing until that landing has run.
 3. fix — only when a finding passes `actionable`; `fix_round` runs it. It resumes the
    implementer session.
 4. delta review — a fresh reviewer reads the fix's commits inside the whole change. A finding
@@ -26,9 +29,11 @@ THE PHASES, each one `claude -p` in the batch's worktree:
 4b. pushed — for a batch that lands here, and for another repo's batch, the PR's head must be
    the head the last review read. A fix whose push was refused leaves the PR behind it, and
    that batch ends `needs input:` naming both heads. `server_lands` makes the same comparison
-   for this repo's batch on a host that does not land.
+   for this repo's batch on a host that does not land. While the PR waits on an operator
+   ruling, this line and the one for a failed review name that step and no `land.sh`
+   command.
 4c. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
-   waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
+   waits for its CI run. A PR held for a person (`Record.person_lands`) stays a draft, and
    that person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
    (`review_ci.land_draft`, which runs `land.sh` through `review_land`). A PR that waits on
@@ -83,6 +88,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from deploy_tools.land_lib.detach import batch_log_dir
+from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
@@ -98,13 +104,14 @@ from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
     awaits_ci,
     ci_gate,
+    left_to_a_person,
     needs_input,
     operator_held,
     pr_head,
     ready_gate,
     server_lands,
 )
-from dev.fanout_lib.land_result import last_verdict, reland_command
+from dev.fanout_lib.land_result import last_verdict
 from dev.fanout_lib.review.ci_resume import repair
 from dev.fanout_lib.review.conflict_resume import land_resolving, resolve
 from dev.fanout_lib.review.review_land import (
@@ -193,12 +200,22 @@ class Pipeline(BatchRun):
         self.record.review_error = error
         self.record.findings = found or []
         self.record.actionable = actionable(self.record.findings)
+        # What is left if no fix round runs, as when no session can be resumed.
+        self.record.remaining = list(self.record.actionable)
         last = impl
         if self.record.actionable and self.session:
             last = fix_rounds(self, issues, base, head, last)
 
+        fixed = (
+            "the fix round"
+            if self.record.fix_rounds
+            else "a review whose fix round had no session"
+        )
+        # First, because a failed delta review leaves findings nobody judged, and
+        # `held_for_findings` lets the ready gate spend a CI run.
         held = (
-            held_for_findings(self.record, self.state_dir)
+            self._unreviewed()
+            or held_for_findings(self.record, self.state_dir, fixed)
             or self._body_held()
             or self._unpushed()
         )
@@ -237,24 +254,43 @@ class Pipeline(BatchRun):
         self.record.land_hold = why
         return needs_input(self.record, why)
 
+    def _unreviewed(self) -> dict | None:
+        """A `needs input:` report when a review of the PR did not complete."""
+        record = self.record
+        if not record.review_error:
+            return None
+        why = f"the review did not complete ({record.review_error})"
+        step = f"A person must review the diff at head {record.head[:8]}"
+        # The final report counts the security findings, which the comment does not list.
+        unjudged = sum(1 for f in record.remaining if not is_held(f))
+        if unjudged:
+            step = (
+                f"{step} and its unjudged findings ({unjudged}, in the review comment)"
+            )
+        behind = self._behind()
+        if behind:
+            why = f"{why}, and {behind}"
+            step = f"{self._push_step()}. {step}"
+        return left_to_a_person(self, why, step)
+
     def _unpushed(self) -> dict | None:
         """A `needs input:` report when the PR's head is not the head the last review read."""
         # `server_lands` compares the two heads for these batches.
         if awaits_ci(self.host, self.target):
             return None
-        record = self.record
-        reviewed, head = record.head, pr_head(self.run, record.pr, self.target.repo)
-        if head == reviewed:
-            return None
-        at = f"is at {head[:8]}" if head else "could not be read"
-        record.land_hold = f"the PR's head {at}, and the review read {reviewed[:8]}"
-        why = f"{record.land_hold}. Push {self.worktree} to the PR's branch"
-        if self.target.is_server:
-            # The ready gate would start CI on a head no review read.
-            record.person_lands = True
-            number = record.pr.rstrip("/").rsplit("/", 1)[-1]
-            return needs_input(record, f"{why}, then land it: {reland_command(number)}")
-        return needs_input(record, f"{why} before you land it")
+        behind = self._behind()
+        return left_to_a_person(self, behind, self._push_step()) if behind else None
+
+    def _behind(self) -> str:
+        """How the PR's head differs from the batch's own, "" when it does not."""
+        head = pr_head(self.run, self.record.pr, self.target.repo)
+        if not head:
+            return "the PR's head could not be read"
+        own = self.record.head
+        return "" if head == own else f"the PR's head is at {head[:8]}, not {own[:8]}"
+
+    def _push_step(self) -> str:
+        return f"Push {self.worktree} to the PR's branch"
 
     def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
         if operator or not lands_it:
@@ -281,7 +317,7 @@ class Pipeline(BatchRun):
             release(self.run, self.worktree, landing)
 
     @drops_hooks
-    def run_resume(self, pr: str, line: str) -> dict:
+    def run_resume(self, pr: str, line: str, landed: str) -> dict:
         """Repair what a landing run after the batch ended stopped on, then land again.
 
         `fanout.py place resume` starts the unit that calls this in place of `run_all`. A
@@ -292,9 +328,14 @@ class Pipeline(BatchRun):
         names none. That record's `operator_ask` carries over, so the landing still holds
         for it.
 
+        A PR that record's review held is not resumed until a landing newer than the record
+        has run, because only a person starts one. Until then this returns the record's
+        hold and saves nothing, so the record goes on holding the PR.
+
         Args:
             pr: the batch's PR URL.
             line: the `VERDICT:` line of the landing that stopped.
+            landed: the time in that landing's log name, "" when no landing has run.
 
         Returns:
             The report the unit writes to `report.json`, as `run_all` returns it.
@@ -302,6 +343,11 @@ class Pipeline(BatchRun):
         record = self.record
         record.resumed = True
         record.pr = pr
+        reviewed = last_review(self.state_dir, self.batch)
+        if reviewed.held and not reviewed.landed_since(landed):
+            why = "The resume ran nothing, because no landing is newer than this hold"
+            report = needs_input(record, f"{reviewed.held} {why}")
+            return {**report, RAN_NOTHING: True}
         try:
             first = json.loads(
                 (self.worktree / ".fanout" / "implement.json").read_text()
@@ -311,7 +357,6 @@ class Pipeline(BatchRun):
         self.session = (
             str(first.get("session_id") or "") if isinstance(first, dict) else ""
         )
-        reviewed = last_review(self.state_dir, self.batch)
         record.head = reviewed.head or self._git("rev-parse", "HEAD")
         record.operator_ask = reviewed.operator_ask
         self.range_base = self._git("merge-base", record.head, self.target.base)

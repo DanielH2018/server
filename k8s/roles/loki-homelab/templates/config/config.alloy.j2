@@ -376,9 +376,7 @@ loki.process "k3s" {
   // say "drop what does NOT match", because RE2 has no negative lookahead, so a match stage with
   // a negated line filter does it.
   //
-  // THE FILTER VALUE IS A DOUBLE-QUOTED LogQL STRING, NEVER A BACKTICK ONE. Alloy's match-stage
-  // parser rejects a backtick string ("unexpected IDENTIFIER, expecting STRING"), though Loki
-  // and lokitool accept it: that crash-looped the DaemonSet on 2026-10-29. Inside the double
+  // THE FILTER VALUE IS A DOUBLE-QUOTED LogQL STRING. Inside the double
   // quotes a backslash is an escape and a quote ends the string, so neither regex holds either
   // one. A `.` stands in for each JSON quote, and `[^ ]*` for logrus's quoted time.
   //

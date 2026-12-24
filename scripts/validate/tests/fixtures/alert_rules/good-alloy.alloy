@@ -1,5 +1,5 @@
-// A stage.match whose selector is a double-quoted LogQL string, the only shape Alloy's
-// match-stage parser accepts (the k3s pipeline in loki-homelab's config.alloy.j2).
+// A stage.match whose selector holds a line filter, the shape of the k3s pipeline in
+// loki-homelab's config.alloy.j2.
 loki.write "fixture" {
   endpoint {
     url = "http://loki.invalid/loki/api/v1/push"

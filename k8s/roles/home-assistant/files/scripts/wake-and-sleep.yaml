@@ -134,6 +134,11 @@ bedroom_bedtime:
       required: false
       example: true
   sequence:
+    # Only as Sleep starts: a second tap or the watch can run this again in the night. Before the flag,
+    # so that a run which replaces this one still sees Sleep as not started.
+    - if: "{{ is_state('input_boolean.bedroom_sleep_mode', 'off') }}"
+      then:
+        - service: script.bedroom_fan_end_old_off
     - service: input_boolean.turn_on
       target:
         entity_id: input_boolean.bedroom_sleep_mode

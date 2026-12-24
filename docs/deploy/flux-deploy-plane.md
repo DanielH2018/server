@@ -1912,12 +1912,17 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
   the Job's pod starts. `volume-revert` reads these snapshots with
   `volume_revert_sha=<digest8>`. The render fails when the longest name could pass 63 bytes,
   and the Job checks again before it creates anything.
-- **The checks.** The Job resolves every claim and reads its snapshot-space cap before it
-  creates any snapshot. A cap fails the Job only when the volume's numbers say it is full; an
-  empty or `"0"` cap, or a failed read, counts as uncapped. Then, per claim, it creates the
-  snapshot, waits up to `volume_snapshot_timeout` for `readyToUse`, checks the listing holds
-  the snapshot it created, and prunes the claim's `autodeploy-<tag>-` snapshots to
-  `volume_snapshot_retain`, floor 2. A `markRemoved` CR never counts toward the window.
+- **The same version keeps its snapshot.** When a volume's newest `autodeploy-<tag>-` snapshot is
+  ready and carries this `digest8`, the Job keeps it, and creates and prunes nothing for that
+  claim. A change to the Job's own script or image therefore runs every Job once and costs no
+  recovery point. When the snapshot list cannot be read, every claim takes a snapshot.
+- **The checks.** The Job resolves every claim, and reads the snapshot-space cap of each one
+  that needs a snapshot, before it creates any. A cap fails the Job only when the volume's
+  numbers say it is full; an empty or `"0"` cap, or a failed read, counts as uncapped. Then,
+  per claim, it creates the snapshot, waits up to `volume_snapshot_timeout` for `readyToUse`,
+  checks the listing holds the snapshot it created, and prunes the claim's `autodeploy-<tag>-`
+  snapshots to `volume_snapshot_retain`, floor 2. A `markRemoved` CR never counts toward the
+  window.
 - **An existing CR of the same name fails the Job.** The Job never adopts it, because it is
   another run's recovery point or a `markRemoved` one. The one retry (`backoffLimit: 1`)
   starts at least a second later, so it takes another token.

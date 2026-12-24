@@ -65,7 +65,7 @@ Subcommands:
     ha get <api-path>        Raw GET /api/<path>, e.g. `ha get error_log`
     ha trace <id|alias>      Why an automation last ran/no-op'd (per-condition WS trace; alias: why)
     ha verify-automations    Assert every automation in files/automations/ loaded (exit 0 = all loaded)
-    ha verify-entities       Assert every entity in external_entities.yml still exists live
+    ha verify-entities       Assert something still provides every entity in external_entities.yml
     ha-state [--inventory]   Live view of the derived HA state model
     landing [--json]         What would stop a landing now, runs in flight, worktrees + claims
     landing-verdicts [<pr>]  Newest recorded VERDICT line per landed PR, from both k3s hosts
@@ -111,6 +111,7 @@ observability's `CertExpiringSoon` rule).
 
 import argparse
 import shlex
+import subprocess
 import sys
 from collections.abc import Callable
 
@@ -136,7 +137,7 @@ from lib.exit_codes import (
 )
 from lib.exit_messages import verdict_line
 from lib.inventory_lists import PI_HOST
-from lib.kubectl import WrongCluster, kubectl_argv, nodes_args
+from lib.kubectl import MissingKubectl, WrongCluster, kubectl_argv, nodes_args
 from lib.ssh import ssh_argv
 
 
@@ -168,6 +169,8 @@ def main(
     line, rendered from the exit code by `lib.exit_messages.verdict_line` so every subcommand
     shares one vocabulary. A source the subcommand could not read raises
     `observability.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
+    So does a kubectl that is missing, has no readable kubeconfig or serves another cluster, and
+    a read that outlasts its timeout.
     An argument it cannot act on raises `core.UsageError`, which exits 64 with no verdict
     line, and any other message-carrying exit is the `fail` verdict.
     The line is printed after the subcommand returns, so `verdict_line` is the only place a
@@ -186,6 +189,10 @@ def main(
         rc = _dispatch(ns, plan)
     except observability.Unreadable:
         # The exception printed its message to stderr when it was built.
+        rc = PROBE_UNREADABLE
+    except (WrongCluster, MissingKubectl, subprocess.TimeoutExpired) as exc:
+        # Around every route, `health` included: an escaping exception exits 1, the `fail` verdict.
+        print(f"{ns.cmd}: {exc}", file=sys.stderr)
         rc = PROBE_UNREADABLE
     except core.UsageError:
         # Printed on build, like Unreadable. 64 names no verdict, so no line follows it.
@@ -265,14 +272,7 @@ def _dispatch(
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
     if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:
-        try:
-            return _routed(ns.cmd, ns)
-        except WrongCluster as exc:
-            # The local kubectl serves another cluster: nothing was read, so exit 75, never the
-            # `fail`
-            # verdict.
-            print(f"{ns.cmd}: {exc}", file=sys.stderr)
-            return PROBE_UNREADABLE
+        return _routed(ns.cmd, ns)
     if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:
         return _routed(ns.cmd, ns)
     stages = plan(ns)

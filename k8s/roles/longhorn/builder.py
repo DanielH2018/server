@@ -49,7 +49,7 @@ def _per_engine(value: object) -> dict[str, str]:
 
 
 def settings(ctx: Context) -> list[Manifest]:
-    """The eight Settings this repo pins, each from the defaults key that says why.
+    """The nine Settings this repo pins, each from the defaults key that says why.
 
     The manager creates every Setting with its upstream default, so Flux server-side applies
     `value` over a live object. The manager keeps its own annotation and status on each one,
@@ -75,6 +75,10 @@ def settings(ctx: Context) -> list[Manifest]:
         _setting(
             "snapshot-data-integrity-cronjob",
             _per_engine(ctx["k3s_longhorn_snapshot_data_integrity_cronjob"]),
+        ),
+        _setting(
+            "fast-replica-rebuild-enabled",
+            _per_engine(ctx["k3s_longhorn_fast_replica_rebuild"]),
         ),
         _setting(
             "allow-recurring-job-while-volume-detached",

@@ -360,8 +360,8 @@ you classified. Name the orphan list in the run's closing summary.
 ## When to stop and say so
 
 - The rule's parenthetical names work you cannot verify — an upgrade plan (`k3s control plane`),
-  a DB format migration (`meilisearch`), a WAF component needing a deliberate redeploy
-  (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
+  a DB format migration (`meilisearch`), a WAF component whose new source CI cannot prove
+  loads (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
   `; k8s_autodeploy: false` those two also carry does not change this: it is the marker that
   keeps the unattended `renovate_agent` off them
   (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),

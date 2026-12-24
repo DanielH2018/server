@@ -36,6 +36,7 @@ def test_the_resume_snapshot_holds_every_tree_the_pipeline_reads_at_start():
         *(top.as_posix() for top, _ in HELD_TREES),
         ".claude/settings.json",
         "CLAUDE.md",
+        "prek.toml",
         SYSTEM_PROMPT_FILE,
     ]
     for wanted in read_at_start:

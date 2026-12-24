@@ -1000,14 +1000,14 @@
       "automerge": false
     },
     {
-      "description": "CrowdSec bouncer Traefik plugin, a WAF component whose bump needs a deliberate traefik redeploy that CI cannot prove loads. Own group, no automerge. The `k8s_autodeploy: false` in the groupName keeps the unattended renovate_agent off the PR, because traefik is a denied role (#1963).",
+      "description": "CrowdSec bouncer Traefik plugin, a WAF component. A bump is unfinished until k8s/roles/traefik/files/plugins/crowdsec-bouncer is refreshed (`uv run python scripts/dev/vendor_manifest.py traefik`), which Renovate cannot run, and CI cannot prove that Traefik loads the new source. Own group, no automerge. The `k8s_autodeploy: false` in the groupName keeps the unattended renovate_agent off the PR, because traefik is a denied role (#1963).",
       "matchDatasources": [
         "github-releases"
       ],
       "matchPackageNames": [
         "maxlerebourg/crowdsec-bouncer-traefik-plugin"
       ],
-      "groupName": "crowdsec bouncer plugin (manual \u2014 needs traefik redeploy; k8s_autodeploy: false)",
+      "groupName": "crowdsec bouncer plugin (manual \u2014 refresh the vendored copy: vendor_manifest.py traefik; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
