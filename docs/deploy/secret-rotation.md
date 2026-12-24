@@ -350,8 +350,6 @@ Examples:
 
   Verify after: `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
-  (`crowdsec_bouncer_api_key` — the retired local LAPI's legacy key — and
-  `crowdsec_bouncer_docker_traefik_key` were both RETIRED 2026-08-13 with the Docker edge.)
 
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
 - `google_assistant_service_account`: create a new JSON key for the service account in the

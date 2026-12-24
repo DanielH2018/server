@@ -2,9 +2,8 @@
 #
 # The first allowlist covers the SOPS-encrypted files. Every value in them is AES256-GCM
 # ciphertext — `ENC[AES256_GCM,data:...]`. The default rules occasionally false-positive on that
-# random base64 when it sits next to a suggestive key name (e.g.
-# `monitor_bridge_discord_push_token` tripped `discord-client-secret`). Scanning ciphertext only
-# ever yields false positives.
+# random base64 when it sits next to a suggestive key name: one holding `discord` and `token` trips
+# `discord-client-secret`. Scanning ciphertext only ever yields false positives.
 #
 # It is path-scoped to those files ONLY — every other file in the repo is scanned unchanged, so a
 # plaintext secret committed anywhere else still trips. A creation rule in secrets/.sops.yaml
