@@ -1,0 +1,117 @@
+name: bundle proof (throwaway)
+'on':
+  pull_request:
+    types:
+    - opened
+    - synchronize
+permissions: {}
+env:
+  UV_NO_DEV: '1'
+  UV_NO_GROUP: lint
+  FLUX_VERSION: v2.10.2
+  FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
+  COSIGN_VERSION: v3.1.6
+  COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+  RETRY_FUNCTIONS: "annotate() { printf '::%s::%s\\n' \"$1\" \"$2\"; }\nretry() {\n  local try out status\n  for try in 1 2 3; do\n    if out=\"$(\"$@\")\"; then\n      printf '%s\\n' \"$out\"\n      return 0\n    else\n      status=$?\n    fi\n    annotate warning \"$1 failed on try $try of 3 with exit code $status\" >&2\n    [ \"$try\" = 3 ] || sleep 10\n  done\n  return \"$status\"\n}\nghcr_login_once() { printf '%s' \"$GITHUB_TOKEN\" | docker login ghcr.io -u \"$GH_ACTOR\" --password-stdin; }\nghcr_login() { retry ghcr_login_once; }\n"
+  REGISTRY_FUNCTIONS: "ghcr_pull_token() {\n  local token\n  token=\"$(printf 'user = \"%s:%s\"\\n' \"$GH_ACTOR\" \"$GITHUB_TOKEN\" \\\n    | curl --retry 3 -fsS -K - \\\n      \"https://ghcr.io/token?scope=repository:danielh2018/homelab-manifests:pull&service=ghcr.io\" \\\n    | jq -r '.token // empty')\" || return 1\n  [ -n \"$token\" ] || return 1\n  printf '%s\\n' \"$token\"\n}\nlive_tag() {\n  local token heads status\n  token=\"$(ghcr_pull_token)\" || { echo \"ghcr.io issued no pull token\" >&2; return 1; }\n  heads=\"$RUNNER_TEMP/$1-head.txt\"\n  status=\"$(printf 'header = \"Authorization: Bearer %s\"\\n' \"$token\" \\\n    | curl --retry 3 -sS -K - -I -o \"$heads\" -w '%{http_code}' \\\n      -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json' \\\n      \"https://ghcr.io/v2/danielh2018/homelab-manifests/manifests/$1\")\" || return 1\n  case \"$status\" in\n    200) tr -d '\\r' < \"$heads\" | awk 'tolower($1) == \"docker-content-digest:\"\
+    \ { print $2 }' ;;\n    404) tr -d '\\r' < \"$heads\" | awk -v tag=\"$1\" '\n           tolower($1) == \"x-github-request-id:\" { id = $2 }\n           tolower($1) == \"date:\" { sub(/^[^:]*: */, \"\"); date = $0 }\n           END { printf \"HEAD %s answered HTTP 404 (x-github-request-id %s, date %s)\\n\",\n                   tag, id == \"\" ? \"none\" : id, date == \"\" ? \"none\" : date }' >&2 ;;\n    *) echo \"HEAD $1 answered HTTP $status\" >&2; return 1 ;;\n  esac\n}\n"
+  DISPATCH_FUNCTIONS: "dispatch_newer_green() {\n  local commit=$1 green newest\n  grep -Eqx '[0-9a-f]{40}' <<<\"$commit\" \\\n    || { annotate error \"the settled commit '$commit' is not 40 lowercase hex\"; return 1; }\n  green=\"$(retry gh api \\\n    \"repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=100\" \\\n    --jq '.workflow_runs[].head_sha')\" || return 1\n  newest=\"${green%%$'\\n'*}\"\n  if ! grep -Eqx '[0-9a-f]{40}' <<<\"$newest\"; then\n    annotate error \"CI's newest green push run on master names '$newest', not a 40-hex commit\"\n    return 1\n  fi\n  if [ \"$newest\" = \"$commit\" ]; then\n    echo \"$commit is master's newest green commit, so no run follows\"\n    return 0\n  fi\n  # A here-string, not a pipe: `grep -q` exiting early would SIGPIPE a writer and pipefail would\n  # read the match as a miss.\n  if ! grep -qx \"$commit\" <<< \"$green\"; then\n    annotate warning \"$commit has no green CI run among master's\
+    \ newest 100, so this run cannot tell whether $newest is newer, and dispatches nothing\"\n    return 0\n  fi\n  # A retry after a 5xx that did create the dispatch starts a second run for the same commit,\n  # which finds `prod` already moved.\n  retry gh workflow run promote.yml -R \"$GITHUB_REPOSITORY\" --ref master -f sha=\"$newest\" || return 1\n  echo \"dispatched promote for $newest, master's newest green commit, which is newer than $commit\"\n}\n"
+jobs:
+  contexts:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      packages: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        filter: tree:0
+        persist-credentials: false
+    - name: Stand in for the ancestry check
+      id: ancestry
+      run: git merge-base --is-ancestor 5346a9bc347902e72098906ce070b5ed776bb566 origin/master && git merge-base --is-ancestor 5346a9bc347902e72098906ce070b5ed776bb566 HEAD && echo sha=5346a9bc347902e72098906ce070b5ed776bb566 >> "$GITHUB_OUTPUT"
+    - uses: $/.github/actions/setup
+    - name: Render every image context
+      id: build
+      run: uv run python scripts/renderer/homelab_render.py cluster --out contexts --shared-only --all-images
+    - name: Fetch the pinned cosign and check its sha256
+      uses: $/.github/actions/pinned-tool
+      with:
+        tool: cosign
+        version: ${{ env.COSIGN_VERSION }}
+        sha256: ${{ env.COSIGN_SHA256 }}
+    - name: Log in to GHCR read-only
+      env:
+        GH_ACTOR: ${{ github.actor }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: 'eval "$RETRY_FUNCTIONS"
+
+        ghcr_login
+
+        '
+    - name: Read the image digests the newest signed bundle records
+      id: known
+      env:
+        SHA: ${{ steps.ancestry.outputs.sha }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: uv run --frozen python scripts/deploy_tools/promote.py known-digests "$SHA" contexts
+    - name: Reuse the recorded images when none is new
+      id: reuse
+      env:
+        GH_ACTOR: ${{ github.actor }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: "set -euo pipefail\nuv run --frozen python scripts/deploy_tools/ci_images.py reuse contexts\nif [[ -f contexts/image-digests.json ]]; then\n  echo \"bundled=true\" >> \"$GITHUB_OUTPUT\"\nfi\n"
+    - name: Render and check the bundle
+      if: ${{ steps.reuse.outputs.bundled == 'true' }}
+      uses: $/.github/actions/render-bundle
+      with:
+        image-digests: contexts/image-digests.json
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: ${{ steps.reuse.outputs.bundled != 'true' }}
+      with:
+        name: contexts
+        path: 'contexts/images/
+
+          contexts/known-digests.json
+
+          '
+        if-no-files-found: error
+        retention-days: 7
+    - name: Compare the bundle with the published one
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GH_ACTOR: ${{ github.actor }}
+      run: 'cat > /tmp/cmp.py <<''PY''
+
+        import os, pathlib, sys
+
+        from deploy_tools import forge
+
+        f = forge.connect(os.environ)
+
+        digest = f.registry.digest("sha-5346a9bc347902e72098906ce070b5ed776bb566")
+
+        f.cosign.verify(digest)
+
+        theirs = f.registry.bundle(digest)
+
+        out = pathlib.Path("out")
+
+        ours = {str(p.relative_to(out)): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+
+        diff = sorted(k for k in ours.keys() | theirs.keys() if ours.get(k) != theirs.get(k))
+
+        print(digest, len(theirs), "published files;", len(ours), "rendered;", len(diff), "differ", diff[:20])
+
+        sys.exit(bool(diff) or not ours)
+
+        PY
+
+        uv run --frozen python /tmp/cmp.py'
+    env:
+      HOMELAB_RENDER_REVISION: 5346a9bc347902e72098906ce070b5ed776bb566
