@@ -1,8 +1,9 @@
 """The schedule half of the host wait: when a host should have applied a merge.
 
 A target's deadline is the second updater fire after master CI went green at the merge, plus
-10 minutes, read from the first parent's rendered schedule (H3.9a). `host_wait` re-exports
-these names.
+10 minutes, read from the first parent's rendered schedule (H3.9a). An interval's second fire
+counts no sooner than `PUBLISH_S`, because a fire before the builder's publish applies
+nothing. `host_wait` re-exports these names.
 """
 
 from collections.abc import Mapping
@@ -12,6 +13,9 @@ from typing import Protocol
 from lib.systemd_timer import DAY_S, calendar_fires, span_s
 
 DEADLINE_SLACK_S = 10 * 60
+# How long the builder may take to publish a green merge: its 2-minute timer, the build, and the
+# rollout gate, which holds the other hosts' packages until the canary has applied its own.
+PUBLISH_S = 10 * 60
 # Triggers that fire once after boot, so they add no fire to a host that is up.
 BOOT_ONLY = frozenset({"OnBootSec", "OnStartupSec"})
 
@@ -53,7 +57,8 @@ def deadline(target: TimerTarget, after: float) -> float | None:
             if key == "OnCalendar":
                 bounds.append(calendar_after(values, after, 2)[1])
             elif key == "OnUnitActiveSec":
-                bounds.append(after + 2 * min(span_s(v) for v in values))
+                second = 2 * min(span_s(v) for v in values)
+                bounds.append(after + max(second, PUBLISH_S))
             elif key not in BOOT_ONLY:
                 return None
     except ValueError, IndexError:

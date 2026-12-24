@@ -35,9 +35,10 @@
 # lists no aide-scan: a whole-root AIDE scan outgrows the Pi's memory and resets it. The timers
 # read one credential, `healthchecks_ping_key`.
 #
-# pi-updater-poll is a 15-minute timer that starts homelab-updater.service once the builder
-# publishes a newer homelab-daniel-pi, so the Pi applies a change without waiting for the daily
-# fire. The daily timer below stays the fallback. No file here needs a credential.
+# updater-poll starts homelab-updater.service once the builder publishes a newer version of a
+# package the Pi installs, so the Pi applies a change without waiting for the daily fire. It polls
+# every `updater_poll_interval` (hosts/daniel-pi/vars.yml). The daily timer below stays the
+# fallback. No file here needs a credential.
 #
 # pi-wireguard is the backup VPN, the host's own WireGuard (ADR-0052). The Pi reads its two
 # secrets from their own files, under secrets/values/.
@@ -53,7 +54,7 @@
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
 description: daniel-pi's homelab host package
-components: [reconcile, secrets-unit, pi-heartbeats, pi-updater-poll, pi-power-wake, crowdsec-probe, pi-compose, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-compose, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, fail2ban, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key
