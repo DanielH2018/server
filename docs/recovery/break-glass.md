@@ -1531,7 +1531,7 @@ user, never under `sudo`. The recovery key stays in one shell's memory and reach
     when `sops` prints a Backblaze hostname in the region that item 4 names.
 
     ```bash
-    sops -d --extract '["longhorn_b2_endpoint"]' secrets/secrets.yml
+    sops -d --extract '["longhorn_b2_endpoint"]' secrets/values/longhorn_b2_endpoint.sops.env
     ```
 
 7. To clean up, drop the key from the shell and delete the clone. Then close the terminal
