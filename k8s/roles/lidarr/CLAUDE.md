@@ -220,14 +220,37 @@ zip. Every step is operator-only, and nobody has run them:
     sudo k3s kubectl -n homelab delete pvc lidarr-config
     ```
 
-4. Land a revert of the pin to `3.1.6.5079-ls53`
+4. Create the claim again, empty, with `sudo k3s kubectl apply -f <file>`. **Do not leave this to
+   Flux.** `lidarr` waits on `lidarr-snapshot`, whose Job fails on a claim that is gone while
+   `lidarr`'s inventory still lists it
+   (`scripts/renderer/job_files/flux_snapshot.py:resolve`), so Flux would never apply the claim.
+   Do not create it between 03:17 and 03:30 UTC: a new `longhorn` volume sits in the daily backup
+   group until the hourly reconcile at :17 moves it.
+
+    ```yaml
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: lidarr-config
+      namespace: homelab
+    spec:
+      accessModes: [ReadWriteOnce]
+      storageClassName: longhorn
+      resources:
+        requests:
+          storage: 2Gi
+    ```
+
+   Go on once `kubectl -n homelab get pvc lidarr-config` reads `Bound`.
+
+5. Land a revert of the pin to `3.1.6.5079-ls53`
    (`sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9`), with the
    renovate.json rule reverted too.
 
-5. Once `homelab` holds that revision, resume `lidarr-snapshot`, then `lidarr`. Flux creates the
-   claim again, empty.
+6. Once `homelab` holds that revision, resume `lidarr-snapshot`, then `lidarr`. The Job snapshots
+   the empty volume, and Flux then applies the 3.x image.
 
-6. Restore the zip through System, Backup, Restore. A 4.0 zip restores only on a 4.0 image.
+7. Restore the zip through System, Backup, Restore. A 4.0 zip restores only on a 4.0 image.
 
 A bad 4.x deploy is a different case: the pre-apply snapshot covers it, through
 `docs/recovery/drills/volume-snapshot-drills.md`.

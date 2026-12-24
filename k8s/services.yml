@@ -549,8 +549,8 @@ containers_list:
     auth_tier: one_factor
   - name: vault-mcp
     no_backup_claims:
-      vault-mcp-vault: the decrypted vault, which rebuilds from livesync's CouchDB
-      vault-mcp-db: rebuilds from livesync's CouchDB
+      vault-mcp-vault: the decrypted vault, which rebuilds from livesync's CouchDB only when vault-mcp-db is emptied with it
+      vault-mcp-db: rebuilds from livesync's CouchDB only when vault-mcp-vault is emptied with it
     depends_on: [livesync]  # the pod reads livesync's Secret
     port: 8000
     hostname: "vault-mcp"
