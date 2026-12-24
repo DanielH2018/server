@@ -1,0 +1,13 @@
+# Shipped by a host's package with its enable link while claude_code_update_enabled. Each host's
+# slot is after the weekly reboot and its promotion window, in the hours with the fewest landings,
+# and before Monday's homelab-claude-rc-restart, which moves the phone host to the new version.
+# No Persistent=: a run caught up at boot would start before names resolve.
+[Unit]
+Description=Update Claude Code weekly on Sunday
+
+[Timer]
+OnCalendar={{ claude_code_update_schedule }}
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
