@@ -106,6 +106,9 @@ lists every store a secret can touch.
 A value can have several consumers Flux applies, as `peanut_password` does for homepage and
 peanut, and a host package can read it too. Every step that handles the value is **operator-only**.
 
+A secret that `ls secrets/values` names has no copy to refresh. Store its value as *A secret in
+its own file*, below, shows, and go to step 5. For a secret in `secrets.yml`, take every step:
+
 1. Set the new value with `sops set` (**operator-only**).
 2. Run `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <key>`. It prints the
    Flux path for each k8s consumer, and a `host_secrets.py sync <host>` command for each host
@@ -591,8 +594,8 @@ changed.
 --8<-- "assets/generated/fragments/record-keys.md"
 
 For each of these keys SOPS holds a **copy** of a credential the app owns. Nothing in the tree writes
-the value to the app, so `sops set` plus a deploy rotates nothing: the recap says `changed`, the
-pod rolls, and the old credential still works. The registry marks them `source: record`.
+the value to the app, so storing a new value and deploying it rotates nothing: the pod rolls, and
+the old credential still works. The registry marks them `source: record`.
 `sync` never touches an existing entry, so the field survives it. Each has a different mechanism:
 
 - `authelia_password` — the role renders the digest `authelia_password_argon2`, never this
@@ -601,8 +604,8 @@ pod rolls, and the old credential still works. The registry marks them `source: 
 - `bazarr_api_key` — the tree holds two readers and no writer:
   `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets` and the
   `bazarr-providers-check` Secret (`k8s/roles/bazarr/builder.py:providers_check_secret`).
-  Regenerate it in Bazarr's Settings → General, `sops set` the new value, then redeploy
-  monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
+  Regenerate it in Bazarr's Settings → General, store the new value, then land the PR, which
+  deploys monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
   HTTP 401 that reads as a monitoring fault, and leaves the daily providers check Failed on
   the same 401.
 - `promote_token` — the GitHub `PROMOTE_TOKEN` repository secret holds the credential: a
