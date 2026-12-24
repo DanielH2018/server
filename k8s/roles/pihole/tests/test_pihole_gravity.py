@@ -301,7 +301,7 @@ def stubs(tmp_path_factory):
 
 
 def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
-    """The render of a copy of the role and of `cluster-vars.source`.
+    """The render of a copy of the role and of the digest inputs.
 
     `edit(role)` changes the copied role first. `render_tag` sets `role_path` to the copy, so
     the Job's lookups read the copy rather than the tree.
