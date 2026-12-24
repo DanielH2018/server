@@ -17,6 +17,8 @@ session works, what the Discord digest measures, and the exit codes behind the a
   the crash report.
 - `branch_rebuild.py` — the tick of Renovate's rebase box, and the wait for a rebuilt head that the
   lander may try. *A stale base is retried once* below says when the runner uses it.
+- `checkout_wait.py` — the wait for the primary checkout to carry master's landing code. *Stale
+  landing code is retried once* below says when the runner uses it.
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
   the session. *The lander* below says why it is separate.
 - `renovate_floor.py` — the floor the lander reads: the paths that need the operator's approval, the
@@ -137,7 +139,7 @@ nomination (`files/branch_rebuild.py`):
    status, the approval floor, the pusher check, the denylist and `DEPLOY_HOLD` are all judged on
    the new head, which the lander then pins.
 
-There is no third try. An answer from GitHub that cannot be read is read again until the wait ends,
+A second stale base ends the PR's run. An answer from GitHub that cannot be read is read again until the wait ends,
 and then counts as refused. A retry that starts no second landing merged nothing, so the run goes on
 to the next nomination. A second landing is graded like a first one. The retry uses none of the run's
 landing cap. A `refresh` request for the same PR is skipped.
@@ -172,8 +174,35 @@ or the aforementioned permissions if only public resources are requested." This 
 `renovate_rebase.py` reads the soak status the same way. If the repo turned private, those reads
 would fail and every retry would end refused.
 
-*A head the operator approved is never retried.* land.sh gives that refusal no cause, because a new
-head needs a new approval.
+*A head the operator approved is never retried for a stale base.* land.sh gives that refusal no
+cause, because a new head needs a new approval.
+
+**Stale landing code is retried once** (operator ruling 2026-12-24). land.sh refuses to merge from a
+checkout whose landing code is older than master's, and the lander unit runs it from the primary
+checkout, so a merge that changes landing code minutes before the run stops every landing. land.sh
+gives that refusal the cause `checkout-behind`, and the lander then starts its line with
+`REFUSED: landing code behind <commit> at <head>: `. `<commit>` is the newest master commit that
+changed landing code, which land.sh prints as `needs`. The sync stops at the newest green commit, so
+a red or pending commit on top of `<commit>` does not hold the retry back. On that line alone, the runner does this before the next nomination
+(`files/checkout_wait.py`):
+
+1. It reads the PR every minute. A PR that closed, or whose head is not `<head>`, ends the retry at
+   once, because no session assessed the new head. The next PR keeps the time not spent.
+1. In the same step it reads `homelab_checkout_head_info{sha}` in `checkout_sync.prom`, until that
+   commit is `<commit>` or a descendant of it. `homelab-checkout-sync` writes the file at the end
+   of each run, every 10 minutes. The runner's user cannot read the checkout itself, and it never
+   starts the sync.
+1. It starts `renovate-agent-land@<n>` again, which repeats every check.
+
+The waits of one run share 30 minutes, and none passes the run's deadline. That covers master CI and
+two sync runs. Once the checkout has caught up, the next PR refused for this cause starts at once.
+When the 30 minutes are spent, the next PR's checkout is read once and not waited for. The digest then says
+where the checkout is, which commit it lacks, and the reason the sync refused, such as
+`dirty` for an untracked file.
+
+*A PR may meet both refusals in one run, in either order.* It gets one retry for each cause, so its
+landing starts at most three times. A second refusal for a cause already retried ends the PR's run,
+and the digest names every cause the runner retried.
 
 **Refreshes follow the landings.** A landing can leave the next PR's branch out of date, above all
 for `uv.lock`. The session then writes a `refresh` request, and the runner runs
@@ -273,8 +302,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   which `renovate_session.py` passes to Claude Code with `--add-dir` so a headless Write there
   needs no approval. The runner carries each request out with its own token
   after the session ends, through `files/run_requests.py`, and logs each outcome to
-  `requests.jsonl` in the state directory. A landing's line carries `retried`, and its `detail` says
-  how the retry ended. A request must be a regular file under 16 KiB,
+  `requests.jsonl` in the state directory. A landing's line carries `retried`, the list of causes the
+  runner retried, and its `detail` says how the last retry ended. A request must be a regular file under 16 KiB,
   opened without following a link and without blocking, and must name an open Renovate PR the
   run counted. Anything else is refused and logged. The lander merges with the operator's
   token.

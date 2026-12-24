@@ -351,14 +351,15 @@ def render_digest(
     log_path: str,
     unlanded: Iterable[str] = (),
     landed: Iterable[int] = (),
-    retried: Iterable[int] = (),
+    retried: Iterable[tuple[int, Iterable[str]]] = (),
 ) -> list[str]:
     """The Discord digest as messages to post in order: what was measured, then the summary.
 
     The first line answers "did anything move", because that is the question a reader of a
     daily automation post is actually asking. `moved` is None when the open PRs could not be
     read after the run, and the digest then names `landed`, the PRs the run landed itself.
-    `retried` is the subset of `landed` that took a retry; a failed retry is in `unlanded`.
+    `retried` pairs each PR that landed on a retry with the causes it was retried for; a failed
+    retry is in `unlanded`.
     """
     if not outcome.ok:
         head = f"🚨 renovate-agent FAILED on {host} — {outcome.error}"
@@ -377,8 +378,10 @@ def render_digest(
         lines.append(f"{CENSUS_UNREAD}, which landed {_nums(landed) or 'nothing'}")
     else:
         lines += _delta_lines(moved)
-    if retried:
-        lines.append(f"landed on a retry after a stale base: {_nums(retried)}")
+    lines += [
+        f"landed on a retry after {' and '.join(causes)}: #{pr}"
+        for pr, causes in retried
+    ]
     if unlanded:
         lines.append("nominated, not landed: " + "; ".join(unlanded))
     if outcome.denials:

@@ -13,7 +13,7 @@ import pytest
 
 from _land_fakes import PRIMARY, Fakes, make_landing
 from deploy_tools.land_lib import classify, fresh, own_checkout, pr_lock
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 from lib import git_testing
 from lib.git_testing import commit, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with
@@ -68,6 +68,28 @@ def test_a_path_the_landing_did_not_load_is_not_compared(history):
 def test_an_unreadable_base_is_unknown_rather_than_clean(history):
     root = _checkout(history, history["old"])
     assert own_checkout.stale_paths(_git, root, "0" * 40, ["reader.py"]) is None
+
+
+def test_the_newest_change_is_enough_for_a_checkout_below_the_tip(history):
+    """An unrelated commit on top may be red, and no sync ever stops there."""
+    repo, tip = _checkout(history, history["old"]), history["merge"]
+    paths = ["reader.py", "other.py"]
+    needed = own_checkout.newest_change(_git, repo, tip, paths)
+    assert needed == _git("rev-parse", f"{tip}^1", cwd=repo, check=True).stdout.strip()
+    _checkout(history, needed)
+    assert own_checkout.stale_paths(_git, repo, tip, paths) == []
+    assert own_checkout.newest_change(_git, repo, tip, paths) == ""
+
+
+def test_the_newest_change_covers_a_path_master_changed_and_restored(history):
+    """The path does not lag at first, but a checkout between its two changes does."""
+    repo = _checkout(history, history["merge"])
+    commit(repo, "change both", **{"reader.py": "v3", "other.py": "v3"})
+    tip = commit(repo, "restore one", **{"other.py": "v2"})
+    _checkout(history, history["merge"])
+    paths = ["reader.py", "other.py"]
+    assert own_checkout.stale_paths(_git, repo, tip, paths) == ["reader.py"]
+    assert own_checkout.newest_change(_git, repo, tip, paths) == tip
 
 
 def test_a_landing_fix_merged_after_the_pr_is_flagged(history):
@@ -399,7 +421,7 @@ def test_a_rerun_that_finds_master_moved_again_refuses(land_run, monkeypatch):
     assert "master moved again; re-run the same land.sh command" in out
     [result] = [line for line in out.splitlines() if line.startswith("LAND-RESULT:")]
     assert "verdict=refused cause=master-moved exit=1 " in result
-    assert result.endswith(" next=rerun")
+    assert " next=rerun " in result
     assert not _merges(calls)
     assert not [c for c in calls if c[0] == "fresh_landing"]
 
@@ -455,3 +477,23 @@ def test_a_lander_units_stale_refusal_names_a_rerun_its_caller_can_make(refuse):
     msg = raised.value.detail
     assert "cannot take `--fresh`" in msg and "homelab-checkout-sync" in msg
     assert "re-run it as" not in msg and "with `--fresh`" not in msg
+
+
+@pytest.mark.parametrize(
+    "refuse, stale, cause",
+    [
+        (classify.refuse_stale_code_before_merge, ["a.py"], Cause.CHECKOUT_BEHIND),
+        (classify.refuse_stale_code_before_merge, None, ""),
+        (classify.refuse_stale_code, ["a.py"], ""),
+    ],
+    ids=["before-merge", "not-compared", "after-merge"],
+)
+def test_only_a_lander_units_refusal_before_the_merge_asks_for_a_newer_checkout(
+    refuse, stale, cause
+):
+    ln, _ = make_landing(Fakes(stale_code=stale), require_branch_prefix="claude/")
+    ln.merge_sha = "m" * 40
+    with pytest.raises(Outcome):
+        refuse(ln)
+    assert ln.ledger.cause == cause
+    assert ln.ledger.needs == ("e" * 40 if cause else "")

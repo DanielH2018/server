@@ -11,7 +11,8 @@ time, `gate-unreadable` or `gate-stale` for a health gate that graded nothing,
 `gate-unreadable` also for a promotion wait on a host with no kubectl or kubeconfig, and
 `updater-not-due` for a host whose updater the operator must start. `ci-red` carries `own-red`,
 and `refused` carries `landing-live`, `master-moved` for landing code or a tested base that
-master moved past, `head-stale` for such a base under a head the caller pinned, `read-failed` for a GitHub read or a fetch that a re-run may pass,
+master moved past, `head-stale` for such a base under a head the caller pinned,
+`checkout-behind` for a lander unit whose checkout holds older landing code, `read-failed` for a GitHub read or a fetch that a re-run may pass,
 `needs-approval` or `pr-closed`. `outcome.Cause` says what each means.
 Every other verdict leaves it empty. The Landings board's cause panel selects `cause!=""`, so it
 counts those beside the `deploy-failed` causes. The verdict alone cannot tell
@@ -61,6 +62,8 @@ class Ledger:
     # `tags_label` cannot give the owner, since it holds every tag the promotion carried.
     hold_sha: str = ""
     hold_owner: str = ""
+    # The master commit a `checkout-behind` landing's checkout has to carry.
+    needs: str = ""
     # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`),
     # the parent's too when a fresh checkout continues it (`fresh.LEDGER_ENV`).
     turn_wait: int | None = None
@@ -117,12 +120,12 @@ RESULT_PREFIX = "LAND-RESULT:"
 
 
 def result_line(ledger: Ledger, outcome: Outcome) -> str:
-    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=..`.
+    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=.. needs=..`.
 
     A field the landing never reached reads `-`, so every value is one bare token. `sha` is
     the merge commit's first 8 characters and `merge` is all of it. `hold_sha` and
     `hold_owner` are set beside cause `promote-held` only. `next` is the landing's
-    `outcome.NEXT` row.
+    `outcome.NEXT` row. `needs` is set beside cause `checkout-behind` only.
     """
     fields = {
         "verdict": outcome.verdict or "-",
@@ -135,6 +138,7 @@ def result_line(ledger: Ledger, outcome: Outcome) -> str:
         "hold_owner": ledger.hold_owner or "-",
         "merge": ledger.merge_sha or "-",
         "next": next_action(outcome.verdict, ledger.cause, outcome.rc) or "-",
+        "needs": ledger.needs or "-",
     }
     return f"{RESULT_PREFIX} {logfmt(fields)}"
 

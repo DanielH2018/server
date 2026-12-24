@@ -486,6 +486,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         stale_code=lambda base, after="": (
             f.stale_after_merge if after else f.stale_code
         ),
+        newest_code=lambda base: "e" * 40,
         fresh_landing=fresh_landing,
         fork=fork,
         **host_fakes(f, calls),

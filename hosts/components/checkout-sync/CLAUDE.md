@@ -20,7 +20,9 @@
 - **Required evidence:** a `homelab-checkout-sync` journal line naming the merged commit and its
   distance below the tip, or the refusal and its reason; checkout_sync.prom in the
   node-exporter textfile directory with `homelab_checkout_sync_success_timestamp_seconds`,
-  `homelab_checkout_dirty`, `homelab_checkout_sync_refused{reason}` and check `checkout-sync`'s
+  `homelab_checkout_dirty`, `homelab_checkout_sync_refused{reason}`,
+  `homelab_checkout_head_info{sha}`, which the Renovate agent's runner waits on
+  (`hosts/components/renovate-agent/files/checkout_wait.py:parse_checkout`), and check `checkout-sync`'s
   `homelab_check_*` series, which CheckoutSyncFailed and CheckoutSyncNotReporting read.
 - **Next-run review:** before widening scope, read `journalctl -t homelab-checkout-sync` for the
   last week's refusals. A `dirty` refusal parks the checkout until the stray file moves.
