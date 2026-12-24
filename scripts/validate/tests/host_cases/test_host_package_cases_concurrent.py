@@ -16,6 +16,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from lib import yaml_fast
+from lib.json_types import as_object
+from lib.repo_paths import REPO
 from validate import host_package_cases as cases
 from validate.validate_lib import (
     bootstrap_age_case,
@@ -266,23 +269,38 @@ def test_the_k3s_download_flag_runs_only_the_bootstrap_group(tmp_path, monkeypat
     }
 
 
-def test_the_shards_split_the_groups_and_the_two_longest_apart(tmp_path, monkeypatch):
-    shards = []
-    for shard in ("1/2", "2/2"):
+def _ci_shards() -> list[str]:
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
+    legs = workflow["jobs"]["host_packages"]["strategy"]["matrix"]["include"]
+    return [leg["shard"] for leg in legs]
+
+
+def test_cis_shards_split_the_groups_and_keep_each_node_off_the_long_ones(
+    tmp_path, monkeypatch
+):
+    statuses, ran = [], []
+    for shard in _ci_shards():
         runs, status = _run_main(
             tmp_path / shard[0], monkeypatch, flags=("--shard", shard)
         )
-        shards.append((status, set(runs.spans)))
-    (first_status, first), (second_status, second) = shards
+        statuses.append(status)
+        ran.append(set(runs.spans))
 
+    long_groups = NODE_GROUPS | {"by_hand"}
     assert {
-        "statuses": (first_status, second_status),
-        "shared": first & second,
-        "together": first | second,
-        "longest": [len(NODE_GROUPS & ran) for ran in (first, second)],
+        "statuses": set(statuses),
+        "dealt": sorted(name for names in ran for name in names),
+        "long groups per shard": [len(long_groups & names) for names in ran],
+        "beside a node": [
+            names & {"by_hand", "engine_case", "disarm", "upgrade_path"}
+            for names in ran
+            if names & NODE_GROUPS
+        ],
     } == {
-        "statuses": (0, 0),
-        "shared": set(),
-        "together": GROUPS,
-        "longest": [1, 1],
+        "statuses": {0},
+        "dealt": sorted(GROUPS),
+        "long groups per shard": [1, 1, 1],
+        "beside a node": [set(), set()],
     }

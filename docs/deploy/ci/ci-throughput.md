@@ -408,10 +408,10 @@ A pull request that edits the test image's Dockerfile builds the image in each b
 In run 45069920787 that build took about 120 s of a 230 s leg, while the case step took 88 to
 91 s.
 
-## The `hooks` and `host_packages` jobs run two legs each
+## The `hooks` and `host_packages` jobs run several legs each
 
-**A run lasts as long as its slowest job, so each of the two slowest jobs runs as two legs.**
-Each pair of legs shares one check-run name, which `hosts/lib/ci_verdict.py` lists, and
+**A run lasts as long as its slowest job, so each of the two slowest jobs is split into legs.**
+`hooks` runs two and `host_packages` runs three. A job's legs share one check-run name, which `hosts/lib/ci_verdict.py` lists, and
 `ci_verdict` takes the worst outcome per name. GitHub reports a leg past its `timeout-minutes`
 as `cancelled`. `ci_verdict` drops a cancelled run only beside a decided run of its name in
 another check suite, so a timed-out leg holds the verdict at pending beside a sibling that
@@ -423,8 +423,9 @@ passed.
   second leg. The `ci-hooks-legs-run-each-hook-once` row of
   `tests/repo/census_rows/test_census_rows_workflows.py` fails when a hook runs in no leg or
   in both.
-- **`host_packages` runs two shards of `case_groups.groups`.** A shard takes every second
-  group of a longest-first list, and `node_package_case` is one group per node.
+- **`host_packages` runs three shards of `case_groups.groups`.** `node_package_case` is one
+  group per node, and each node has a shard with only short groups beside it. The third shard
+  runs the other long groups. *What bounds a node's install, measured* has the figures.
 
 Before the split, two runs measured these figures:
 
@@ -533,6 +534,49 @@ to 23 s of it. The cases legs read nothing from either step, yet they started on
 `flux_roundtrip` ended 84 s in on run 46185526643, ahead of every `pytest` leg, so the two
 steps moved there. `.github/actions/gitleaks` fetches the release prek.toml pins for both jobs.
 Projected from those three runs, a run with a host change lasts 290 to 313 s.
+
+### What bounds a node's install, measured
+
+**Two Ubuntu maintainer scripts took half of the node case's `apt install`.** Three dispatched
+runs on 2026-12-24, 51654008231, 51654047125 and 51654050176, printed each node container's
+`dpkg.log` and systemd journal. Over their twelve node installs:
+
+- `apt install` took 52 to 102 s;
+- `aide-common`'s `postinst` took 20 to 35 s of it. The script registers each of its 239 config
+  snippets with `ucf`, one at a time;
+- `rkhunter`'s `postinst` took 8 to 17 s, to build its file baseline;
+- the 44 to 53 `daemon-reload` calls took 4 to 8 s together, about 0.1 s each;
+- no other package's configure step took more than 3 s.
+
+**`Container.trim_postinsts` excludes both scripts' inputs from the unpack.** No homelab
+package reads the `aide-common` snippets. `rkhunter`'s `postinst` ignores a failed baseline, so no
+case checked it. The next three runs, 51655381012, 51655385146 and 51655388905, had the
+exclusion, and `apt install` took 22 to 57 s. Every other maintainer script still runs, and so
+does every service start.
+
+**The third shard takes the long groups off the nodes' runners.** Each of the six runs ran the
+cases both as two shards and as three. The table gives the median of three runs:
+
+| Layout | Slowest leg | All legs, runner-seconds |
+|---|---|---|
+| Two shards, no exclusion | 204 s | 344 |
+| Two shards, with the exclusion | 168 s | 319 |
+| Three shards, with the exclusion | 140 s | 391 |
+
+The third shard therefore costs one more runner and about 72 runner-seconds on a run with a
+host change, and saves about 28 s of it. A run with no host change skips the job and pays
+nothing.
+
+**`host_packages` still ends the run.** Dispatched run 51656904229 had both changes and ran
+every job. Its last `host_packages` leg ended 250 s in, its last `pytest` leg 174 s in, and the
+build job, which every cases leg waits for, 92 s in. In run 51642766071, before both changes,
+the last leg ended 299 s in. The slowest leg's cases took 105 s, on daniel-box's install.
+
+**The 30 s settle is the largest fixed step left in each node group.** `SETTLE_SECONDS` in
+`node_package_case.py` waits for a forked service that dies, or for a restart loop, to show.
+A shorter wait gives up part of that check, so changing it needs the operator's ruling
+([#13427](https://github.com/DanielH2018/server/issues/13427)). `by_hand` bounds the third shard
+at 72 to 101 s over the four runs with the exclusion, so it limits what a shorter settle saves.
 
 ### A pull-request run with a host change, measured
 

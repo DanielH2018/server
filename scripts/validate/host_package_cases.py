@@ -62,8 +62,8 @@ each other, and they ran 338-477 s against 214-271 s for the next-longest group.
 each runner starts all of its share's items at once.
 
 `--shard K/N` without `--bootstrap` runs one share of the other groups
-(`case_groups.groups`). The `host_packages` job runs two shares per release, because the
-groups' sum on one runner ran about 150 s past its longest group.
+(`case_groups.groups`). The `host_packages` job runs three shares per release: one per cluster
+node's install, and one for the other long groups.
 
 `--k3s-download` runs one case and nothing else: daniel-box's `--local-build` with no k3s seeded,
 so install.sh downloads and checks the release binary. CI runs it in a job that cannot fail the
@@ -280,6 +280,7 @@ class Cases:
         )
         try:
             container.boot(self.python)
+            container.trim_postinsts()
         except (CaseFailed, subprocess.SubprocessError) as exc:
             self.failed.append(f"boot {label}")
             print(f"[FAIL] {container.name}: boot: {exc}", file=sys.stderr)

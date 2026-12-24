@@ -751,7 +751,7 @@ removed: a waiting draft's tests on daniel-box*).
 1. **Split the run's slowest job**
    ([#10575](https://github.com/DanielH2018/server/issues/10575)): the `hooks` sweep and the
    host-package updater cases, onto hosted runners that sit idle. `docs/deploy/ci/ci-throughput.md`,
-   *The `hooks` and `host_packages` jobs run two legs each*, has the split. A run with a host
+   *The `hooks` and `host_packages` jobs run several legs each*, has the split. A run with a host
    change stays near 400 s, because the build job and `upgrade_path` run in series
    ([#10591](https://github.com/DanielH2018/server/issues/10591)).
 1. **Stop spending turns on landings that cannot merge.** The `next=` field tells a session
