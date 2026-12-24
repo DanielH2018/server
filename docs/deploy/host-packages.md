@@ -625,7 +625,8 @@ this section is **operator-only**.
 holds the agent's join rules, the Longhorn host prerequisites, the `multipathd` blacklist and
 the static LAN address since H7.34. The address pin takes effect at the next boot, so
 *Rebuilding daniel-box* and *Rebuilding daniel-server* each reboot before k3s starts. Neither
-package touches LVM. The Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`, and step 2 below grows it.
+package touches LVM. The Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`,
+and step 2 below grows it.
 No other LVM volume exists on either node.
 
 ### Preparing the installer on either node
