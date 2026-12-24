@@ -1,0 +1,33 @@
+name: scratch-crowdsec-offline
+
+on:
+  push:
+    branches: [worktree-fanout-13245]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      UV_NO_GROUP: lint
+      KIND_VERSION: v0.33.0
+      KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+      KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: $/.github/actions/pinned-tool
+        with:
+          tool: kind
+          version: ${{ env.KIND_VERSION }}
+          sha256: ${{ env.KIND_SHA256 }}
+      - run: |
+          uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/stubs.yml
+          uv run python scripts/renderer/homelab_render.py cluster --out /tmp/bundle --role crowdsec traefik traefik-crds authelia cluster-base --secret-stubs /tmp/stubs.yml
+      - run: kind create cluster --name scratch --image "$KIND_NODE_IMAGE" --wait 120s
+      - run: uv run python docs/scratch-crowdsec-offline/offline.py /tmp/bundle
