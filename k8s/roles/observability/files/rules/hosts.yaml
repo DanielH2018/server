@@ -116,7 +116,7 @@ groups:
   - alert: ClaudeCgroupMemoryEvent
     expr: |
       sum by (origin, job, instance, cgroup, event) (
-        increase(claude_cgroup_memory_events_total{origin="daniel-box", event=~"max|oom|oom_kill|oom_group_kill"}[10m])
+        increase(claude_cgroup_memory_events_total{origin="daniel-box", event=~"max|oom|oom_kill|oom_group_kill"}[1h])
       ) > 0
     for: 5m
     labels:
@@ -127,12 +127,11 @@ groups:
         {{ $labels.origin }}: a Claude Code cgroup logged a {{ $labels.event }} memory event.
       description: >-
         {{ $labels.origin }}/{{ $labels.cgroup }} had {{ $value | printf "%.0f" }} `{{ $labels.event }}`
-        memory events in the last 10 minutes. The kernel killed something in that cgroup or a hard cap
-        was hit.
+        memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit.
   - alert: ClaudeCgroupMemoryEvent
     expr: |
       sum by (origin, job, instance, cgroup, event) (
-        increase(claude_cgroup_memory_events_total{origin="daniel-server", event=~"max|oom|oom_kill|oom_group_kill"}[10m])
+        increase(claude_cgroup_memory_events_total{origin="daniel-server", event=~"max|oom|oom_kill|oom_group_kill"}[1h])
       ) > 0
     for: 5m
     labels:
@@ -143,8 +142,7 @@ groups:
         {{ $labels.origin }}: a Claude Code cgroup logged a {{ $labels.event }} memory event.
       description: >-
         {{ $labels.origin }}/{{ $labels.cgroup }} had {{ $value | printf "%.0f" }} `{{ $labels.event }}`
-        memory events in the last 10 minutes. The kernel killed something in that cgroup or a hard cap
-        was hit.
+        memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit.
   - alert: ClaudeCgroupMemoryStalled
     expr: |
       max by (origin, job, instance, cgroup) (
@@ -506,7 +504,7 @@ groups:
         ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host.
   - alert: PiUndervoltage
     expr: |
-      node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"} > 0
+      max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"}[1h]) > 0
     labels:
       severity: warning
       service: daniel-pi

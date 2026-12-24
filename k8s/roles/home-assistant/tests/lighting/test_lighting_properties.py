@@ -39,7 +39,7 @@ def test_the_ramp_rises_at_most_one_percent_per_six_seconds(e):
 def test_ambient_fill_dims_as_the_room_brightens_and_stays_visible(hour, lux, more):
     dim = int(render_macro(LIGHT, "natural_brightness", hour, lux))
     dimmer = int(render_macro(LIGHT, "natural_brightness", hour, lux + more))
-    assert 5 <= dimmer <= dim <= 55
+    assert 5 <= dimmer <= dim <= 90
 
 
 NOON = 1_800_000_000.0

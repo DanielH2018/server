@@ -22,7 +22,12 @@ from lib.repo_paths import K8S_ROLES
 ROLE_DIR = K8S_ROLES / "observability"
 TEMPLATE_SOURCE = ROLE_DIR / "files" / "alertmanager" / "homelab.tmpl"
 RENDER_CASES = ROLE_DIR / "tests" / "alertmanager"
-RENDER_DEFINES = ("homelab.title", "homelab.message", "homelab.email")
+RENDER_DEFINES = (
+    "homelab.mention",
+    "homelab.title",
+    "homelab.message",
+    "homelab.email",
+)
 RENDER_FLOOR = frozenset(
     {
         "single",
@@ -79,8 +84,10 @@ def render_problems(
     for argv, expected in render_checks(template, cases):
         code, output = run(argv)
         # Trailing blank lines are compared away: Discord and email drop them, and the repo's
-        # end-of-file hook rewrites a .txt file to end in exactly one newline.
-        output = output.rstrip("\n") + "\n"
+        # end-of-file hook rewrites a .txt file to end in one newline, or to nothing when the
+        # render is empty.
+        output = output.rstrip("\n")
+        output = output + "\n" if output else ""
         if code != 0:
             problems.append(f"`{' '.join(argv)}` exited {code}:\n{output.rstrip()}")
         elif write:

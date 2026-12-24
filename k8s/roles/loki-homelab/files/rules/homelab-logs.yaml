@@ -260,12 +260,13 @@ groups:
             one's log.
       # Both read the API server's audit stream, whose policy logs these requests at Metadata.
       # The code filter drops a refused request. `summary` and `description` name no user, because
-      # the user is line content.
+      # the user is line content. Both are critical: one request matters, and each clears with its
+      # 15m window, which a warning's `group_wait` would outlast.
       - alert: KubernetesPodSessionOpened
         expr: >-
           sum(count_over_time({job="k8s-audit"} |~ `"subresource":"(exec|attach|portforward|ephemeralcontainers)"` |~ `"code":(101|2[0-9][0-9])\b` [15m])) > 0
         labels:
-          severity: warning
+          severity: critical
           service: k3s
         annotations:
           summary: 'k3s: a shell, attach or port-forward opened into a pod.'
@@ -273,12 +274,13 @@ groups:
             The API server accepted {{ $value }} pod exec, attach, port-forward or debug-container
             requests in 15 minutes. No automation here opens one. Expect this alert after a hand-run
             kubectl exec, and read the audit stream for the user when nobody ran one.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetespodsessionopened
       # Flux applies every RBAC object, and k3s writes its own at start.
       - alert: KubernetesRbacChangedOutsideFlux
         expr: >-
           sum(count_over_time({job="k8s-audit"} |= `"apiGroup":"rbac.authorization.k8s.io"` |~ `"verb":"(create|update|patch|delete|deletecollection)"` |~ `"code":2[0-9][0-9]\b` !~ `"username":"system:(serviceaccount:flux-system:kustomize-controller|k3s-supervisor|apiserver)"` [15m])) > 0
         labels:
-          severity: warning
+          severity: critical
           service: k3s
         annotations:
           summary: 'k3s: something other than Flux changed a role or a role binding.'
@@ -286,3 +288,4 @@ groups:
             The API server accepted {{ $value }} RBAC writes in 15 minutes from a user that is
             neither Flux nor k3s. Expect this alert after a hand-run kubectl delete, and read the
             audit stream for the user and the object when nobody ran one.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetesrbacchangedoutsideflux

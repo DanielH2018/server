@@ -200,11 +200,11 @@ tests:
   - interval: 1m
     input_series:
       - series: 'claude_cgroup_memory_events_total{cgroup="fleet", event="oom_kill", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x5 1x40'
+        values: '0x5 1x80'
       - series: 'claude_cgroup_memory_events_total{cgroup="fleet", event="high", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x5 9x40'
+        values: '0x5 9x80'
       - series: 'claude_cgroup_memory_events_total{cgroup="fleet", event="oom_kill", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x45'
+        values: '0x85'
     alert_rule_test:
       - alertname: ClaudeCgroupMemoryEvent
         eval_time: 7m
@@ -222,9 +222,24 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: a Claude Code cgroup logged a oom_kill memory event.'
-              description: "daniel-box/fleet had 1 `oom_kill` memory events in the last 10 minutes. The kernel killed something in that cgroup or a hard cap was hit."
+              description: "daniel-box/fleet had 1 `oom_kill` memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit."
+      # One event keeps firing 30 minutes later, and clears once it leaves the 1h window.
       - alertname: ClaudeCgroupMemoryEvent
         eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              cgroup: fleet
+              event: oom_kill
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: a Claude Code cgroup logged a oom_kill memory event.'
+              description: "daniel-box/fleet had 1 `oom_kill` memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit."
+      - alertname: ClaudeCgroupMemoryEvent
+        eval_time: 75m
         exp_alerts: []
   # ClaudeCgroupMemoryStalled. box's fleet cgroup stalls 20% of wall time (12e6 usec a minute
   # is 200000 usec a second, 20%) and fires after 10m. claude-rc at 1% and server's fleet at 5%
@@ -511,17 +526,21 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: no hwmon temperature sensors published.'
               description: "daniel-pi is scraped but its node-exporter publishes no node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the host."
-  # PiUndervoltage. The firmware alarm latches at minute 3 and the alert fires at once.
+  # PiUndervoltage. One reading alarms at minute 3: the alert fires at once, and holds for the 1h
+  # window after the alarm reads clear again.
   - interval: 1m
     input_series:
       - series: 'node_hwmon_in_lcrit_alarm_volts{chip="soc:firmware_raspberrypi_hwmon", sensor="in0", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0 0 0 0.001 0.001 0.001'
+        values: '0 0 0 0.001 0x80'
     alert_rule_test:
       - alertname: PiUndervoltage
         eval_time: 2m
         exp_alerts: []
       - alertname: PiUndervoltage
-        eval_time: 5m
+        eval_time: 75m
+        exp_alerts: []
+      - alertname: PiUndervoltage
+        eval_time: 50m
         exp_alerts:
           - exp_labels:
               chip: 'soc:firmware_raspberrypi_hwmon'

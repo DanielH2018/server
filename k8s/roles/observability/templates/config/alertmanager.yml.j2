@@ -37,11 +37,16 @@
    first match.
    A warning that holds by design carries escalate="false" and repeats daily.
    `pace` holds the ordinary warnings of a flapping subject to one message per interval after
-   the first, and `warning_group_by` groups them. A critical takes neither. #}
-{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none) %}
+   the first, and `warning_group_by` groups them. A critical takes neither.
+   A new group of warnings waits `warning_wait` before its first message, so a warning that
+   clears inside it posts nothing. A critical inherits the root `group_wait`. #}
+{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none, warning_wait="15m") %}
 - matchers: ['severity="warning"', 'escalate="false"']
   receiver: discord
   repeat_interval: 24h
+{%   if warning_wait %}
+  group_wait: {{ warning_wait }}
+{%   endif %}
   mute_time_intervals: [{{ mute | join(", ") }}]
 - matchers: ['severity="critical"']
   receiver: discord
@@ -52,6 +57,9 @@
   mute_time_intervals: [{{ mute | join(", ") }}]
 - receiver: discord
   mute_time_intervals: [{{ mute | join(", ") }}]
+{%   if warning_wait %}
+  group_wait: {{ warning_wait }}
+{%   endif %}
 {%   if warning_group_by %}
   group_by: [{{ warning_group_by | join(", ") }}]
 {%   endif %}
@@ -124,7 +132,7 @@ route:
       routes:
         - matchers: ['alertname="PiHostDown"']
           routes:
-            {{ paging_routes(pi_mutes, pace=pi_pace) | indent(12) }}
+            {{ paging_routes(pi_mutes, pace=pi_pace, warning_wait=none) | indent(12) }}
         {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
     # An edge or DNS fault fails many probes at once, so one message lists every service.
     - matchers: ['alertname="IngressProbeFailed"']
@@ -213,6 +221,7 @@ receivers:
     discord_configs:
       - webhook_url_file: /etc/alertmanager/discord-webhook-url
         send_resolved: true
+        content: '{% raw %}{{ template "homelab.mention" . }}{% endraw %}'
         title: '{% raw %}{{ template "homelab.title" . }}{% endraw %}'
         message: '{% raw %}{{ template "homelab.message" . }}{% endraw %}'
   - name: email
