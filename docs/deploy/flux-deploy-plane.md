@@ -215,7 +215,7 @@ M1's Alertmanager. Every rule carries `service="flux"`.
       the timeout leaves them out. When as many of them fail at once as there are workers,
       every apply queues, the fix included, and `verify` times out on a changed name that
       never applied. This rule is what reports that state.
-    - **The shed bound is one `timeout`.** Suspending an unhealthy Kustomization needs no
+    - **A suspend frees a worker within one `timeout`.** Suspending an unhealthy Kustomization needs no
       worker, because a suspend is an API write. Nothing shows that a suspend ends a
       health-check wait already in progress, so each held worker frees when its current wait
       ends. The suspended Kustomization then does not retry.
@@ -807,20 +807,37 @@ three checks hold it there (D5.1d):
   suspend from git reads as `kustomize-controller`'s, and a hand suspend as
   `homelab-operator`'s.
 
-**A hand suspend uses its own field manager.** It is operator-only, because it needs the k3s
-admin kubeconfig:
+**A hand suspend uses its own field manager.** It is **operator-only**, because it needs the
+k3s admin kubeconfig. To stop one service now:
 
-```bash
-sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
-  --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
-```
+1. Set the promotion hold with
+   `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`, and note the reason.
+   A hand suspend is not in `digests.json`, so a revision that changes a hand-suspended tag
+   times out `verify`.
+    - **When GitHub cannot be reached**, skip this step and record the reason and the time in
+      a local file on daniel-box. Steps 2 and 3 need only the LAN. Once the WAN returns, run
+      this step's `gh variable set DEPLOY_HOLD` first, before any resume, because a queued
+      `promote` run can start as soon as GitHub answers.
+2. Suspend the tag:
 
-The resume is the same command with `false`. `homelab-operator` matches none of the managers
-`kustomize-controller` cleans, so the applier of the suspended object leaves the field alone.
-kubectl's default manager, `kubectl-patch`, matches the `kubectl` prefix, and the next
-reconcile would revert it. A hand suspend is not in `digests.json`, so a revision that
-changes a hand-suspended tag times out `verify`. Set `DEPLOY_HOLD` first, as
-`docs/recovery/break-glass.md`'s shed scenario does.
+    ```bash
+    sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge \
+      --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
+    ```
+
+3. Scale the workload to zero, because a suspend stops nothing that runs:
+
+    ```bash
+    sudo k3s kubectl -n <ns> scale deployment/<app> --replicas=0
+    ```
+
+    For a StatefulSet, scale `statefulset/<app>`. The suspend keeps Flux from scaling it back.
+4. To bring it back, first follow break-glass's *Before you clear `DEPLOY_HOLD` or resume a
+   suspended tag* (`docs/recovery/break-glass.md`). The resume is step 2's command with `false`.
+
+`homelab-operator` matches none of the managers `kustomize-controller` cleans, so the applier of
+the suspended object leaves the field alone. kubectl's default manager, `kubectl-patch`, matches
+the `kubectl` prefix, and the next reconcile would revert it.
 
 ## Publishing and promotion
 
