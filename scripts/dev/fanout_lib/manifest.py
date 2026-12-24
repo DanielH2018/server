@@ -148,6 +148,11 @@ class Batch:
         counted = {**self.extra, CONFLICT_RESUMES: self.conflict_resumes + 1}
         return dataclasses.replace(self, extra=counted)
 
+    def last_resume_uncounted(self) -> Batch:
+        """This batch without its last conflict resume, which ran nothing."""
+        fewer = max(self.conflict_resumes - 1, 0)
+        return dataclasses.replace(self, extra={**self.extra, CONFLICT_RESUMES: fewer})
+
     @property
     def sweep_kept(self) -> KeptStreak:
         """The batch's streak of identical `kept:` lines, empty when none is recorded."""
