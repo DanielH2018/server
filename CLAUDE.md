@@ -138,13 +138,13 @@ unlanded work is lost. The `worktree-cleanup` skill retires a worktree.
 
 ## Secrets Management
 
-Secrets live in `secrets/secrets.yml`, encrypted with SOPS + age. Edit them with `sops` or
+Each secret has a file of its own under `secrets/values/`, encrypted with SOPS + age. Set one with
 the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotation.md` hold the rest.
 
 - **`git diff secrets/secrets.yml` prints plaintext credentials.** `.gitattributes` sets
   `diff=sops`, so git decrypts before diffing, and an exposed value needs rotating. Use
   `git diff --stat` or `--name-only` to see that it changed.
-- **An agent never decrypts `secrets/secrets.yml`**, by any `sops` form; the plaintext
+- **An agent never decrypts a file under `secrets/`**, by any `sops` form; the plaintext
   lands in the transcript. A runbook step that decrypts is operator-only.
 - **Never commit plaintext secrets.** Private age keys never leave `~/.config/sops/age/keys.txt`.
 

@@ -14,6 +14,8 @@ from lib.git import git_stdout
 from lib.repo_paths import REPO
 from deploy_tools.object_loss import bundle_objects, undeclared_losses
 from renderer.renderer_lib.bundle import bundle_files as render_bundle
+from renderer.renderer_lib.bundle import kustomization_text
+from renderer.renderer_lib.generated_secrets import GeneratedSecret
 
 DEPLOYMENT = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: bento-pdf\n  namespace: homelab\n"
 CLUSTER_ROLE = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: bento-reader\n"
@@ -196,6 +198,19 @@ def test_a_soak_job_the_next_revision_drops_is_a_loss():
     target = {k: v for k, v in prod.items() if k != "cluster/soak/job.yaml"}
     (job,) = (i for i in bundle_objects(prod) if i.startswith("Job/"))
     assert undeclared_losses(prod, target, frozenset()) == [job]
+
+
+def test_a_secret_that_becomes_a_generated_one_is_kept_and_dropping_it_is_a_loss():
+    entry = GeneratedSecret("bento-key", "homelab", files=("id=bento_key.sops.bin",))
+    secret = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: bento-key\n  namespace: homelab\n"
+    index = "cluster/bento-pdf/kustomization.yaml"
+    bare = _files({"bento-pdf": WITH_ROUTE})
+    manifest = _files({"bento-pdf": {**WITH_ROUTE, "key.sops.yaml": secret}})
+    generated = {**bare, index: kustomization_text(WITH_ROUTE, [entry]).encode()}
+    assert undeclared_losses(manifest, generated, frozenset()) == []
+    assert undeclared_losses(generated, bare, frozenset()) == [
+        "Secret/homelab/bento-key"
+    ]
 
 
 PRUNE_KEY = "kustomize.toolkit.fluxcd.io/prune"

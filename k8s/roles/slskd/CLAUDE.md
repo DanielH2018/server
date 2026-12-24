@@ -33,8 +33,7 @@ into `media/music`.
   sidecar, with a Mullvad device of its own (`slskd_wireguard_private_key`) on the same account.
   qbittorrent's `CLAUDE.md` has its traps: the kill-switch that outlives a container, the netns
   reset, the modcache lock. The netns reset script is qbittorrent's, read across roles, and so
-  is the account Secret `qbittorrent-mullvad-account`: `cluster-vars.source` files a SOPS key
-  under one manifest only, so `mullvad_account` cannot ship in a second one.
+  is the account Secret `qbittorrent-mullvad-account`.
 - **slskd and Soularr run as the sidecar's PUID**, because `netns-reset.sh` fences only that uid
   off `eth0` while the tunnel is down. A container added here at another uid could leak.
 - **slskd and Soularr run on a read-only root.** slskd writes its database and

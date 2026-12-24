@@ -270,8 +270,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
    Source: `hosts/components/builder/CLAUDE.md` and `docs/deploy/host-packages.md`.
 
 10. **The cluster age key.** A dedicated age keypair that decrypts only the cluster file
-    (`secrets/cluster-vars.sops.env`), the SOPS manifests under
-    `secrets/cluster-manifests/`, and each file under `secrets/values/` whose secret the
+    (`secrets/cluster-vars.sops.env`) and each file under `secrets/values/` whose secret the
     cluster reads. It never decrypts `secrets/secrets.yml`. Its
     private half lives in the password manager, beside item 1, and in the Secret
     `flux-system/sops-age`. The cluster needs it only as that Secret: `kustomize-controller`

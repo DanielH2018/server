@@ -383,8 +383,8 @@ def test_the_real_render_names_its_known_members():
     """The real provider, end to end. Non-vacuity for every set `check` compares against.
 
     `domain` is published (C3) and must not be a cluster key; `email` stays one. peanut is
-    D3's first flux-owned Secret. Four `render_sops_manifests` entries are R2's, flux's is the
-    GitHub App Secret (#8023), and vault-mcp's holds the LiveSync E2EE passphrase.
+    D3's first flux-owned Secret. The whole-value keys are each `render_sops_manifests`
+    entry's.
     """
     with sharing_placeholder_renders(placeholders):
         expected = fleet_expected()
@@ -393,13 +393,14 @@ def test_the_real_render_names_its_known_members():
     )
     assert "domain" not in expected.keys
     assert "email" in expected.standalone
-    assert {e.tag for e in expected.manifests} == {
-        "authelia",
-        "flux",
-        "home-assistant",
-        "pi-peer-backup",
-        "qbittorrent",
-        "vault-mcp",
+    assert expected.whole == {
+        "authelia_oidc_rsa_key_content",
+        "flux_github_app_id",
+        "flux_github_app_installation_id",
+        "flux_github_app_private_key",
+        "google_assistant_service_account",
+        "livesync_e2ee_passphrase",
+        "mullvad_account",
+        "pi_peer_backup_ssh_key",
     }
-    assert all(entry.keys for entry in expected.manifests)
-    assert not expected.keys & {k for e in expected.manifests for k in e.keys}
+    assert not expected.keys & expected.whole

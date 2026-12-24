@@ -11,7 +11,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
 
 import pytest
 
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from renderer.renderer_lib.documents import parse_documents
@@ -30,7 +30,6 @@ from renderer.renderer_lib.restart import (
     sops_secrets,
     stamp,
 )
-from renderer.renderer_lib.sops_entries import SOPS_MANIFEST_KEYS
 from renderer.shadow_diff import stub_file_text
 from renderer.standalone_map import fleet_render
 
@@ -85,7 +84,7 @@ def test_a_workload_that_names_no_config_map_or_secret_gets_no_value():
 
 
 def test_a_key_missing_from_source_is_flagged():
-    with pytest.raises(RenderError, match="alpha_token has no line in cluster-vars"):
+    with pytest.raises(RenderError, match="alpha_token has no file of its own"):
         _values({"beta_token": "b" * 64})
 
 
@@ -431,7 +430,7 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
         if isinstance(obj, dict) and obj.get("kind") == "Secret"
     }
     for tag, sops in fleet.sops_manifests.items():
-        for name, keys in sops_secrets(sops, SOPS_MANIFEST_KEYS).items():
+        for name, keys in sops_secrets(sops, secret_store.names()).items():
             secrets[name] = (tag, keys)
     declared = {
         (tag, name): set(keys)

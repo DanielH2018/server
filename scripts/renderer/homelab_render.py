@@ -24,9 +24,9 @@ writer, `SHARED_KINDS` and the footprint rules. Every `cluster` render refuses a
 named `homelab` or after a `SHARED_KINDS` member, the names of Kustomizations that are no
 deploy tag's (C3 *Reserved names*).
 
-A published tag whose role lists `render_sops_manifests` gets a byte copy of each SOPS manifest
-under `secrets/cluster-manifests/` in `DIR/cluster/<tag>/`, and `decryption` on its
-Kustomization (D3.3c); a manifest without the substitute-disabled annotation fails the render.
+A published tag whose role lists `render_sops_manifests` gets a byte copy of each entry's
+encrypted files in `DIR/cluster/<tag>/`, a `secretGenerator` that makes each Secret from them,
+and `decryption` on its Kustomization (`renderer_lib/sops_entries.py`).
 One with snapshot claims gets its snapshot Job in `DIR/cluster/<tag>-snapshot/` (`snapshot.py`).
 One whose role sets `flux_prepull_timeout` gets its pre-pull Jobs in `DIR/cluster/<tag>-prepull/`
 (`prepull.py`); one setting `flux_cronjob_gates`, its gate Jobs in `<tag>-verify/` (`cronjob_gate.py`).
@@ -104,7 +104,7 @@ from lib import secret_store
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.host import render_host, render_package, write_packages
 from renderer.renderer_lib.sops_entries import (
-    copy_sops_manifests,
+    attach_secret_files,
     sops_manifest_entries,
 )
 from renderer.renderer_lib.placeholders import (
@@ -121,8 +121,6 @@ from renderer.template_filters.secret_stubs import (
 
 # The cluster file `cluster_vars.py write` keeps. The bundle's copy keeps its basename.
 CLUSTER_FILE = SECRETS_DIR / CLUSTER_VARS_FILE
-# The SOPS manifests `cluster_vars.py write` keeps, one per `render_sops_manifests` entry.
-MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
 
 
 def unstubbed(stubs: dict) -> list[str]:
@@ -142,7 +140,7 @@ def cluster(
     cluster_file: Path = CLUSTER_FILE,
     shared_only: bool = False,
     source_file: Path = CLUSTER_VARS_SOURCE,
-    manifests_dir: Path = MANIFESTS_DIR,
+    secrets_dir: Path = SECRETS_DIR,
     ordering: Callable[[], Ordering] = bundle_ordering,
     vendored: Path = K8S_ROLES,
     revision: str | None = None,
@@ -161,8 +159,7 @@ def cluster(
             builds for no tag. The caller rejects it beside `roles` or `secret_stubs`.
         source_file: `cluster-vars.source`, whose digests `checksum/restart` hashes; a test
             passes a fixture.
-        manifests_dir: The SOPS manifests a published tag's directory copies; a test passes
-            a fixture directory.
+        secrets_dir: Where each secret's `.sops.bin` file is; a test passes a fixture.
         ordering: Returns what `dependsOn` is generated from; a test passes a fixture map.
         vendored: The role tree vendored files are read from; a test passes a fixture.
         revision: The commit the soak Job judges; None renders it at the normalised SHA.
@@ -180,7 +177,7 @@ def cluster(
         kinds,
         cluster_file,
         source_file,
-        manifests_dir,
+        secrets_dir,
         ordering,
         vendored,
         revision,
@@ -279,7 +276,7 @@ def _placeholder_cluster(
     kinds: frozenset[str],
     cluster_file: Path,
     source_file: Path,
-    manifests_dir: Path,
+    secrets_dir: Path,
     ordering: Callable[[], Ordering],
     vendored: Path,
     revision: str | None,
@@ -288,10 +285,11 @@ def _placeholder_cluster(
         tags = select_tags(roles, kinds=kinds)
         keys = secret_store.names()
         result = render(tags, keys)
-        problems = sops_manifest_entries(result, keys)
+        whole = secret_store.whole_names(secrets_dir)
+        problems = sops_manifest_entries(result, whole)
         if problems:
             raise RenderError("\n".join(problems))
-        report = secret_checks.check(result, keys)
+        report = secret_checks.check(result, keys, whole)
         if not report.ok():
             print("\n".join(report.lines()), file=sys.stderr)
             print(
@@ -301,10 +299,10 @@ def _placeholder_cluster(
             return RENDER_FAILED
         published = [t.tag for t in result.tags] if roles else []
         tags = stamp_restarts(result.tags, result, keys, source_digests(source_file))
-        tags = copy_sops_manifests(
-            label_tags(tags), result.sops_manifests, published, manifests_dir
-        )
-        tags = attach_vendored(tags, result.key_sets, vendored)
+        tags = attach_vendored(label_tags(tags), result.key_sets, vendored)
+        # After the vendored files, which rebuild the kustomization, and before the Jobs
+        # whose names carry a digest of the tag's directory.
+        tags = attach_secret_files(tags, result.sops_manifests, published, secrets_dir)
         tags = attach_snapshots(
             tags, published, ROLLOUT_TIMEOUT_DEFAULT, result.images, vendored
         )
@@ -352,7 +350,7 @@ def _bundle(
     """The bundle files publishing the tags `published` of `tags` and every shared kind.
 
     Computed from the render in this process, before anything is written (C1). `tags` is
-    `result`'s tags as written, stamped and with their SOPS manifest copies. A rendered
+    `result`'s tags as written, stamped and with their encrypted files. A rendered
     directory of a tag outside `published` counts under `_unclassified`. A published tag
     whose role lists `render_sops_manifests` gets `decryption`.
 

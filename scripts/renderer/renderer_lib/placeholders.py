@@ -129,6 +129,13 @@ def sentinel(key: str) -> str:
     return f"{SENTINEL_PREFIX}{key}{SENTINEL_SUFFIX}"
 
 
+def sentinel_key(text: str) -> str | None:
+    """The secret whose sentinel is the whole of `text`, or None for any other text."""
+    key = text.removeprefix(SENTINEL_PREFIX).removesuffix(SENTINEL_SUFFIX)
+    whole = text == sentinel(key) and SENTINEL_PREFIX not in key
+    return key if whole else None
+
+
 def placeholder_vars(keys: Iterable[str]) -> dict[str, object]:
     """The overrides of a placeholder render: each key's sentinel.
 

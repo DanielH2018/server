@@ -22,7 +22,7 @@ flux_cronjob_gates:
   qbittorrent-prefs-check:
     kind: verify
 
-# SOPS manifest: an all-digit account number cannot pass a Flux placeholder as a string.
+# Ships whole: an all-digit account number cannot pass a Flux placeholder as a string.
 render_sops_manifests: [mullvad-account-secret.yaml]
 
 # One config volume for both containers is deliberate: they write different subtrees of /config.

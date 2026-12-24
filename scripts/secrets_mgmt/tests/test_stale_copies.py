@@ -7,6 +7,8 @@ here decrypts, so only whether a string changed matters.
 Run: uv run pytest scripts/secrets_mgmt/tests/test_stale_copies.py
 """
 
+import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -192,7 +194,15 @@ def _value_file(name: str, ciphertext: str) -> dict:
     return {f"secrets/values/{name}.sops.env": f"{name}={ciphertext}\n"}
 
 
-def _moved(tmp_path: Path) -> tuple[str, str, str]:
+def _whole_file(name: str, ciphertext: str) -> dict:
+    text = json.dumps({"data": ciphertext, "sops": {}})
+    return {f"secrets/values/{name}.sops.bin": text}
+
+
+in_either_format = pytest.mark.parametrize("value_file", [_value_file, _whole_file])
+
+
+def _moved(tmp_path: Path, value_file: Callable) -> tuple[str, str, str]:
     """A repo whose second commit moves every key into its own file, at new ciphertext."""
     keys = {
         "pod_token": _OLD,
@@ -206,21 +216,25 @@ def _moved(tmp_path: Path) -> tuple[str, str, str]:
         "secrets/hosts/daniel-box.sops.yaml": None,
     }
     for name in keys:
-        after |= _value_file(name, _NEW)
+        after |= value_file(name, _NEW)
     return _rotation(tmp_path, _keys(**keys), after)
 
 
-def test_moving_keys_into_their_own_files_rotates_nothing(tmp_path):
-    repo, old, new = _moved(tmp_path)
+@in_either_format
+def test_moving_keys_into_their_own_files_rotates_nothing(tmp_path, value_file):
+    repo, old, new = _moved(tmp_path, value_file)
     assert unapplied_keys(old, new, repo) == {}
 
 
-def test_a_value_changed_after_its_move_owes_what_no_deploy_reaches(tmp_path):
-    repo, old, _moved_at = _moved(tmp_path)
+@in_either_format
+def test_a_value_changed_after_its_move_owes_what_no_deploy_reaches(
+    tmp_path, value_file
+):
+    repo, old, _moved_at = _moved(tmp_path, value_file)
     rotated = "ENC[AES256_GCM,data:newer,type:str]"
     files = {}
     for name in ("pod_token", "sonarr_api_key"):
-        files |= _value_file(name, rotated)
+        files |= value_file(name, rotated)
     head = commit(Path(repo), "rotate", **files)
     assert unapplied_keys(old, head, repo) == {
         "sonarr_api_key": "no deploy reaches its copy in Bazarr's config on the "
