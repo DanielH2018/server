@@ -2,8 +2,9 @@
 # homelab-updater.timer, which arms the host's unattended updates. The timer keeps the shared
 # schedule: daniel-server ships no drop-in on it.
 #
-# secrets/hosts/daniel-server.sops.yaml carries every key this tree names, and
-# `host_secrets.py sync daniel-server` rewrites it (operator-only).
+# Each secret this tree names is in its own file under secrets/values/, or in
+# secrets/hosts/daniel-server.sops.yaml, which `host_secrets.py sync daniel-server` rewrites
+# (operator-only).
 #
 # The initial_setup subjects ship as the same components as daniel-pi: apt's unattended upgrades,
 # the sshd drop-ins, the kernel, journald, limits and login hardening, the fail2ban group
@@ -39,8 +40,7 @@
 #
 # `checkout-sync` fast-forwards this host's primary checkout to the newest green master commit
 # every 10 minutes, as daniel-box's does, so the sweep reads the pruner's policy from a checkout
-# that follows master. It reads CI with `homelab_builder_github_token`
-# (`host_secrets.py sync daniel-server`, operator-only).
+# that follows master. It reads CI with `homelab_builder_github_token`.
 #
 # `uv`, `vale`, `flux` and `dyff` put the homelab-tools binaries on PATH as /usr/bin/uv, /usr/bin/vale,
 # /usr/bin/flux and /usr/bin/dyff, and `worktree-holders` ships the scan's socket. The dotfiles repo owns the

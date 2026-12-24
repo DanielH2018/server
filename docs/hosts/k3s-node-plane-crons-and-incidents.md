@@ -301,11 +301,11 @@ gateway, which is also the access point. A WiFi link carries a fraction of the w
 bandwidth: daniel-server's `wlo1` read a signal level of `-71 dBm` on 2026-10-15, so Longhorn replication and
 media streaming slow down while it carries them.
 
-To apply it, add both keys with `sops secrets/secrets.yml`, which opens an editor and
-keeps the password out of shell history. Then run
-`uv run python scripts/secrets_mgmt/secret_rotation.py sync` and commit. Then run the
-`node-address` tag on each node, the same two commands as the pin. The run refuses to start
-while either key is missing. To back it out, empty `k3s_node_wifi_link` and run the same tag.
+To change the network or its password, run `secret.py set wifi_ssid` or
+`secret.py set wifi_password` (**operator-only**), which reads the value from a hidden prompt,
+and commit. Then run `uv run python scripts/secrets_mgmt/secret_rotation.py sync` and commit
+again. Each node's package restarts `homelab-netplan-wifi.service`. To back the
+fallback out, empty `k3s_node_wifi_link`: the next package drops the file.
 
 To check the fallback, unplug the node's cable and confirm three things. First, `ip route get
 1.1.1.1` names the WiFi link. Second, the other node reaches `server_ip`, by `ping` and by

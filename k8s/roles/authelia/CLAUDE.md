@@ -203,7 +203,7 @@ the container in `builder.py`. ENFORCED:
 
 - **Rotating a password means minting its digest too.** The template reads each user's digest
   from SOPS, `authelia_password_argon2` and its two siblings, never the plaintext. So
-  `sops set authelia_password` plus an ordinary deploy changes nothing while the recap reads
+  `secret.py set authelia_password` plus an ordinary deploy changes nothing while the recap reads
   green. The operator-only procedure is *Authelia user passwords* in `docs/deploy/secret-rotation.md`.
 - **`cluster_vars.py write` refuses a bad digest before it reaches the cluster.** It requires
   each of the three `_argon2` keys to be the hashing block's argon2id PHC form, and no two to be

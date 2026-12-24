@@ -35,8 +35,8 @@ page that a failed run opens. This file holds the rules and the design for the c
   packages, and nothing at L3 tells the host apart from its pods.
 
 **The builder's token is a credential.** The unit's `LoadCredential=` line puts it in the
-unit's credentials directory as `github_token`, and `homelab-secrets` writes the source file from the SOPS key
-`homelab_builder_github_token` in daniel-box's host file. The builder reads that file ahead of
+unit's credentials directory as `github_token`, and `homelab-secrets` writes the source file from the secret
+`homelab_builder_github_token`. The builder reads that file ahead of
 `builder.conf`. A missing credential refuses the run with `reason="token"`.
 
 **The fingerprint file is written on every run.** The builder cannot read the signer's 0700 GnuPG
