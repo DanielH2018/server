@@ -148,9 +148,10 @@ three things, measured on this repo's PRs on 2026-12-24:
   lost it.
 - Renovate posts an "Edited/Blocked Notification" and stops rebasing the branch.
 
-After a tick `renovate[bot]` pushes the new head itself, and all 4 rebuilt heads that had a passed
-status before had one after. Over 27 ticks from 2026-11-08 to 2026-12-19 the push came 75 to 678
-seconds after the tick, and a pull request's CI takes under 8 minutes, so an hour covers both.
+After a tick `renovate[bot]` pushes the new head itself. In 4 of its rebuilds the old head had a
+passed status, and all 4 new heads had one too. Over 29 ticks from 2026-11-08 to 2026-12-19 the push
+came 75 to 678 seconds after the tick. The slowest of 38 successful pull request CI runs took 473
+seconds, so an hour covers both.
 
 *An absent soak status refuses a retry*, although a first landing admits a PR that never had one.
 Renovate posts none on some PRs, such as #13349 and #13355, which bump the image in a role's
