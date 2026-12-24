@@ -139,6 +139,13 @@ def groups(
     if shard is None:
         return ordered
     number, count = shard
+    if count == 3:
+        by_name = dict(ordered)
+        nodes = [f"node_package_case-{host}" for host in node_package_case.NODES]
+        names = [*nodes, "by_hand", "node_units_case", "bootstrap_age_case"]
+        names += ["engine_case", "secrets_case", "conffile_case", "disarm"]
+        names += ["cold_install", "repos_case", "upgrade_path", "bootstrap_repo_case"]
+        ordered = [(name, by_name[name]) for name in names]
     return ordered[number - 1 :: count]
 
 

@@ -251,6 +251,15 @@ def _install(
             f"DEBIAN_FRONTEND=noninteractive timeout {STEP_SECONDS} {APT_INSTALL} {installs}"
             " < /dev/null"
         )
+    for what in (
+        "cat /etc/dpkg/dpkg.cfg.d/*",
+        "cat /var/log/dpkg.log",
+        "journalctl _PID=1 --no-pager -o short-precise",
+        "nproc; cat /proc/loadavg /proc/pressure/*",
+    ):
+        print(
+            f"::group::MEASURE {what}\n{c.sh(what).stdout}::endgroup::", file=sys.stderr
+        )
     # Joins the reconcile the postinst queued, and returns once it ends.
     with _timed(cases, "reconcile"):
         c.sh(f"timeout {STEP_SECONDS} systemctl start homelab-reconcile.service")
