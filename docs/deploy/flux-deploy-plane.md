@@ -840,7 +840,8 @@ move changes nothing in the cluster but the commit Flux reports. A promotion run
    it with cosign, under a certificate that names the workflow's own identity.
 1. `promote` runs `promote.py decide`, read-only. `decide` walks master from its tip back to
    `prod`'s commit and takes the first commit that is published, signed and green in CI, and
-   that loses no object without a declaration (*Removing an object on purpose*). It prints
+   that loses no object without a declaration (*Removing an object on purpose*). A serial
+   commit changes that order (*A serial commit deploys alone*). `decide` prints
    one line, `trigger=<sha> verdict=<verdict> target=<sha>`, where the verdict is
    `promote`, `held`, `current` or `error`. On `promote` it pulls `prod`'s bundle and the
    target's before anything moves, and hands both to `verify`. Its one write is
@@ -1040,6 +1041,20 @@ A first run on an empty registry has two costs:
   on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
   and moves and verifies nothing. The first run's `settle` then dispatches one more run, so
   the second run's commit does not wait for the next merge (*Publishing and promotion*).
+
+**A serial commit deploys alone.** A serial commit changes the role of a forward-only pin,
+the `flux` role, `cluster-vars`, a secret's own file or the service list
+(`scripts/deploy_tools/promote_lib/serial.py:is_serial`). Its failure is hard to undo or reaches
+every service, so its verdict covers no other change:
+
+- `decide` promotes the commits that merged before it, then the serial commit, then the ones that
+  merged after. Each is a promotion of its own, and `settle` dispatches the next.
+- A commit before it that changes no deploy tag costs no promotion of its own.
+- When a commit before it still has CI running or no bundle, `decide` waits up to 10 minutes for
+  it (`serial.py:ISOLATE_WAIT_S`). After that, or when that commit's CI is red, the serial commit
+  deploys with it, and `decide` prints which commits it carries.
+- A serial commit shares no verification through a superseding promotion either, unless the
+  other commit changes no deploy tag.
 
 **A superseding promotion skips the wait** (D7.5). With `promote.SUPERSEDE` on, a
 `decide` that finds a verification in flight may promote T over it instead of waiting, under
