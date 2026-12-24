@@ -256,10 +256,22 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             id="exclude-the-parse-cannot-read",
         ),
         pytest.param(
-            ("git", "ls-files", "--", ":(glob)*.md"),
+            ("git", "ls-files", "--", ":(icase)*.md"),
             "",
             {WHOLE_INDEX},
             id="pathspec-magic",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", ":(glob)k8s/**/*.yml"),
+            "",
+            {Spec("k8s/**.yml")},
+            id="glob-magic-keeps-a-plain-pathspec-that-covers-it",
+        ),
+        pytest.param(
+            ("git", "ls-files", "--", ":(exclude,glob)k8s/**"),
+            "",
+            {WHOLE_INDEX},
+            id="exclude-with-glob-magic",
         ),
         pytest.param(
             ("git", "diff", "--quiet", "HEAD", "--", "a.py"),
@@ -304,6 +316,118 @@ def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(
     row = record.reduce(touched, set(), tmp_path, frozenset())
 
     assert row.tree == tree
+
+
+@pytest.mark.parametrize(
+    ("argv", "cwd", "files", "tree"),
+    [
+        pytest.param(
+            ("git", "show", "HEAD:docs/a.md"),
+            "/k8s",
+            {"docs/a.md"},
+            {Spec("docs/a.md")},
+            id="show-names-a-path-from-the-root",
+        ),
+        pytest.param(
+            ("git", "cat-file", "-e", "HEAD:docs/new.md"),
+            "",
+            set(),
+            {Spec("docs/new.md")},
+            id="a-path-the-revision-lacks-selects-once-added",
+        ),
+        pytest.param(
+            ("git", "grep", "-l", "x", "HEAD", "--", ":(glob)k8s/**/*.yml"),
+            "",
+            {"k8s/b.yml", "k8s/c/d.yml"},
+            {Spec("k8s/**.yml")},
+            id="grep",
+        ),
+        pytest.param(
+            ("git", "ls-tree", "--name-only", "HEAD", "k8s/"),
+            "",
+            {"k8s/b.yml", "k8s/c/d.yml"},
+            {Spec("k8s/")},
+            id="ls-tree-with-no-separator",
+        ),
+        pytest.param(
+            ("git", "ls-tree", "HEAD:k8s", "c"),
+            "",
+            {"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"},
+            {WHOLE_INDEX},
+            id="ls-tree-of-a-subtree",
+        ),
+        pytest.param(
+            ("git", "archive", "--format=tar", "HEAD", "--", "docs", "k8s/c"),
+            "",
+            {"docs/a.md", "k8s/c/d.yml"},
+            {Spec("docs"), Spec("k8s/c")},
+            id="archive",
+        ),
+        pytest.param(
+            ("git", "cat-file", "--batch"),
+            "",
+            {"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"},
+            {WHOLE_INDEX},
+            id="names-given-on-stdin",
+        ),
+        pytest.param(
+            ("git", "show", "HEAD:./a.md"),
+            "/docs",
+            {"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"},
+            {WHOLE_INDEX},
+            id="a-path-from-the-working-directory",
+        ),
+        pytest.param(
+            (
+                "git",
+                "--no-pager",
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "HEAD:docs/a.md",
+            ),
+            "",
+            {"docs/a.md"},
+            {Spec("docs/a.md")},
+            id="options-before-the-subcommand",
+        ),
+        pytest.param(("git", "rev-parse", "HEAD"), "", set(), set(), id="no-content"),
+        pytest.param(
+            ("git", "-C", "/", "--no-optional-locks", "status", "--porcelain"),
+            "",
+            set(),
+            set(),
+            id="no-content-behind-options",
+        ),
+        pytest.param(
+            ("git", "worktree", "list", "--porcelain"),
+            "",
+            set(),
+            set(),
+            id="worktree-list",
+        ),
+        pytest.param(
+            ("git", "worktree", "add", "--detach", "/elsewhere", "HEAD"),
+            "",
+            {"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"},
+            {WHOLE_INDEX},
+            id="worktree-add-checks-files-out",
+        ),
+        pytest.param(
+            ("git", "log", "--name-only", "--", "docs"), "", set(), set(), id="history"
+        ),
+        pytest.param(("/usr/bin/cat", ".git/HEAD"), "", set(), set(), id="not-git"),
+    ],
+)
+def test_a_file_git_read_at_a_revision_is_a_file_the_run_read(
+    tmp_path, argv, cwd, files, tree
+):
+    touched = trace.Touched(head_reads={trace.Start(argv, f"{tmp_path}{cwd}")})
+    tracked = frozenset({"docs/a.md", "k8s/b.yml", "k8s/c/d.yml"})
+
+    row = record.reduce(touched, set(), tmp_path, tracked)
+
+    assert (row.files, row.tree) == (files, tree)
 
 
 def test_one_whole_index_read_outweighs_every_narrow_one(tmp_path):

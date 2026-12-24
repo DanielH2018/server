@@ -28,7 +28,7 @@ from pathlib import Path
 from dev.affected_lib import pathspec, trace, traced_pytest
 from dev.affected_lib.table import Missing, Row, Table, parent_dirs
 from lib.facts.citations import tracked_files
-from lib.git import git
+from lib.git import git_stdout
 
 MODULE_TIMEOUT_SECONDS = 300
 _PYTEST_NO_TESTS_COLLECTED = 5
@@ -57,6 +57,10 @@ def reduce(
     A missing path with a byte that is not UTF-8 is dropped: `json.dumps` writes its
     surrogate as a lone `\\udcXX` escape, which strict JSON parsers reject, and git reports
     no change name such a row could match.
+
+    A tracked file a git command could have read at a revision counts as a file the run
+    resolved. Its pathspec joins the row's `tree` too, so a path added later that matches it
+    selects the module.
 
     A missing path under a tracked file is recorded as that file: the path can only come to
     exist once the file becomes a directory, and that change adds a path below the file.
@@ -103,16 +107,23 @@ def reduce(
         if path and path not in tracked and _is_utf8(path)
         if (kept := recorded_as(path))
     }
+    at_revision = pathspec.read_at_revision(touched.head_reads, root)
     return Row(
-        files=frozenset(tracked.intersection(reads)),
+        files=frozenset(
+            path
+            for path in tracked
+            if path in reads or any(spec.matches(path) for spec in at_revision)
+        ),
         dirs=frozenset(tracked_dirs.intersection(relative(path) for path in listed)),
         missing=Missing.of(missing),
-        tree=pathspec.listed_by(touched.index_reads, root),
+        tree=pathspec.collapsed(
+            pathspec.listed_by(touched.index_reads, root) | at_revision
+        ),
     )
 
 
 def record_module(
-    module: str, repo: Path, tracked: frozenset[str], git_index: str
+    module: str, repo: Path, tracked: frozenset[str], git_dir: str
 ) -> Row | str:
     """Trace `module`'s own pytest run and return its row, or the reason it has none.
 
@@ -145,7 +156,7 @@ def record_module(
         if _SKIPPED.search(summary):
             return "skipped a test on this host"
         with log.open(errors="surrogateescape") as lines:
-            touched = trace.parse(lines, str(repo), git_index)
+            touched = trace.parse(lines, str(repo), git_dir)
         harness = traced_pytest.harness_only(
             listings.read_text() if listings.exists() else ""
         )
@@ -176,12 +187,10 @@ def refresh(
         The modules recorded, and for each refused module the reason it has no row.
     """
     tracked = tracked_files(repo)
-    git_index = (
-        git("rev-parse", "--absolute-git-dir", cwd=repo).stdout.strip() + "/index"
-    )
+    git_dir = git_stdout("rev-parse", "--absolute-git-dir", cwd=repo)
 
     def one(module: str) -> Row | str:
-        return record(module, repo, tracked, git_index)
+        return record(module, repo, tracked, git_dir)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(one, queue))

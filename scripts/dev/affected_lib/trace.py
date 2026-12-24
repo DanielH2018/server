@@ -11,8 +11,10 @@ Three kinds of touch come back, because a change reaches a test in three ways:
 - `listed`: a directory whose entries a process read. Adding or removing an entry can change
   the test.
 
-It also keeps how each process that read git's index was started, so `pathspec.py` can tell
-which paths that read could have listed.
+It also keeps how each process that read git's index or `HEAD` was started, so `pathspec.py`
+can tell which paths that read could have reached. A git command opens `HEAD` to find its
+repository, whatever revision it then reads, and it takes file content at a revision from the
+object store, where no syscall names the path.
 
 A relative path is resolved against the directory `strace -y` prints for `AT_FDCWD`. The older
 syscalls that take no directory descriptor (`stat`, `open`, `access`) use the working directory
@@ -113,6 +115,7 @@ class Touched:
         root_pid: The first process in the log, which is the traced command itself.
         index_reads: How each process that resolved the index was started, None for a
             process the log shows starting no program.
+        head_reads: The same for each process that resolved `HEAD`.
     """
 
     reads: set[str] = field(default_factory=set)
@@ -120,6 +123,7 @@ class Touched:
     listed: dict[int, set[str]] = field(default_factory=dict)
     root_pid: int | None = None
     index_reads: set[Start | None] = field(default_factory=set)
+    head_reads: set[Start | None] = field(default_factory=set)
 
 
 def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
@@ -139,16 +143,21 @@ def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
         yield pid, rest, True
 
 
-def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
+def parse(lines: Iterable[str], start_dir: str, git_dir: str = "") -> Touched:
     """Collect every path the traced tree touched.
 
     Args:
         lines: The lines of an `strace -f -y` log written with `-o`, so each starts with a
             process id.
         start_dir: The working directory the traced command started in.
-        index: The absolute path of git's index, whose readers `index_reads` describes.
+        git_dir: The checkout's absolute git directory, which holds the `index` and `HEAD`
+            whose readers `index_reads` and `head_reads` describe.
     """
     touched = Touched()
+    readers = {
+        f"{git_dir}/index": touched.index_reads,
+        f"{git_dir}/HEAD": touched.head_reads,
+    }
     cwd: dict[int, str] = {}
     started: dict[int, Start] = {}
     # Started processes whose cwd no strace annotation has confirmed yet.
@@ -228,6 +237,6 @@ def parse(lines: Iterable[str], start_dir: str, index: str = "") -> Touched:
                 unconfirmed.add(pid)
             elif name == "execveat":
                 started[pid] = Start(None, base)
-            if path == index:
-                touched.index_reads.add(started.get(pid))
+            if path in readers:
+                readers[path].add(started.get(pid))
     return touched
