@@ -117,6 +117,10 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
+    # DECIDED: no `workload.restart_in_place`, so a daemon that keeps exiting takes the MCP
+    # server out of its Service. Its lasting exit is for notes missing from /vault, where the
+    # server would answer from that part-empty copy and accept writes that reach no device. The
+    # loop would also hold the restart count at 0, which K8sContainerCrashLooping reads.
     livesync_cli = {
         "name": "livesync-cli",
         "image": cli_image,
