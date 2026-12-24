@@ -1,4 +1,4 @@
-"""Authelia's sessions live in redis, and three things have to hold for that to be true.
+"""Authelia's sessions live in redis, and the store keeps them across its own restart.
 
 Without a `session.redis` block Authelia's provider is IN-MEMORY — v4.39.21's own
 `config.template.yml` says "Memory is the provider unless redis is defined" — so every roll of
@@ -6,8 +6,7 @@ the Deployment destroys every session, remember-me ones included. That is not vi
 green deploy, a healthy pod or a 302: the pod is Ready either way and the redirect fires in the
 forward-auth middleware before the backend is reached.
 
-Three invariants, each a predicate with a passing and a rejecting input, then applied to the
-real rendered manifests behind a non-vacuity assertion:
+The invariants, checked against the real rendered manifests behind a non-vacuity assertion:
 
 - **The provider is redis, addressed at the Service name.** A `session.redis` block that points
   somewhere else fails at startup rather than at render.
@@ -17,7 +16,11 @@ real rendered manifests behind a non-vacuity assertion:
 - **`authelia-redis` restarts on its own Secret only.** Its pod names no ConfigMap or
   Secret but `authelia-redis`. Its `checksum/restart` then moves when the redis
   password or redis.conf does, and never on a portal config change, which would roll
-  the session store several times a day and destroy the sessions this setup exists to keep.
+  the session store, and stop sign-in while the new pod starts, several times a day.
+- **The store persists.** The data volume is a claim the redis group can write, the config
+  saves it, and a failed save refuses no write.
+- **A damaged dump never blocks sign-in.** The init container renames a dump redis would exit
+  on, and keeps every other one.
 """
 
 import pytest
@@ -25,6 +28,7 @@ from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
+from lib.proc_testing import fake_bin, run
 from renderer.renderer_lib.restart import pod_references, pod_template
 
 REDIS_PORT = 6379
@@ -145,7 +149,7 @@ def test_the_rendered_redis_pod_reads_only_its_own_secret():
     )
     assert redis_reads_only_its_own_secret(found[0]), (
         f"the {REDIS_SERVICE} pod names {sorted(found[0])}; every input it names moves its "
-        f"checksum/restart, so a portal ConfigMap or Secret here logs everyone out on a "
+        f"checksum/restart, so a portal ConfigMap or Secret here stops sign-in on a "
         f"portal config change"
     )
 
@@ -333,3 +337,68 @@ def test_the_wait_runs_last_among_the_init_containers(authelia_pod_spec):
         f"{WAIT_INIT} must run last; got {names!r}. Ahead of CrowdSec's seeding it would hold "
         f"the network wait and the local copies in the wrong order"
     )
+
+
+@pytest.fixture(scope="module")
+def redis_pod():
+    """The rendered redis pod spec and the redis.conf it mounts."""
+    pod, conf = None, None
+    for role, _tpl, doc in rendered_docs():
+        name = (doc.get("metadata") or {}).get("name")
+        if role != "authelia" or name != REDIS_SERVICE:
+            continue
+        if doc.get("kind") == "Deployment":
+            pod = doc["spec"]["template"]["spec"]
+        elif doc.get("kind") == "Secret":
+            conf = doc["stringData"]["redis.conf"]
+    assert pod and conf, f"no rendered {REDIS_SERVICE} Deployment and Secret"
+    return pod, conf
+
+
+def test_the_store_writes_its_data_to_a_claim_its_group_owns(redis_pod):
+    pod, _conf = redis_pod
+    volume = next(v for v in pod["volumes"] if v["name"] == "redis-data")
+    assert volume["persistentVolumeClaim"]["claimName"] == "authelia-redis-data"
+    group = pod["containers"][0]["securityContext"]["runAsGroup"]
+    assert pod["securityContext"]["fsGroup"] == group
+
+
+def test_the_store_saves_and_never_refuses_a_write_over_a_failed_save(redis_pod):
+    pod, conf = redis_pod
+    mounts = pod["containers"][0]["volumeMounts"]
+    data = next(m["mountPath"] for m in mounts if m["name"] == "redis-data")
+    assert {
+        f"dir {data}",
+        "save 60 1",
+        "stop-writes-on-bgsave-error no",
+        "shutdown-on-sigterm force",
+    } <= set(conf.splitlines())
+
+
+def run_dump_check(pod, tmp_path, checker_exit):
+    """Run the rendered init script on `tmp_path`, with a stub checker that exits `checker_exit`.
+
+    A `checker_exit` of None leaves the checker out of PATH.
+    """
+    script = pod["initContainers"][0]["command"][-1].replace("/data", str(tmp_path))
+    stubs = {}
+    if checker_exit is not None:
+        stubs["redis-check-rdb"] = f"echo checker-output\nexit {checker_exit}\n"
+    bin_dir = fake_bin(tmp_path / "bin", **stubs)
+    (bin_dir / "mv").symlink_to("/bin/mv")
+    (tmp_path / "dump.rdb").write_text("dump")
+    # Only the stubs on PATH, so a checker installed on this machine is not found.
+    return run(["/bin/sh", "-c", script], env={"PATH": str(bin_dir)}, check=True)
+
+
+def test_a_damaged_dump_is_set_aside_and_the_checker_stays_quiet(redis_pod, tmp_path):
+    proc = run_dump_check(redis_pod[0], tmp_path, checker_exit=1)
+    assert not (tmp_path / "dump.rdb").exists()
+    assert (tmp_path / "dump.rdb.damaged").exists()
+    assert "checker-output" not in proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("checker_exit", [0, None], ids=["sound", "no-checker"])
+def test_a_dump_without_a_damaged_verdict_is_kept(redis_pod, tmp_path, checker_exit):
+    run_dump_check(redis_pod[0], tmp_path, checker_exit)
+    assert (tmp_path / "dump.rdb").exists()

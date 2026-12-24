@@ -43,6 +43,7 @@ _KNOWN_CLAIMS = {
     ("homelab", "loki-homelab-data"): ("longhorn-nobackup", "5Gi"),
     ("homelab", "jellyfin-config"): ("longhorn", "8Gi"),
     ("homelab", "authelia-config"): ("longhorn", "1Gi"),
+    ("homelab", "authelia-redis-data"): ("longhorn-nobackup", "1Gi"),
     ("homelab", "crowdsec-db"): ("longhorn", "1Gi"),
     ("homelab", "pihole-etc"): ("longhorn-nobackup", "2Gi"),
     ("homelab", "livesync-data"): ("longhorn", "2Gi"),
