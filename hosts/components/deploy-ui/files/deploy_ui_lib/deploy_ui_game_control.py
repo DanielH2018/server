@@ -108,8 +108,8 @@ class GameControl:
             Unavailable: the unit imported no such credential.
         """
         missing = (
-            "the games token is not loaded: the operator stores `games_panel_token` "
-            "and runs `host_secrets.py sync daniel-box`"
+            "the games token is not loaded: the operator stores it with "
+            "`secret.py set games_panel_token` and lands the change"
         )
         if self.cfg.credentials_dir is None:
             raise Unavailable(missing)
