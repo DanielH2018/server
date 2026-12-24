@@ -21,8 +21,8 @@ alert rules are `k8s/roles/observability/files/rules/smart.yaml`.
   `DriveReadingsFrozen` catches it through bytes written, which a drive in use always moves.
 - **It reads `/dev/nvme0` only** (`k8s/roles/smartctl-exporter/builder.py:DEVICE`). A scan would
   also open Longhorn's iSCSI disks. A second drive needs its own `--smartctl.device`.
-- **The `smartctl` job sets `instance` to the node name and no `origin`**, so it adds nothing to
-  the `origin` count `ScrapeTargetsMissing` reads.
+- **The `smartctl` job sets `instance` to the node name and no `origin`.** An `origin` would let
+  daniel-server's pod hold up the `origin="daniel-server"` floor of `ScrapeTargetsMissing`.
 
 ## Editing
 
