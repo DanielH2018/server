@@ -131,7 +131,10 @@ _NO_READINESS = {
     (
         "vault-mcp",
         "livesync-cli",
-    ): "a sync daemon that serves nothing, so no Service routes to it",
+    ): "a sync daemon with no endpoint to probe. The Service does route to its pod, and a daemon "
+    "that keeps exiting takes the MCP server out of it on purpose: the server would answer from "
+    "a stale or part-empty vault and accept writes that reach no device. "
+    "K8sContainerCrashLooping reports it",
 }
 
 
