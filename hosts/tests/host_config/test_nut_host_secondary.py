@@ -21,6 +21,8 @@ Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 
 import re
 
+import pytest
+
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -30,6 +32,7 @@ from lib.estate import shared_vars
 from lib.json_types import as_list, as_object
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
+from renderer.renderer_lib import host as host_mode
 
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
@@ -53,8 +56,6 @@ def daniel_box_package(tmp_path):
     The real `secrets/hosts/daniel-box.sops.yaml` is operator-written, so the render
     reads a placeholder here; only the rendered templates are under test.
     """
-    from renderer.renderer_lib import host as host_mode
-
     (tmp_path / "daniel-box.sops.yaml").write_text("placeholder: ENC[AES256_GCM,x]\n")
     return host_mode.render_host("daniel-box", sops_dir=tmp_path)
 
@@ -83,6 +84,23 @@ def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
     ]
     assert len(monitor) == 1, f"expected one MONITOR line, got {monitor}"
     assert monitor[0].split()[1] == f"apc-ups@{pin}"
+
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_a_ups_last_seen_in_alarm_or_off_is_not_presumed_dead(tmp_path, host):
+    """upsmon's defaults power a host off at once when upsd goes away after either status.
+
+    A restart of the nut pod drops the connection, so a worn-battery alarm would power off both
+    nodes with mains on.
+    """
+    if host == "daniel-box":
+        package = daniel_box_package(tmp_path)
+    else:
+        package = host_mode.render_host(host)
+    template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
+    directives = package.files[template][0].decode().splitlines()
+    assert "ALARMCRITICAL 0" in directives
+    assert "OFFDURATION -1" in directives
 
 
 def test_daniel_boxs_watchdog_unit_loads_no_credential(tmp_path):

@@ -17,6 +17,15 @@ HOSTSYNC 15
 DEADTIME 15
 POWERDOWNFLAG /etc/killpower
 
+# DECIDED: a UPS last seen in ALARM or OFF is not presumed dead when upsd goes away. upsmon's
+# defaults presume it at once, with no DEADTIME, so a restart of the nut pod while the UPS flags a
+# worn battery would power off both nodes with mains on. A host that is still running proves the
+# outlets are not off. A UPS last seen on battery still powers the host off within about 20 s.
+# upsmon has no setting for the same rule on CAL and BYPASS, which the pod's driver never reports for
+# this UPS. Evidence in k8s/roles/nut/CLAUDE.md, *When upsd goes away*.
+ALARMCRITICAL 0
+OFFDURATION -1
+
 NOTIFYMSG ONBATT "UPS %s on battery (host secondary)"
 NOTIFYMSG LOWBATT "UPS %s battery is low (host secondary)"
 NOTIFYMSG SHUTDOWN "Host auto-shutdown initiated by UPS %s"
