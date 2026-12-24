@@ -27,8 +27,9 @@
 # every hour, which reads the limits the kernel holds for each user and fails its unit when one is
 # over the cap. SystemdUnitsFailed pages for the failed unit.
 #
-# daniel-pi does not list this component; the operator's rulings cover daniel-box and
-# daniel-server. hosts/tests/host_config/test_tmp_user_quota.py holds the options and the record.
+# Only daniel-box lists this component: daniel-server keeps /tmp on disk
+# (hosts/components/tmp-on-disk). hosts/tests/host_config/test_tmp_user_quota.py holds the
+# options and the record.
 #
 # REVERSE: dropping this component makes dpkg remove its files. The next boot mounts /tmp without
 # the cap, leaves system users no limit on /dev/shm, and gives `sys_user` systemd's 80% of each.

@@ -103,7 +103,8 @@ measurement per plane.
   The planes are `user.slice` (the fleet), `kubepods.slice` and `system.slice`. On
   2026-11-22 that sum came within 0.6 GiB of `MemTotal - MemAvailable` on both hosts.
   Page cache counts as available.
-- **A file under `/tmp` does not count as available.** `/tmp` is a tmpfs, so its files are
+- **A file under a tmpfs `/tmp` does not count as available.** daniel-box mounts `/tmp` as a
+  tmpfs, and daniel-server keeps it on disk. A tmpfs holds its files in
   shared memory. The cgroup reports them as `file`, but `MemAvailable` leaves them out, and
   they leave RAM only through swap. On 2026-12-10 daniel-box fell to 2.8 GiB from 15:05 to
   15:45 UTC. `node_memory_Shmem_bytes` rose 5.3 GiB over its baseline in that window.

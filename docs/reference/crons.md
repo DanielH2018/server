@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-24 18:17 UTC
-generated_sha: 54c7cf849
+generated_at: 2026-12-24 22:04 UTC
+generated_sha: a246fbbd6
 ---
 
 !!! warning "Generated file — do not edit"
@@ -80,7 +80,7 @@ generated_sha: 54c7cf849
 | homelab-secret-rotation-audit.timer | `OnCalendar=*-*-* 08:30:00` | daniel-box | `ubuntu` | read the script | `hosts/components/secret-rotation/units/homelab-secret-rotation-audit.timer` |
 | homelab-sync-artifacts.timer | `OnCalendar=*-*-* *:00/5:00` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/units/homelab-sync-artifacts.timer.j2` |
 | homelab-systemd-units.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi, daniel-server | `root` | read the script | `hosts/components/host-maintenance/units/homelab-systemd-units.timer` |
-| homelab-tmp-quota-check.timer | `OnCalendar=*-*-* *:25:00` | daniel-box, daniel-server | `root` | read the script | `hosts/components/tmp-quota/units/homelab-tmp-quota-check.timer` |
+| homelab-tmp-quota-check.timer | `OnCalendar=*-*-* *:25:00` | daniel-box | `root` | read the script | `hosts/components/tmp-quota/units/homelab-tmp-quota-check.timer` |
 | homelab-ucf-dist.timer | `OnCalendar=hourly` | daniel-box, daniel-pi, daniel-server | `root` | read the script | `hosts/components/host-maintenance/units/homelab-ucf-dist.timer` |
 | homelab-updater-poll.timer | `OnBootSec=15min, OnUnitActiveSec=15min` | daniel-pi | `root` | read the script | `hosts/components/pi-updater-poll/units/homelab-updater-poll.timer` |
 | homelab-updater.timer | `OnBootSec=5min, OnUnitActiveSec=5min` | daniel-box, daniel-server | `root` | read the script | `hosts/packages/homelab-updater/package.yml` |
