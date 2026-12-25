@@ -424,9 +424,9 @@ name = "Ratchet allowlist entries match their files"
 entry = "uv run --frozen python scripts/dev/tighten_ratchets.py --tighten"
 language = "system"
 pass_filenames = false
-# Any Python file can be the one that shrank, and the lists too, so a hand edit that raises an entry
-# is pulled back down.
-files = "(\\.py|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt)$"
+# Any file that can hold a comment can be the one that shrank, and the lists too, so a hand edit that
+# raises an entry is pulled back down.
+files = "(\\.(py|ya?ml|j2|jinja|sh|toml|conf|alloy)|^tests/repo/(monkeypatch|copied_tests|long_rulings)_allowlist\\.txt)$"
 
 # Lint the fact citations in any CLAUDE.md section this branch touched, against origin/master
 # (`tests/repo/docs/test_every_section_lints_clean.py` holds every section at every commit;

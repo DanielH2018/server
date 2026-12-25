@@ -1,9 +1,9 @@
-"""The two ratchets themselves, and the census of the tree that feeds them.
+"""The three ratchets themselves, and the census of the tree that feeds them.
 
 `_ratchet.py` and `_ratchet_patches.py` hold the pure half — the allowlist parser, the two
-comparisons and the patch counter. This module is the impure half that reads the working tree: the
-monkeypatch counts and the copied-test counts. It sits beside the
-pure module rather than inside the test module so the `--tighten` writer
+comparisons and the patch counter, and `_ratchet_rulings.py` measures a `DECIDED:` note. This
+module is the impure half that reads the working tree: the monkeypatch counts, the copied-test
+counts and the long-note counts. It sits beside the pure module rather than inside the test module so the `--tighten` writer
 (`scripts/dev/tighten_ratchets.py`) imports the SAME census the ratchet asserts on.
 Importing a `test_*.py` from a script would work under pytest and nowhere else.
 
@@ -18,6 +18,7 @@ from pathlib import Path
 from _helpers import REPO, is_test_file
 from _ratchet import Ratchet
 from _ratchet_patches import count_module_patches, first_party_module_names
+from _ratchet_rulings import long_rulings
 from dev.duplicate_tests import duplicate_groups, tracked_test_sources
 from lib.proc_testing import run
 
@@ -45,6 +46,17 @@ COPIES = Ratchet(
     remedy=(
         "`uv run python scripts/dev/duplicate_tests.py` names each group. Parametrize the "
         "copies into one test, or make the shared check one census row."
+    ),
+)
+
+RULINGS = Ratchet(
+    path=HERE / "long_rulings_allowlist.txt",
+    unit="`DECIDED:` notes over 3 lines",
+    remedy=(
+        "Keep the choice and one reason, and the note's opening words. In a sample of 21 "
+        "longer notes, 11 held a false supporting detail, because nothing fails when the thing "
+        "it describes changes. Put a guard in a test whose message gives the reason, and "
+        "evidence in the commit message, where `scripts/dev/why.py <file>:<line>` finds it."
     ),
 )
 
@@ -98,4 +110,18 @@ def copied_test_counts(sources: Mapping[str, str] | None = None) -> dict[str, in
     for group in duplicate_groups(sources):
         for node_id in group:
             counts[node_id.split("::", 1)[0]] += 1
+    return counts
+
+
+def long_ruling_counts() -> dict[str, int]:
+    """Repo-relative path -> how many of its `DECIDED:` notes are too long, Markdown left out.
+
+    Zeros are in the mapping for the reason `monkeypatch_counts` gives. Only a file `git grep`
+    finds the marker in is read, so a binary file never is.
+    """
+    counts = {rel: 0 for rel in tracked_files() if not rel.endswith(".md")}
+    holding = run(["git", "grep", "-lzI", "DECIDED:"], cwd=REPO, check=True).stdout
+    for rel in filter(None, holding.split("\0")):
+        if rel in counts:
+            counts[rel] = long_rulings((REPO / rel).read_text(errors="replace"))
     return counts
