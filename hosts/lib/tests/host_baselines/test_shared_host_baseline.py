@@ -27,14 +27,13 @@ SSHD_D = "/etc/ssh/sshd_config.d"
 APT_LOCAL = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
 JOURNALD = "/etc/systemd/journald.conf.d/50-homelab.conf"
 UNITS = "/usr/lib/systemd/system"
-# Docker runs only on the Pi and fwupd only on daniel-box. The Pi's AIDE scan outgrew its memory
+# fwupd runs only on daniel-box. The Pi's AIDE scan outgrew its memory
 # and reset the board, so it has none.
 TIMER_HOSTS = {
     "homelab-apt-autoremove.timer": set(HOSTS),
     "homelab-dpkg-purge.timer": set(HOSTS),
     "homelab-reboot.timer": set(HOSTS),
     "homelab-rkhunter-check.timer": set(HOSTS),
-    "homelab-docker-prune.timer": {"daniel-pi"},
     "homelab-aide-check.timer": CLUSTER_HOSTS,
     "homelab-firmware-update.timer": {"daniel-box"},
 }

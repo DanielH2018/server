@@ -131,13 +131,9 @@ def test_workloads_without_an_explicit_namespace_take_the_default():
 
 
 def test_resolver_returns_none_for_a_tag_that_is_not_a_k8s_role():
-    """`config` is a block tag; glances and autoheal run only on daniel-pi.
-
-    None sends run_health down the guess-the-name path, which is what lets --docker reach the Pi.
-    """
+    """`config` is a block tag; None sends run_health down the guess-the-name path."""
     assert health.role_workload_targets("config", _DEFAULT_NS) is None
-    assert health.role_workload_targets("glances", _DEFAULT_NS) is None
-    assert health.role_workload_targets("autoheal", _DEFAULT_NS) is None
+    assert health.role_workload_targets("no-such-role", _DEFAULT_NS) is None
 
 
 def test_resolver_respects_the_validators_skip_roles():

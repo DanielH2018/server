@@ -37,7 +37,6 @@ def estate(tmp_path: Path) -> Estate:
         yaml.safe_dump(
             {
                 "has_fwupd": True,
-                "compose_services": [{"name": "wg"}],
             }
         )
     )

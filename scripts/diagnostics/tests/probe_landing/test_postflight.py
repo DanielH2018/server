@@ -20,7 +20,7 @@ from lib import observability
 
 def resolve_services(monkeypatch, resolve):
     """Answer every ClusterIP lookup with `resolve(name, cluster)`."""
-    monkeypatch.setattr(postflight.health_docker, "resolve_service_ip", resolve)
+    monkeypatch.setattr(postflight.cluster_ip, "resolve_service_ip", resolve)
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +48,7 @@ def stub_host(monkeypatch):
 
 
 # The unstubbed resolver, taken before the autouse fixture replaces it.
-real_resolve_service_ip = postflight.health_docker.resolve_service_ip
+real_resolve_service_ip = postflight.cluster_ip.resolve_service_ip
 
 
 def respond(monkeypatch, status, body=""):
@@ -200,27 +200,19 @@ def test_an_unreachable_jellyfin_skips_too(monkeypatch):
     assert postflight.check_jellyfin_key()[0] == postflight.SKIP
 
 
-def test_the_resolver_reads_a_clusterip_not_a_docker_bridge_ip(monkeypatch):
-    """Docker is gone from both cluster nodes, so a bridge-IP lookup raises FileNotFoundError.
-
-    A bridge-IP lookup would make every check reaching a workload directly report the
-    FileNotFoundError as the check's own result.
-    """
+def test_the_resolver_reads_the_services_clusterip(monkeypatch):
     seen = []
-    monkeypatch.setattr(
-        postflight.health_docker.core, "k8s_namespace", lambda: "homelab"
-    )
+    monkeypatch.setattr(postflight.cluster_ip.core, "k8s_namespace", lambda: "homelab")
 
     class Result:
         returncode, stdout, stderr = 0, "10.43.0.9\n", ""
 
     monkeypatch.setattr(
-        postflight.health_docker,
+        postflight.cluster_ip,
         "kubectl",
         lambda cluster, *args, **kw: (seen.append(args), Result())[1],
     )
     assert real_resolve_service_ip("sonarr") == "10.43.0.9"
-    assert "docker" not in seen[0]
     assert "service" in seen[0]
 
 

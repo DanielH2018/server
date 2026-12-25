@@ -684,9 +684,9 @@ that role fails its `pi-peer-backup-verify` gate.
     `AllowGroups ssh-users` otherwise locks out `ubuntu` and `pi-peer-backup`.
 
 5. To let the first package decrypt its secrets, add the new key to the `daniel-pi` line of
-    `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** `compose-run`
-    refuses to start the project without `compose.env`, and `homelab-secrets` cannot write that
-    file until the package carries ciphertext for this key.
+    `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** The
+    backup VPN does not start without its config, and `homelab-secrets` cannot write that file
+    until the package carries ciphertext for this key.
 
     Each secret the Pi reads has its own file, and `secret.py set` encrypts it to both keys on that
     line. On daniel-box, from the repo root, encrypt every file that the old key opens again. The
@@ -713,18 +713,17 @@ that role fails its `pi-peer-backup-verify` gate.
     sudo sh /boot/firmware/bootstrap-host.sh daniel-pi
     ```
 
-7. To start the Compose project and move `/var/log` to RAM, reboot the Pi. Script step 6 only
-    installs the Docker engine, and `log2ram` mounts only at boot. After the reboot, check each:
+7. To move `/var/log` to RAM, reboot the Pi, because `log2ram` mounts only at boot. After the
+    reboot, check each:
 
     ```bash
     findmnt /var/log
     ls /var/lib/rkhunter/db/rkhunter.dat
-    systemctl is-active homelab-wireguard.service homelab-compose.service
-    sudo docker ps
+    systemctl is-active homelab-wireguard.service
     ```
 
-    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, `systemctl is-active` prints
-    `active` twice, and `docker ps` lists `autoheal` and `docker-proxy-lifecycle` running.
+    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, and `systemctl is-active` prints
+    `active`.
     The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
 8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the

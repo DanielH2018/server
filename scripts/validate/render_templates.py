@@ -5,9 +5,6 @@
 breaks its output passes them and first fails on a host. Each family renders with stubbed
 variables, so no SOPS access is needed, then checks the output with the tool that reads it:
 
-  compose  each Pi `compose_services` entry's compose.yaml.j2: YAML, the `$$` escapes, the
-           watchtower labels, cap_drop, no-new-privileges and digest pins
-           (`render_lib/compose.py`)
   shell    every `*.sh.j2` under k8s/roles/ and hosts/components/: `bash -n` and shellcheck,
            failing closed without shellcheck (`render_lib/shell.py`)
   units    every systemd unit template and every unit the host packages emit:
@@ -39,7 +36,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from lib.cli_help import answer_help
-from validate.render_lib import compose, k8s, setup_plane, shell, units
+from validate.render_lib import k8s, setup_plane, shell, units
 from validate.validate_lib.ok_lines import ok_printer
 
 Run = Callable[[Callable[[str], None]], tuple[int, int]]
@@ -74,29 +71,20 @@ _SHARED = (
 # A k8s role's defaults, which a render of any of the role's templates layers in.
 _ROLE_DEFAULTS = r"k8s/roles/[^/]+/defaults/main\.yml"
 
-# The Pi's compose trees, which only the compose family and the host package render read.
-_COMPOSE_TREES = "pi-compose/services/"
-
 
 def _family(run: Run, own: str) -> Family:
     return Family(run, re.compile(rf"^({_SHARED}|{own})$"))
 
 
 FAMILIES: dict[str, Family] = {
-    "compose": _family(
-        compose.run,
-        rf"hosts/components/{_COMPOSE_TREES}.*|scripts/validate/render_lib/compose\.py",
-    ),
     "shell": _family(
         shell.run,
-        rf"hosts/components/(?!{_COMPOSE_TREES}).*|hosts/[^/]+/package\.yml"
+        r"hosts/components/.*|hosts/[^/]+/package\.yml"
         rf"|k8s/roles/.*\.sh\.j2|{_ROLE_DEFAULTS}"
         r"|scripts/validate/(validate_lib/(shell_lint|host_specs)|render_lib/shell)\.py",
     ),
-    # DECIDED: every file under hosts/, so a compose-template-only commit runs units too. The
-    # family renders every host package, and the daniel-pi package renders the compose trees
-    # under the host renderer's own secret rules, which the compose family does not apply. A
-    # package unit may also be a static file.
+    # Every file under hosts/: the family renders every host package, and a package unit may be a
+    # static file.
     "units": _family(
         units.run,
         rf"hosts/.*|k8s/roles/.*\.(service|timer|socket|rules)\.j2|{_ROLE_DEFAULTS}"
@@ -104,7 +92,7 @@ FAMILIES: dict[str, Family] = {
     ),
     "setup": _family(
         setup_plane.run,
-        rf"hosts/components/(?!{_COMPOSE_TREES}).*\.(j2|yml)|secrets/secret_rotation\.yml"
+        r"hosts/components/.*\.(j2|yml)|secrets/secret_rotation\.yml"
         r"|scripts/validate/(validate_lib/host_specs|render_lib/setup_plane)\.py",
     ),
     # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from

@@ -268,9 +268,7 @@ SCRAPE_PROPERTIES = (
             ("observability", _job(_PI_PROBE_TARGET, target_timeout="30s")),
         ),
         min_matches=10,
-        must_find=frozenset(
-            {"node-pi", "dockerd-pi", "containerd-pi", "blackbox-extra"}
-        ),
+        must_find=frozenset({"node-pi", "blackbox-extra"}),
     ),
     Property(
         name="prometheus-admits-the-soak-job",

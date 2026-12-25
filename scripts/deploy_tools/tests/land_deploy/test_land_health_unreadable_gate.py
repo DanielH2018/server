@@ -39,7 +39,7 @@ def _unreadable_landing(landing, stderr="no available server\n"):
             stderr=stderr,
         )
 
-    tools = health_gate.GateTools(run=run, tag_platforms=lambda tag, host_vars: {"k8s"})
+    tools = health_gate.GateTools(run=run)
     ln.tools = replace(
         ln.tools,
         gate=lambda tags, cwd=None: health_gate.gate(tags, tools=tools, cwd=cwd),

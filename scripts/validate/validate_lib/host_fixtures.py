@@ -6,7 +6,7 @@ the fixture homelab-daniel-pi in three versions, rendered by the real renderer f
 `hosts/lib/tests/container/fixture/`, a fourth, `sealed`, that carries `secrets-unit`
 (H4.1c), and a fifth, `conffile`, whose line-arm edit lands in another package's conffile; a
 homelab-updater whose unit changes; a copy of the real homelab-daniel-pi whose drop-in on the updater's timer changes; the real homelab-daniel-pi
-rendered with its container-recovery timer disarmed; and the apt repository, in
+rendered with its SD-health timer's enable link dropped; and the apt repository, in
 suite `homelab`, that serves a chosen set of them. `publish` signs that repository's `InRelease`
 with a throwaway ed25519 key, generated once per process, and writes the key's public keyring
 into the repository as TEST_KEYRING. The test image's source names that keyring in
@@ -14,7 +14,6 @@ into the repository as TEST_KEYRING. The test image's source names that keyring 
 """
 
 import atexit
-import dataclasses
 import functools
 import hashlib
 import os
@@ -27,9 +26,6 @@ from datetime import datetime, timedelta
 from email.utils import formatdate
 from pathlib import Path
 
-from lib.estate import REPO_INVENTORY, Inventory
-from lib.inventory_lists import host_vars_file
-from lib.render_guard import copy_host_files
 from lib.repo_paths import REPO, SECRETS
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib.scratch import SCRATCH_ROOT
@@ -45,8 +41,7 @@ KEYRING = "/usr/share/keyrings/homelab-archive-keyring.gpg"
 UNIT_DIR = "/usr/lib/systemd/system"
 UNIT_CHANGE = "Environment=HOMELAB_FIXTURE=unit-changed"
 DROPIN = f"{UNIT_DIR}/{UPDATER}.timer.d/50-homelab.conf"
-RECOVERY_FLAG = "optimize_pi_recovery_restart_enabled"
-RECOVERY_TIMER = "homelab-pi-recovery.timer"
+DISARMED_TIMER = "homelab-pi-gz-integrity.timer"
 # The real Pi drop-in's daily time, and the one its changed copy fires at instead.
 DROPIN_MINUTE = "03:05:00"
 DROPIN_CHANGED = "03:10:00"
@@ -132,29 +127,27 @@ def pi_dropin_variant(head: Path, out: Path) -> Path:
     return directory
 
 
-def disarmed_inventory(directory: Path) -> Inventory:
-    """The repo's inventory with daniel-pi's container-recovery timer disarmed, under `directory`.
-
-    The hosts' vars files are copied and the Pi's file gains
-    `optimize_pi_recovery_restart_enabled: false`, the edit an operator makes to disarm it, so a
-    render through this inventory takes the path a real disarm does.
-    """
-    host_vars = copy_host_files(directory / "hosts", REPO_INVENTORY.host_vars)
-    pi = host_vars_file(HOST, host_vars)
-    pi.write_text(pi.read_text() + f"\n{RECOVERY_FLAG}: false\n")
-    return dataclasses.replace(REPO_INVENTORY, host_vars=host_vars)
-
-
 def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
-    """Render the real homelab-daniel-pi with its recovery timer disarmed under `out`; return it.
+    """Render the real homelab-daniel-pi with DISARMED_TIMER's link dropped under `out`; return it.
 
-    `secrets_dir` holds the ciphertext the package carries.
+    The render reads a copy of the hosts tree whose pi-heartbeats component has no enable line
+    for the timer, the edit an operator makes to disarm one. `secrets_dir` holds the ciphertext
+    the package carries.
+
+    Raises:
+        ValueError: the component enables the timer on no line, or on several.
     """
-    with tempfile.TemporaryDirectory() as scratch:
-        package = host_mode.render_host(
-            HOST, inventory=disarmed_inventory(Path(scratch)), secrets_dir=secrets_dir
-        )
-    host_mode.write_packages([package], out)
+    with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
+        hosts = Path(scratch) / "hosts"
+        shutil.copytree(REPO / "hosts", hosts, ignore=shutil.ignore_patterns("tests"))
+        component = hosts / "components" / "pi-heartbeats" / "component.yml"
+        link = f"\n  {DISARMED_TIMER}: timers.target\n"
+        text = component.read_text()
+        if text.count(link) != 1:
+            raise ValueError(f"{component} does not enable {DISARMED_TIMER} once")
+        component.write_text(text.replace(link, "\n"))
+        package = host_mode.render_host(HOST, hosts_root=hosts, secrets_dir=secrets_dir)
+        host_mode.write_packages([package], out)
     return out / package.directory
 
 

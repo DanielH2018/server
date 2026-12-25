@@ -1,8 +1,7 @@
 """A probe that cannot read its source exits TEMP_FAIL (75), never a verdict code.
 
-Exit 1 means the probe looked and saw something bad. A curl that failed, an ssh that never
-reached daniel-pi or a Prometheus query that returned no series is not that: nothing was
-observed, so a caller has to be able to read "retry" off the exit code. Each test stubs only the
+Exit 1 means the probe looked and saw something bad. A curl that failed or a
+Prometheus query that returned no series is not that: nothing was observed, so a caller has to be able to read "retry" off the exit code. Each test stubs only the
 transport (`subprocess.run`, which also carries the SOPS domain read) and drives the real code above it.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_alerts/test_probe_unreadable_source.py
@@ -16,16 +15,14 @@ import pytest
 
 
 from diagnostics import probe
-from diagnostics.probe_lib import core, health_docker, readonly_rbac, vip_placement
-from lib.exit_codes import FAILED, PROBE_NOT_APPLICABLE, TEMP_FAIL, contract
+from diagnostics.probe_lib import core, readonly_rbac, vip_placement
+from lib.exit_codes import TEMP_FAIL, contract
 from _probe_health_fixtures import current_checkout
 from diagnostics.probe_lib import health
 from lib import kubectl
 
 PROBE = "scripts/diagnostics/probe.py"
 CURL_ERROR = "curl: (6) Could not resolve host: prometheus.local.example.test"
-SSH_ERROR = "ssh: connect to host daniel-pi port 22: Connection refused"
-PI_SERVICE = "autoheal"
 
 
 def _exit_code(call):
@@ -37,7 +34,7 @@ def _exit_code(call):
 
 
 def _failing_transport(stderr, returncode):
-    """A `subprocess.run` whose curl or ssh fails; the SOPS domain read still answers."""
+    """A `subprocess.run` whose curl fails; the SOPS domain read still answers."""
 
     def run(argv, *args, **kwargs):
         if argv[0] == "sops":
@@ -99,45 +96,6 @@ def test_an_empty_alerts_result_is_unreadable_not_all_clear(monkeypatch, capsys)
     rc = _exit_code(lambda: probe.main(["monitors"]))
     assert rc == TEMP_FAIL
     assert "Watchdog is not firing" in capsys.readouterr().err
-
-
-def test_an_ssh_failure_under_health_docker_is_not_reported_missing(
-    monkeypatch, capsys
-):
-    assert health_docker.declared_on_pi(PI_SERVICE)
-    monkeypatch.setattr(subprocess, "run", _failing_transport(SSH_ERROR, 255))
-    rc = _exit_code(lambda: probe.main(["health", PI_SERVICE, "--docker"]))
-    captured = capsys.readouterr()
-    assert "MISSING" not in captured.out
-    assert rc == TEMP_FAIL
-    assert "Connection refused" in captured.err
-
-
-@pytest.mark.parametrize(
-    ("name", "code"),
-    [(PI_SERVICE, FAILED), ("definitely-not-a-service", PROBE_NOT_APPLICABLE)],
-)
-def test_a_container_docker_does_not_hold_is_graded_by_the_inventory(
-    monkeypatch, name, code
-):
-    """Docker answered, so a declared service is missing and an undeclared name is a skip."""
-    absent = _failing_transport(f"Error: No such object: {name}", 1)
-    monkeypatch.setattr(subprocess, "run", absent)
-    assert _exit_code(lambda: probe.main(["health", name, "--docker"])) == code
-
-
-def test_unparseable_inspect_output_under_health_docker_is_not_reported_missing(
-    monkeypatch, capsys
-):
-    assert health_docker.declared_on_pi(PI_SERVICE)
-
-    def run(argv, *args, **kwargs):
-        return subprocess.CompletedProcess(argv, 0, "not json at all", "")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    rc = _exit_code(lambda: probe.main(["health", PI_SERVICE, "--docker"]))
-    assert "MISSING" not in capsys.readouterr().out
-    assert rc == TEMP_FAIL
 
 
 def test_readonly_rbac_with_its_control_verbs_refused_is_unreadable():

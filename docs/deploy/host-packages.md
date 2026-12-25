@@ -192,8 +192,7 @@ changes. The grammar and the validations are the docstring of
   run or was refused: read `journalctl -t weekly-restart` on the host, then reboot it.
 - **Start times.** Each time reconcile starts or restarts a unit in steps 2 or 3, it
   records the time of the call and writes it as
-  `homelab_host_unit_started_seconds{host,unit}`. A rule compares it with the unit's own
-  result: `ComposeRestartUnreported` pages a Pi Compose run that wrote nothing (#6342).
+  `homelab_host_unit_started_seconds{host,unit}`.
 - **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts items an arm
   left alone on purpose: UFW rules the floor kept, libvirt objects a running guest still
   references, and users the floor kept.
@@ -360,23 +359,10 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
   repository, a stopped `homelab-apt-repo.service`, a firewall rule, a keyring mismatch and a
   stopped timer all end here. Read `systemctl status homelab-updater.timer` and `journalctl -u
   homelab-updater` on the host. A dead exporter does not fire it: that host's `up` at 0 keeps
-  the rule quiet. A failed run of daniel-pi's `homelab-docker-engine.service` leaves
-  `homelab-updater.timer` masked, and this rule pages that state.
-- **`DockerEnginePinUnapplied`** fires when daniel-pi's `homelab_docker_engine_pending` has
-  read 1 for 26 hours, so no run of `homelab-docker-engine.service` has applied the engine
-  pins. 26 hours is the longest a pin waits for the 00:30 UTC window, plus the unit's 90-minute
-  timeout and the updater run that rewrites the metric. It covers a paused engine timer, a Pi
-  that was off at 00:30, and a run that failed without masking the updater. Read `systemctl
-  status homelab-docker-engine.timer homelab-updater.timer` and `journalctl -u
-  homelab-docker-engine` on the Pi, and `docs/hosts/docker-engine-pins-and-runtime.md`, *How the
-  engine moves*. Once the cause is fixed, unmask and start `homelab-updater.timer` if the run
-  left it masked, then start the unit from a LAN session or wait for the next window.
+  the rule quiet.
 
 Each limit exceeds the longest gap between two of the host's updater fires plus the updater's
-`TimeoutStartSec`, so one failed fetch never pages. A host that ships
-`homelab-docker-engine.timer` also covers the engine run's mask. The run can hold
-`homelab-updater.timer` masked for its whole `TimeoutStartSec` (#6613). daniel-pi's daily 03:05
-fire comes after the 00:30 engine run's worst case, so its limit is one day plus one run.
+`TimeoutStartSec`, so one failed fetch never pages.
 `scripts/renderer/tests/host/test_renderer_host_update_limits.py` fails a limit the host's rendered
 schedule outgrows. The map lists daniel-pi (job `node-pi`, 90000 seconds), added by H3.9c and raised by H3.13 (#6911).
 
@@ -418,9 +404,9 @@ as root on the held host, from a LAN session:
 - `homelab-updater.timer` installs the newest packages and runs reconcile;
 - `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
   about 15 minutes of a publish;
-- `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`, `homelab-pi-recovery.timer`,
-  `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the five heartbeats
-  of `hosts/components/pi-heartbeats/`;
+- `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
+  `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
+  `hosts/components/pi-heartbeats/`;
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
   probe once a minute, as the same user as the heartbeats;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
@@ -451,9 +437,6 @@ starts no updater while `homelab-updater.timer` is masked. `systemctl stop` alon
 it back.
 
 Reconcile never starts or restarts a masked unit, so no later package undoes the mask.
-The Pi's `homelab-docker-engine.service` uses the same lever when it upgrades the engine. It
-masks the timer, waits out a running updater, and unmasks the timer as its last step, unless the
-timer was already masked when the unit started. A failed run leaves the timer masked.
 `HostUpdateStale` fires for the host once its limit passes, which is expected. To resume:
 
 ```bash
@@ -1233,7 +1216,7 @@ Every `k3s` subcommand needs root.
    trip it. The *Verify* steps unmask the timers.
 
     ```bash
-    sudo systemctl mask --now homelab-docker-engine.timer homelab-apt-autoremove.timer \
+    sudo systemctl mask --now homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
@@ -1317,8 +1300,8 @@ Every `k3s` subcommand needs root.
    sudo, so no step after this one depends on `sudo` working until the sudo check passes.
 1. Copy aside the apt sources the host's packages own. `do-release-upgrade` writes
    `Enabled: no` into every source whose URI is not an Ubuntu mirror. That covers
-   `homelab.sources`, which `homelab-updater` reads as its only source list. It also covers daniel-pi's `docker.sources`
-   and `github-cli.sources` on the cluster nodes. Unowned files in the
+   `homelab.sources`, which `homelab-updater` reads as its only source list. It also covers
+   `github-cli.sources` on the cluster nodes. Unowned files in the
    directory are left out, and `do-release-upgrade` disables those for good.
 
     ```bash
@@ -1330,14 +1313,6 @@ Every `k3s` subcommand needs root.
 
     The listing holds only the files a package owns, so a source file that no package owns is
     missing from it by design.
-
-1. On daniel-pi, remove `docker.sources` for the run, in the root shell. The five Docker
-   packages are held with `apt-mark hold`, and `do-release-upgrade` refuses while their source
-   is present. The staged copy restores the file after the upgrade.
-
-    ```bash
-    rm /etc/apt/sources.list.d/docker.sources
-    ```
 
 1. On daniel-pi, lift the `log2ram` hold for the run, in the root shell. A held package stays
    on the old release's version. Stop the timer that re-applies the hold daily, because the
@@ -1351,8 +1326,7 @@ Every `k3s` subcommand needs root.
     ```
 
 1. Stop `do-release-upgrade` from removing the homelab packages. Once their source is
-   disabled, it counts every `homelab-*` package as obsolete, and on daniel-pi `docker-ce`
-   and `containerd.io` as well. It reads `/etc/update-manager/release-upgrades.d/*.cfg` over its own
+   disabled, it counts every `homelab-*` package as obsolete. It reads `/etc/update-manager/release-upgrades.d/*.cfg` over its own
    config, so this drop-in skips the removal:
 
     ```bash
@@ -1493,9 +1467,9 @@ Every `k3s` subcommand needs root.
 1. On daniel-pi, unmask the timers that the stop step masked, and check the watchdog.
 
     ```bash
-    sudo systemctl unmask homelab-docker-engine.timer homelab-apt-autoremove.timer \
+    sudo systemctl unmask homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer
-    sudo systemctl start homelab-docker-engine.timer homelab-apt-autoremove.timer \
+    sudo systemctl start homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer
     systemctl is-active watchdog.service
     ```
@@ -1511,7 +1485,7 @@ Every `k3s` subcommand needs root.
     [Check a node's binary after a pause](../recovery/upgrades/k3s-upgrade.md#check-a-nodes-binary-after-a-pause)
     once the node runs the new version.
 
-1. On daniel-pi, check the boot partition, then move Docker's source to the new release.
+1. On daniel-pi, check the boot partition.
    `piboot-try` replaces `flash-kernel` from 26.04 on. It moves the boot assets into
    `/boot/firmware/current/` and puts `os_prefix` lines at the top of `config.txt`, keeping
    pi-tuning's lines. The first command lists the assets, and the second prints `2`.
@@ -1520,12 +1494,6 @@ Every `k3s` subcommand needs root.
     ls /boot/firmware/current
     grep -c -e '^gpu_mem=16' -e '^dtparam=watchdog=on' /boot/firmware/config.txt
     ```
-
-    The Pi keeps the old release's Docker builds until a PR changes the suite in
-    `hosts/components/apt-docker/docker.sources` and the release and codename in
-    `hosts/components/pi-docker/component.yml`. Merge that PR only now: merged earlier, it
-    puts the new release's builds on the old one. `homelab-docker-engine` then installs the
-    same versions built for the new release and restarts dockerd.
 
 A host that fails the verify step stays stopped, with its updater timer masked. When a package
 fixes the failure, merge it and wait until the builder has published it, then take the resume

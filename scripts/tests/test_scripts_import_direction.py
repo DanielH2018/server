@@ -72,7 +72,7 @@ PLANTED = {
     ),
     "findings_lib never imports findings": ("dev.findings_lib.verify", "dev.findings"),
     "probe_lib's split-out leaves never import the module they left": (
-        "diagnostics.probe_lib.health_docker",
+        "diagnostics.probe_lib.cluster_ip",
         "diagnostics.probe_lib.health",
     ),
     "outside code imports dev.fanout_lib.review only through its api": (

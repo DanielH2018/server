@@ -498,7 +498,7 @@ groups:
           summary: '${host}: {{ $value | humanize1024 }}B of memory available.'
           description: >-
             ${host} can reclaim under 50 MB of memory, and the 456 MB box thrashes
-            when that runs out. Read `free -m` and `docker stats` on the host.
+            when that runs out. Read `free -m` and `systemd-cgtop -m` on the host.
       # Fullness per block device, not per mount: the SD card is mounted twice. tmpfs is out,
       # because log2ram's /var/log fills and flushes by design.
       # DECIDED: over 90% of a block device, the bridge's value kept as is.

@@ -6,7 +6,7 @@ a template's last newline and `render_file` pads it as Ansible's template module
 `{% include %}` loses its last newline. `template_env` alone keeps it, so a guard rendering
 through it can pass on text the package never ships.
 
-The setup, shell, unit and compose guards render here. Each passes its own undefined class,
+The setup, shell and unit guards render here. Each passes its own undefined class,
 because a guard has no SOPS secrets and must not abort on the first one.
 """
 
