@@ -8,38 +8,24 @@ On the control-plane host, placement also holds a floor under the host's MemAvai
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-# DECIDED: 2.0 GiB per agent (#5667, 2026-10-29). Over the 7 days to 2026-10-29, 177 batches
-# on the per-batch series (`claude_fanout_batch_memory_bytes{kind="anon"}`, 30s samples)
-# peaked at 1781 MiB of anon on daniel-server and 1544 MiB on daniel-box. Whole-suite runs peak
-# at 2473 MiB and are refused inside a batch. 2.0 GiB sits 267 MiB above the largest batch, and
-# the margin is there because 30s sampling understates a short pytest spike. Raise it if a week
-# of that query passes 2 GiB. The `peak` kind counts page cache and is not what this reserves.
-# The reservation rarely binds: headroom subtracts the whole cgroup's memory.current, page
-# cache included, so the cache binds first, and daniel-server's live cap binds before either.
-# On daniel-box the MemAvailable floor below often binds before any of them.
+# DECIDED: 2.0 GiB per agent, just over the anon memory of the largest batch measured. The query is
+# `claude_fanout_batch_memory_bytes{kind="anon"}`; raise this if a week of it passes 2 GiB.
 RESERVATION_BYTES = 2_147_483_648
 
-# DECIDED: daniel-box admits a batch only while 8 GiB of MemAvailable remains after it (#11411,
-# operator ruling 2026-12-04). On 2026-12-03 the fleet stayed under its 20 GiB cap while host
-# MemAvailable fell to 1.4 GiB, and k3s exited five times: the cgroup caps cannot see k3s's
-# share of the host. 8 GiB is the floor `hosts/components/claude-code/defaults/main.yml` derives
-# its fleet cap from, and #11267 names it. Each batch is priced at RESERVATION_BYTES, the
-# figure #11411 uses. daniel-server keeps the cgroup rule alone: it runs no control plane, and on
-# 2026-11-20 its MemAvailable stayed at or above 20.7 GiB while its fleet peaked.
+# DECIDED: daniel-box admits a batch only while 8 GiB of MemAvailable remains after it, because the
+# fleet's cgroup caps cannot see the memory k3s needs. daniel-server runs no control plane, so the
+# cgroup rule is enough there.
 CONTROL_PLANE_HOST = "daniel-box"
 MEMAVAILABLE_FLOOR_BYTES = 8 * 1024**3
 
 # Seven lines in fixed order: user.slice memory.current and memory.high, the reading user's
 # user-<uid>.slice memory.current and memory.high, the count of live `claude` processes, the host's
-# MemAvailable in kB, then the host's commit-signing key. memory.high is an integer or `max`.
-# `pgrep -c` exits 1 on zero, so the count is read from stdout. MemAvailable prints `none` when
-# /proc/meminfo has no such line, so only the control-plane host refuses on it; awk prints kB
-# because mawk writes a large product in scientific notation.
-# The signing key rides this read because the ssh budget has no room for another connection; it goes
-# last because it carries spaces and can span many lines.
-# Both slices are read because an agent is throttled by both: the login-plane cap can be full while
-# the fleet cap has room. The uid is the reading user's own, never a constant: the `claude` agent
-# user launches into its own slice.
+# MemAvailable in kB, then the host's commit-signing key. memory.high is an integer or `max`, and
+# MemAvailable is `none` when /proc/meminfo has no such line. The key goes last because it can span
+# many lines, and it rides this read to save an ssh connection.
+# Both slices are read because either cap can throttle an agent.
+# `pgrep -c` exits 1 on zero, so the count is read from stdout. awk prints kB because mawk writes a
+# large product in scientific notation.
 READ_COMMAND = (
     "u=$(id -u); "
     "cat /sys/fs/cgroup/user.slice/memory.current /sys/fs/cgroup/user.slice/memory.high "

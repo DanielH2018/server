@@ -42,20 +42,16 @@ LOCAL_HOST = LANDING_HOST
 # `ufw limit ssh` REJECTs a 6th connection to one host within 30s; two of the five go to the
 # headroom and health reads, leaving this many launches.
 MAX_BATCHES_PER_REMOTE_HOST = 3
-# A different constraint from the ssh budget: each agent reserves RESERVATION_BYTES against a login
-# plane capped at 14 to 23 GiB, and this one stacks across runs, because a second launch measures a
-# memory.current the first run's agents have not yet grown into. Counted from the run manifests,
-# less batches whose unit has stopped.
+# Each agent reserves RESERVATION_BYTES of its host, and this limit stacks across runs: a second
+# launch measures a memory.current the first run's agents have not yet grown into. Counted from the
+# run manifests, less batches whose unit has stopped.
 MAX_LIVE_BATCHES_PER_HOST = 6
 # DECIDED: the operator set both caps at 6 on 2026-11-13 to leave about 8 GiB of RAM free per
 # node (`claude_code_fleet_memory_high` derives the floor). CPU on daniel-server (8 cores) is
 # the known risk at 6: the earlier week measured a p95 of 6.0 of 8 cores at 4 batches.
 LIVE_BATCH_CAP_BY_HOST = {"daniel-server": 6}
-# DECIDED: refuse a launch while more than 6 landings are in flight (2026-11-27). Of 90 batches
-# launched 2026-11-22..27, the 78 launched at depth 0-6 ended `merge-conflict` 2 times, with a
-# median 0.65 h from PR to merge; the 12 launched at depth 7-9 conflicted 5 times, at 2.42 h
-# (one-sided hypergeometric p=0.0003). The limit holds 13% of those launches. All 12 came from
-# one burst on 2026-11-26, whose batches may also have shared files.
+# DECIDED: refuse a launch while more than 6 landings are in flight, because batches launched into
+# a deeper queue hit merge conflicts far more often and took longer to merge.
 MAX_LANDINGS_IN_FLIGHT = 6
 # The only host holding the operator's age key (`~/.config/sops/age/keys.txt`). The same host as
 # LANDING_HOST, but a different fact: moving the landing host would not move the key.
@@ -190,10 +186,8 @@ def over_live_batch_cap(
     for _, host in placed:
         new[host] = new.get(host, 0) + 1
     over = False
-    # DECIDED: no LOCAL_HOST exemption, unlike `over_ssh_budget` above. daniel-box is exempt
-    # there because its launches go over `bash -c` and spend no ssh connection at all; that
-    # reason does not transfer to memory, which a local agent consumes exactly as a remote one
-    # does.
+    # DECIDED: no LOCAL_HOST exemption, unlike `over_ssh_budget` above. A local agent spends no
+    # ssh connection, but it uses memory exactly as a remote one does.
     for host, n in sorted(new.items()):
         standing = still_running(live.get(host, []), states.get(host, ""))
         if len(standing) + n <= live_batch_cap(host):

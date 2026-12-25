@@ -8,11 +8,9 @@ worktree after the reviewer read it. While the block is open the pipeline is a c
 subreaper, so an orphaned descendant reparents to it rather than to init, `setsid` or not,
 and the block's exit kills each one.
 
-DECIDED: every test run the pipeline starts is reaped, and nothing else.
-The landing runs `land.sh --detach`, which double-forks so the landing outlives the call
-(`land_lib/detach.py`). Under a subreaper the landing would reparent to the pipeline and be
-killed. The implement and fix phases are not reaped: the implementer may leave a process on
-purpose.
+DECIDED: every test run the pipeline starts is reaped, and nothing else. A reaped landing would
+be killed, because `land.sh --detach` double-forks to outlive its call, and the implementer may
+leave a process on purpose.
 
 A process started outside this tree, such as through `systemd-run --user`, is not reached.
 """

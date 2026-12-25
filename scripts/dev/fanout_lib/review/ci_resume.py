@@ -10,15 +10,14 @@ each failed check's name and log tail. A resume that pushes nothing re-runs the 
 once, as it does there. A head that CI no longer reads as red, because a later run passed, is
 landed again with no resume.
 
-DECIDED: a CI fix pushed after the batch ended gets a delta review before it lands.
-The in-pipeline resume (`review_ci.ci_gate`) skips one because the next CI run judges the
-fix. Here the batch has ended and nobody watches the fix land, and a fix that makes a check
-pass by weakening a test is green in CI. A fresh reviewer reads the fix as the
-`review-ci-fix` phase, told that CI judges the failed checks, and a confident finding of
-medium severity or worse holds the PR, as one left after the fix round does. A commit pushed
-since the last review is read the same way when no fix was asked for, because a green check
-says nothing about whether anyone read it. A PR head that cannot be read or fetched holds the
-PR too.
+DECIDED: a CI fix pushed after the batch ended gets a delta review before it lands, because
+nobody watches it land and a fix that weakens a test is green in CI. The in-pipeline resume
+(`review_ci.ci_gate`) skips that review.
+
+THE REVIEW. A fresh reviewer reads the fix as the `review-ci-fix` phase, told that CI judges the
+failed checks. It reads a commit pushed since the last review the same way when no fix was asked
+for. A confident finding of medium severity or worse holds the PR, and so does a PR head that
+cannot be read or fetched.
 
 THE RANGE. The review starts at `record.head`, the head the last review read, so it covers
 every commit pushed since. A landing can have merged master into the branch since then

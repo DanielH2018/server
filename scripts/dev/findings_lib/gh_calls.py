@@ -231,19 +231,9 @@ def _admitted_issues(issues: list[Issue]) -> list[Issue]:
     return kept
 
 
-# The `--limit` every list here passes, and the number the warning below compares against.
-# It is set to GH'S OWN CEILING ON A SEARCH-BACKED LIST on purpose. A `--label` or `--search`
-# sends `gh issue list` through GitHub's SEARCH API, which caps at 1000 whatever `--limit`
-# says: `--label claude --state all` returns exactly 1000 even at `--limit 5000`. An
-# UNFILTERED list pages past it, and stops at `--limit` itself.
-#
-# A cap above that ceiling can never make `len(raw) >= ISSUE_LIST_CAP` true for a search
-# read, so the truncation the warning below exists to announce would be silent. At 1000 the
-# warning fires exactly when gh truncates, on either path.
-#
-# No caller fetches the whole register, so none is near this: every `findings.py`
-# subcommand reads `--state open`, `open` asks gh's search index for one fingerprint, and
-# `history` and `show` ask it for one topic or one issue.
+# The `--limit` every list here passes, and the number the warning below compares against. It is
+# gh's own ceiling on a search-backed list: a `--label` or `--search` read stops at 1000 whatever
+# `--limit` says, so a higher cap would never warn that such a read was cut short.
 ISSUE_LIST_CAP = 1000
 
 # gh's 60s default timeout is outgrown by a whole-register `--state all` fetch.
@@ -285,13 +275,8 @@ FINGERPRINT_SEARCH_LIMIT = 30
 
 
 # DECIDED: `open` asks gh's search index for the one fingerprint instead of fetching the
-# register and scanning it. A whole-register read grows with every finding filed and
-# would blow through `lib.gh.gh`'s 60s default and take EVERY findings.py subcommand down
-# with it. The search is fast and does not grow. The cost is
-# gh's search INDEX LAG: an issue filed seconds ago may not be findable yet, so two sessions
-# filing one fingerprint inside that window both create. That trade is right — a duplicate
-# issue is one `close --refuted` away, while a filer that cannot run drops the finding into
-# a reply and loses it, which is the harm the register exists to prevent.
+# register, which grows past gh's timeout. The index lags, so two sessions filing one fingerprint
+# within seconds both create an issue; closing a duplicate costs less than losing a finding.
 def fingerprint_match(fp: str, tools: FindingsTools) -> Issue | None:
     """The register's issue carrying fingerprint ``fp``, in any state, or None.
 
@@ -387,10 +372,9 @@ def open_pr_refs(tools: FindingsTools) -> set[int]:
     return set(open_pr_heads(tools))
 
 
-# The REST reads below serve the `findings` cc-wait source, which polls for hours. `gh issue
-# list` and `gh pr list` spend the GraphQL quota, the one sessions exhaust
-# (`docs/deploy/ci/github-quota.md`); REST is a separate 5,000-request bucket. A whole read must fit
-# inside cc-wait's 60s per-read limit, hence the short per-call timeout.
+# The REST reads below serve the `findings` cc-wait source, which polls for hours, and REST has a
+# quota apart from the GraphQL one sessions exhaust. A whole read must fit inside cc-wait's per-read
+# limit, hence the short timeout.
 REST_TIMEOUT = 20.0
 
 

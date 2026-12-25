@@ -359,10 +359,9 @@ def close_group(
 
 
 def _refuse_other_form(milestone: dict, project: bool) -> None:
-    # DECIDED: no command converts a milestone between the session and project forms. A
-    # session milestone made a project would hold claims its owner expects `release` to take
-    # out, and a project made a session milestone would keep a backlog nothing lists
-    # (2026-11-19).
+    # DECIDED: no command converts a milestone between the session and project forms. One made a
+    # project would hold claims its owner expects `release` to take out, and one made a session
+    # milestone would keep a backlog nothing lists.
     if is_project(milestone) != project:
         form = "project" if is_project(milestone) else "session"
         raise ValueError(

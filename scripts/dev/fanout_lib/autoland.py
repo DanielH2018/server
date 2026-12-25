@@ -48,9 +48,8 @@ THE COORDINATOR CHECK. Each pass ends with `coordinators.report`, which pages th
 for a coordinator project whose session is gone while a batch waits on it. It logs a line per
 change and never changes the exit status either.
 
-DECIDED: a daniel-server that cannot be read is a logged line and exit 0, not a failure. The
-host is off for the weekly reboot and for maintenance, and a page every ten minutes for that
-would teach the operator to ignore the page. A failed GitHub read exits 1, because that one
+DECIDED: a daniel-server that cannot be read is a logged line and exit 0, not a failure,
+because the host is off for reboots and maintenance. A failed GitHub read exits 1, because it
 means this host's own credentials broke.
 """
 

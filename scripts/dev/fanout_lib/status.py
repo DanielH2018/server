@@ -259,10 +259,9 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             and code in (0, None)
         ):
             # The unit ended cleanly and left no report: an agent that removes its worktree on exit
-            # takes .fanout/report.json with it, so a finished batch looks like one that died. Its
-            # own state, not `failed`; the caller reconciles it against a merged PR.
-            # `props` must be non-empty (a mangled read parses to empty fields and stays `failed`),
-            # and `Result` must be `success` (a `RuntimeMaxSec=` stop records `timeout`).
+            # takes .fanout/report.json with it. The caller reconciles it against a merged PR. A
+            # mangled read parses to empty `props`, and a `RuntimeMaxSec=` stop records `timeout`,
+            # so neither lands here.
             state = BatchState.NO_REPORT
         else:
             # The unit exited non-zero, or the session reported is_error.

@@ -11,13 +11,9 @@ the login profile, and the unit does not. On daniel-box the `claude` agent user'
 `LAND_HANDOFF_UNIT`, without which its `land.sh` tries to merge as a user that cannot. On
 daniel-server no profile sets it, and `own_surface.pr_problems` holds the agent's PR first.
 
-DECIDED: `land.sh` runs from a fresh detached worktree at the target's base (#7871), not the
-batch worktree. The batch worktree is branched at launch, and `land.sh` refuses to run once
-master has changed its own landing code since, so any such change between launch and
-landing ended the batch `needs input`. The staleness check stays as it is. The implementer
-already runs arbitrary commands as this user, so the base's copy adds no boundary, and for
-the agent user the landing itself runs in `homelab-claude-land@<n>.service` from the
-operator's checkout either way.
+DECIDED: `land.sh` runs from a fresh detached worktree at the target's base, not the batch
+worktree, because `land.sh` refuses to run once master has changed its own landing code since
+the batch was launched.
 
 PARKING. A landing that another PR's `DEPLOY_HOLD` stopped is neither this batch's to fix
 nor a question for a person: `land_result.park_line` reads it from the `LAND-RESULT:` line, and the batch

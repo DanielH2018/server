@@ -2,14 +2,7 @@
 # List the files a pull request changes, and say whether its scoped CI run can be trusted.
 #
 # Every scoped job in .github/workflows/ci.yml calls this from its `id: changed` step, then
-# makes its own decision from what it writes. The jobs differ only in that decision: the
-# `hooks` job fails a PR whose merge changes nothing. The fetch, the diff and the full-sweep rule are the same for every job, so they
-# live here once.
-#
-# One caller uses only the fetch: image-smoke.yml's collect step diffs its own pathspec after
-# it, and leaves the file lists below unread. The fetch is
-# here so that no workflow carries its own copy of the token header; the `workflows-fetch-
-# through-the-shared-script` row of tests/repo/census_rows/test_census_rows_text.py checks that.
+# makes its own decision from what it writes. image-smoke.yml's collect step uses only the fetch.
 #
 # Inputs, from the environment:
 #   BASE_REF          the PR's base branch (github.base_ref)
@@ -22,11 +15,9 @@
 #   deleted.txt       paths the PR deletes
 #   full_sweep.txt    one line saying why the scoped list cannot be trusted; EMPTY when it can
 #
-# A deletion forces the full sweep: a PR that only deletes files yields an EMPTY changed list,
-# and "skip everything" is the wrong answer there, because dropping a template changes what
-# the render validators produce. A change to a FULL_SWEEP_PATHS entry forces it too: that file
-# changes what a hook CHECKS rather than being a file it checks, so the scoped run would not
-# see the change.
+# A deletion forces the full sweep, because a PR that only deletes files yields an EMPTY changed
+# list. A change to a FULL_SWEEP_PATHS entry forces it too: that file changes what a hook CHECKS
+# rather than being a file it checks.
 #
 # It runs in the current directory's repository, which on the runner is the checkout of the
 # PR's merge ref.
@@ -41,13 +32,9 @@ fi
 : "${FETCH_TOKEN:?FETCH_TOKEN is unset}"
 : "${RUNNER_TEMP:?RUNNER_TEMP is unset}"
 
-# No --depth. Every caller checks out with fetch-depth: 0 so the three-dot diff can find a merge
-# base, and a shallow fetch would write a shallow boundary over origin/$BASE_REF, which makes
-# the merge base unreachable and fails the diff with "no merge base".
-#
-# The checkout runs with persist-credentials: false (zizmor artipacked), so a bare fetch has no
-# credential and dies on "could not read Username". The token rides in a one-shot header the
-# way actions/checkout itself sends it; nothing is written to .git/config.
+# No --depth: a shallow fetch would hide the merge base the three-dot diff needs.
+# The checkout runs with persist-credentials: false, so the token rides in a one-shot header and
+# nothing is written to .git/config.
 git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" \
   fetch --no-tags origin "$BASE_REF"
 

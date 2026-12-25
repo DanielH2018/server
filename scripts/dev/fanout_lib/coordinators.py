@@ -159,11 +159,9 @@ def _read_pages(path: Path) -> dict[str, bool]:
     return {str(k): v is True for k, v in data.items()}
 
 
-# DECIDED: a project pages on the second pass in a row that reads it orphaned, and once.
-# A desktop session's process restarts mid-session (measured on daniel-box, 2026-11-20: a
-# working session's process was two minutes old), so one pass with no process in the tree is
-# not a death. The record drops a project as soon as a pass reads it live or with nothing
-# waiting, so the next orphaning pages again.
+# DECIDED: a project pages on the second pass in a row that reads it orphaned, and once,
+# because a desktop session's process restarts mid-session. A pass that reads the project live
+# or with nothing waiting drops the record, so the next orphaning pages again.
 def page_orphaned(
     found: Sequence[Project],
     record: Path,

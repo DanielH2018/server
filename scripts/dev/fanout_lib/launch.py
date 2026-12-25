@@ -32,11 +32,8 @@ from dev.fanout_lib.transport import REPO, Tools
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 
 LAUNCH_TIMEOUT_S = 120.0
-# The early-stop paragraph from Anthropic's Opus 5.5 guide (*Unattended agentic runs*),
-# adapted: a text-only end of turn is a progress report, and the brief's completion condition
-# is what ends the run. A path relative to the unit's WorkingDirectory, the
-# worktree, which `worktree add` checks out from origin/master, so the file is always there.
-# It goes through this headless launch only; an interactive session never reads it.
+# Tells a headless run that a text-only end of turn is a progress report and the brief's completion
+# condition ends the run. The path is relative to the worktree, the unit's WorkingDirectory.
 SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
 
 
@@ -53,23 +50,15 @@ def claude_prefix(rung: Rung, prompt: str) -> str:
     )
 
 
-# DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it for
-# claude-rc.service. systemd records its expiry as a failure (`Result=timeout`); for a
-# long-lived service host that is a false alarm, and for a batch that ran out of time it is
-# the verdict `status` should print. Five hours covers the longest fan-out session measured
-# (286 minutes; the next longest was 104) and bounds one that waits on something forever.
+# DECIDED: `RuntimeMaxSec=` here, although systemd records its expiry as a failure: for a batch that
+# ran out of time, that is the verdict `status` should print.
 RUNTIME_MAX_S = 5 * 3600
-# A `--review` batch runs up to six sessions under one unit. The CI wait adds at most two
-# `review_ci.CI_WAIT_MAX_S` on a non-landing host, and a red run adds a second landing on the deploy
-# host, so three and a half hours over five covers them. `review_land.LAND_MARGIN_S` skips a landing
-# started too close to this cap.
+# A `--review` batch runs up to six sessions, two CI waits and a second landing under one unit.
+# `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.
 REVIEW_RUNTIME_MAX_S = 8 * 3600 + 30 * 60
 # DECIDED: each batch gets its own runaway limits, on its host's cgroups rather than in a k8s
-# pod (ADR-0027). They bound a runaway and never a normal batch: the
-# largest batch holds 1781 MiB of anon and 215 pids. MemoryMax is a multiple of the
-# placement reservation so the two move together; page cache counts against it, but the kernel
-# reclaims cache before it OOM-kills. The swap bound keeps one batch from taking the swap that
-# stalls the host. `io` is not delegated to user managers, so no IOWeight.
+# pod (ADR-0027). They are multiples of the placement reservation, so they never bind a normal
+# batch. `io` is not delegated to user managers, so there is no IOWeight.
 BATCH_MEMORY_MAX = 3 * RESERVATION_BYTES
 # Above this the kernel reclaims the batch's own page cache before the fleet slice's MemoryHigh
 # throttles every batch.
@@ -81,9 +70,7 @@ REVIEW_SCRIPT = "scripts/dev/fanout.py"
 # The script a plain unit runs `claude -p` through, relative to a checkout; see `claude_args`.
 TELEMETRY_SCRIPT = "scripts/dev/fanout_lib/telemetry.py"
 # Another repo's batch runs this repo's code from a snapshot of `origin/master` under `.fanout/`,
-# never from the primary checkout, which can lag. `exclude_fanout_command` keeps it out of git, so
-# `clean` reads the tree as clean and removes the snapshot with it. It holds the uv project files so
-# `findings.py` can `uv run --project` it.
+# never from the primary checkout, which can lag. `clean` removes it with the worktree.
 SNAPSHOT_DIR = ".fanout/server"
 SNAPSHOT_PATHS = (
     "scripts",
@@ -749,15 +736,9 @@ def launch(
             own project milestone lets the batch claim. None names no launcher, and any
             project refuses the claim.
     """
-    # DECIDED: no exit or timeout from this call can happen after the unit is live.
-    # `systemd-run` (without --wait/--pty/--scope) starts the transient unit and returns
-    # immediately, so this call is still running only while an earlier step (fetch, worktree
-    # add/lock, or the brief write) is — never after `systemd-run` has handed off. That's
-    # what makes an unconditional cleanup safe on a timeout, and what makes `--scope`
-    # forbidden here: it would tie the agent to this ssh connection, and a cleanup after
-    # that would remove a worktree a live unit still needs.
-    # `test_the_launch_command_folds_every_step_into_one_call_ending_in_systemd_run` asserts
-    # `"--scope" not in cmd` as the guard.
+    # DECIDED: no exit or timeout from this call can happen after the unit is live, because
+    # `systemd-run` without `--scope` hands off and returns at once. So the cleanup below never
+    # removes a worktree a live unit needs.
     origin = _origin_branch(tools, batch, target, continues)
     if not target.is_server:
         _launch_elsewhere(

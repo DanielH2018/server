@@ -632,10 +632,8 @@ def remote_clean_command(
     wt, branch = b.worktree, b.branch
     repo = repo or target.checkout
     snapshot = '"$snap"/server'
-    # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/` that this
-    # chain archives on the batch's host. Not the batch worktree's copy, which is frozen at the
-    # batch's launch, and not the primary checkout's work tree, which only daniel-box keeps at
-    # master. Full reasoning in this function's docstring.
+    # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the
+    # batch worktree's copy is frozen at launch and a host's primary checkout can lag master.
     clean_one_leg = (
         "snap=$(mktemp -d) && { "
         + (
@@ -652,11 +650,7 @@ def remote_clean_command(
     )
     gone_branch = f'echo "removed: {wt} (already gone)"'
     # DECIDED: the gone-tree leg keeps its own `gh pr list` merged check in shell rather than
-    # calling `lib.worktrees.is_merged`. The interpreter leg starts only for a tree that is
-    # still a checkout, and a gone tree has no cwd for it to judge (Ruling 30). The shell
-    # answers before an interpreter is needed. It asks only the forge question because a
-    # squash-merged branch fails every local layer.
-    # Full reasoning in this function's docstring.
+    # calling `lib.worktrees.is_merged`, which needs a checkout to judge.
     return (
         f"if systemctl --user is-active --quiet {b.unit}; then "
         f'echo "kept: {wt} — unit {b.unit} {UNIT_ACTIVE}"; '

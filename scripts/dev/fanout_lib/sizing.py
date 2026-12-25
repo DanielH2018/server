@@ -39,10 +39,8 @@ class Rung:
 
 
 # DECIDED: the operator ruled on 2026-11-11 that sizing may pick Fable and reach `xhigh`, and
-# never `max`. The order follows "Which Claude model should you build with?" (claude.dev,
-# 2026-11-09): raise effort one level, then move up a model at a lower effort, and past `high`
-# move up a model instead. Budgets scale opus-medium's $40 (84 sessions peaked at $18) by
-# price (Sonnet half of Opus, Fable twice) and effort (medium costs ~70% of high; xhigh 2.5x).
+# never `max`. The order raises effort one level, then moves up a model at a lower effort. The
+# budgets scale with a model's price and its effort.
 LADDER = (
     Rung("sonnet", "medium", 20),
     Rung("opus", "medium", 40),
