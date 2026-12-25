@@ -99,10 +99,6 @@ def crowdsec_secret(ctx: Context) -> Manifest:
                 ctx, "files/crowdsec-whitelist.yaml", role="crowdsec"
             )
             + "\n",
-            "trusted-remote-whitelist.yaml": role_file(
-                ctx, "files/crowdsec-trusted-remote-whitelist.yaml", role="crowdsec"
-            )
-            + "\n",
             "authenticated-app-whitelist.yaml": role_file(
                 ctx,
                 "files/crowdsec-authenticated-app-whitelist.yaml",

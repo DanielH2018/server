@@ -37,8 +37,7 @@ files or deploy. You are read-only.
   `docs/edge/wireguard-private-homelab-access.md`. The Pi runs its own WireGuard, `homelab-wireguard.service`, on `51822/udp`.
   The router forwards that port to the Pi, so it is the backup way in when the cluster's
   endpoint is down, not the endpoint a client gets by default
-  (`docs/edge/external-dependencies.md`). **Mullvad exit-IP re-pinning is not the
-  remote-access path** — don't propose it.
+  (`docs/edge/external-dependencies.md`).
 - **Split-horizon DNS:** the same hostname resolves to the ingress VIP on the
   inside vs Cloudflare's proxy IPs on the outside. Pi-hole serves the whole
   `local.<domain>` space from one wildcard pinned to that VIP
@@ -48,9 +47,9 @@ files or deploy. You are read-only.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
 - **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster, fed by
-  an agent sidecar in the traefik and authelia pods. Trusted remotes are whitelisted in
-  `k8s/roles/crowdsec/files/crowdsec-trusted-remote-whitelist.yaml`.
-  RFC1918 / the WG gateway are exempt by design. Don't flag the whitelist as WAF-weakening.
+  an agent sidecar in the traefik and authelia pods. Authenticated remote addresses are
+  allowlisted by `k8s/roles/crowdsec/files/remote_allowlist.py`.
+  RFC1918 / the WG gateway are exempt by design. Don't flag the allowlist as WAF-weakening.
   Note burst-testing a **public** hostname can self-ban the homelab's own IPv6 — burst
   `.local` names instead.
 - **qBittorrent is special:** it binds to `wg0` (Mullvad). If unbound, Mullvad's kill-switch
