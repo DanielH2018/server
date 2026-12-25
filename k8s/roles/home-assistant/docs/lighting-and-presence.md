@@ -160,6 +160,11 @@ and the bedtime/wake routines that drive them.
     gives about 100% by day and 1% while AL's sleep switch is on.
   - **`bedroom_color_track` writes only while AL is paused for color.** It reads
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
+  - **`bedroom_color_track` sends only when the color has moved.** It looks every 15 min and writes
+    when AL's color is 50 K or more from what some bulb shows (`color_step_due`), so it sends nothing
+    after sunset or around midday (operator, 2026-12-25: every write is a radio command to each bulb).
+    Each write fades over 890 s, so the color is at most one 15-minute step behind the sun. A bulb
+    that missed a write still shows the old color, and gets the next one.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
   - **The red alert flash keeps each bulb's owner.** The flash and the restore pause AL for every bulb.
@@ -248,9 +253,9 @@ and the bedtime/wake routines that drive them.
   intervention RIGHT NOW: an ordered `choose:` of time-based **exceptions** (brightness overrides
   on AL's natural color) with **AL color + ambient-fill brightness (`natural_brightness(hour,
   illuminance)` macro) as `default:`**. The `ambient_lux` macro gives it 0 lx while the lights are above
-  the nightlight and for 2 min after they go off, because the FP300 then reads the lamps and not the day. AL is a color source at turn-on; the per-minute
-  `automation.bedroom_color_tracking` (id `bedroom_color_track`) slow-drifts color toward AL every
-  5 min while in auto so brightness sticks but color follows the sun (see item 5b in the brief).
+  the nightlight and for 2 min after they go off, because the FP300 then reads the lamps and not the day. AL is a color source at turn-on;
+  `automation.bedroom_color_tracking` (id `bedroom_color_track`) moves the color toward AL every
+  15 min while in auto, so brightness sticks but color follows the sun.
   The FIRST exception is the night-time dim nightlight (`scene.bedroom_nightlight`) when
   `bedroom_sleep_mode` is on OR it's 00:00–05:00 — so a presence re-trigger doesn't blast
   you (it wins over the wake ramp; at wake time sleep_mode is cleared and hour≥5, so it's false).

@@ -151,7 +151,7 @@ rest: !include rest.yaml
 # purge_keep_days is 7 because Longhorn ships every changed block of this volume to R2 daily.
 # Automations and scripts are excluded by ENTITY, and only the high-churn ones. An exclude drops
 # every event whose data.entity_id matches, not only state history, so the logbook cannot say which
-# of the excluded six changed a light. A domain exclude would drop that for all of them.
+# of the excluded five changed a light. A domain exclude would drop that for all of them.
 recorder:
   purge_keep_days: 7
   exclude:
@@ -160,14 +160,13 @@ recorder:
       - automation.bedroom_wake_ramp                         # ~6,000
       - automation.bedroom_fan_temperature_control           # ~5,700
       - automation.bedroom_fallback_wake_no_watch_alarm      # ~4,500
-      - automation.bedroom_color_tracking                    # ~1,000
       - script.bedroom_apply_fan                             # ~5,800
       - sun.sun
       - sensor.bedroom_airgradient_one_pm0_3
       # Heartbeat helper — rewritten every minute by the ha_heartbeat automation; the live
       # last_changed is all monitor-bridge reads, so its history is pure churn.
       - input_datetime.ha_heartbeat
-      # Expected-value coordination helpers — written on every fan apply / 5-min color-track tick
+      # Expected-value coordination helpers — written on every fan apply / color-track command
       # (the mediator's DREO echo-suppression + the color tracker's auto baseline). Read LIVE only;
       # their history is pure churn. Safe to drop from history — they restore via restore_state,
       # which is independent of the recorder (the manual-fan-survives-restart logic is unaffected).

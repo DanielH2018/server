@@ -279,6 +279,17 @@ noop
 {{ (presence | bool) and not (manual_off | bool) and not (light_on | bool) }}
 {%- endmacro -%}
 
+{# Whether the bulbs need a new color command: Adaptive Lighting's color `target_k` is 50 K or more from
+   the color temperature some bulb (HA state objects) shows. A bulb that missed the last command still
+   shows the old color, so it counts. 50 K is above the mired rounding, about 10 K at 4500 K. A bulb
+   that is off or in another color mode has no temperature to compare. An unreadable target is never
+   due. #}
+{%- macro color_step_due(target_k, bulbs) -%}
+{%- set target = target_k | int(0) -%}
+{%- set shown = bulbs | map(attribute='attributes.color_temp_kelvin') | select('number') | list -%}
+{{ target > 0 and shown | count > 0 and [target - shown | min, shown | max - target] | max >= 50 }}
+{%- endmacro -%}
+
 {# Whether two bulbs (HA state objects) show the same light. Both off is in step. Both on needs the
    same color mode, and brightness and color within a tolerance that absorbs Zigbee's mired and
    8-bit rounding. A bulb that is on without a brightness or a color to compare is never in step,

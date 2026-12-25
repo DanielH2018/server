@@ -321,14 +321,16 @@
           data:
             level: "{{ level }}"
 
-# Color only, so no lux feedback loop; 'auto' = live color within ~150K of the expected_color_temp.
+# Color only, so no lux feedback loop. Every run is one radio command to each of the three bulbs, so a
+# tick whose color has not really moved sends nothing (color_step_due). The transition fills the 15 min
+# between two ticks, so the color glides.
 - id: bedroom_color_track
   alias: Bedroom color tracking
-  description: While in auto, slowly follow Adaptive Lighting's sun-curve color without touching brightness.
+  description: While in auto, follow Adaptive Lighting's sun-curve color every 15 minutes, when it has moved, without touching brightness.
   mode: single
   trigger:
     - platform: time_pattern
-      minutes: "/5"
+      minutes: "/15"
   condition:
     - condition: state
       entity_id: light.bedroom_lights
@@ -359,23 +361,27 @@
     # `not off`, so an unavailable FP300 does not stop tracking.
     - condition: template
       value_template: "{{ not is_state('binary_sensor.aqara_fp300_presence', 'off') }}"
-    # Still "auto": live color within ~150K of what the auto path last set (else a manual color is active).
+    # Still "auto": live color within 250K of what the auto path last set (else a manual color is active).
+    # The steepest 15 min of the winter curve move about 245K, so the color still counts as auto when all
+    # three bulbs missed the last command.
     - condition: template
       value_template: >-
         {{ (state_attr('light.bedroom_lights', 'color_temp_kelvin') | int(0)
-            - states('input_number.bedroom_light_expected_color_temp') | int(0)) | abs <= 150 }}
+            - states('input_number.bedroom_light_expected_color_temp') | int(0)) | abs <= 250 }}
+    - condition: template
+      value_template: >-
+        {% from 'lighting.jinja' import color_step_due %}
+        {{ color_step_due(state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin'),
+             expand(state_attr('light.bedroom_lights', 'entity_id'))) }}
   action:
     - variables:
-        al_ct: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin') | int(0) }}"
-    # Skip if AL's color is unreadable (0) — don't slam the lights to a bogus value.
-    - condition: template
-      value_template: "{{ al_ct > 0 }}"
+        al_ct: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin') | int }}"
     - service: light.turn_on
       target:
         entity_id: light.bedroom_lights
       data:
         color_temp_kelvin: "{{ al_ct }}"
-        transition: 290
+        transition: 890
     - service: input_number.set_value
       target:
         entity_id: input_number.bedroom_light_expected_color_temp
