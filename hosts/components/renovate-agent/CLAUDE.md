@@ -174,8 +174,8 @@ the caps or the schedule cannot quietly widen it.
   `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_only_the_hourly_timer_is_asked_whether_a_pr_is_ready`),
   and spends no Claude session. It starts a run when a PR the lander would take without a person
   became landable since the last run started, and no other did in the last 60 minutes. **Never**
-  while promotion is held, inside the weekly reboot's no-promotion window, or when it cannot read
-  Prometheus or GitHub. **At most** 2 such runs in 24 hours. It decides when a run starts and never
+  while promotion is held, from 8 hours before the weekly reboot until its no-promotion window
+  closes, or when it cannot read Prometheus or GitHub. **At most** 2 such runs in 24 hours. It decides when a run starts and never
   what lands (ENFORCED: `hosts/components/renovate-agent/tests/test_ready_gate.py`). To turn off
   the hourly runs alone, set `ready_daily_cap` to 0 in `templates/renovate-agent-pins.j2`.
 - **Abort valves:** `renovate_agent_max_prs`, `renovate_agent_run_timeout_s`, the systemd

@@ -58,8 +58,10 @@ How a PR lands, which replaces every `land.sh` step in the skill:
 - So nominate only PRs you have checked are ready, and say in the summary which you nominated
   and why. The digest reports how each landing ended.
 
-You cannot reach pypi.org, and need not: the lander reads each package's upload time from
-`uv.lock` and refuses one that is too new. This is no harness problem.
+You cannot reach pypi.org or ghcr.io, by design, so do not report that as a harness problem. For
+`uv.lock`, the lander reads each package's upload time from the lock file and refuses one that is
+too new. A pip bump in an image needs a wheel check that you cannot do: leave it open, and say in
+the summary that its wheels are unchecked.
 
 Stop conditions, which are outcomes and not failures:
 

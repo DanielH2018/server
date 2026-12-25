@@ -56,7 +56,9 @@ with the start of the last run, so a PR a run left open does not start the next 
 run looks at it again. A new head or a fresh approval makes a PR ready again.
 
 `homelab_deploy_hold_active` and `homelab_deploy_reboot_window_active` must both read 0 in
-Prometheus. The cap, 2 starts in 24 hours, is counted in `ready-starts.json` in the controller's
+Prometheus. The check also starts nothing in the 8 hours before the weekly reboot. That window opens
+5 hours 25 minutes before the reboot, and a run with landings can take an hour, so a later start
+could still be waiting when the host goes down. The cap, 2 starts in 24 hours, is counted in `ready-starts.json` in the controller's
 home, which the check writes before the run starts. A run that dies early is therefore not started
 again an hour later.
 
@@ -64,7 +66,7 @@ A quiet hour costs one `gh pr list`, and one to eight more reads for each open R
 
 *A month replayed.* Over the 32 PRs the agent could have landed between 2026-11-25 and 2026-12-25,
 the daily run alone gave a median wait of 9.8 hours from ready to picked up. With the hourly check it
-was 2.1 hours, for 20 more runs.
+was 1.4 hours, for 23 more runs. The cap allows 60 in a month.
 
 ## The lander
 

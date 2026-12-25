@@ -10,8 +10,8 @@ PR that still needs the operator starts nothing. It gives no landing permission:
 picks the PRs, and the lander checks each one again. A denied role is known here by its branch's
 `k8s_autodeploy-false` slug, because this user cannot read the checkout that lists the roles.
 
-It starts nothing while promotion is held, during the weekly reboot's no-promotion window, or
-after `READY_DAILY_CAP` starts in 24 hours. An answer it cannot read starts nothing either: the
+It starts nothing while promotion is held, from `REBOOT_LEAD_MIN` before the weekly reboot until its
+no-promotion window closes, or after `READY_DAILY_CAP` starts in 24 hours. An answer it cannot read starts nothing either: the
 daily timer runs without this check.
 
 Config from /etc/renovate-agent/config.env. Stdlib only.
@@ -60,6 +60,7 @@ from renovate_floor import (
     soak_passed,
     soak_problem,
 )
+from weekly_window import in_weekly_window
 
 RUN, SKIP, CRASH = 0, 1, 255
 DAY_S = 86400
@@ -71,6 +72,9 @@ BLOCKERS = {
     "homelab_deploy_hold_active": "promotion is held",
     "homelab_deploy_reboot_window_active": "the weekly reboot's window is open",
 }
+# The no-promotion window opens 5 h 25 min before the reboot. A run with landings can take an hour, and
+# one still going when the window opens would wait in it until the reboot kills it.
+REBOOT_LEAD_MIN = 480
 # How Renovate's PR body says that Renovate merges the PR itself.
 AUTOMERGE = "**Automerge**: Enabled"
 
@@ -208,6 +212,10 @@ def main(
 
     if sum(now - s < DAY_S for s in starts) >= cap:
         return skip(f"the cap is {cap} triggered runs in 24 hours")
+    reboot = int(cfg["REBOOT_HOUR"]) * 60 + int(cfg["REBOOT_MINUTE"])
+    weekday = int(cfg["REBOOT_WEEKDAY"])
+    if in_weekly_window(now, weekday, reboot, REBOOT_LEAD_MIN, after_min=0):
+        return skip("the weekly reboot is too close")
     blocked = blocker(get)
     if blocked:
         return skip(blocked)

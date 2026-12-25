@@ -85,6 +85,7 @@ def gate(tmp_path):
     def check(github, prom=None, now=NOW, cap=2, last_start=None):
         config.write_text(
             f"REPO=o/r\nSTATE_DIR={tmp_path}\nREADY_DAILY_CAP={cap}\nREADY_QUIET_MIN=60\n"
+            "REBOOT_WEEKDAY=0\nREBOOT_HOUR=7\nREBOOT_MINUTE=30\n"
         )
         if last_start is not None:
             (tmp_path / ready_gate.LAST_START_FILE).write_text(str(int(last_start)))
@@ -169,6 +170,20 @@ def test_a_fresh_approval_makes_an_old_pr_landable_again(gate):
 )
 def test_nothing_starts_unless_promotion_is_known_to_be_open(gate, prom):
     assert gate(Github(), prom) == ready_gate.SKIP
+
+
+@pytest.mark.parametrize(
+    ("at", "code"),
+    [
+        ("2026-12-26T22:40+00:00", ready_gate.RUN),
+        ("2026-12-27T01:40+00:00", ready_gate.SKIP),
+        ("2026-12-27T08:40+00:00", ready_gate.RUN),
+    ],
+)
+def test_no_run_starts_that_the_weekly_reboot_could_kill(gate, at, code):
+    """Prometheus reads the no-promotion window as closed at 01:40, and it opens at 02:05."""
+    now = datetime.fromisoformat(at).timestamp()
+    assert gate(Github(ci_at=now - 2 * HOUR), now=now) == code
 
 
 def test_a_pr_starts_one_run_and_the_daily_run_counts(gate):
