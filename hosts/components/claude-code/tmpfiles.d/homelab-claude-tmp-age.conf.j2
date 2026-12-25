@@ -2,8 +2,8 @@
 #
 # CLAUDE_CODE_TMPDIR in the dotfiles repo's settings.base.json names /var/tmp/claude-scratch-<uid>,
 # so scratchpads and task output are on disk. Mode 0700 keeps a secret in one from other users.
-# Pytest trees and tool directories stay under /tmp and age out at 1d. Where /tmp is a tmpfs,
-# every byte there holds RAM until it is removed.
+# Pytest trees and tool directories stay under /tmp and age out at 1d, so they do not pile up on
+# the root filesystem.
 #
 # `bcmBM:` counts an entry's age from its creation or last write and ignores reads. With reads
 # counted, one recursive grep keeps every file it opens for another day.

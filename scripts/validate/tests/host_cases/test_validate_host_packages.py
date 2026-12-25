@@ -426,8 +426,7 @@ def test_an_unavailable_download_stops_at_the_first_architecture(tmp_path):
 
 
 def test_the_fixture_renders_are_assembled_on_disk(tmp_path, monkeypatch):
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill. A temporary
-    # directory made with no `dir=` fails here.
+    # A temporary directory made with no `dir=` fails here.
     monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
     assert host_packages.fixture_changed(tmp_path, tmp_path)
     directory = host_fixtures.render_fixture("base", tmp_path, payload_bytes=0)
