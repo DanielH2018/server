@@ -79,12 +79,8 @@ if meta_path.is_file():
         meta_path.write_text(json.dumps(meta, indent=4))
         print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
 
-# DECIDED: keep this, do not "tidy it away" as dead code. The 2026-08-25 first cut
-# of this container installed to /config/plugins, which Jellyfin never scans, and
-# left ~122 KB there on every config volume it ran against. Nothing else reaches
-# that path — the read-only ServiceAccount cannot exec into the pod — so this
-# container is the only thing that can clear what it created. It is reached on
-# every start, and is inert once it has run.
+# DECIDED: keep this, do not "tidy it away" as dead code. A config volume can hold a copy in
+# /config/plugins, which Jellyfin never scans, and nothing but this container reaches that path.
 legacy = Path("/config/plugins/ani-sync")
 if legacy.is_dir():
     print("removing " + str(legacy) + " (never scanned; installed there in error)")

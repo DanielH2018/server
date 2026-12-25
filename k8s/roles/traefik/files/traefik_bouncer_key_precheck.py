@@ -9,13 +9,9 @@ then fails on AppSec's 401. traefik rolls `Recreate`, so that failure is an edge
 precheck holds `traefik` instead, and the old pod keeps serving. Deleting the row is no repair:
 `cscli bouncers delete k8straefik` also deletes the serving pod's own row.
 
-DECIDED: the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. In CrowdSec
-v1.8.1, `authPlain` in `pkg/apiserver/middlewares/v1/api_key.go` answers a HEAD by looking the
-key's hash up alone: it creates no `k8straefik@<ip>` row and updates no `last_pull`. A GET
-from this pod's IP would create a row and stamp its `last_pull`, and `bouncer_prune.py` would
-then read the precheck as an edge pull and prune while the edge is not pulling. HEAD is also
-the check AppSec runs, so this precheck sees the same verdict the startupProbe would. The
-`ip` filter keeps the handler's decision query to one address.
+DECIDED: the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. A GET from this
+pod's IP would create a bouncer row and stamp its `last_pull`, and `bouncer_prune.py` would read
+that as an edge pull. The LAPI answers a HEAD by looking the key's hash up alone.
 
 Inputs come from the Job's environment: `LAPI_URL` and `BOUNCER_KEY`. Exit 0 when the LAPI
 accepts the key, 1 otherwise, naming the cause.

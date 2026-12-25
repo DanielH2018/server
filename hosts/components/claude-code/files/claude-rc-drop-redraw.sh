@@ -6,11 +6,11 @@
 # event lines, such as `[13:03:40] Session completed` and `removed worktree`, share the stream
 # and the cursor escapes but match none of these patterns, so the journal still stores them.
 #
-# DECIDED: a filter, not LogRateLimitBurst=. journald's rate limit counts every line of the
-# unit alike, so a limit the redraw exceeds has spent its budget before an event arrives.
-#
 # The `exec "$@"` keeps the command as the unit's main process, so its exit status still
 # reaches Restart= and OnFailure=. The filter reads EOF and exits when the command does.
+#
+# DECIDED: a filter, not LogRateLimitBurst=. journald's rate limit counts every line of the
+# unit alike, so a limit the redraw exceeds has spent its budget before an event arrives.
 set -euo pipefail
 
 # Only the first argument: a later --help belongs to the wrapped command.

@@ -2,23 +2,21 @@
 # and the enable link for homelab-updater.timer, which arms the Pi's unattended updates. The first
 # install of that link needs one hand start of homelab-updater.service.
 #
-# The secrets unit decrypts the two push tokens into /run/credstore, and the two token heartbeats
-# load them from there. Each secret this tree names is in its own file under secrets/values/.
+# Each secret this tree names is in its own file under secrets/values/.
 #
 # The package ships crowdsec's edge probe timer. The probe reads no secret, so `credentials:` does
 # not name one.
 #
 # pi-log-forwarder tails /var/log/pi-health/ and pushes it to loki-homelab. It reads no secret.
 #
-# The initial_setup subjects ship as components: apt's unattended upgrades, the sshd drop-ins and
+# The host settings ship as components: apt's unattended upgrades, the sshd drop-ins and
 # the kernel, journald, limits and login hardening. No file here needs a credential.
 #
-# The optimize_pi role's subjects ship as the memory, log and watchdog tuning (pi-tuning), the
-# node exporter unit and its textfile directory (pi-node-exporter), and the resolver and hostname
-# line (pi-resolver). The interim heartbeat token files are legacy entries below. No file here
-# needs a credential.
+# The Pi's own settings ship as the memory, log and watchdog tuning (pi-tuning), the node exporter
+# unit and its textfile directory (pi-node-exporter), and the resolver and hostname line
+# (pi-resolver). No file here needs a credential.
 #
-# The rest of initial_setup's Pi subjects: integrity-scans for rkhunter, postfix and
+# The rest of the host settings: integrity-scans for rkhunter, postfix and
 # accounting, the maintenance timers (host-maintenance: the weekly reboot,
 # apt autoremove and dpkg purge) and ufw (ssh-firewall and the rules below). It
 # lists no aide-scan: a whole-root AIDE scan outgrows the Pi's memory and resets it. The timers

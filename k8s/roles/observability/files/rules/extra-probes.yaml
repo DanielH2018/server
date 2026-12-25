@@ -35,10 +35,10 @@ groups:
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed
             for 2 minutes. Read probe_http_status_code for this instance when the module is an
             http one, then the workload's own log.
-      # DECIDED: the airflow probe has its own rule, because the generic pair holds 2m and the
-      # scheduler restarts with the weekly reboot.
       # The scheduler's health server answers 503 for a dead heartbeat. Its `page_tier` is
-      # `own-rule`, so neither rule above reads it. `for: 10m` rides out the weekly reboot.
+      # `own-rule`, so neither rule above reads it.
+      # DECIDED: the airflow probe has its own rule, because the generic pair holds 2m and the
+      # scheduler restarts with the weekly reboot, which `for: 10m` rides out.
       - alert: AirflowSchedulerDown
         expr: probe_success{job="blackbox-extra", service="airflow"} == 0
         for: 10m
@@ -51,11 +51,10 @@ groups:
             The scheduler's own health server answers 503, or does not answer at all. Read
             probe_http_status_code for this instance, then the airflow-scheduler pod's state
             and log in the homelab namespace.
-      # DECIDED: no 2-minute alert for daniel-pi's own scrape (operator ruling, 2026-12-25). A Pi
-      # that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml.
       # This family's zero-series alert. A job dropped from prometheus.yml leaves every rule
-      # above evaluating to nothing, and no other check watches these jobs, so this pages
-      # without a shadow label.
+      # above evaluating to nothing, and no other check watches these jobs.
+      # DECIDED: no 2-minute alert for daniel-pi's own scrape. A Pi that stays down pages through
+      # ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml.
       - alert: ExtraProbesMissing
         expr: absent(up{job="blackbox-extra"})
         for: 10m

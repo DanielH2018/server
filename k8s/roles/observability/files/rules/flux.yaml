@@ -68,15 +68,10 @@ groups:
       # its pod stale-marks every series it exports, and an instant read would then return
       # nothing for one evaluation and restart the hold. The `unless` drops an object as soon as
       # it reads Ready=True, so the 10m window never keeps a recovered object pending.
-      # The absent() arm is this family's zero-series alert for gotk_resource_info. Without it,
-      # a kube-state-metrics upgrade that changes the custom-resource-state format, a
-      # ClusterRole that loses list/watch on a Flux kind, or a Flux CRD version the config no
-      # longer matches leaves both readiness arms and FluxSuspended with no series, so they stay
-      # quiet. ScrapeTargetDown in scrape-targets.yaml pages the kube-state-metrics job's
-      # up == 0, so this arm carries `and up == 1`. A failed kube-state-metrics
-      # scrape therefore returns nothing from this arm for that evaluation and restarts its
-      # hold, as with AlertmanagerMetricsMissing. The arm
-      # names the root Kustomization alone, the one object that exists whenever Flux is
+      # The absent() arm is this family's zero-series alert for gotk_resource_info. Without it, a
+      # kube-state-metrics that stops exporting the series leaves both readiness arms and
+      # FluxSuspended quiet. It carries `and up == 1`, because ScrapeTargetDown pages a failed
+      # scrape. It names the root Kustomization alone, the one object that exists whenever Flux is
       # installed. Its alert carries no exported_namespace, which is how the annotations tell
       # the two cases apart.
       - alert: FluxNotReady

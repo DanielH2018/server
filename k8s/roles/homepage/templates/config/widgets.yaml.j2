@@ -26,25 +26,12 @@
     url: https://kagi.com/search?q=
     target: _blank
 
-# Longhorn volume and node capacity. THE URL IS NOT HERE — homepage splits this widget across two
-# files, and `providers.longhorn.url` in settings.yaml.j2 holds the connection while this entry
-# holds only the display options. A `url:` written here is ignored, and the widget logs
-# `<longhorn> Missing Longhorn URL` every refresh behind a 1/1 Deployment.
+# Longhorn volume and node capacity. The URL is not here: `providers.longhorn.url` in
+# settings.yaml.j2 holds it, and the widget ignores a `url:` written here.
 #
-# It dials `longhorn-frontend`, NOT `longhorn-backend`, and
-# the distinction is the whole reason this widget works. The manager's own API is fenced by
-# Longhorn's chart-owned `longhorn-manager` NetworkPolicy, which admits six same-namespace
-# Longhorn components and nothing else — homepage cannot reach it, and widening that object means
-# editing something the Longhorn deploy owns and would revert. `longhorn-frontend`'s nginx proxies
-# `/v1` through to the manager as `app: longhorn-ui`, which that policy DOES admit. The UI pods
-# are fenced by the repo's own `longhorn-ui` policy (k8s/roles/longhorn/builder.py:ui_policy),
-# which admits `app: homepage` beside Traefik; drop that peer and this widget fails with
-# ECONNREFUSED on the frontend ClusterIP.
-#
-# This is also why the node-local-manager trap (only that node's manager answers a HOST caller)
-# does not apply: the caller is a pod, and it addresses the frontend Service rather than the
-# backend one. `GET /v1/nodes` on the frontend ClusterIP answers 200 with both nodes' disk
-# conditions.
+# It dials `longhorn-frontend`, not `longhorn-backend`: Longhorn's own NetworkPolicy fences the
+# manager's API from homepage, and the frontend's nginx proxies `/v1` through to it. The
+# `longhorn-ui` policy (k8s/roles/longhorn/builder.py:ui_policy) must admit `app: homepage`.
 - longhorn:
     expanded: true
     total: true

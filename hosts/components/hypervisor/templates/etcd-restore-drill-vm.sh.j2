@@ -291,19 +291,16 @@ ssh_agent() {
 # been fenced off answers from nowhere, which is indistinguishable from a fence that holds. Each
 # cluster target is therefore dialled from daniel-server too, where kube-proxy's DNAT makes it
 # reachable at all.
+# An unproven target is named in egress-fence.log and in this run's own status line, as
+# `fence=hold,unproven=<labels>`. Staleness never hides a leak: a target that answers from inside
+# the guest is a leak whether or not it is stale.
 #
 # DECIDED: a leak aborts the run before any credential is staged; a target that answers from
-# NEITHER side is reported and not fatal. Staleness only degrades the meaning of a NEGATIVE — a
-# target answering from inside the guest is a leak whether or not it is stale, so leak detection
-# survives it — and losing a month of restore-drill coverage because a ClusterIP moved is the
-# worse trade. An unproven target is named per-target in egress-fence.log and rides along in this
-# run's own status line as `fence=hold,unproven=<labels>`.
-#
+# NEITHER side is reported and not fatal, because losing a month of restore-drill coverage to a
+# ClusterIP that moved is the worse trade.
 # DECIDED: the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the
-# EtcdRestoreDrillEgressFence* rules read. The drill's verdict cannot express the non-fatal half:
-# an unproven range leaves the drill PASSING, so the only record that a fenced range went
-# unmeasured would be the message text of a green verdict, which alerts nobody. The leg exists so
-# that an unmeasured fence does not read as a held one. report_fence above carries the wiring.
+# EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the
+# drill's own verdict would alert nobody.
 
 fence_curl() { printf 'curl -sk --max-time %s -o /dev/null %s' "$FENCE_PROBE_TIMEOUT" "$1"; }
 

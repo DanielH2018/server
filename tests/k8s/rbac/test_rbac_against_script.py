@@ -4,10 +4,9 @@ Target slice H2.1 lands the derivation in `_script_rbac.py` before any cron move
 PR that turns a host cron into a CronJob adds a case here that derives its script's needs and
 checks them against that job's rendered Role or ClusterRole: the CrowdSec sidecar's remote
 allowlist at H2.4b and its home allowlist at H2.4c, and the *arr checks at H2.5b and H2.5c.
-The drill's case is in test_rbac_against_script_drill.py. H2.5d's qbittorrent prefs check
-adds no case: it calls no Kubernetes API and runs with no ServiceAccount token, so it has no
-grants to derive. The real drill is the named member below: its derived set must hold `get`
-on its backup target and the `watch` its teardown needs, or the derivation reads nothing.
+The drill's case is in test_rbac_against_script_drill.py. The real drill is the named member
+below: its derived set must hold `get` on its backup target and the `watch` its teardown needs,
+or the derivation reads nothing.
 
 A script that calls the API through a REST client rather than kubectl, such as D5's jellyfin
 cap and pihole guard, has its case in test_rbac_against_rest_script.py instead.

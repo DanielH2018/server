@@ -1,29 +1,17 @@
 # Shipped by the claude-code host component — do not edit by hand.
 #
-# Bounds user-<uid>.slice for every uid in claude_code_login_uids and for the agent user
-# ({{ claude_code_agent_user }}) when claude_code_agent_user_enabled — every SSH/tty login
-# session of those accounts, including a `claude` process started directly from one — the same
-# way claude-rc.service bounds its own cgroup. component.yml ships the operator's copy to
-# user-1000.slice.d, and each host's package.yml ships the agent's to its user-<uid>.slice.d.
-# A session started that way never touches the unit's Environment=/MemoryHigh=/MemorySwapMax=
-# lines: it lands in user.slice/user-<uid>.slice/session-<n>.scope instead, where an unbounded
-# plane can grow without limit while claude-rc.service stays small. Interactive sessions start
-# as the agent user through `claude-agents`, so the agent's slice needs the same bound as
-# {{ sys_user }}'s.
+# Bounds one user-<uid>.slice: every SSH/tty login session of that account, including a `claude`
+# process started directly from one. component.yml ships the operator's copy to user-1000.slice.d
+# while claude_code_login_uids lists 1000, and each host's package.yml ships the agent's to its
+# user-<uid>.slice.d. A session started that way never touches claude-rc.service's Environment=,
+# MemoryHigh= or MemorySwapMax= lines: it lands in user.slice/user-<uid>.slice/session-<n>.scope.
 #
 # Same values as claude_code_rc_memory_high / claude_code_rc_memory_swap_max, not a separate
-# number — see this role's CLAUDE.md and defaults/main.yml for the derivation against the
-# box's total headroom; raise them together; a login session drawing more than the RC unit
-# would need re-deriving that arithmetic, not just this file.
+# number.
 #
-# These are ONE PLANE's sub-bounds, not the fleet's bound. Sharing a variable with the RC unit
-# does not make the two planes share a cap: they are separate cgroups, so the fleet's real
-# throttle point is the SUM of the two — 16G of anon plus 4G of swap, twice what the number
-# reads as. What bounds the fleet is claude_code_fleet_memory_high on
-# {{ claude_code_fleet_slice }}, the parent of this slice and of claude-rc.service as well:
+# These are ONE PLANE's sub-bounds, not the fleet's bound, which is claude_code_fleet_memory_high
+# on {{ claude_code_fleet_slice }}, the parent of this slice and of claude-rc.service:
 # templates/fleet-slice-caps.conf.j2.
-#
-# No MemoryMax here: the fleet's one hard limit is on the parent slice.
 [Slice]
 MemoryHigh={{ claude_code_rc_memory_high }}
 MemorySwapMax={{ claude_code_rc_memory_swap_max }}

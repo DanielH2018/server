@@ -8,10 +8,6 @@
 # is left OFF (the default), Configarr only ADDS/updates the CFs defined below and never
 # touches the bespoke CFs or their scores. It does own the Anime profile's qualities, cutoff and
 # sizes, through the `quality_profiles` entry below.
-#
-# Why this exists: NTRX advertised "BD Remux 1080p AVC" but shipped a long-GOP HEVC 10-bit
-# re-encode -> Jellyfin buffering + slow seeks. Sonarr trusts
-# the release TITLE at grab time, so only release-group reputation can stop a lying label.
 trashGuideUrl: https://github.com/TRaSH-Guides/Guides
 # configarr resolves the `include: - template:` entries below from the recyclarr config-templates
 # repo (the guide-backed WEB-1080p / HD Bluray + WEB profiles recyclarr v8 dropped from `include:`
@@ -109,12 +105,12 @@ sonarr:
       - template: sonarr-v4-quality-profile-web-1080p
       - template: sonarr-v4-custom-formats-web-1080p
 
-    # DECIDED: Anime takes TRaSH's `anime` sizes, not `series` (operator, 2026-12-17).
     # Configarr drops an entry without `qualities` and `upgrade`, so the entry restates the
     # profile files/baseline/anime-profile.json snapshots. Configarr rewrites the items only on
     # an order, name or group-id difference, never for `enabled` alone, so an allowed-quality
     # change must also be made in Sonarr. `qualities` runs highest priority first, the reverse
     # of the API's `items`, and so does each group's list.
+    # DECIDED: Anime takes TRaSH's `anime` sizes, not `series` (operator, 2026-12-17).
     quality_profiles:
       - name: Anime
         quality_definition:

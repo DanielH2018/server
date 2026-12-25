@@ -22,12 +22,11 @@ StandardError=journal
 # hold a connection open past this.
 RuntimeMaxSec=90
 NoNewPrivileges=yes
-# DECIDED: no PrivateNetwork=, RestrictAddressFamilies= or CapabilityBoundingSet= here, unlike
-# worktree-holders@.service. rootq runs `nft list ruleset` and `ufw status verbose`, which read
-# the host's network namespace through netlink. A private namespace would print an empty
-# ruleset, and the answer would look healthy.
-# `full` rather than `strict`: ufw and crontab are programs rootq starts, and a read-only /var
-# and /run could make one of them fail where this host's apply cannot show it.
+# `full` rather than `strict`: a read-only /var and /run could make ufw or crontab fail.
+#
+# DECIDED: no PrivateNetwork=, RestrictAddressFamilies= or CapabilityBoundingSet= here. nft and ufw
+# read the host's network namespace, and a private one would print an empty ruleset that looks
+# healthy.
 ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes

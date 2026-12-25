@@ -35,15 +35,8 @@ datasources:
         customQuery: false
       nodeGraph:
         enabled: true
-  # Aliases carrying daniel-server's Grafana uids. Every dashboard in
-  # k8s/roles/observability/files/dashboards references its datasource by UID —
-  # `EGdsQqhVk` and `bf4q19tuivta8e`, baked into each panel; none references one by NAME,
-  # so the alias names are free, and a matching uid makes every board work with no edit.
-  #
-  # ADDITIVE rather than renaming the two above. The two cluster-native uids are still in
-  # use — `prometheus` is the default datasource and `loki` is what the Tempo datasource's
-  # tracesToLogsV2 points at — so retagging rather than adding would break both. Two
-  # datasources over one backend costs nothing.
+  # The uids most boards in k8s/roles/observability/files/dashboards carry. Each panel names its
+  # datasource by uid, never by name.
   #
   # Names must differ from the two above: Grafana keys update-vs-insert on orgId+name, so
   # reusing `Prometheus` would UPDATE that datasource's uid rather than insert a second.
@@ -61,8 +54,6 @@ datasources:
     uid: bf4q19tuivta8e
     type: loki
     access: proxy
-    # The HOMELAB Loki, cross-namespace — NOT this stack's own loki (that one keeps
-    # uid `loki` for tracesToLogsV2). The ported dashboards bake this uid into their
-    # panels, and pointing it at the observability Loki leaves Logs, Loki — Internals
-    # and Alert History's log half empty.
+    # The HOMELAB Loki, cross-namespace, NOT this stack's own loki: the boards that carry this uid
+    # read cluster logs.
     url: http://loki-homelab.{{ k8s_namespace }}.svc.cluster.local:3100

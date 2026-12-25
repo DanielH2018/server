@@ -50,12 +50,9 @@ from lib.k8s_objects import K8sObject
 # DECIDED: the nodes a restart waits for are named, never read from the cluster. These two hold the
 # control plane and every Longhorn replica. A list read from the cluster would let any other node
 # that is down hold back their upgrades, and would pass when one of these two is missing.
-# `K8sOtherNodeNotReady` reports the others.
 NODES = ("daniel-box", "daniel-server")
 # An allow-list: a state nobody has heard of, such as a rename in a Longhorn bump, refuses.
-# `unknown` is what an idle, detached volume reports. The `LonghornVolumeDegraded` rule in
-# observability's `storage.yaml` skips the same states
-# (tests/services/alert_rules/test_storage_rule_literals.py).
+# `unknown` is what an idle, detached volume reports.
 SAFE_ROBUSTNESS = frozenset({"healthy", "unknown"})
 # A restart aborts a backup in any other state. A Backup CR with no state yet is one the
 # controller has not picked up, so it is in flight and not here.

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Weekly rkhunter scan — rendered by the initial_setup role, or by the integrity-scans host
-# component on a host whose package owns it; edits overwritten.
+# Weekly rkhunter scan — shipped by the integrity-scans host component; edits overwritten.
 #
 # Usage: rkhunter-check.sh [-h|--help]
-# Takes no arguments. Cron job "Weekly rkhunter malware scan", or homelab-rkhunter-check.timer
-# on a packaged host, runs it as root, Wednesday 02:00. It runs `rkhunter --check` at idle CPU and
+# Takes no arguments. homelab-rkhunter-check.timer runs it as root, Wednesday 02:00. It runs `rkhunter --check` at idle CPU and
 # IO priority, writes the warnings to the journal under the `rkhunter` tag, writes the verdict to
 # the node_exporter textfile as check `rkhunter-check`, where RkhunterScanFailed and
 # CheckNotReporting read it. Running it by hand is safe; a scan takes two to three minutes,
@@ -60,17 +58,13 @@ summary_count() {
   printf '%s\n' "$SUMMARY" | awk -v label="$1" '$0 ~ label ":[[:space:]]*[0-9]+[[:space:]]*$" { print $NF; exit }'
 }
 
-# DECIDED: any warning, any suspect file and any possible rootkit pushes DOWN (#4638). Measured on
-# all three hosts' journals and rotated logs, the warnings fell into three classes. Two hidden
-# files under /etc appeared on every host in every run, and daniel-pi reported PermitRootLogin
-# unset; both are allowlisted in /etc/rkhunter.conf.local (rkhunter.conf.local.j2), which leaves
-# a healthy week with no warnings at all. The third class is a passwd or group change. On a host
-# that runs AIDE, the aide-scan component turns rkhunter's account tests off, because the AIDE
-# check judges each change against the accounts the host package declares. On daniel-pi, with no
-# AIDE, an account change pages here; rkhunter stores its copy of passwd and group on every run,
-# so running this script again by hand acknowledges it. Suspect files read 0
-# because a refresh after every dpkg run (homelab-rkhunter-propupd.service) rebaselines package
-# upgrades, so a suspect file is a binary that changed outside apt.
+# On a host that runs AIDE, the aide-scan component turns rkhunter's account tests off. On
+# daniel-pi, with no AIDE, an account change pages here; rkhunter stores its copy of passwd and
+# group on every run, so running this script again by hand acknowledges it.
+#
+# DECIDED: any warning, any suspect file and any possible rootkit pushes DOWN, because the allowlist
+# in /etc/rkhunter.conf.local leaves a healthy week with no warnings, and
+# homelab-rkhunter-propupd.service rebaselines after package upgrades.
 if [[ -z "$SUMMARY" ]]; then
   STATUS=down
   # The first line that names an error, else the first line of output at all.

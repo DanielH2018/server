@@ -53,6 +53,7 @@ WRITTEN = {
         "-w /etc/shadow -p wa -k identity\n"
         "# SSH configuration changes\n"
         "-w /etc/ssh/sshd_config -p wa -k sshd\n"
+        "-w /etc/ssh/sshd_config.d -p wa -k sshd\n"
         "# Privilege escalation changes\n"
         "-w /etc/sudoers -p wa -k actions\n"
         "-w /etc/sudoers.d -p wa -k actions\n"

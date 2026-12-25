@@ -93,13 +93,12 @@
 # Read by script.bedroom_lights_set (the presence reason, i.e. bedroom_presence_on),
 # bedroom_apply_natural_gated, and the two blips that are their complements (bedroom_presence_blip and
 # the Tap Dial button-1 HOLD blip). Tune the 90-lux threshold here, in ONE place.
-# DECIDED: a fallback morning counts as a wake window here (#8383). presence_on can then relight a
-# bright room during the fallback ramp, but the ramp's next per-minute frame restores the wake level;
-# apply_natural_gated (button-1 HOLD) lights instead of turning off; each blip stays the exact
-# complement of its lighting path because both read this one sensor.
-# Reads sensor.aqara_t1_illuminance, NOT the FP300: the bulbs swing the FP300 13x (48 <-> 640) and only
-# 1.6x the T1, so a gate on the FP300 would largely read its own output. sun.sun is passed as the
-# dark_fallback because the T1 reports only on change and parks at `unknown` after an HA restart.
+# Reads sensor.aqara_t1_illuminance, NOT the FP300, which the bulbs themselves swing. sun.sun is
+# passed as the dark_fallback because the T1 reports only on change and parks at `unknown` after an
+# HA restart.
+# DECIDED: a fallback morning counts as a wake window here. presence_on can then relight a
+# bright room during the fallback ramp, but the ramp's next per-minute frame restores the wake
+# level.
 - binary_sensor:
     - name: "Bedroom auto-light allowed"
       unique_id: bedroom_auto_light_allowed
@@ -109,14 +108,13 @@
 
 # Air-purifier overnight HOLD: "on" from bedtime through the END of the morning wake ramp, so the
 # air-purifier plug (automation.bedroom_air_purifier_presence) is NOT cut by the FP300 dropping a
-# motionless sleeper (the documented false-absence — see role CLAUDE.md / [[ha-fp300-fan-false-hold]]).
+# motionless sleeper.
 # sleep_mode (set by script.bedroom_bedtime, cleared by the morning reset) covers bedtime -> the wake;
 # the wake window covers the 45 min after it, on the alarm or the 05:00 fallback. The two are
 # gap-free, so this is one continuous hold from lights-out until the wake routine finishes.
 # DECIDED: the window is computed here through wake_elapsed, not read from
-# binary_sensor.bedroom_in_wake_window. At the alarm nothing changes state, so that sensor
-# turns on only at its next minute refresh, and the morning reset clears sleep_mode at the same
-# second; reading the sensor would drop this hold for an instant, and hold_end would cut the purifier.
+# binary_sensor.bedroom_in_wake_window. That sensor turns on only at its next minute refresh after
+# the alarm, so this hold would drop for an instant and hold_end would cut the purifier.
 - binary_sensor:
     - name: "Bedroom purifier hold"
       unique_id: bedroom_purifier_hold
@@ -145,10 +143,10 @@
 # air purifier. Its name is the threshold's plus " held", which is how the shared template finds the
 # threshold. `delay_on` is how long a reading must stay past the bound before the alert, and
 # `delay_off` how long it must stay clear before the recovery.
+# Each delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.
 # DECIDED: the hold is here, not a `for:` on the alert's trigger. A threshold sensor starts over at
-# every HA start and source dropout, and goes unknown -> on when the first reading is already past the
-# bound, after a start before any trigger is armed. This sensor keeps its state through both. Each
-# delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.
+# every HA start and source dropout, and can go unknown -> on before any trigger is armed. This
+# sensor keeps its state through both.
 - binary_sensor:
     - name: "Bedroom CO2 high held"
       unique_id: bedroom_co2_high_held
@@ -294,12 +292,11 @@
 
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).
-# DECIDED: an offline alert's hold is a `delay_on` here, not a `for:` on the alert's trigger. A
-# restart cancels a `for:` and nothing re-arms it, so a device down at HA start, or one that dropped
-# within the hold before a restart, never alerted. A template sensor restores its last on or off and
-# evaluates at start, so `delay_on` re-arms on every start for a device not already reported.
 # A DREO cloud outage that fails the integration's setup leaves fan.tower_fan restored as
 # `unavailable`, so the fan detector covers it too.
+# DECIDED: an offline alert's hold is a `delay_on` here, not a `for:` on the alert's trigger. A
+# restart cancels a `for:` and nothing re-arms it, but a template sensor evaluates at start, so
+# `delay_on` re-arms for a device not already reported.
 - binary_sensor:
     - name: "Bedroom AirGradient offline"
       unique_id: bedroom_airgradient_offline

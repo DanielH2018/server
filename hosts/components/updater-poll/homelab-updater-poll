@@ -3,9 +3,8 @@
 # version of a homelab package this host installs. Shipped by homelab-<host>
 # (hosts/components/updater-poll); edits are overwritten.
 #
-# An updater run is expensive: its common path peaked at 114 MB on the Pi and 549 MB on
-# daniel-box. This poll costs one conditional GET while nothing new is published, so it can run
-# far more often, and the expensive run happens only once per published version.
+# An updater run is expensive. This poll costs one conditional GET while nothing new is published,
+# so it can run far more often, and the expensive run happens only once per published version.
 #
 # A run:
 #   1. reads the repository's URI, suite and component from homelab.sources, the file apt reads;

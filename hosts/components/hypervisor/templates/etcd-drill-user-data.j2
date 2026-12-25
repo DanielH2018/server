@@ -1,7 +1,7 @@
 #cloud-config
-# hosts/components/hypervisor: the etcd restore drill guest's seed, which etcd-drill-prepare fills. Unlike the
-# staging guest's, this is read on EVERY run: the orchestrator recreates the disk from the base
-# image each time, so each run is a first boot.
+# hosts/components/hypervisor: the etcd restore drill guest's seed, which etcd-drill-prepare fills.
+# It is read on EVERY run: the orchestrator recreates the disk from the base image each time, so
+# each run is a first boot.
 hostname: {{ hypervisor_etcd_drill_vm_hostname }}
 fqdn: {{ hypervisor_etcd_drill_vm_hostname }}
 preserve_hostname: false

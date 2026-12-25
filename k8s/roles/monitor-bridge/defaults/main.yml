@@ -1,9 +1,8 @@
 ---
 # The deploy-pipeline exporter's listener (files/deploy_pipeline.py), the one thing this pod
-# serves rather than pushes. config/env.yaml.j2 hands it to the process, the Service and the
-# container port read it, and observability's deploy-pipeline scrape job targets it as a literal,
-# because role defaults do not cross the deploy play's include_role loop.
-# tests/services/scraping/test_deploy_pipeline_scrape.py holds that literal to this value.
+# serves rather than pushes. config/env.yaml.j2 hands it to the process, and the Service and the
+# container port read it. observability's deploy-pipeline scrape job holds the same literal
+# (tests/services/scraping/test_deploy_pipeline_scrape.py).
 monitor_bridge_deploy_pipeline_port: 9180
 
 # Lag: how long master may sit unbuilt before the tile pages; 2 hours covers every reason. Fetch
@@ -12,10 +11,8 @@ monitor_bridge_builder_max_lag_s: 7200
 monitor_bridge_builder_max_fetch_age_s: 1800
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Observability: this IS the alert pipeline — every threshold check in the fleet pushes through
-# it, so a broken deploy cannot page about being broken. ALSO renders no readinessProbe on its
-# Deployment (probe-less), which compounds even if this were ever removed from the "observability"
-# class: `rollout status` would return the moment the pod reports Running and prove nothing.
+# FALSE: every threshold check in the fleet runs here, so a broken deploy cannot page about being
+# broken. The Deployment also renders no readinessProbe, so a rollout proves only that the pod runs.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — this IS the alert pipeline; a broken deploy cannot page about being broken. ALSO no readinessProbe (probe-less) — two independent reasons"
 
@@ -25,11 +22,8 @@ k8s_autodeploy_reason: "observability — this IS the alert pipeline; a broken d
 # its expression and timezone.
 #
 # A literal rather than a reference to the cron variables, because those live in host components'
-# defaults and in the observability role's defaults, and role defaults
-# do not cross the deploy play's include_role loop. tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py holds
-# this list to those variables (through the deadman-cadences fragment's reader), so a cron
-# cannot move in one place alone. The period-and-grace table in
-# docs/monitoring/alerting/healthchecks-io-deadman.md is the deadman-graces fragment, rendered from this list.
+# and other roles' defaults. test_monitor_bridge_healthchecks_expected.py holds this list to those
+# variables, so a cron cannot move in one place alone.
 #
 # Every slug's sender runs in UTC.
 monitor_bridge_healthchecks_expected:

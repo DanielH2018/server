@@ -63,27 +63,11 @@ def http_get_json(url: str, timeout: float, user_agent: str) -> object:
         return json.load(resp)
 
 
+# The window is a cursor resume over the half-open interval `(start_ns, end_ns]`, so `start_ns + 1`
+# keeps the last entry of the previous page from being folded into the stats twice.
 # DECIDED: this builder stays here rather than routing through
-# `scripts/lib/obs_api.py`, the shared Prometheus/Loki client. Three reasons,
-# in order of weight.
-#
-# The window semantics differ, and that is the part a shared builder would have to express. This
-# one is a CURSOR resume over the half-open interval `(start_ns, end_ns]` — hence `start_ns + 1`,
-# which is what keeps the last entry of the previous page from being re-folded into the stats. A
-# shared `loki_query_url` passes `start` through verbatim, correct for its own callers and off by
-# one entry for this one; `obs_api.trailing_window_ns` is inapplicable outright, because the
-# start comes out of SQLite and a trailing window only bounds it (`initial_cursor`).
-#
-# The cost side is a staging path, not a line count. obs_api's own docstring says an edit there
-# maps to no deploy tag: homelab-mcp's image keeps the previous copy until its next deploy. Two
-# more pods on that footing, each with a third file embedded in its ConfigMap, is the real
-# bill — and a stale obs_api in a game pod is a stats gap nobody is watching for.
-#
-# What would be shared is one `urlencode` call. The transports also differ: `http_get_json` here
-# sends a User-Agent, which `obs_api.get_json` does not.
-#
-# Contradict this with evidence at a cited file:line, naming this marker. The thing that would
-# overturn it is obs_api growing a cursor-shaped window with a deploy tag behind it.
+# `scripts/lib/obs_api.py`, the shared Prometheus/Loki client, whose `loki_query_url` passes `start`
+# through unchanged and so is off by one entry for this cursor.
 def build_query_range_url(
     loki_url: str, query: str, start_ns: int, end_ns: int, page_limit: int
 ) -> str:

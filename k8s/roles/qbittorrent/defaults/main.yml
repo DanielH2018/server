@@ -14,10 +14,6 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — reverting qbittorrent-config to a snapshot rewinds in-flight torrent bookkeeping while the media-data volume it references does not move; the snapshot Job and the operator revert work fine and are not the blocker"
 k8s_autodeploy_snapshot_pvcs: [qbittorrent-config]
 
-flux_cronjob_gates:
-  qbittorrent-prefs-check:
-    kind: verify
-
 # Ships whole: an all-digit account number cannot pass a Flux placeholder as a string.
 render_sops_manifests: [mullvad-account-secret.yaml]
 
@@ -50,18 +46,6 @@ qbittorrent_k8s_cpu_limit: "2"
 qbittorrent_k8s_mem_limit: 2048Mi
 qbittorrent_k8s_cpu_request: "100m"
 qbittorrent_k8s_mem_request: 256Mi
-
-qbittorrent_k8s_prefs_check_schedule: "37 6 * * *"
-
-# Above the check's worst case: 60 s connect wait, two 15 s requests and a cold image pull.
-qbittorrent_k8s_prefs_check_deadline_seconds: 300
-# Two schedule periods; it must exceed one, because probe.py health judges the newest Job.
-qbittorrent_k8s_prefs_check_job_ttl_seconds: 172800
-
-qbittorrent_k8s_prefs_check_cpu_limit: "200m"
-qbittorrent_k8s_prefs_check_mem_limit: 128Mi
-qbittorrent_k8s_prefs_check_cpu_request: "10m"
-qbittorrent_k8s_prefs_check_mem_request: 32Mi
 
 k8s_claims:
   - name: "{{ qbittorrent_k8s_claim }}"

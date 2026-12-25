@@ -28,11 +28,8 @@
 # path, where `--no-project` is for a hook whose cwd is arbitrary and would otherwise make uv
 # resolve some other project.
 #
-# DECIDED: the `cd` arm and a missing `.py` both ask under `--ask-on-cd`; every other failure
-# stays fail-open, so a broken guard never bricks every tool call. An `ask` is a prompt, not a
-# brick, while a bare `exit 0` from a DENY guard disarms it in silence. One process serves
-# several PreToolUse:Bash guards, so it asks and the reason names every guard that did not run.
-# The script is tested for before the `exec`, because no `ask` can follow a failed `exec`.
+# One process serves several PreToolUse:Bash guards, so the reason names every guard that did not
+# run. The script is tested for before the `exec`, because no `ask` can follow a failed `exec`.
 #
 # `$HOOKS_DIR` is the session checkout's hooks directory, the one its `settings.json` was
 # rendered from. The `cd` names the primary checkout instead: it supplies the `.venv`, which a
@@ -41,6 +38,10 @@
 #
 # This file cannot report its own absence: when `$CLAUDE_PROJECT_DIR` is deleted, the
 # `--ask-on-cd` registrations deny through `gen_hook_settings.py`'s `GUARD_SUFFIX`.
+#
+# DECIDED: the `cd` arm and a missing `.py` both ask under `--ask-on-cd`; every other failure
+# stays fail-open, so a broken guard never bricks every tool call. An `ask` is a prompt, while a
+# bare `exit 0` from a DENY guard disarms it in silence.
 
 set -u
 

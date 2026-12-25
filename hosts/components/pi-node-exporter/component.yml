@@ -3,12 +3,8 @@
 #
 # - The binary is homelab-tools' `node-exporter`, at /usr/lib/homelab/bin/node-exporter. The
 #   version is the cluster DaemonSet's, held equal by
-#   hosts/tests/pi/test_pi_node_exporter_host_unit.py. Ubuntu's prometheus-node-exporter is
-#   1.7.0, five minors behind, so the upstream release stays the source.
-# - The unit ships at /usr/lib/systemd/system/node_exporter.service under the name of the
-#   hand-installed copy in /etc/systemd/system. That copy shadows the packaged one, so the legacy
-#   entries below hand it over: reconcile removes the /etc unit and its wants link, runs one
-#   daemon-reload, and restarts the unit because its bytes differ (ExecStart= moved).
+#   hosts/tests/pi/test_pi_node_exporter_host_unit.py.
+# - The unit ships at /usr/lib/systemd/system/node_exporter.service.
 # - The textfile directory is a tmpfiles.d line at root, group sys_user, mode 2775. The package
 #   is its only creator on the Pi, so the two-writer census finds one writer. The unit runs
 #   `systemd-tmpfiles --create` in ExecStartPre= with the `+` prefix, and
@@ -17,9 +13,6 @@
 # - The users arm declares node_exporter in the homelab band 900-949, below the uids Ubuntu hands
 #   out from 999 down.
 # - The LAN's 9100 ufw rule is the Pi package's `node-exporter` rule (hosts/daniel-pi/package.yml).
-# - Retired on the live Pi, and left to the next rebuild: /opt/node_exporter-<version>.linux-arm64
-#   and /usr/local/src/node_exporter-<version>.linux-arm64.tar.gz hold about 40 MB of the old
-#   download. Legacy entries remove files, not directories, so the operator removes both by hand.
 users:
   - {name: node_exporter, uid: 904, gid: 904, home: /home/node_exporter, shell: /usr/sbin/nologin, comment: Prometheus node exporter}
 files:
