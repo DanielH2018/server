@@ -4,7 +4,6 @@
   - `health_rollout.py` — `format_k8s_health`, the Deployment/DaemonSet verdict, and the
     `Workload` and `Pod` records it reads
   - `health_cronjob.py` — `format_cronjob_health`, the CronJob verdict
-  - `health_docker.py`  — the Pi's Docker containers and the ClusterIP lookups
   - `health_vendored.py` — the workloads a role's vendored upstream files declare
   - `health_alerts.py`  — the alert plane: firing alerts and ingress probes (C7)
   - `health_plumbing.py` — the CoreDNS and Longhorn StorageClass checks keyed by tag (H1)
@@ -28,7 +27,7 @@ fail the deploy verdict. Which absences may exit 3 is positional, not a property
 message:
 
   - a name GUESSED from the deploy tag, absent from the cluster, may skip: the guess only ever
-    meant "maybe this tag names a workload", and a miss lets the `--docker` fallback try the Pi.
+    meant "maybe this tag names a workload".
   - a name RESOLVED from the role's own rendered manifests, absent from the cluster, must NOT
     skip: the manifests say that object should exist, so its absence is a failed deploy.
 
@@ -41,7 +40,6 @@ import argparse
 import enum
 import functools
 import json
-import shlex
 import subprocess
 from collections.abc import Callable, Collection, Container, Mapping, Sequence
 from datetime import datetime, timezone
@@ -50,13 +48,12 @@ from pathlib import Path
 import sys as _sys
 
 
-from diagnostics.probe_lib.cli_parser import Subcommand, flag
+from diagnostics.probe_lib.cli_parser import Subcommand
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
 from lib import observability
-from lib.inventory_lists import PI_HOST
 from diagnostics.probe_lib import health_alerts, health_checkout, health_plumbing
 from diagnostics.probe_lib import health_backup_targets, health_cronjob
 from diagnostics.probe_lib.health_render import entries as _entries
@@ -68,11 +65,6 @@ from diagnostics.probe_lib.health_cronjob import (
     format_schedule_gated,
     format_suspended,
     latest_owned_job,
-)
-from diagnostics.probe_lib.health_docker import (
-    declared_on_pi,
-    format_health,
-    inspect_argv,
 )
 from diagnostics.probe_lib.health_kubectl import (
     WORKLOAD_KINDS,
@@ -106,7 +98,6 @@ from lib.kubectl import (
     served_cluster,
 )
 from lib.repo_paths import K8S_ROLES
-from lib.ssh import ssh_argv
 
 
 def _role_kind_targets(
@@ -122,7 +113,7 @@ def _role_kind_targets(
     contract, different kind set.
 
     None when `role` is not a k8s role this can resolve — then the caller falls back to
-    probing the tag name itself, which is what lets `--docker` pick up a Pi service.
+    probing the tag name itself.
 
     The rendered manifests are the only source that cannot drift from what a deploy applies, so
     this reuses validate.render_lib.k8s' own render machinery rather than a second renderer or a
@@ -160,7 +151,7 @@ def role_workload_targets(
     """[(namespace, kind, name)] every workload `role`'s rendered manifests declare.
 
     None when `role` is not a k8s role this can resolve — then the caller falls back to
-    probing the tag name itself, which is what lets `--docker` pick up a Pi service.
+    probing the tag name itself.
 
     A deploy tag is a role name, NOT a workload name, and for four roles today it names no
     workload at all: observability deploys grafana/loki/prometheus/tempo/otel-collector/
@@ -411,7 +402,6 @@ _UNSET = _Unset.UNSET
 
 def run_health(
     container: str,
-    docker: bool = False,
     cluster: str = DEFAULT_CLUSTER,
     served: str | None | _Unset = _UNSET,
     tools: Tools = DEFAULT_TOOLS,
@@ -422,39 +412,15 @@ def run_health(
         [str, Path, Callable[..., bool]], str | None
     ] = health_checkout.stale_checkout_reason,
 ) -> int:
-    """k8s workload health by default, the Pi's Docker container with --docker.
+    """The health of the k8s workloads the deploy tag `container` names.
 
-    k8s first because that is where ~50 of the ~55 services live. `tools` is the kubectl
+    `tools` is the kubectl
     boundary of the k8s reads, injectable so a test can fail them without patching.
     `roles_dir` is where the k8s roles live, injectable so a test can resolve a fixture role;
     `stale_reason` is the stale-checkout refusal (`health_checkout`) and `on_origin` its git read.
-    `prom` is the alert plane's Prometheus boundary, read for a role-resolved tag only: the
-    Pi's `--docker` path and a guessed workload name stay on the rollout verdict alone.
+    `prom` is the alert plane's Prometheus boundary, read for a role-resolved tag only: a
+    guessed workload name stays on the rollout verdict alone.
     """
-    if docker:
-        # Only docker's own "no such object" means absent. A failed ssh or an unparseable
-        # inspect is a read that did not happen, never MISSING.
-        argv = ssh_argv(PI_HOST, shlex.join(inspect_argv(container)))
-        out = subprocess.run(argv, capture_output=True, text=True)
-        absent = out.returncode != 0 and "no such object" in out.stderr.lower()
-        if out.returncode != 0 and not absent:
-            print(
-                f"ssh {PI_HOST} docker inspect {container} failed: {out.stderr.strip()}",
-                file=_sys.stderr,
-            )
-            return PROBE_UNREADABLE
-        try:
-            data = [] if absent else json.loads(out.stdout)
-        except json.JSONDecodeError:
-            print(
-                f"ssh {PI_HOST} docker inspect {container} returned unparseable output",
-                file=_sys.stderr,
-            )
-            return PROBE_UNREADABLE
-        text, code = format_health(data, container, declared=declared_on_pi(container))
-        print(text)
-        return code
-
     # Check first, so a wrong-cluster refusal is one line naming the container, not an exception
     # from the first fetch.
     served_name = served_cluster() if isinstance(served, _Unset) else served
@@ -481,7 +447,6 @@ def run_health(
         return 1
 
     if targets is None:
-        # A miss here means the tag is not a k8s workload name, which lets --docker take over.
         workload, pods = _fetch_workload(container, ns, cluster, tools)
         text, code = format_k8s_health(
             workload, pods, container, datetime.now(timezone.utc)
@@ -557,11 +522,6 @@ def run_health(
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("container", help="service name, e.g. jellyfin")
-    flag(
-        parser,
-        "--docker",
-        "inspect the Pi's Docker container instead of a k8s Deployment",
-    )
     parser.add_argument(
         "--cluster",
         choices=sorted(CLUSTER_NODES),
@@ -569,8 +529,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         # `--cluster stage` would read prod.
         default=argparse.SUPPRESS,
         help="which cluster the verdict is about (default: prod). The gate refuses rather "
-        "than answering when the local kubectl serves a different one (#1663). Ignored "
-        "with --docker, which reaches the Pi over ssh.",
+        "than answering when the local kubectl serves a different one (#1663).",
     )
 
 

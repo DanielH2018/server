@@ -1,6 +1,6 @@
 """The host wait's Prometheus transport: one instant query, loopback first, then the ClusterIP.
 
-`host_wait`, `compose_wait` and `host_published` read the hosts' and the builder's series
+`host_wait` and `host_published` read the hosts' and the builder's series
 through `query`. It asks the loopback port first, and the ClusterIP that observability's role
 defaults pin only when the loopback port refuses or times out.
 

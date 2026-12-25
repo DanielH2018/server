@@ -39,8 +39,6 @@ terminal rather than putting the value in a command you run.
    - A value the cluster reads that spans lines, or is digits only, ships in a Secret of its own
      that the role lists in `render_sops_manifests` (`docs/deploy/flux-deploy-plane.md`, *Secrets
      that ship whole*). `secret.py set` takes the file's format from that list.
-   - A Pi Docker service reads it through its package: add the key to `keys:` on the
-     `compose.env` output in `hosts/components/pi-compose/component.yml`.
    - A host component names it in `keys:` of an output, and a host package in `credentials:`.
 
 4. **Set the value.** The command needs no private key, prints the readers and never the value,

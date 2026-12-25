@@ -6,20 +6,17 @@
 #   so a resident agent costs SD-card reads. Ubuntu's rsyslog is on the image already.
 #   syslog-ng, the one archive forwarder with an HTTP output, conflicts with rsyslog, and the
 #   updater installs with --no-remove.
-# - **Two sources.** Each container's json-file log, as `{job="pi", container="<name>"}`, and
-#   /var/log/pi-health/*.log, as `{job="syslog", filename="<path>"}`. Both carry
-#   `machine="daniel-pi"`. The `job` and `machine` values render from `loki_streams` in
-#   estate/vars.yml.
-# - **A container's name is its log tag.** Docker's file names carry only the container id, so each
-#   Compose service sets `logging.options.tag`, which Docker writes into every line. A line
-#   without a tag is dropped.
+# - **One source.** /var/log/pi-health/*.log, as
+#   `{job="syslog", machine="daniel-pi", filename="<path>"}`. The `job` and `machine` values render
+#   from `loki_streams` in estate/vars.yml.
 # - **The push.** Ubuntu's rsyslog has no HTTP output, so its omprog action hands each batch to
 #   log-forwarder-push, which runs one curl. The door is loki-homelab's push route, which admits
 #   this host's address for a push and nothing else.
-# - **What it may read.** The unit runs as a dynamic user with CAP_DAC_READ_SEARCH, under its own
-#   AppArmor profile, homelab-log-forwarder. A file it needs to open goes in that profile.
+# - **What it may read.** The unit runs as a dynamic user with no capability, under its own
+#   AppArmor profile, homelab-log-forwarder. A file it needs to open goes in that profile, and must
+#   be world-readable.
 # - **Liveness.** Nothing scrapes it. SystemdUnitsFailed fires when the unit fails, and
-#   LokiPiLogsSilent when no container line reaches Loki in 3 hours.
+#   LokiPiLogsSilent when no line of it reaches Loki in 3 hours.
 #
 # hosts/lib/tests/components/test_pi_log_forwarder_component.py runs the rendered configuration in
 # a real rsyslogd against a stub Loki. scripts/validate/validate_lib/log_forwarder_check.py runs the

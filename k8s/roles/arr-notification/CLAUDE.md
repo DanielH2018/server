@@ -28,9 +28,9 @@ declared name is left alone
 (`k8s/roles/arr-notification/files/seed_arr_notification.py:find_notification`,
 `k8s/roles/arr-notification/tests/test_seed_arr_notification.py::test_a_same_named_notification_of_another_kind_is_not_adopted`).
 
-## Decisions worth not re-opening: health-only triggers, adopt and never delete, never through Traefik
+## Decisions worth not re-opening: no triggers, adopt and never delete, never through Traefik
 
-- **Health-only triggers.** Widening is an edit to `arr_notification_triggers` in
+- **No triggers, so the row posts nothing.** Widening is an edit to `arr_notification_triggers` in
   `defaults/main.yml`, whose `# DECIDED:` marker carries the argument.
 - **It adopts, it never deletes.** A Discord notification this role does not match is left
   alone. Deleting on a name miss would destroy live rows from a deploy path.

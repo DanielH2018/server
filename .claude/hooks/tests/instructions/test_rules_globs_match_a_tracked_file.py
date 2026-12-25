@@ -38,7 +38,6 @@ RULES_DIR = os.path.join(os.path.dirname(_HERE), "rules")
 
 KNOWN_RULES = frozenset(
     {
-        "docker.md",
         "facts.md",
         "generated-docs.md",
         "k8s-templates.md",
@@ -67,11 +66,7 @@ def test_a_glob_over_a_tracked_tree_matches():
 
 
 def test_a_glob_over_an_untracked_tree_is_flagged():
-    tracked = [
-        PurePosixPath(
-            "ansible/roles/containers/wg-easy/templates/docker-compose.yml.j2"
-        )
-    ]
+    tracked = [PurePosixPath("ansible/roles/containers/wg-easy/templates/app.yml.j2")]
     assert matching_globs(["containers/**"], tracked) == []
 
 

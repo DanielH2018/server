@@ -1,4 +1,4 @@
-# daniel-pi's host package. It ships reconcile, the updater's schedule, the three Pi heartbeats
+# daniel-pi's host package. It ships reconcile, the updater's schedule, the Pi heartbeats
 # and the enable link for homelab-updater.timer, which arms the Pi's unattended updates. The first
 # install of that link needs one hand start of homelab-updater.service.
 #
@@ -8,13 +8,7 @@
 # The package ships crowdsec's edge probe timer. The probe reads no secret, so `credentials:` does
 # not name one.
 #
-# The pi-compose component ships the Pi's Compose project with its enable link. The project runs
-# autoheal and its docker-proxy-lifecycle socket proxy. autoheal reads
-# `monitor_discord_webhook_url` through the Compose env file, which the pi-compose component's
-# `outputs:` entry renders, so `credentials:` does not name it.
-#
-# pi-log-forwarder tails the containers' logs and /var/log/pi-health/ and pushes them to
-# loki-homelab. It reads no secret.
+# pi-log-forwarder tails /var/log/pi-health/ and pushes it to loki-homelab. It reads no secret.
 #
 # The initial_setup subjects ship as components: apt's unattended upgrades, the sshd drop-ins and
 # the kernel, journald, limits and login hardening. No file here needs a credential.
@@ -25,13 +19,9 @@
 # (pi-peer-backup-target). The interim heartbeat token files are legacy entries below. No file
 # here needs a credential.
 #
-# The docker_install role's subjects ship as pi-docker: the engine pins and
-# homelab-docker-engine.service, the one path that installs or moves the held engine, daemon.json,
-# the two Go-runtime drop-ins and containerd's config block. No file here needs a credential.
-#
 # The rest of initial_setup's Pi subjects: integrity-scans for rkhunter, postfix and
 # accounting, the maintenance timers (host-maintenance: the weekly reboot,
-# apt autoremove, dpkg purge and the Docker prune) and ufw (ssh-firewall and the rules below). It
+# apt autoremove and dpkg purge) and ufw (ssh-firewall and the rules below). It
 # lists no aide-scan: a whole-root AIDE scan outgrows the Pi's memory and resets it. The timers
 # read one credential, `healthchecks_ping_key`.
 #
@@ -54,7 +44,7 @@
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
 description: daniel-pi's homelab host package
-components: [reconcile, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-compose, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, apt-docker, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, pi-docker, sops, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, sops, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key
@@ -85,10 +75,6 @@ enable:
 ufw:
   rules:
     - {id: node-exporter, spec: "allow from {{ lan_subnet }} to any port 9100 proto tcp"}
-    - {id: dockerd-metrics, spec: "allow from {{ lan_subnet }} to any port 9323 proto tcp"}
-    - {id: containerd-metrics, spec: "allow from {{ lan_subnet }} to any port 1338 proto tcp"}
   legacy:
     - {spec: "allow from {{ lan_subnet }} to any port 9100 proto tcp", comment: "optimize_pi: node_exporter", replaced_by: node-exporter}
-    - {spec: "allow from {{ lan_subnet }} to any port 9323 proto tcp", comment: "docker_install: dockerd metrics", replaced_by: dockerd-metrics}
-    - {spec: "allow from {{ lan_subnet }} to any port 1338 proto tcp", comment: "docker_install: containerd metrics", replaced_by: containerd-metrics}
     - {spec: "allow 51820/udp", comment: "", replaced_by: ssh-limit}

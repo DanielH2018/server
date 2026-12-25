@@ -362,6 +362,7 @@ tests:
   # - box's memory module 0050 at 60 passes 90% of its declared max of 55 and stays silent,
   #   because its crit of 85 sets a 76.5 limit. Module 0051 at 77 fires.
   # - server coretemp temp1 at 95 against max 100 (limit 90) fires, and temp2 at 89 does not.
+  # - server thermal_zone0 at 88 is over the flat 85 and stays silent, as coretemp's copy.
   # - server pci_ctrl declares the 65261.85 sentinel as max and crit 86.85, so the sentinel
   #   is ignored and crit sets a 78.2 limit that 80 exceeds.
   # - server acpi has no declaration: 86 fires against the raw 85, and 80 would have fired
@@ -399,6 +400,8 @@ tests:
         values: '89x70'
       - series: 'node_hwmon_temp_max_celsius{chip="platform_coretemp_0", sensor="temp2", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x70'
+      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '88x70'
       - series: 'node_hwmon_temp_celsius{chip="pci_ctrl", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '80x70'
       - series: 'node_hwmon_temp_max_celsius{chip="pci_ctrl", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
@@ -636,7 +639,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi: 40MiB of memory available.'
-              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `docker stats` on the host."
+              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
   # PiDiskFull. The SD card's root device is 95% full and fires once, though it is mounted at
   # / and /var/hdd.log. The vfat firmware partition at 40% is silent, and log2ram's tmpfs at
   # 99% is excluded.

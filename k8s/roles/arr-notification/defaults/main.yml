@@ -16,15 +16,10 @@ arr_notification_name: "Discord (health)"
 # The triggers this role declares, as the *arr API's own `onX` keys. Every other trigger the
 # app supports is set FALSE, so this list is the whole truth about when Discord is notified.
 #
-# DECIDED: health-only, matching what both apps already carried as UI state. Issue #1377 asked
-# for grab + import + application-update as well. That is a behaviour change, not a
-# declaration: every episode and every movie import would post to the channel. Adopting the
-# live set first makes the adopting PR a no-op on behaviour, and widening it later is an edit
-# to this one list. The asymmetry is the argument — a too-narrow default costs a var edit, a
-# too-wide one spams the channel until someone notices.
-arr_notification_triggers:
-  - onHealthIssue
-  - onHealthRestored
+# DECIDED: none. A health error that lasts an hour pages through `ArrHealthFailing`, and the
+# Media downloads board in Grafana shows the rest. The row stays declared, because a row left
+# undeclared keeps the triggers it had and posts on.
+arr_notification_triggers: []
 
 arr_notification_include_health_warnings: false
 

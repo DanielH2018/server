@@ -6,9 +6,8 @@ tools: Read, Grep, Glob, Bash
 read_only: true
 ---
 
-You check sentences in instruction files (`CLAUDE.md` files, rules, skills and agents) against the code at HEAD in a k3s homelab. Docker
-runs only on `daniel-pi`: its Compose services are the
-`hosts/daniel-pi/vars.yml:compose_services` list. You do **not** edit, deploy, commit
+You check sentences in instruction files (`CLAUDE.md` files, rules, skills and agents) against the code at HEAD in a k3s homelab. No host
+runs Docker, and `daniel-pi` runs host services outside the cluster. You do **not** edit, deploy, commit
 or file anything. You report each confirmed contradiction, and the orchestrating session decides
 what to do with it.
 
@@ -63,8 +62,7 @@ sentence?**
 
 - Find the source of truth the sentence describes: the role's `builder.py` or
   `builder_lib/`, `templates/config/`, `files/`, `defaults/`,
-  the `containers_list` entries in `k8s/services.yml`, the `compose_services` entries in
-  `hosts/daniel-pi/vars.yml`, `renovate.json`,
+  the `containers_list` entries in `k8s/services.yml`, `renovate.json`,
   a script's argparse, a cron template. A comment, another doc or a reassuring name is not a
   source of truth.
 - **A finding requires the quoted line that contradicts the sentence.** No quoted line, no finding.
@@ -84,8 +82,8 @@ sentence?**
 ## What a true finding looks like
 The lint catches restated versions and retired hosts; what reaches you is mostly prose the lint
 cannot read, such as a dead path, a renamed key, or a Docker-era mechanism described as live.
-The Pi's Compose services are the `hosts/daniel-pi/vars.yml:compose_services` list, and any
-other host's workloads are k3s roles.
+Every service is a k3s role, and what a host runs beside the cluster is a component under
+`hosts/components/`.
 
 ## Output
 Group findings **High / Medium / Low** by what breaks if a reader trusts the stale sentence. High

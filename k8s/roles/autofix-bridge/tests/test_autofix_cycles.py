@@ -1,11 +1,9 @@
-"""autofix-bridge's grace, cap and hold alert, over generated sequences of cycles.
+"""autofix-bridge's grace, cap and hold, over generated sequences of cycles.
 
 The machine draws a grace and a cap, then runs `run_once` live (`DRY_RUN=false`) against a fake
-Sonarr queue whose candidates it draws each cycle, and a Discord webhook whose posts it makes
-succeed or fail. It keeps its own count of each key's consecutive cycles as a candidate and
-checks every cycle's DELETEs and hold alert against that count. The fake replaces
-`urllib.request.urlopen`, so the cycle reaches the queue and the webhook through the module's
-own `_request` and `post_discord`. The seed and the example count come from
+Sonarr queue whose candidates it draws each cycle. It keeps its own count of each key's consecutive cycles as a candidate and
+checks every cycle's DELETEs and verdict against that count. The fake replaces
+`urllib.request.urlopen`, so the cycle reaches the queue through the module's own `_request`. The seed and the example count come from
 `tests/hypothesis_profiles.py`.
 
 Run: uv run pytest k8s/roles/autofix-bridge/tests/test_autofix_cycles.py
@@ -14,7 +12,6 @@ Run: uv run pytest k8s/roles/autofix-bridge/tests/test_autofix_cycles.py
 import importlib.util
 import json
 import pathlib
-import urllib.error
 import urllib.request
 
 import pytest
@@ -34,7 +31,6 @@ _SPEC = importlib.util.spec_from_file_location(
 assert _SPEC and _SPEC.loader, "spec_from_file_location found no loader"
 
 KEYS = tuple("hash%d" % i for i in range(8))
-WEBHOOK = "https://discord.example/webhook"
 
 
 class _Response:
@@ -61,7 +57,7 @@ def _queue_item(key, candidate):
 
 
 class Cycles(RuleBasedStateMachine):
-    """One bridge process, cycled by Hypothesis, with the model of its streaks and alerts."""
+    """One bridge process, cycled by Hypothesis, with the model of its streaks."""
 
     def __init__(self):
         super().__init__()
@@ -69,13 +65,7 @@ class Cycles(RuleBasedStateMachine):
         self.patch.setattr(urllib.request, "urlopen", self.urlopen)
         self.candidates = frozenset()
         self.deleted = []
-        self.posts = []
-        self.post_ok = True
         self.streaks = {}
-        # The held set the last delivered alert named; None once a post fails or a cycle holds
-        # nothing, so the next hold must alert.
-        self.alerted = None
-        self.failed_hold = None
         self.last = None
 
     def teardown(self):
@@ -85,11 +75,6 @@ class Cycles(RuleBasedStateMachine):
         """A hook for the coverage test."""
 
     def urlopen(self, req, timeout=None):
-        if req.full_url == WEBHOOK:
-            self.posts.append(json.loads(req.data)["content"])
-            if not self.post_ok:
-                raise urllib.error.URLError("webhook refused the post")
-            return _Response()
         if req.get_method() == "GET":
             records = [_queue_item(k, k in self.candidates) for k in KEYS]
             return _Response(json.dumps({"records": records}).encode())
@@ -103,7 +88,6 @@ class Cycles(RuleBasedStateMachine):
         for name, value in {
             "SONARR_API_KEY": "sonarr-key",
             "RADARR_API_KEY": "",
-            "ARR_DISCORD_WEBHOOK_URL": WEBHOOK,
             "DRY_RUN": "false",
             "GRACE_CYCLES": str(grace),
             "MAX_ACTIONS_PER_CYCLE": str(cap),
@@ -113,10 +97,6 @@ class Cycles(RuleBasedStateMachine):
         self.autofix = importlib.util.module_from_spec(_SPEC)
         _SPEC.loader.exec_module(self.autofix)
         self.state = self.autofix.CycleState()
-
-    @rule(ok=st.booleans())
-    def post_result(self, ok):
-        self.post_ok = ok
 
     @rule(candidates=st.sets(st.sampled_from(KEYS)))
     def cycle(self, candidates):
@@ -132,7 +112,7 @@ class Cycles(RuleBasedStateMachine):
         self.streaks = {k: self.streaks.get(k, 0) + 1 for k in candidates}
         met = frozenset(k for k, n in self.streaks.items() if n >= self.grace)
         held = met if len(met) > self.cap else frozenset()
-        self.deleted, self.posts = [], []
+        self.deleted = []
 
         ok, msg = self.autofix.run_once(self.state)
 
@@ -145,31 +125,21 @@ class Cycles(RuleBasedStateMachine):
         assert holding == bool(held) == (not ok)
         assert acted == (set() if held else met)
 
-        alerts = [p for p in self.posts if p.startswith("Holding")]
         if not held:
-            assert alerts == []
-            self.alerted = None
             if acted:
                 self.record("act")
             return
         assert msg == self.autofix.format_hold(
             [("Sonarr", k) for k in sorted(held)], self.cap
         )
-        if held == self.alerted:
-            assert alerts == [], "alerted twice for one held set"
-            self.record("quiet")
-            return
-        assert alerts == [msg]
-        self.record("retry" if held == self.failed_hold else "alert")
-        self.alerted = held if self.post_ok else None
-        self.failed_hold = None if self.post_ok else held
+        self.record("hold")
 
 
 def test_every_cycle_respects_grace_cap_and_hold_over_draws_reaching_every_outcome():
     """The machine's checks hold on every cycle, over draws that reach every outcome.
 
-    The outcome check is the non-vacuity half: a draw that never held, or never retried a failed
-    alert, passes every per-cycle check.
+    The outcome check is the non-vacuity half: a draw that never held or never acted passes
+    every per-cycle check.
     """
     seen = set()
 
@@ -178,4 +148,4 @@ def test_every_cycle_respects_grace_cap_and_hold_over_draws_reaching_every_outco
             seen.add(kind)
 
     run_state_machine_as_test(Recording)
-    assert seen == {"act", "alert", "quiet", "retry"}
+    assert seen == {"act", "hold"}

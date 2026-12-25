@@ -1,4 +1,0 @@
----
-# UTC. A variable so the deadman-cadences fragment reads the same schedule as the timer.
-docker_prune_cron_minute: 30
-docker_prune_cron_hour: 6

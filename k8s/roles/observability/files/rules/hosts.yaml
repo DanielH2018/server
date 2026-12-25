@@ -273,7 +273,7 @@ groups:
         crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
-      node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*"}
+      node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*|thermal_thermal_zone0"}
       >=
         (
             (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-server"} > 20) <= 150))
@@ -576,7 +576,7 @@ groups:
       summary: 'daniel-pi: {{ $value | humanize1024 }}B of memory available.'
       description: >-
         daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read
-        `free -m` and `docker stats` on the host.
+        `free -m` and `systemd-cgtop -m` on the host.
   - alert: PiDiskFull
     expr: |
       max by (origin, job, instance, device) (

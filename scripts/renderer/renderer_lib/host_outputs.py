@@ -1,40 +1,34 @@
-"""Secret-bearing files in host mode: declared outputs, compose files and credentials.
+"""Secret-bearing files in host mode: declared outputs and credentials.
 
 docs/deploy/homelab-render.md, *Secret-bearing files*, gives host mode
-two exceptions to "render no secret", and `host.py` calls this module for both. Every other host
+one exception to "render no secret", and `host.py` calls this module for it. Every other host
 file keeps the rule.
 
 A spec lists each secret-bearing file under `outputs:`::
 
     outputs:
-      - src: templates/compose.env.j2         # in the component, rendered like a file's src
-        path: /usr/lib/homelab/compose/compose.env   # where the consumer looks for it
+      - src: wg0.conf.j2                      # in the component, rendered like a file's src
+        path: /etc/wireguard/wg0.conf         # where the consumer looks for it
         owner: root
         group: root
         mode: "0600"
-        keys: [monitor_discord_webhook_url]   # every secret the template reads, exactly
-        dependents: [homelab-compose.service] # units reconcile restarts when it changes
+        keys: [pi_wireguard_peers, pi_wireguard_private_key]   # every secret the template reads, exactly
+        dependents: [homelab-wireguard.service] # units reconcile restarts when it changes
         persist: false                        # true puts it under /var/lib/homelab-secrets
         link: true                            # false ships no symlink at `path` (a drop-in)
-        format: dotenv                        # or json; dotenv alone may sit under COMPOSE_ROOT
-        destination: usr/lib/homelab/compose/compose.env    # default: `path` without its `/`
+        format: json                          # the only format; absent leaves the file unchecked
+        destination: etc/wireguard/wg0.conf   # default: `path` without its `/`
 
 The renderer reads each declared secret as a placeholder, and C1's escape applies: a literal `$`
 followed by `$`, by `{` or by a placeholder renders as `$$` (`placeholders.Sentinels.resolve`).
 The result installs at `/usr/lib/homelab/secret-templates/<path>`, and `homelab-secrets` renders
 it. A `link` output also gets a symlink at `path`, and its `secrets.json` row names it as `link`.
 
-A `format: dotenv` output is a Compose env file. Its row in `secrets.json` carries the format,
-which `homelab-secrets` checks (H5.2a2), and its `path` may sit under `/usr/lib/homelab/compose/`.
-The template reads `secret_placeholders`, each declared key mapped to its placeholder.
+A template may read `secret_placeholders`, each declared key mapped to its placeholder.
 
 A `format: json` output places each placeholder inside a JSON string. Its row carries the
-format too, and `homelab-secrets` escapes each value for that string and refuses a file that does
+format, and `homelab-secrets` escapes each value for that string and refuses a file that does
 not parse.
-
-A `files:` entry with `compose: true` is the other kind. It installs at its own `dst`, which sits
-under `/usr/lib/homelab/compose/`, because Compose does that file's substitution. It is escaped
-the same way and appears in no `outputs` list.
 
 `credentials:` lists the secret keys `homelab-secrets` writes to `/run/credstore`.
 
@@ -63,7 +57,6 @@ from renderer.renderer_lib.placeholders import Sentinels
 SECRETS_COMPONENT = "secrets-unit"
 # A rendered output and its template, and what `homelab-secrets` reads (the script's constants).
 TEMPLATE_ROOT = PurePosixPath("/usr/lib/homelab/secret-templates")
-COMPOSE_ROOT = PurePosixPath("/usr/lib/homelab/compose")
 SECRETS_JSON = "/usr/lib/homelab/secrets.json"
 SOPS_ROOT = PurePosixPath("/usr/lib/homelab/secrets")
 OUTPUT_ROOTS = {False: "/run/homelab-secrets", True: "/var/lib/homelab-secrets"}
@@ -77,7 +70,7 @@ OutputEntry = keys_model(
     required=("src", "path", "owner", "group", "mode", "keys"),
 )
 # The script escapes each value of a json output for a JSON string.
-FORMATS = frozenset({"dotenv", "json"})
+FORMATS = frozenset({"json"})
 # The script's `NAME` and `KEY`: a placeholder name, and a credential's file name.
 PLACEHOLDER_NAME = re.compile(r"[A-Za-z0-9_]+")
 CREDENTIAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -131,16 +124,13 @@ def add_output(
     fmt = entry.get("format")
     if fmt is not None and fmt not in FORMATS:
         raise RenderRefused(f"{where}: format {fmt!r} is not one of {sorted(FORMATS)}")
-    # Only a Compose env file sits beside the compose files it feeds.
-    refused = (TEMPLATE_ROOT,) if fmt == "dotenv" else (TEMPLATE_ROOT, COMPOSE_ROOT)
     if (
         not path.is_absolute()
         or ".." in path.parts
         or len(path.parts) < 2
-        or any(path.is_relative_to(root) for root in refused)
         or any(
             path.is_relative_to(root)
-            for root in map(PurePosixPath, OUTPUT_ROOTS.values())
+            for root in (TEMPLATE_ROOT, *map(PurePosixPath, OUTPUT_ROOTS.values()))
         )
     ):
         raise RenderRefused(
@@ -217,23 +207,8 @@ def add_output(
     }
     if link:
         row["link"] = str(path)
-    # Absent unless declared, so a package without a dotenv output keeps its `secrets.json` bytes.
+    # Absent unless declared, so a package without a json output keeps its `secrets.json` bytes.
     package.outputs.append({**row, "format": fmt} if fmt else row)
-
-
-def compose_file(
-    directory: Path, src: str, dst: str, names: frozenset[str], render: Render
-) -> bytes:
-    """A compose file's bytes: its secret reads as placeholders, escaped by C1's rule.
-
-    Raises:
-        RenderRefused: `dst` is outside `/usr/lib/homelab/compose/`.
-    """
-    if not PurePosixPath(dst).is_relative_to(COMPOSE_ROOT):
-        raise RenderRefused(
-            f"{directory}: compose file {dst} is outside {COMPOSE_ROOT}"
-        )
-    return Sentinels(names).resolve(render(src, names)).encode()
 
 
 def finish(package: Package, host: str | None, secrets_dir: Path) -> None:
