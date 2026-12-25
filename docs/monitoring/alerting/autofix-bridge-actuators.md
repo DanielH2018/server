@@ -101,7 +101,7 @@ releases of the album, or one missing track. The download then sits in the queue
   a sibling album and the files it matched to nothing are left out, because they would count as
   left over against every album. One command imports every album that fits, because Lidarr marks
   the download imported after the first command. An album that fits no release is named on the
-  Discord line and stays wanted.
+  report line and stays wanted.
 - **What it does.**
   - **A fit** is imported with Lidarr's `ManualImport` command, pinned to that release.
     Lidarr marks the download imported once every file the command names imports.
@@ -116,7 +116,7 @@ releases of the album, or one missing track. The download then sits in the queue
   item counts toward `MAX_ACTIONS_PER_CYCLE`, because one file read can wait 60 seconds and a
   cycle that runs too long trips the liveness probe. Later cycles take it after every item
   that failed longer ago or not at all, so it never holds up the rest.
-- **Its report.** One Discord line per action, naming the release and the counts behind it.
+- **Its report.** One line in the container log per action, naming the release and the counts behind it.
 - **Turning it off.** An empty `LIDARR_API_KEY` turns it off, and `DRY_RUN` covers it.
 
 ## Nothing searches the torrent indexers again for a missing album
