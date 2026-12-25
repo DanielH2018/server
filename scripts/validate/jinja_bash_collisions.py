@@ -11,10 +11,9 @@ This is a TEXT scan, not a render check, and that is the point: the failing case
 and the swallowing case renders to output with the evidence already deleted. Neither is visible
 to the render-then-lint validators beside this one.
 
-It is also the only validator scoped to every `.j2` in the tree. render_lib/compose.py covers
-the Pi's compose files, render_lib/k8s.py `k8s/roles/**`, render_lib/shell.py `*.sh.j2` and
-render_lib/units.py the systemd units — but a `${#` collision bites any template that carries
-shell, including a ConfigMap's embedded script and a compose `healthcheck.test`.
+It is also the only validator scoped to every `.j2` in the tree. render_lib/k8s.py covers
+`k8s/roles/**`, render_lib/shell.py `*.sh.j2` and render_lib/units.py the systemd units — but a
+`${#` collision bites any template that carries shell, including a ConfigMap's embedded script.
 
 A template that must hold a literal `${#` wraps it in `{% raw %}` / `{% endraw %}`, which this
 scan honours. An unterminated `{% raw %}` covers to end of file, matching how Jinja's lexer

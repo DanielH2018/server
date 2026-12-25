@@ -576,7 +576,7 @@ groups:
       summary: 'daniel-pi: {{ $value | humanize1024 }}B of memory available.'
       description: >-
         daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read
-        `free -m` and `docker stats` on the host.
+        `free -m` and `systemd-cgtop -m` on the host.
   - alert: PiDiskFull
     expr: |
       max by (origin, job, instance, device) (

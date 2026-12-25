@@ -22,7 +22,6 @@ from _renovate_rule_rows import (
     CI,
     HOST_ROWS,
     NODE_EXPORTER_RULE,
-    PI_COMPOSE,
     Dep,
     Has,
     Mutation,
@@ -36,17 +35,6 @@ from _renovate_rule_rows import (
     shared_image,
     without,
 )
-
-AUTOHEAL = Dep(
-    "willfarrell/autoheal", f"{PI_COMPOSE}/autoheal/compose.yaml.j2", "docker"
-)
-PROXY = Dep(
-    "lscr.io/linuxserver/socket-proxy",
-    f"{PI_COMPOSE}/autoheal/compose.yaml.j2",
-    "docker",
-)
-AUTOHEAL_RULE = "willfarrell/autoheal:latest"
-MONTHLY = ["before 6am on the first day of the month"]
 
 # The nginx alpine digests soak 1 day; the rest of the k8s plane's digests soak 3.
 NGINX = k8s_image("nginx", "freshrss", tag="alpine")
@@ -99,41 +87,6 @@ CHASED = [
 
 
 IMAGE_ROWS = [
-    *(
-        Row(f"pi-{d.name}-digest-{field}", d, "digest", field, value)
-        for d in (AUTOHEAL, PROXY)
-        for field, value in (
-            ("automerge", True),
-            ("groupName", "pi image {{depName}}"),
-            ("minimumReleaseAgeBehaviour", OPTIONAL),
-            ("rebaseWhen", "conflicted"),
-        )
-    ),
-    *(
-        Row(f"pi-autoheal-digest-{field}", AUTOHEAL, "digest", field, value)
-        for field, value in (
-            ("schedule", MONTHLY),
-            ("updateNotScheduled", False),
-        )
-    ),
-    Row(
-        "pi-proxy-digest-schedule",
-        PROXY,
-        "digest",
-        "schedule",
-        None,
-    ),
-    Row(
-        "autoheal-rule-without-its-image-name-schedules-the-proxy",
-        PROXY,
-        "digest",
-        "schedule",
-        MONTHLY,
-        rules=edited(
-            AUTOHEAL_RULE,
-            lambda rule: rule.pop("matchDepNames"),
-        ),
-    ),
     *(
         Row(f"nginx-{d.name}-{u}-soak", d, u, "minimumReleaseAge", "1 day")
         for d in (NGINX, NGINX_UNPRIVILEGED)

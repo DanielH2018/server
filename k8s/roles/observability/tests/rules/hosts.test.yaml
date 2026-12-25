@@ -636,7 +636,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi: 40MiB of memory available.'
-              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `docker stats` on the host."
+              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
   # PiDiskFull. The SD card's root device is 95% full and fires once, though it is mounted at
   # / and /var/hdd.log. The vfat firmware partition at 40% is silent, and log2ram's tmpfs at
   # 99% is excluded.

@@ -1,8 +1,7 @@
 """Orders the k8s services.
 
 `toposort_containers` orders the renderer's entries by the map `build_k8s_dep_map` derives from
-each role's templates or builder, and its entry. Every entry is a k8s service; the Pi's services deploy from
-`compose_services` in its package.
+each role's templates or builder, and its entry. Every entry is a k8s service.
 """
 
 import heapq

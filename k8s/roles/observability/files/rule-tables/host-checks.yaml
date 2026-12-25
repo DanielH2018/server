@@ -1258,69 +1258,6 @@ groups:
             homelab_host_reconcile_ok has read 0 for 15 minutes, so ${host} installs no newer
             homelab package.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
-      # SHADOW: the Pi's recovery heartbeat pages the same 0 through PiRecoveryFailed until that arm
-      # retires.
-      - alert: ComposeUpFailed
-        hosts: [daniel-pi]
-        expr: homelab_compose_up_result{origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-          shadow: "true"
-        annotations:
-          summary: '${host}: the last Compose run did not bring the project up.'
-          description: >-
-            compose-run on ${host} wrote homelab_compose_up_result 0 at package
-            {{ $labels.sha }}: a key check, the config check, an image pull, compose-adopt or
-            `docker compose up --wait` failed. Read `journalctl -u homelab-compose` and
-            `docker ps -a` on ${host}.
-      # No schedule bounds the age of the compose result, but boot does: a timestamp older than
-      # node_boot_time_seconds once the boot exceeds TimeoutStartSec means the boot run never wrote.
-      # A dead exporter leaves this quiet for ScrapeTargetDown. 1690s is the unit's TimeoutStartSec
-      # (1390s) plus 300s; test_pi_compose_unit.py pins both literals.
-      - alert: ComposeUpStale
-        hosts: [daniel-pi]
-        expr: |
-          (
-              homelab_compose_up_timestamp_seconds{origin="${host}"}
-              < on (origin) group_left node_boot_time_seconds{origin="${host}"}
-            or
-              absent_over_time(homelab_compose_up_timestamp_seconds{origin="${host}"}[1690s])
-          )
-          and on (origin)
-            time() - node_boot_time_seconds{origin="${host}"} > 1690
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the Compose project has not run since boot.'
-          description: >-
-            ${host} booted more than 1690s ago, and homelab_compose_up_timestamp_seconds
-            still predates that boot or is missing, so the boot's compose-run wrote no result.
-            Read `systemctl status homelab-compose` and `journalctl -b -u homelab-compose` on
-            ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composeupstale
-      # A result older than homelab_host_unit_started_seconds means compose-run wrote nothing
-      # (killed at TimeoutStartSec, or the write failed after `up` succeeded). That exits 0, so
-      # HostReconcileFailed stays quiet.
-      # ComposeUpStale covers the boot run and a missing file.
-      - alert: ComposeRestartUnreported
-        hosts: [daniel-pi]
-        expr: |
-          homelab_host_unit_started_seconds{origin="${host}",unit="homelab-compose.service"}
-            > on (origin) group_left homelab_compose_up_timestamp_seconds{origin="${host}"}
-        for: 5m
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: "${host}: the Compose project wrote no result for reconcile's last start of it."
-          description: >-
-            homelab-reconcile started homelab-compose.service on ${host}, and
-            homelab_compose_up_timestamp_seconds still predates that call, so compose-run wrote
-            no result for it. Read `journalctl -u homelab-compose -u homelab-reconcile` on
-            ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composerestartunreported
       # One rule per host so `service` stays a literal. The age is read from
       # homelab_host_reboot_pending_since_seconds, not the file mtime, which every package change
       # rewrites.
@@ -1345,45 +1282,6 @@ groups:
             and the host has not booted since. Read `journalctl -t weekly-restart` on ${host}
             and docs/deploy/host-packages.md, "Reboot-pending and activation-pending", then reboot
             the host.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
-      # The Pi's held Docker engine. The updater writes
-      # homelab_docker_engine_pending 1 while an engine package is off its pin, and only
-      # homelab-docker-engine.service, started by its 00:30 UTC timer, moves the engine. A run
-      # that fails leaves homelab-updater.timer masked, and HostUpdateStale pages that half. This
-      # rule pages a pin that no run applied: the engine timer paused, the Pi off at 00:30, or a
-      # run that failed without masking the updater.
-      #
-      # 26h is the longest a pin legitimately waits, from the Pi's daily schedule. The
-      # updater first writes 1 at its 03:05 fire, so the pin waits 21h25m for the next 00:30. The
-      # unit's TimeoutStartSec is 90 minutes, and the updater's 03:05 fire after it, its 60s delay
-      # and its own 50-minute TimeoutStartSec rewrite the 1 to 0: 24h51m in all.
-      # scripts/renderer/tests/host/test_renderer_host_update_limits.py derives it from the unit
-      # files and fails a window shorter than it.
-      #
-      # It reads the range, never a `for:`. A failed scrape or the Pi's weekly reboot marks the
-      # series stale, and a stale evaluation resets a `for:` to zero, so the page would slip a
-      # day. present_over_time over the hour before the window keeps a series younger than 26h,
-      # such as a fresh textfile, from firing on its first samples. The `unless` leaves a dead
-      # exporter to ScrapeTargetDown.
-      - alert: DockerEnginePinUnapplied
-        hosts: [daniel-pi]
-        expr: |
-          (
-              min_over_time(homelab_docker_engine_pending{job="${job}",origin="${host}"}[26h]) == 1
-            and on (origin)
-              present_over_time(homelab_docker_engine_pending{job="${job}",origin="${host}"}[1h] offset 26h)
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the Docker engine has sat off its pins for more than 26 hours.'
-          description: >-
-            The Docker engine on ${host} has sat off its pins for 26 hours, so the 00:30 UTC
-            homelab-docker-engine.timer did not apply them. Read `systemctl status
-            homelab-docker-engine.timer homelab-updater.timer`, `journalctl -u
-            homelab-docker-engine` and docs/deploy/host-packages.md, "Host-plane pages".
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       - alert: HostUpdateStale
         hosts: all

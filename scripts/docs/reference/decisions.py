@@ -104,8 +104,6 @@ _SENTENCE_END_RE = re.compile(r"\.(?:\s|$)")
 
 _PLANES: list[tuple[str, str]] = [
     ("k8s/roles/", "k8s/roles"),
-    # Before the host components, because the first matching prefix names the plane.
-    ("hosts/components/pi-compose/services/", "pi-compose"),
     ("hosts/components/", "host components"),
     ("scripts/", "scripts"),
     ("docs/", "docs"),

@@ -124,8 +124,6 @@ def resolve(row: Row) -> object:
 
 CI = ".github/workflows/ci.yml"
 PROMOTE = ".github/workflows/promote.yml"
-PI_COMPOSE = "hosts/components/pi-compose/services"
-PI_DOCKER = "hosts/components/pi-docker/component.yml"
 
 
 def k8s_image(name: str, role: str, tag: str = "") -> Dep:
@@ -169,18 +167,6 @@ FLUX = [
     _annotated("fluxcd/flux2", "k8s/roles/flux/defaults/main.yml"),
     Dep("fluxcd/flux2", HOMELAB_TOOLS, GRA),
 ]
-
-# The Pi's Docker engine packages never join the automerging catch-all.
-DOCKER_ENGINE = [
-    Dep(p, PI_DOCKER, "deb")
-    for p in (
-        "containerd.io",
-        "docker-ce",
-        "docker-compose-plugin",
-        "docker-buildx-plugin",
-    )
-]
-DOCKER_ENGINE_RULE = "The Pi's Docker engine packages"
 
 # The annotated-pin rule finishes a pin no per-package rule names, and yields to one that does.
 VENDOR_TOOL = _annotated("vendor/tool", "hosts/components/k3s-server/component.yml")
@@ -296,22 +282,6 @@ HOST_ROWS = [
             ("groupName", Has("flux (manual"), "flux"),
             ("automerge", False, None),
         )
-    ),
-    *(
-        Row(f"docker-engine-{d.name}-{field}", d, "minor", field, value)
-        for d in DOCKER_ENGINE
-        for field, value in (
-            ("groupName", Has("docker engine on the Pi")),
-            ("automerge", False),
-        )
-    ),
-    Row(
-        "docker-engine-rule-dropped-joins-the-catch-all",
-        DOCKER_ENGINE[0],
-        "minor",
-        "groupName",
-        "container images (non-major)",
-        rules=without(DOCKER_ENGINE_RULE),
     ),
     Row(
         "annotated-pin-names-the-refresh-command",

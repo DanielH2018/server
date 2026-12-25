@@ -438,18 +438,6 @@
       ],
       "autoReplaceStringTemplate": "_image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}",
       "datasourceTemplate": "docker"
-    },
-    {
-      "customType": "regex",
-      "description": "Container images in the Pi's Compose services (hosts/components/pi-compose/services/*/compose.yaml.j2, H5.11), which the built-in docker-compose manager skips because its pattern ends in `.ya?ml`. scripts/tests/test_renovate_pi_compose_pins.py fails if the match count differs from the `image:` lines per file.",
-      "managerFilePatterns": [
-        "/^hosts/components/pi-compose/services/[^/]+/compose\\.yaml\\.j2$/"
-      ],
-      "matchStrings": [
-        "image:[ \\t]+(?<depName>[^:\\s\"'@{}]+):(?<currentValue>[^\\s\"'@{}]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
-      ],
-      "autoReplaceStringTemplate": "image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}",
-      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -1053,29 +1041,6 @@
       "automerge": false
     },
     {
-      "description": "The Pi's Docker engine packages, one group, NO automerge. Merging moves nothing: the apply is homelab-docker-engine.service, which stops the Pi's Compose project (#1961), so the operator merges and starts the unit from a LAN session. ENFORCED by the `docker-engine-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "matchFileNames": [
-        "hosts/components/pi-docker/component.yml"
-      ],
-      "matchDatasources": [
-        "deb"
-      ],
-      "matchPackageNames": [
-        "docker-ce",
-        "containerd.io",
-        "docker-compose-plugin",
-        "docker-buildx-plugin"
-      ],
-      "groupName": "docker engine on the Pi (manual \u2014 merge, then start homelab-docker-engine.service; it stops every container)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on monday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "automerge": false
-    },
-    {
       "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to both nodes (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
       "matchDatasources": [
         "github-releases"
@@ -1353,51 +1318,6 @@
       "automerge": false
     },
     {
-      "description": "One PR per Pi Compose service (H5.11), and no automerge by default, because one bad bump in the automerging catch-all would hold the whole Pi. `timestamp-optional` applies for the reason the k8s digest rule gives (#3368). ENFORCED: the `pi-` rows of scripts/tests/test_renovate_package_rules.py.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
-      ],
-      "groupName": "pi image {{depName}}",
-      "automerge": false,
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
-    },
-    {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
-      ],
-      "matchUpdateTypes": [
-        "digest",
-        "pinDigest"
-      ],
-      "automerge": true,
-      "platformAutomerge": false,
-      "minimumReleaseAge": "3 days",
-      "rebaseWhen": "conflicted"
-    },
-    {
-      "description": "willfarrell/autoheal:latest is rebuilt almost daily although its source last changed 2025-09-09 (#10153), and each digest bump costs a CI run, a package build and a Pi container recreation. This rule moves its PR to the first day of the month and keeps automerge, because a rebuild may carry base-image fixes. It must sit after the Pi digest rule.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
-      ],
-      "matchDepNames": [
-        "willfarrell/autoheal"
-      ],
-      "schedule": [
-        "before 6am on the first day of the month"
-      ],
-      "updateNotScheduled": false
-    },
-    {
       "description": "Read the `apache/airflow` base tag `slim-X.Y.Z-pythonA.B` as a version, so Renovate offers version bumps and not digest bumps alone; the python suffix is the compatibility, so it never changes the interpreter.",
       "matchPackageNames": [
         "apache/airflow"
@@ -1611,7 +1531,7 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
+      "description": "Turn `pinDigests` back on for the k8s-images manager's container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1620,8 +1540,7 @@
       ],
       "matchFileNames": [
         "k8s/roles/*/defaults/main.yml",
-        "k8s/vars.yml",
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
+        "k8s/vars.yml"
       ],
       "pinDigests": true,
       "groupSlug": "{{{groupName}}}",

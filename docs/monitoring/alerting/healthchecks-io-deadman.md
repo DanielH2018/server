@@ -19,7 +19,6 @@ it is a second destination for the handful of jobs whose silence actually matter
 | `pi-peer-backup` | `k8s/roles/pi-peer-backup/files/pull-pi-peers.sh` | rsync failed, or fewer than 2 peer files landed |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure — see *Alertmanager's watcher* below |
 | `weekly-reboot-<host>` | the `Weekly system restart` cron in `hosts/components/host-maintenance/component.yml`, one slug per host | never: it pings before the reboot, and silence means the cron did not run |
-| `<host>-docker-prune` | `homelab-docker-prune.timer` (the `pi-docker` component), one slug per host whose package lists it: daniel-pi | the prune fails: it pings `/fail` and exits 1 |
 | `airflow-warehouse-fresh` | Airflow's `warehouse_freshness` DAG (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py`) | a warehouse DAG's check has not passed for yesterday; the ping's body names each one |
 | `<host>-worktree-sweep` | `homelab-worktree-sweep.timer` (the `worktree-sweep` component), one slug per host whose package lists it: daniel-box and daniel-server | the worktree pruner exits non-zero: it pings the exit-status endpoint `/<rc>`, so a failed removal or branch deletion fails the check |
 
@@ -204,7 +203,7 @@ internal infrastructure, and some send no body at all:
 | `etcd-snapshot-offbox` | none | Status only. Its failure message names the token's hash prefix and the stamp's path, so nothing about it goes off-site. The detail is in the journal, under `etcd-snapshot-offbox`. |
 | `pi-peer-backup` | generic | An rsync failure echoes `PI_SRC`, which carries the Pi's LAN IP and ssh user. |
 | `alertmanager-watchdog` | `{"status": "firing"}` | The receiver's `payload` carries the alert's status alone, so no label, annotation or URL goes off-site. |
-| `weekly-reboot-<host>`, `<host>-docker-prune` | none | Status only. The ping discards curl's output, and the cron sends no body. |
+| `weekly-reboot-<host>` | none | Status only. The ping discards curl's output, and the cron sends no body. |
 
 The withheld detail stays on the LAN, in the check's local log. The off-site copy only has to carry *that*
 something is wrong; the diagnosis is available as soon as you can reach the house.
@@ -222,7 +221,7 @@ credential `healthchecks_ping_key`, which only that unit's process can read.
 
 For `pi-peer-backup` the URL is a key in the existing k8s Secret, not a file on a host.
 
-The `host-maintenance` component ships the weekly reboot to all three hosts and the Docker prune to the Pi. Each unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots and prunes: the unit starts without the credential, and each script's `-r` guard skips the ping.
+The `host-maintenance` component ships the weekly reboot to all three hosts. Its unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots: the unit starts without the credential, and the script's `-r` guard skips the ping.
 
 **HISTORY — the shared ping file.** `initial_setup` wrote one ping file on every host, with the same content, mode and owner as the k3s role's task, because its two pinging crons ran on hosts the k3s role did not write it on (#2806). H7.55b deleted both roles, and the host package removes the file from the Pi and daniel-server.
 

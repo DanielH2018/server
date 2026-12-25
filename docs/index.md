@@ -1,7 +1,7 @@
 # Homelab docs
 
 Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-server` (k3s
-agent), and `daniel-pi` (the one remaining Docker host). The
+agent), and `daniel-pi` (host services outside the cluster). The
 [Hosts reference](reference/hosts.md) lists every host the inventory declares.
 
 ## Where to start
@@ -64,7 +64,7 @@ A generated page starts with a *Generated file* banner, whichever section lists 
 under `scripts/docs/` render it from this repository, and a cron regenerates it. Do not edit one
 by hand: a hook rejects the edit.
 
-The reference pages read `containers_list` in `k8s/services.yml`, the Pi's `compose_services`,
+The reference pages read `containers_list` in `k8s/services.yml`,
 the per-role IngressRoute macro calls, the Longhorn backup-tier volume lists, and each role's
 `k8s_autodeploy` declaration. A fact none of those sources carries prints its reason instead of
 a value.

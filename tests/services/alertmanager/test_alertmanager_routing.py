@@ -81,7 +81,7 @@ ROUTED = [
     ("gitops-checks.yaml", 8, set()),
     (
         "host-checks.yaml",
-        118,
+        115,
         {
             "ClaudeTranscriptScanFailed",
             "DiskHealthFailed",
@@ -120,7 +120,7 @@ ROUTED = [
             "UpsSecondaryNotReporting",
         },
     ),
-    ("pi-checks.yaml", 14, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
+    ("pi-checks.yaml", 12, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
     (
         "pod-producers.yaml",
         7,
@@ -482,10 +482,9 @@ def test_rule_sets_names_every_host_check_rule():
     host carries, and the paging host-plane rules, M3's two disk-health rules among
     them since its PR 5 and B9's four AIDE and rkhunter rules per host since its Cutover-1b."""
     hosts = ("daniel-box", "daniel-server", "daniel-pi")
-    assert set(rule_sets("host-checks.yaml", shadow=True)) == (
-        {f"TextfileCollectorError/{host}" for host in hosts}
-        | {"ComposeUpFailed/daniel-pi"}
-    )
+    assert set(rule_sets("host-checks.yaml", shadow=True)) == {
+        f"TextfileCollectorError/{host}" for host in hosts
+    }
     # A `warning` posts to Discord alone, the channel the six Kuma tiles notified.
     b9_alerts = (
         "AideCheckFailed AideCheckNotReporting RkhunterScanFailed RkhunterScanNotReporting"

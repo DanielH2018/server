@@ -126,14 +126,10 @@ def test_each_unit_runs_the_wrapper_with_the_check_its_rules_read():
                 ), f"{host}'s {unit} does not run the wrapper with {check}"
 
 
-@pytest.mark.parametrize(
-    ("unit", "hosts"),
-    [("homelab-reboot", EVERY_HOST), ("homelab-docker-prune", {"daniel-pi"})],
-)
-def test_a_missing_ping_key_skips_only_the_ping(unit, hosts):
+def test_a_missing_ping_key_skips_only_the_ping():
     """LoadCredential= fails the unit on a missing key file (243/CREDENTIALS); Import does not."""
-    path = f"/usr/lib/systemd/system/{unit}.service"
-    for host in hosts:
+    path = "/usr/lib/systemd/system/homelab-reboot.service"
+    for host in EVERY_HOST:
         text = shipped_text(host, path)
         assert "\nImportCredential=healthchecks_ping_key\n" in text, f"{host} {path}"
         assert "LoadCredential=" not in text, f"{host} {path}"
@@ -151,31 +147,3 @@ def test_the_reboot_fires_at_the_slot_the_mute_derives_from(host):
     assert f"OnCalendar={day} *-*-* {at}:00 {values['weekly_reboot_timezone']}" in timer
     script = shipped_text(host, "/usr/lib/homelab/homelab-reboot")
     assert f"shutdown -r +{values['weekly_reboot_shutdown_delay_minutes']}" in script
-
-
-@pytest.mark.parametrize(
-    ("prune_rc", "suffix", "exit_code"), [(0, "", 0), (1, "/fail", 1)]
-)
-def test_the_prune_pings_the_check_for_its_outcome(
-    tmp_path, prune_rc, suffix, exit_code
-):
-    script = write_exec(
-        tmp_path / "docker-prune",
-        shipped_text("daniel-pi", "/usr/lib/homelab/docker-prune"),
-    )
-    creds = tmp_path / "creds"
-    creds.mkdir()
-    (creds / "healthchecks_ping_key").write_text("KEY")
-    pings = tmp_path / "pings"
-    stubs = fake_bin(
-        tmp_path / "bin",
-        docker=f"exit {prune_rc}\n",
-        curl=f'echo "$@" >> {pings}\n',
-    )
-    result = run(
-        [str(script)],
-        env={**os.environ, "CREDENTIALS_DIRECTORY": str(creds)},
-        stub_bin=stubs,
-    )
-    assert result.returncode == exit_code
-    assert pings.read_text().strip().endswith(f"/KEY/daniel-pi-docker-prune{suffix}")

@@ -94,19 +94,6 @@ def encrypt(c: Container, key: str, value: str) -> str:
     return c.ok("cat /tmp/seal/sealed")
 
 
-# A `docker` that accepts every verb and prints nothing: the container holds no engine, and
-# compose-run finds nothing to adopt or pull, so its steps pass.
-DOCKER_STUB_PATH = "/usr/local/bin/docker"
-DOCKER_STUB = r"#!/bin/sh\nexit 0\n"
-
-
-def stub_docker(c: Container) -> None:
-    """Install a no-op `docker` in `c`, so the real Pi package's compose unit can run."""
-    c.ok(
-        f"printf '{DOCKER_STUB}' > {DOCKER_STUB_PATH} && chmod 0755 {DOCKER_STUB_PATH}"
-    )
-
-
 def sealed_secrets(cases: CaseRun, c: Container, host: str) -> Path:
     """The `secrets/` directory `seal_host` writes for `host` in container `c`."""
     return cases.work / "build" / f"{host}-sealed-{c.name}" / "secrets"
@@ -169,13 +156,12 @@ def seal_pi(
 
     `seal_host` makes the ciphertext, so only it and the manifest hash derived from it differ
     from the real build. `cases.debs` then names the sealed builds, at the versions of the real
-    ones. `c` also gets the stubs and the host state the Pi package's units need.
+    ones. `c` also gets the host state the Pi package's units need.
 
     `seal` and `make_deb` default to `encrypt` and `build`; a test passes stand-ins.
     """
     make_deb = make_deb or build
     secrets_dir = seal_host(cases, c, HOST, seal)
-    stub_docker(c)
     seed_pi_host(c)
     root = secrets_dir.parent
     head = root / "head"
