@@ -82,13 +82,11 @@ from lib.git import git as run_git
 from lib.repo_paths import REPO
 from lib.systemd_timer import timer_settings
 
-# The renderer's host mode, run from a gate snapshot's root. A daniel-pi render takes about
-# 2s; the bound stops a wedged one, which `host_targets` reads as a failed render.
-# DECIDED: `sync=False`. Both snapshots share the primary's `.venv`, and `uv.lock` is a
-# HOST_INPUTS member, so a synced render would upgrade that venv at the merge commit and
-# downgrade it at the first parent while a session or `homelab-checkout-sync` may be using
-# it. A render that needs a dependency the venv lacks fails instead, and a failed render
-# waits on every host.
+# The renderer's host mode, run from a gate snapshot's root. HOST_RENDER_TIMEOUT stops a wedged
+# render, which `host_targets` reads as a failed one, and a failed render waits on every host.
+# DECIDED: `sync=False`. Both snapshots share the primary's `.venv`, and their `uv.lock` can
+# differ, so a synced render would change that venv while a session or `homelab-checkout-sync`
+# may be using it.
 RENDERER = "scripts/renderer/homelab_render.py"
 HOST_RENDER_TIMEOUT = 300
 MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
@@ -351,9 +349,8 @@ def _target(host: str, old: HostTree, at_parent: Path) -> HostTarget:
     """`host` as a target, armed and scheduled the way its first-parent package is.
 
     DECIDED: both the enable link and the schedule come from the first parent's render, never
-    the merge commit's (H3.9a item 5). Before the builder publishes this merge, a host holds at
-    best the first parent's package, so a link or a drop-in that arrives in this merge changes
-    nothing until an updater run installs it.
+    the merge commit's, because a host holds at best the first parent's package until an updater
+    run installs this merge.
     """
     armed = _links(old, UPDATER_TIMER)
     shared = at_parent / SHARED_TIMER
@@ -612,11 +609,8 @@ def _unwaitable(
     one this cannot read, waits the full 45 minutes rather than being refused, so a failure
     waits rather than skips (H3.9a item 2).
 
-    DECIDED: the deadline counts fires after `green_at`, never after the merge. No host can
-    apply a merge before master CI is green at it, and host-package CI runs about 34 minutes,
-    longer than a merge-anchored deadline. Anchored on the merge, 24 of 51 host deferrals in
-    the 14 days to 2026-11-09 had passed their deadline before CI went green, and every host
-    in the 45 never re-run applied the merge later, at a median of 15 minutes.
+    DECIDED: the deadline counts fires after `green_at`, never after the merge, because no host
+    can apply a merge before master CI is green at it.
     """
     reasons = {}
     for target in pending:

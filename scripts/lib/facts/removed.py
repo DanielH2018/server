@@ -171,10 +171,9 @@ class Code:
         A path counts component-aligned, so ``tasks/agent.yml`` is held by any
         ``.../tasks/agent.yml`` and ``roles/setup/deploy_ui`` by any file under it.
 
-        DECIDED: content counts as a substring, not a whole word. Docs name a family by its
-        stem (speedtest's `_upload_bits` for `speedtest_tracker_upload_bits`), and a
-        whole-word match read every such stem as vanished. The cost is a rename that only
-        appends to the old name, which this rule then misses.
+        DECIDED: content counts as a substring, not a whole word, because docs name a family by
+        its stem (`_upload_bits` for `speedtest_tracker_upload_bits`). The cost is a rename that
+        only appends to the old name, which this rule then misses.
         """
         if self._all is None:
             self._all = "\n".join(self._texts.values())

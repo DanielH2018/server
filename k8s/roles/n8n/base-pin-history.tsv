@@ -2,10 +2,7 @@
 #
 # WHY THIS FILE EXISTS. Both FROMs pin a channel tag with a digest beside it
 # (`n8nio/n8n:stable@sha256:...`). The tag text never moves, so the only thing a digest bump
-# changes in the diff is 64 hex characters — there is no version string for a reader or a test to
-# compare. Renovate PR #1440 (2026-09-09) proposed moving both files from the 2.37.10 digests to
-# the 2.37.9 digests, a DOWNGRADE of the running n8n, and passed all nine CI checks. It was caught
-# only because a human resolved each digest to its version by hand. Issue #1493.
+# changes in the diff is 64 hex characters, and a downgrade reads like an upgrade.
 #
 # WHAT IT DOES NOT DO. It does not forbid a version going down. A channel pin follows what
 # upstream promotes, and if upstream withdraws a release then moving back with it is correct —

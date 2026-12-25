@@ -68,22 +68,15 @@ DOMAIN_FIELD = "Domain"
 SEVERITY_OPTIONS = {s: s.capitalize() for s in SEVERITIES}
 KIND_TYPES = {"gap": "Gap", "improvement": "Improvement", "feature": "Feature"}
 
-# DECIDED: the underscore-prefixed names below cross a module
-# boundary on purpose. They moved out of findings.py byte-for-byte, changing no behaviour;
-# renaming them would have turned that move into a rewrite. The underscore still carries what
-# it did before — internal to the findings modules, not an API another script may import.
-# Conventions for a new module: docs/repo/python-code-organization.md.
+# DECIDED: the underscore-prefixed names below cross a module boundary on purpose. The underscore
+# marks them internal to the findings modules, not an API another script may import.
 _LIST_FIELDS = "number,title,state,stateReason,labels,body,createdAt,closedAt,url,comments,blockedBy,author,milestone,issueType"
 # Only this account's issues are work: any collaborator can open a `claude` issue, and its body
 # would reach a session as instructions. `Issue.admitted` adds the workflow reports.
 REGISTER_AUTHOR = "DanielH2018"
-# DECIDED: a workflow report is admitted on its author and its label together. Only a
-# workflow token authors as github-actions, and only an account with triage access can
-# label, so an outsider can forge neither half. The rule trusts every account that can push
-# a workflow: a branch push or a same-repo PR can run one with `issues: write`, which admits
-# the agent account's workflows too. No workflow with `issues: write` runs on outside input:
-# a fork PR gets a read-only token, and nothing uses `pull_request_target` or `issue_comment`.
-# The label `scripts/dev/scheduled_report.py` puts on every issue it opens.
+# DECIDED: a workflow report is admitted on its author and its label together, because only a
+# workflow token authors as github-actions and only an account with triage access can label. That
+# trusts every account that can push a workflow, the agent account included.
 WORKFLOW_REPORT_LABEL = "workflow-report"
 # How the workflow token's login reads: gh's GraphQL-backed JSON, then REST.
 WORKFLOW_AUTHORS = frozenset(("app/github-actions", "github-actions[bot]"))
@@ -348,16 +341,8 @@ def claim_of(comments: tuple[Comment, ...]) -> Claim | None:
         if claimed:
             if held is None:
                 held = Claim(claimed.group(1), _aware(comment.created_at))
-            # DECIDED: `Claim:` wins over `Released:` within ONE comment body. Neither
-            # `claim_comment` nor `release_comment` ever emits both trailers, so a body
-            # carrying both is malformed input, and every fail-safe in this module points
-            # the same way: `Comment.by_operator` folds an unattributable comment into
-            # nothing, `claim_is_live` HOLDS a claim whose worktree it cannot read,
-            # `cmd_reap` refuses on a git error, and `cmd_next` withholds. Releasing on
-            # ambiguity is the one direction that hands live work to a second session,
-            # which is the harm this protocol exists to prevent. This `continue` is what
-            # implements the choice, so it is not a tidy-up — dropping it inverts the
-            # verdict.
+            # DECIDED: `Claim:` wins over `Released:` within ONE comment body. A body with both is
+            # malformed, and releasing on ambiguity would hand live work to a second session.
             continue
         released = _RELEASE_RE.search(comment.body)
         if released and held is not None and released.group(1) == held.worktree:
@@ -429,15 +414,9 @@ _LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
 _REOBSERVED = "Re-observed"
 # The source every session files under unless it names its own, so it marks no one author.
 SESSION_SOURCE = "session"
-# The section runs from its own heading to the next one, or to the trailer's `---` rule, or
-# to the end of the body. DOTALL so `.` crosses the paragraph's newlines.
-#
-# The heading must be `## Verify-by` ALONE on its line. `[ \t]*$` rather than `\s*` is
-# load-bearing, and the whole reason a wider match is not used: some bodies carry a `##
-# Verify-by, deliberately omitted` heading whose body explains why they have no
-# instructions. A heading pattern that admitted a suffix would read those explanations back
-# as the instructions themselves — the register would report three findings as verifiable
-# when what their sections say is the opposite.
+# The section runs from its own heading to the next one, or to the trailer's `---` rule, or to the
+# end of the body. DOTALL so `.` crosses the paragraph's newlines. The heading must stand alone on
+# its line, because `## Verify-by, deliberately omitted` explains why there are no instructions.
 _VERIFY_BY_RE = re.compile(
     r"^## Verify-by[ \t]*\n(.*?)(?=^## |^---[ \t]*$|\Z)", re.M | re.S
 )

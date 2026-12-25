@@ -13,17 +13,8 @@ copy older than that raises here, and the weekly sweep passes the same number to
 as `--require`
 (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_the_sweep_requires_the_interface_this_repo_was_written_for`).
 
-# DECIDED: no fallback to a stale local copy when the deploy is missing or old. Raise instead.
-# The same reasoning as `.claude/hooks/_claude_guard.py`: a private fallback keeps
-# serving a verdict that looks current but was pinned at whatever the copy last held,
-# and nobody sees it fall behind. Here the verdicts decide what to DELETE, and every
-# importer's dangerous action — `findings.py reap`, `fanout.py place clean` — is a removal,
-# so an ImportError is the KEEP direction: with the package absent nothing is reported and
-# nothing is removed. The SessionStart banner
-# is the one importer that must not crash, and `session-health.py` already catches the
-# ImportError and prints it. CI gets the real module the way a host does: the `pytest`
-# job in `.github/workflows/ci.yml` checks out the dotfiles repo at a pinned SHA and links
-# the package into `~/.local/share/`.
+# DECIDED: no fallback to a stale local copy when the deploy is missing or old. Raise instead,
+# because the verdicts decide what to DELETE, and an ImportError removes nothing.
 """
 
 import importlib.util

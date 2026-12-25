@@ -171,12 +171,9 @@ def home_ips_configmap(ctx: Context) -> Manifest:
     The crowdsec-jobs sidecar's home allowlist reads it (files/home_ips_discover.py,
     files/home_allowlist.py).
     """
-    # DECIDED: rendered with no `data` keys, so each field has one writer. The object must
-    # exist before the first run, because RBAC cannot narrow `create` by name and the
-    # CronJob's Role grants `patch` on this one name only. With no `data` in the render,
-    # Ansible's client-side apply records none in its last-applied annotation, and a later
-    # Flux server-side apply owns none, so neither removes or reverts a field the CronJob
-    # wrote.
+    # DECIDED: rendered with no `data` keys, so each field has one writer: Flux owns none, and an
+    # apply reverts nothing the CronJob wrote. The object must exist before the first run, because
+    # RBAC cannot narrow `create` by name and the CronJob's Role names this one object.
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",

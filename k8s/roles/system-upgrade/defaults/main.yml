@@ -56,17 +56,15 @@ system_upgrade_agent_deadline_secs: 5400
 
 system_upgrade_job_backoff_limit: 2
 
-# DECIDED: this tag renders prune: false. Its render holds the Plan CRD, and the CRD census
-# (scripts/renderer/tests/bundle/test_renderer_crd_census.py) refuses a CRD under prune: deleting the
-# CRD deletes every Plan. The cost: a Plan removed from the render stays live and keeps
-# selecting its nodes until the operator deletes it (**operator-only**), so a revert of a PR
-# that added a Plan is followed by `kubectl -n system-upgrade delete plan <name>`.
+# A Plan removed from the render stays live and keeps selecting its nodes until the operator runs
+# `kubectl -n system-upgrade delete plan <name>` (**operator-only**).
+# DECIDED: this tag renders prune: false. Its render holds the Plan CRD, and deleting the CRD
+# deletes every Plan.
 flux_prune: false
 
 # DECIDED: forward-only (H1's flag). A failed or timed-out revision that changes this tag holds
 # without resetting `prod`, so `promote` never lowers the Plans below a version a node already
-# runs. The flag does not make `k3s_version` one of H1's gated pins: this slice's gates run in
-# each Plan's `prepare`.
+# runs.
 flux_forward_only: true
 
 # Agent deadline (90 min) plus ten, so a failing Job turns the Kustomization red first.

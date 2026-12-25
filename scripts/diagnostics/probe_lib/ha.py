@@ -571,8 +571,8 @@ def run_ha_state(ns: argparse.Namespace) -> int:
     Args:
         ns: The parsed argparse namespace for the `ha state` subcommand.
     """
-    # DECIDED: deferred — `ha state` needs build_model(); ha_state_model.py:434 needs
-    # this module's ha_get/ha_token for `refresh`. Pinned in ALLOWED_CYCLES.
+    # DECIDED: deferred — `ha state` needs build_model(), and ha_state_model's `refresh` needs
+    # this module's ha_get_json/ha_token. Pinned in ALLOWED_CYCLES.
     from home_assistant import ha_state_model
 
     if ns.dry_run:

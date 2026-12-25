@@ -150,11 +150,9 @@ def refuse_stale_overlap(ln: Landing, head: str) -> None:
     flickers for one poll whenever master moves, and a real conflict shares a path anyway.
     """
     moved = master_paths_since(ln, head)
-    # DECIDED: only a path both master and the PR changed makes a green head stale at the merge
-    # Refusing on any master move would refuse nearly every landing, and would make every
-    # approved PR be rebased and approved again, since master moves between nearly every
-    # approval and its landing. The accepted risk is a red master from a path the PR never
-    # touched.
+    # DECIDED: only a path both master and the PR changed makes a green head stale at the merge,
+    # because refusing on any master move would refuse nearly every landing. The accepted risk is
+    # a red master from a path the PR never touched.
     if moved and len(moved) < COMPARE_CAP:
         pr_paths = _pr_paths(ln)
         if pr_paths is not None:
@@ -163,10 +161,8 @@ def refuse_stale_overlap(ln: Landing, head: str) -> None:
         return
     pr = ln.opts.pr
     if head == ln.approved_head:
-        # DECIDED: a stale approved head is refused, not updated and not merged. The update
-        # would make a head the operator's approval does not name, so the policy would refuse
-        # it anyway. The rebase moves the merge base to master, so the re-approved head goes
-        # stale only if master moves again between the approval and the landing.
+        # DECIDED: a stale approved head is refused, not updated and not merged, because the
+        # update would make a head the operator's approval does not name.
         ln.die(
             f"PR #{pr}'s base is behind {BRANCH} by {len(moved)} changed path(s), "
             "and its approved head cannot be updated without voiding the approval — rebase "

@@ -26,13 +26,11 @@ from _loki_streams import (
 # HA's ban middleware keys on the peer address, so a burst of bad /api/ calls can ban the node's
 # pod-network gateway. The probes exec curl to 127.0.0.1 and are immune; this arm is what
 # keeps the ban itself from being silent.
-# Two limits, so this guard is not over-trusted:
-#   1. It reads each selector off the `cfg` fixture's string fields. HA_BAN_SELECTOR is a default in
-#      bridge/config_service.py, not a rendered key, so the field is what is checked. A selector built
-#      at runtime from other values is not.
-#   2. The vocabulary in tests/_loki_streams.py came from one k8s pod stream. a selector may legitimately carry
-#      labels this set does not list. Widen the set against a live
-#      stream if a genuine selector ever fails — do not delete the guard.
+# The selector guard has two limits:
+#   1. It reads each selector off the `cfg` fixture's string fields, so it misses a selector built
+#      at runtime from other values.
+#   2. The vocabulary in tests/_loki_streams.py came from one k8s pod stream. If a genuine selector
+#      fails, widen the set against a live stream.
 
 
 def test_the_alloy_config_is_actually_readable():

@@ -228,17 +228,8 @@ def _network_policy(ctx: Context) -> Manifest:
                     "ports": port,
                 },
                 # DECIDED: a standing grant for source-controller to zot, not a hand-applied
-                # policy at break-glass time. Break-glass points the OCIRepository `homelab`
-                # at zot's local `homelab-manifests` repository, so source-controller must
-                # reach this port before it can fetch the artifact. A rule rendered only
-                # under `flux_break_glass` would sit inside that artifact, so the operator
-                # would still apply it by hand on the way in. The cost is small: an
-                # anonymous caller may only read here, and every image zot serves is public
-                # upstream or a bundle source-controller already fetches.
-                # namespaceSelector and podSelector are sibling keys in ONE peer, so they
-                # AND: the source-controller pods in flux-system only. As two items they
-                # would OR, admitting every flux-system pod and any `app: source-controller`
-                # pod in the workload namespace.
+                # policy at break-glass time, because a rule rendered only under `flux_break_glass`
+                # would sit inside the artifact source-controller needs this port to fetch.
                 {
                     "from": [
                         {

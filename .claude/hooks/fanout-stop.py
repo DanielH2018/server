@@ -29,10 +29,8 @@ unfinished would be checking a different condition from the one reported.
 `test_the_hook_and_status_read_the_same_patterns` holds the pair equal. The hooks stay
 stdlib-only, so the patterns are copied, not imported.
 
-DECIDED: the check reads the final text and never asks GitHub whether the branch has a PR.
-`status` reads the final text too, and a PR that exists but that the final text omits reads
-as unfinished there. A blocked stop in that case costs one turn, and the model answers it by
-printing the URL. The text check also needs no network call and no `gh` auth inside a hook.
+DECIDED: the check reads the final text and never asks GitHub whether the branch has a PR,
+because `status` reads the final text too, and reads one that omits the PR as unfinished.
 
 WHERE IT RUNS. Only in a fan-out worktree, the one `_hook_common.batch_tree` finds at or above
 the payload's `cwd`: a `fanout-<batch>` worktree that holds `.fanout/brief.md` or that git

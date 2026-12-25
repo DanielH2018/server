@@ -18,12 +18,10 @@ from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 NAME = "failed-pod-reaper"
+# No baseline selects kube-system, so the add-on pod carries no netpol label.
 # DECIDED: the add-on sweep runs as its own ServiceAccount in kube-system, not as the
-# workload namespace's reaper. Its grant reaches every pod in the namespaces both lists
-# name, and RBAC cannot narrow a delete by phase or owner. Only a principal that
-# can already create pods in kube-system can run a pod as this account, so the grant adds no
-# path from the workload namespace into the others. No baseline selects kube-system, so its
-# pod carries no netpol label.
+# workload namespace's reaper, because only a principal that can already create pods in kube-system
+# can run a pod as this account.
 ADDONS = "failed-pod-reaper-addons"
 ADDONS_NAMESPACE = "kube-system"
 

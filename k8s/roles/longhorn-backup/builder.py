@@ -165,12 +165,9 @@ def recurring_jobs(ctx: Context) -> list[Manifest]:
         ),
         # A volume joins through the per-job label `recurring-job.longhorn.io/trim:
         # enabled`, which `longhorn-reconcile` sets.
-        # DECIDED: groups: [] and never a `trim` group. Four readers treat every
-        # `recurring-job-group.longhorn.io/` key on a Volume as a backup tier, so a `trim` group would put
-        # a `no-backup` volume back into the restore drill's IN_BACKUP_GROUP set and would replace
-        # `default` or the weekly shard as the reapers' owner, because `trim` sorts after both.
-        # longhorn-manager v1.12.1 also runs a job for each volume labelled
-        # `recurring-job.longhorn.io/<job>=enabled`, and no reader reads that per-job key.
         # A trim keeps nothing, so `retain` is unused and written for explicitness.
+        # DECIDED: groups: [] and never a `trim` group. The restore drill and the reapers read
+        # every `recurring-job-group.longhorn.io/` key on a Volume as a backup tier, so a `trim`
+        # group would put a `no-backup` volume back into the drill.
         _job("trim", ctx["k3s_longhorn_trim_cron"], "filesystem-trim", [], 0),
     ]

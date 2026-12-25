@@ -17,13 +17,9 @@ _FANOUT_TOOLING_RE = re.compile(
     r"(?<![\w-])(?:[\w.-]+/)*(?:fanout[\w-]*\.py|fanout_lib/(?:[\w.-]+/)*[\w.-]+\.\w+)(?![\w/])"
 )
 
-# DECIDED: the pipeline's own vocabulary, not a diff-based gate in `launch`. An issue can
-# describe the pipeline in prose and name no file, so the path match above never
-# sees it. A diff check needs the batch's worktree, which exists only after `launch`
-# has claimed the issues and started the run, so it fires after the agent has spent its
-# budget. This match reads the issue text, before any claim, in both `next` and `launch`.
-# Whole phrases only: a bare "review" or "gate" appears in half the register. A miss costs
-# one batch that ends `needs input:`, so the phrase list stays short.
+# DECIDED: the pipeline's own vocabulary, not a diff-based gate in `launch`, because a diff exists
+# only after the agent has spent its budget. Whole phrases only: a bare "review" or "gate" appears
+# in half the register.
 _FANOUT_VOCABULARY_RE = re.compile(
     r"(?<![\w-])fan[\s-]?out[\s-]+reviews?(?![\w-])",
     re.IGNORECASE,

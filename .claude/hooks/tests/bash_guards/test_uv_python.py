@@ -71,8 +71,7 @@ def rewrite(command, tool_name="Bash", mode="default"):
 
 # The fail-open posture
 #
-# The old shell hook asserted its three bail-outs by grepping its own text. The arm is Python,
-# so each is measured instead: a refusal is a None return, and None means the command stands.
+# A refusal is a None return, and None means the command stands.
 
 
 def test_the_arm_rewrites_rather_than_pinning_a_venv_path():

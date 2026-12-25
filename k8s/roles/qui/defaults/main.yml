@@ -5,10 +5,8 @@
 qui_k8s_image: ghcr.io/autobrr/qui:v1.40.0@sha256:5f84882afaa8ae814b9284355a9dc9858c56b10b5eed0bf174ac8d9143a673d8
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state: qui migrates its SQLite database (qui.db on qui-config) on boot, and the
-# Deployment is Recreate on a ReadWriteOnce claim. Flux's qui-snapshot Job snapshots the claim
-# before each revision applies, and the operator reverts it through
-# docs/recovery/drills/volume-snapshot-drills.md after a failed one, as for bazarr.
+# Migrating state: qui migrates its SQLite database (qui.db on qui-config) on boot. The
+# qui-snapshot Job snapshots the claim before each revision applies, so the operator can revert it.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the qui-snapshot Job before each revision and an operator revert to it after a failed one. WEIGHED: qui re-encrypts its stored qBittorrent credential one way on some upgrades, so a revert without the snapshot leaves the instance unable to log in until the credential is entered again"
 k8s_autodeploy_snapshot_pvcs: [qui-config]

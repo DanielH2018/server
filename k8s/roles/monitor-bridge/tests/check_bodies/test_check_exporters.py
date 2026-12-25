@@ -70,10 +70,8 @@ def test_exporter_dependent_names_real_prometheus_gated_checks_and_is_not_empty(
 
 
 # EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover
-# A map carrying only `node` while daniel-pi scrapes under `node-pi` would leave the Pi's
-# exporter death suppressing nothing and double-paging. A value guard structurally cannot see a
-# missing key. Derived from the scrape config rather than transcribed, so a renamed job cannot
-# leave a literal here naming a job nothing emits.
+# A node-exporter job with no key suppresses nothing when its exporter dies. Derived from the
+# scrape config, so a renamed job cannot leave a literal here naming a job nothing emits.
 _PROM_SCRAPE_CONFIG = (
     _REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
 )

@@ -16,8 +16,8 @@ name: pytest-sweep
 # job so a red check reports apart from the tests, and a suite that hits its time limit still
 # lets the checks run.
 #
-# A red run here is on whatever SHA is master's head when GitHub starts it, which has been
-# 8 to 10 hours after the cron time for this repository; it is not that commit's
+# A red run here is on whatever SHA is master's head when GitHub starts it, which can be hours
+# after the cron time; it is not that commit's
 # verdict. No job below carries the name of ci.yml's gate, because `ci_verdict` in
 # `hosts/lib/ci_verdict.py` takes the worst check-run per required name on a commit, and a
 # red sweep under that name would hold every landing behind a SHA whose own run was green.
@@ -121,10 +121,9 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
 
-      # DECIDED: no job checks the break-glass kit's stamp against master. The operator ruled on
-      # 2026-12-18: "I want the check to be removed for the break-glass kit". A Renovate bump to
-      # uv.lock, homelab-tools or the uv pins turned the sweep red until the kit was restocked;
-      # `hosts/bootstrap-host.sh --offline` still refuses a kit whose stamp differs.
+      # DECIDED: no job checks the break-glass kit's stamp against master, because a Renovate bump
+      # would turn the sweep red until the kit is restocked. `hosts/bootstrap-host.sh --offline`
+      # still refuses a kit whose stamp differs.
 
       # The duplicated-block check (scripts/dev/duplicate_blocks.py runs it and says how). It
       # runs here and on no pull request, so it spends no PR runner slot. scb-check exits 1 on

@@ -35,12 +35,9 @@ coredns_upstreams:
 coredns_health_check: 5s
 coredns_max_fails: 2
 
-# DECIDED: never pruned. Under prune: true, a render that dropped the Deployment, the Service or
-# the RBAC would make Flux delete it, and cluster DNS stops until something replaces it. Flux's
-# own controllers resolve GHCR through this DNS, so Flux could not fetch the bundle that
-# restores it. With prune: false a render that drops an object leaves it serving. The cost is
-# that an object removed here stays live until the operator deletes it (**operator-only**).
-# docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*, has the rule.
+# DECIDED: never pruned. Under prune: true, a render that dropped an object would stop cluster DNS,
+# which Flux resolves GHCR through. A dropped object stays live until the operator deletes it
+# (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*).
 flux_prune: false
 
 # DECIDED: forward-only. A failed revision holds rather than resets `prod`, because a reset

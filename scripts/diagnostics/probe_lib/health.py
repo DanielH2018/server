@@ -487,14 +487,10 @@ def run_health(
             text, code = _with_alert_plane(container, text, code, None, prom, read)
             print(text)
             return code
-        # Genuinely nothing to gate — a Job-only role (media-volume, netpol-baseline) whose
-        # one-shot setup Jobs are already gated to completion at deploy time inline, or a role
-        # with neither.
-        # DECIDED: PROBE_NOT_APPLICABLE, a skip (#7895), not exit 1, which made `probe.py health
-        # <role>` unpassable on a healthy deploy. Exit 0 hid the skip from the notifier,
-        # which matched this message's wording instead. Gating the probe Jobs instead was
-        # rejected: their `ttlSecondsAfterFinished: 86400` deletes them a day after a deploy, so
-        # a later run would fail a healthy cluster.
+        # Nothing to gate: a Job-only role (media-volume, netpol-baseline), whose Jobs Flux
+        # already waits on, or a role with neither.
+        # DECIDED: PROBE_NOT_APPLICABLE, a skip (#7895), not exit 1, because exit 1 would make
+        # `probe.py health <role>` unpassable on a healthy deploy.
         text, code = _with_alert_plane(
             container,
             f"{container}: the role declares no rollout-checkable workload "

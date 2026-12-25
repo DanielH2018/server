@@ -131,11 +131,8 @@ jobs:
       # does not start it, so a config-required entrypoint is irrelevant. That is what lets
       # this run over EVERY changed ref with no exception list.
       #
-      # Layer 2 is the bare `docker run`, an annotation rather than a failure. As a fatal check
-      # it catches no real image problem, because an image that needs config to boot is the
-      # normal case for a service. An exception list would grow one red PR at a time, and
-      # because it filters refs out ahead of the pull it would leave tracked pins checked by
-      # nothing at all.
+      # Layer 2 is the bare `docker run`, an annotation rather than a failure, because an image
+      # that needs config to boot is the normal case for a service.
       - name: Pull + boot each image
         if: steps.images.outputs.list != ''
         env:

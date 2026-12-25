@@ -300,7 +300,8 @@ def flux_reference(tag: str, query: Query) -> float | None:
 
     DECIDED: the earliest agreeing sample, not the start of the newest run — a revert to
     content seen earlier in the lookback reads back to that first report. That moves the
-    reference earlier, which gates more alerts, never fewer, and keeps one instant query.
+    reference earlier, which gates more alerts, never fewer.
+
     Root `homelab` stamps the annotation and `<tag>` applies the content, unordered, so the
     reference can trail the content by one root apply plus one scrape.
     """

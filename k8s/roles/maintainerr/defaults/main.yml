@@ -25,10 +25,7 @@ maintainerr_k8s_mem_limit: 1024Mi
 maintainerr_k8s_cpu_request: "50m"
 maintainerr_k8s_mem_request: 256Mi
 
-# The uid the container runs as, pinned rather than left to the image's named user.
-# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
-# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
-# tag bump moves that named user to a different uid. The image's `USER node` is 1000.
+# The uid the container runs as, the one the image's `USER node` names.
 maintainerr_k8s_uid: 1000
 
 k8s_claims:

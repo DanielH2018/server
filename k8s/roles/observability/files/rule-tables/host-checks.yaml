@@ -8,7 +8,7 @@
 # *Host-plane pages*, is the runbook for the host-plane rules at the end.
 #
 # Every copy names its host as a literal `service`, because a node is not a workload and so has no
-# workload-service join. The two GitHub rules name `github`.
+# workload-service join. The GitHub and Renovate rules name `github`.
 #
 # A rule that judges a listed check's verdict is that check's `own_rule` in hosts/components, and
 # expected-checks.yaml pages every other verdict and every silence of a listed check.
@@ -19,15 +19,13 @@ groups:
       # verdict as check `<unit>@<user>`, one file per user. The `@.+` regex covers a user that
       # appears later, such as the agent user `claude`, and the firing series keeps its `check`
       # label, so the alert names the user.
-      # DECIDED: no host package lists these checks, and HostCheckOverdue alone pages a stale
-      # verdict. A listed check pages once its file is gone, which would page on every host before
-      # `chezmoi apply` installs a unit, and on every deliberate disable, because
-      # `unit-verdict --clear` deletes the file. A missing file therefore pages nobody.
       # unit-verdict writes homelab_check_exit_status beside the verdict. Exit 1 is a found
       # credential and pages critical; exit 3 is a scan that could not run and warns.
+      # DECIDED: no host package lists these checks, and HostCheckOverdue alone pages a stale
+      # verdict. A listed check pages once its file is gone, which would page on every deliberate
+      # disable and on every host before `chezmoi apply` installs a unit.
       # DECIDED: every verdict 0 that is not exit 3 pages critical, including one with no exit
-      # status (a signal kill, or a unit-verdict that writes none). An unknown failure of the
-      # credential detector pages rather than warns.
+      # status, because an unknown failure of the credential detector must page.
       - alert: ClaudeTranscriptScanFailed
         hosts: [daniel-box, daniel-server]
         expr: >-
@@ -308,16 +306,11 @@ groups:
             No iscsi-sessions verdict newer than 5 minutes reached Prometheus from ${host}'s
             textfile collector, so nothing is watching the node's iSCSI sessions. Read the
             log of the node-exporter pod's `iscsi-sessions` container on ${host}.
-      # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
-      # its SystemdUnitsFailed, carrying paged_by="homelab-alert", inhibits this rule on the same
-      # origin (templates/config/alertmanager.yml.j2). The `for: 7m` lets that source fire first at every
-      # phase of the 5-minute systemd-units check. Take the last clean run as 0: the poll fails
-      # at about 2m, the check sees it between 2m and 7m, and SystemdUnitsFailed fires 10m after
-      # that sighting, so by 17m at the latest. This rule fires 7m after its 660s deadline
-      # crosses, at 19m, so the source leads even for a check that sees the failure last. A
-      # `for: 5m` fired at 17m and could page twice in that last phase.
       # A stopped or disabled timer never fails the unit, so this rule alone pages it, 7m later
       # than with no hold.
+      # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
+      # its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every
+      # phase of the 5-minute systemd-units check, where `for: 5m` could page twice.
       - alert: ClaudeTriagePollNotReporting
         hosts: [daniel-box]
         expr: |
@@ -586,11 +579,9 @@ groups:
             digest says why every nomination failed. Fix that cause; the next PR the agent lands clears
             this.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
-      # DECIDED: `service` names the thing checked, not the host that runs the check (operator,
-      # 2026-10-23; the same ruling as bridge-exporter.yaml's). The GitHub verdicts below are
-      # about the repository's settings and the Renovate ones about an app on it, so all carry
-      # `service: github`. A check that stops reporting
-      # is a fault of daniel-box's timer, so CheckNotReporting names the host.
+      # DECIDED: `service` names the thing checked, not the host that runs the check: the GitHub
+      # verdicts are about the repository's settings and the Renovate ones about an app on it.
+      # CheckNotReporting names the host, whose timer is at fault when a check stops reporting.
       - alert: GitHubRulesetDrift
         hosts: [daniel-box]
         expr: homelab_check_success{check="github-ruleset-drift",origin="daniel-box"} == 0

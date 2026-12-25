@@ -103,24 +103,12 @@ def grafana(ctx: Context) -> list[Manifest]:
     tmp = {"name": "grafana-tmp", "mountPath": "/tmp"}
     # Writes the SOPS admin password into Grafana's database before the server starts.
     # GF_SECURITY_ADMIN_PASSWORD is read only when Grafana initialises a new database, so
-    # without this a rotated grafana_admin_password rolls the pod and the admin login keeps
-    # the old one. `reset-admin-password` writes the database directly and needs no
-    # knowledge of the current password. A rotation reaches it through `checksum/restart`,
-    # which moves with the Secret, and every other start writes the same value again.
-    #
-    # No server runs beside it: grafana is Recreate, so the old pod is gone before this
-    # init runs, and the CLI's own `Migrate` pass has the SQLite file to itself. On an
-    # empty data directory it creates the database and the admin user, so a fresh claim
-    # boots too. The password goes in on stdin, so it never appears in the process list.
+    # without this a rotated grafana_admin_password never reaches the admin login. Grafana is
+    # Recreate, so no server holds the SQLite file while the CLI runs. The password goes in on
+    # stdin, so it never appears in the process list.
     #
     # DECIDED: a failed reset blocks Grafana's start, with no `|| true`. Swallowing the
-    # exit would let Grafana serve with a stale admin password and say nothing, which is
-    # the silent divergence this initContainer exists to remove. The CLI's inputs are the
-    # image, the Secret and the database. A change to the first two rolls the pod in a
-    # deploy, so a failure shows up at that deploy's rollout wait, not at a later eviction.
-    # Grafana is not the paging path: Alertmanager pages without it. Not-ready dashboards
-    # are therefore an outage the operator sees, and that is the trade taken over a login
-    # that quietly stops working.
+    # exit would let Grafana serve with a stale admin password and say nothing.
     reset = {
         "name": "admin-password",
         **image,

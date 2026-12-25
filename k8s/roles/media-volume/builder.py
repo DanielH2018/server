@@ -17,9 +17,10 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """The hardlink probe Job of `media-volume-verify`, which mounts the claim at `/data`.
 
     DECIDED: the spec embeds a digest of the rendered PersistentVolume and StorageClass,
-    because the role renders no Deployment whose roll could rename the Job. Those two
-    documents are what the probe tests: the path, the node pin and the binding. The Job
-    re-runs only when that render changes, so a regression with no render change, such as a
+    because the role renders no Deployment whose roll could rename the Job.
+
+    Those two documents are what the probe tests: the path, the node pin and the binding. The
+    Job re-runs only when that render changes, so a regression with no render change, such as a
     claim rebound by hand, waits for the next one.
 
     The pod dials nothing and execs into nothing, so it needs no fence peer.

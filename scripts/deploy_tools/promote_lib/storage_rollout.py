@@ -10,9 +10,7 @@ Kustomization holding a claim that reconciles in that window fails its dry run a
 So while STORAGE_TAG is expected, a `failure` or `error` on ANY other expected name is
 provisional, not only on a name that holds a claim.
 DECIDED: every name, because the failure spreads past the claim holders: `crowdsec`'s failed
-claim holds `traefik` not-Ready, and `traefik` every routed tag. Telling a claim holder from
-the rest would need each name's `dependsOn` closure over T's claims, for a gain of at most the
-window below.
+claim holds `traefik` not-Ready, and `traefik` every routed tag.
 
 A provisional failure ends the wait in one of two ways:
   - once `flux/longhorn` has read `success` for `storage_grace_s`: two of the bundle's largest
@@ -24,10 +22,9 @@ A `failure` of STORAGE_TAG itself stays final. The cost is that a real failure d
 Longhorn hop holds up to `storage_rollout_s` later, 14 minutes with a `10m` timeout and a
 `2m` `retryInterval`.
 
-DECIDED: keep the full `storage_rollout_s` hold after #6009 (operator, 2026-10-29, #6439). A
-hop with no failure pays nothing. A real failure is already live when `verify` reads it, so
-the hold only delays `settle`'s reset, while a transient read as final writes a hold that
-only a hand clear lifts. More hops without provisional failures would not change that.
+DECIDED: keep the full `storage_rollout_s` hold after #6009 (operator, 2026-10-29), because a hop
+with no failure pays nothing, and a transient read as final writes a hold that only a hand clear
+lifts.
 
 `verify_promotion.expected_set` reads `grace_s` and `rollout_s` into `Expected`, and
 `verify_promotion.verify` asks a `Window` whether the failures it read end the wait.

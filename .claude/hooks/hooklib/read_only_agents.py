@@ -27,14 +27,12 @@ _OWN_CHECKOUT = os.path.dirname(
 
 # A `read_only: true` agent still lists Bash, and it reads untrusted text (open PRs, quoted
 # release notes), so its Bash is enforced here. The payload's `agent_type` is its `name:`.
+# Outside git and gh, `read_only_commands.py`'s allowlist judges each command. A wrapper
+# (`timeout`, `env`, `xargs`, `uv run`, …) is read past, an `ssh` remote command and a `$( )`
+# body are judged on their own, and a nested shell or `eval` is denied.
 #
-# DECIDED: deny, not arm 1's ask. Arm 1 asks because one wrong extraction must not block the
-# operator's own session. Here the session is an agent that has declared it writes nothing, so
-# a false positive costs it one rephrased read, while a missed write is the injected action the
-# arm exists to stop. Outside git and gh, `read_only_commands.py`'s allowlist judges each
-# command. A wrapper (`timeout`, `env`, `xargs`, `uv run`, …) is read past, an `ssh`
-# remote command and a `$( )` body are judged on their own, and a nested shell or `eval` is
-# denied.
+# DECIDED: deny, not arm 1's ask. Here a false positive costs the agent one rephrased read,
+# while a missed write is the injected action the arm exists to stop.
 
 _AGENTS_DIR = os.path.join(_OWN_CHECKOUT, ".claude", "agents")
 

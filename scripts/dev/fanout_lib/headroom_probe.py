@@ -149,13 +149,9 @@ def read(
 
 
 def describe() -> dict:
-    # DECIDED: not `remote`, although a read spends ssh and a `gh api` call (#6758). cc-wait
-    # serves a remote source's reading to any wait with the same arguments and cwd for 0.9 of
-    # the interval. In practice that wait is the same orchestrator's next one, started just
-    # after it launched into the `room` the previous wait ended on. `room` is the one state a
-    # launch undoes, so the replay ended the next wait `room` on a host that launch had filled,
-    # and the launch after it was refused (2026-10-31, 2026-11-01). Sharing saves nothing across
-    # sessions, because the cache key carries the cwd.
+    # DECIDED: not `remote`, although a read spends ssh and a `gh api` call. cc-wait replays a
+    # remote source's last reading, and a replayed `room` would end the next wait on a host the
+    # launch in between had filled.
     return {"terminal": TERMINAL, "interval_s": 120}
 
 

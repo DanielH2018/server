@@ -83,16 +83,12 @@ def peer_cluster_drop(ctx: Context) -> Manifest:
         f" || iptables -I FORWARD 1 -i wg0 -d {cidr} -j DROP\n"
         for cidr in (ctx["k3s_pod_cidr"], ctx["k3s_service_cidr"])
     )
-    # DECIDED: a one-shot init container, not a re-asserting sidecar. v15 keeps PostUp in
-    # its SQLite DB (no env override), and upstream v15.4.0's default PostUp APPENDS
-    # `-A FORWARD -i wg0 -j ACCEPT` (migration 0001) while PostDown deletes exactly those
-    # rules; its firewall step (src/server/utils/firewall.ts) only ever touches the
-    # WG_CLIENTS chain and its jump. So a DROP inserted at position 1 before wg-easy starts
-    # stays above the ACCEPT through startup, a container restart (the pod netns survives
-    # it) and the UI's Restart Interface; a pod recreate reruns this. Same image as the
-    # main container on purpose: it selects iptables-legacy via update-alternatives, and
-    # another image could write the rules into the nft tables wg-quick never reads.
+    # Same image as the main container on purpose: it selects iptables-legacy, and another image
+    # could write the rules into the nft tables wg-quick never reads.
     # Enabling per-client filtering in the UI inserts the WG_CLIENTS jump ABOVE these rules.
+    # DECIDED: a one-shot init container, not a re-asserting sidecar, because v15's PostUp appends
+    # its ACCEPT, so a DROP inserted at position 1 before wg-easy starts stays above it through a
+    # container restart and the UI's Restart Interface.
     return {
         "name": "peer-cluster-drop",
         "image": ctx["wg_easy_k8s_image"],

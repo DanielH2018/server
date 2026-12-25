@@ -282,10 +282,6 @@ def deployment(ctx: Context) -> Manifest:
         # DECIDED: permanent posture (operator 2026-08-14) — with ETP Local
         # load-bearing for client IPs, announcement and placement stay on one node as a
         # unit; this pin only ever moves together with the L2Advertisement nodeSelector.
-        # Pinned to the VIP-announcing node while the MetalLB L2Advertisement is pinned
-        # to daniel-box: with externalTrafficPolicy Local, a VIP-backed pod on the other
-        # node makes the announcer DROP all forwarded LAN traffic (the post-boot
-        # DNS blackout).
         "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         # DECIDED: no automountServiceAccountToken: false here; the kubernetesCRD provider needs the
         # token to reach the API server.

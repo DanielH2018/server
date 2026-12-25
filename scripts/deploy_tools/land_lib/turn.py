@@ -105,10 +105,8 @@ LOCK = LOCK_DIR / "homelab-land-turn.lock"
 # How long a landing on another host waits for `TURN_HOST` to give up the lock it released.
 _SSH_EXIT_S = 10
 # DECIDED: 5.0 s, three missed heartbeats free an ssh-held lock (operator, 2026-11-28). A landing
-# on another host that stays alive but silent that long (a stopped process, or a network stall
-# between the hosts) loses its lock, so a second landing can take the turn. Its ssh session ends
-# then too, and the landing reads that before its merge (`SshLock.lost`). The turn is not a
-# safety gate: the merge keeps its head-SHA pin and its stale_base check.
+# silent that long loses its lock and reads that before its merge (`SshLock.lost`). The turn is
+# not a safety gate: the merge keeps its head-SHA pin and its stale_base check.
 HEARTBEAT_S = 5.0
 
 

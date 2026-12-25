@@ -33,12 +33,9 @@ k3s_metallb_pool: 10.0.0.241-10.0.0.250
 k3s_metallb_controller_memory_request: 128Mi
 k3s_metallb_speaker_memory_request: 128Mi
 
-# DECIDED: never pruned. Under prune: true, a render that dropped the speaker, the controller or
-# a CRD would make Flux delete it, and deleting a CRD deletes every IPAddressPool and
-# L2Advertisement of its kind: every VIP, the edge and DNS, goes down at once. With prune: false
-# a render that drops an object leaves it serving. The cost is that an object removed here stays
-# live until the operator deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
-# *Plumbing tags are never pruned*, has the rule.
+# DECIDED: never pruned. Under prune: true, a render that dropped a CRD would make Flux delete it
+# with every IPAddressPool or L2Advertisement, and every VIP goes down at once. An object removed
+# here stays live until the operator deletes it (**operator-only**).
 flux_prune: false
 
 # MetalLB's CRDs carry a conversion webhook, so a failed promote on this tag holds without resetting

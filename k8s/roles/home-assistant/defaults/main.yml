@@ -3,13 +3,9 @@
 # its node before the home-assistant Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the old
 # pod stops before the new pod's pull starts, and HA is down for the whole pull. With it, the old
-# pod keeps serving while the image arrives. A full pull measured 1379.7 MB compressed, read
-# from the GHCR manifest of sha-590832f06d88: the LSIO base's 748.4 MB plus the
-# Dockerfile's 631.4 MB rename layer, which stores the Python tree a second time. The DECIDED
-# note above the Dockerfile's RUN says why the image is not flattened. GHCR serves this homelab
-# at 0.145-0.53 MB/s. 9300s covers a full re-pull down to 0.15 MB/s. The Job has no deadline, so a pull slower still costs that revision its verdict, the
-# Job keeps pulling, and Flux applies home-assistant on a later retry. Only Flux reads it: the
-# renderer adds the Kustomization for a published tag alone, so an Ansible deploy ignores it.
+# pod keeps serving while the image arrives. 9300s covers a full re-pull down to 0.15 MB/s, about
+# the slowest rate GHCR serves this homelab. The Job has no deadline, so a slower pull costs that
+# revision its verdict, the Job keeps pulling, and Flux applies home-assistant on a later retry.
 flux_prepull_timeout: 9300s
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.

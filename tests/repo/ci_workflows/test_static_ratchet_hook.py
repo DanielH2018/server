@@ -37,11 +37,9 @@ EXPECTED_MODULES = {
     "tests/repo/census_rows/test_census_rows_layout.py",
 }
 
-# The cheap ratchet and census modules that failed PR CI, each with a path whose edit
-# reintroduced or can reintroduce its failure. The two Renovate-rule modules are the ones whose
-# recorded weights (0.66s and 0.0s) the issue quotes. `test_gen_reference_scripts` (31.09s) and
-# `test_guard_tests_read_renders_not_templates` (10.12s) stay out: the equality pin below fails
-# on either one.
+# The cheap ratchet and census modules, each with a path whose edit can reintroduce the failure
+# it catches. `test_gen_reference_scripts` and `test_guard_tests_read_renders_not_templates` are
+# too slow for the hook: the equality pin below fails on either one.
 ADDED_BY_5481 = {
     "scripts/tests/test_scripts_import_direction.py": "scripts/lib/repo_paths.py",
     "scripts/lib/tests/script_census/test_exit_codes.py": "scripts/deploy.sh",

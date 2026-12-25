@@ -8,9 +8,7 @@ volume_snapshot_retain: 3
 # ceiling for a wedged engine, not an expected wait.
 #
 # The wait is deliberately NOT best-effort: a snapshot that never becomes ready fails the deploy,
-# because it is the recovery point the deploy is about to need. A detached volume is not a special
-# case: Longhorn snapshots one on this same path (see this role's CLAUDE.md, "A detached volume
-# is snapshotted on the ordinary path").
+# because it is the recovery point the deploy is about to need.
 volume_snapshot_timeout: 120
 
 volume_snapshot_poll_interval: 2

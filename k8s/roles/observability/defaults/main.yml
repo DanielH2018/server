@@ -9,21 +9,16 @@ observability_k8s_prometheus_image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d7
 # provision amtool for the validate-alert-rules hook, so the Alertmanager this role runs and the
 # amtool CI checks its config with move in one Renovate bump.
 observability_k8s_alertmanager_image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
-# Grafana 12 removed Angular, so every `graph` panel must be converted to `timeseries` and
-# deployed before a major bump, not alongside it.
-#
-# DECIDED: grafana-data stays on longhorn-nobackup (operator declined a backup 2026-08-21);
+# Grafana's schema migrations are one-way. The database holds only preferences, version history
+# and annotations, so recovery is deleting the PVC.
+# DECIDED: grafana-data stays on longhorn-nobackup (operator declined a backup);
 # dashboards and datasources are provisioned from git.
-# Grafana's schema migrations are one-way, which is tolerable because of that: the DB holds
-# only preferences, version history and annotations. Recovery is deleting the PVC.
 observability_k8s_grafana_image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
 
 # The budget of the observability-prepull Kustomization, whose Job pulls Grafana's image onto
-# its node before the observability Kustomization applies
-# (scripts/renderer/renderer_lib/prepull.py). Grafana is `Recreate`, so without it the
-# dashboards are down for the whole pull. The pinned amd64 image is 482 MB, and 600s covers it
-# down to 0.8 MB/s. The Job has no deadline, so a pull slower still costs that revision its
-# verdict, the Job keeps pulling, and Flux applies observability on a later retry.
+# its node before the observability Kustomization applies. Grafana is `Recreate`, so without it the
+# dashboards are down for the whole pull. The Job has no deadline: a slower pull costs that
+# revision its verdict, and Flux applies observability on a later retry.
 flux_prepull_timeout: 600s
 # Grafana alone: the other images pin no node, and loki, tempo and kube-state-metrics carry no `sh`
 # for the Job's script.
@@ -35,28 +30,18 @@ observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/k
 # kube-state-metrics' custom-resource-state config for the Flux kinds. It produces
 # gotk_resource_info, one series per Kustomization and OCIRepository, which the Flux
 # controllers do not export themselves (docs/deploy/flux-deploy-plane.md).
+# builder_lib/metrics.py:kube_state_metrics passes it inline as --custom-resource-state-config,
+# so a change here rolls kube-state-metrics.
 #
-# builder_lib/metrics.py:kube_state_metrics passes it inline as --custom-resource-state-config through
-# to_json, not as a ConfigMap. The config then lives in the pod template, so a change here
-# rolls kube-state-metrics through the apply, and the role gains no ConfigMap key for
-# test_observability_config_rolls_one_workload.py to track.
-#
-# The metric name, the labels and `exported_namespace` follow fluxcd/flux2-monitoring-example,
-# so upstream Flux boards and rules read these series unchanged, with one exception: a
-# Kustomization's `revision` reads status.lastAppliedOriginRevision (`master@sha1:<sha>`), the
-# field contracts.md C6 names, where upstream reads lastAppliedRevision (`prod@sha256:<digest>`),
-# which names no commit. A second addition, `content_digest`, reads the annotation the renderer
-# stamps on Kustomization `<tag>` (bundle.py:CONTENT_DIGEST). It is the digest of the tag's own
-# rendered directory, so it holds across a master commit that moves `revision` without touching
-# the tag, and C7's flux reference time matches on it. A change to the tag adds one
-# short-lived series: the root Kustomization `homelab` stamps the new annotation and the tag's
-# own Kustomization reports the new revision, in either order.
+# The names follow fluxcd/flux2-monitoring-example, so upstream Flux boards and rules read these
+# series unchanged, with two exceptions. A Kustomization's `revision` reads
+# status.lastAppliedOriginRevision (`master@sha1:<sha>`), because upstream's lastAppliedRevision
+# names no commit. `content_digest` is the digest of the tag's own rendered directory, so it holds
+# across a master commit that moves `revision` without touching the tag.
 #
 # kube-state-metrics drops a label whose path is absent. The flux role omits spec.suspend
 # unless its suspend lever is on, so `suspended` is absent rather than "false" on an object
 # Flux is reconciling, and a rule reading it matches suspended="true".
-#
-# Each kind here needs list and watch in the ClusterRole in builder_lib/metrics.py:kube_state_metrics.
 observability_ksm_flux_resource_state:
   kind: CustomResourceStateMetrics
   spec:
@@ -96,11 +81,6 @@ observability_ksm_flux_resource_state:
               url: [spec, url]
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Observability: the Claude Code telemetry stack (collector/Loki/Prometheus/Grafana/Tempo/
-# kube-state-metrics/Alertmanager) — a broken deploy blinds this whole diagnostic surface with nothing else
-# watching it. ALSO Recreate + a PVC on each stateful sub-service (loki-data, grafana-data,
-# prometheus-data, tempo-data, alertmanager-data) — several independently migrating-state-shaped Deployments behind
-# one role, which compounds the risk across more than one component at once.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — the cluster metrics plane and Claude Code's own telemetry stack, one sub-image per workload across several Deployments. ALSO each stateful component (loki/grafana/prometheus/tempo/alertmanager) is Recreate + its own PVC — compounding, not single-component. COUPLING NOTE for a future promotion: UI-edited Grafana dashboards live only in the PVC until an export script round-trips them to git; a revert discards unsaved edits"
 
@@ -168,14 +148,8 @@ observability_loki_retention: 744h
 # here, so a board on disk that is not listed reaches no Grafana, and a listed board with no file
 # fails the render. tests/services/dashboards/test_dashboard_configmaps.py holds the lists to the
 # files, and names the entry a new board needs.
-# DECIDED: this map has no folder-level prune, and that is deliberate (operator 2026-08-28).
-# Dropping a folder here removes its volume and volumeMount from builder_lib/grafana.py:grafana (both
-# rendered by `{% for folder in observability_dashboard_folders %}`, at the volumeMounts and volumes
-# blocks) but leaves the live grafana-dashboards-<folder> ConfigMap behind. That orphan is INERT:
-# the mount is by explicit per-folder volume name, so an unlisted ConfigMap is never mounted and
-# never reaches Grafana. Adding a prune would trade an inert orphan for deletion behaviour that
-# can remove a live ConfigMap — a worse failure than the one it closes. Reopen only with a
-# case where the orphan is reachable, not merely present.
+# DECIDED: this map has no folder-level prune, and that is deliberate. The role's Flux
+# Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here.
 observability_dashboard_folders:
   AI:
     - claude-code-host-cgroups.json
@@ -223,21 +197,10 @@ observability_flux_deploy_annotation_expr: >-
   {job="k8s", namespace="flux-system", container="soak"} |= "event=deploy" | logfmt
 
 observability_prometheus_retention: 30d
+# Keep it well under observability_prometheus_storage. The cap counts persisted blocks, the WAL and
+# the m-mapped head chunks, but not the room compaction needs for its output block.
 # DECIDED: the 30d time cap binds, and the size cap is the safety net; read
 # (time() - prometheus_tsdb_lowest_timestamp_seconds)/86400 before any retention claim.
-#
-# Deliberately well under observability_prometheus_storage (19Gi), not close to it. What the cap
-# counts is persisted blocks PLUS the WAL and the m-mapped head chunks; what it does NOT cover is
-# compaction, which needs room for the output block alongside its inputs. Sizing it near the
-# volume is how a size-capped Prometheus still fills its disk; the ~58% ratio below is the
-# thing to hold, not the absolute.
-# tests/k8s/workloads/test_k8s_claims.py holds the ratio between 50% and 60%.
-#
-# Raising it does not defer a cardinality problem. On 2026-12-23 the blocks held 6.35 GB over
-# 20.7 days, index included: 307 MB/day. A block goes only once all of it is past 30 days, and one
-# spans up to 3, so about 33 days are on disk at the peak: ~10.1 GB. The WAL and head chunks add
-# ~0.31 GB, and 0.59 GB at their highest in 20 days. Prometheus reads 11GB as 11.8 GB.
-# PrometheusLookbackShort warns when the look-back falls under 14 days.
 observability_prometheus_retention_size: 11GB
 
 # Tempo 3.0 refuses vParquet3 and earlier blocks, so the instance must already write vParquet4 (read
@@ -286,15 +249,9 @@ observability_rule_groups:
 
 # The host table: every host, each with the scrape job that reads its node exporter and the age
 # in seconds past which its last successful update pages. scripts/dev/gen_host_rules.py renders
-# the rule groups in files/rule-tables/ over these hosts, one literal
-# copy per host a rule's selector takes, and refuses to render while an inventory host is
-# missing here.
-# scripts/renderer/tests/host/test_renderer_host_update_limits.py fails a limit shorter than the
-# longest gap between two of the host's updater fires plus the updater's TimeoutStartSec, read
-# from the rendered timer and its drop-in. daniel-pi runs H3.13's daily drop-in, which fires at
-# 03:05, so its limit covers one day plus one updater run. The other
-# hosts ship no drop-in, so the shared 5-minute schedule needs 3360s: 5 minutes, 60s of
-# randomized delay and the 50-minute timeout. Their 3600s adds 4 minutes over that.
+# the rule groups in files/rule-tables/ over these hosts, one literal copy per host a rule's
+# selector takes. A limit must exceed the longest gap between two of the host's updater fires plus
+# the updater's TimeoutStartSec.
 observability_expected_hosts:
   daniel-box: {job: node, limit_seconds: 3600}
   daniel-pi: {job: node-pi, limit_seconds: 90000}

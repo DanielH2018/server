@@ -442,10 +442,8 @@ def _precomputed(cited: list[str]) -> str:
     """`findings_lib.precomputed`'s block, imported only here, where a brief is rendered.
 
     DECIDED: a call-time import. That module reaches `land.sh`'s classifier, which imports
-    PyYAML. `fanout.py review` and `clean`'s remote leg import this module under
-    `uv run --no-project`, which has no PyYAML. A module-level import killed every review
-    unit and every remote clean at import. Only `launch` renders a brief, and it runs
-    in the project env.
+    PyYAML, and `fanout.py review` and `clean` import this module without it. Only `launch`
+    renders a brief, in the project env.
     """
     from dev.findings_lib.precomputed import precomputed
 

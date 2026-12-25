@@ -15,7 +15,9 @@ on a comment line. Opening the line means that after leading whitespace, optiona
 leaders (`#`, `//`, `{#`, `<!--`, `--`, `;`), then an optional Markdown bullet and `**`, the
 next text is `DECIDED:`. That admits a marker inside a docstring, a Jinja `{# #}` block or a
 CLAUDE.md paragraph. A comment line can also carry one mid-line ("…was measured first.
-DECIDED: keep `enabled`."). Anything else is prose about the convention: a comment saying
+DECIDED: keep `enabled`.").
+
+Anything else is prose about the convention: a comment saying
 "see the DECIDED: marker", a CLAUDE.md telling a reviewer to grep `` `# DECIDED:` ``, or a
 test fixture's quoted string. Counting those would fill the "Possible duplicates" block with
 near-identical prose.
@@ -136,13 +138,8 @@ _COUNTEREXAMPLE_POINTERS = frozenset(
 def _tracked_files(root: Path) -> list[str] | None:
     """`git ls-files` under `root`, or None when `root` is not a git repository.
 
-    DECIDED: `git ls-files`, not a walk plus a hand-maintained skip list — the same
-    reasoning `tests/repo/docs/test_documented_paths_exist.py` gives for the same
-    choice. A walk sees whatever happens to be on disk, and this repo grows untracked
-    trees during ordinary work: `.venv`, `__pycache__`, and — the concrete miss that motivated this — `.mkdocs-strict-check/`,
-    the prek hook's own build output, which is not one of those named exceptions and
-    is not going to be the last one nobody thought to skip. `git ls-files` already knows
-    what the repo considers real, via `.gitignore`, without a second list to keep in sync.
+    DECIDED: `git ls-files`, not a walk plus a hand-maintained skip list, because a walk reads
+    untracked trees such as `.venv` and `__pycache__`, and git already knows what the repo holds.
     """
     try:
         result = git("ls-files", "-z", cwd=root, check=False, timeout=30)

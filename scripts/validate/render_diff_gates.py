@@ -270,9 +270,8 @@ def snapshot(
     roles = list(roles) or targets(services, roles_dir)
     with tempfile.TemporaryDirectory(prefix="cross-plane-", dir=SCRATCH_ROOT) as out:
         # DECIDED: both sides run under the PR's interpreter, not each commit's own `uv run
-        # --frozen` environment. A dependency bump that changes the render is then invisible
-        # to the gate, but no plane orders on a lockfile, and a second environment per run
-        # costs a sync.
+        # --frozen` environment, because a second environment per run costs a sync. A dependency
+        # bump that changes the render is then invisible to the gate.
         cmd = [python, str(tree / "scripts/renderer/homelab_render.py"), "cluster"]
         cmd += ["--out", out]
         cmd += [arg for r in roles for arg in ("--role", r)]

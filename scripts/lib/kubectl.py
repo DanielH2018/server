@@ -43,22 +43,14 @@ from lib.json_types import JsonObject, JsonValue, object_or_empty
 
 # Which cluster a kubectl serves
 #
-# Node names rather than an API-server address: the staging VM's k3s serves the same
-# `https://127.0.0.1:6443` its production counterpart does, so the address discriminates
-# nothing. Named rather than derived from the inventory at runtime — probe.py must answer
-# without a render — and pinned to it by
-# scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py, which fails if a name here stops
-# naming a host with a hosts/<host>/vars.yml.
+# Node names rather than an API-server address: every k3s serves the same
+# `https://127.0.0.1:6443`, so the address discriminates nothing. Named rather than derived from
+# the inventory at runtime — probe.py must answer without a render — and pinned to it by
+# scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py.
 #
-# DECIDED: `stage` stays after daniel-stage was retired (#2941). What it buys does not depend
-# on a staging cluster existing: a `--cluster stage` request against this prod kubectl has to
-# REFUSE rather than answer a healthy prod verdict for the wrong cluster. Drop the entry
-# and that request becomes an unknown-cluster ValueError instead, and `cluster_of` degenerates
-# to a one-entry lookup that can never disagree with itself. `daniel-stage` is therefore the
-# one name here that is deliberately not an inventory host — the exemption is named in
-# scripts/lib/tests/k8s/test_kubectl.py::test_every_named_node_is_a_host_in_the_inventory.
-# The operator ruled that a staging cluster may come back, so the entry
-# and its callers stay as they are rather than being re-derived later.
+# DECIDED: `stage` stays after daniel-stage was retired (#2941). A `--cluster stage` request
+# against this prod kubectl has to REFUSE rather than answer a healthy prod verdict for the wrong
+# cluster, and with one entry `cluster_of` could never name another cluster.
 CLUSTER_NODES = {
     "prod": frozenset(K8S_NODES),
     "stage": frozenset({"daniel-stage"}),

@@ -15,13 +15,12 @@ timeout. GRACE_S runs from the first poll that read the failure. Flux posts no t
 one poll.
 
 DECIDED: `flux`'s grace is a fixed 15 minutes, not `verify`'s timeout. That timeout runs to
-hours (`promotion_window.VERIFY_CAP_S`), and a real `flux` failure would hold that long. `soak`
-has no grace of its own, because its `success` comes only when the Job completes, and the
-Job's deadline is hours too. `chained_timeout.promote_timeout` never falls below the soak's
-`timeout`, which sits above that deadline, except at the cap, so a grace read from the bundle
-would end no sooner. The cost is that a real soak failure in a Flux hop holds at `verify`'s
-timeout.
-The names are fixed too. Notification-controller's status description carries only the event
+hours (`promotion_window.VERIFY_CAP_S`), and a real `flux` failure would hold that long.
+
+`soak` has no grace of its own, because its `success` comes only when the Job completes, and the
+Job's deadline is hours too. So a real soak failure in a Flux hop holds at `verify`'s timeout.
+
+The names are fixed. Notification-controller's status description carries only the event
 reason, so `verify` cannot tell the replaced pod's "health check failed" from a real one, and
 a name outside these two that fails during the hop stays final.
 

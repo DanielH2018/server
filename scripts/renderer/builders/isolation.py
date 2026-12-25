@@ -141,14 +141,9 @@ def run_builder(
     ]
     if isinstance(got_a, BuilderError) or isinstance(got_b, BuilderError):
         raise _failed(got_a, got_b, mark_a, mark_b)
-    # DECIDED: the rendered result is checked, not the builder's source. The operator ruled
-    # on 2026-12-16 that two builds with different tokens must ship the same text once each
-    # whole token is its value, and on 2026-12-17 that no static check of the source or of
-    # a payload template remains (#11188). Four losses are accepted: a secret replaced by a
-    # constant, code no render reaches, a builder that walks the stack or the heap to its
-    # parent's memory, which holds a sentinel or a stub and never a real secret, and a tiny
-    # answer derived from a token, such as one bit of a hash or which of two secrets sorts
-    # first. (ADR-0046)
+    # DECIDED: the rendered result is checked, not the builder's source. The operator accepted
+    # four losses: a secret replaced by a constant, code no render reaches, a builder that walks
+    # its parent's memory, and a tiny answer derived from a token (ADR-0046).
     place = first_difference(got_a, got_b, value_a, value_b, mark_a)
     if place is not None:
         raise BuilderError(
@@ -313,8 +308,7 @@ def _top_level_names(tree: ast.Module) -> set[str]:
 
 # DECIDED: a builder splits into a package of parts the render finds by path, not into
 # files a `builder.py` loads at run time, because each reader of a builder's source reads
-# `lib.repo_paths.builder_files`, and a file loaded by a path the builder computes is in no
-# such list.
+# `lib.repo_paths.builder_files`, which lists no such file.
 def _entry(role_dir: Path, sources: Sources, entry: str) -> Callable[[object], object]:
     """The function `entry` of `builder.py` once it has run, with its parts importable.
 

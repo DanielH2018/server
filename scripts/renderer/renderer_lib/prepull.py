@@ -23,23 +23,14 @@ old pod keeps serving through the pull. The Kustomization's `timeout` is the rol
 `flux_prepull_timeout` (`bundle.flux_files`). The wait is moved, not removed: the pull still
 holds a kustomize-controller worker and still sits on `verify`'s chained timeout.
 
-DECIDED: the Job sets no `activeDeadlineSeconds`. A slow pull never fails a Pod: it waits in
-`ContainerCreating` or `ImagePullBackOff`. So a deadline is the only way a slow pull could fail the Job,
-and Flux never re-runs a failed Job under the same name. Every later revision that kept the
-image would then hold `<tag>` at `DependencyNotReady` until a new content tag renamed the
-Job. Without a deadline, a pull that outlasts the Kustomization's `timeout` costs that
-revision its verdict, and the Job keeps pulling. Flux's next retry finds it complete and
-applies `<tag>`.
+DECIDED: the Job sets no `activeDeadlineSeconds`. A slow pull never fails a Pod, so a deadline is
+the only way one could fail the Job, and Flux never re-runs a failed Job under the same name.
 
-DECIDED: the Job retries a failed Pod `BACKOFF_LIMIT` times (#5552). A slow pull leaves the
-Pod waiting, never failed, but a Pod can still fail: the kubelet evicts it under disk pressure,
-which an 851 MB pull onto a full disk invites, or a node reboot interrupts the pull, which the
-missing deadline makes likelier to overlap. With `backoffLimit: 0` either one leaves a Failed
-Job under the same name, and Flux never re-runs it, so `<tag>` sits at `DependencyNotReady`
-until a new content tag renames the Job. A plain retry count covers every such cause, where a
-`podFailurePolicy` counting only `DisruptionTarget` failures would leave out any failure the
-kubelet does not mark. An image without `sh` fails every attempt, and the kubelet's
-exponential backoff fails that Job about a minute after the first attempt.
+A pull that outlasts the Kustomization's `timeout` costs that revision its verdict, and the Job
+keeps pulling. Flux's next retry finds it complete and applies `<tag>`.
+
+DECIDED: the Job retries a failed Pod `BACKOFF_LIMIT` times, because an eviction or a node reboot
+can still fail a Pod, and Flux never re-runs a failed Job under the same name.
 
 Each Job's spec carries the image refs and the placement, so a content-tag change renames the
 Job and Flux runs it again, while a revision that leaves the images alone keeps the completed
@@ -52,12 +43,9 @@ names and no others (`RoleDefaults.prepull_workloads`). Only those must name a n
 carry `sh`. observability names Grafana alone: its 482 MB image is the one large pull, and
 loki, tempo and kube-state-metrics pin no node and ship no shell.
 
-DECIDED: the no-op is a shell script, not Python. The kubelet runs each pulled image, so the
-interpreter must be in every image a workload names. n8n's image and the runners' `alpine`
-init container carry no `python3`, and a container that cannot start fails the Job
-the way a deadline would. Every image the pre-pull Jobs pull carries `sh`. The script runs
-no network call, so the Job census holds it byte-identical to `SCRIPT` instead of reading it
-the way it reads a Python script.
+DECIDED: the no-op is a shell script, not Python, because the kubelet runs each pulled image and
+not every image a workload names carries `python3`. The Job census holds it byte-identical to
+`SCRIPT`.
 """
 
 from collections.abc import Iterable, Mapping

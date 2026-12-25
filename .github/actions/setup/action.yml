@@ -17,20 +17,11 @@ description: >-
 # prek.toml), and each job's checkout differs anyway (fetch-depth).
 #
 # DECIDED: callers write `uses: $/.github/actions/setup`, which pins this action to the
-# workflow's own commit, and the `actionlint` prek hook runs through
-# scripts/validate/actionlint_dollar_refs.py (2026-11-12). actionlint 1.7.12 rejects `$/` as
-# "ref is missing" and then skips checking the caller's `with:` keys against the inputs below
-# (rhysd/actionlint#711). The wrapper lints a copy rewritten to `./`. Once an actionlint release
-# accepts `$/`, point the hook back at `uv run --frozen actionlint` and delete the wrapper and
-# its test. The pin costs every job a download of this repository's tarball during `Set up
-# job`, a median 2.3s on pytest legs (0.9s to 2.7s), accepted on 2026-11-15; a `./` reference
-# reads the job's checkout and downloads nothing.
-#
-# DECIDED: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`
-# `.github/workflows/actions.lock` pins each one under every workflow that calls this
-# action, and the ci.yml `lockfile` job verifies those pins. zizmor 1.32.0 applies the lockfile
-# to workflow files only, so it reads this file as unpinned. Drop the ignores once zizmor reads
-# the lockfile for a `$/` composite action.
+# workflow's own commit. actionlint rejects `$/`, so the `actionlint` prek hook runs through
+# scripts/validate/actionlint_dollar_refs.py until a release accepts it.
+# DECIDED: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
+# because `.github/workflows/actions.lock` pins each one and zizmor does not apply the lockfile
+# to an action file. Drop the ignores once it does.
 
 inputs:
   python:

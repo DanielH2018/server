@@ -7,33 +7,24 @@ on:
   # Inert: merge queues are not offered on user-owned repositories, so the push run stays the only
   # full sweep.
   merge_group:
-  # An on-demand full sweep, for a PR whose own diff selects few test modules. The runner-image
-  # bump is the case it exists for: a PR's `pytest` job runs only the modules its diff can
-  # affect, so its green run leaves most of them untried on the new image. Without this trigger
-  # the first full sweep on a new image is the merge commit's push run, and a red one there
-  # parks every landing behind it.
+  # An on-demand full sweep, for a PR whose own diff selects few test modules, such as a
+  # runner-image bump: a PR's `pytest` job runs only the modules its diff can affect.
   #
   # Dispatch the BRANCH, never master. `ci_verdict` in `hosts/lib/ci_verdict.py` reduces
-  # every check-run sharing a required name for one commit, worst outcome wins. A red dispatch
-  # run therefore pins "prek (lint + validate + tests + secrets)" red on a master SHA that
-  # checkout-sync's gate and `await_ci.py` both read, and that SHA's own green push run does not
-  # outvote it. The concurrency arm below keeps a dispatch out of a push's group; it does nothing
+  # every check-run sharing a required name for one commit, worst outcome wins, so a red dispatch
+  # run holds a master SHA red whatever that SHA's own push run says.
+  # The concurrency arm below keeps a dispatch out of a push's group; it does nothing
   # about this. `.claude/hooks/block-footguns.py:ci_dispatch_on_master_problem` enforces the
   # rule: it denies a `gh workflow run` naming this workflow with no `--ref` or with `--ref
   # master`. It cannot see the Actions UI button or a raw `gh api .../dispatches`, so this
   # paragraph is still the rule for those.
   #
   # The REF you dispatch must carry this trigger, because GitHub runs the workflow file from that
-  # ref. A branch cut before this landed therefore rebases onto master before it can be swept,
-  # which for a Renovate PR is its own rebase-check box. Against a branch without the trigger,
-  # `gh workflow run ci.yml --ref <branch>` returns HTTP 422 `Workflow does not have
-  # 'workflow_dispatch' trigger`. The API accepts a dispatch of a branch that carries the
-  # trigger even when master does not. GitHub documents the Run-workflow BUTTON as requiring the
-  # default branch; that half is untested here, so reach for `gh workflow run` rather than the
-  # UI.
+  # ref. A branch without it rebases onto master before it can be swept, which for a Renovate PR
+  # is its own rebase-check box.
   #
   # Every job treats a dispatch like a push that no PR run proved, with nothing to configure.
-  # The `prove` job runs on `push` only, so on a dispatch its output is empty and every other job
+  # The `prove` job skips a dispatch, so its output is empty there and every other job
   # runs. A PR run sweeps every hook as well, so no step keys on `pull_request` to scope a hook;
   # the `pytest` job's select step is the one exception, and a dispatch takes its full arm;
   # the PR-only steps (the facts notice, the cross-plane gate, the type-proof scope) are skipped
@@ -47,33 +38,18 @@ on:
 
 concurrency:
   # A PR branch groups by ref, so a force-push supersedes its own earlier run. A push to
-  # master groups by SHA, which puts every master commit in a group of its own.
+  # master groups by SHA, because every SHA needs its own verdict: GitHub keeps at most one
+  # pending run per group, whatever `cancel-in-progress` says, and evicts the one ahead of it.
   #
-  # Master needs that because every SHA needs its own verdict: checkout-sync's CI gate and
-  # `await_ci.py` read check-runs per commit, and a commit with no verdict reads `cancelled`
-  # forever — every landing behind it then waits on a later SHA's full sweep instead.
-  #
-  # `cancel-in-progress: false` does not buy that. It governs the
-  # RUNNING run; it does not protect a QUEUED one. GitHub keeps at most one pending run per
-  # concurrency group, so when master moves faster than a ~3-minute sweep, each new push evicts
-  # the pending run ahead of it, and the evicted run never starts a job.
-  #
-  # Grouping by SHA means a master run is never queued behind another and so can never be
-  # evicted. The cost is concurrent master sweeps rather than serialised ones. Runner minutes
-  # are free on a public repo, but runner slots are not: the account runs at most 20 hosted
+  # The cost is concurrent master sweeps. The account runs at most 20 hosted
   # jobs at once, and a full sweep runs 25 jobs. A concurrent master sweep therefore delays
-  # queued PR runs by minutes when the pool is full.
+  # queued PR runs when the pool is full. The levers on that cost are the share each master run
+  # takes and the size of the pool, not the group key: a full sweep runs 25 jobs against a pool
+  # of 20.
   #
-  # The grouping stays anyway. A run that waits for a slot still delivers its SHA's verdict,
-  # while an evicted run delivers none, so slot contention costs latency and eviction costs
-  # correctness. The levers on the cost side are the share each master run takes and the size
-  # of the pool, not the group key: a full sweep runs 25 jobs against a pool of 20.
-  #
-  # A `workflow_dispatch` run keys on `github.run_id`, which is unique per run, so it lands in a
-  # group nothing else can enter. Without that arm it falls through to `github.sha` and joins the
-  # push group of the SHA it was dispatched on — one pending run per group, so dispatching a
-  # master SHA could evict that SHA's queued push run and leave it with no verdict. That is the
-  # eviction failure above reached by a second route.
+  # A `workflow_dispatch` run keys on `github.run_id`, which is unique per run. Without that arm
+  # it joins the push group of the SHA it was dispatched on, and could evict that SHA's queued
+  # push run.
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -93,14 +69,13 @@ jobs:
   # commit's tree id. Every other job then skips. Any other
   # answer, including an unreadable
   # status, a token without access and a failed lookup, is `proven=false`, and the run proceeds
-  # in full as it did before. The script exits 0 either way.
+  # in full. The script exits 0 either way.
   #
   # The job runs on a push, and on a pull request that carries the `landing-batch` label. On
   # every other event it is skipped, its output is empty, and every dependent runs: a
-  # dispatch, a merge_group run and an unlabelled PR run are never proven. Nothing here is
-  # push-only except this job, so there is no push-only job to keep running.
+  # dispatch, a merge_group run and an unlabelled PR run are never proven.
   #
-  # A landing batch tests up to four PRs stacked on master in one run, and that run records a
+  # A landing batch tests up to six PRs stacked on master in one run, and that run records a
   # tested tree on each PR's head (`docs/deploy/ci/ci-throughput.md`, slice B3). The landing then labels
   # each PR and marks it ready. The run that starts asks `tested_tree.py prove-head` whether
   # the head carries a record, and skips as a proven push does. The label only decides
@@ -119,22 +94,18 @@ jobs:
   # says nothing about the tree. A runner that hangs in teardown after `prove` set `proven=true`
   # would otherwise skip every dependent while the gate failed on `prove=cancelled`.
   #
-  # DECIDED: a cancelled or failed `prove` runs the dependents ahead of `!cancelled()` and the
-  # proof.
-  # A job timeout and a user's cancel look the same to an expression, so a run cancelled by hand
-  # while `prove` is running still starts the sweep. That costs free runner minutes on a public
-  # repo; the alternative is a red master on every hung runner. A cancel after `prove` concluded
-  # still stops the sweep, through `!cancelled()`. `proven` cannot be trusted from a cancelled
-  # or failed job, because the job set it and then did not succeed.
-  #
   # A push is proven when its tree is recorded and its parent's gate is green, or has not failed
   # and the parent is itself proven. A tree recorded on a red parent proves nothing: the PR run
   # chose its tests from the diff against that parent (`tested_tree.py:push_is_proven`).
   #
-  # A normal run takes 6-10s. A hang delays the sweep by the whole timeout, so it is short.
+  # A hang delays the sweep by the whole timeout, so it is short.
   # The walk back to a green ancestor reads one page for the listing, one per ancestor, and two
   # more per unfinished ancestor it checks for a record, for at most ten ancestors. A walk that
   # outlasts the timeout cancels the job, which leaves no base and runs the sweep in full.
+  #
+  # DECIDED: a cancelled or failed `prove` runs the dependents ahead of `!cancelled()` and the
+  # proof, because a job can set `proven` and then not succeed, so `proven` cannot be trusted
+  # from one.
   prove:
     name: prove the pushed tree was tested
     if: >-
@@ -265,12 +236,11 @@ jobs:
       # version alert_tools.sh pins, for the `validate-alert-rules` hook. The script fetches
       # each release archive, checks it against its release's sums file, and unpacks the
       # binary into alert-tools/ under the git common dir, .git/alert-tools/ in this checkout.
-      # Alloy and otelcol-contrib are not fetched here: their 167 MB and 115 MB releases are
-      # provisioned on first use, by the red-proof step below, from the archives the release
-      # cache step restores.
+      # Alloy and otelcol-contrib are not fetched here: the red-proof step below provisions them
+      # on first use, from the archives the release cache step restores.
       # It is the tool path the hook itself calls, so CI and a worktree provision the same way.
       # The script's stamps skip every tool the restored cache already holds. Alloy and the
-      # collector stay out of the entry: they are 570 MB and 413 MB unpacked. The children are
+      # collector stay out of the entry because they are large unpacked. The children are
       # listed, because a `!` pattern filters only paths the globs above it expand, never a
       # directory's contents.
       # These five steps run only in the leg that runs `validate-alert-rules`, which reads them.
@@ -352,10 +322,6 @@ jobs:
       # The facts notice lists every CLAUDE.md section that cites an atom this PR moved, as
       # annotations and as a job-summary table. It never fails the job.
       #
-      # DECIDED: the notice never blocks a merge, during the soak or after the lock retires. A
-      # PR that moves a cited atom gets a notice, not a red check. The trade, and the coverage
-      # it gives up, is in docs/adr/0023-fact-support-is-a-diff-notice.md. (ADR-0023)
-      #
       # No step of the three can fail the job. `continue-on-error` turns a failed step green,
       # but it does not cover the job's 20-minute timeout, and a job timeout fails the `prek`
       # gate. Each step therefore carries its own `timeout-minutes`, which ends a hang as a step
@@ -369,11 +335,13 @@ jobs:
       # PR's uv.lock cannot change what the notice imports either.
       #
       # $RUNNER_TEMP/notice.err receives every command's stderr and one `stage:` line per stage.
-      # The plan's check 2 reads the last `stage:` line from the failure artifact. `setup` means
-      # the merge base, `git worktree add` or `uv sync` failed, so no notice code ran. `notice`
-      # means the notice itself failed, which is a notice defect unless the `base` line names
-      # code older than the soak's lower bound. A timeout kills the script, but the lines it
-      # already wrote stay in the file.
+      # A last `stage:` line of `setup` means the merge base, `git worktree add` or `uv sync`
+      # failed, so no notice code ran. `notice` means the notice itself failed. A timeout kills
+      # the script, but the lines it already wrote stay in the file.
+      #
+      # DECIDED: the notice never blocks a merge, during the soak or after the lock retires. A
+      # PR that moves a cited atom gets a notice, not a red check. The trade, and the coverage
+      # it gives up, is in docs/adr/0023-fact-support-is-a-diff-notice.md. (ADR-0023)
       - name: "Notice: CLAUDE.md sections citing atoms this PR moved"
         id: notice
         if: github.event_name == 'pull_request' && matrix.hooks != 'validate-alert-rules'
@@ -594,37 +562,26 @@ jobs:
   # waits on it twice — once on the PR, once on the master merge commit that `land.sh` and
   # checkout-sync's CI gate both read.
   #
-  # THE MATRIX KEEPS THE JOB ID `pytest`, which is what makes this a one-file change.
-  # `needs.pytest.result` in the gate below is the AGGREGATE of every matrix leg, so the gate's
-  # step, its `needs` list, and `test_every_ci_job_is_gated.py` all keep working untouched. Shards
-  # as separate job ids (`pytest-1`, `pytest-2`, …) would instead make changing N a three-file
-  # edit: the gate's `needs`, the gate's result comparison, and the guard's `KNOWN_JOBS` and
-  # `GATE_READS` would each grow an entry per shard. No required context names a leg:
-  # `ci_required_contexts` and `github_expected_ruleset_contexts` both name only
-  # "prek (lint + validate + tests + secrets)". The readers that do name the legs,
+  # The matrix keeps the job id `pytest`, so `needs.pytest.result` in the gate below is the
+  # aggregate of every leg. No required context names a leg. The readers that do,
   # `hosts/lib/ci_verdict.py:CI_GATE_NEEDS_JOBS` and the `pytest (shard ` prefix in
   # `scripts/dev/shard_weight_gate.py` and `scripts/dev/ci_slot_cost.py`, change with a rename.
   #
-  # `fail-fast: false` for the reason the `hooks` job states above: one shard's failure must not
-  # hide another's.
+  # `fail-fast: false`, because one shard's failure must not hide another's.
   #
-  # DECIDED: a pull request's selection comes from a recorded table, never from a path list
-  # Several tests discover their inputs by walking
-  # the tree (test_render_shell's pinned roster, test_healthchecks_pings' rglob), so
-  # a hand-kept map from changed paths to tests would skip the tests that should fail on a new
-  # *.sh.j2. The affected-tests table holds what each module's own run read and listed
-  # under `strace`, so a module that walks a directory is selected when a file appears in it.
-  # The accepted cost: a module can gain a dependency after its row was recorded, pass on the
-  # pull request for not being selected, and fail later. The net for that module is the
-  # nightly sweep in pytest-sweep.yml, which runs every module and reports a red run as an
-  # issue. A selected pull-request run records its tested tree, so the push run of that tree
+  # The affected-tests table holds what each module's own run read and listed under `strace`, so
+  # a module that walks a directory is selected when a file appears in it. A module can gain a
+  # dependency after its row was recorded, and the nightly sweep in pytest-sweep.yml catches it.
+  # A selected pull-request run records its tested tree, so the push run of that tree
   # skips when its parent is green or itself proven. Any other push run selects too, against the
   # newest ancestor whose gate passed, so a red or unfinished parent's change stays in its diff.
-  # What no run can reach is a test outside `testpaths`, which
-  # test_testpaths_covers_every_test_file guards.
   #
   # This job is the suite's only automated run before a merge, and `land.sh` waits on it
   # through the `prek` gate.
+  #
+  # DECIDED: a pull request's selection comes from a recorded table, never from a path list,
+  # because several tests discover their inputs by walking the tree, and a hand-kept map would
+  # skip the tests that should fail on a new file.
   pytest:
     needs: [prove, pytest_plan]
     if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true }}
@@ -690,22 +647,13 @@ jobs:
       # pytest names a rewritten module `<name>.<cache tag>-pytest-<version>.pyc` and validates it
       # by the source's hash, not its mtime, so an entry from an earlier commit stays valid for
       # every module the commit left unchanged, and a changed module is rewritten again.
-      # DECIDED: no leg saves. The nightly sweep in pytest-sweep.yml saves one entry over every
-      # module on master, a 9 MB archive a day, and every leg of every event restores the newest
-      # one, whatever its shard packed. A pull-request run reads master's entries. The key names
-      # the commit only so that it misses, and `restore-keys` then takes the newest sweep entry.
-      # The path and the key prefix must match the sweep's save step byte for byte.
+      # The key names the commit only so that it misses, and `restore-keys` then takes the newest
+      # sweep entry.
       #
-      # DECIDED: the restore is not gated on the selection's size.
-      # A runner rewrites a module in 20 to 30 ms, so the restore saves that much for each selected module the entry
-      # holds. The restore step took 0 to 3 seconds, median 1, over 190 pull-request legs on
-      # 2026-11-22. The smallest selection a change makes is still tens of modules, because every
-      # module with no row in the affected table is selected: a 2-path change selected 65.
-      # That leg restored in 2.5s and rewrote 13 to 14 modules in 0.3 to 0.4s, where 65 cold
-      # modules cost about 1.6s. At that floor the restore and its saving are within a second of
-      # each other, and from about 80 modules up the restore wins. A size gate would save under a
-      # second on the rare one-leg run and add a threshold that drifts with runner speed. Revisit
-      # if a leg's `count` routinely falls below about 50 modules.
+      # DECIDED: no leg saves. The nightly sweep in pytest-sweep.yml saves one entry over every
+      # module on master, and every leg restores the newest one, whatever its shard packed.
+      # DECIDED: the restore is not gated on the selection's size, because it costs about what it
+      # saves at the smallest selections, and a threshold would drift with runner speed.
       - name: Restore pytest's rewritten test modules
         if: steps.select.outputs.count != '0'
         uses: actions/cache/restore@v6.1.0
@@ -740,10 +688,8 @@ jobs:
       # plan handed over; with none, the step checks nothing.
       #
       # DECIDED: the step annotates and never fails, on every event. A wrong weight costs one leg
-      # at most that module's own seconds, until the nightly sweep's `--refresh-runner` reads
-      # the module off green master runs, within a day. A failed run costs a full rerun from the
-      # 20-job runner pool. A failing version kept failing PRs on a weight the PR could not
-      # have known about.
+      # at most that module's own seconds, while a failed run costs a full rerun from the 20-job
+      # runner pool.
       - name: Check every heavy module's recorded weight
         if: steps.select.outputs.count != '0'
         run: uv run python scripts/dev/pytest_shard.py --check-durations "$RUNNER_TEMP/durations.log"
@@ -1934,13 +1880,6 @@ jobs:
       # cannot change what it checks. A Renovate bump PR edits a pinned file, so it runs the
       # extract; most other PRs get a fast green.
       #
-      # Caching does not help. The key cannot be content-derived from an unpinned package, so a
-      # rolling key would write a large entry every run and churn the repo's 10 GB cache budget,
-      # likely evicting the prek caches this workflow depends on. Keeping npm's `_npx` tree
-      # SILENTLY PINS: its manifest records `renovate: ^44.30.1`, npm sees the install satisfies
-      # it and reuses it without ever contacting the registry. That would quietly defeat the
-      # whole point of this job, below.
-      #
       # `validate` runs when the PR touches renovate.json. `extract` runs when it touches
       # renovate.json, scripts/validate/renovate_expected_deps.tsv, a file that table lists, a
       # file a census rule of renovate_extract.py reads, or the check itself, or when it adds
@@ -1991,7 +1930,7 @@ jobs:
       # (getmeili/meilisearch, the crowdsec bouncer plugin) exist to block.
       # `--strict` makes those warnings fail the build. Validates against the latest Renovate —
       # the same hosted Mend app version that actually consumes the config, which is why it is
-      # deliberately unpinned and why neither caching variant above was taken.
+      # deliberately unpinned.
       #
       # The extract is Renovate's own matching of every custom manager over the checkout, held
       # against the expected-dependency table, so a reformatted pin or a broken matchString

@@ -39,29 +39,12 @@ def dashboard_route(ctx: Context) -> Manifest:
         "traefik-dashboard",
         {
             "kind": "Rule",
-            # DECIDED: LAN-only. The retired Docker router also matched the public
-            # `traefik.<domain>`, and that host is deliberately NOT reproduced here — the
-            # dashboard enumerates every router, service and middleware on this edge, which is a
-            # map of the whole homelab, and Authelia in front of it does not make publishing that
-            # map worthwhile. This route ignores k8s_public_route for the same reason
-            # prometheus-monitoring does: a LAN-only route is the convention for infrastructure
-            # APIs (`scripts/renderer/builders/edge.py:ingressroutes` takes `public`). WireGuard peers still
-            # reach it — they resolve `.local.` names through Pi-hole — because the gate here is
-            # the hostname, not a ClientIP matcher.
+            # DECIDED: LAN-only. The retired Docker router also matched the public host; this one
+            # does not, because the dashboard lists every router and middleware on this edge.
             #
             # DECIDED: /api is deliberately NOT routed, and the dashboard SPA is knowingly
-            # non-functional as a result. `api@internal`'s `/api/http/routers`
-            # prints every router's `rule` string verbatim — Traefik v3.7.11 does not redact it —
-            # and the file-provider routers in the livesync gate Secret embed
-            # `livesync_sync_token` and the `homelab_mcp_token` bearer in `Header()` matchers. A
-            # Host-only match with no PathPrefix at all routes that same `/api` surface, which is how
-            # the livesync and homelab-mcp credentials were once readable behind a one_factor
-            # Authelia session.
-            # The upstream-documented form
-            # `(PathPrefix(`/dashboard`) || PathPrefix(`/api`))` is rejected for the same reason.
-            # This route exists only so `traefik.local.<domain>` does not fall through to a
-            # default backend — restoring `/api` re-exposes both credentials to any Authelia
-            # session, so don't add it back to make the SPA work again.
+            # non-functional as a result, because `/api/http/routers` prints the livesync and
+            # homelab-mcp tokens that the file-provider rules hold.
             "match": f"Host(`traefik.local.{ctx['domain']}`) && PathPrefix(`/dashboard`)",
             # rate-limit is per-router; default-headers is already global on the entrypoint.
             "middlewares": [{"name": "rate-limit"}, {"name": "authelia"}],
@@ -128,15 +111,8 @@ def service(ctx: Context) -> Manifest:
         },
         "spec": {
             "type": "LoadBalancer",
-            # Local, NOT the Cluster default, and this is a security control rather than a tuning
-            # knob. Under Cluster the node masquerades inbound traffic, so Traefik sees every
-            # client as cni0's 10.42.0.1 — which is inside 10.0.0.0/8, so Authelia's
-            # access_control rules would score ALL traffic, including public traffic, as RFC1918
-            # LAN and hand it the one_factor policy meant for the local network. Local preserves
-            # the real client address. The nodeSelector of the Deployment holds the other half:
-            # announcement and placement move as a unit, permanently. ETP Local is what makes
-            # that binding — a VIP-backed pod on the non-announcing node makes the announcer
-            # drop all forwarded LAN traffic.
+            # A security control: under Cluster every client arrives as cni0's address, which
+            # Authelia's RFC1918 rules score as LAN. Local preserves the real client address.
             "externalTrafficPolicy": "Local",
             # Node address as a second front door: the router forwards only to DHCP/ARP devices,
             # not the VIP. Comes from k8s_primary_node because the forward follows whichever node

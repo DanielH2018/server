@@ -4,6 +4,7 @@ from dev.why import main
 from lib.git_testing import commit, init_repo
 
 NOTE = "# DECIDED: six turns at most, because each spends API quota."
+CUT = "# DECIDED: six turns at most, because of the quota."
 
 
 @pytest.fixture
@@ -16,7 +17,7 @@ def repo(tmp_path):
     new.write_text(old.read_text())
     old.unlink()
     commit(root, "Port every script to Python")
-    new.write_text(f"{NOTE}\nTURNS = 6\n")
+    new.write_text(f"{CUT}\nTURNS = 6\n")
     commit(root, "Cut notes to the ruling")
     return root
 
@@ -33,7 +34,7 @@ def test_it_prints_the_first_note_and_message_across_a_move(repo, capsys):
 
 def test_each_marker_of_one_comment_is_its_own_note(repo, capsys):
     second = "# DECIDED: no retry, because a turn is not idempotent."
-    (repo / "queue.py").write_text(f"{NOTE}\n{second}\nTURNS = 6\n")
+    (repo / "queue.py").write_text(f"{CUT}\n{second}\nTURNS = 6\n")
     commit(repo, "Refuse a retry")
     assert main([f"{repo}/queue.py:3"]) == 0
     assert "First written in" in (out := capsys.readouterr().out)

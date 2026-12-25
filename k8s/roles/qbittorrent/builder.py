@@ -349,11 +349,12 @@ def roll_digest8(ctx: Context) -> str:
     """A digest of every input that rolls qbittorrent's pod.
 
     DECIDED: the inputs are the ones `checksum/restart` hashes under Flux
-    (`scripts/renderer/renderer_lib/restart.py`): the Deployment, the netns-reset ConfigMap,
-    the shape of each Secret the pod mounts, and the ciphertext digest of each key those
-    Secrets read. The Deployment alone would miss a netns-reset edit and a key
-    rotation, both of which roll the pod. Each Job's spec embeds this, so every change that
-    rolls the pod renames both Jobs and Flux runs them again.
+    (`scripts/renderer/renderer_lib/restart.py`), because the Deployment alone would miss a
+    netns-reset edit and a key rotation, both of which roll the pod.
+
+    They are the Deployment, the netns-reset ConfigMap, the shape of each Secret the pod mounts,
+    and the ciphertext digest of each key those Secrets read. Each Job's spec embeds this, so
+    every change that rolls the pod renames both Jobs and Flux runs them again.
     """
     keys = [key for fields in POD_SECRETS.values() for key in fields.values()]
     return digest8(
@@ -369,10 +370,9 @@ def roll_digest8(ctx: Context) -> str:
 def verify_job(ctx: Context) -> list[Manifest]:
     """The verify checks: the WebUI's reach, the sidecar's mod cache, and the tunnel.
 
-    DECIDED: the pod carries `app: qbittorrent-reach-probe`, the label of the `kubectl run`
-    pod this Job replaced, not `qbittorrent-verify`. qbittorrent's `netpol_from` already
-    lists that label, so the fence admits the Job with no inventory edit, and the label
-    still names one caller doing one thing: dialing the WebUI from the pod CIDR.
+    DECIDED: the pod carries `app: qbittorrent-reach-probe`, the label of a caller that
+    qbittorrent's `netpol_from` already lists, so the fence admits the Job with no inventory
+    edit.
 
     The caller census: the pod dials qbittorrent's WebUI port through the role-owned fence,
     and `qbittorrent_k8s_verify_egress_url` outside the cluster, which no egress policy
@@ -443,9 +443,8 @@ def prefs_job(ctx: Context) -> list[Manifest]:
     the apply writes nothing when the preferences already match.
 
     DECIDED: the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which
-    qbittorrent's `netpol_from` already lists. Both pods log in to the WebUI and read the
-    same preferences; this one also writes the keys that differ. The caller census is the
-    drift check's: one dial, to qbittorrent's WebUI port, through the role-owned fence.
+    qbittorrent's `netpol_from` already lists. The caller census is the drift check's: one dial,
+    to qbittorrent's WebUI port, through the role-owned fence.
     """
     return script_job(
         ctx,

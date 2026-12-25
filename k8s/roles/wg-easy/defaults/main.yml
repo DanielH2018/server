@@ -12,14 +12,10 @@
 wg_easy_k8s_image: ghcr.io/wg-easy/wg-easy:15@sha256:071f79a639e9361123a5e57733107320207b844ddbbd92dfa6962f541fe8aac8
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: the primary remote-access path in (the router forwards 51820/udp and the edge's
-# 80/443 to this host). A failed deploy could cut the main path available to fix a broken
-# cluster remotely. The Pi's own VPN on 51822/udp is the only other way in.
-# It ALSO matches the migrating-state shape independently: Recreate + a real ReadWriteOnce
-# Longhorn PVC holding the server keypair and every client config — a bad image swap can
-# migrate that volume before the gate observes a fault, same class as sonarr/prowlarr. Either
-# reason alone would justify the denylist entry. That volume is a SQLite DB the app
-# owns, so a migration is one-way and the Longhorn backup is the only revert.
+# Platform: the primary remote-access path in, so a failed deploy could cut the main path
+# available to fix a broken cluster remotely.
+# Migrating state too: the PVC is a SQLite DB the app owns, so a migration is one-way and the
+# Longhorn backup is the only revert.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — sole remote-access path; a failed deploy can cut off remote recovery. ALSO Recreate + RWO Longhorn PVC (migrating-state shape, same class as sonarr/prowlarr) — two independent reasons. COUPLING NOTE for a future promotion: the PVC holds the server keypair and peer list, but each peer's own key lives on a client device outside it — a revert can un-revoke a removed peer or orphan an added one"
 

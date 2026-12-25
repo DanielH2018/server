@@ -129,10 +129,10 @@ def _graded_once_readable(
 ) -> tuple[GateResult, gate_grade.Grade]:
     """The gate's answer and its grade, asked again while the grade is `gate-unreadable`.
 
-    DECIDED: an unreadable store is retried before the landing defers. The PRs that hit it
-    roll the store the gate reads (observability, monitor-bridge, loki-homelab), and a
-    deferred landing is rarely re-run, so its deploy goes ungraded. A store still unreadable
-    past the bound ends `deferred`.
+    DECIDED: an unreadable store is retried before the landing defers, because a deferred
+    landing is rarely re-run, so its deploy goes ungraded.
+
+    A store still unreadable past the bound ends `deferred`.
     A stale tree is not retried: asking again reads the same tree and refuses again. Neither
     is a failure the PR did not declare, because that one already fails the landing.
     """
@@ -226,8 +226,7 @@ def health(ln: Landing) -> NoReturn:
 
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
     # because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob
-    # runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
-    # verdict and the soak do not*).
+    # runs, none of which the soak reads.
     result, grade = _graded_once_readable(ln, set() if ln.widened else outside)
     for line in result.lines:
         say(line)

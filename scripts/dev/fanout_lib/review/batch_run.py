@@ -125,10 +125,8 @@ class BatchRun:
         # A resumed session reports its whole-session total, so each resumed phase records only the
         # increase.
         self.session_cost = 0.0
-        # Read before the implementer runs: a server unit imports this module from the batch
-        # worktree, which that agent can write. The headless prompt and Stop hook are held the same
-        # way; each phase runs the hook from `hook_root`, rewritten from these bytes before every
-        # call.
+        # Read before the implementer runs, because that agent can write the worktree this module
+        # is imported from.
         self.review_prompt = system_prompt(target)
         self.headless_prompt = HEADLESS_PROMPT_FILE.read_text()
         self.hooks = read_hooks(SOURCE_ROOT)

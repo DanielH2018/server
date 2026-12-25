@@ -37,15 +37,8 @@ def priority_classes() -> list[Manifest]:
     observability, which is not "below tier 3". `homelab-best-effort` is a class for that
     reason.
     """
-    # DECIDED: no `globalDefault: false` on any of these, though it read that way until
-    # 2026-08-27. It is the default, so stating it changes nothing about scheduling — and
-    # stating it made every `kubectl apply` of this file report "configured" forever. The
-    # API server drops globalDefault when it is false (an omitempty zero value), so the
-    # field is present in the manifest and in kubectl's last-applied annotation but absent
-    # from the live object. The three-way merge therefore finds a patch to make on every
-    # single run, and never converges.
-    #
-    # ENFORCED by tests/k8s/workloads/test_priorityclass_omits_defaulted_fields.py.
+    # DECIDED: no `globalDefault: false` on any of these, though it is the default: the API server
+    # drops the field when it is false, so the applied manifest would never match the live object.
     #
     # DECIDED: no PodDisruptionBudgets; every Deployment is single-replica, so a PDB blocks
     # node drains permanently.
@@ -221,23 +214,12 @@ def dryrun_rbac(ctx: Context) -> list[Manifest]:
                         ctx["cluster_base_dryrun_resources"].items()
                     )
                 ),
+                # A policy enforces nothing without a binding, and the identity can create, change
+                # or delete no binding. The policy below does not guard this grant, because the API
+                # server exempts admission policies from every API-defined policy.
                 # DECIDED: the identity may `create` a ValidatingAdmissionPolicy, and nothing
-                # more on admissionregistration (operator ruling on #11393, 2026-12-04).
-                # `cluster_dry_run.py` sends each policy with `kubectl create
-                # --dry-run=server`, so the API server compiles its CEL before a merge. The
-                # policy below does not guard this grant: the API server exempts writes to
-                # admission policies and bindings from every API-defined policy
-                # (`isExcludedFromAPIHooks` in k8s.io/apiserver `policy/generic/plugin.go`),
-                # so a create without `--dry-run` succeeds. The grant stays safe because a
-                # policy enforces nothing without a binding, the identity can create, change
-                # or delete no binding, and a create cannot change or remove a live policy.
-                # The residual risk: a created policy stays live until the operator deletes
-                # it, and one created under the name of a binding whose policy is gone, or
-                # of a policy a later render adds, takes effect. The
-                # `every-admission-binding-names-a-rendered-policy` row of
-                # tests/k8s/rendered_properties/_security_property_rows.py fails a render
-                # with a binding whose policy it does not render, which closes the first
-                # case at its only source.
+                # more on admissionregistration, so that `cluster_dry_run.py` can have the API
+                # server compile each policy's CEL with `kubectl create --dry-run=server`.
                 {
                     "apiGroups": [admission],
                     "resources": ["validatingadmissionpolicies"],

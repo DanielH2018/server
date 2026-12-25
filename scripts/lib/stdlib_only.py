@@ -145,12 +145,12 @@ def _tree(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
+# An entry run with no subcommand contributes everything, because its `main` runs on every call;
+# one run with a subcommand contributes its import-time code plus what that subcommand dispatches
+# to (`_dispatched`).
 # DECIDED: a library module contributes only the imports and inserts that run when it is
-# imported, never those inside a function body. A call-time import is how a module keeps a
-# venv-only dependency off the no-venv path (`fanout_lib/brief.py:_precomputed`), and
-# following it would put the venv's whole reach in the set. An entry run with no subcommand
-# contributes everything, because its `main` runs on every call; one run with a subcommand
-# contributes its import-time code plus what that subcommand dispatches to (`_dispatched`).
+# imported, never those inside a function body, because a call-time import is how a module keeps a
+# venv-only dependency off the no-venv path.
 def _nodes(node: ast.AST, call_time: bool) -> Iterator[ast.AST]:
     for child in ast.iter_child_nodes(node):
         yield child
@@ -497,9 +497,7 @@ def runtime_import(path: Path, dirs: list[Path]) -> tuple[bool, str]:
     dirs = [Path(d).resolve() for d in dirs]
     name = _module_name(path, dirs)
     # DECIDED: a module that raises SystemExit at import counts as imported, unless the exit
-    # came from a failed import. Every import it ran before the exit resolved, and `walk` reads
-    # the rest. `longhorn_backup_health.py` exits on an env var its cron wrapper exports, after
-    # all of its imports.
+    # came from a failed import, because every import it ran before the exit resolved.
     code = (
         f"try:\n    {f'import {name}' if name else _BY_PATH}\n"
         "except SystemExit as e:\n"

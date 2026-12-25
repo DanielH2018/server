@@ -7,9 +7,7 @@
 # condition is false, and a failed Job in another namespace. A later success for the same plan
 # and node clears it; an earlier success, or one on another node, does not. K3sNodeVersionSkew has the family's
 # zero-series case, which fires it after its 2h hold, a skew case that fires it, and one with a
-# single version that keeps it silent. Promtool uses synthetic series, so it cannot prove
-# kube-state-metrics emits them; the landing queries kube_job_failed for namespace
-# `homelab` live.
+# single version that keeps it silent.
 #
 # K3sUnplannedRestart has a case that fires it for a start no planned cause explains, and one
 # silent case for each cause it excludes: a homelab-k3s-restart success, a boot and an upgrade.

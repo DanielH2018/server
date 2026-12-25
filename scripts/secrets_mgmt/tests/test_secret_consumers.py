@@ -10,11 +10,8 @@ from pathlib import Path
 from secrets_mgmt.consumers import tree_consumers, tree_keys
 
 
-# DECIDED: no test here asserts a cross-host token is not badly overdue. One did, and on
-# 2026-10-25 the calendar turned master and two unrelated PRs red in the same minute with no
-# code change. Overdue is runtime state: CheckFailed pages the daily audit for any
-# overdue token, cross-host ones included, and `cmd_audit --check` deliberately ignores it.
-# `test_no_test_file_reads_the_live_clock` refuses the bare `today()` call it was built on.
+# DECIDED: no test here asserts a cross-host token is not badly overdue, because overdue is runtime
+# state that turns a test red with no code change. The daily audit reports it.
 
 
 _FIXTURE_SECRET = "fixture_issue_4983_api_key"

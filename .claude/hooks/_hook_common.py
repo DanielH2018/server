@@ -553,10 +553,8 @@ def parse_payload(data: Mapping[str, Any]) -> HookEvent:
         agent_id=_text(data, "agent_id") or None,
         agent_type=_text(data, "agent_type") or None,
         permission_mode=_text(data, "permission_mode"),
-        # DECIDED: a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`.
-        # Every hook joins it as a path prefix, and the shim's `cd` makes the process cwd the
-        # primary checkout, so a deny that depends on the repo root reads the same root in
-        # every hook.
+        # DECIDED: a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`,
+        # because every hook joins it as a path prefix and must read the same repo root.
         cwd=Path(cwd) if os.path.isabs(cwd) else Path.cwd(),
         transcript_path=_text(data, "transcript_path"),
         tool_name=_text(data, "tool_name"),
