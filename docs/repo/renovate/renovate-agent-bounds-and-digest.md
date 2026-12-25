@@ -158,9 +158,13 @@ came 75 to 678 seconds after the tick. The slowest of 38 successful pull request
 seconds, so an hour covers both.
 
 *A PR that never had a soak status may land on its retry* (operator ruling 2026-12-24), as it may on
-a first landing. Renovate posts none for an image whose registry gives no release date, such as one
-from GHCR or lscr.io: 27 of the last 60 merged Renovate PRs carried none on 2026-12-24. A PR that
+a first landing. Renovate posts none for an update no `minimumReleaseAge` rule matches, such as an
+lscr.io `FROM` line: 27 of the last 60 merged Renovate PRs carried none on 2026-12-24. A PR that
 had the status and lost it in the rebuild is refused.
+
+*A passed soak status does not always mean a wait.* A k8s `*_image` pin from GHCR or lscr.io has no
+release date, and `timestamp-optional` makes Renovate post a passed status for it at once. homepage
+v2.10.0 opened 11 minutes after its release (#11823) with that status.
 
 *A rebuild that changes the update is left for the next session.* Renovate looks its versions up
 again when it rebuilds, and the session read the release notes of the versions it nominated. So the
