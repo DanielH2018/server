@@ -1,11 +1,9 @@
-# The GitHub CLI's apt source and key, and `gh` itself. daniel-box
-# and daniel-server run `gh`, so both packages list this component and daniel-pi does not. The files
-# land at the paths github_cli wrote, so dpkg takes them over; none is a conffile. A first install
-# resolves `gh` from Ubuntu's universe, because this package ships the source, and the next apt
-# upgrade moves it to GitHub's.
+# The GitHub CLI's apt source and key, and `gh` itself. daniel-box and daniel-server run `gh`, so
+# both packages list this component and daniel-pi does not. A first install resolves `gh` from
+# Ubuntu's universe, because this package ships the source, and the next apt upgrade moves it to
+# GitHub's.
 #
-# The keyring's sha256 is 6084d5d7...811b, the digest github_cli pinned.
-# scripts/renderer/tests/host/test_apt_source_components.py holds it.
+# scripts/renderer/tests/host/test_apt_source_components.py holds the keyring's sha256.
 depends:
   - gh
 files:

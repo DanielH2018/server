@@ -8,8 +8,7 @@
 # runs it again as the agent user, in the agent's clone and with no ping key.
 #
 # The service imports the Healthchecks.io ping key as the credential `healthchecks_ping_key`, so
-# every package listing this component lists that credential. daniel-server's package retires
-# /etc/healthchecks, the file an earlier script read.
+# every package listing this component lists that credential.
 # The worktree holder scan's socket (`worktree-holders.socket`) is not part of this component.
 # It has its own `worktree-holders` component, which each host's package lists separately.
 #

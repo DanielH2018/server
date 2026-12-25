@@ -10,10 +10,9 @@
 modules:
   # The ingress names without SSO. A 2xx passes, reached through redirects. TLS is verified
   # (no insecure_skip_verify).
-  # `preferred_ip_protocol: ip4` is for email-rss, the one target that is not pinned to an
-  # in-cluster address. Cloudflare answers it with AAAA records, blackbox prefers IPv6 by
-  # default, and the cluster has no IPv6 route, so the connect failed (probe_ip_protocol 6,
-  # probe_http_status_code 0) while the name served over IPv4.
+  # `preferred_ip_protocol: ip4` is for email-rss, the one target not pinned to an in-cluster
+  # address. Cloudflare answers it with AAAA records, blackbox prefers IPv6 by default, and the
+  # cluster has no IPv6 route.
   http_2xx:
     prober: http
     http:

@@ -3,20 +3,13 @@
 #
 # Usage: host-maintenance.sh JOB
 # JOB is one of:
-#   apt-autoremove   apt-get autoremove, cron "Weekly apt autoremove" (Sunday 02:00, every host)
-#   dpkg-purge       purge the config remnants of removed packages, cron "Weekly dpkg purge
-#                    orphaned configs" (Sunday 02:15, every host)
-#   firmware-update  fwupdmgr refresh and update, cron "Weekly firmware update" (Sunday 07:00,
-#                    hosts with fwupd)
-# It prints the job's output on stdout, where the cron pipes it to `logger` under the job's old
-# tag, and writes the verdict to the node_exporter textfile as check JOB. Running it by hand is
-# safe and does what the cron does. It exits 0 once the verdict is written, whichever it is, and 1
-# when it could not write one.
-#
-# WHY A WRAPPER. A cron that pipes its command straight into `logger` reports logger's exit
-# status and writes no textfile, so a job that failed every week, or stopped running, reads the
-# same as one that ran clean. The CheckFailed and
-# CheckNotReporting rules read the file this writes.
+#   apt-autoremove   apt-get autoremove (Sunday 02:00, every host)
+#   dpkg-purge       purge the config remnants of removed packages (Sunday 02:15, every host)
+#   firmware-update  fwupdmgr refresh and update (Sunday 07:00, hosts with fwupd)
+# homelab-JOB.timer starts each one. It prints the job's output on stdout, which the unit sends to
+# the journal, and writes the verdict to the node_exporter textfile as check JOB, where
+# CheckFailed and CheckNotReporting read it. Running it by hand is safe and does what the timer
+# does. It exits 0 once the verdict is written, whichever it is, and 1 when it could not write one.
 set -uo pipefail
 
 JOB="${1:-}"

@@ -14,10 +14,8 @@ import ssl
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
-# docker-proxy runs CONTAINERS=1, so GET /containers/{id}/json returns the
-# container's full Config incl. Env (its secrets) and haproxy can't body-filter.
-# The MCP must never pass those through: build the reply from an explicit
-# allowlist of non-secret fields instead of redacting a copy of the raw inspect.
+# Docker's GET /containers/{id}/json returns the container's full Config, Env and its secrets
+# included. The reply is built from these named non-secret fields, never from a redacted copy.
 _STATE_FIELDS = ("Status", "Running", "StartedAt", "FinishedAt", "ExitCode")
 
 

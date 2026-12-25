@@ -111,12 +111,8 @@ def _exporter_suppressed(src: Sources) -> set[str]:
     exporter health leaves the set empty: fail toward alerting, never masking.
     """
     # DECIDED: suppression stays keyed on the Prometheus `job`, so a dead exporter on ONE host
-    # holds the dependents' verdicts estate-wide. Accepted over per-origin suppression: the
-    # dependents report the worst origin in one verdict, so splitting suppression by origin
-    # would mean splitting the checks by origin first. ScrapeTargetDown still names the dead
-    # job, so the outage is reported; what is lost is a second host's verdict while one host's
-    # exporter is down. HostPackageBuilderStalled in bridge-exporter.yaml carries the same
-    # estate-wide exclusion in its expression.
+    # holds the dependents' verdicts estate-wide. ScrapeTargetDown still names the dead target, so
+    # the outage itself is reported.
     suppressed: set[str] = set()
     try:
         for job in down_exporters(src.prom_vector("up")):
@@ -185,11 +181,8 @@ def run_once(
         exported = False
         details: tuple[str, ...] = ()
         # DECIDED: the gate skip stays in the bridge, ahead of the body, though Alertmanager
-        # owns the paging suppression. A skipped body is never called, and that is the
-        # point: a B2 cap answer is billed (`checks/b2.py:check_b2_reachable`), so calling
-        # `b2_storage` during a cap breach would bill one listing every 300s cycle, and the
-        # four WAN bodies would each wait out their timeouts through a WAN outage. A rule
-        # cannot stop a call.
+        # owns the paging suppression. A rule cannot stop a call, and B2 bills each call it answers
+        # with a cap denial.
         if entry.gate in down_gates:
             ok, msg = True, GATE_SKIP[entry.gate]
             log_skip(name, msg)

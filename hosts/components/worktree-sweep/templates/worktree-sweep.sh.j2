@@ -49,8 +49,7 @@
 # branch deletion failed. `$rc` on the ping URL is Healthchecks.io's exit-status
 # endpoint: 0 is a success ping and anything else is a failure, so a failed sweep pages at once
 # and a sweep that never ran pages on silence. The key arrives as the systemd credential
-# `healthchecks_ping_key`, which the unit imports from /run/credstore. daniel-server's package
-# retires the old key file, so the credential is the one source both hosts carry.
+# `healthchecks_ping_key`, which the unit imports from /run/credstore.
 # Without a key the script sends no ping. The agent's unit imports no key, so the agent never
 # holds it, and that unit pages through OnFailure= instead. The check is named for the host:
 # `<host>-worktree-sweep`.
@@ -63,15 +62,12 @@ for arg in "$@"; do
 done
 
 cd "$HOME/server" || exit 1
-# DECIDED: the banner REPORTS, the weekly timer PRUNES. No SessionStart hook removes anything
-# here: `.claude/prune-worktrees.json` sets `"session_start": "off"`. A prune removes worktrees
-# and deletes branches in the primary checkout, which every session shares, and ends in a
-# `git gc` with no bound on its duration. Run at every session start, N sessions would race
-# for a saving one weekly run already gets. A worktree-isolated session's git commands are
-# refused against the primary checkout, so the sessions that see the mess cannot clear it.
 # PATH explicitly: the unit's environment inherits neither /usr/local/bin nor the user's
 # ~/.local/bin, and the pruner's `branch_holds` command and the reap below both run `uv`.
 export PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+# DECIDED: the banner REPORTS, the weekly timer PRUNES. No SessionStart hook removes anything
+# here, because a prune deletes branches in the checkout every session shares and ends in a
+# `git gc` with no bound on its duration.
 if [[ -f .claude/prune-worktrees.json ]]; then
   out="$("$HOME/.claude/hooks/prune-worktrees.py" --require 3 --prune --brief)"
   rc=$?

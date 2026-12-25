@@ -53,10 +53,8 @@
       entity_id: person.daniel
       to: "home"
   action:
-    # Clear the away "Left on" note if it's still up — arriving home makes its false-away undo moot
-    # (created by bedroom_away with notification_id: bedroom_away; only the BEDROOM_AWAY_TURN_ON tap
-    # dismissed it before, and the arrival flush reads only the held store). A stray dismiss
-    # of an absent id no-ops, so this is safe when nothing was left on.
+    # Clear the away "Left on" note: arriving home makes its undo moot. Dismissing an absent id does
+    # nothing.
     - service: persistent_notification.dismiss
       data:
         notification_id: bedroom_away

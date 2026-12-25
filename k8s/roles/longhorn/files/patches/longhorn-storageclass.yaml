@@ -9,12 +9,11 @@
 # of truth. It also keeps a raise of the replica count a settings change instead of StorageClass
 # surgery: parameters are immutable, so changing one means deleting and recreating the class.
 #
-# Everything else is verbatim from longhorn v1.13.1 deploy/longhorn.yaml. Keep it verbatim on a
-# version bump (docs/recovery/upgrades/longhorn-upgrade.md, step 2), and do NOT paste numberOfReplicas back in:
-# tests/longhorn/test_longhorn_storageclass.py fails if it reappears.
+# Everything else is verbatim from upstream's deploy/longhorn.yaml. Keep it verbatim on a
+# version bump (docs/recovery/upgrades/longhorn-upgrade.md, step 2).
 #
-# DECIDED: this ConfigMap patch is the only home of the class text. The class file that used to
-# exist elsewhere is deleted, so nothing else writes the class.
+# DECIDED: this ConfigMap patch is the only home of the class text, because longhorn-manager
+# writes the class from it.
 apiVersion: v1
 kind: ConfigMap
 metadata:

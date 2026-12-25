@@ -63,16 +63,16 @@ RUN curl -fsSL -o /tmp/node.tar.xz \
 #    Version and both sha256s live in defaults/main.yml (code_server_k8s_rust_*). Renovate
 #    tracks the version, and `asset_pins.py --refresh rust-lang/rust` rewrites both digests.
 #
-#    There is no rustup, so a project's `rust-toolchain.toml` and `rustup target add` do nothing
-#    here. The image carries one stable toolchain for the host target. DECIDED: standalone
-#    tarball over a pinned rustup-init, because it leaves no
-#    runtime-writable toolchain state and pins exactly like Node.
-#
 #    CARGO_HOME holds the registry cache and `cargo install` binaries, so the abc user must be
 #    able to write it. CARGO_TARGET_DIR moves every project's build output off
 #    /config/workspace, the backed-up claim, because one project's target/ reaches several GiB.
 #    Both paths sit on the config volume, which holds derived state and is not backed up.
 #    `test_cargo_writes_stay_off_the_backed_up_claim` holds both off the backed-up mounts.
+#
+#    There is no rustup, so a project's `rust-toolchain.toml` and `rustup target add` do nothing
+#    here. The image carries one stable toolchain for the host target. DECIDED: standalone
+#    tarball over a pinned rustup-init, because it leaves no
+#    runtime-writable toolchain state and pins exactly like Node.
 RUN curl -fsSL -o /tmp/rust.tar.xz "{{ code_server_k8s_rust_url }}" \
     && echo "{{ code_server_k8s_rust_sha256 }}  /tmp/rust.tar.xz" | sha256sum -c - \
     && curl -fsSL -o /tmp/rust-src.tar.xz "{{ code_server_k8s_rust_src_url }}" \

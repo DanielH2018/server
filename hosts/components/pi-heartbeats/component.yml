@@ -8,7 +8,7 @@
 #   verdict the SD-health heartbeat reads. It alerts nothing itself.
 # - homelab-pi-watchdog-health, every 5 minutes: watchdog.service's state, written to
 #   pi-watchdog-health.prom, where PiWatchdogFailed reads it. It reports a stopped daemon and never
-#   starts one, because initial_setup stops the daemon on purpose for the length of an apply.
+#   starts one.
 # - homelab-pi-audit-health, every 5 minutes: auditd.service's state and the time of the last
 #   write to audit.log, written to pi-audit-health.prom, where PiAuditFailed reads it. Its unit
 #   takes the `adm` group to read the log. It reports a suspended auditd and never restarts one.

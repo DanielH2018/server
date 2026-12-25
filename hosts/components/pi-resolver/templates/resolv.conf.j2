@@ -1,40 +1,22 @@
 # Shipped by a host package. Do not edit by hand.
 #
-# SHARED BY EVERY HOST THAT RESOLVES THROUGH PI-HOLE — rendered by the pi-resolver component
-# (daniel-pi) and by daniel-box's k3s-host-dns through `component: pi-resolver`, each passing
-# its own `common_resolver_nameservers`. One template keeps the two hosts from forking: what
-# drifts is the REASONING below, not the four lines of config at the bottom.
+# Rendered by the pi-resolver component (daniel-pi) and by daniel-box's k3s-host-dns through
+# `component: pi-resolver`, each passing its own `common_resolver_nameservers`. daniel-pi lists the
+# in-cluster Pi-hole first and a public resolver behind it. daniel-box lists only 127.0.0.1, its own
+# CoreDNS forwarder.
 #
-# This host resolves through the in-cluster Pi-hole, with a public resolver behind it, and
-# switches between them per query in BOTH directions with no daemon watching anything.
+# A static file rather than a systemd-resolved drop-in, because resolved stays with whichever server
+# answered last. Pi-hole and the public resolver are not equivalent: one blocks and answers the
+# local zone, the other does neither.
 #
-# WHY A STATIC FILE RATHER THAN A systemd-resolved DROP-IN. resolved is stateful and sticky.
-# Its own man page: it "will continuously talk to the same server for all queries on a
-# particular lookup scope until some form of error is seen at which point it switches to the
-# next, and then continuously stays with it ... eventually returning to the first configured
-# server", and it warns that "listed DNS servers per lookup scope must be equivalent in the
-# zones they serve". Pi-hole and Cloudflare are NOT equivalent — one blocks and answers the
-# local zone, the other does neither — so a resolved DNS= list yields a coin flip rather than
-# a preference: `Current DNS Server` flips between them unprompted.
-#
-# glibc has no such state. resolv.conf(5): "the resolver library queries them in the order
-# listed", and the `rotate` option — which this file deliberately does NOT set — is documented
-# as spreading load "rather than having all clients try the first listed server first every
-# time". Not setting it is what makes the first server the preferred one on EVERY query. So:
-#   - cluster down at boot -> Pi-hole times out, the query falls through, the host resolves
-#   - Pi-hole comes up     -> the very next query tries it first again, with no probe or reload
-#   - Pi-hole dies later   -> the next query falls through again
-# Automatic in both directions, by construction rather than by health check.
+# glibc queries the servers in the order listed. With `rotate` unset it tries the first server first
+# on EVERY query, so a dead Pi-hole falls through and a live one is preferred again, with no probe
+# or reload.
 #
 # THE COST is {{ common_resolver_options }}: `attempts` counts rounds over the WHOLE list, not
-# retries per server, so one round is Pi-hole (up to {{ common_resolver_timeout }}s) then the
-# fallback, then an error. While Pi-hole is down every lookup on this host pays that timeout
-# once, and a single dropped UDP packet falls through with no retry. Disabling resolved also
-# gives up its DNS cache — nothing else on these hosts caches, so every lookup goes over the
-# wire. That is the trade against running a health-checking forwarder here.
-#
-# daniel-server runs exactly this file, which is the in-fleet evidence that the end state is
-# stable.
+# retries per server. While Pi-hole is down, every lookup on daniel-pi waits
+# {{ common_resolver_timeout }}s for it once, and a single dropped UDP packet falls through with no
+# retry.
 {% for server in common_resolver_nameservers %}
 nameserver {{ server }}
 {% endfor %}

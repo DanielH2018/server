@@ -32,8 +32,7 @@ rules:
   # value.
 {# DECIDED: every reader's Secret watch logs both ResponseStarted and ResponseComplete, with no
    identity exempt. A watch logs ResponseComplete only when it closes, so ResponseStarted is the
-   only timely record that a token began streaming Secret changes. The ~160 entries an hour it
-   costs are 1.5 percent of the stream. #}
+   only timely record that a token began streaming Secret changes. #}
   - level: Metadata
     verbs: ["get", "list", "watch"]
     resources:

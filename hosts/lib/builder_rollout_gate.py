@@ -22,10 +22,9 @@ from prom_envelope import PromAnswerError, prom_result
 from host_lib import log as host_log
 
 RELEASE = "/etc/homelab-builder/release"
-# DECIDED: daniel-server is the only canary (operator, 2026-11-12). The Pi gets no work that
-# daniel-box or daniel-server could do: a Pi canary held daniel-box's package a median 18 minutes
-# and up to 8 hours. daniel-box runs the builder and the signer, so it is never a canary either.
 # A run that changes no canary's package stages every host package at once.
+# DECIDED: daniel-server is the only canary because the Pi gets no work that daniel-box or
+# daniel-server could do, and daniel-box runs the builder and the signer.
 CANARY_ORDER = ("daniel-server",)
 NEVER_CANARY = ("daniel-pi", "daniel-box")
 APPLIED = "homelab_host_applied_info"

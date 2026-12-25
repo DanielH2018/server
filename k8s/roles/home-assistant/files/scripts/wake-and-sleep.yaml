@@ -145,22 +145,16 @@ bedroom_bedtime:
     # One fade from the current level to amber 3%. The bulb ramps internally (single Zigbee command,
     # ZCL caps ~6553s), so an HA/Z2M restart mid-fade doesn't abort it. 30 min by default, because a
     # 15-min descent feels too fast.
-    # DECIDED: the bedtime scene does NOT arm input_number.bedroom_light_expected_color_temp.
-    # scene.bedroom_nightlight sets rgb_color [255, 140, 40] (files/scenes.yaml), not a colour
-    # temperature, so the bulb leaves color-temp mode entirely. bedroom_color_track
-    # (files/automations/lighting.yaml) requires color_mode == 'color_temp' BEFORE it reaches its
-    # ~150K "still auto" check, so this state is excluded by the mode gate and the tracker's value
-    # decides nothing here. There is also no Kelvin to arm the tracker to. Every writer that puts
-    # the bulb back in color-temp mode arms on the way in — bedroom_set_natural_brightness and
-    # bedroom_apply_wake — so the tracker is never both stale and load-bearing, the same argument
-    # as the `DECIDED: the release does NOT arm ...` marker in files/automations/wake-and-sleep.yaml.
     # Fade only a lit room: the watch's Bedtime mode often fires after the Tap Dial already turned
-    # the lights off, and an unconditional scene.turn_on relit the dark room to the nightlight.
+    # the lights off, and an unconditional scene.turn_on relights the dark room to the nightlight.
     # The pause is in here too: it outlives the sleep switch below
     # (reset_manual_control_on_sleep_mode_change), so in a dark room it would keep AL from
     # lighting a bare turn-on at its sleep level.
     # The watch's Bedtime mode can also fire within a tap's 20 s, and a second fade would keep the
     # lights on.
+    # DECIDED: the bedtime scene does NOT arm input_number.bedroom_light_expected_color_temp.
+    # scene.bedroom_nightlight sets rgb_color, and bedroom_color_track requires
+    # color_mode == 'color_temp', so the tracker's value decides nothing here.
     - if: "{{ is_state('light.bedroom_lights', 'on') and is_state('script.bedroom_lights_out', 'off') }}"
       then:
         - service: adaptive_lighting.set_manual_control

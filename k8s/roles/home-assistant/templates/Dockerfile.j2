@@ -12,9 +12,6 @@ FROM lscr.io/linuxserver/homeassistant:2026.12.3-ls275@sha256:54e0aae0d163700297
 #    init-config-homeassistant renames it into place whenever the .bak directory exists. On a
 #    read-only root that rename fails and HA starts with no stdlib. The glob must match exactly
 #    one directory, so a base image that ships two Pythons, or none, fails the build.
-#    DECIDED: a build-time rename over seeding the tree into an emptyDir at start. A seed copies
-#    the tree on every start. The rename's cost is pull size: an image layer cannot record a
-#    rename, so this layer holds the whole tree a second time.
 #    The tree stays root:7310 and group-writable, as upstream builds it. The init's
 #    `chown -R abc:abc` is skipped, because on a read-only root nothing writes there, and a chown
 #    in a later step would store the tree a third time.
@@ -25,13 +22,12 @@ FROM lscr.io/linuxserver/homeassistant:2026.12.3-ls275@sha256:54e0aae0d163700297
 #    nothing. This is code-server's step 0 (k8s/roles/code-server/templates/Dockerfile.j2).
 # 3. abc joins `lsio` (gid 7310), the group that owns the Python tree. The init adds it only
 #    while `id -G abc` lacks 7310.
-{# DECIDED: keep the rename layer, not a `FROM scratch` + `COPY --from` flatten (2026-12-17).
-   Measured on sha-590832f06d88: the rename layer is 631.4 MB beside the base's 748.4 MB.
-   A flatten saves ~630 MB only on a base bump, re-pulls the whole ~748 MB on every
-   Dockerfile-only change that today pulls 631 MB, and restates the base's ENV and ENTRYPOINT,
-   which drift on each Renovate bump unless a test fetches the base's config from the registry.
-   The prepull keeps HA serving through the pull, so the extra size costs deploy time, not
-   downtime. This sits in a Jinja comment so editing it moves no content tag. -#}
+#
+# DECIDED: a build-time rename over seeding the tree into an emptyDir at start, because a seed
+# copies the tree on every start. The cost is that this layer holds the whole tree a second time.
+{# DECIDED: keep the rename layer, not a `FROM scratch` + `COPY --from` flatten. A flatten saves
+   pull size only on a base bump, and restates the base's ENV and ENTRYPOINT, which drift on each
+   Renovate bump. This sits in a Jinja comment so editing it moves no content tag. -#}
 RUN set -- /usr/local/lib/python3.*.bak \
     && [ "$#" -eq 1 ] && [ -d "$1" ] \
     && mv "$1" "${1%.bak}" \

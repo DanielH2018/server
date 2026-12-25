@@ -6,10 +6,6 @@ Type=oneshot
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 # DECIDED: a separate timer + `systemctl try-restart`, NOT RuntimeMaxSec= on
-# claude-rc.service. RuntimeMaxSec expiry is recorded as a failure (result: timeout), so it
-# would fire OnFailure=claude-rc-alert.service and page Discord once a week on a healthy
-# host — training the alert to be ignored, which is worse than no alert.
-#
-# try-restart, not restart: restarting a stopped host would START it, and starting it must
-# stay a deliberate act (claude_code_rc_enabled). try-restart is a no-op while it is down.
+# claude-rc.service. systemd records a RuntimeMaxSec expiry as a failure, so it would page once a
+# week on a healthy host.
 ExecStart=/usr/bin/systemctl try-restart {{ claude_code_rc_unit }}

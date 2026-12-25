@@ -1,12 +1,7 @@
-# DIGEST-PINNED. `python:3.15-slim` is a version tag but still a MOVING one: it re-points at every
-# 3.15.x patch and every base-OS refresh, so the tag alone leaves this image drifting under a
-# name that reads pinned. Renovate cannot offer an update for movement inside a tag — only for a
-# tag change (3.15 -> 3.16) — so nothing would signal a rebuild.
-#
-# The digest is what makes the movement visible: Renovate's dockerfile manager raises a digest PR
-# when the tag re-points, and the merged commit lands under k8s/roles/**, which
-# gitops_deploy Discord-alerts for an operator to rebuild. Keep the tag alongside the digest — it
-# is what carries the 3.15 line, and dropping it would let a digest bump silently cross a minor.
+# DIGEST-PINNED. `python:3.15-slim` moves at every 3.15.x patch and base-OS refresh, and Renovate
+# offers no update for movement inside a tag. The digest makes the movement visible: Renovate raises
+# a digest PR when the tag re-points, and the next promotion after its merge builds the image. Keep
+# the tag beside the digest, because it carries the 3.15 line.
 FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 WORKDIR /app
 # Pin to the versions uv.lock resolves for the `dev` group, so the runtime image matches what
