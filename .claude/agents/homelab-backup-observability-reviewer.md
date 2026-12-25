@@ -25,7 +25,7 @@ operator's time).
   Per-volume tiers (daily / weekly / **no-backup**) and
   their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
-  the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
+  the TSDBs (prometheus, loki, tempo) and crowdsec-db.
   The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
 - **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
 - **One alert plane: Prometheus rules → Alertmanager → Discord, plus email for a critical**
@@ -55,8 +55,8 @@ operator's time).
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
   (`git ls-files 'hosts/components/*/units/*.timer'` and
   `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'`).
-- `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` /
-  `scrutiny` — live scrape-target, metric, and log state
+- `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` —
+  live scrape-target, metric, and log state
   (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.
 
 ## Method

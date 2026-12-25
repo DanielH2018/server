@@ -143,7 +143,6 @@ the per-volume map and each exclusion's rationale:
   has run that many weeks.
 - **No-backup** (the listed volumes plus every `longhorn-nobackup` PV): rebuilt, not
   restored. The notable rebuild paths:
-  `scrutiny` (TSDB refills from collector runs),
   Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `vault-mcp` (syncs
   again from `livesync`, but only with both of its volumes empty: see
   `k8s/roles/vault-mcp/CLAUDE.md`), registry/caches/TSDBs (repopulate on use).

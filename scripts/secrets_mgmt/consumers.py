@@ -180,8 +180,6 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
         "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr",
         "radarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Radarr "
         "application",
-        "scrutiny_influxdb_admin_password": "InfluxDB's database, set at its first-run setup",
-        "scrutiny_influxdb_token": "InfluxDB's database, set at its first-run setup",
         "sonarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Sonarr "
         "application",
     }

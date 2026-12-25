@@ -84,7 +84,6 @@ SPLIT_LSIO_RULES = {
     WIREGUARD: "LinuxServer tags WireGuard",
 }
 OPTIONAL = "timestamp-optional"
-INFLUXDB = k8s_image("influxdb", "scrutiny")
 POSTGRES = shared_image("postgres", tag="19.0-alpine3.24")
 EXPORTARR = shared_image("ghcr.io/onedr0p/exportarr")
 ALPINE = shared_image("alpine")
@@ -223,16 +222,6 @@ IMAGE_ROWS = [
         Row(f"jellyfin-{u}-automerge", JELLYFIN, u, "automerge", False)
         for u in ("major", "minor", "patch", "digest", "pinDigest")
     ),
-    Row("influxdb-major-enabled", INFLUXDB, "major", "enabled", False),
-    Row("influxdb-minor-enabled", INFLUXDB, "minor", "enabled", None),
-    Row(
-        "influxdb-minor-group",
-        INFLUXDB,
-        "minor",
-        "groupName",
-        Has("influxdb (manual", "k8s_autodeploy: false"),
-    ),
-    Row("influxdb-minor-automerge", INFLUXDB, "minor", "automerge", False),
     Row("postgres-major-enabled", POSTGRES, "major", "enabled", False),
     Row("postgres-minor-enabled", POSTGRES, "minor", "enabled", None),
     *(

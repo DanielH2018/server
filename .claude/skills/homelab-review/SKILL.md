@@ -167,7 +167,7 @@ must include:
 **Three surfaces fall between the six areas — name them in the brief or nobody reviews them.**
 They are unowned because they sit on a seam, not because they are settled:
 - **Host OS and hardware** → give it to the backup/observability brief: the UPS/NUT shutdown
-  chain, SMART/scrutiny, disk and sensor health on both nodes and the Pi.
+  chain, SMART, disk and sensor health on both nodes and the Pi.
 - **Cluster control plane** → give it to the network brief: etcd health, node pressure/taints, and
   MetalLB VIP announcement. The ETP-Local blackout spans network *and* workload placement, which is
   exactly why neither reviewer picks it up unprompted.

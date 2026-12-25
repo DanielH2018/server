@@ -333,11 +333,11 @@ WORKLOAD_PROPERTIES = (
         ),
         select=volume_mounts,
         offence=token_path_offence,
-        red=("scrutiny", {"container": "init", "path": "/var/run/secrets/x/"}),
-        green=("scrutiny", {"container": "init", "path": "/run/secretsx"}),
-        more_red=(("scrutiny", {"container": "app", "path": "/run/secrets"}),),
+        red=("karakeep", {"container": "init", "path": "/var/run/secrets/x/"}),
+        green=("karakeep", {"container": "init", "path": "/run/secretsx"}),
+        more_red=(("karakeep", {"container": "app", "path": "/run/secrets"}),),
         # 258 mounts render across 52 roles. Close enough to notice a contraction.
         min_matches=230,
-        must_find=frozenset({"scrutiny", "headlamp"}),
+        must_find=frozenset({"karakeep", "headlamp"}),
     ),
 )

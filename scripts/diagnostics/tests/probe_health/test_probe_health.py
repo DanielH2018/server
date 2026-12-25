@@ -509,10 +509,10 @@ def test_role_health_verdict_rides_the_first_line():
     """deploy_detach_notify reads `splitlines()[0]`, so a failure buried in the per-workload
     detail would be reported as the summary line's verdict instead."""
     text, _ = health.format_role_health(
-        "scrutiny",
+        "karakeep",
         [
-            _target("homelab", "Deployment", "scrutiny-web", None),
-            _target("homelab", "Deployment", "scrutiny-influxdb", _deploy(), pods()),
+            _target("homelab", "Deployment", "karakeep", None),
+            _target("homelab", "Deployment", "karakeep-chrome", _deploy(), pods()),
         ],
         NOW,
     )

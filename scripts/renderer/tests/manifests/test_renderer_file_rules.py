@@ -2,7 +2,7 @@
 
 Those are the shared defaults, the labelling wrapper, the claim files and the deferred
 directory. One role stands for each rule: littlelink is prune-armed and takes both shared
-defaults, authelia opts out of the prune, headlamp defers its observability RBAC, and scrutiny
+defaults, authelia opts out of the prune, headlamp defers its observability RBAC, and karakeep
 declares two claims. Each render reads the real tree and a fresh stub file.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
@@ -87,14 +87,14 @@ def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
 
 
 def test_a_role_with_two_claims_writes_two_labelled_claim_files(stubs):
-    rendered = cluster.render_tag("scrutiny", stubs)
+    rendered = cluster.render_tag("karakeep", stubs)
     claims = sorted(n for n in rendered.files if n.startswith("claim-"))
     assert len(claims) == 2
     for name in claims:
         (doc,) = _docs(rendered.files[name])
         assert doc["kind"] == "PersistentVolumeClaim"
         assert f"claim-{doc['metadata']['name']}.yaml" == name
-        assert doc["metadata"]["labels"][ROLE_LABEL] == "scrutiny"
+        assert doc["metadata"]["labels"][ROLE_LABEL] == "karakeep"
 
 
 def test_a_declared_secret_renders_each_field_from_its_sops_key(stubs):

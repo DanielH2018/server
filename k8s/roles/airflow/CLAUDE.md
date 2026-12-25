@@ -138,8 +138,8 @@ the catalogue of what each DAG loads.
   that tag's render.
 - **Backed up daily to R2.** The entry's `r2_backup_claims` puts the claim on the daily tier
   beside the home-critical volumes. The warehouse holds daily history its sources discard:
-  Scrutiny keeps about six days and Home Assistant's recorder seven, so a week-old restore
-  would lose days no backfill can re-derive. ADR 0007 records the exception.
+  Home Assistant's recorder keeps seven days, so a week-old restore would lose days no
+  backfill can re-derive. ADR 0007 records the exception.
 
 ## A policy describes the one pod shape the scheduler writes
 

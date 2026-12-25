@@ -64,7 +64,6 @@ def test_the_entries_d2_to_d5_moved_are_live_k8s_tags():
         "pihole-exporter",
         "prowlarr",
         "radarr",
-        "scrutiny",
         "sonarr",
         "speedtest",
         "texbrain",

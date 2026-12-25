@@ -656,7 +656,6 @@
         "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/qbittorrent/defaults/main.yml",
-        "k8s/roles/scrutiny/defaults/main.yml",
         "k8s/roles/slskd/defaults/main.yml",
         "k8s/roles/smartctl-exporter/defaults/main.yml",
         "k8s/roles/sports-db/defaults/main.yml",
@@ -942,19 +941,6 @@
       "automerge": false
     },
     {
-      "description": "influxdb (scrutiny's TSDB) stays on the 2.x line, because it changes on-disk format across majors and the backup plane does not cover the DB. Major is disabled; minor bumps within 2.x keep the format and arrive through the manual rule below.",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "influxdb"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
-    },
-    {
       "description": "DECIDED: no Renovate PR for a postgres major (operator ruling, 2026-12-19). Postgres refuses a data directory from another major, so a merged major bump crashloops airflow-postgres and sports-db until a person runs a dump and restore. airflow-postgres holds warehouse rollups no source can rebuild. 17 to 19 ran on 2026-12-19 as a dump and restore through the phase default in scripts/renderer/builders/postgres.py (off, migrate, cutover; #12681), which keeps the old claim as the rollback point. The next major runs the same way, so this rule still holds it; minor and digest bumps within a major keep the on-disk format and still arrive.",
       "matchDatasources": [
         "docker"
@@ -966,27 +952,6 @@
         "major"
       ],
       "enabled": false
-    },
-    {
-      "description": "influxdb minor bumps (2.9 to 2.10) as a manual PR: a person reads the release notes for a storage-engine change before landing, because scrutiny's DB has no backup to restore from. Scrutiny is a denied role, so the group carries the marker.",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "influxdb"
-      ],
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "groupName": "influxdb (manual — read the release notes for a storage-engine change; scrutiny's DB has no backup; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on thursday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
     },
     {
       "description": "CrowdSec bouncer Traefik plugin, a WAF component. A bump is unfinished until k8s/roles/traefik/files/plugins/crowdsec-bouncer is refreshed (`uv run python scripts/dev/vendor_manifest.py traefik`), which Renovate cannot run, and CI cannot prove that Traefik loads the new source. Own group, no automerge. The `k8s_autodeploy: false` in the groupName keeps the unattended renovate_agent off the PR, because traefik is a denied role (#1963).",

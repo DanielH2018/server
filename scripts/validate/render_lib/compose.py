@@ -100,8 +100,6 @@ def find_watchtower_label_bugs(docs: Iterable[object]) -> list[tuple[str, str]]:
 # These need broad host/device access by design.
 CAP_DROP_EXEMPT: dict = {
     "cadvisor": "needs host-wide introspection (cgroups/proc, SYS_PTRACE) to read every container's stats",
-    "scrutiny-web": "LSIO web UI verified to need its default caps; no-cap_drop is accepted/documented",
-    "scrutiny-collector": "SMART collector runs smartctl against raw block devices (needs SYS_RAWIO/SYS_ADMIN)",
 }
 
 # Every service sets `no-new-privileges`, which blocks a setuid binary from re-gaining a dropped

@@ -218,8 +218,6 @@ scrape_configs:
         labels: {service: ical-proxy, module: http_2xx, page_tier: warning}
       - targets: ['https://livesync.local.{{ domain }}/']
         labels: {service: livesync, module: http_401, page_tier: warning}
-      - targets: ['https://scrutiny.local.{{ domain }}/api/health']
-        labels: {service: scrutiny, module: http_2xx, page_tier: warning}
       - targets: ['https://mcp.local.{{ domain }}/health']
         labels: {service: homelab-mcp, module: http_body_ok, page_tier: warning}
       - targets: ['https://vault-mcp.local.{{ domain }}/mcp']

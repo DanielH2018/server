@@ -162,11 +162,11 @@ def role_workload_targets(
     None when `role` is not a k8s role this can resolve — then the caller falls back to
     probing the tag name itself, which is what lets `--docker` pick up a Pi service.
 
-    A deploy tag is a role name, NOT a workload name, and for four roles today it names no
+    A deploy tag is a role name, NOT a workload name, and for three roles it names no
     workload at all: observability deploys grafana/loki/prometheus/tempo/otel-collector/
-    kube-state-metrics, scrutiny deploys scrutiny-{web,influxdb,collector}, cloudflare-ddns
+    kube-state-metrics, cloudflare-ddns
     deploys cloudflare-ddns-{direct,proxied}, and dri-device-plugin's DaemonSet lives in
-    kube-system rather than the default namespace. All four made `probe.py health <tag>` report
+    kube-system rather than the default namespace. All three made `probe.py health <tag>` report
     "no Deployment or DaemonSet", which the deploy notifier skipped — so the gate silently did
     not run. Seven more roles (crowdsec, freshrss, karakeep, loki-homelab, n8n, pihole,
     prowlarr) deploy a workload named after the tag PLUS siblings that went unchecked.

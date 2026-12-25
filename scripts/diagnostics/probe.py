@@ -13,7 +13,7 @@ single allow-list entry valid for every subcommand:
 It reaches a service by one of four transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
-  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
+  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki
   and Home Assistant go this way, because this host's resolver bypasses the LAN
   DNS.
 - The observability Loki's ClusterIP, read from the role default that pins it
@@ -44,7 +44,6 @@ Subcommands:
     alerts                   ALERTS firing history as episodes [--days N --check X --pi --json]
     check-trial              where the two general check rules and the per-check rules fired
                              differently [--days N --all --json]
-    scrutiny                 Disk SMART summary              (cluster scrutiny, both nodes)
     pi containers            every Pi container: state, health, networks (one ssh)
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     stray-claims             live PersistentVolumeClaims that no role renders, such as

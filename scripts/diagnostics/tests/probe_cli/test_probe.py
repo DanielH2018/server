@@ -48,13 +48,6 @@ def test_loki_query_url_encodes_logql_and_limit():
     )
 
 
-def test_scrutiny_url():
-    assert (
-        core.scrutiny_url("https://scrutiny.example")
-        == "https://scrutiny.example/api/summary"
-    )
-
-
 def test_parse_duration_seconds_accepts_the_documented_forms():
     assert core.parse_duration_seconds("30m") == 1800
     assert core.parse_duration_seconds("6h") == 21600

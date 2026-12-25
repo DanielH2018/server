@@ -29,7 +29,6 @@ _REPLACED_WEEKLY = {
     "homelab/radarr-config": 2,
     "homelab/qbittorrent-config": 4,
     "homelab/bazarr-config": 5,
-    "homelab/scrutiny-web-config": 6,
     "homelab/valheim-stats-data": 1,
     "homelab/navidrome-data": 3,
     "homelab/tft-assistant-keep": 3,
@@ -46,7 +45,6 @@ _REPLACED_WEEKLY = {
 
 _REPLACED_NOBACKUP = frozenset(
     {
-        "homelab/scrutiny-influxdb-data",
         "homelab/lidarr-config",
         "homelab/crowdsec-db",
         "homelab/code-server-config",

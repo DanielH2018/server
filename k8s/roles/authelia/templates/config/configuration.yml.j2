@@ -56,33 +56,6 @@ authentication_backend:
 access_control:
   default_policy: deny
   rules:
-    # Scrutiny machine traffic: read-only probes such as `probe.py scrutiny`. In-cluster callers
-    # use the ClusterIP, so Authelia is not in their path.
-    - domain: "scrutiny.local.{{ domain }}"
-      policy: bypass
-      # DECIDED: `methods` is the second gate this bypass lacked. Scrutiny's web app has
-      # no auth of its own, so an unauthenticated `^/api/.*$` handed the LAN and every
-      # pod `DELETE /api/device/:uuid`, `POST /api/device/:uuid/smart` (forge SMART
-      # history), `POST /api/device/:uuid/archive` and `POST /api/settings` (silence
-      # notifications). Every request this rule no longer matches — any mutating verb, and any
-      # read outside the three paths below — falls through to the `*.local` one_factor
-      # rule, which carries no `resources` of its own. The only `deny` ahead of it names
-      # Claude's accounts.
-      # So a machine caller gets a 302 to the portal, and the browser UI is unaffected:
-      # its own `GET /api/settings` passes on the session cookie as it always did.
-      methods:
-        - GET
-        - HEAD
-      # LAN + cluster CIDR; drop the pod CIDR only after a census of in-cluster callers of the
-      # edge name.
-      # WireGuard clients also match, arriving as pod or LAN addresses.
-      networks:
-        - "{{ lan_subnet }}"
-        - "{{ k3s_pod_cidr }}"
-      resources:
-        - "^/api/summary$"
-        - "^/api/health$"
-        - "^/api/device/[^/]+/details$"
     # The UI tests' user signs in on LAN names only. The regex names the apex and one label
     # under it, because a `*.{{ domain }}` wildcard also matches `*.local.{{ domain }}`. It
     # precedes Karma's public rule, which admits the user through `admins`.

@@ -96,8 +96,7 @@ needs, decides which one.
   pods: `netpol_from: [apps]`, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
   `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
-  whose pod label is not its own name sets `netpol_app:` to the label (scrutiny's
-  `scrutiny-web`). A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
+  whose pod label is not its own name sets `netpol_app:` to the label. A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
   An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.
   `homepage_widget: true` on an entry adds `homepage` to its callers, because homepage's
@@ -114,7 +113,7 @@ needs, decides which one.
     and flaresolverr's calls `edge.networkpolicy` directly because its port is a prowlarr
     role default.
   - A backend that the pod's startup waits on ships with the pod. The precedents are
-    authelia's session store and the scrutiny and karakeep backends.
+    authelia's session store and the karakeep backends.
     authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
     through `edge.networkpolicy` by that role's builder.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they

@@ -175,12 +175,12 @@ def test_check_flag_is_repeatable_and_filters_like_checks_only(cfg):
     # The unnamed third entry is what makes this test discriminating. With only the two named
     # checks registered, a --check that was parsed and then never threaded into run_once()
     # produces exactly the same `ran` list, because an empty CHECKS_ONLY enables everything.
-    wired = _silence(ran, names=("host_packages", "n8n", "scrutiny"))
+    wired = _silence(ran, names=("host_packages", "n8n", "speedtest"))
     cfg = replace(cfg, CHECKS_ONLY=frozenset(), CHECKS_SKIP=frozenset())
     argv = ["--once", "--check", "host_packages", "--check", "n8n"]
     assert cli.main(argv, **wired) == 0
     assert sorted(ran) == ["host_packages", "n8n"]
-    assert "scrutiny" not in ran
+    assert "speedtest" not in ran
 
 
 def test_check_flag_names_one_row_without_its_gate():
@@ -227,11 +227,11 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
     config fault main() reports, never a quiet fall back to a second copy of the value."""
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#Configuration is a parameter, not a module global
     env = bridge_env()
-    del env["SCRUTINY_MAX_AGE_H"]
+    del env["SPEEDTEST_MAX_AGE_H"]
     cfg = load_config(env)
-    assert cfg.SCRUTINY_MAX_AGE_H == 0
-    assert [p for p in cfg.CONFIG_PROBLEMS if p.startswith("SCRUTINY_MAX_AGE_H ")] == [
-        "SCRUTINY_MAX_AGE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
+    assert cfg.SPEEDTEST_MAX_AGE_H == 0
+    assert [p for p in cfg.CONFIG_PROBLEMS if p.startswith("SPEEDTEST_MAX_AGE_H ")] == [
+        "SPEEDTEST_MAX_AGE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
         "is not the one the pod gets"
     ]
 
@@ -266,7 +266,7 @@ def test_a_malformed_http_timeout_reaches_the_same_report(monkeypatch):
 def test_main_reports_config_problems_and_exits_two(capsys):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#Configuration is a parameter, not a module global
     ran = []
-    wired = _silence(ran, SCRUTINY_MAX_AGE_H="ninety")
+    wired = _silence(ran, SPEEDTEST_MAX_AGE_H="ninety")
     assert cli.main(["--once"], **wired) == 2
     assert ran == []
-    assert "SCRUTINY_MAX_AGE_H" in capsys.readouterr().err
+    assert "SPEEDTEST_MAX_AGE_H" in capsys.readouterr().err

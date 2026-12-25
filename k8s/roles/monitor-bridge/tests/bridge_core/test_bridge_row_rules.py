@@ -238,7 +238,6 @@ def test_each_gate_value_holds_the_rows_its_rules_were_placed_for():
             "n8n",
             "bazarr",
             "prowlarr_indexers",
-            "scrutiny",
             "speedtest",
             "ha_trusted_proxies",
         },
@@ -285,7 +284,7 @@ MUTATIONS = {
     "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),
     "a dependent loses requires": ("b2_storage", _label("requires", None)),
     "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),
-    "severity ignores critical": ("scrutiny", _label("severity", "warning")),
+    "severity ignores critical": ("discord", _label("severity", "warning")),
     "a rule gains shadow": ("bazarr", _label("shadow", "true")),
     "a gate's rule is renamed": ("b2_reachable", _set("alert", "B2Down")),
     "the exporter exclusion is lost": (

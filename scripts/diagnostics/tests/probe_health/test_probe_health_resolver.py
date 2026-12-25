@@ -59,7 +59,6 @@ _MULTI_WORKLOAD_ROLES = {
     "n8n": {"n8n", "n8n-runners"},
     "pihole": {"pihole", "pihole-2"},
     "prowlarr": {"flaresolverr", "prowlarr"},
-    "scrutiny": {"scrutiny-collector", "scrutiny-influxdb", "scrutiny-web"},
 }
 
 _NON_DEFAULT_NAMESPACES = {
