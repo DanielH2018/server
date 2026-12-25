@@ -132,8 +132,7 @@ either reader**: it skips Cloudflare's append, so its leftmost entry is also its
 (`modern` plus `clientAuth: RequireAndVerifyClientCert`) and the `cloudflare-origin-pull-ca`
 Secret it verifies against, from `files/cloudflare-origin-pull-ca.crt` — Cloudflare's
 published CA, public, provenance and expiry (2029-11-01) in the file header (#1990).
-The certificate is shared across all Cloudflare accounts, so it proves that a request came
-through Cloudflare.
+The certificate proves that a request came through Cloudflare.
 
 The zone has Authenticated Origin Pulls on, a console setting
 [External dependencies](external-dependencies.md#cloudflare) lists, so Cloudflare presents the certificate on every
