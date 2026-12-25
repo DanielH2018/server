@@ -312,9 +312,8 @@ class Builder(RolloutGate):
             )
         candidates = chain[: chain.index(last)] if last else chain
         # DECIDED: the anchor is a commit on origin/master's first-parent chain with a green CI
-        # verdict, and nothing more. The builder checks no commit signature and no landing tag:
-        # master commits carry GitHub's signature, not the operator's, and the signing key is
-        # reachable from a merged change to this role however the builder checks (ADR-0021).
+        # verdict, and nothing more. The builder checks no commit signature and no landing tag,
+        # because a merged change can reach the signing key however the builder checks (ADR-0021).
         for sha in candidates[:walk]:
             if self.verdict(sha, settings.contexts) is CIVerdict.PASS:
                 if sha != tip:
@@ -373,9 +372,7 @@ class Builder(RolloutGate):
         result = ci_verdict(runs, contexts)
         # DECIDED: only `pass` is cached. GitHub's check-runs API returns the latest run per
         # name, so `gh run rerun --failed` turns a red SHA green, and a cached `fail` would
-        # never see it while checkout-sync's gate, which caches nothing, takes the SHA
-        # Re-reading a fail costs one request per page of a red commit's runs, in a
-        # walk that CI_ANCESTOR_WALK_MAX bounds.
+        # never see it.
         if result is CIVerdict.PASS:
             self.cache[sha] = result
         return result
@@ -477,14 +474,9 @@ class Builder(RolloutGate):
         tools.fetch_all([out / p for p in changed], self.state_dir, out, self.opener)
         for package in changed:
             self.package(out / package, debs, ver)
-        # DECIDED: `state["staged"]` is saved before staged/ or published/ changes. The signer
-        # takes a set only after a run that exits 0, so a run that fails after the published/
-        # copy leaves a deb in staged/ that nothing has signed. The next run finds that deb
-        # through `staged`. When `staged` is assigned after the copy, it still names the
-        # previous set, the next run deletes the deb, and the package never reaches the
-        # repository if copytree raised on a dangling symlink. Saved first, a run
-        # that raises or gets SIGTERM leaves `staged` naming every package whose deb may be
-        # unsigned. The role's CLAUDE.md, *The builder's run*, has the full reasoning.
+        # DECIDED: `state["staged"]` is saved before staged/ or published/ changes. A run that fails
+        # after the published/ copy then leaves `staged` naming every package whose deb may be
+        # unsigned; saved after it, the next run deletes that deb and never rebuilds the package.
         for package in unconsumed & set(deferred):
             # The gate defers a package whose deb is deleted below; its published/ copy must go too
             # or nothing rebuilds it.

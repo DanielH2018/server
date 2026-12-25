@@ -1,10 +1,10 @@
 #!/bin/bash
-# Refreshes rkhunter's file-properties baseline after a package change, outside apt's lock (#7680).
+# Refreshes rkhunter's file-properties baseline after a package change, outside apt's lock.
 # A start while the unit is active does nothing, so a dpkg run that lands during a refresh is
 # caught here: the loop runs again until dpkg's status file holds still across a whole refresh.
 #
-# A dpkg run that changed only homelab-* packages keeps the baseline (#8650): their files are
-# none of the ones rkhunter records, and the full refresh forked ~6,600 processes on the Pi.
+# A dpkg run that changed only homelab-* packages keeps the baseline: their files are none of the
+# ones rkhunter records.
 # The fingerprint is dpkg's status without the homelab-* stanzas, plus rkhunter's config.
 set -euo pipefail
 

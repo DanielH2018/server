@@ -298,11 +298,9 @@ def check_cap(
     without this check every later revision would hold on a bare readiness timeout.
     """
     status, body = kube.call("GET", f"{LONGHORN}/volumes/{volume}")
-    # DECIDED: this gate FAILS OPEN, as `claim.yml`'s marker on the same gate explains. `"0"`
-    # is Longhorn's uncapped value and the fleet default, an absent field reads empty, and a
-    # read that fails or matches nothing reads as no cap. A gate in front of every snapshot
-    # role, guarding a hazard nobody can reach today, must never turn a bad read into a
-    # fleet-wide deploy stop.
+    # DECIDED: this gate FAILS OPEN, as a gate in front of every snapshot role must never turn a
+    # bad read into a fleet-wide deploy stop. `"0"`, an absent field and a failed read all mean
+    # no cap.
     cap = (
         _bytes((body.get("spec") or {}).get("snapshotMaxSize")) if status == 200 else 0
     )

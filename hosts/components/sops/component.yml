@@ -2,14 +2,12 @@
 # component ships /usr/bin/sops, a one-line exec of that path, for every caller that runs a bare
 # `sops`. A Renovate bump of the homelab-tools pin therefore reaches every caller.
 #
-# DECIDED: a wrapper in a host component, not a symlink in homelab-tools. A shared package
-# installs nothing on PATH (scripts/renderer/renderer_lib/host_tools.py), and a component file
-# needs no renderer change. /usr/local/bin precedes /usr/bin on PATH, so each host package lists
-# the sops_setup role's /usr/local/bin/sops as a legacy entry beside this component.
-#
 # age is a Depends so every host carries age-keygen, which the age key runbooks in
-# docs/recovery/break-glass.md run. bootstrap-host.sh's step 3 runs before this package installs, so that
-# step installs age itself.
+# docs/recovery/break-glass.md run. bootstrap-host.sh's step 3 runs before this package installs,
+# so that step installs age itself.
+#
+# DECIDED: a wrapper in a host component, not a symlink in homelab-tools, because a shared package
+# installs nothing on PATH (scripts/renderer/renderer_lib/host_tools.py).
 depends:
   - homelab-tools
   - age

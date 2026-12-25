@@ -139,15 +139,8 @@ def io_config(
         B2_PROBE_KEY_ID=_env_file("B2_PROBE_KEY_ID"),
         B2_PROBE_APPLICATION_KEY=_env_file("B2_PROBE_APPLICATION_KEY"),
         # DECIDED: both outcomes cache for B2_PROBE_INTERVAL_S, and only a genuinely successful
-        # auth clears a DOWN; it held DOWN through all four real cap incidents.
-        # Probe at most this often, and cache BOTH outcomes until it expires. Every other gate
-        # re-probes each cycle; this one must not, because the failure it detects is a
-        # transaction cap and an uncached probe would add 288 calls/day (INTERVAL=300) to the
-        # very budget it is watching. Caching only successes — the EMAIL_PROBE_INTERVAL_S idiom
-        # — would be worse than useless here: it retries on failure, so a cap breach would drive
-        # the full 288 rejected calls/day into an exhausted cap. At 1800s this is 48 calls/day
-        # flat, and detection lands within 30 min of a breach that last time went 9.5 hours
-        # unactioned.
+        # auth clears a DOWN, because this gate detects a transaction cap, which an uncached probe
+        # would itself spend.
         B2_PROBE_INTERVAL_S=_num("B2_PROBE_INTERVAL_S"),
         # The TTL for a failure that never reached B2 is one INTERVAL, not B2_PROBE_INTERVAL_S: a
         # connection that never landed costs no transaction, so the next cycle re-probes.

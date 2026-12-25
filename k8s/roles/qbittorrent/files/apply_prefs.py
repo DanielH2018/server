@@ -16,8 +16,7 @@ since its flip, and the apply on a roll is the Job below. Run this by hand after
 restore, or to check drift without waiting for the next roll.
 
 REACHING THE WEBUI. The pod's NetworkPolicy admits only traefik, sonarr, radarr,
-homepage, the reach probe and the qbittorrent-prefs-check CronJob, and the public route is
-Authelia-gated — but the WebUI is reachable directly from the node over the pod IP or the
+homepage and the two Flux Jobs, and the public route is Authelia-gated — but the WebUI is reachable directly from the node over the pod IP or the
 ClusterIP, which is what a hand run uses. Verified 2026-08-26: `curl
 http://<pod-ip>:8080/` returns 200 from daniel-box.
 
@@ -25,9 +24,6 @@ UNDER FLUX, A JOB APPLIES THE SAME VALUES. k8s/roles/qbittorrent/builder.py:veri
 files/qbittorrent_job.py on every revision that rolls the pod, after the pod is Ready. The Job
 census refuses this file's cookie jar and opener, so that script has a client of its own and
 both take DESIRED from files/desired_prefs.py.
-
-THE SCHEDULED CALLER. The qbittorrent-prefs-check CronJob runs files/prefs_check.py, which
-calls main() with `--dry-run --connect-wait 60` and logs the verdict. It never writes.
 
 Credentials come from QBT_USERNAME and QBT_PASSWORD in the environment, never from a SOPS call
 inside this script, so nothing here can print a secret. The command for a hand run is in
@@ -41,7 +37,6 @@ import http.cookiejar
 import json
 import os
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -95,21 +90,6 @@ class QbtClient:
         with self._opener.open(req, timeout=15) as resp:
             return resp.read().decode()
 
-    def answers(self) -> bool:
-        """Returns whether the WebUI sends any HTTP response to an unauthenticated GET.
-
-        An error status is an answer too: it proves the connection carried. Only a
-        connection that got no response at all, refused, reset or timed out, returns False.
-        """
-        try:
-            self._get("/")
-        except urllib.error.HTTPError as exc:
-            exc.close()
-            return True
-        except urllib.error.URLError, OSError:
-            return False
-        return True
-
     def login(self, username: str, password: str) -> None:
         """Logs in and raises SystemExit if qBittorrent did not set a session cookie.
 
@@ -140,40 +120,6 @@ class QbtClient:
         self._post("/api/v2/app/setPreferences", {"json": json.dumps(values)})
 
 
-def wait_until_answering(
-    client: QbtClient,
-    bound_s: float,
-    *,
-    sleep: Callable[[float], None] = time.sleep,
-    clock: Callable[[], float] = time.monotonic,
-    interval_s: float = 5.0,
-) -> bool:
-    """Polls `client.answers()` until it is True or `bound_s` seconds have passed.
-
-    The poll sends no credentials, which is why it may repeat: a CronJob pod's first dials
-    can be dropped even through an open fence, because kube-router learns a new pod's labels
-    late. The login that follows runs once, since every answered bad login counts against
-    `web_ui_max_auth_fail_count` (5).
-
-    Args:
-        client: The WebUI client to poll.
-        bound_s: How long to keep polling, in seconds. 0 polls once.
-        sleep: Waits between polls; injected by tests.
-        clock: A monotonic clock in seconds; injected by tests.
-        interval_s: The wait between polls, in seconds.
-
-    Returns:
-        True once the WebUI answered, False if it never did within the bound.
-    """
-    deadline = clock() + bound_s
-    while True:
-        if client.answers():
-            return True
-        if clock() >= deadline:
-            return False
-        sleep(min(interval_s, max(deadline - clock(), 0.0)))
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parses --url and --dry-run, defaulting --url from the QBT_URL environment variable.
 
@@ -200,14 +146,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Report what would change without writing anything. Exits "
         f"{EXIT_DRIFT} if a preference has drifted, {EXIT_OK} if none has.",
     )
-    parser.add_argument(
-        "--connect-wait",
-        type=float,
-        default=0.0,
-        metavar="SECONDS",
-        help="Before logging in, retry a connection that gets no response for up to this "
-        "many seconds. The login itself is never retried. Default 0, one attempt.",
-    )
     return parser.parse_args(argv)
 
 
@@ -215,8 +153,6 @@ def main(
     argv: list[str] | None = None,
     *,
     client_factory: Callable[[str], QbtClient] = QbtClient,
-    sleep: Callable[[float], None] = time.sleep,
-    clock: Callable[[], float] = time.monotonic,
 ) -> int:
     """Logs into qBittorrent, diffs live preferences against DESIRED, and applies drift.
 
@@ -228,8 +164,6 @@ def main(
     Args:
         argv: Argument list to parse; defaults to sys.argv[1:] when None.
         client_factory: Builds the WebUI client from the base URL; injected by tests.
-        sleep: Waits between --connect-wait polls; injected by tests.
-        clock: A monotonic clock for --connect-wait; injected by tests.
 
     Returns:
         EXIT_OK if nothing needed changing or the apply succeeded and confirmed, EXIT_BAD_ARGS
@@ -248,15 +182,6 @@ def main(
         return EXIT_BAD_ARGS
 
     client = client_factory(args.url)
-    if args.connect_wait > 0 and not wait_until_answering(
-        client, args.connect_wait, sleep=sleep, clock=clock
-    ):
-        print(
-            f"cannot reach qBittorrent at {args.url}: no response within "
-            f"{args.connect_wait:g}s",
-            file=sys.stderr,
-        )
-        return EXIT_UNREACHABLE
     try:
         client.login(username, password)
         current = client.preferences()

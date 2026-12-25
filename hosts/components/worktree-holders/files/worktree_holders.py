@@ -12,7 +12,7 @@ Installed root-owned at /usr/lib/homelab/worktree-holders and run by
 `NoNewPrivileges=yes`, such as a claude-rc.service session, can ask it too. The
 socket's group decides who may connect. The kernel names the caller through `SO_PEERCRED`,
 and the root this reports under is that uid's user's entry in /etc/worktree-holders.json.
-initial_setup renders that map from the same list it puts in the socket's group: the
+templates/worktree-holders.json.j2 renders that map from `worktree_holders_agents_by_host`: the
 operator's checkout, and each present agent user's own clone. So a `claude` removal
 in /var/lib/claude/server sees an `ubuntu` process there. A uid with no entry is
 refused. The caller sends nothing; it cannot point the scan at another path.
@@ -56,7 +56,7 @@ from pathlib import Path
 # bare form, and this file runs on the distro interpreter.
 _GONE = (errno.ENOENT, errno.ESRCH)
 
-# Root-owned and rendered by initial_setup; lib.worktrees.holder_root reads it too.
+# Root-owned and shipped by the worktree-holders component; lib.worktrees.holder_root reads it too.
 ROOTS = Path("/etc/worktree-holders.json")
 
 # lib.worktrees.read_answer and fanout_lib.clean.live_process_scan's awk read the same three words.

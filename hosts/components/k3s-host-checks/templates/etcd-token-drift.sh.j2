@@ -56,11 +56,9 @@ push_healthchecks() {
   fi
 }
 
-# Every exit path reports through here, and the log line is UNCONDITIONAL — see
-# longhorn-backup-health.sh.j2 for the full rationale. Short version: the `||` log line inside the ping helper only fires when the curl itself
-# fails, so a successfully-pinged status leaves no durable local record. That makes journald
-# silence ambiguous — a run that succeeded quietly and a cron that never fired look identical —
-# and that line is the check's only history in Loki.
+# Every exit path reports through here, and the log line is UNCONDITIONAL: the ping helper logs only
+# when curl fails, so without this line a run that succeeded and a timer that never fired look
+# identical in the journal and in Loki.
 report() {
   local status="$1" msg="$2" success=0
   echo "status=${status} ${msg}" >&2

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Weekly AIDE file-integrity check — rendered by the initial_setup role, or by the aide-scan
-# host component on a host whose package owns it; edits overwritten.
+# Weekly AIDE file-integrity check — shipped by the aide-scan host component; edits overwritten.
 #
 # Usage: aide-check.sh [-h|--help] [--accept]
-# With no arguments: cron job "Weekly AIDE file integrity check", or homelab-aide-check.timer on
-# a packaged host, runs it as root, Monday 03:00. It runs `aide --update` against
-# /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to the journal under the
-# `aide` tag and a count of its entries per tree under `aide-check`, classifies every difference
-# (below), writes the verdict to the node_exporter textfile as check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running
-# it by hand is safe, but it takes as long as the scheduled run and it rewrites the textfile.
+# With no arguments: homelab-aide-check.timer runs it as root, Monday 03:00. It runs
+# `aide --update` against /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to
+# the journal under the `aide` tag and a count of its entries per tree under `aide-check`,
+# classifies every difference (below), and writes the verdict to the node_exporter textfile as
+# check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running it by hand is
+# safe, but it takes as long as the scheduled run and it rewrites the textfile.
 #
 # --accept: after a human has reviewed a DOWN run's unexplained changes, moves that run's
 # aide.db.new over aide.db, and its root-only copies of the account files into
@@ -142,12 +141,9 @@ ROLE_WRITTEN='^/etc/systemd/system/(k3s(-agent)?\.service(\.env)?|snap-[a-z0-9-]
 # The names dpkg and ucf give the other version of a conffile. Every reader of a PERSIST directory
 # skips them, so removing one changes nothing.
 LEFTOVER='\.(dpkg|ucf)-(dist|new|old)$'
-# DECIDED: snapd's generated udev rules are not ROLE_WRITTEN (#7929). A udev rule runs as root
-# on device events, so the name alone explains nothing. One is explained only while no package
-# owns it, it is a regular file, the same report adds a mount unit for a new revision of that
-# snap, and snapd_rule_verdict reads every key in it as inert (70-snap.snapd.rules holds snapd's
-# copy of the ModemManager and oFono rules: match keys, ENV, GOTO and LABEL only).
-# A rule an edit or a connected interface changes outside a refresh still pages.
+# DECIDED: snapd's generated udev rules are not ROLE_WRITTEN. A udev rule runs as root on device
+# events, so the name alone explains nothing: a rule is explained only beside a new revision of its
+# snap, and only while snapd_rule_verdict reads every key in it as inert.
 SNAPD_UDEV='^/etc/udev/rules\.d/70-snap\.[a-z0-9_-]+\.rules$'
 SNAPD_MOUNT='^/etc/systemd/system/snap-[a-z0-9-]+-[0-9]+\.mount$'
 # The user and group databases: no package owns them, and the host package's users arm writes them.
@@ -157,15 +153,11 @@ ACCOUNT_FILES='^/etc/(passwd|group|shadow|gshadow)$'
 # before the keys are judged.
 SNAPD_UDEV_OWN='RUN\+="/usr/lib/snapd/snap-device-helper [^"]*"|TAG\+="snap_[a-z0-9_-]+"'
 # DECIDED: /usr/local/bin pages on a name a package also installs, not on every unpackaged entry
-# the way /usr/local/sbin does. Root's PATH reaches /usr/local/bin before /usr/bin, so a twin of a
-# packaged command replaces it for root. A list of the legitimate names would have to cover
-# pip installs, k3s's links, hand-installed tools and the roles' scripts. A pip install with a
-# packaged twin pages whenever it changes. A new entry with a unique name does not page; a unit,
-# cron entry or profile script that would run it does.
+# the way /usr/local/sbin does. A twin there replaces the packaged command for root, while a list of
+# the legitimate names would have to cover pip installs, k3s's links and hand-installed tools.
 LOCAL_BIN='^/usr/local/bin/'
-# Written by package triggers and maintainer scripts, so no package lists them. Taken from every
-# unpackaged file in the system trees on all three hosts. Each class below is explained by
-# dpkg.log entries for the packages named beside it, not by dpkg having run at all.
+# Written by package triggers and maintainer scripts, so no package lists them. Each class below is
+# explained by dpkg.log entries for the packages named beside it, not by dpkg having run at all.
 # The top-level usr-merge links are maintainer-script output; only their target is judged.
 USRMERGE='^/(bin|sbin|lib|lib32|lib64|libx32)$'
 # Package links, as " path>target " pairs, whose target a maintainer script writes, so no
@@ -767,13 +759,12 @@ entry_details() {
     END { flush() }'
 }
 
-# DECIDED: page on a difference no package explains, and advance the baseline after every run
-# that has none. Package upgrades land every week, so the classifier rather than the exit code
-# decides. Advancing makes each report cover one week instead of
-# growing from the first baseline. A DOWN does not advance: the change stays in every report
-# until a human reads it and runs `aide-check --accept`, so one missed page does not bury it.
 # aide.db dates from the last advance, and dpkg.log entries after it (less the slack) are the
 # package runs that could explain DERIVED output. Without a baseline nothing is explained.
+#
+# DECIDED: page on a difference no package explains, and advance the baseline after every run
+# that has none, because package upgrades land every week. A DOWN does not advance, so the change
+# stays in every report until a human runs `aide-check --accept`.
 WINDOW_FROM=""
 if BASELINE_EPOCH=$(stat -c %Y "$AIDE_DIR/aide.db" 2>/dev/null); then
   WINDOW_FROM=$(date -d "@$((BASELINE_EPOCH - WINDOW_SLACK_S))" '+%F %T') || WINDOW_FROM=""

@@ -4,18 +4,13 @@ hypervisor_user_groups:
   - libvirt
   - kvm
 
-# DECIDED: 192.168.140.0/24, chosen against a census of what daniel-server actually routes
-# rather than by picking an unused-looking number. In use there: 10.0.0.0/24
-# (LAN), 10.42.0.0/16 and 10.43.0.0/16 (k3s pods and services), 10.200.0.0/16 and
-# 172.17.0.0/16 (bridges left by the retired Docker install), and 192.168.122.0/24
-# (libvirt's own `default`, defined-but-stopped). Sitting outside 10/8 entirely means a
-# future k3s or Docker range cannot grow into it.
 # ENFORCED by tests/staging/test_staging_network.py, which re-checks the overlap.
+# DECIDED: 192.168.140.0/24, chosen against a census of what daniel-server actually routes
+# rather than by picking an unused-looking number. It sits outside 10/8, so a future k3s range
+# cannot grow into it.
 hypervisor_staging_net_name: staging
-# DECIDED: the live network's UUID (`virsh net-uuid staging`, 2026-11-07). `net-define` replaces an
-# existing network only when the UUIDs match, and libvirt refuses a same-name define under any other
-# UUID even after net-undefine. A rebuilt host takes
-# the same value.
+# DECIDED: the live network's UUID (`virsh net-uuid staging`). `net-define` replaces an existing
+# network only when the UUIDs match, and libvirt refuses a same-name define under any other UUID.
 hypervisor_staging_net_uuid: 255b2bc3-f6fa-4a2f-9d0c-8c14507eb82a
 hypervisor_staging_net_bridge: virbr-stage
 # Named because the filter definition and the domain's <filterref> must agree on the string.
@@ -29,38 +24,28 @@ hypervisor_staging_net_dhcp_end: 192.168.140.99
 # The Ubuntu cloud image every guest on this host is built from, and the local copy that is
 # kept so a rebuild does not re-download it. Only the etcd restore drill's throwaway guest
 # reads these.
-# The path deliberately does NOT end in `_image`: in a setup role's defaults that suffix means
-# a container image pin, and scripts/tests/test_renovate_managers.py reads every such key as one
-# Renovate must be able to bump. This is a file on disk, so an `_image` name would fail that
-# guard.
 hypervisor_base_image_url: https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
-# DECIDED: pin the checksum even though `current` rotates (2026-08-27). Upstream moves this
-# roughly monthly, so a host that has not downloaded the image yet WILL eventually fail here
-# — which is the intended failure. A drill guest silently built from a different image than the
-# one reviewed defeats the point of having a reviewed substrate. Re-pin from
-# https://cloud-images.ubuntu.com/resolute/current/SHA256SUMS when it fails.
+# DECIDED: pin the checksum even though `current` rotates, so a drill never runs on an image nobody
+# reviewed. Upstream moves it about monthly, and a host without the image then fails here. Re-pin
+# from https://cloud-images.ubuntu.com/resolute/current/SHA256SUMS.
 hypervisor_base_image_sha256: 7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9
 hypervisor_base_image_path: /var/lib/libvirt/images/resolute-server-cloudimg-amd64.img
 
 # A THROWAWAY guest that exists only while a FULL etcd restore drill runs in it.
-# `scripts/backup/etcd_restore_drill.sh` restores the newest off-box snapshot into a
-# scratch data-dir and reads the object graph back — but `k3s server --cluster-reset` assumes it
-# is the only k3s on the host, and on daniel-box every workaround found the next thing it assumes
-# (five structural failures, listed in that script's header). A guest with no k3s of its own has
-# none of them, so the drill script runs there UNMODIFIED: the orchestrator below makes the guest
-# look like a k3s server node whose k3s is stopped — binary, token file, R2 env file at the paths
-# the script already reads — which is exactly the rebuilt-host shape a real restore would face.
+# `scripts/backup/etcd_restore_drill.sh` assumes it is the only k3s on the host, so the
+# orchestrator below makes the guest look like a k3s server node whose k3s is stopped: the binary,
+# the token file and the R2 env file sit at the paths the script reads, and it runs unmodified.
 #
-# DECIDED: transient domain (`virsh create`), never `virsh define`. A transient domain vanishes when it is destroyed, and its
-# disk is recreated from the base image on every run and deleted on every exit, pass or fail, so
-# no restored etcd database, token copy or R2
-# credential outlives the run anywhere. What persists is under hypervisor_etcd_drill_log_dir —
-# the drill's stdout plus k3s's restore.log and server.log, none of which carry a credential —
+# Sizing: the drill guest runs one API server against one restored etcd and nothing else: no
+# kubelet, no CNI, no pods. The agent guest runs a kubelet with no pods. 2 GiB / 2 vCPU / 20 G is
+# generous; the cloud image itself needs ~2.5 G.
+#
+# The evidence of each run stays under hypervisor_etcd_drill_log_dir, carries no credential, and is
 # pruned at hypervisor_etcd_drill_log_retention_days.
 #
-# Sizing: the drill guest runs one API server against one restored etcd (~8 MB compressed snapshot)
-# and nothing else — no kubelet, no CNI, no pods. The agent guest runs a kubelet with no pods. 2 GiB / 2 vCPU / 20 G is generous; the cloud image
-# itself needs ~2.5 G.
+# DECIDED: transient domain (`virsh create`), never `virsh define`. A transient domain vanishes when
+# it is destroyed, and every exit deletes its disk, so no restored etcd database, token copy or R2
+# credential outlives the run.
 hypervisor_etcd_drill_armed: true
 # The drill's files, under a directory the package owns.
 hypervisor_etcd_drill_share_dir: /usr/lib/homelab/etcd-drill
@@ -126,10 +111,8 @@ hypervisor_etcd_drill_fence_deadline: 90
 # k3s_service_cidr. It fronts the API server on the host network.
 #
 # DECIDED: the kubernetes Service, not an app's ClusterIP. A target proves the fence only if
-# daniel-server's host leg reaches it, so the guest's refusal can be the fence's. An app's
-# Service sits behind a default-deny NetworkPolicy that also refuses the host: Longhorn's
-# frontend went that way when longhorn-ui got its policy, and registry and DNS already were.
-# No NetworkPolicy reaches the API server, and the address never moves.
+# daniel-server's host leg reaches it, and an app's Service can sit behind a NetworkPolicy that
+# refuses the host. No NetworkPolicy reaches the API server, and the address never moves.
 hypervisor_etcd_drill_fence_service_url: https://10.43.0.1/version
 
 # Plan deadline after the bundle is published: a ~10 minute server upgrade plus pulls and restart.

@@ -19,17 +19,8 @@ entryPoints:
         # and uses the connection address. Only a proxy in front of Traefik belongs here.
         #
         # DECIDED: Cloudflare only, and not `lan_subnet` ({{ lan_subnet }}). The LAN /24
-        # does not hold a proxy for Traefik on k3s: neither node runs Docker, and the Pi runs
-        # only autoheal and its socket proxy. Trusting the /24 let any LAN
-        # device forge XFF, and that included every WireGuard peer. The Pi's VPN masquerades
-        # its `wg_client_subnet` ({{ wg_client_subnet }}) peers to the Pi's LAN address,
-        # which is inside the /24. With the /24 untrusted, Traefik strips a LAN client's
-        # XFF and forwards the connection address, so Authelia `networks:` rules and
-        # ClientIP() matchers still see the LAN address. Not the pod CIDR either: the
-        # Service runs externalTrafficPolicy: Local so requests arrive with the real client
-        # address rather than cni0's, and trusting the pod network would let any pod forge
-        # XFF. If a LAN reverse proxy is ever added in front of Traefik, list its single
-        # address here rather than the /24.
+        # holds no proxy for Traefik, and trusting it or the pod CIDR would let any device or
+        # pod there forge XFF. List a future LAN proxy by its single address.
         - "127.0.0.1/32"
     http:
       redirections:
@@ -44,28 +35,12 @@ entryPoints:
         # AppSec check before it is redirected. The only router here is
         # `http-to-443@internal`, the redirection above, so what the chain buys is rejecting a
         # banned IP on its FIRST request rather than on the https one it is redirected to.
-        #
-        # DECIDED: keep it, and expect one or two error lines per container start. Traefik
-        # logs
-        #
-        #   {"level":"error","entryPointName":"http","routerName":"http-to-443@internal",
-        #    "error":"middleware \"<ns>-crowdsec@kubernetescrd\" does not exist"}
-        #
-        # once or twice, within a second of startup, because the internal and file
-        # providers publish their configuration before the kubernetesCRD watch delivers its
-        # first one. The count is however many generations those two providers publish in
-        # that window. The livesync `@file` routers log "unknown TLS options:
-        # <ns>-modern@kubernetescrd" in the same window and then resolve fine. Traefik skips
-        # the offending router and rebuilds the whole entrypoint on the next configuration
-        # event, so http 404s instead of 301ing for that second and is correct afterwards.
-        # The line does not show that an internal router cannot resolve a `@kubernetescrd`
-        # middleware: it repeats on every configuration event while the reference is broken
-        # and stops once it resolves. The line is also proof Traefik attaches this chain to the
-        # internal router: `applyModel` prepends an entrypoint's middlewares to every root
-        # router and only then does the lookup fail, so an excluded router would log
-        # nothing at all. Dropping crowdsec here would remove real enforcement to silence
-        # a startup line or two. ENFORCED by
+        # ENFORCED by
         # tests/services/traefik/test_traefik_http_entrypoint_crowdsec.py.
+        #
+        # DECIDED: keep it, and expect one or two error lines per container start, saying that
+        # the crowdsec middleware does not exist. The internal and file providers publish before
+        # the kubernetesCRD watch delivers it, and http 404s for that second.
         - {{ k8s_namespace }}-crowdsec@kubernetescrd
 {% endif %}
   https:
@@ -150,17 +125,9 @@ providers:
 {% endfor %}
     # For k8s/roles/longhorn-ui's alias of a Service in a namespace not listed above.
     allowExternalNameServices: true
-    # DECIDED: keep a router whose Service has no ready endpoints (#2747, #2758). With
-    # this off, v3.7.13's CRD provider logs `no servers found for <ns>/<svc>` and drops
-    # the whole router, so its host briefly maps to no TLS options. A handshake in that
-    # window records the options name `default` (pkg/server/router/tcp/router.go,
-    # SetHTTPSForwarder), and once the router returns naming `modern` or
-    # `cloudflare-origin-pull`, SNICheck answers every request on that connection 421
-    # for the connection's life. With it on, the router
-    # stays, the handshake records the router's own option, and the client gets a 503
-    # it retries through. The cost is a 503 instead of a 404 while a backend is down or
-    # scaled to 0, which the per-service traefik5xx check sees. Full reasoning in this
-    # role's CLAUDE.md, the SNICheck bullet.
+    # DECIDED: keep a router whose Service has no ready endpoints. Without its router a host maps
+    # to no TLS options, and SNICheck then answers 421 for the life of a connection opened in that
+    # window. The cost is a 503 instead of a 404 while a backend is down or scaled to 0.
     allowEmptyServices: true
 
 {% if traefik_k8s_manage_acme %}

@@ -63,14 +63,9 @@ for stale in sorted(PLUGINS.glob("Webhook_*")):
         shutil.rmtree(stale)
 
 # ── and stop Jellyfin fetching a newer one ─────────────────────────────────────────
-# The sweep above only removes an unpinned build until `Update Plugins` runs
-# again. Jellyfin's
-# InstallationManager.GetAvailablePluginUpdates skips a plugin whose manifest carries
-# `autoUpdate: false` (read from Emby.Server.Implementations/Updates/
-# InstallationManager.cs at v10.11.11), and PluginManager preserves the local value
-# when it rewrites the manifest. The flag defaults to TRUE, so it is written on every
-# start rather than at install: a directory on this PVC can predate this container,
-# and the already-installed path above needs it too.
+# The sweep above only removes an unpinned build until `Update Plugins` runs again. Jellyfin skips
+# a plugin whose manifest carries `autoUpdate: false`, and keeps the value when it rewrites the
+# manifest. The flag defaults to TRUE, so it is written on every start rather than at install.
 meta_path = PLUGIN_DIR / "meta.json"
 if meta_path.is_file():
     meta = json.loads(meta_path.read_text())

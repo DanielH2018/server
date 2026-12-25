@@ -27,11 +27,8 @@ exclude-newer-package = { rumdl = false, shellcheck-py = false }
 # fetching one. CI's setup-uv reads this too.
 required-version = ">=0.13,<0.15"
 default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops only `dev`
-# DECIDED: no `compile-bytecode` here. uv applies it to the sync inside every `uv run`, which
-# then recompiles the venv and prints `Bytecode compiled N files` on each call. The explicit
-# syncs pass `--compile-bytecode` instead (checkout_sync.py, claude-clone-sync.sh, CI's setup
-# action), so a root importer of daniel-box's checkout or the agent clone still finds bytecode
-# the syncing user wrote. A session worktree's venv goes uncompiled.
+# DECIDED: no `compile-bytecode` here. uv applies it to the sync inside every `uv run`, which then
+# recompiles the venv on each call. The explicit syncs pass `--compile-bytecode` instead.
 
 # PyYAML ships no wheel for some interpreters, and a source build without libyaml's headers silently
 # falls back to the pure-Python parser.
@@ -304,12 +301,8 @@ cache = false
 [tool.ruff]
 # One minor behind `requires-python`: ruff supports py315 only in preview and warns on every run.
 target-version = "py314"
-# DECIDED: Markdown stays out of ruff's scope. ruff 0.16 began formatting Python code
-# blocks inside .md, which pulled every prose file in the repo into a gate whose stated
-# job is first-party Python — and its output mangles the plan docs, exploding readable
-# two-element dict keys across four lines. Excluding *.md holds the gate to the same
-# Python files ruff 0.15 covered; `uv run ruff format --check` prints the count, so
-# don't restate one here.
+# DECIDED: Markdown stays out of ruff's scope. ruff formats Python code blocks inside .md, and its
+# output spreads the dict keys of a plan doc over several lines.
 extend-exclude = [
   "*.md",
 ]
@@ -360,11 +353,6 @@ extend-exclude = [
 #   typing pass has annotated so far; the per-file-ignores glob below names them. A slice that
 #   annotates a tree adds it to that glob.
 #
-# DECIDED: BLE001 and ARG005 stay off. A lambda with an unused argument is a callback. The
-# blind excepts outside tests sit at boundaries built not to crash, which are the hooks, the
-# monitor-bridge checks and the byte-pinned karakeep script, and S110 and S112 already cover
-# the swallowing forms. (ADR-0040)
-#
 # DOCSTRING LAYOUT (D205/D415/D212/D209/D210) IS THE ONE EXCEPTION to "bug-catching rules only",
 # and it is a narrow one. Those five check the SHAPE of a docstring that already exists: a
 # one-line summary ending in `.`, `?` or `!`, a blank line, the body, and the closing quotes on
@@ -378,6 +366,10 @@ extend-exclude = [
 # API, non-trivial in size, or non-obvious in logic. Selecting them means writing docstrings
 # on mostly-trivial functions — a wider rule than the docstring-layout rules above, so it
 # needs its own argument.
+#
+# DECIDED: BLE001 and ARG005 stay off. A lambda with an unused argument is a callback, and the
+# blind excepts outside tests sit at boundaries built not to crash, such as the hooks and the
+# monitor-bridge checks. (ADR-0040)
 select = [
   "F", "E9", "E402", "E711", "E712", "E722", "B",
   "DTZ",

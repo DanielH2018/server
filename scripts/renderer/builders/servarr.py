@@ -215,10 +215,9 @@ def login_env(ctx: Context) -> list[Manifest]:
     from a trusted network. A request that carries the header from anywhere else gets the
     form, so without the third entry every client of Traefik does.
 
-    DECIDED: trust the pod network, where Traefik runs, and no wider range (operator,
-    2026-12-22, #12797). Traefik's pod address changes on every reschedule, so no narrower
-    range holds. It gives a pod nothing new: one that sends no header already skips the
-    form, and the app's caller fence is what keeps pods out.
+    DECIDED: trust the pod network, where Traefik runs, and no wider range, because Traefik's pod
+    address changes on every reschedule. It gives a pod nothing new: one that sends no header
+    already skips the form, and the app's caller fence keeps pods out.
     """
     prefix = ctx["container_item"]["name"].upper()
     return [
@@ -309,15 +308,12 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
         "resources": {
             "requests": {"cpu": "5m", "memory": "24Mi"},
             # Without a CPU limit the namespace LimitRange default of 2 CPUs applies.
-            # DECIDED: size this cap against the CFS quota per PERIOD, never against the
-            # average rate. The sidecar does all its work in one burst per scrape, so a 24h
-            # mean of ~0.5 millicores hides a burst that a per-period quota throttles. 100m
-            # is 10ms of CPU per 100ms period and sonarr's scrape costs 25-86ms, so it
-            # spills across 4-7 periods and is throttled. 500m is 50ms per period, so most
-            # sonarr scrapes fit in one. It is a limit, so an idle sidecar costs no more.
+            # Memory: twice the peak of lidarr's, because an OOM kill ends the container and takes
+            # the app out of its Service.
             #
-            # Memory: twice the 49Mi peak of lidarr's, because an OOM kill ends the container
-            # and takes the app out of its Service.
+            # DECIDED: size this cap against the CFS quota per PERIOD, never against the
+            # average rate, because the sidecar does all its work in one burst per scrape, which a
+            # small per-period quota throttles.
             "limits": {"cpu": "500m", "memory": "128Mi"},
         },
     }

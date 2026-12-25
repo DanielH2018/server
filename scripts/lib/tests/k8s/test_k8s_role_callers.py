@@ -18,7 +18,6 @@ from lib.k8s_role_callers import CannotNarrow
 # The helper roles: every role under k8s/roles/ that another role reaches and that has
 # no containers_list entry of its own. Named, not counted -- a rename or a moved template
 # leaves a count-based assertion passing over a map that lost the member it was checking.
-# cronjob-gate left the set when configarr and qbittorrent, its last callers, flipped to Flux.
 _HELPERS = frozenset(
     {
         "image-builder",

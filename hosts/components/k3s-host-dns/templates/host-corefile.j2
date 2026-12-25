@@ -28,21 +28,9 @@
     # coredns_proxy_request_duration_seconds_count{proxy_name="forward",to="..."} — NOT
     # coredns_forward_requests_total, which this build does not export.
     #
-    # DECIDED: the wildcard, rather than the node's own routable address. This line
-    # must not bind a specific address, because that depends on the address already being
-    # assigned when CoreDNS starts. When it is not, CoreDNS serves DNS on `bind 127.0.0.1`
-    # above, binds no metrics listener, and systemd reports the unit healthy with NRestarts=0;
-    # only a Prometheus target several layers away goes red, naming a connection refusal rather
-    # than a bind failure. A wildcard bind cannot fail that way, because
-    # it depends on no address being assigned first. The exposure is unchanged: UFW's INPUT is
-    # default-deny and component.yml opens this port only to the pod CIDR and the agent nodes.
-    #
-    # An `ExecStartPost` asserting the listener, so a
-    # missing one fails the unit, is deliberately NOT taken. The unit carries
-    # `Restart=always` because a clean exit is still a DNS outage, so a failing ExecStartPost
-    # would restart CoreDNS in a loop and turn a missing metrics listener into no DNS on this
-    # node. That trades a Medium fault for a worse one. Contradict this with a way to assert
-    # the listener that cannot take DNS down with it.
+    # DECIDED: the wildcard, rather than the node's own routable address. CoreDNS starts healthy
+    # with no metrics listener when the address it binds is not yet assigned. No ExecStartPost
+    # asserts the listener: under `Restart=always` a failing one would take the node's DNS down.
     prometheus 0.0.0.0:{{ k8s_node_dns_metrics_port }}
 
     errors

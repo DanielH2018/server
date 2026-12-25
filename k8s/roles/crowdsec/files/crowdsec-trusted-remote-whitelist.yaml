@@ -4,7 +4,7 @@ description: "Whitelist trusted remote clients (pinned VPN exits)"
 # and 403-bf and self-ban.
 # Trade-off: this also exempts anyone else exiting through the same IP, so keep entries /32 and
 # never widen to a provider range.
-# Exit IPs rotate: add the new one and redeploy traefik.
+# Exit IPs rotate: add the new one and merge.
 whitelist:
   reason: "Trusted remote — operator's pinned VPN exit(s)"
   ip:

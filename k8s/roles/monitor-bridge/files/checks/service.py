@@ -331,14 +331,12 @@ def with_ha_ban(cfg: Config, src: Sources, ok: bool, msg: str) -> CheckResult:
     Folded into this check rather than given its own: a ban is an HA fault, which is what this
     check already reports.
 
-    # DECIDED: fails OPEN on a Loki error rather than gating ha_heartbeat on Loki. A Loki gate
-    # would suppress the WHOLE check during a Loki outage, which would blind the real heartbeat
-    # — trading a live wedge-detector for a secondary arm is the wrong way round.
-    # The ban arm also skips down_streak: down_streak exists to ride out a transient, and a ban is
-    # a discrete event that either happened in the window or did not — a second cycle's confirmation
-    # would add nothing. Note this arm reports the ban EVENT, not the ban STATE: it self-clears
-    # HA_BAN_WINDOW after the ban is issued even though the entry survives in
-    # /config/ip_bans.yaml. See the HA_BAN_WINDOW comment for why that is the only signal available.
+    The ban arm skips down_streak, because a ban is a discrete event that a second cycle cannot
+    confirm. It reports the ban EVENT, not the ban STATE: it self-clears HA_BAN_WINDOW after the
+    ban, although the entry survives in /config/ip_bans.yaml.
+
+    DECIDED: fails OPEN on a Loki error rather than gating ha_heartbeat on Loki, because a Loki
+    gate would blind the real heartbeat during a Loki outage.
     """
     arms = [] if ok else ["heartbeat"]
     try:

@@ -14,12 +14,9 @@
 # DECIDED: chezmoi is pinned as its .tar.gz. Upstream publishes a bare binary for amd64 only,
 # and `member` names the file the builder installs from inside the archive.
 description: Pinned upstream binaries the homelab packages call by absolute path
-# DECIDED: the arm64 package ships only the tools the arm64 hosts' packages name (#8883).
-# daniel-pi is the smallest, and it takes no work the other two hosts could do: the full set is over
-# 119 MB to download and 349 MB to unpack onto its SD card at every publish. Every tool still pins
-# arm64 below, because hosts/bootstrap-host.sh embeds the nfpm and uv blocks.
-# scripts/renderer/tests/host/test_renderer_host_tools.py holds this list equal to the tools those
-# packages name.
+# Every tool still pins arm64 below, because hosts/bootstrap-host.sh embeds the nfpm and uv blocks.
+# DECIDED: the arm64 package ships only the tools the arm64 hosts' packages name, because the full
+# set is too large to unpack onto daniel-pi's SD card at every publish.
 tools_on:
   arm64: [node-exporter, sops]
 tools:

@@ -161,15 +161,11 @@ def _parse_volume_rows(raw: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
-# DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result. The bash
-# `2>/dev/null` shape, and `... if rc == 0 else []`, let the empty capture flow into the checks
-# and read an API-server timeout, a 500 or RBAC drift as "nothing errored, nothing is stale,
-# this tier has no volumes" — a green light over data nobody looked at, on the deadman for the
-# Longhorn backup plane. A reader that cannot see the cluster says so.
+# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors and
+# for the r2 volume set.
 #
-# The one thing that is NOT a failure is rc == 0 with empty output: that is the ordinary answer
-# for seven of the eight tier selectors and for the r2 volume set, and flagging it would
-# false-DOWN a healthy cluster on every tick.
+# DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty
+# result makes an API-server timeout or RBAC drift read as a healthy backup plane.
 def _fetch_text(problems: list[tuple[int, str]], what: str, *args: str) -> str | None:
     """Output of one kubectl fetch, or None having appended a problem naming `what` and the rc.
 
@@ -213,9 +209,8 @@ def _fetch_targets(problems: list[tuple[int, str]]) -> dict[str, dict] | None:
     """Every BackupTarget by name, from one list call, or None having appended a problem.
 
     DECIDED: a failed list, or a list that lacks a target, is a rank-1 problem and never a
-    disarm. A blank URL is the one deliberate disarm, and it can only be read off an object that
-    came back, because this reader is the deadman for the backup plane (failure class 3).
-    ADR-0007, *Consequences*, has the monitor's side.
+    disarm, because a blank URL, the one deliberate disarm, can only be read off an object that
+    came back. ADR-0007, *Consequences*, has the monitor's side.
     """
     items = _fetch_items(
         problems, "backup target list", "get", "backuptargets.longhorn.io", "-o", "json"

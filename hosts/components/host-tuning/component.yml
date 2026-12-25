@@ -4,15 +4,14 @@
 #   systemd-sysctl reads only the sysctl.d directories at boot, never /etc/sysctl.conf, and 90-
 #   sorts after every /usr/lib/sysctl.d file the distribution ships, so the file wins at boot and
 #   at every `sysctl --system`. The Pi's vm.swappiness and vm.page-cluster are pi-tuning's.
-# - The legacy entry deletes /etc/sysctl.conf, which held these keys as line-arm edits. procps
-#   marks it remove-on-upgrade on 26.04, so no package owns it.
+# - The legacy entry deletes /etc/sysctl.conf. procps marks it remove-on-upgrade on 26.04, so no
+#   package owns it.
 # - /etc/ufw/sysctl.conf is ufw's conffile. Ubuntu ships `log_martians=0` uncommented there, and
 #   ufw re-applies the file on every enable and reload, so both log_martians lines must read 1 in
 #   both files. Reconcile runs the line arm before the ufw arm for the same reason. The
 #   `rsyslog-filter` component drops the pod-to-pod martians this produces.
-# - /etc/login.defs is the `login.defs` package's conffile. The four edits keep the regexps of the
-#   lineinfile tasks they replace. No edit sets the password hash: pam_unix in
-#   /etc/pam.d/common-password picks it (yescrypt), so ENCRYPT_METHOD and its rounds stay as
+# - /etc/login.defs is the `login.defs` package's conffile. No edit sets the password hash: pam_unix
+#   in /etc/pam.d/common-password picks it (yescrypt), so ENCRYPT_METHOD and its rounds stay as
 #   the package ships them.
 # - journald's cap lands in a drop-in. The Pi's pi-tuning adds 60-homelab-pi.conf beside it, and
 #   that file wins where the two disagree. The `rsyslog-filter` component ships the info filter

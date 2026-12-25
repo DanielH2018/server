@@ -2,10 +2,8 @@
 # /etc/default/sysstat.
 #
 # /etc/default/sysstat belongs to no package (sysstat's postinst writes it), so it takes the line
-# arm with the lineinfile task's regexp. sysstat.service reads it on start, so a changed line
-# restarts the service. Both Debian packages enable their service on install, so the component
-# ships no enable link. The Pi's retention caps on /etc/sysstat/sysstat and /etc/logrotate.d/acct are
-# pi-tuning's.
+# arm. sysstat.service reads it on start, so a changed line restarts the service. Both Debian
+# packages enable their service on install, so the component ships no enable link.
 depends:
   - sysstat
   - acct
