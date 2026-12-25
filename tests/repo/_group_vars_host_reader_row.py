@@ -43,7 +43,7 @@ HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER = Census(
     ),
     files=lambda: list(_SHARED_VARS),
     offence=_unread_keys,
-    red=(Subject(_RED_FILE, "renovate_notify_host: daniel-box\n"),),
+    red=(Subject(_RED_FILE, "docs_refresh_host: daniel-box\n"),),
     green=(Subject(_RED_FILE, "ups_host: daniel-server\nunrelated: 1\n"),),
     must_find=frozenset(_SHARED_VARS),
 )

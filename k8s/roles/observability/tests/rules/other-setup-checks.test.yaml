@@ -126,22 +126,6 @@ tests:
                 /var/lib/node-exporter-textfile/etcd-restore-drill-list-only.prom.
               runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
       - eval_time: 900h
-        alertname: RenovateNotifyNotReporting
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: daniel-box
-              check: renovate-notify
-              origin: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the renovate notifier has not completed a run in 36 hours.'
-              description: >-
-                No renovate-notify verdict newer than 36 hours reached Prometheus from
-                daniel-box: the daily 13:00 timer did not fire or the run failed. Read
-                `systemctl status homelab-renovate-notify.timer` and `journalctl -u
-                homelab-renovate-notify`. This says nothing about Renovate itself.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatenotifynotreporting
-      - eval_time: 900h
         alertname: RenovateAgentNotReporting
         exp_alerts:
           - exp_labels:
@@ -590,53 +574,6 @@ tests:
     alert_rule_test:
       - eval_time: 193h
         alertname: EtcdRestoreDrillListOnlyNotReporting
-        exp_alerts: []
-  - interval: 1h
-    input_series:
-      - series: homelab_check_last_run_timestamp_seconds{check="renovate-notify", instance="daniel-box",
-          job="node", origin="daniel-box"}
-        values: 0+3600x46
-    alert_rule_test:
-      - eval_time: 37h
-        alertname: RenovateNotifyNotReporting
-        exp_alerts: []
-  - interval: 1h
-    input_series:
-      - series: homelab_check_last_run_timestamp_seconds{check="renovate-notify", instance="daniel-box",
-          job="node", origin="daniel-box"}
-        values: '0x46'
-    alert_rule_test:
-      - eval_time: 35h
-        alertname: RenovateNotifyNotReporting
-        exp_alerts: []
-      - eval_time: 37h
-        alertname: RenovateNotifyNotReporting
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: daniel-box
-              check: renovate-notify
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the renovate notifier has not completed a run in 36 hours.'
-              description: >-
-                No renovate-notify verdict newer than 36 hours reached Prometheus from
-                daniel-box: the daily 13:00 timer did not fire or the run failed. Read
-                `systemctl status homelab-renovate-notify.timer` and `journalctl -u
-                homelab-renovate-notify`. This says nothing about Renovate itself.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatenotifynotreporting
-  - interval: 1h
-    input_series:
-      - series: homelab_check_last_run_timestamp_seconds{check="renovate-notify", instance="daniel-box",
-          job="node", origin="daniel-box"}
-        values: '0x46'
-      - series: up{job="node", instance="daniel-box", origin="daniel-box"}
-        values: '0x46'
-    alert_rule_test:
-      - eval_time: 37h
-        alertname: RenovateNotifyNotReporting
         exp_alerts: []
   - interval: 1h
     input_series:

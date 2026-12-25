@@ -452,8 +452,8 @@ checks each gate suppresses.
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **all three** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`; `discord_alert_webhook`, which delivers the
-  `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
-  marker greens even when the POST fails); and `arr_discord_webhook_url`, which
+  `gitops-deploy` rollback alert AND every Renovate agent digest (the `renovate-agent`
+  verdict stays green even when the POST fails); and `arr_discord_webhook_url`, which
   Sonarr/Radarr/Prowlarr POST their own onHealthIssue alerts to through in-app Discord Connect (the config lives in the
   app DBs, and the Arr Queue check covers stuck downloads, not indexer or download-client
   health). The GitOps/Renovate and *arr webhooks have no Alertmanager backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A

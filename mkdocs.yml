@@ -107,8 +107,9 @@ plugins:
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
         game-stats-internals.md: services/games/game-stats-internals.md
         valheim-modding.md: services/games/valheim-modding.md
-        renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
-        services/renovate/renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
+        renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
+        services/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
+        repo/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
         renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         services/renovate/renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         break-glass.md: recovery/break-glass.md
@@ -341,7 +342,6 @@ nav:
       - Repo size: reference/size.md
       - Doc freshness: reference/freshness.md
       - Renovate:
-          - renovate-notify internals: repo/renovate/renovate-notify-internals.md
           - renovate-agent bounds and digest: repo/renovate/renovate-agent-bounds-and-digest.md
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md

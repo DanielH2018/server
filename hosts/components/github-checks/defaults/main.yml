@@ -79,7 +79,7 @@ github_update_restriction_rulesets:
     bypass: [RepositoryRole:5:always]
 
 # Daily, offset from the other daniel-box health crons. Rulesets change on a human cadence, and
-# the endpoint is rate-limited per source IP (60/hr unauthenticated, shared with renovate_notify),
+# the endpoint is rate-limited per source IP (60/hr unauthenticated, shared with every anonymous read here),
 # so this is a safety net rather than a control loop.
 github_ruleset_drift_cron_hour: "6"
 github_ruleset_drift_cron_minute: "40"

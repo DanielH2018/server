@@ -2,7 +2,7 @@
 
 ADR-0026 records the decision. The UPS secondary watchdog, the
 mkv attachment repair's heartbeat, the etcd restore drill with its egress-fence leg, daniel-box's weekly
-list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
+list-only etcd drill, and the renovate agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
 `other-setup-checks.yaml` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
@@ -354,7 +354,6 @@ def test_the_seed_writes_nothing_when_no_pass_was_stamped(tmp_path):
 
 
 UNITS = {
-    "renovate-notify": ("renovate-notify", "homelab-renovate-notify.service.j2", {}),
     "renovate-agent": ("renovate-agent", "homelab-renovate-agent.service.j2", {}),
 }
 
@@ -402,9 +401,7 @@ def test_a_renovate_unit_writes_success_one_with_its_tiles_deadline(tmp_path, ch
     assert _value(
         textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
     ) == str(EPOCH)
-    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == (
-        "129600" if check == "renovate-notify" else "100800"
-    )
+    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "100800"
 
 
 @pytest.mark.parametrize("check", sorted(UNITS))

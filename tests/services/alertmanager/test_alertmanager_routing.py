@@ -112,7 +112,7 @@ ROUTED = [
     ("log-pipeline.yaml", 6, set()),
     (
         "other-setup-checks.yaml",
-        15,
+        14,
         {
             "EtcdRestoreDrillFailed",
             "EtcdRestoreDrillNotReporting",

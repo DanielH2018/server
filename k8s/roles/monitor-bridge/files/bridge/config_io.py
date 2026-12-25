@@ -236,7 +236,7 @@ def io_config(
         # Empty URL disables the check; the streak hysteresis rides out a transient blip.
         DISCORD_WEBHOOK_URL=_env("DISCORD_WEBHOOK_URL"),
         # The GitOps/Renovate webhook is a SECOND independent hop: it delivers both the
-        # gitops-deploy rollback alert AND every renovate_notify manual-action digest, neither
+        # gitops-deploy rollback alert AND every Renovate agent digest, neither
         # via Alertmanager, so a rotated/revoked webhook here drops every digest silently.
         # Verify it too. Empty = not checked.
         DISCORD_GITOPS_WEBHOOK_URL=_env("DISCORD_GITOPS_WEBHOOK_URL"),

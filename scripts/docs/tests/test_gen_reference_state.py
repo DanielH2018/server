@@ -62,20 +62,6 @@ def test_unknown_cadence_reads_ok_when_it_has_ever_run():
     assert g.status_for(run, cadence=None, now=NOW) == "ok"
 
 
-# renovate_notify_run(): notified vs. checked-and-quiet
-
-
-def test_renovate_notify_with_no_fingerprint_reads_checked(tmp_path):
-    (tmp_path / "last_run").write_text(str(NOW.timestamp()))
-    assert g.renovate_notify_run(tmp_path).outcome == "checked, nothing new to notify"
-
-
-def test_renovate_notify_with_a_fingerprint_reads_notified(tmp_path):
-    (tmp_path / "last_run").write_text(str(NOW.timestamp()))
-    (tmp_path / "last_notified").write_text("abc123")
-    assert g.renovate_notify_run(tmp_path).outcome == "notified"
-
-
 # docs_refresh_run(): build-info.json
 
 
@@ -223,13 +209,12 @@ def test_live_defaults_still_carry_the_drill_cron_vars():
     assert g._k3s_default_var("k3s_etcd_restore_drill_cron") is not None
 
 
-def test_build_rows_on_the_live_tree_yields_at_least_five_named_loops():
+def test_build_rows_on_the_live_tree_yields_at_least_four_named_loops():
     rows = g.build_rows(tools=_NO_KUBECTL)
     names = {r["name"] for r in rows}
-    assert len(rows) >= 5
+    assert len(rows) >= 4
     assert names == {
         "renovate-agent",
-        "renovate-notify",
         "docs-refresh",
         "longhorn-restore-drill",
         "etcd-restore-drill",

@@ -500,8 +500,7 @@ mtail
 [Pp]repends
 supervisord
 
-# Terms from the renovate_notify page
-renovate_notify
+# Terms from the host component pages
 [Ss]andboxed
 [Uu]nwritable
 stdin
@@ -647,7 +646,7 @@ logfmt
 # Reviewer domain label (scripts/dev/findings_lib/issue_model.py DOMAINS)
 cicd
 
-# Renovate PR states (docs/repo/renovate/renovate-notify-internals.md, the autoclosed arm)
+# Renovate PR states (the Renovate docs and skill)
 [Aa]utoclosed?
 [Uu]nmerged
 

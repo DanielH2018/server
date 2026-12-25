@@ -1,6 +1,6 @@
 """The GitHub token lookup and the REST read every host GitHub reader shares.
 
-Used by checkout_sync.py, the builder, renovate_notify.py and the repo's await_ci.py and forge.
+Used by checkout_sync.py, the builder, renovate_dashboard.py and the repo's await_ci.py and forge.
 The ``host-lib`` component installs it once per host, at /usr/lib/homelab/github_rest.py. Stdlib
 only.
 
@@ -35,15 +35,14 @@ def github_token(source: Mapping[str, str], run: Callable) -> str | None:
     """A GitHub token for REST reads, or None to query anonymously.
 
     ``GH_TOKEN`` then ``GITHUB_TOKEN`` in ``source`` win, then ``gh auth token``. ``source`` is
-    wherever the caller keeps its settings: await_ci passes ``os.environ``, renovate_notify
-    its ``config.env``, checkout-sync and the builder their systemd credential. The gh CLI on
+    wherever the caller keeps its settings: await_ci passes ``os.environ``, checkout-sync and the builder their systemd credential. The gh CLI on
     daniel-box is logged in as the repo owner, and the callers that let it answer run as that
     user. The lookup is best-effort: a missing gh, an expired login, or a slow
     keyring all return None, and the caller queries anonymously.
 
     Why authenticate a read of a public repo. The anonymous limit is 60 requests/hour PER
     SOURCE IP, and every GitHub call from this host shares it: the tick's gate, ``await_ci.py``
-    during a landing, renovate_notify, the ruleset-drift cron. ``await_ci.py`` polls every 20s
+    during a landing, the hourly Renovate checks, the ruleset-drift cron. ``await_ci.py`` polls every 20s
     for up to land.sh's CI budget, which would be hundreds of polls of 2 or more requests each.
     When this returns None it makes at most 15 polls, at least 90s apart, and skips its
     descendant walk, which bounds a wait at 30 requests (``await_ci.ANONYMOUS_MAX_POLLS``).
@@ -133,13 +132,6 @@ def as_object_list(value: JsonValue, what: str) -> list[JsonObject]:
     if not isinstance(value, list):
         raise ValueError(f"{what}: expected a JSON array, got {type(value).__name__}")
     return [as_object(entry, f"{what}[{i}]") for i, entry in enumerate(value)]
-
-
-def as_int(value: JsonValue, what: str) -> int:
-    """``value`` as a JSON integer, or ``ValueError`` naming ``what`` and the type received."""
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise ValueError(f"{what}: expected an integer, got {type(value).__name__}")
-    return value
 
 
 def as_str(value: JsonValue, what: str) -> str:

@@ -28,7 +28,7 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
 
     The Alertmanager webhook is Alertmanager's `discord` receiver, the delivery hop for every
     alert; GitOps/Renovate's carries the
-    gitops-deploy rollback alert AND the renovate_notify digests (whose "alive" marker greens
+    gitops-deploy rollback alert AND the Renovate agent's digests (whose "alive" marker greens
     regardless of delivery); Arr's carries the *arr apps' own onHealthIssue alerts (direct POST from their
     in-app Discord Connect, config only in the app DBs). No other check reads any
     of them, so all three are verified together.

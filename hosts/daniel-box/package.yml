@@ -103,7 +103,6 @@ components:
   - k3s-host-checks
   - claude-code
   - sops
-  - renovate-notify
   - renovate-agent
   - t2-egress
   - mkv-attachment-repair

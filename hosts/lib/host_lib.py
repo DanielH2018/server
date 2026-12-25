@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared I/O-shell helpers for the host-run scripts.
 
-Used by the host components (checkout_sync.py, the builder, deploy_ui.py, renovate_notify.py,
+Used by the host components (checkout_sync.py, the builder, deploy_ui.py,
 the renovate agent, the triage poller and runner, the mkv attachment repair), by the repo's own
 tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host package installs it once,
 at /usr/lib/homelab/host_lib.py, through the ``host-lib`` component, and each importing script
@@ -267,8 +267,8 @@ def clamp_discord(content: str, limit: int = DISCORD_MAX) -> str:
     """``content`` verbatim when it fits ``limit``, else cut so it ENDS in the truncation marker.
 
     The marker is the reader's only way to tell a cut message from a complete one. Two caps
-    applying in sequence, as renovate_notify clamping to 1950 with this marker and then
-    discord_post cutting to 1900, slice the marker off every clamped digest.
+    applying in sequence, such as a caller clamping to 1950 with this marker before
+    discord_post cuts to 1900, slice the marker off every clamped message.
     """
     if len(content) <= limit:
         return content
@@ -421,7 +421,7 @@ def discord_post(
     ``marker`` (optional) is prepended to the posted message so the automation's output is
     self-identifying in a shared channel — the ``user_agent`` is a header-only marker Discord never
     renders. Every automation's Discord message should carry a stable ``<automation>:`` identifier,
-    either via this arg or baked into ``content`` (as gitops_deploy / renovate_notify already do).
+    either via this arg or baked into ``content`` (as the renovate agent's digest does).
 
     The posted message, ``marker`` included, goes through ``clamp_discord``, so an over-long
     message arrives cut to ``DISCORD_MAX`` and ending in the truncation marker.

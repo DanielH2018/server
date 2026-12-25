@@ -954,17 +954,6 @@ daniel-server, so the monthly drill's egress fence went unmeasured.
 - Then read the `etcd-restore-drill-egress-fence` file in `/var/lib/node-exporter-textfile/` on
   daniel-server.
 
-### `RenovateNotifyNotReporting`
-
-No `renovate-notify` verdict newer than 36 hours reached Prometheus from daniel-box, so the
-daily notifier has not completed a run.
-
-- Either the daily 13:00 timer did not fire or the run failed.
-- A failed run has already posted to Discord through `OnFailure`.
-- The alert says nothing about Renovate itself.
-- Read `systemctl status homelab-renovate-notify.timer` and `journalctl -u
-  homelab-renovate-notify` on daniel-box.
-
 ### `RenovateAgentLandsNothing`
 
 The newest 14 or more Renovate agent sessions in a row landed no PR, so the agent spends a session a

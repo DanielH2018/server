@@ -299,8 +299,6 @@ ROWS = (
         shell("hypervisor", "etcd-restore-drill-vm.sh.j2", **B4), ON_SERVER),
     Row(OTHER, "EtcdRestoreDrillListOnlyNotReporting", "etcd-restore-drill-list-only",
         packaged_unit(BOX, f"{SYSTEMD}/homelab-etcd-restore-drill.service"), ON_BOX),
-    Row(OTHER, "RenovateNotifyNotReporting", "renovate-notify",
-        unit("renovate-notify", "homelab-renovate-notify.service.j2"), ON_BOX),
     Row(OTHER, "RenovateAgentNotReporting", "renovate-agent",
         unit("renovate-agent", "homelab-renovate-agent.service.j2"), ON_BOX),
     *(

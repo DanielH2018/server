@@ -4,7 +4,7 @@ Working-out moved off `hosts/components/renovate-agent/CLAUDE.md` (#2995), which
 reads on every touch of the unattended agent. The role doc keeps the arming procedure and the
 autonomous-role contract; this page keeps the modules `files/` ships, the lander, the session's
 own identity and the arming checklist, the four bounds and why each is the var it is, where the
-session works, what the Discord digest measures, and the exit codes behind the alive verdict. `docs/repo/renovate/renovate-notify-internals.md` is the sibling page for the reporting half.
+session works, what the Discord digest measures, and the exit codes behind the alive verdict.
 
 ## The modules `files/` ships
 
@@ -25,7 +25,8 @@ session works, what the Discord digest measures, and the exit codes behind the a
   digest-only and routine exceptions, the branch-pusher check and the soak-status check.
 - `renovate_identity.py`, which the `host-lib` component installs from `hosts/lib/` — Renovate's two GitHub logins,
   `app/renovate` and `renovate[bot]`. The census, the author check in `land_renovate_pr.py`
-  and both floor checks read them there, as `hosts/components/renovate-notify/` does.
+  and both floor checks read them there, as `renovate_dashboard.py` in the `github-checks`
+  component does.
 - `ci_verdict.py`, which the `host-lib` component installs from `hosts/lib/` — `CommitStatus`, the parsed commit status the
   lander hands the soak-status check, and `ci_verdict`, which grades a rebuilt head's CI.
 

@@ -22,16 +22,13 @@ A daily timer runs this same skill unattended where it is armed —
 
 `gh pr list` cannot see an update Renovate detected but never raised. Those sit in the
 Dependency Dashboard's **Pending Status Checks** section (issue #3), and they are supposed to
-leave it within their `minimumReleaseAge` — 3 days for a digest bump, 7 for a version one
-(`hosts/components/renovate-notify/files/pending_logic.py:DIGEST_SOAK_DAYS`, `hosts/components/renovate-notify/files/pending_logic.py:VERSION_SOAK_DAYS`). The
-one exception is the nginx alpine digests (`nginx`, `nginx/nginx-unprivileged`), which soak
+leave it within the `minimumReleaseAge` that `renovate.json` sets: 3 days for a digest bump, 7
+for a version one. The one exception is the nginx alpine digests (`nginx`, `nginx/nginx-unprivileged`), which soak
 1 day (the `nginx-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`): upstream re-pushes those tags about every 3.6 days, and a 3-day soak restarted on each
-re-push left an automerge window the daily Renovate run usually missed. `renovate-notify`
-measures those two rows against the 1-day soak (`hosts/components/renovate-notify/files/pending_logic.py:FAST_DIGEST_SOAK_DAYS`), so their stuck
-threshold is 8 days, not 10.
+re-push left an automerge window the daily Renovate run usually missed.
 A digest with no release timestamp skips the soak entirely. Only Docker Hub returns a
 timestamp, and only for a tag that names a version. So a GHCR or lscr.io digest, or a digest on
-`latest`, `alpine` or `jvm-stable`, has none. The k8s digest rule sets
+`latest` or `alpine`, has none. The k8s digest rule sets
 `minimumReleaseAgeBehaviour: timestamp-optional`, so Renovate raises those at once
 (the `no-timestamp-` digest rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Without it
 they sit in Pending Status Checks indefinitely. A version bump on GHCR, lscr.io or gcr.io has
@@ -40,9 +37,7 @@ patch bumps
 (the `no-timestamp-` version rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Such a bump raises on its first run with no soak; a Docker Hub version
 bump keeps its 7 days.
 
-`renovate-notify` measures each item's continuous dwell in that section and posts a Discord
-digest naming any that passes its soak plus a 7-day grace (`hosts/components/renovate-notify/files/pending_logic.py:PENDING_GRACE_DAYS`). To see the section without waiting
-for the digest:
+**No job measures how long an item has waited there, so read the section on every pass:**
 
 ```bash
 gh issue view 3 --json body -q .body | sed -n '/## Pending Status Checks/,/^## /p'
@@ -52,8 +47,8 @@ gh issue view 3 --json body -q .body | sed -n '/## Pending Status Checks/,/^## /
 the PR, but it does not end the soak. Whatever holds the item in Pending Status Checks also
 holds the forced PR at `renovate/stability-days: pending`, so the PR cannot land.
 
-**Report a stuck item instead.** Name its branch, its dwell and its soak in your summary, and
-check it against the no-release-timestamp cause above. Re-push churn is not the general cause:
+**Report a stuck item instead.** Name its branch, its soak and how long it has waited, as far as
+you can show that, in your summary, and check it against the no-release-timestamp cause above. Re-push churn is not the general cause:
 images whose digests are 4 to 13 days old still read as pending. Renovate runs here as the Mend hosted app, whose run log lives
 on developer.mend.io and is not readable from a session.
 
@@ -332,9 +327,9 @@ the skill's verdict table says what to do with the line each prints.
 
 ## 8. Census the branches no PR and no dashboard entry speaks for
 
-A `renovate/*` branch can outlive the PR that carried it, and no arm of `renovate-notify`
-reports it: the notifier reads open PRs and the Dependency Dashboard, and an orphan branch is
-in neither. Census it here.
+A `renovate/*` branch can outlive the PR that carried it, and nothing else
+reports it: an orphan branch is neither an open PR nor in the Dependency Dashboard. Census it
+here.
 
 ```bash
 uv run python scripts/dev/renovate_branch_sweep.py            # the orphan list, report only

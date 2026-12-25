@@ -117,7 +117,7 @@ Three paths reach GitHub from a host, and each already has one owner.
 |---|---|---|
 | A read from a session's shell | `ghread`, the one GitHub shim, shipped by the dotfiles repo | every session, with no permission prompt |
 | A `gh` call from a repo Python tool | `scripts/lib/gh.py` | `findings.py`, fan-out, `land_lib`, the probes. The `git-and-gh-go-through-lib` census row in `tests/repo/census_rows/test_census_rows_python.py` refuses a bare `["gh", …]` elsewhere. |
-| A REST read with no `gh` | `hosts/lib/github_rest.py:github_get` | `await_ci.py`, checkout-sync, the builder, `renovate-notify`. `forge.py`'s `GitHub` client sends through its own transport and records through `github_rest.count_github_call`. |
+| A REST read with no `gh` | `hosts/lib/github_rest.py:github_get` | `await_ci.py`, checkout-sync, the builder, `renovate_dashboard.py`. `forge.py`'s `GitHub` client sends through its own transport and records through `github_rest.count_github_call`. |
 
 **The design adds no shim.** The operator ruled on 2026-11-14 that GitHub gets one shim, and
 `ghread` is it. The budget is a library that those three owners call.
@@ -353,7 +353,7 @@ with time are still joined, because no sample names a token's owner. An anonymou
 recorded. `github_rest` loads the module from `/usr/lib/homelab/gh_quota.py` by path,
 because a component's copy sits beside its own script, where a bare import cannot find the
 module. A host without the gh-quota component therefore records nothing.
-`homelab-builder.service` and `homelab-renovate-notify.service` list `/var/lib/gh-quota` in
+`homelab-builder.service` and `homelab-renovate-dashboard.service` list `/var/lib/gh-quota` in
 their `ReadWritePaths=`, because their sandboxes would otherwise refuse the write
 (`hosts/lib/tests/host_lib/test_github_rest.py::test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledger`).
 
