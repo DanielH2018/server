@@ -223,10 +223,11 @@ ROWS = (
         reason=(
             "A per-workload NetworkPolicy of one TCP port admitting same-namespace `app:` "
             "callers belongs on its containers_list entry as `netpol_from`/`netpol_fences`, "
-            "where the callers builder renders it. Every hand-written one in netpol-baseline's "
-            "builder files is of another shape, and a `# DECIDED:` comment in its function says "
-            "which (#3701). A new one either moves onto the entry or carries that marker, so "
-            "the next census does not have to re-derive it."
+            "where the callers builder renders it (`edge.networkpolicy`). That builder stays at "
+            "this one shape rather than growing to absorb another. Every hand-written one in "
+            "netpol-baseline's builder files is of another shape, and a `# DECIDED:` comment in "
+            "its function says which (#3701). A new one either moves onto the entry or carries "
+            "that marker, so the next census does not have to re-derive it."
         ),
         # The callers loop is the model itself, and the homelab baseline is not a per-workload fence.
         files=lambda: tracked(

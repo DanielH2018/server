@@ -70,7 +70,7 @@ tighter or looser allow-list than the baseline
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container
   dials the probe's legs through `flux_job_connect`. Both read the same
-  `netpol_baseline_probe_active` table. The function's docstring carries the caller census and the
+  `netpol_baseline_probe_active` table. The function's docstring carries the
   `DECIDED:` notes on the digest and the initContainer.
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
   runs the Job census over its render.

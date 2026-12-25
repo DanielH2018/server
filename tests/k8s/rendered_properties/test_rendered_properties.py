@@ -7,13 +7,8 @@ rather than in its own file. A row over a second render takes a `source` that re
 run and yields one subject per join, as `_prepull_property_rows.py` does. One that needs a long
 exemption list keeps a file (`test_container_security_context.py` is the example).
 
-Rows grouped by subject live in
-`_config_property_rows.py`, `_workload_property_rows.py`, `_image_property_rows.py`,
-`_scrape_property_rows.py`, `_edge_property_rows.py`, `_rbac_property_rows.py`,
-`_telemetry_property_rows.py`, `_security_property_rows.py`,
-`_volume_property_rows.py`, `_read_only_path_property_rows.py`, `_restart_property_rows.py` and
-`_memory_property_rows.py`, and run
-here with the rest.
+Rows grouped by subject live in the `_*_property_rows.py` files beside this one, and run here
+with the rest.
 `_prepull_property_rows.py` holds the rows over a second render, the Flux cluster render of
 every role that sets `flux_prepull_timeout`.
 
@@ -30,6 +25,7 @@ import pytest
 from _arr_auth_property_rows import ARR_AUTH_PROPERTIES
 from _config_property_rows import CONFIG_PROPERTIES
 from _edge_property_rows import EDGE_PROPERTIES
+from _fence_property_rows import FENCE_PROPERTIES
 from _helpers import REPO, rollout_timeout_s
 from _image_property_rows import IMAGE_PROPERTIES
 from _k8s_render import pod_spec
@@ -320,6 +316,7 @@ PROPERTIES = (
     + WORKLOAD_PROPERTIES
     + IMAGE_PROPERTIES
     + SCRAPE_PROPERTIES
+    + FENCE_PROPERTIES
     + EDGE_PROPERTIES
     + MONITORING_PROPERTIES
     + PORT_PROPERTIES
