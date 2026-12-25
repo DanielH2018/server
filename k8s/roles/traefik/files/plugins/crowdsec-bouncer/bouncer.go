@@ -539,8 +539,19 @@ func (bouncer *Bouncer) handleNextServeHTTP(rw http.ResponseWriter, req *http.Re
 			http.NotFound(rw, req)
 			return
 		}
+		bouncer.enableFullDuplex(rw)
 	}
 	bouncer.next.ServeHTTP(rw, req)
+}
+
+// enableFullDuplex stops net/http from draining the HTTP/1 body appsecQuery started reading once the response starts (#466).
+func (bouncer *Bouncer) enableFullDuplex(rw http.ResponseWriter) {
+	if bouncer.appsecBodyLimit <= 0 {
+		return
+	}
+	if err := http.NewResponseController(rw).EnableFullDuplex(); err != nil {
+		bouncer.log.Debug("handleNextServeHTTP:enableFullDuplex " + err.Error())
+	}
 }
 
 func (bouncer *Bouncer) isAppsecExcluded(req *http.Request, remoteIP string) bool {
@@ -796,17 +807,28 @@ func handleStreamCache(bouncer *Bouncer) error {
 	if err != nil {
 		return fmt.Errorf("handleStreamCache:parseBody %w", err)
 	}
+	// Key decisions by canonical IP like ip.GetRemoteIP, and keep non-IP values such as Ranges out of the cache.
 	for _, decision := range stream.Deleted {
-		if bouncer.remediationValue(decision.Type) != "" {
-			bouncer.cacheClient.Delete(decision.Value)
+		key := ip.Canonical(decision.Value)
+		if key != "" && bouncer.remediationValue(decision.Type) != "" {
+			bouncer.cacheClient.Delete(key)
 		}
 	}
+	skipped := 0
 	for _, decision := range stream.New {
+		key := ip.Canonical(decision.Value)
+		if key == "" {
+			skipped++
+			continue
+		}
 		duration, err := time.ParseDuration(decision.Duration)
 		value := bouncer.remediationValue(decision.Type)
 		if err == nil && value != "" {
-			bouncer.cacheClient.Set(decision.Value, value, int64(duration.Seconds()))
+			bouncer.cacheClient.Set(key, value, int64(duration.Seconds()))
 		}
+	}
+	if skipped > 0 {
+		bouncer.log.Info(fmt.Sprintf("handleStreamCache:skipped %d decisions whose value is not an IP", skipped))
 	}
 	bouncer.log.Debug("handleStreamCache:updated")
 	isCrowdsecStreamStartup = false
@@ -918,9 +940,14 @@ func appsecQuery(bouncer *Bouncer, ip string, httpReq *http.Request) (*AppSecRes
 		if err != nil {
 			return nil, fmt.Errorf("%w %w", errAppsecGetBody, err)
 		}
-		// Conserve body intact after reading it for other middlewares and service.
-		// Both readers share the one buffer: neither writes to it.
-		httpReq.Body = io.NopCloser(io.MultiReader(bytes.NewReader(bodyBytes), httpReq.Body))
+		// Restore the body; both readers only read bodyBytes. Below the limit LimitReader
+		// hit EOF, so bodyBytes replaces the original Body, which net/http may close once
+		// the response starts (#466); at the limit, the tail is still in the original Body.
+		if int64(len(bodyBytes)) < bouncer.appsecBodyLimit {
+			httpReq.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+		} else {
+			httpReq.Body = io.NopCloser(io.MultiReader(bytes.NewReader(bodyBytes), httpReq.Body))
+		}
 		req, _ = http.NewRequest(http.MethodPost, routeURL.String(), bytes.NewReader(bodyBytes))
 	default:
 		req, _ = http.NewRequest(http.MethodGet, routeURL.String(), nil)
