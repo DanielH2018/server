@@ -167,7 +167,6 @@ def test_run_fails_closed_when_shellcheck_missing():
 
 
 def test_run_writes_its_rendered_scripts_on_disk(tmp_path):
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
     log = tmp_path / "linted"
     tools = fake_bin(tmp_path, shellcheck=f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
     v.run(lambda _line: None, which=lambda _name: str(tools / "shellcheck"))

@@ -84,9 +84,20 @@ unavailable until the new pod is up. **To sign everyone out, rotate `authelia_se
 encrypts the stored sessions; a redis restart no longer does it.
 
 **The rollback lever is `authelia_k8s_redis_sessions: false` plus a redeploy.** Authelia goes
-back to memory sessions; the redis Deployment, Service and claim stay applied but unused, because
-`kubectl apply` does not prune. Turning it off signs everyone out once. Turning it back on signs
-out whoever signed in while it was off.
+back to memory sessions. Flux deletes the redis Deployment, Service, NetworkPolicy and Secret,
+and keeps only the claim, which carries `prune: disabled`. The commit that flips the lever needs
+these lines, or CI and `promote` refuse it
+([Removing an object on purpose](../deploy/flux-deploy-plane.md#removing-an-object-on-purpose)):
+
+```text
+Removes-Object: Deployment/homelab/authelia-redis
+Removes-Object: Service/homelab/authelia-redis
+Removes-Object: NetworkPolicy/homelab/authelia-redis
+Removes-Object: Secret/homelab/authelia-redis
+```
+
+Turning it off signs everyone out once. Turning it back on signs out whoever signed in while it
+was off.
 
 **An unreachable redis at boot used to crashloop the portal, and the `wait-for-redis` init
 container is what stops it.** If redis is unreachable at boot Authelia retries the session

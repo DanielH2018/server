@@ -12,7 +12,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from _review_fakes import PR, Killed, _finding, _pipeline, _report, kill_in
+from _review_fakes import (
+    PR,
+    Killed,
+    _finding,
+    _pipeline,
+    _report,
+    kill_in,
+    saved_review,
+)
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST, REVIEW_RUNTIME_MAX_S
 from dev.fanout_lib.review.review_land import LAND_MARGIN_S
@@ -177,7 +185,10 @@ def test_a_resume_that_pushes_no_new_head_is_not_reviewed_or_landed_again(
 def _ended(tmp_path, **kwargs):
     """A batch whose unit has ended, with its first session on disk and a resolution to come."""
     reports = [_report(f"Rebased onto master. {PR}"), CLEAN]
-    pipeline, run = _pipeline(tmp_path, reports, **kwargs)
+    pipeline, run = _pipeline(tmp_path, reports, heads=("bbb",), **kwargs)
+    # The last review read `aaa`, and the resolution leaves the worktree at `bbb`.
+    run.given.append("aaa")
+    saved_review(tmp_path, "aaa")
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     run.conflicts = FILES
@@ -211,10 +222,8 @@ def test_a_resumed_unit_resumes_the_first_session_for_the_conflict_place_resume_
 def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
     tmp_path, why
 ):
-    pipeline, run = _ended(tmp_path, heads=("bbb",))
-    run.given.append("aaa")
+    pipeline, run = _ended(tmp_path)
     state = tmp_path / "state"
-    state.mkdir()
     saved = {"head": "aaa", "blocker": "needs input: the first hold.", **why}
     (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
@@ -272,8 +281,7 @@ def test_a_pr_killed_in_its_landing_after_a_clean_review_is_resumed(tmp_path):
     first.run = killed_in_landing
     with pytest.raises(Killed):
         first.run_all()
-    second, run = _ended(tmp_path, heads=("bbb",))
-    run.given.append("aaa")
+    second, run = _ended(tmp_path)
     final = review_unit.run(second, [RESUME_FLAG])
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
     assert len(_landings(run)) == 1
@@ -338,12 +346,10 @@ def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path)
 def test_a_resumed_pr_with_an_open_question_names_the_operator_step_not_land_sh(
     tmp_path,
 ):
-    pipeline, run = _ended(tmp_path, host="daniel-server", heads=("bbb",))
+    pipeline, run = _ended(tmp_path, host="daniel-server")
     run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
     state = tmp_path / "state"
-    state.mkdir()
     saved = {"head": "aaa", "operator_ask": "Rule on the grant."}
-    run.given.append("aaa")
     (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: pass its operator step to the operator")

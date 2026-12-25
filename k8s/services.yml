@@ -332,9 +332,6 @@ containers_list:
     hostname: "n8n"
     port: 5678
     auth_tier: two_factor  # arbitrary workflow execution
-    # Webhook callers have no session. The trailing slash keeps /webhook-test/ out.
-    bridge_bypass_prefixes:
-      - /webhook/
 
   # DECIDED: mosquitto-data stays out of the daily R2 tier (#3389). It holds retained
   # messages and QoS session state the three clients republish on reconnect, on the

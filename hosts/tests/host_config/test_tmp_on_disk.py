@@ -12,7 +12,7 @@ from lib.proc_testing import run
 MOUNT_DROP_IN = "/usr/lib/systemd/system/tmp.mount.d/50-homelab-tmp-on-disk.conf"
 SETUP_DROP_IN = "/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/50-homelab-tmp-on-disk.conf"
 EMPTY = "/usr/lib/homelab/tmp-empty.conf"
-NODES = ("daniel-server",)
+NODES = ("daniel-box", "daniel-server")
 
 
 @pytest.mark.parametrize("host", NODES)

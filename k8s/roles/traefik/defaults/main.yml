@@ -122,13 +122,13 @@ image_builder_uses: [crowdsec]
 # start. After a version bump, refresh the copy; CI fails until the two agree:
 #   uv run python scripts/dev/vendor_manifest.py traefik
 # renovate: datasource=github-releases depName=maxlerebourg/crowdsec-bouncer-traefik-plugin
-traefik_k8s_bouncer_plugin_version: v1.8.4
+traefik_k8s_bouncer_plugin_version: v1.8.5
 traefik_k8s_bouncer_plugin_module: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
 traefik_k8s_vendored_plugins:
   - name: crowdsec-bouncer
     url: "https://{{ traefik_k8s_bouncer_plugin_module }}/archive/refs/tags/{{ traefik_k8s_bouncer_plugin_version }}.tar.gz"
-    fetched_url: "https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/archive/refs/tags/v1.8.4.tar.gz"
-    tree_sha256: "6fe70c2dfbdb8a7f9d25984f2e057fca2ed185abf6035ab9bf45e6ddcaeafee6"
+    fetched_url: "https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/archive/refs/tags/v1.8.5.tar.gz"
+    tree_sha256: "8680d9eaef6da5f35b2f4bc6fea773d57a8721683403c2bed9befd7dcbd346d8"
 
 # In-repo local plugin, no version to pin. The name and module must agree with the manifest's
 # `import`; tests/k8s/edge/test_traefik_local_plugins.py checks them.

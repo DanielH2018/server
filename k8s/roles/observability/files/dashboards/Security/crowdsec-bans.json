@@ -1,0 +1,275 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Every address CrowdSec banned, newest first: the address, its country, the rule it broke and how long the ban lasts. The lines are the CrowdSec engine's own log, kept for 744 hours (31 days) in the homelab Loki. The ban that crowdsec-verify places on daniel-pi to test the edge is left out.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "bf4q19tuivta8e"
+      },
+      "description": "One address can be banned for several reasons, and each counts once here.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "sum(count_over_time({container=\"crowdsec\"} |= \" ban on \" != \"crowdsec-verify\" [$__range]))",
+          "legendFormat": "bans",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Bans in the range",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "bf4q19tuivta8e"
+      },
+      "description": "The address, its country, the CrowdSec rule and the length of the ban.",
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "id": 2,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "{container=\"crowdsec\"} |= \" ban on \" != \"crowdsec-verify\" | regexp `\\) (?P<reason>.+) by ip (?P<ip>\\S+)(?: \\((?P<country>[A-Z]{2})/(?P<asn>\\d+)\\))? : (?P<length>\\S+) ban on ` | line_format \"{{ .ip }}  {{ .country }}  {{ .reason }}  {{ .length }}\"",
+          "maxLines": 1000,
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Bans, newest first",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "bf4q19tuivta8e"
+      },
+      "description": "How often each CrowdSec rule caused a ban in the time range.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "id": 3,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Bans"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "sum by (reason) (count_over_time({container=\"crowdsec\"} |= \" ban on \" != \"crowdsec-verify\" | regexp `\\) (?P<reason>.+) by ip (?P<ip>\\S+)(?: \\((?P<country>[A-Z]{2})/(?P<asn>\\d+)\\))? : (?P<length>\\S+) ban on ` [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Bans by rule",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 1,
+              "reason": 0
+            },
+            "renameByName": {
+              "Value #A": "Bans",
+              "reason": "Rule"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "bf4q19tuivta8e"
+      },
+      "description": "The 20 addresses with the most bans in the time range.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Bans"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "topk(20, sum by (ip, country) (count_over_time({container=\"crowdsec\"} |= \" ban on \" != \"crowdsec-verify\" | regexp `\\) (?P<reason>.+) by ip (?P<ip>\\S+)(?: \\((?P<country>[A-Z]{2})/(?P<asn>\\d+)\\))? : (?P<length>\\S+) ban on ` [$__range])))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Most banned addresses",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 2,
+              "country": 1,
+              "ip": 0
+            },
+            "renameByName": {
+              "Value #A": "Bans",
+              "country": "Country",
+              "ip": "Address"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "crowdsec"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "CrowdSec bans",
+  "uid": "crowdsec-bans",
+  "version": 1
+}

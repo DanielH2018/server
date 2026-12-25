@@ -188,10 +188,9 @@ other label and so would pass that check while still breaking:
 
 ### Rollback is a variable, never a deletion
 
-`kubectl delete` is denied and `kubectl apply` does not prune, so **removing the template
-leaves the live policy enforcing** (the repo's own orphaned-objects finding). The policy is
-therefore *always* rendered, and `netpol_baseline_enforced: false` renders a permissive
-body. Rollback is a one-line var flip plus a deploy.
+Flux applies this role with `prune: true`, so **Flux deletes a policy dropped from the
+render**. The policy is therefore *always* rendered, and `netpol_baseline_enforced: false`
+renders a permissive body. Rollback is a one-line var flip plus a deploy.
 
 The two shapes are exact inverses and are the easiest thing here to get backwards:
 

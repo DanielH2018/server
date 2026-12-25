@@ -45,6 +45,7 @@ REQUIRED_VARS = frozenset(
     {
         "claude_code_fleet_slice",
         "claude_code_fleet_memory_high",
+        "claude_code_fleet_memory_max",
         "claude_code_fleet_swap_max",
         "claude_code_rc_memory_high",
         "claude_code_rc_memory_swap_max",
@@ -141,13 +142,22 @@ def test_parent_cap_does_not_render_a_plane_variable() -> None:
     )
 
 
-def test_parent_cap_sets_no_memory_max() -> None:
-    """MemoryMax on the parent would OOM-kill every login session and the RC host at once,
-    including the SSH connection running the deploy. Same decision as both planes."""
-    assert "MemoryMax=" not in render(FLEET_CONF), (
-        "MemoryMax on the shared parent kills the whole fleet on one runaway session; "
-        "MemoryHigh throttles instead"
+def test_the_soft_bound_sits_under_the_hard_one(defaults: dict[str, object]) -> None:
+    """At or above it, page cache alone reaches the hard limit and ClaudeCgroupMemoryEvent fires."""
+    assert to_bytes(defaults["claude_code_fleet_memory_high"]) < to_bytes(
+        defaults["claude_code_fleet_memory_max"]
     )
+
+
+@pytest.mark.parametrize(
+    ("host", "limit"), [("daniel-box", "14G"), ("daniel-server", "infinity")]
+)
+def test_only_daniel_box_has_a_hard_limit(host: str, limit: str) -> None:
+    from renderer.renderer_lib import host as host_mode
+
+    drop_in = "/usr/lib/systemd/system/user.slice.d/homelab-claude-fleet-caps.conf"
+    text = host_mode.render_host(host).files[drop_in][0].decode()
+    assert re.findall(r"^MemoryMax=(.*)$", text, re.M) == [limit]
 
 
 def test_every_plane_cap_is_within_the_fleet_bound(defaults: dict[str, object]) -> None:

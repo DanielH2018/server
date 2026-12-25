@@ -131,7 +131,7 @@ def setup(tmp_path):
     (operator / ".local/share/uv/tools/prek/bin").mkdir(parents=True)
     write_exec(operator / ".local/share/uv/tools/prek/bin/prek", "true\n")
     guard = operator / ".local/share/claude-guard/claude_guard"
-    guard.mkdir(parents=True)
+    write_exec(guard / "core/shfmt", "true\n")
     (guard / "rules.py").write_text("x = 1\n")
     worktree = operator / ".local/share/claude-worktree"
     worktree.mkdir(parents=True)
@@ -178,7 +178,8 @@ def test_the_controller_runs_every_write_into_its_trees(
     tools, clone = trees["tools"], trees["clone"]
     writes = [
         *(
-            ("renovate-agent-ctl", rf"cp -RT --remove-destination \S+ {tools}/{rel}")
+            ("renovate-agent-ctl", rf"{command} {tools}/{rel}")
+            for command in ("rm -rf", r"cp -RT \S+")
             for rel in (
                 ".local/bin/uv",
                 ".local/bin/uvx",

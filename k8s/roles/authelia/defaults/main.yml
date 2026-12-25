@@ -25,7 +25,7 @@ authelia_k8s_manage_crowdsec: true
 
 # False for a cluster with no OIDC client: the block would demand four credentials it has no use
 # for.
-# It gates the config block only, not forward-auth, sessions or users.
+# It gates the config block and the signing-key Secret, not forward-auth, sessions or users.
 authelia_k8s_manage_oidc: true
 
 # The `vault-mcp` OIDC client, its authorization policy and its lifespan. False cuts claude.ai's

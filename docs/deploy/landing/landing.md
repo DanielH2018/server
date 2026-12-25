@@ -115,8 +115,7 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing runs, only that landing writes the PR's verdict, state record and annotation, because
   the landing that started it cannot tell whether the PR merged. A stopped landing
   records the exit code 128 plus the signal's number and a `land: stopped by` line
-  (`detach.until_stopped`). The worktree is not under `/tmp`, because on daniel-box `/tmp` is a tmpfs
-  and each 353 MB checkout held RAM. A landing killed outright leaves its worktree behind,
+  (`detach.until_stopped`). A landing killed outright leaves its worktree behind,
   and the next fresh landing removes every worktree whose `flock` no process holds. The
   re-run before the merge, the hand-off after it
   and a handed-over turn all use these mechanics (`land_lib/fresh.py`). The flag skips the
