@@ -13,7 +13,7 @@ finding and why the prefs plane is shaped this way.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
 - **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
   (`k8s_wireguard_image`)
-- **Route:** `qbittorrent.<domain>` · `qbittorrent.local.<domain>`, Authelia one_factor
+- **Route:** `qbittorrent.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
 <!-- /generated_from -->
