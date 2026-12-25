@@ -207,8 +207,7 @@ and the bedtime/wake routines that drive them.
   level set by hand (*A level set by hand wins over the wake light* below); `natural`/`off` are
   pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
-  `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
-  `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
+  `bedroom_fan_set` is `auto`→`apply_fan` / `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
   `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
   `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
@@ -367,8 +366,7 @@ and the bedtime/wake routines that drive them.
   **`trigger.to_state.context.user_id is not none`**. Google Assistant, the dashboard and the
   companion app set a `user_id`; none of the automations do. `parent_id is none` cannot tell the
   two apart: an automation started by an MQTT, time or time_pattern trigger runs in a root
-  context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The same
-  `user_id` gate guards `bedroom_sleep_mode_fan`. The known miss is a light change made outside HA
+  context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The known miss is a light change made outside HA
   (the Z2M frontend, a direct Zigbee bind), which carries no `user_id`; no such bind exists.
   `bedroom_fan_manual_detect` keeps its `parent_id` test, because the DREO RF remote has no
   `user_id` and its expected-level check covers the self-echo. A `from_state` unavailable/unknown

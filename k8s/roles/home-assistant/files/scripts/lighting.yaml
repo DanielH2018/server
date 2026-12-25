@@ -180,13 +180,13 @@ bedroom_exit_sleep:
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom
 
-# Shared by bedroom_morning_reset and the test harness `reset`. Does NOT re-apply lights/fan;
-# each caller does.
+# Shared by bedroom_morning_reset, bedroom_wake_ramp and bedroom_fallback_wake. Does NOT re-apply
+# lights/fan; each caller does.
 bedroom_clear_overrides:
   alias: "Bedroom — clear overnight overrides"
   description: >-
     Turn off the three override booleans (bedroom_manual_off, bedroom_fan_manual, bedroom_sleep_mode)
-    and Adaptive Lighting's sleep mode. Shared by the morning reset and the test-harness reset.
+    and Adaptive Lighting's sleep mode.
   mode: single
   sequence:
     - service: input_boolean.turn_off

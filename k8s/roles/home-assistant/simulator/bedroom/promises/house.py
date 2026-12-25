@@ -68,7 +68,7 @@ def only_a_hand_sets_the_fan_override(trace: Trace) -> Iterator[Finding]:
     acts = [
         at
         for at, name, args in trace.acts()
-        if name in ("fan_remote", "fan_app", "tap", "dial")
+        if name in ("fan_remote", "fan_app", "dial")
     ]
     boots = started(trace)
     for at, old, new in trace.state("input_boolean.bedroom_fan_manual").changes():

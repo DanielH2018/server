@@ -161,7 +161,6 @@
               'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
         # A reading clear of the severe tier can still be high.
         all_clear: "{{ 'no longer severe' if category.endswith('severe') else 'back to normal' }}"
-        boost_actions: "{{ [{'action': 'BEDROOM_BOOST_FAN', 'title': 'Boost fan'}] if category in ['airquality', 'airqualitysevere'] else [] }}"
         # A sudden spike can cross both _high and _severe within one 30s window and fire two alerts;
         # flag a moderate whose severe threshold is already on so it is suppressed. This reads the
         # threshold and not its held sensor, because the two holds can end in either order.
@@ -192,7 +191,6 @@
                     watch: "{{ cfg.watch }}"
                     pierce: "{{ cfg.pierce }}"
                     alert_class: "{{ cfg.alert_class }}"
-                    actions: "{{ boost_actions }}"
       default:
         - if: "{{ cfg.recovery }}"
           then:
@@ -301,43 +299,6 @@
       event_data:
         action: flushed
         tags: "{{ held.keys() | list }}"
-
-# Add a new button = add its case here + pass it in the actions list.
-- id: bedroom_notification_action
-  alias: Bedroom notification action
-  description: Dispatch taps on actionable notification buttons (mobile_app_notification_action).
-  mode: queued
-  max: 10
-  trigger:
-    - platform: event
-      event_type: mobile_app_notification_action
-  action:
-    - choose:
-        # Boost fan engages the manual override (clear via Tap Dial button 4 or the morning reset);
-        # it moves air, it does not lower CO2.
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_BOOST_FAN' }}"
-          sequence:
-            - service: script.bedroom_fan_set
-              data:
-                reason: "boost"
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_START_BEDTIME' }}"
-          sequence:
-            - service: script.bedroom_bedtime
-        # Calls the apply_* scripts directly so they ignore the home-gates: the tracker is wrong
-        # when you tap.
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_AWAY_TURN_ON' }}"
-          sequence:
-            - service: script.bedroom_lights_set
-              data:
-                reason: "natural"
-            - service: script.bedroom_fan_set
-              data:
-                reason: "auto"
-            # Clear the "Left on" persistent note; the bedroom_away tag has no recovery path of its
-            # own.
-            - service: persistent_notification.dismiss
-              data:
-                notification_id: bedroom_away
 
 # The trigger sensor in templates.yaml holds the away guard and the 5-min wait.
 # watch + pierce: a security event reaches you even in DND.

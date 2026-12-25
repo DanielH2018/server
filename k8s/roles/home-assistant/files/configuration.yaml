@@ -70,9 +70,6 @@ script: !include_dir_merge_named scripts/
 # Helper booleans: the override flags the automations coordinate on.
 input_boolean: !include input_boolean.yaml
 
-# Helper selects: the test-harness scenario and speed pickers.
-input_select: !include input_select.yaml
-
 # Helper numbers: the expected-level accumulators the manual-change detectors read.
 input_number: !include input_number.yaml
 

@@ -132,7 +132,6 @@ of use:
   morning, and a brighter level holds until the ramp passes it.
 - **Do Not Disturb** (watch) → routine alerts go silent; critical ones pierce (if you set the
   channel override).
-- **Notification buttons** — Boost fan (air quality), Turn back on (away).
 
 ---
 

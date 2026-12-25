@@ -179,7 +179,7 @@ MEDIATOR_REASONS = {
         "wake",
         "off",
     },
-    "script.bedroom_fan_set": {"auto", "boost", "off"},
+    "script.bedroom_fan_set": {"auto", "off"},
 }
 
 

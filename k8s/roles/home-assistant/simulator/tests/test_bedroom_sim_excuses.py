@@ -227,16 +227,6 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             light("07:30:01", 60),
         ],
     ),
-    "the bedtime prompt's button starts the fade": lambda: (
-        "a_hand_set_level_is_kept",
-        [
-            person("18:00", "room"),
-            light("18:01", 35),
-            act("22:00", "tap", "BEDROOM_START_BEDTIME"),
-            light("22:05", 30),
-            light("22:30", 3),
-        ],
-    ),
     "the dial turns the lights while the fan stands still": lambda: (
         "a_hand_set_fan_is_kept",
         [act("10:00", "dial", "dial_rotate_left_step"), fan("11:00", 4)],

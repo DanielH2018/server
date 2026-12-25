@@ -56,9 +56,10 @@ advisor.
   2026-12-23), so an "off" from the afternoon does not cost the night its white noise. An "off" of 30
   minutes or less holds for the night, and so does a speed set by hand, whatever its age.
   - **When.** `script.bedroom_fan_end_old_off` clears `bedroom_fan_manual` only as Sleep starts:
-    `script.bedroom_bedtime` calls it while sleep mode is still off, and `bedroom_sleep_mode_fan`
-    calls it when a person switches sleep mode on. The watch can run the bedtime routine again in the
-    night, and an "off" given during Sleep must survive that.
+    `script.bedroom_bedtime` calls it while sleep mode is still off. The watch can run the bedtime
+    routine again in the night, and an "off" given during Sleep must survive that.
+  - **The dashboard's Sleep mode switch only sets the flag** (operator, 2026-12-25). It does not end an
+    old "off", and its fan limits apply from the next temperature reading or the next 22:00 or 06:00.
   - **A second Sleep in one night keeps the "off".** A Button 1 press ends Sleep, so a tap at 03:00
     starts it again. An "off" that Sleep kept, or that was given during Sleep, therefore holds until 2
     hours after that Sleep ends. A nap's "off" is past that by the night, so Sleep ends it. One from a nap

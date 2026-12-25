@@ -42,7 +42,6 @@ home_assistant_root_files:
   - customize.yaml
   - ui-lovelace.yaml
   - input_boolean.yaml
-  - input_select.yaml
   - input_number.yaml
   - input_datetime.yaml
   - input_text.yaml
@@ -71,7 +70,6 @@ home_assistant_script_files:
   - alerts.yaml
   - fan.yaml
   - lighting.yaml
-  - test-harness.yaml
   - wake-and-sleep.yaml
 
 # The working set runs 949Mi-1414Mi, so 2Gi leaves room for recorder growth. Don't trim the recorder

@@ -85,26 +85,22 @@ that reports rather than actuates.
       never waits pushes, like its alert did.
     - **On arrival** (`automation.bedroom_flush_held_notifications`, `person.daniel` to `home`)
       the held alerts go to the phone as one "While you were out (N)" digest, one
-      `• title: message` line each. The digest carries no action buttons. The automation fires
+      `• title: message` line each. The automation fires
       `flushed` only after the push succeeds, so a failed push leaves the alerts held for the
       next arrival. Arriving with nothing held is silent.
     - **An alert pushed while away also leaves a note in the HA panel**, keyed by its tag, and
       its recovery dismisses the note.
-    - **To exercise the store and the flush**, run the `held` scenario from the dashboard's
-      test card. It parks one test alert and runs the flush, so the phone gets one digest.
+    - **To exercise the store and the flush**, fire a `bedroom_held_alert` event from Developer Tools
+      → Events with `action: hold`, a `tag`, a `title` and a `message`. Then run
+      `automation.bedroom_flush_held_notifications` with its conditions, so the phone gets one digest
+      and `sensor.bedroom_held_alerts` ends at 0.
     - **HISTORY —** from 2026-06-19 to 2026-11-20 the hold parked alerts as persistent
       notifications and the flush counted `states.persistent_notification`. Home Assistant
       dropped that state domain in release 2023.6, so the flush never ran and no held alert
       reached the phone, UPS on battery included (#9598). The `critical_away` flag of that
       design is replaced by `alert_class`.
-- **Actionable notifications (since 2026-06-18).** `bedroom_notify` takes an optional `actions` list
-  (`[{action, title}]`, phone-only) → the companion app renders buttons; taps fire
-  `mobile_app_notification_action`, dispatched by `automation.bedroom_notification_action` on the
-  namespaced `BEDROOM_*` action id. Wired buttons: air-quality bad → **Boost fan**
-  (`BEDROOM_BOOST_FAN`: fan_manual on + 100% — persists until button-4/morning reset; moves air,
-  doesn't lower CO2); away "Left on" → **Turn back on** (`BEDROOM_AWAY_TURN_ON`: apply_natural +
-  apply_fan, ignores home-gates — undo a false-away). Add a button = pass `actions` to
-  `bedroom_notify` + a case in the dispatcher.
+- **A message has no buttons** (operator, 2026-12-25). `bedroom_notify` takes no `actions`, and nothing
+  listens for `mobile_app_notification_action`.
 - **Update-available digest (since 2026-06-18).** `automation.update_available_digest` (homelab-wide,
   no `bedroom_` prefix) — Sunday 10:00, notifies a digest of any `update.*` entity that is `on`
   (Zigbee/sensor firmware + Marketplace integrations — the gap Renovate doesn't cover; LSIO container HA has

@@ -13,10 +13,8 @@ entities:
   - automation.bedroom_flush_held_notifications
   - automation.bedroom_manual_light_detect
   - automation.bedroom_morning_reset_and_wake
-  - automation.bedroom_notification_action
   - automation.bedroom_presence_on
   - automation.bedroom_sensor_offline_alert
-  - automation.bedroom_sleep_mode_fan_reapply
   - automation.bedroom_tap_dial_control
   - automation.bedroom_threshold_alert
   - automation.bedroom_unexpected_occupancy
@@ -57,8 +55,6 @@ entities:
   - device_tracker.pixel_watch_3
   - event.backup_automatic_backup
   - fan.tower_fan
-  - input_select.bedroom_test_scenario
-  - input_select.bedroom_test_speed
   - light.0x001788010ff46108
   - light.0x001788010ff47ed0
   - light.0x001788010ff4ac53
@@ -110,8 +106,6 @@ entities:
   - script.bedroom_fan_set
   - script.bedroom_lights_set
   - script.bedroom_notify
-  - script.bedroom_preview_wake
-  - script.bedroom_run_scenario
   - script.bedroom_set_natural_brightness
   - select.0x001788010ff46108_power_on_behavior
   - select.0x001788010ff47ed0_power_on_behavior

@@ -18,8 +18,6 @@ light.bedroom_lights:
     - automation.bedroom_color_tracking
     - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_lights_off_retry
-    - script.bedroom_preview_wake
-    - script.bedroom_run_scenario
 fan.tower_fan:
   module:
     - script.bedroom_fan_set
