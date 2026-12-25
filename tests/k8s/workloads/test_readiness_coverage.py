@@ -120,10 +120,6 @@ _NO_READINESS = {
         "cloudflare-ddns",
     ): "CloudflareDdns*UpdateSilent log rules; no server to probe",
     (
-        "scrutiny",
-        "collector",
-    ): "periodic SMART collection; covered by SmartHealthFailing",
-    (
         "dri-device-plugin",
         "generic-device-plugin",
     ): "registers a kubelet socket; covered by monitor-bridge's check",
@@ -178,10 +174,6 @@ _NO_LIVENESS = {
         "cloudflare-ddns",
         "cloudflare-ddns",
     ): "periodic worker with no server to probe; CloudflareDdns*UpdateSilent catches a hang",
-    (
-        "scrutiny",
-        "collector",
-    ): "periodic SMART collection with no server to probe",
     (
         "dri-device-plugin",
         "generic-device-plugin",

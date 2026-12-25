@@ -103,6 +103,44 @@ def parse_metric(resp: dict) -> list[dict]:
     return rows
 
 
+# Each `drive_summaries` field, by the smartctl-exporter series that holds it.
+_DRIVE_FIELDS = {
+    "smartctl_device_smart_status": "smart_passed",
+    "smartctl_device_critical_warning": "critical_warning",
+    "smartctl_device_media_errors": "media_errors",
+    "smartctl_device_available_spare": "available_spare_pct",
+    "smartctl_device_percentage_used": "percentage_used",
+    "smartctl_device_temperature": "temp_celsius",
+    "smartctl_device_power_on_seconds": "power_on_hours",
+}
+# `smartctl_device` carries the model. The temperature series also hold the drive's limits.
+DRIVE_QUERY = (
+    f'{{__name__=~"smartctl_device|{"|".join(_DRIVE_FIELDS)}",job="smartctl",'
+    'temperature_type=~"|current"}'
+)
+
+
+def drive_summaries(rows: list[dict]) -> list[dict]:
+    """`DRIVE_QUERY`'s rows as one summary per drive, ordered by host and device."""
+    drives: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        labels = row["metric"]
+        host, device = labels["instance"], labels["device"]
+        drive = drives.setdefault((host, device), {"host": host, "device": device})
+        name = labels["__name__"]
+        if name == "smartctl_device":
+            drive["model"] = labels["model_name"]
+            continue
+        value = float(row["value"])
+        if name == "smartctl_device_smart_status":
+            drive[_DRIVE_FIELDS[name]] = value == 1
+        elif name == "smartctl_device_power_on_seconds":
+            drive[_DRIVE_FIELDS[name]] = value / 3600
+        else:
+            drive[_DRIVE_FIELDS[name]] = value
+    return [drives[key] for key in sorted(drives)]
+
+
 def parse_targets(resp: dict) -> list[dict]:
     """Reduce Prometheus /api/v1/targets to health per target."""
     active = _envelope_list(resp, "activeTargets")

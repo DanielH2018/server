@@ -1,8 +1,6 @@
 # NVMe drive health, read from smartctl-exporter. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
 #
-# Every rule is `shadow` while Scrutiny's SmartHealthFailing pages the same faults, so one fault
-# does not page twice. Removing Scrutiny removes the `shadow` lines.
 # Both nodes' drives are `nvme0`, so a summary names the node from `instance`.
 # Drive temperature is NvmeTemperatureHot in hosts.yaml, read from node_exporter.
 groups:
@@ -14,7 +12,6 @@ groups:
         labels:
           severity: critical
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} failed its SMART self-assessment.'
           description: >-
@@ -27,7 +24,6 @@ groups:
         labels:
           severity: critical
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} raised NVMe critical warning {{ $value }}.'
           description: >-
@@ -40,7 +36,6 @@ groups:
         labels:
           severity: critical
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} has {{ $value }} media errors.'
           description: >-
@@ -55,20 +50,17 @@ groups:
         labels:
           severity: critical
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} has {{ $value }}% spare capacity left.'
           description: >-
             The spare is below the drive's own threshold, or below 10%. Replace the drive.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesparelow
-      # 80 is the limit monitor-bridge's scrutiny check pages at.
       - alert: DriveWearHigh
         expr: smartctl_device_percentage_used{job="smartctl"} > 80
         for: 10m
         labels:
           severity: warning
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} has used {{ $value }}% of its rated endurance.'
           description: >-
@@ -83,7 +75,6 @@ groups:
         labels:
           severity: warning
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} SMART readings have not changed for 3 hours.'
           description: >-
@@ -101,7 +92,6 @@ groups:
         labels:
           severity: warning
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: '{{ $labels.instance }}: no SMART readings from smartctl-exporter.'
           description: >-
@@ -115,7 +105,6 @@ groups:
         labels:
           severity: warning
           service: smartctl-exporter
-          shadow: "true"
         annotations:
           summary: 'smartctl-exporter: Prometheus has no smartctl target.'
           description: >-

@@ -15,7 +15,7 @@ tests:
       - alertname: DriveExporterAbsent
         eval_time: 31m
         exp_alerts:
-          - exp_labels: {job: smartctl, severity: warning, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {job: smartctl, severity: warning, service: smartctl-exporter}
             exp_annotations:
               summary: 'smartctl-exporter: Prometheus has no smartctl target.'
               description: 'No up{job="smartctl"} series exists, so no drive''s SMART readings are collected. Read the DaemonSet and the smartctl job in prometheus.yml.'
@@ -57,7 +57,7 @@ tests:
       - alertname: DriveSmartFailed
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 failed its SMART self-assessment.'
               description: "The drive reports that it is failing. Check the backups of every volume on the node, then replace the drive."
@@ -65,7 +65,7 @@ tests:
       - alertname: DriveCriticalWarning
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 raised NVMe critical warning 4.'
               description: "The controller set a bit of its critical warning field: spare, temperature, reliability, read-only mode or the volatile memory backup."
@@ -73,7 +73,7 @@ tests:
       - alertname: DriveMediaErrors
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 has 2 media errors.'
               description: "The drive lost data it could not correct. Check the backups of every volume on the node, then plan its replacement."
@@ -81,12 +81,12 @@ tests:
       - alertname: DriveSpareLow
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 has 15% spare capacity left.'
               description: "The spare is below the drive's own threshold, or below 10%. Replace the drive."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesparelow
-          - exp_labels: {device: nvme1, instance: daniel-box, job: smartctl, severity: critical, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme1, instance: daniel-box, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-box: nvme1 has 9% spare capacity left.'
               description: "The spare is below the drive's own threshold, or below 10%. Replace the drive."
@@ -94,7 +94,7 @@ tests:
       - alertname: DriveWearHigh
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: warning, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: warning, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 has used 81% of its rated endurance.'
               description: "The drive is near the writes it is rated for. Plan its replacement."
@@ -114,7 +114,7 @@ tests:
       - alertname: DriveReadingsFrozen
         eval_time: 3h15m
         exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: warning, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: warning, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 SMART readings have not changed for 3 hours.'
               description: "Bytes written has not moved, so smartctl is failing and every reading of this drive is old. Read the exporter pod's log on the node."
@@ -141,7 +141,7 @@ tests:
       - alertname: DriveReadingsMissing
         eval_time: 31m
         exp_alerts:
-          - exp_labels: {instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: smartctl-exporter, shadow: "true"}
+          - exp_labels: {instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-box: no SMART readings from smartctl-exporter.'
               description: "The node is scraped but has no drive series, so nothing here checks its drive. Read the exporter's DaemonSet and its pod log on the node."

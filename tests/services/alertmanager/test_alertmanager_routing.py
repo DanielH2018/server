@@ -61,7 +61,7 @@ CRITICAL_RECEIVERS = ["discord", "email"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        26,
+        25,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -70,7 +70,6 @@ ROUTED = [
             "BridgeCheckStale",
             "B2Unreachable",
             "B2FreeTierHeadroomLow",
-            "SmartHealthFailing",
             "DomainRegistrationExpiring",
         },
     ),
@@ -115,6 +114,16 @@ ROUTED = [
     ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
     ("scrape-targets.yaml", 49, set()),
+    (
+        "smart.yaml",
+        8,
+        {
+            "DriveSmartFailed",
+            "DriveCriticalWarning",
+            "DriveMediaErrors",
+            "DriveSpareLow",
+        },
+    ),
     (
         "storage.yaml",
         11,
@@ -291,7 +300,6 @@ DEPLOY_HOLD, _ = PAGING["deploy-hold-active"]
 SHADOW = {
     **rule_sets("host-checks.yaml", shadow=True),
     **loki_sets(shadow=True),
-    **rule_sets("smart.yaml", shadow=True),
 }
 WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observability"}
 

@@ -3,9 +3,6 @@
 These decide; check.py fetches. Each takes its inputs as arguments and reads no module-level
 config, which is what makes it safe to live here — see bridge/parsing.py's header for the rule
 and why breaking it fails silently rather than loudly.
-
-The scrutiny arms are NOT here: they sit in `verdicts/host_smart.py`, which this module must not
-import.
 """
 
 from datetime import datetime, timezone

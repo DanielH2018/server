@@ -1045,7 +1045,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "NVMe percentage_used per disk: the share of its rated write endurance spent. Days Scrutiny no longer held a reading for are joined across.",
+      "description": "NVMe percentage_used per disk: the share of its rated write endurance spent. Days with no reading are joined across.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1096,7 +1096,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Bytes each disk wrote from a day's reading to the next one, divided by the days between them. The collector reads at 00:00 UTC, so a point covers the UTC day it is dated. NVMe counts a data unit as 512,000 bytes.",
+      "description": "Bytes each disk wrote from a day's reading to the next one, divided by the days between them. A day's reading is its first after 00:00 UTC, so a point covers the UTC day it is dated. NVMe counts a data unit as 512,000 bytes.",
       "fieldConfig": {
         "defaults": {
           "custom": {

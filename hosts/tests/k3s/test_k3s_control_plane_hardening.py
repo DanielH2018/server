@@ -375,7 +375,7 @@ def test_psa_does_not_enforce():
     labels = _all_vars()["k8s_psa_labels"]
     assert "pod-security.kubernetes.io/enforce" not in labels, (
         "k8s_psa_labels must not carry an `enforce` level. PSA evaluates at pod create, so "
-        "the label applies green and then refuses the next rollout of nut, scrutiny, "
+        "the label applies green and then refuses the next rollout of nut, smartctl-exporter, "
         "node-exporter, registry or any hostPath workload. Read the warn/audit output first, "
         "and split namespaces before enforcing anything."
     )
