@@ -129,19 +129,6 @@ KNOWN = (
         ),
     ),
     Known(
-        12963,
-        "the purifier runs on in an empty room while the AirGradient is out",
-        BEFORE_OUTAGE_FIX,
-        "the_purifier_follows_the_person",
-        day(
-            f"{MONDAY} 10:00",
-            2,
-            ("10:00", "go", "room"),
-            ("10:05", "fault", "offline:airgradient", 100),
-            ("10:10", "go", "house"),
-        ),
-    ),
-    Known(
         12960,
         "a lost reply to off relights the empty room",
         BEFORE_LEVEL_FIX,

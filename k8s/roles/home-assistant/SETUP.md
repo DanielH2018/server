@@ -22,8 +22,8 @@ Nothing applies it by hand.
 - **A bedtime routine** sets the room up for sleep; **home/away** turns everything off when you
   leave; an **occupancy tripwire** alerts if someone's in the bedroom while you're out.
 - **Alerts** (air quality, battery, humidity, sensor-offline) all flow through one notification
-  layer that respects Do-Not-Disturb and can pierce it for genuinely critical conditions, mirror to
-  your watch, and offer one-tap action buttons.
+  layer that respects Do-Not-Disturb, can pierce it for genuinely critical conditions, and mirrors to
+  your watch.
 
 ---
 

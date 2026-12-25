@@ -94,24 +94,6 @@
         {% from 'lighting.jinja' import auto_light_allowed %}
         {{ auto_light_allowed(is_state('binary_sensor.bedroom_in_wake_window', 'on'), states('sensor.aqara_t1_illuminance'), is_state('sun.sun', 'below_horizon')) }}
 
-# Air-purifier overnight HOLD: "on" from bedtime through the END of the morning wake ramp, so the
-# air-purifier plug (automation.bedroom_air_purifier_presence) is NOT cut by the FP300 dropping a
-# motionless sleeper.
-# sleep_mode (set by script.bedroom_bedtime, cleared by the morning reset) covers bedtime -> the wake;
-# the wake window covers the 45 min after it, on the alarm or the 05:00 fallback. The two are
-# gap-free, so this is one continuous hold from lights-out until the wake routine finishes.
-# DECIDED: the window is computed here through wake_elapsed, not read from
-# binary_sensor.bedroom_in_wake_window. That sensor turns on only at its next minute refresh after
-# the alarm, so this hold would drop for an instant and hold_end would cut the purifier.
-- binary_sensor:
-    - name: "Bedroom purifier hold"
-      unique_id: bedroom_purifier_hold
-      state: >-
-        {% from 'lighting.jinja' import wake_elapsed, in_wake_window %}
-        {{ is_state('input_boolean.bedroom_sleep_mode', 'on')
-           or in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
-                state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) | bool }}
-
 # The temperature the fan curve runs on: the AirGradient's, or the FP300's corrected reading while the
 # AirGradient has none.
 - sensor:
@@ -127,8 +109,8 @@
         {{ fan_control_temperature(states('sensor.bedroom_airgradient_one_temperature'),
              states('sensor.aqara_fp300_temperature')) }}
 
-# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert, the air
-# purifier and the window advice. Its name is the threshold's plus " held", which is how the shared
+# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert
+# and the window advice. Its name is the threshold's plus " held", which is how the shared
 # template finds the threshold. `delay_on` is how long a reading must stay past the bound before the
 # alert, and `delay_off` how long it must stay clear before the recovery.
 # Each delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.

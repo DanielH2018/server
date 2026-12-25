@@ -21,8 +21,8 @@
   max: 10
   trigger:
     # DECIDED: bedroom_voc_high_held (operator, 2026-12-24) and bedroom_co2_high_held (operator,
-    # 2026-12-25) are in neither moderate list. The air purifier runs on high VOC by itself, the
-    # dashboard shows the CO2 reading, and severe VOC and severe CO2 still alert.
+    # 2026-12-25) are in neither moderate list. The air purifier runs all the time, the
+    # dashboard shows both readings, and severe VOC and severe CO2 still alert.
     - platform: state
       entity_id:
         - binary_sensor.bedroom_pm2_5_high_held

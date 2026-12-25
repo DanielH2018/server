@@ -137,8 +137,6 @@ writes:
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides
     - script.bedroom_exit_sleep
-  switch.air_purifier:
-    - automation.bedroom_air_purifier_presence
   switch.bedroom_adaptive_lighting_bedroom:
     - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_keep_al_pause_across_restarts

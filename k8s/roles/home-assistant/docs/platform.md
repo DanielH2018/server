@@ -102,8 +102,8 @@ automations do.
     **WebSocket-only** (`config/entity_registry/update` with `new_entity_id`) — the REST API / probe
     can't. The registry lives in `.storage`, so this persists across deploys but a **Zigbee re-pair
     re-mints the IEEE ids** → re-apply (the one-off WS loop reuses `probe.py`'s token/IP/WS helpers).
-    `switch.desk_surge_protector_strip` already had a clean id. `automation.bedroom_air_purifier_presence`
-    references the renamed `switch.air_purifier`.
+    `switch.desk_surge_protector_strip` already had a clean id. The dashboard reads the renamed
+    `switch.air_purifier`.
 
 ## Integrations that exist only as UI config entries
 

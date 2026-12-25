@@ -20,7 +20,7 @@
 - platform: threshold
   name: "Bedroom VOC high"          # -> binary_sensor.bedroom_voc_high
   entity_id: sensor.bedroom_airgradient_one_voc_index
-  upper: 200                         # on >= 225, clears <= 175 (index); no alert, runs the purifier
+  upper: 200                         # on >= 225, clears <= 175 (index); no alert, feeds the window advice
   hysteresis: 25
 - platform: threshold
   name: "Bedroom NOx high"          # -> binary_sensor.bedroom_nox_high

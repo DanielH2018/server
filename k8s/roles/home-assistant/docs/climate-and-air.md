@@ -76,11 +76,11 @@ advisor.
     none, so it holds for that Sleep. A fan on automatic has no override to hold, and the temperature
     starts it again. The helper is an `input_text` because an `input_datetime` with no saved state reads
     midnight today.
-- **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
-  runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
-  high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is
-  out. After a clean reading an empty room stops the purifier as usual, and after a dirty one it runs
-  until the AirGradient is back and reads clean.
+- **The air purifier is always on** (operator, 2026-12-25). No automation writes `switch.air_purifier`.
+  The purifier starts whenever its plug gets power, so the plug's `power_on_behavior` is `on` and a
+  power cut does not leave it off. The *Air Purifier* table in `lighting-and-presence.md` holds that
+  setting. The dashboard's **Purifier** tile still turns the plug off and on by hand, and nothing
+  undoes it.
 - **YAML dashboard + entity customization.** `configuration.yaml` registers a YAML
   dashboard via `lovelace: dashboards:` (NOT the legacy top-level `mode: yaml` — deprecated,
   removed in HA 2026.8) pointing at `config/ui-lovelace.yaml`

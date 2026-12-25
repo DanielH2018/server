@@ -1,4 +1,4 @@
-"""What the fan, the purifier and an empty house promise."""
+"""What the fan and an empty house promise."""
 
 from collections.abc import Iterator
 
@@ -191,27 +191,6 @@ def the_fan_hums_through_the_night(trace: Trace) -> Iterator[Finding]:
             yield (
                 span.start,
                 f"the fan is at level {trace.fan().at(span.start)} in sleep mode",
-            )
-
-
-@rule("bedroom_air_purifier_presence's description")
-def the_purifier_follows_the_person(trace: Trace) -> Iterator[Finding]:
-    """The purifier stops within 15 minutes of an empty room with clean air."""
-    running = trace.plug().spans(bool, trace.start)
-    nobody = without([Span(trace.start, trace.end)], later(sensed(trace), 0))
-    empty = overlap(running, nobody)
-    excused = [
-        *believed(trace, "binary_sensor.bedroom_purifier_hold", "on"),
-        *believed(trace, "binary_sensor.bedroom_pm2_5_high_held", "on"),
-        *believed(trace, "binary_sensor.bedroom_voc_high_held", "on"),
-        *later(trace.down(), 8 * MINUTE),
-        *later(trace.fault("offline:fp300", "zigbee"), 8 * MINUTE),
-    ]
-    for span in without(empty, excused):
-        if span.seconds > 15 * MINUTE:
-            yield (
-                span.start,
-                f"the purifier ran {span.seconds / MINUTE:.0f} min for nobody",
             )
 
 

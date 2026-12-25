@@ -203,15 +203,6 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
         [fan("22:00:01", 2)],
         [],
     ),
-    "the_purifier_follows_the_person": (
-        [
-            *IN_THE_ROOM,
-            ("10:00:10", "plug", {"on": True}),
-            reads("11:00", PRESENCE, "off"),
-        ],
-        [("11:05", "plug", {"on": False})],
-        [],
-    ),
     "no_automation_fails": (
         [],
         [

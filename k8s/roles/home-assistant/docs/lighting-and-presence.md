@@ -499,9 +499,8 @@ and the bedtime/wake routines that drive them.
   45 min after the wake anchor. `bedroom_auto_light_allowed`,
   `bedroom_absence_off` and `bedroom_color_track` read the sensor,
   so a fallback morning no longer lets absence-off cut the ramp (#8383).
-  `bedroom_purifier_hold` calls `wake_elapsed` inline instead: the sensor turns on only at its
-  minute refresh, and the alarm reset clears sleep mode at the alarm second, so reading it would
-  drop the hold for an instant. `bedroom_apply_natural` calls it inline for the same reason.
+  `bedroom_apply_natural` calls `wake_elapsed` inline instead: the sensor turns on only at its
+  minute refresh, and the alarm reset clears sleep mode at the alarm second.
 - **HISTORY — the wake ramp stopped reading sleep quality on 2026-08-16.** The short-night
   softening and the "you slept N h" note were removed: their only source, `sensor.pixel_9_pro_sleep_duration`, no
   longer exists on either device. The `wake_brightness` comment in `custom_templates/lighting.jinja`
@@ -511,7 +510,7 @@ and the bedtime/wake routines that drive them.
 
 Zigbee2MQTT keeps each device's settings on the device and in its own data volume, not in
 git, so a re-pair resets them. These tables are the intended setting set for the bedroom's
-battery devices and the desk surge strip. To restore it after a re-pair, apply each row marked *re-apply* with
+battery devices, the desk surge strip and the air purifier's plug. To restore it after a re-pair, apply each row marked *re-apply* with
 `scripts/z2m/set_device_option.sh '<device>' <key> <value>`, top to bottom, as the
 `z2m-device-setting` skill describes. A row marked *skip* is not re-applied.
 
@@ -575,6 +574,15 @@ it in `devices.yaml`, so a re-pair drops it too. Apply it with
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
 | `availability` | `{"timeout": 150}` | applied | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
+
+### Air Purifier
+
+The purifier's plug is a Third Reality 3RSP02028BZ. It takes `off`, `previous` or `on` as the state it
+powers up in.
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `power_on_behavior` | `on` | intended | re-apply | No automation turns the plug on, so a power cut must not leave the purifier off. |
 
 ### Desk Surge Protector Strip
 

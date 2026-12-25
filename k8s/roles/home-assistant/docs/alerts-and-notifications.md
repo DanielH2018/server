@@ -38,7 +38,7 @@ that reports rather than actuates.
   PM2.5 100 / VOC 400 / NOx 200) are starting points — tune in the ~2026-06-25 pass.
 - **Moderate CO2 and moderate VOC send no alert** (operator, VOC on 2026-12-24 and CO2 on 2026-12-25).
   `binary_sensor.bedroom_co2_high_held` and `binary_sensor.bedroom_voc_high_held` count as stale air for
-  the "Open a window?" advice, and the VOC one also starts the air purifier. Both are in neither of the
+  the "Open a window?" advice. Both are in neither of the
   alert's moderate trigger lists. `scripts/home_assistant/ha_state_checks.py:_HELD_WITHOUT_ALERT`
   exempts them from the check that every held sensor is wired in.
     - **Severe CO2 and severe VOC alert, and send their own all-clear.** The text is "no longer severe",

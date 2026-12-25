@@ -11,7 +11,7 @@ out of the role doc so the inject hook stops truncating it (#2989).
 
 - `lighting/`: the lights, Adaptive Lighting and the Tap Dial.
 - `wake_and_sleep/`: the wake ramp, the morning reset, bedtime and Sleep.
-- `climate/`: the fan, the purifier and the window advice.
+- `climate/`: the fan and the window advice.
 - `alerts/`: the notifications, the thresholds and the outage alerts.
 - `ha_config/`: `configuration.yaml`, the dashboard and the integrations.
 - `harness/`: the Jinja harness itself, and the check that every macro has a test.
