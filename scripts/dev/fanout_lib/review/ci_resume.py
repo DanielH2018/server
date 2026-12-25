@@ -100,7 +100,8 @@ def _review(
         None,
     )  # fmt: skip
     if fetched.returncode != 0:
-        why = f"the PR's head could not be fetched after {what}, so no review read it"
+        when = " after the CI fix" if checks else ""
+        why = f"the PR's head could not be fetched{when}, so no review read it"
         return _unread(pipe, checks, why, after_it)
     pipe.range_base = pipe._git("merge-base", after, pipe.target.base)
     unread = pipe.run(

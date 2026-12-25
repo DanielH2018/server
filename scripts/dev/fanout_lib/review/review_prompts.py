@@ -301,9 +301,17 @@ def unread_range(base: str, before: str, after: str) -> list[str]:
     """The `git log` arguments for what `after` holds that a review of `before` did not read.
 
     `base` is the merge base of `after` and master, so master's own commits are left out and a
-    merge of master shows only what it resolved by hand.
+    merge of master shows only what it resolved by hand. A textconv driver can print nothing
+    for a changed file, or decrypt one into the reviewer's transcript, so none runs.
     """
-    return ["-p", "--remerge-diff", f"{before}..{after}", "--not", base]
+    return [
+        "--no-textconv",
+        "-p",
+        "--remerge-diff",
+        f"{before}..{after}",
+        "--not",
+        base,
+    ]
 
 
 def ci_fix_review_prompt(

@@ -252,7 +252,8 @@ def test_a_head_that_only_gained_a_merge_of_master_lands_with_no_review(tmp_path
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
     assert _phases(run) == [] and pipeline.record.head == "bbb"
-    asked = ["log", "--format=", "-p", "--remerge-diff", "aaa..bbb", "--not", "base0"]
+    asked = ["log", "--format=", "--no-textconv", "-p", "--remerge-diff"]
+    asked += ["aaa..bbb", "--not", "base0"]
     assert asked in run.git
 
 
