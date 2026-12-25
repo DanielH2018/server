@@ -81,8 +81,8 @@ def check_arr_queue(
     Empty SONARR_API_KEY/RADARR_API_KEY independently skip that app (like the multi-webhook
     Discord check); both empty -> disabled (stays up), like check_n8n.
 
-    **An unreachable *arr API is caught HERE, and that diverges from check_n8n/check_scrutiny
-    on purpose.** Those let the error bubble to `_evaluate`, which renders it `down` with no
+    **An unreachable *arr API is caught HERE, and that diverges from check_n8n
+    on purpose.** That one lets the error bubble to `_evaluate`, which renders it `down` with no
     grace. The *arrs are different in one respect that matters: they are Deployments this same
     bridge watches rolling, so their API refuses connections every time k3s replaces the pod —
     a fetch error co-timed with a k3s Workload Health `radarr(1)` episode is a rollout being

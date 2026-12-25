@@ -124,23 +124,10 @@ The registry's RDAP record dates the domain's expiry within the alert's threshol
 - A lapse takes down ACME renewal, every public route, the WireGuard endpoint name and the
   alert plane's own notifications.
 
-### `SmartHealthFailing`
-
-Scrutiny reports a drive whose collector data is older than 26 hours, whose SMART
-self-assessment or an attribute threshold failed, or whose NVMe wear passed 80%. Scrutiny's
-own notifier is unconfigured, so this is the only drive-failure page.
-
-- Read which drive and which leg: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-  scrutiny '`.
-- Stale collector data is the collector, not the drive: read the `scrutiny` collector's log.
-- A failed self-assessment or high wear means the drive needs replacing. Check the backups of
-  every volume on it first (`docs/recovery/longhorn-disaster-recovery.md`).
-
 ## Drive health
 
-`smartctl-exporter` reads each node's NVMe drive every 15 minutes. Every alert but
-`NvmeTemperatureHot` is `shadow`, so it pages nobody while Scrutiny's `SmartHealthFailing` does.
-Read them in Prometheus's `ALERTS` series.
+`smartctl-exporter` reads each node's NVMe drive every 15 minutes, and these are the only alerts
+on a failing drive.
 
 ### `DriveSmartFailed`
 

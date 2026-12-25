@@ -29,7 +29,6 @@ from checks import (
     healthchecks,
     host_edge,
     host_packages,
-    host_thermal,
     notify,
     r2,
     service,
@@ -49,7 +48,6 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="maintainerr", fn=service.check_maintainerr, gate="prometheus"),
     # Under EXPORTER_DEPENDENT["node"] in check.py as well.
     PushCheck(name="host_packages", fn=host_packages.check_host_packages, gate="prometheus", runbook="deploy/host-packages"),
-    PushCheck(name="scrutiny", fn=host_thermal.check_scrutiny, gate="startup_grace", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),

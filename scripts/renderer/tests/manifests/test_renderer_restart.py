@@ -177,14 +177,10 @@ def test_an_outside_secret_with_no_keys_is_flagged(tmp_path):
 
 
 def test_only_these_workloads_opt_out_of_the_restart():
-    """An opt-out hides a config or Secret change from its pod, so each new one is reviewed.
-
-    scrutiny's InfluxDB is the costly one to lose: a restart takes it down for nothing.
-    """
+    """An opt-out hides a config or Secret change from its pod, so each new one is reviewed."""
     found = {tag: set(opted_out(tag)) for tag in k8s_tags()}
     assert {tag: names for tag, names in found.items() if names} == {
         "coredns": {"coredns"},
-        "scrutiny": {"scrutiny-influxdb", "scrutiny-collector"},
     }
 
 

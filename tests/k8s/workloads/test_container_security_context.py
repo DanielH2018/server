@@ -26,7 +26,6 @@ _PRIVILEGED = {
     # Raw USB access to the UPS; contained by a single-node pin and a loopback-only hostPort.
     ("nut", "nut"),
     ("dri-device-plugin", "generic-device-plugin"),
-    ("scrutiny", "collector"),
     # Opens /dev/nvme0 for SMART, which the device cgroup refuses an unprivileged container.
     ("smartctl-exporter", "smartctl-exporter"),
 }
@@ -144,8 +143,6 @@ _ENTRYPOINT_DROPS = {
     ("livesync", "couchdb"),
     # `start.sh` runs as 0 and hands off to `pihole-FTL` at 1000.
     ("pihole", "pihole"),
-    # Entrypoint chowns the data dir then gosu-drops to 1000.
-    ("scrutiny", "influxdb"),
     # s6-svscan at uid 0 like the LSIO set, but it does not drop.
     ("karakeep", "karakeep"),
     ("pihole", "unbound"),
@@ -175,8 +172,6 @@ _ROOT_BY_DESIGN = {
 
 # Each needs an fsGroup the role avoids, or a one-time chown, before it can assert.
 _ROOT_OWNED_DATA = {
-    # Root writing a SQLite DB + WAL in a root-owned PVC.
-    ("scrutiny", "web"),
     # Data is uid-0-owned by explicit design; see the role's CLAUDE.md.
     ("valheim", "valheim"),
     # Stock nginx runs its master as root to bind :80 and fork `user nginx;` workers. texbrain
@@ -206,8 +201,6 @@ _UNMEASURED_SHORT_LIVED = {
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),
     ("peanut", "seed-config"),
-    # A `curl` retry loop gating the web container on scrutiny-influxdb.
-    ("scrutiny", "wait-for-influxdb"),
 }
 
 _ROOT_ALLOWED = (

@@ -436,24 +436,6 @@ groups:
             rule run or collection action. A failed Prometheus or Loki read leaves the row up.
             Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
             then Maintainerr's own log.
-      - alert: SmartHealthFailing
-        expr: homelab_check_success{job="monitor-bridge", check="scrutiny"} == 0
-        for: 10m
-        labels:
-          severity: critical
-          service: scrutiny
-        annotations:
-          summary: >-
-            scrutiny: {{ with query "homelab_check_detail{job='monitor-bridge',check='scrutiny'}"
-            }}reports {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end }}{{
-            $s.Labels.detail }}{{ end }}.{{ else }}reports a failing drive, stale collector data or
-            high NVMe wear.{{ end }}
-          description: >-
-            A drive failed its SMART self-assessment or an attribute threshold, its NVMe wear passed
-            80%, or its collector data is older than 26h. This is the only drive-failure page. The
-            log names the drive: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-            scrutiny '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#smarthealthfailing
       - alert: SpeedtestDegraded
         expr: homelab_check_success{job="monitor-bridge", check="speedtest"} == 0
         for: 10m

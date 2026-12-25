@@ -201,16 +201,15 @@ def homelab_baseline(ctx: Context) -> Manifest:
 def callers(ctx: Context) -> list[Manifest]:
     """One additive caller fence per services entry carrying `netpol_from`.
 
-    That covers authelia, speedtest, ical-proxy, home-assistant, karakeep, scrutiny and
+    That covers authelia, speedtest, ical-proxy, home-assistant, karakeep and
     livesync. Each admits its listed callers on the entry's `port`, and the reason for each
     caller sits beside it in k8s/services.yml. `edge.networkpolicy` says which fences fit
     this shape.
     `netpol_callers` adds homepage to that list for an entry setting `homepage_widget: true`
-    (ical-proxy, scrutiny), and an entry carrying only that key still gets a fence.
+    (ical-proxy), and an entry carrying only that key still gets a fence.
 
     The fence selects, and is named after, the entry's `netpol_app` where the entry sets one
-    and the entry's own name otherwise. scrutiny sets it because its pod label is
-    `scrutiny-web`, not `scrutiny`.
+    and the entry's own name otherwise.
 
     An entry also lists `netpol_fences: [{app, port, from}]` for a sub-workload of its role
     that has no entry of its own (freshrss's feed cache). Each item carries its own pod

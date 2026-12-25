@@ -21,7 +21,7 @@ Environment:
     PORT                TCP port to listen on (default 8000)
     MCP_PUBLIC_HOST     external hostname Traefik forwards, allowlisted for the MCP transport
     HOMELAB_HA_TOKEN    Home Assistant token for the HA tools
-    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, SCRUTINY_URL, KUBE_API_URL,
+    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, KUBE_API_URL,
     DOCKER_PROXY_URL    base URLs of the services the read tools query
     HOMELAB_FILE_ROOT   directory the file-read tool is jailed to (default /srv/homelab-src)
     CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS   zone suffixes and ports the cert_expiry tool may dial
@@ -74,7 +74,6 @@ _SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 # Empty: the cluster is deliberately barred from the Docker socket, so the container tools
 # are dark. Set the URL to re-light them on a host that can reach a docker-proxy.
 DOCKER_PROXY = os.environ.get("DOCKER_PROXY_URL", "")
-SCRUTINY = os.environ.get("SCRUTINY_URL", "http://scrutiny:8080")
 HA = os.environ.get("HA_URL", "http://home-assistant:8123")
 FILE_ROOT = Path(os.environ.get("HOMELAB_FILE_ROOT", "/srv/homelab-src"))
 FILE_MAX_BYTES = 256 * 1024
@@ -297,9 +296,9 @@ def container_logs(name: str, tail: int = 100) -> str:
 
 
 @mcp.tool()
-def disk_health() -> dict:
-    """Scrutiny SMART summary per disk."""
-    return _get_json(f"{SCRUTINY}/api/summary")
+def disk_health() -> list[dict]:
+    """SMART summary per drive: status, wear, temperature, hours and error counts."""
+    return safe_reads.drive_summaries(_prom_rows(safe_reads.DRIVE_QUERY))
 
 
 @mcp.tool()

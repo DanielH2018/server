@@ -1,39 +1,35 @@
-"""Properties of the day `smart_history.smart_rows` files a Scrutiny reading under."""
+"""Properties of the reading `smart_history.smart_rows` files under a day."""
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date
 
 from hypothesis import given
 from hypothesis import strategies as st
 
 from dags.homelab_warehouse import smart_history as sh
+from dags.homelab_warehouse.prom_rollup import EXPECTED_HOSTS, DayWindow
 
-DAYS = st.dates(min_value=date(2000, 1, 1), max_value=date(2100, 1, 1))
-TIMES = st.times().filter(lambda at: at != time())
+WINDOW = DayWindow.for_day(date(2026, 12, 25))
+# Steps from a day before the window to a day after it.
+STEPS = st.integers(-288, 576)
 
 
-def days_filed(stamp: datetime) -> list[date]:
-    """Each day near `stamp` that a lone reading stamped then gives rows for."""
-    reading = {
-        "date": stamp.isoformat(),
-        "temp": 40,
-        "power_on_hours": 1,
-        "attrs": {},
+def series(host: str, steps: set[int]) -> dict:
+    """One drive's series, each sample's value being its own step."""
+    return {
+        "metric": {
+            "instance": host,
+            "serial_number": host.upper(),
+            "model_name": "m",
+            "attribute": "power_on_hours",
+        },
+        "values": [[WINDOW.start + n * sh.STEP_S, str(n)] for n in steps],
     }
-    near = [stamp.date() + timedelta(days=offset) for offset in range(-2, 3)]
-    return [
-        day
-        for day in near
-        if sh.smart_rows(day, {"wwn": "model"}, {"wwn": {"smart_results": [reading]}})
-    ]
 
 
-@given(DAYS)
-def test_a_midnight_stamp_files_under_only_the_day_that_ended(day):
-    midnight = datetime.combine(day + timedelta(days=1), time(), UTC)
+@given(st.sets(STEPS), st.integers(0, 287))
+def test_a_day_files_its_first_reading_and_none_from_another_day(steps, inside):
+    steps = steps | {inside}
+    rows = sh.smart_rows(WINDOW, [series(host, steps) for host in EXPECTED_HOSTS])
 
-    assert days_filed(midnight) == [day]
-
-
-@given(DAYS, TIMES)
-def test_a_stamp_within_a_day_files_under_only_that_day(day, at):
-    assert days_filed(datetime.combine(day, at, UTC)) == [day]
+    first = min(n for n in steps if 0 <= n < 288)
+    assert [(row[0], row[4]) for row in rows] == [(WINDOW.day, first)] * 2

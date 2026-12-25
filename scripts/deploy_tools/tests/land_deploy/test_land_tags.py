@@ -41,7 +41,6 @@ _DECLARED = frozenset(
         "prowlarr",
         "qbittorrent",
         "radarr",
-        "scrutiny",
         "sonarr",
         "terraria-stats",
         "traefik",
@@ -161,7 +160,6 @@ _PR_617_FILES = [
     "k8s/roles/peanut/defaults/main.yml",
     "k8s/roles/prowlarr/defaults/main.yml",
     "k8s/roles/qbittorrent/defaults/main.yml",
-    "k8s/roles/scrutiny/defaults/main.yml",
     "k8s/roles/sonarr/defaults/main.yml",
     "k8s/roles/terraria-stats/defaults/main.yml",
     "k8s/roles/traefik/defaults/main.yml",
@@ -187,7 +185,7 @@ def test_pr_617_derives_its_services_and_not_the_shared_roles():
     assert source == "pr"
     assert "manifests" not in tags
     assert "volume-claim" not in tags
-    assert len(tags) == 21
+    assert len(tags) == 20
     assert {"sonarr", "jellyfin", "traefik", "n8n"} <= set(tags)
 
 

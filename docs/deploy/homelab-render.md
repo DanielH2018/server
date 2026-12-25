@@ -772,12 +772,12 @@ job runs it that way too, and fails unless it does:
 
 ```bash
 uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \
-  --role configarr --role scrutiny --role home-assistant
+  --role configarr --role karakeep --role home-assistant
 ```
 
 The CI job round-trips every tag in both passes, with no `--role`. That covers every role with a
 `render_sops_manifests` entry.
-Its red half runs on `configarr`, `scrutiny` and `home-assistant` only, because one changed byte
+Its red half runs on `configarr`, `karakeep` and `home-assistant` only, because one changed byte
 is all it has to show. The job also round-trips `traefik` with `email` dropped from the guard's
 map under every tag, and fails unless that run exits 1 and names `Deployment/homelab/traefik`.
 That proves the second pass still sees a standalone use the map does not cover:

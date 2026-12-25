@@ -72,7 +72,7 @@ def test_a_route_no_client_has_requested_still_lists_its_service_at_zero():
     [
         ("traefik-94979ff84-rtvkj", "traefik"),
         ("addon-job-reaper-29900745-xhcds", "addon-job-reaper"),
-        ("scrutiny-collector-kgdqf", "scrutiny-collector"),
+        ("smartctl-exporter-kgdqf", "smartctl-exporter"),
         ("pihole-2-0", "pihole-2"),
     ],
 )

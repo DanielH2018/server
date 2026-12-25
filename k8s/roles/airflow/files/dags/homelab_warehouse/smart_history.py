@@ -1,35 +1,35 @@
-"""Roll each disk's SMART readings for a day into `smart.attribute_daily`, and check them.
+"""Roll each drive's SMART readings for a day into `smart.attribute_daily`, and check them.
 
-Scrutiny keeps a reading for every day only for about the last week. Before that it keeps
-points days apart, and then one a month, so the warehouse's nightly copy is the only daily
-record. A day's row per device and attribute is the latest reading taken that day.
+A day's row per drive and attribute is the reading in force as the day starts, 00:00 UTC, so
+the "Disk data written per day" panel gets a day's writes as the next row minus this one. When
+no exporter ran at midnight, it is the first reading taken later that day.
 
-Scrutiny stamps a reading with the end of its one-day window, so midnight ends the day the
-reading was taken on. It stamps its sparser older points twice, once per downsampling, so those
-points lie two or more days after their readings and no day loads from them.
+Rows are long-form, one per attribute, because NVMe and ATA drives report different attribute
+sets. A drive is keyed by `wwn`, which holds its serial number in lower case, because the device
+name repeats across hosts.
 
-Rows are long-form, one per attribute, because NVMe and ATA disks report different
-attribute sets. A device is named by its WWN and model; its device name repeats across hosts.
+`smartctl-exporter` runs `smartctl` every 15 minutes and serves the last reading in between, so
+a midnight reading can be 15 minutes old.
 
 Stdlib only, so the repo's tests import it without Airflow.
 
 Typical usage example:
 
-    devices = active_devices(fetch_summary())
-    details = {wwn: fetch_details(wwn) for wwn in devices}
-    rows = smart_rows(day, devices, details)
+    require_exporter_day(day)
+    window = held_window(day)
+    rows = smart_rows(window, fetch_range(PROM_URL, READINGS_QUERY, window, step_s=STEP_S))
 """
 
-import urllib.request
-from collections.abc import Callable, Mapping, Sequence
-from datetime import date, datetime, timedelta, timezone
+from collections.abc import Mapping, Sequence
+from datetime import date
 
-from .prom_rollup import read_json
+from .prom_rollup import EXPECTED_HOSTS, DayWindow
 from .warehouse import DayNotHeld
 
-SCRUTINY_URL = "http://scrutiny.homelab.svc.cluster.local:8080"
-# The days before today Scrutiny keeps a reading for each one of.
-DAILY_DAYS = 6
+# The first UTC day the exporter covers whole. Prometheus holds earlier days, but not their
+# drives' midnight readings, so loading one would replace rows taken from Scrutiny.
+FIRST_DAY = date(2026, 12, 25)
+STEP_S = 300
 TEMP_BOUNDS_C = (0.0, 90.0)
 
 SCHEMA = "smart"
@@ -41,110 +41,97 @@ DDL = (
     "PRIMARY KEY (day, wwn, attribute))",
 )
 
+_CURRENT_TEMP = 'smartctl_device_temperature{job="smartctl",temperature_type="current"}'
+# Each attribute's PromQL. A name or a unit changed here breaks the series of the days already
+# loaded: an NVMe data unit is 512,000 bytes.
+ATTRIBUTES = {
+    "available_spare": 'smartctl_device_available_spare{job="smartctl"}',
+    "critical_warning": 'smartctl_device_critical_warning{job="smartctl"}',
+    "data_units_read": 'smartctl_device_bytes_read{job="smartctl"} / 512000',
+    "data_units_written": 'smartctl_device_bytes_written{job="smartctl"} / 512000',
+    "media_errors": 'smartctl_device_media_errors{job="smartctl"}',
+    "num_err_log_entries": 'smartctl_device_num_err_log_entries{job="smartctl"}',
+    "percentage_used": 'smartctl_device_percentage_used{job="smartctl"}',
+    "power_cycles": 'smartctl_device_power_cycle_count{job="smartctl"}',
+    "power_on_hours": 'smartctl_device_power_on_seconds{job="smartctl"} / 3600',
+    "temp": _CURRENT_TEMP,
+    "temperature": _CURRENT_TEMP,
+}
+# Every attribute in one query, each series carrying its `attribute`, serial number and model.
+READINGS_QUERY = (
+    "("
+    + " or ".join(
+        f'label_replace({query}, "attribute", "{name}", "", "")'
+        for name, query in ATTRIBUTES.items()
+    )
+    + ") * on (instance, device) group_left (serial_number, model_name) "
+    'smartctl_device{job="smartctl"}'
+)
 
-def _start(day: date) -> datetime:
-    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
 
-
-def in_daily_window(day: date, now: datetime) -> bool:
-    """Whether Scrutiny still holds a reading for every day as recent as `day`."""
-    return now - timedelta(days=DAILY_DAYS) <= _start(day)
-
-
-def require_held(day: date, now: datetime) -> None:
-    """Refuse a day whose readings Scrutiny does not hold whole.
-
-    Loading such a day would replace its rows with none, or with a reading from another day.
+def require_exporter_day(day: date) -> None:
+    """Refuse a day before `smartctl-exporter` read the drives.
 
     Raises:
-      DayNotHeld: `day` has not ended, or is older than the daily window.
+      DayNotHeld: `day` is before `FIRST_DAY`.
     """
-    if now < _start(day) + timedelta(days=1):
-        raise DayNotHeld("the day has not ended")
-    if not in_daily_window(day, now):
-        raise DayNotHeld(f"Scrutiny keeps daily readings for only {DAILY_DAYS} days")
+    if day < FIRST_DAY:
+        raise DayNotHeld(f"smartctl-exporter has read the drives since {FIRST_DAY}")
 
 
-def _data(body: Mapping) -> Mapping:
-    if not body.get("success"):
-        raise RuntimeError(f"Scrutiny refused the request: {body}")
-    return body["data"]
+def smart_rows(window: DayWindow, result: Sequence[Mapping]) -> list[tuple]:
+    """One `attribute_daily` row per drive and attribute: its first reading in `window`.
 
+    Args:
+      window: The day.
+      result: `READINGS_QUERY`'s range result over the day.
 
-def fetch_summary(
-    base_url: str = SCRUTINY_URL, opener: Callable = urllib.request.urlopen
-) -> Mapping:
-    """Scrutiny's `/api/summary` data: each device's record, keyed by WWN."""
-    return _data(read_json(f"{base_url}/api/summary", opener))
-
-
-def fetch_details(
-    wwn: str, base_url: str = SCRUTINY_URL, opener: Callable = urllib.request.urlopen
-) -> Mapping:
-    """One device's readings over Scrutiny's `year` range, newest first."""
-    url = f"{base_url}/api/device/{wwn}/details?duration_key=year"
-    return _data(read_json(url, opener))
-
-
-def active_devices(summary: Mapping) -> dict[str, str]:
-    """Each device Scrutiny has not archived, as its model keyed by WWN."""
-    return {
-        wwn: entry["device"].get("model_name", "")
-        for wwn, entry in summary["summary"].items()
-        if not entry["device"].get("archived")
-    }
-
-
-def _reading_on(day: date, results: Sequence[Mapping]) -> Mapping | None:
-    start = _start(day)
-    held = [
-        (at, r)
-        for r in results
-        if start
-        < (at := datetime.fromisoformat(r["date"]))
-        <= start + timedelta(days=1)
-    ]
-    return max(held, key=lambda pair: pair[0], default=(None, None))[1]
-
-
-def smart_rows(
-    day: date, devices: Mapping[str, str], details: Mapping[str, Mapping]
-) -> list[tuple]:
-    """One `attribute_daily` row per device and attribute with a reading taken on `day`."""
-    rows = []
-    for wwn, model in sorted(devices.items()):
-        reading = _reading_on(day, details[wwn]["smart_results"])
-        if reading is None:
+    Raises:
+      RuntimeError: A host in `EXPECTED_HOSTS` has no reading. The load then keeps the rows the
+        day already holds.
+    """
+    first = {}
+    hosts = set()
+    for series in result:
+        labels = series["metric"]
+        held = [
+            (int(float(at)), float(value))
+            for at, value in series["values"]
+            if window.start <= int(float(at)) <= window.end
+        ]
+        if not held:
             continue
-        values = {
-            "temp": reading["temp"],
-            "power_on_hours": reading["power_on_hours"],
-            **{name: attr["value"] for name, attr in reading["attrs"].items()},
-        }
-        rows += [
-            (day, wwn, model, name, float(value))
-            for name, value in sorted(values.items())
-        ]
-    return rows
+        hosts.add(labels["instance"])
+        key = (labels["serial_number"].lower(), labels["attribute"])
+        at, value = min(held)
+        # A drive moved to the other host that day gives a second series.
+        if key not in first or at < first[key][0]:
+            first[key] = (at, labels["model_name"], value)
+    if missing := EXPECTED_HOSTS - hosts:
+        raise RuntimeError(
+            f"{window.day}: no drive reading from {', '.join(sorted(missing))}"
+        )
+    return [
+        (window.day, wwn, model, attribute, value)
+        for (wwn, attribute), (_, model, value) in sorted(first.items())
+    ]
 
 
-def quality_problems(
-    day: date, rows: Sequence[Mapping], devices: Mapping[str, str], now: datetime
-) -> list[str]:
-    """Every reason the day's `attribute_daily` rows are not trustworthy; empty when they are.
-
-    Inside the daily window every active device must have readings, so a missing one means
-    its collector did not report. Before it, Scrutiny holds only some days, so none is
-    required.
-    """
+def quality_problems(day: date, rows: Sequence[Mapping]) -> list[str]:
+    """Every reason the day's `attribute_daily` rows are not trustworthy; empty when they are."""
     problems = []
-    seen = {row["wwn"] for row in rows}
-    if in_daily_window(day, now):
-        problems += [
-            f"{day}: no reading for {wwn} ({model})"
-            for wwn, model in sorted(devices.items())
-            if wwn not in seen
-        ]
+    held: dict[str, set[str]] = {}
+    for row in rows:
+        held.setdefault(row["wwn"], set()).add(row["attribute"])
+    if len(held) < len(EXPECTED_HOSTS):
+        problems.append(
+            f"{day}: readings for {len(held)} drives, not {len(EXPECTED_HOSTS)}"
+        )
+    problems += [
+        f"{day}: {wwn} has no {attribute}"
+        for wwn, attributes in sorted(held.items())
+        for attribute in sorted(ATTRIBUTES.keys() - attributes)
+    ]
     low, high = TEMP_BOUNDS_C
     for row in rows:
         if row["attribute"] == "temp" and not low <= row["value"] <= high:
