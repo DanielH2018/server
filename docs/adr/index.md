@@ -5,9 +5,9 @@ lives here; the current *state* it produced lives in the reference and runbook p
 
 ## When to write one
 
-Write an ADR when the reasoning behind a decision outgrows the line it sits on. Short
-reasoning stays where it is, as a `# DECIDED:` comment at the code line it governs — that is
-what a reviewer trips over before they spend an hour re-deriving it.
+Write an ADR when the reasoning behind a decision outgrows one commit message. The choice and
+one reason stay at the code line they govern, as a `# DECIDED:` comment — that is what a
+reviewer trips over before they spend an hour re-deriving it.
 
 An ADR is the long-form why; the marker is the pointer. Where both exist they reference each
 other, and `tests/repo/docs/test_adr_links.py` fails if either direction breaks.
@@ -18,9 +18,26 @@ literal form, so moving the colon hides the marker from the one reader who needs
 
 ## Writing and citing a marker
 
-Write the marker, then the reasoning, and point at the long form rather than at a line number
-that drifts. A comment where the code makes the trade-off is one a reviewer trips over before
-they spend an hour on it.
+Write the marker, the choice and one reason, in at most three lines. Anything else that a
+marker could carry goes stale without failing, so it has another home:
+
+- **A guard** ("do not remove this, or X breaks") is a test whose failure message gives the
+  reason.
+- **Evidence**, such as a measurement, an incident or a rejected option, goes in the commit
+  message, or in an ADR when it is long. Both carry a date, so a reader knows how old they are.
+- **How another file works** goes in that file's docstring.
+
+The `rulings-keep-one-reason` row of `tests/repo/census_rows/test_census_rows_text.py` holds the
+three lines in the directories it lists. Longer markers elsewhere predate it.
+
+To read the evidence behind a line, run `why.py`. It searches history for the marker's opening
+words, so it finds the first commit after a file moved, where `git blame` stops at the move:
+
+```bash
+uv run python scripts/dev/why.py k8s/roles/netpol-baseline/builder.py:300
+```
+
+To shorten a marker, cut its end and keep its opening words, or that search loses it.
 
 Cite a marker by its text, not its line. This command finds the live example wherever it lands:
 
