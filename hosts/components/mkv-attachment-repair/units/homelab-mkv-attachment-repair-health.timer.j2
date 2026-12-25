@@ -3,7 +3,7 @@
 Description=Run the mkv attachment repair heartbeat on its minute schedule
 
 [Timer]
-OnCalendar=*:{{ mkv_attachment_repair_health_cron_minute | replace('*/', '0/') }}:00
+OnCalendar={{ checks["mkv-attachment-repair"].on_calendar }}
 
 [Install]
 WantedBy=timers.target

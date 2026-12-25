@@ -345,23 +345,18 @@ def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     assert DAY + 2 * 3600 < int(deadline) < 2 * DAY, (
         f"deadline {deadline}s must sit between one jittered daily period and two days"
     )
-    defaults: dict = as_object(
-        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
-    )
     assert re.fullmatch(
-        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", defaults["renovate_agent_oncalendar"]
+        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", SPEC["checks"][NAME]["on_calendar"]
     ), (
         "the deadline above assumes a once-daily OnCalendar — re-derive it if the cadence moves"
     )
 
 
-def test_the_daily_run_starts_after_renovates_window_and_the_reboots(
-    defaults: dict,
-) -> None:
+def test_the_daily_run_starts_after_renovates_window_and_the_reboots() -> None:
     """An earlier start misses PRs still in CI, and on Sunday its landings cannot promote."""
     # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     found = re.fullmatch(
-        r"\*-\*-\* (\d\d):(\d\d):00 UTC", defaults["renovate_agent_oncalendar"]
+        r"\*-\*-\* (\d\d):(\d\d):00 UTC", SPEC["checks"][NAME]["on_calendar"]
     )
     assert found, "both windows are in UTC, so the run is too"
     start = int(found[1]) * 60 + int(found[2])

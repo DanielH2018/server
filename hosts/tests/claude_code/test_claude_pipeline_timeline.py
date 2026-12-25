@@ -17,7 +17,7 @@ import re
 
 from _agent_package import render_daniel_server_with
 from _helpers import load_yaml, REPO
-from _setup_render import CLAUDE_CODE, render_component_text
+from _setup_render import CLAUDE_CODE, component_check, render_component_text
 from lib.estate import host_vars
 from lib.json_types import as_object
 
@@ -60,7 +60,8 @@ def test_the_timer_runs_daily_by_default():
 
 def test_the_window_survives_a_missed_run():
     days = DEFAULTS["claude_code_pipeline_timeline_days"]
-    interval_days = int(DEFAULTS["claude_code_pipeline_timeline_interval"][:-3]) / 1440
+    every = component_check("claude-code", "claude-pipeline-timeline")["every"]
+    interval_days = int(every.removesuffix("min")) / 1440
     assert days > interval_days, "a missed run would leave a day outside every window"
 
 

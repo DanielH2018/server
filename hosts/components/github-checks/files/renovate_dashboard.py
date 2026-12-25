@@ -13,10 +13,12 @@ Renovate's own open issues gives both verdicts:
                     failures are a registry's bad hour and clear on Renovate's next run.
 
 `<state dir>/lookups.json` holds the time each failing dependency was first seen. A read that fails
-writes no verdict, leaves that file alone and exits 0, so only DEADLINE_S without a good read pages.
+writes no verdict, leaves that file alone and exits 0, so the checks page only after
+`--deadline-s` seconds without a good read.
 The script changes nothing on GitHub.
 
 Usage: renovate_dashboard.py [-h] [--repo OWNER/NAME] [--state-dir DIR] [--textfile-dir DIR]
+                             --deadline-s SECONDS
 """
 
 import argparse
@@ -46,8 +48,6 @@ from renovate_identity import BOT_LOGIN
 
 RUNNING = "renovate-running"
 LOOKUPS = "renovate-lookups"
-# The timer fires hourly, so three reads in a row may fail before the rules page.
-DEADLINE_S = 14400
 
 TITLE = "Dependency Dashboard"
 STALE_DAYS = 8
@@ -165,6 +165,7 @@ def main(
     parser.add_argument(
         "--textfile-dir", type=Path, default=Path("/var/lib/node-exporter-textfile")
     )
+    parser.add_argument("--deadline-s", type=int, required=True)
     args = parser.parse_args(argv)
     started = time.time()
     now = started if now is None else now
@@ -185,7 +186,7 @@ def main(
             args.textfile_dir / f"{check}.prom",
             check,
             success=verdict.ok,
-            deadline_s=DEADLINE_S,
+            deadline_s=args.deadline_s,
             started=started,
         )
     return 0

@@ -53,5 +53,6 @@ enable:
 checks:
   ups-secondary-health:
     timer: homelab-ups-watchdog.timer
+    on_calendar: "*:0/10"
     severity: critical
     about: Checks that upsmon hears the UPS server. Down means this host would not power off on FSD. Check `systemctl is-active nut-monitor`.

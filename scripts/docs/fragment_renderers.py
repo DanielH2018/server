@@ -11,6 +11,8 @@ because the marker names the entry point a reader has to run to regenerate the f
 
 from dataclasses import dataclass
 
+from lib.systemd_timer import calendar_fires
+
 
 def _code_list(items: list[str]) -> str:
     return ", ".join(f"`{item}`" for item in items)
@@ -131,7 +133,7 @@ class DeadmanInputs:
     """The variables `deadman_crons` assembles its rows from.
 
     Attributes:
-        k3s: the `k3s-host-checks` component's defaults.
+        k3s_checks: the `checks:` map of the `k3s-host-checks` component.
         group_vars: the estate-wide group variables.
         worktree_sweep: the `worktree-sweep` component's defaults.
         hosts: each host the weekly reboot pings a slug for.
@@ -140,13 +142,28 @@ class DeadmanInputs:
         warehouse_freshness: the cron of Airflow's `warehouse_freshness` DAG.
     """
 
-    k3s: dict
+    k3s_checks: dict
     group_vars: dict
     worktree_sweep: dict
     hosts: list[str]
     observability: dict
     sweep_hosts: list[str]
     warehouse_freshness: str
+
+
+def calendar_cron(expression: str) -> str:
+    """The cron form of an `OnCalendar=` that repeats every N minutes, or once a day.
+
+    Raises:
+        ValueError: The expression is neither.
+    """
+    fires = [second // 60 for second in calendar_fires(expression)]
+    if len(fires) == 1:
+        return f"{fires[0] % 60} {fires[0] // 60} * * *"
+    period = fires[1] - fires[0]
+    if fires != list(range(0, 1440, period)) or 60 % period:
+        raise ValueError(f"OnCalendar={expression} is not every N minutes or daily")
+    return f"*/{period} * * * *"
 
 
 def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
@@ -163,26 +180,22 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
-    k3s = inputs.k3s
+    checks = inputs.k3s_checks
     group_vars, sweep_vars = inputs.group_vars, inputs.worktree_sweep
     observability = inputs.observability
-    every_10 = f"{k3s['k3s_longhorn_backup_health_cron_minute']} * * * *"
     rows = [
         (
-            "longhorn-backup-health",
-            every_10,
-            "`k3s_longhorn_backup_health_cron_minute`",
-        ),
-        (
-            "daniel-box-disk-health",
-            f"{k3s['k3s_disk_health_cron_minute']} * * * *",
-            "`k3s_disk_health_cron_minute`",
-        ),
-        (
-            "etcd-snapshot-offbox",
-            f"{k3s['k3s_etcd_s3_cron_minute']} {k3s['k3s_etcd_s3_cron_hour']} * * *",
-            "`k3s_etcd_s3_cron_hour` / `_minute`",
-        ),
+            slug,
+            calendar_cron(checks[check]["on_calendar"]),
+            f"the `{check}` check's `on_calendar`, in `k3s-host-checks`",
+        )
+        for slug, check in (
+            ("longhorn-backup-health", "longhorn-backup-health"),
+            ("daniel-box-disk-health", "disk-health"),
+            ("etcd-snapshot-offbox", "etcd-snapshot-offbox"),
+        )
+    ]
+    rows += [
         (
             "alertmanager-watchdog",
             f"every {observability['observability_alertmanager_watchdog_repeat_seconds']}s",

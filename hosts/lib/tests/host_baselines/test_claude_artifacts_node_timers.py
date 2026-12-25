@@ -6,14 +6,11 @@ directories the artifacts pod mounts.
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py
 """
 
-import re
-
 import pytest
 
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib import host as host_mode
-from _setup_render import CLAUDE_CODE
 
 ARTIFACTS = K8S_ROLES / "artifacts"
 UNITS = "/usr/lib/systemd/system"
@@ -23,12 +20,10 @@ TIMERS = {
     "homelab-sync-artifacts": (
         "/usr/lib/homelab/sync-artifacts",
         "sync-artifacts",
-        "claude_code_artifacts_sync_minute",
     ),
     "homelab-claude-otel-health": (
         "/usr/lib/homelab/claude-otel-health",
         "claude-otel-health",
-        "claude_code_telemetry_health_minute",
     ),
 }
 
@@ -44,7 +39,7 @@ def _text(files: dict, path: str) -> str:
 
 @pytest.mark.parametrize("name", sorted(TIMERS))
 def test_each_timer_runs_its_script_as_the_sys_user_with_its_tag(box, name):
-    script, tag, _ = TIMERS[name]
+    script, tag = TIMERS[name]
     unit = _text(box, f"{UNITS}/{name}.service")
     assert script in box
     assert f"ExecStart={script}\n" in unit
@@ -52,15 +47,6 @@ def test_each_timer_runs_its_script_as_the_sys_user_with_its_tag(box, name):
     assert f"SyslogIdentifier={tag}\n" in unit
     # Nothing is left to push to, so the unit loads no credential.
     assert "LoadCredential" not in unit
-
-
-@pytest.mark.parametrize("name", sorted(TIMERS))
-def test_each_timer_fires_on_the_period_its_script_derives_its_deadline_from(box, name):
-    minute = render_context(CLAUDE_CODE)[TIMERS[name][2]]
-    every_n = re.fullmatch(r"\*/(\d+)", minute)
-    assert every_n, minute
-    timer = _text(box, f"{UNITS}/{name}.timer")
-    assert f"OnCalendar=*-*-* *:00/{every_n.group(1)}:00\n" in timer
 
 
 def test_the_package_creates_every_directory_the_artifacts_pod_mounts(box):

@@ -21,10 +21,13 @@ credentials:
 files:
   - {lib: checkout_sync.py, dst: /usr/lib/homelab/checkout-sync/checkout_sync.py, mode: "0755"}
   - {src: units/homelab-checkout-sync.service.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.service}
-  - {src: units/homelab-checkout-sync.timer, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
+  - {src: units/homelab-checkout-sync.timer.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
 enable:
   homelab-checkout-sync.timer: timers.target
 checks:
+  # Twelve runs, so a fetch outage shorter than two hours does not read as a stopped sync.
   checkout-sync:
     timer: homelab-checkout-sync.timer
+    every: 10min
+    deadline_s: 7200
     about: Fast-forwards the primary checkout to master. Down means it refused, usually over a dirty tree or an untracked file.

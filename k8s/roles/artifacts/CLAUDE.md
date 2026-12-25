@@ -4,7 +4,7 @@ Serves the HTML/Markdown artifacts Claude Code sessions write to `~/.claude/arti
 (`estate/vars.yml:artifacts_host_dir`), so a report generated in a
 terminal session is readable in a browser behind Authelia. The cross-host sync that feeds it is
 a timer in daniel-box's host package
-(`hosts/components/claude-code/units/homelab-sync-artifacts.timer.j2`), and this file documents
+(the `sync-artifacts` check in `hosts/components/claude-code/component.yml`), and this file documents
 how that sync behaves.
 
 ## At a glance
@@ -106,7 +106,7 @@ repo declares its origin rather than asking for a prefix there.**
 ## The peer sync runs from daniel-box, and the direction is not arbitrary
 
 daniel-box's host package ships `/usr/lib/homelab/sync-artifacts` and
-`homelab-sync-artifacts.timer` (`claude_code_artifacts_sync_minute`, every 5 minutes), which
+`homelab-sync-artifacts.timer`, which every 5 minutes
 rsync each entry in `artifacts_peer_sources` onto daniel-box, then push the star
 list to the peer's `stars_path`. The template is
 `hosts/components/claude-code/templates/sync-artifacts.sh.j2`. The pod and the sync read the

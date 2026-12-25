@@ -14,10 +14,11 @@ from pathlib import Path
 
 import pi_wake_packet
 import pytest
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
 
-SCRIPT = REPO / "hosts/components/pi-power-wake/files/pi-power-wake.sh"
+SCRIPT = rendered_shell_text("components", "pi-power-wake", "pi-power-wake.sh.j2")
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 SIGNAL, BOX, SERVER = "192.0.2.137", "192.0.2.215", "192.0.2.161"
 ALL = frozenset({SIGNAL, BOX, SERVER})
@@ -58,6 +59,7 @@ class Lan:
         ):
             directory.mkdir(parents=True)
         self.synchronized.touch()
+        self.script = write_exec(tmp_path / "pi-power-wake", SCRIPT)
         shutil.copy(CHECK_LIB, self.root / "usr/lib/homelab/homelab-check-lib.sh")
         write_exec(
             self.root / "usr/lib/homelab/pi-wake-packet",
@@ -82,7 +84,7 @@ class Lan:
 
     def command(self, *argv: str):
         return run(
-            ["bash", str(SCRIPT), *argv],
+            ["bash", str(self.script), *argv],
             stub_bin=self.bin,
             env={
                 "PATH": "/usr/bin:/bin",

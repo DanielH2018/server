@@ -140,7 +140,7 @@ authorized key.
 
 - **The clone stays current.** `claude-agent-setup` clones `~/server` when it is missing.
   `homelab-claude-clone-sync.timer` fast-forwards it as `claude` every
-  `claude_code_agent_clone_sync_interval` (15 minutes) and moves only a clean `master`, because
+  15 minutes and moves only a clean `master`, because
   a change to `ui_mcp.sh`, `ui_login.py` or `.claude/hooks/` ships no host package version. The
   script is `hosts/components/claude-code/files/claude-clone-sync.sh`, and it re-syncs the
   `.venv` and the collections when a pull moves their lock files. The hook shim and the

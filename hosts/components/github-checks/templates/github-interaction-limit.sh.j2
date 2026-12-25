@@ -4,15 +4,14 @@
 #
 # Usage: github-interaction-limit [-h|--help]
 # Takes no arguments. systemd timer homelab-github-interaction-limit.timer runs it as root once
-# a day (github_interaction_limit_cron_hour and _minute), and again every 30 minutes while
-# the last run failed. Running it by hand re-applies the limit for real. It needs a gh login for
-# the deploy user, reads github_interaction_limit and its expiry from the values rendered
-# into this file. Exit 0 = limit re-armed (or disarmed, when the declared limit is none); exit 1 =
-# it was not, and the verdict says down. Each verdict goes to the journal under the
-# github-interaction-limit tag and to $TEXTFILE_DIR/github-interaction-limit.prom for
-# node_exporter's textfile collector (default /var/lib/node-exporter-textfile; a test points it
-# elsewhere). Prometheus's GitHubInteractionLimitNotArmed and CheckNotReporting
-# rules page from that file.
+# a day, and again every 30 minutes while the last run failed. Running it by hand re-applies the
+# limit for real. It needs a gh login for the deploy user, reads github_interaction_limit and its
+# expiry from the values rendered into this file. Exit 0 = limit re-armed (or disarmed, when the
+# declared limit is none); exit 1 = it was not, and the verdict says down. Each verdict goes to
+# the journal under the github-interaction-limit tag and to
+# $TEXTFILE_DIR/github-interaction-limit.prom for node_exporter's textfile collector (default
+# /var/lib/node-exporter-textfile; a test points it elsewhere). Prometheus's
+# GitHubInteractionLimitNotArmed and CheckNotReporting rules page from that file.
 #
 # The interaction limit is the only lever GitHub offers that keeps a PUBLIC repo closed to
 # everyone but its collaborators: with `collaborators_only` set, nobody else can comment, react,
@@ -59,9 +58,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer fires daily (86400s), and the
-# extra hour is the margin each daily check keeps.
-DEADLINE_S=90000
+DEADLINE_S={{ checks["github-interaction-limit"].deadline_s }}
 
 push() { # up|down msg
   echo "status=$1 $2" >&2

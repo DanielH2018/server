@@ -22,7 +22,7 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
 - **Required evidence:** each repaired file is posted to Discord. A post the host could not
   deliver waits in `/var/lib/autofix-fake-remux/discord-spool/` and goes out, marked as delayed,
   at the end of the next run, so within 15 minutes of the network returning.
-  `mkv-attachment-repair-health`, every `mkv_attachment_repair_health_cron_minute`, writes the
+  `mkv-attachment-repair-health`, every 10 minutes, writes the
   state file's verdict to node_exporter's textfile directory, and `CheckFailed`
   and `CheckNotReporting` read it. The maximum
   age follows the repair's own schedule (`mkv_attachment_repair_max_age_hours`): a grace shorter

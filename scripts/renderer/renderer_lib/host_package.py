@@ -32,10 +32,11 @@ class Check:
 
     timer: str
     about: str
+    deadline_s: int
+    on_calendar: str | None = None
+    every: str | None = None
     severity: str = "warning"
     own_rule: str | None = None
-    on_calendar: str | None = None
-    deadline_s: int | None = None
 
 
 @dataclass

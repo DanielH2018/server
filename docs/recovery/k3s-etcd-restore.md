@@ -6,8 +6,7 @@ below). The first full pass, on 2026-09-11 (#1175), restored `offbox-daniel-box-
 and served its object graph — 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs, 51 Secrets — in 50
 seconds end to end.
 
-A weekly `--list-only` drill on daniel-box (`k3s_etcd_restore_drill_cron`, armed by
-`k3s_etcd_restore_drill_armed`) proves the listing leg. Its unit writes the
+A weekly `--list-only` drill on daniel-box (armed by `k3s_etcd_restore_drill_armed`) proves the listing leg. Its unit writes the
 `etcd-restore-drill-list-only` textfile verdict after every run.
 `CheckFailed` pages on a failed run, and `CheckNotReporting` pages when no run has reported for 8
 days. The two alerts name the weekly check `etcd-restore-drill-list-only` and the monthly drill
@@ -32,7 +31,7 @@ own rejoin and the Longhorn reattach, and it has never been done.
 ## The full drill runs monthly in a throwaway guest
 
 `hosts/components/hypervisor` ships `etcd-restore-drill-vm` on daniel-server,
-and `homelab-etcd-restore-drill.timer` runs it as root on `etcd_drill_full_cron` (`hosts/vars.yml`: the first day of each month, 11:20 UTC). One run:
+and `homelab-etcd-restore-drill.timer` runs it as root on the first day of each month, 11:20 UTC (the `etcd-restore-drill-vm` entry in that component's `component.yml`). One run:
 
 1. builds two transient libvirt guests (2 GiB / 2 vCPU / 20 G each) from the same pinned cloud
    image as the staging guest, on the staging network and behind its egress fence. `etcd-drill`
@@ -64,7 +63,7 @@ and `homelab-etcd-restore-drill.timer` runs it as root on `etcd_drill_full_cron`
 6. stamps `/var/lib/etcd-restore-drill/last-success-full` on daniel-server and writes the verdict
    to the `etcd-restore-drill-vm` textfile. `CheckFailed` (critical for this check) reads the verdict,
    and `CheckNotReporting` reads the file against a deadline
-   (`etcd_drill_full_deadline_s`, 35 days) that derives from the timer's period.
+   of 35 days, the longest month plus four days.
 
 To run it by hand on daniel-server: `sudo systemctl start homelab-etcd-restore-drill.service`, and
 read it with `journalctl -u homelab-etcd-restore-drill`. It takes a lock,

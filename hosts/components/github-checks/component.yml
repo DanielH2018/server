@@ -24,7 +24,7 @@ files:
   - {src: units/homelab-github-interaction-limit-boot.service, dst: /usr/lib/systemd/system/homelab-github-interaction-limit-boot.service}
   - {src: files/renovate_dashboard.py, dst: /usr/lib/homelab/github-checks/renovate_dashboard.py, mode: "0755"}
   - {src: units/homelab-renovate-dashboard.service.j2, dst: /usr/lib/systemd/system/homelab-renovate-dashboard.service}
-  - {src: units/homelab-renovate-dashboard.timer, dst: /usr/lib/systemd/system/homelab-renovate-dashboard.timer}
+  - {src: units/homelab-renovate-dashboard.timer.j2, dst: /usr/lib/systemd/system/homelab-renovate-dashboard.timer}
 enable:
   homelab-github-ruleset-drift.timer: timers.target
   homelab-github-ruleset-drift-boot.service: multi-user.target
@@ -32,16 +32,25 @@ enable:
   homelab-github-interaction-limit-boot.service: multi-user.target
   homelab-renovate-dashboard.timer: timers.target
 checks:
+  # Rulesets change on a human cadence, so a daily read is enough. Both daily deadlines are a day
+  # plus an hour.
   github-ruleset-drift:
     timer: homelab-github-ruleset-drift.timer
+    on_calendar: "*-*-* 06:40:00"
+    deadline_s: 90000
     own_rule: GitHubRulesetDrift
     about: Compares the live GitHub rulesets with the declared ones.
   github-interaction-limit:
     timer: homelab-github-interaction-limit.timer
+    on_calendar: "*-*-* 06:50:00"
+    deadline_s: 90000
     own_rule: GitHubInteractionLimitNotArmed
     about: Re-arms the GitHub interaction limit before it lapses.
+  # Three reads in a row may fail before the check is late.
   renovate-running:
     timer: homelab-renovate-dashboard.timer
+    on_calendar: "*-*-* *:52:00"
+    deadline_s: 14400
     own_rule: RenovateStopped
     about: Checks that Renovate still updates its Dependency Dashboard issue.
   renovate-lookups:

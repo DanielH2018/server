@@ -6,11 +6,12 @@ Run: uv run pytest hosts/components/pi-wireguard/tests/test_pi_wireguard.py
 from pathlib import Path
 
 import pytest
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
-CHECK = REPO / "hosts/components/pi-wireguard/pi-wireguard-check"
+CHECK = rendered_shell_text("components", "pi-wireguard", "pi-wireguard-check.sh.j2")
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 CONF = """\
 [Interface]
@@ -81,7 +82,7 @@ class Pi:
 
     def check(self) -> tuple[list[str], str]:
         """The lines the check prints, and the success value it publishes."""
-        printed = self.command("bash", str(CHECK)).stdout.splitlines()
+        printed = self.command("bash", "-c", CHECK).stdout.splitlines()
         textfile = (self.root / "pi-wireguard.prom").read_text()
         [verdict] = [
             line.split()[-1]

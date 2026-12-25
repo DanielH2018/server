@@ -3,7 +3,7 @@
 Description=Run the Renovate manual-action notifier daily
 
 [Timer]
-OnCalendar=*-*-* 13:00:00
+OnCalendar={{ checks["renovate-notify"].on_calendar }}
 RandomizedDelaySec=5min
 Persistent=true
 

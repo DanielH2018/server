@@ -342,10 +342,10 @@ files = '''(?x)^(
   | docs/services/media/configarr-anime-profile\.md
   | docs/services/media/arr-notification-before-state\.md
   | hosts/components/claude-code/CLAUDE\.md
+  | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
   | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/claude-code/units/homelab-claude-guardrail-ack\.timer\.j2
   | hosts/components/claude-code/units/homelab-claude-triage-poll-alert\.service
   | hosts/components/deploy-ui/CLAUDE\.md
   | hosts/components/deploy-ui/files/deploy_ui\.html

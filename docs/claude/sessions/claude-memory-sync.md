@@ -1,7 +1,7 @@
 # Claude memory store copy — daniel-box to daniel-server
 
 `homelab-claude-memory-sync.timer` copies daniel-box's Claude memory store to daniel-server
-every `claude_code_memory_sync_interval` (15 minutes). daniel-box's host package ships it
+every 15 minutes. daniel-box's host package ships it
 from the `hosts/components/claude-code/` component, whose `CLAUDE.md` carries the contract. This page holds the reasoning and the checks.
 
 ## Why it exists (#3123)

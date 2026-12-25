@@ -3,7 +3,7 @@
 Description=Run the unattended Renovate agent daily
 
 [Timer]
-OnCalendar={{ renovate_agent_oncalendar }}
+OnCalendar={{ checks["renovate-agent"].on_calendar }}
 RandomizedDelaySec=10min
 Persistent=true
 

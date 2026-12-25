@@ -18,6 +18,8 @@ from lib.guard_jinja_env import SHARED_TPL
 from lib.estate import role_defaults
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.environment import strict_env
+from renderer.renderer_lib.host_checks import component_checks
+from renderer.renderer_lib.host_spec import ComponentFile, load_spec
 
 # A file two components ship stays single here; a named allowlist so a component cannot copy any
 # other repo file.
@@ -46,9 +48,20 @@ COMPONENT_SOURCES = frozenset({"claude-code", "k3s-server", "pi-resolver"})
 COMPONENT_SRC = "component:"
 
 
-def check_defaults(spec: dict) -> dict:
-    """`spec`'s `checks:` map under the name `checks`, so a timer or script can read its entry."""
-    return {"checks": spec["checks"]} if spec.get("checks") else {}
+def check_defaults(spec: dict, directory: Path) -> dict:
+    """`spec`'s checks under the name `checks`, so a timer or script can read its entry.
+
+    Raises:
+        RenderRefused: `host_checks.component_checks` refuses an entry.
+    """
+    lender = directory.parent / str(spec.get("component")) / "component.yml"
+    borrowed = (
+        check_defaults(load_spec(lender, ComponentFile), lender.parent)
+        if lender.is_file()
+        else {}
+    )
+    checks = component_checks(spec, borrowed.get("checks", {}), directory)
+    return {"checks": checks} if checks else {}
 
 
 def component_sources(spec: dict, directory: Path) -> tuple[dict[str, Path], dict]:
@@ -62,7 +75,7 @@ def component_sources(spec: dict, directory: Path) -> tuple[dict[str, Path], dic
     Raises:
         RenderRefused: The component is not one of `COMPONENT_SOURCES`.
     """
-    defaults = {**(spec.get("defaults") or {}), **check_defaults(spec)}
+    defaults = {**(spec.get("defaults") or {}), **check_defaults(spec, directory)}
     own = role_defaults(directory)
     component = spec.get("component")
     if component is None:

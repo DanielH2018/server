@@ -91,6 +91,14 @@ def test_discover_templates_finds_the_known_set():
         "claude-guardrail-audit.sh.j2",
         "mkv-attachment-repair-health.sh.j2",
         "claude-agent-setup.sh.j2",
+        "claude-update.sh.j2",
+        "host-maintenance.sh.j2",
+        "kubelet-shutdown-lock-check.sh.j2",
+        "pi-power-wake.sh.j2",
+        "pi-wireguard-check.sh.j2",
+        "systemd-units-check.sh.j2",
+        "ucf-dist-check.sh.j2",
+        "wired-gateway-check.sh.j2",
     }
 
 

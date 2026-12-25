@@ -91,10 +91,7 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer runs weekly (Monday 03:00,
-# hosts/components/aide-scan/units/homelab-aide-check.timer), 604800s, and the extra 6h
-# is the slack for a run that takes longer than the last. Move it with the timer.
-DEADLINE_S=626400
+DEADLINE_S={{ checks["aide-check"].deadline_s }}
 
 # The report goes to the journal one line per entry. A baseline that predates months of package
 # upgrades reports every file they touched, which can run to thousands of lines. Past this many

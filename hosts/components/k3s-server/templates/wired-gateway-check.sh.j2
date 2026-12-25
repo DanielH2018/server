@@ -34,8 +34,7 @@ if [[ -z "${WIRED_LINK:-}" || -z "${WIRED_GATEWAY:-}" ]]; then
   exit 64
 fi
 
-# Three 1-minute timer runs; move it with homelab-wired-gateway.timer.
-DEADLINE_S=180
+DEADLINE_S={{ checks["wired-gateway"].deadline_s }}
 
 if PINGED=$(ping -n -q -c 3 -i 0.5 -W 2 -I "$WIRED_LINK" "$WIRED_GATEWAY" 2>&1); then
   SUCCESS=1
