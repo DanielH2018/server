@@ -35,7 +35,7 @@ It reads the filesystem, reports, and advances its own baseline.
   edited conffile built on the old version's copy across an upgrade
   (`hosts/components/aide-scan/files/aide_originals.py:DECIDED: a kept copy of any version`).
   The script's header has why the exit code alone cannot say. An account or `authorized_keys`
-  change is judged from the host package's manifest and the root-only copies the last accepted
+  change is judged from files the host package ships and the root-only copies the last accepted
   run kept, never from a file a user can write.
 - **Abort valves:** a DOWN advances no baseline, and a missing `aide.db` stays missing.
 - **Required evidence, every run:** an `aide-check` line in the journal and the textfile the
