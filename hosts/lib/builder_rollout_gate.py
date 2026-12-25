@@ -27,7 +27,7 @@ RELEASE = "/etc/homelab-builder/release"
 # and up to 8 hours. daniel-box runs the builder and the signer, so it is never a canary either.
 # A run that changes no canary's package stages every host package at once.
 CANARY_ORDER = ("daniel-server",)
-NEVER_CANARY = ("daniel-pi", "daniel-box")
+NEVER_CANARY = ("daniel-pi", "daniel-pi5", "daniel-box")
 APPLIED = "homelab_host_applied_info"
 RECONCILE_OK = "homelab_host_reconcile_ok"
 QUERY_TIMEOUT_S = 10

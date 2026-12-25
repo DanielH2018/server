@@ -15,7 +15,7 @@ from lib.estate import host_vars
 AUTHORIZED_KEYS = "/home/ubuntu/.ssh/authorized_keys"
 # Where each node's key logs in today; a pin anywhere else would authorize it there.
 LOGINS = {
-    "daniel-box": {"daniel-server", "daniel-pi"},
+    "daniel-box": {"daniel-server", "daniel-pi", "daniel-pi5"},
     "daniel-server": {"daniel-box", "daniel-pi"},
 }
 

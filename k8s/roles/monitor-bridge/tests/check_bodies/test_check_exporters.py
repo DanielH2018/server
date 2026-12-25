@@ -104,8 +104,8 @@ def test_the_scrape_config_is_actually_parseable():
     assert "node" in _node_exporter_jobs()
 
 
-# The `hosts` rules watch the Pi's exporter, so it feeds no bridge row and has no `node-pi` key.
-JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi"}
+# The `hosts` rules watch the Pis' exporters, so neither feeds a bridge row or has a key.
+JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi", "node-pi5"}
 
 
 def test_every_node_exporter_job_is_mapped_in_exporter_dependent():

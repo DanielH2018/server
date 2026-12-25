@@ -8,6 +8,7 @@ server_ip: 10.0.0.139
 ssh_host_ed25519_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKldKcWhT3hMsOEZ3PSHSVU1yzQA8ucgl5vQjdr5lYPi
 ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # No `domain` override: daniel-pi.com does not resolve; use `pi.`-prefixed subdomains instead.
+has_repo_checkout: false
 # rsyslog is masked (journald is the log of record), so the package must not list `rsyslog-filter`.
 has_rsyslog: false
 # On 512 MB, heavy apt/dpkg steps OOM-kill mid-transaction and corrupt the package DB without swap.

@@ -44,7 +44,7 @@ class Listed(NamedTuple):
 
 
 BOX, SERVER, PI = ("daniel-box",), ("daniel-server",), ("daniel-pi",)
-NODES, EVERY = BOX + SERVER, HOSTS
+NODES, PI5, EVERY = BOX + SERVER, ("daniel-pi5",), HOSTS
 # One check per line rather than ruff's one argument per line, which keeps the table short.
 # fmt: off
 LISTED = {
@@ -74,7 +74,7 @@ LISTED = {
     "firmware-update": Listed(BOX, 612000),
     "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
     "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
-    "kubelet-shutdown-lock": Listed(NODES, 900, own_rule="KubeletShutdownLockMissing"),
+    "kubelet-shutdown-lock": Listed(NODES + PI5, 900, own_rule="KubeletShutdownLockMissing"),
     "loki-read-route-health": Listed(NODES, 7200),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
     "mkv-attachment-repair": Listed(BOX, 1500),
@@ -90,12 +90,13 @@ LISTED = {
     "renovate-notify": Listed(BOX, 129600),
     "renovate-running": Listed(BOX, 14400, own_rule="RenovateStopped"),
     "rkhunter-check": Listed(EVERY, 612000, own_rule="RkhunterScanFailed"),
+    "sd-card-health": Listed(PI5, 900, "critical"),
     "secret-rotation-audit": Listed(BOX, 90000),
     "sync-artifacts": Listed(BOX, 900),
     "systemd-units": Listed(EVERY, 900, own_rule="SystemdUnitsFailed"),
     "ucf-dist": Listed(EVERY, 10800),
     "ups-secondary-health": Listed(NODES, 1500, "critical"),
-    "wired-gateway": Listed(NODES, 180, own_rule="WiredGatewayUnreachable"),
+    "wired-gateway": Listed(NODES + PI5, 180, own_rule="WiredGatewayUnreachable"),
 }
 # fmt: on
 

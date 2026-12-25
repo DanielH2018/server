@@ -1,0 +1,19 @@
+# The SD card's health on a host whose root filesystem is on one. homelab-sd-card-health runs every
+# 5 minutes as sys_user and reads the root filesystem's ext4 errors_count from sysfs. A card has no
+# SMART, so that count is its first sign of failure. It persists until fsck clears it.
+#
+# daniel-pi does not list this component: its pi-heartbeats check reads the same counter beside
+# log2ram's mount and its rotated logs, which no other host has.
+#
+# The script sources the library `check-lib` ships, so a host lists both.
+files:
+  - {src: templates/sd-card-health.sh.j2, dst: /usr/lib/homelab/sd-card-health, mode: "0755"}
+  - {src: units/homelab-sd-card-health.service.j2, dst: /usr/lib/systemd/system/homelab-sd-card-health.service}
+enable:
+  homelab-sd-card-health.timer: timers.target
+checks:
+  sd-card-health:
+    timer: homelab-sd-card-health.timer
+    on_calendar: "*:0/5"
+    severity: critical
+    about: Reads the SD card's filesystem error count. Down means the card returned errors. Back up what it holds and replace it.

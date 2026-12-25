@@ -64,4 +64,7 @@ def test_the_live_page_lists_a_packaged_timer(tmp_path):
 
 def test_hosts_that_differ_on_a_timers_schedule_get_a_row_each():
     rows = [r for r in g.build_timer_rows() if r["name"] == "homelab-updater.timer"]
-    assert {r["host"] for r in rows} == {"daniel-box, daniel-server", "daniel-pi"}
+    assert {r["host"] for r in rows} == {
+        "daniel-box, daniel-pi5, daniel-server",
+        "daniel-pi",
+    }

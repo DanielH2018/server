@@ -603,6 +603,35 @@ tests:
                 `journalctl -k -g enp88s0` on daniel-server.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
 
+  # The same fault on daniel-pi5, whose copy is a warning.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="wired-gateway", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x2 0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WiredGatewayUnreachable
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: WiredGatewayUnreachable
+        exp_alerts:
+          - exp_labels:
+              check: wired-gateway
+              instance: daniel-pi5
+              job: node-pi5
+              origin: daniel-pi5
+              severity: warning
+              service: daniel-pi5
+            exp_annotations:
+              summary: >-
+                daniel-pi5: the gateway does not answer over the wired link eth0, which still
+                has carrier.
+              description: >-
+                The gateway has not answered a ping over eth0 for 3 minutes while the link
+                keeps carrier, and the wired route still wins, so daniel-pi5 is offline. Read
+                `journalctl -k -g eth0` on daniel-pi5.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
+
   # The cable to daniel-box's eno1 is pulled, so the gateway check fails beside carrier 0, and
   # daniel-server's enp88s0 is set administratively down, so it serves no carrier series and
   # only node_network_up reads 0. WiredLinkDown owns both pages, and WiredGatewayUnreachable

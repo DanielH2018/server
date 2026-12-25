@@ -96,6 +96,7 @@ def test_discover_templates_finds_the_known_set():
         "kubelet-shutdown-lock-check.sh.j2",
         "pi-power-wake.sh.j2",
         "pi-wireguard-check.sh.j2",
+        "sd-card-health.sh.j2",
         "systemd-units-check.sh.j2",
         "ucf-dist-check.sh.j2",
         "wired-gateway-check.sh.j2",

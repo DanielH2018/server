@@ -810,8 +810,8 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 0 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # HostClockUnsynchronised. box's kernel reports sync_status 0, so its alert fires after the
   # 15m hold. server is synchronised and still slewing an offset, so it stays silent.
   - interval: 1m
@@ -977,11 +977,11 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 0 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # Both x86 hosts report every family, so HostCoverageShortfall stays silent at the floor of
   # 2. daniel-pi's root disk is excluded from the count. Only two hosts report a temperature
-  # sensor, under the floor of 3, so HostTemperatureCoverageShortfall fires with 2.
+  # sensor, under the floor of 4, so HostTemperatureCoverageShortfall fires with 2.
   - interval: 1m
     input_series:
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1019,8 +1019,8 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 2 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 2 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 2 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 2 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   - interval: 1m
     input_series:
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'

@@ -23,10 +23,11 @@ A SELECTOR picks hosts from the host table:
 - `[daniel-box, ...]`: the hosts named, for a producer only those hosts run.
 - `{job: node}`: the hosts scraped by that job.
 - `{component: aide-scan}`: the hosts whose `hosts/<host>/package.yml` lists the component.
-- `{host_var: k3s_node_static_link}`: the hosts whose host_vars set the variable.
+- `{host_var: k3s_node_static_link}`: the hosts whose host_vars set the variable, or every
+  variable of a list.
 
 A PLACEHOLDER `${name}` in any string of an expanded rule takes the host's value: `host`, `job`,
-`limit_seconds`, `limit` (that limit as the annotations write a duration), and the variable a
+`limit_seconds`, `limit` (that limit as the annotations write a duration), and each variable a
 `host_var` selector names. Every rule, with a `hosts:` key or without, also takes the host
 table's counts: `host_count`, and `count_<job>` for each scrape job (`count_node`,
 `count_node_pi`), so a coverage floor follows the table. A rule with no `hosts:` key is
@@ -129,10 +130,11 @@ def select(selector: object, facts: dict[str, dict]) -> list[tuple[str, dict]]:
         if kind == "component":
             return [(h, values(h)) for h, f in facts.items() if want in f["components"]]
         if kind == "host_var":
+            names = want if isinstance(want, list) else [want]
             return [
-                (h, values(h, {want: f["host_vars"][want]}))
+                (h, values(h, {name: f["host_vars"][name] for name in names}))
                 for h, f in facts.items()
-                if f["host_vars"].get(want)
+                if all(f["host_vars"].get(name) for name in names)
             ]
     raise TableError(f"hosts: {selector!r} is no selector")
 

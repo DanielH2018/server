@@ -384,8 +384,9 @@ package carries its own copy of `ci_verdict.py`. An older copy reads a skipped b
 ## The bootstrap legs run two shards per release
 
 **Three package builds on one 4-CPU runner cost about 15 s per leg, and no leg ends last.**
-`host_packages_bootstrap` runs two shards per release, and
-`scripts/validate/validate_lib/bootstrap_plan.py` deals three builds and one kit red to each.
+`host_packages_bootstrap` runs three shards per release, and
+`scripts/validate/validate_lib/bootstrap_plan.py` deals its seven builds over them, so no
+runner builds more than three. The figures below come from six builds on two shards.
 On 2026-11-22, before the cut from three shards to two, 19 pull-request runs measured these
 figures:
 
@@ -401,8 +402,8 @@ their 20 legs measured these figures:
 - each bootstrap leg ended 320 to 441 s before the last `host_packages` leg.
 
 The smallest margin, 320 s, is larger than a 198 s wait for a runner, so a bootstrap leg
-still ends before the `host_packages` legs after a wait that long. Restore three shards per
-release if a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
+still ends before the `host_packages` legs after a wait that long. Add a shard if
+a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
 
 A pull request that edits the test image's Dockerfile builds the image in each bootstrap leg.
 In run 45069920787 that build took about 120 s of a 230 s leg, while the case step took 88 to
@@ -411,7 +412,7 @@ In run 45069920787 that build took about 120 s of a 230 s leg, while the case st
 ## The `hooks` and `host_packages` jobs run several legs each
 
 **A run lasts as long as its slowest job, so each of the two slowest jobs is split into legs.**
-`hooks` runs two and `host_packages` runs three. A job's legs share one check-run name, which `hosts/lib/ci_verdict.py` lists, and
+`hooks` runs two and `host_packages` runs four. A job's legs share one check-run name, which `hosts/lib/ci_verdict.py` lists, and
 `ci_verdict` takes the worst outcome per name. GitHub reports a leg past its `timeout-minutes`
 as `cancelled`. `ci_verdict` drops a cancelled run only beside a decided run of its name in
 another check suite, so a timed-out leg holds the verdict at pending beside a sibling that
@@ -423,8 +424,8 @@ passed.
   second leg. The `ci-hooks-legs-run-each-hook-once` row of
   `tests/repo/census_rows/test_census_rows_workflows.py` fails when a hook runs in no leg or
   in both.
-- **`host_packages` runs three shards of `case_groups.groups`.** `node_package_case` is one
-  group per node, and each node has a shard with only short groups beside it. The third shard
+- **`host_packages` runs four shards of `case_groups.groups`.** `node_package_case` is one
+  group per node, and each node has a shard with only short groups beside it. The fourth shard
   runs the other long groups. *What bounds a node's install, measured* has the figures.
 
 Before the split, two runs measured these figures:

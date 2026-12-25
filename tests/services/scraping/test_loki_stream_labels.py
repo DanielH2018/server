@@ -28,7 +28,7 @@ import re
 
 import pytest
 
-from lib.estate import shared_vars
+from lib.estate import host_vars, shared_vars
 from lib.json_types import as_object
 from _helpers import load_yaml
 from _k8s_render import render_pod_env, render_role_template
@@ -361,7 +361,12 @@ def _cluster_hosts() -> set[str]:
     observability: dict = as_object(
         load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
     )
-    return set(observability["observability_expected_hosts"]) - {"daniel-pi"}
+    # Alloy is a DaemonSet, so a node whose taint keeps DaemonSets off ships no host log.
+    return {
+        host
+        for host in observability["observability_expected_hosts"]
+        if host != "daniel-pi" and "k3s_agent_node_taints" not in host_vars(host)
+    }
 
 
 def _unknown_machines(exprs: dict[str, str]) -> dict[str, list[str]]:

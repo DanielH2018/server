@@ -128,7 +128,12 @@ TOOLS_SEED = "/srv/tools-seed"
 NO_RETRIES = "/etc/apt/apt.conf.d/90bootstrap-case-no-retries"
 # A join address and token for the agent, which the installer writes and nothing contacts.
 AGENT_ENV = "K3S_URL=https://192.0.2.10:6443 K3S_TOKEN=bootstrap-case-token"
-UNITS = {"daniel-box": "k3s.service", "daniel-server": "k3s-agent.service"}
+AGENT_UNIT = "k3s-agent.service"
+UNITS = {
+    "daniel-box": "k3s.service",
+    "daniel-server": AGENT_UNIT,
+    "daniel-pi5": AGENT_UNIT,
+}
 # The lines bootstrap-host.sh's `phase` prints to stderr.
 PHASE = re.compile(r"^bootstrap-host: .+ took \d+s$", re.MULTILINE)
 
@@ -277,7 +282,7 @@ class Bootstrap:
             f" /srv/clone/hosts/keys/homelab-archive-keyring.gpg {COPY}/"
         )
         env = f"SUDO_UID={self.clone.stat().st_uid}"
-        if self.host == "daniel-server":
+        if UNITS.get(self.host) == AGENT_UNIT:
             env += f" {AGENT_ENV}"
         flags = "--local-build /srv/clone"
         if self.kit is not None:
@@ -297,12 +302,13 @@ class Bootstrap:
         c = self.container
         c.ok("systemctl daemon-reload")
         problems = []
-        for host, unit in UNITS.items():
+        for unit in sorted(set(UNITS.values())):
+            own = unit == UNITS.get(self.host)
             state = c.ok(f"systemctl show -P LoadState {unit}").strip()
-            want = "loaded" if host == self.host else "not-found"
+            want = "loaded" if own else "not-found"
             if state != want:
                 problems.append(f"{unit} is {state}, not {want}")
-            if host == self.host:
+            if own:
                 for prop, stopped in (
                     ("UnitFileState", "disabled"),
                     ("ActiveState", "inactive"),

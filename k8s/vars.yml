@@ -36,6 +36,7 @@ k3s_flannel_node_ips:
   - 10.42.1.0/32
 k3s_agent_node_ips:
   - "{{ hosts['daniel-server'].server_ip }}"
+  - "{{ hosts['daniel-pi5'].server_ip }}"
 k3s_metallb_ingress_vip: 10.0.0.240
 # MQTT is raw TCP: it crosses hosts by this VIP, not a Traefik hostname.
 mqtt_k8s_vip: 10.0.0.242

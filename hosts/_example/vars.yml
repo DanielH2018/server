@@ -11,7 +11,8 @@ server_ip: 10.0.0.x
 # bare path.
 ssh_config_path: /etc/ssh/sshd_config
 
-# The k3s-host-checks component reads it to decide whether the host runs the B2 Object Lock sweep.
+# The k3s-host-checks component reads it to decide whether the host runs the B2 Object Lock sweep,
+# and `probe.py landing-verdicts` to decide which hosts to ask.
 has_repo_checkout: true
 
 # Hardware / capability flags: set only what this host actually has

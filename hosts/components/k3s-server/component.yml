@@ -337,6 +337,9 @@ ufw:
     - {id: k3s-join-node-exporter, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 9100 proto tcp", keep: true}
     - {id: k3s-join-memberlist-tcp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto tcp", keep: true}
     - {id: k3s-join-memberlist-udp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto udp", keep: true}
+    # daniel-pi5 runs no Prometheus and no MetalLB speaker, because its taint keeps both off.
+    - {id: k3s-join-pi5-apiserver, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 6443 proto tcp", keep: true}
+    - {id: k3s-join-pi5-vxlan, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 8472 proto udp", keep: true}
   legacy:
     - {spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 6443 proto tcp", comment: "", replaced_by: k3s-join-apiserver}
     - {spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 8472 proto udp", comment: "", replaced_by: k3s-join-vxlan}

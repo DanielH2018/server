@@ -31,6 +31,7 @@ from validate.validate_lib.host_specs import load_nfpm
 NAMED = (
     "homelab-updater",
     "homelab-daniel-pi",
+    "homelab-daniel-pi5",
     "homelab-daniel-server",
     "homelab-daniel-box",
 )

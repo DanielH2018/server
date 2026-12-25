@@ -353,6 +353,15 @@ scrape_configs:
         labels:
           origin: daniel-pi
           instance: daniel-pi
+  # A cluster node with a static target: its host package runs the exporter, because a DaemonSet
+  # pod on a Pi that is down would fail a deploy. The k3s-agent component's 9100 rule admits it.
+  - job_name: node-pi5
+    scrape_interval: 1m
+    static_configs:
+      - targets: ['{{ hosts['daniel-pi5'].server_ip }}:9100']
+        labels:
+          origin: daniel-pi5
+          instance: daniel-pi5
   # Node LAN IP, not 127.0.0.1: Prometheus runs in a pod. UFW default-deny INPUT applies, so the
   # component's `ufw:` allows from the pod CIDR and agent node must match this job.
   - job_name: coredns-host

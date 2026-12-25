@@ -173,6 +173,15 @@ def test_until_stops_after_the_named_step(host):
     assert host.apt_calls() == []
 
 
+def test_an_agent_needs_no_join_token_to_create_its_age_key(tmp_path):
+    host = FakeHost(tmp_path, hostname="daniel-pi5")
+
+    result = host.run("daniel-pi5", "--until", "3")
+
+    assert result.returncode == 0, result.stderr
+    assert (host.root / AGE_KEY).exists()
+
+
 def test_a_keyring_holding_another_key_is_refused(host, other_keyring):
     shutil.copy(other_keyring, host.keyring)
 
