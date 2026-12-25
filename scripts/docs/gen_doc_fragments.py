@@ -177,9 +177,8 @@ def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
         k3s_checks=load_spec(K3S_HOST_CHECKS / "component.yml", ComponentFile)[
             "checks"
         ],
-        group_vars=estate.group_vars,
         worktree_sweep=estate.role_vars(WORKTREE_SWEEP),
-        hosts=estate.hosts(),
+        hosts={host: estate.vars(host) for host in estate.hosts()},
         observability=estate.role_vars(OBSERVABILITY_ROLE),
         sweep_hosts=hosts_listing_component("worktree-sweep"),
         warehouse_freshness=warehouse_freshness_schedule(),

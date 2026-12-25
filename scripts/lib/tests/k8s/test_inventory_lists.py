@@ -38,7 +38,9 @@ def test_k8s_nodes_are_the_hosts_that_set_a_k3s_node_link():
     linked = [h for h in estate.hosts() if "k3s_node_static_link" in estate.own_vars(h)]
     assert sorted(K8S_NODES) == sorted(linked)
     # k3s_gates ships to hosts, where `lib.inventory_lists` is absent, so it names them itself.
-    assert sorted(k3s_gates.NODES) == sorted(linked)
+    # A tainted node holds no Longhorn replica, so it never holds back an upgrade or a restart.
+    untainted = [h for h in linked if "k3s_agent_node_taints" not in estate.own_vars(h)]
+    assert sorted(k3s_gates.NODES) == sorted(untainted)
 
 
 def hosts_declaring_k8s(inventory: Inventory = REPO_INVENTORY) -> tuple[str, ...]:

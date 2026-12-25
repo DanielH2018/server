@@ -1137,7 +1137,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
       `hosts/<host>` and `hosts/daniel-box`. Neither is a canary, so the builder publishes both
       packages together, and step 6 waits for daniel-box to install the rule below. Step 7
       decides whether the host becomes a canary;
-    - a third `apt-repo-<host>` rule under `ufw:` in `hosts/components/builder/component.yml`, or
+    - an `apt-repo-<host>` rule under `ufw:` in `hosts/components/builder/component.yml`, or
       daniel-box's firewall refuses the host's `apt-get update` in step 6;
     - an `observability_expected_hosts` entry, described below, because
       `scripts/dev/gen_host_rules.py --check` fails an inventory host without one. The
@@ -1157,11 +1157,21 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     - run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it rewrites,
       which carry the host's `HostUpdateStale` rule.
 
-    A new cluster node instead needs a k3s mode in `hosts/bootstrap-host.sh`. Leave it out of
+    A new cluster node needs a k3s mode in `hosts/bootstrap-host.sh`. Leave it out of
     `NODES` in `hosts/lib/k3s_gates.py` unless it holds Longhorn replicas or runs the control
     plane, because a listed node that is down holds back every k3s upgrade and restart.
-    `K8sOtherNodeNotReady` reports the node instead. It still needs the last two steps, with job
-    `node`: every host
+    `K8sOtherNodeNotReady` reports the node instead. A second or later agent also needs:
+    - its `server_ip` appended to `k3s_agent_node_ips` in `k8s/vars.yml`, and a pair of
+      `k3s-join-*` rules in `hosts/components/k3s-server/component.yml` that read it;
+    - an `8472/udp` rule in its own package and in every other agent's, because flannel sends pod
+      traffic between two agents directly. These rules and the join rules carry `keep: true`, so
+      the address must be final before the merge;
+    - every taint it joins with in `k3s_agent_node_taints`. kubelet applies a taint only when the
+      node first registers.
+
+    A node whose taint keeps the node-exporter DaemonSet off it ships its own exporter and takes
+    the four metrics steps above, as daniel-pi5 does. Any other node needs only the last two, with
+    job `node`: every host
     whose package enables `homelab-updater.timer` needs an `observability_expected_hosts` entry,
     and `scripts/dev/gen_host_rules.py --check` fails a host that has none.
 1. **Operator-only**, after the merge: once the builder has published `homelab-<host>` and

@@ -88,8 +88,8 @@ def static_links() -> dict[str, str]:
     return links
 
 
-def test_static_links_names_both_k3s_nodes():
-    assert set(static_links()) == {"daniel-box", "daniel-server"}
+def test_static_links_names_every_k3s_node():
+    assert set(static_links()) == {"daniel-box", "daniel-server", "daniel-pi5"}
 
 
 def test_only_static_link_hosts_arm_the_timer():

@@ -8,6 +8,7 @@
 | `weekly-reboot-daniel-box` | Cron | 1 hour |
 | `weekly-reboot-daniel-server` | Cron | 1 hour |
 | `weekly-reboot-daniel-pi` | Cron | 1 hour |
+| `weekly-reboot-daniel-pi5` | Cron | 1 hour |
 | `daniel-box-worktree-sweep` | Cron | 1 hour |
 | `daniel-server-worktree-sweep` | Cron | 1 hour |
 | `airflow-warehouse-fresh` | Cron | 1 hour |

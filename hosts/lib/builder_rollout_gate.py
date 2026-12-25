@@ -26,7 +26,7 @@ RELEASE = "/etc/homelab-builder/release"
 # DECIDED: daniel-server is the only canary because the Pi gets no work that daniel-box or
 # daniel-server could do, and daniel-box runs the builder and the signer.
 CANARY_ORDER = ("daniel-server",)
-NEVER_CANARY = ("daniel-pi", "daniel-box")
+NEVER_CANARY = ("daniel-pi", "daniel-pi5", "daniel-box")
 APPLIED = "homelab_host_applied_info"
 RECONCILE_OK = "homelab_host_reconcile_ok"
 QUERY_TIMEOUT_S = 10

@@ -81,8 +81,8 @@ def attaches(attachment: str, path: str) -> bool:
     )
 
 
-def test_both_cluster_nodes_are_checked():
-    assert set(K3S_NODES) == {"daniel-box", "daniel-server"}
+def test_every_cluster_node_is_checked():
+    assert set(K3S_NODES) == {"daniel-box", "daniel-server", "daniel-pi5"}
 
 
 @pytest.mark.parametrize("host", HOSTS)

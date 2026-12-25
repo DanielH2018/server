@@ -79,6 +79,9 @@ GETTY_TEMPLATES = ("getty@.service", "autovt@.service")
 # Every container shares the runner kernel's binfmt_misc table, so one container's registration
 # fails the next with "File exists". Never stopped: its ExecStop unregisters every format.
 BINFMT_UNIT = "systemd-binfmt.service"
+# networkd manages no link in a container, so this waits its 120 s and fails for any unit that
+# wants network-online.target, as daniel-pi5's node_exporter does.
+WAIT_ONLINE_UNIT = "systemd-networkd-wait-online.service"
 # DECIDED: 30 s, long enough for a forked service that dies, or a restart loop's RestartSec, to
 # show (operator, 2026-12-24). A shorter wait gives up part of that check, and `by_hand` then
 # bounds the CI job at 72 to 101 s of cases, so the run would end little sooner.
@@ -191,10 +194,10 @@ def seed_node_host(c: Container, dropins: dict[str, str]) -> None:
     c.ok("systemctl daemon-reload")
 
 
-def mask_shared_units(c: Container) -> None:
-    """Mask the GETTY_TEMPLATES and BINFMT_UNIT in container `c`, and clear what they did at boot."""
+def mask_host_only_units(c: Container) -> None:
+    """Mask in container `c` the units that need a host of their own, and clear their boot state."""
     patterns = " ".join(f"'{t.replace('@.', '@*.')}'" for t in GETTY_TEMPLATES)
-    c.ok(f"systemctl mask {' '.join(GETTY_TEMPLATES)} {BINFMT_UNIT}")
+    c.ok(f"systemctl mask {' '.join(GETTY_TEMPLATES)} {BINFMT_UNIT} {WAIT_ONLINE_UNIT}")
     c.ok(
         f"systemctl stop {patterns} && systemctl reset-failed {patterns} {BINFMT_UNIT}"
     )
@@ -236,8 +239,8 @@ def _install(
     Each step's seconds go to `cases.case_seconds`, which `case_groups` names on the `[DONE]`
     line. `seal_and_build` is the seam a test replaces.
     """
-    with _timed(cases, "mask shared units"):
-        mask_shared_units(c)
+    with _timed(cases, "mask host-only units"):
+        mask_host_only_units(c)
     with _timed(cases, "seal and build"):
         package, debs = seal_and_build(cases, c, host)
     installs = f"{debs} {' '.join(BUS_PACKAGES)}"

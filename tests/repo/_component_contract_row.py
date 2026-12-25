@@ -135,5 +135,9 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "homelab-pi-wireguard-check.timer only compares the tunnel with its config and "
             "writes a metric"
         ),
+        "hosts/components/sd-card-health/component.yml": (
+            "homelab-sd-card-health.timer only reads the filesystem's error count and writes "
+            "a metric"
+        ),
     },
 )

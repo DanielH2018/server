@@ -72,6 +72,11 @@ lines:
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
 components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, postfix, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-on-disk]
+# Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
+# `keep`, like the k3s-agent component's rules: no revert deletes it.
+ufw:
+  rules:
+    - {id: k3s-agent-peer-vxlan, spec: "allow from {{ hosts['daniel-pi5'].server_ip }} to any port 8472 proto udp", keep: true}
 units:
   k3s-agent.service: {policy: windowed}
 credentials:

@@ -255,6 +255,7 @@ observability_rule_groups:
 observability_expected_hosts:
   daniel-box: {job: node, limit_seconds: 3600}
   daniel-pi: {job: node-pi, limit_seconds: 90000}
+  daniel-pi5: {job: node-pi5, limit_seconds: 3600}
   daniel-server: {job: node, limit_seconds: 3600}
 
 render_secrets:

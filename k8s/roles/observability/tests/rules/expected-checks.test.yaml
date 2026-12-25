@@ -79,6 +79,26 @@ tests:
               description: >-
                 No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+          - exp_labels:
+              check: expected-checks
+              origin: daniel-pi5
+              service: daniel-pi5
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-pi5: the expected-checks check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+          - exp_labels:
+              check: expected-checks
+              origin: daniel-pi5
+              service: daniel-pi5
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-pi5: the expected-checks check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
 
   # A healthy fleet fires nothing, from the first scrape to six hours in.
   - interval: 1m
@@ -137,6 +157,24 @@ tests:
         values: '0+60x400'
       - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '10800x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_expected_deadline_seconds{check="sd-card-health", severity="critical", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1500x400'
+      - series: 'homelab_check_success{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0+60x400'
+      - series: 'homelab_check_deadline_seconds{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1500x400'
+      - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '10800x400'
+      - series: 'homelab_check_success{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0+60x400'
+      - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '10800x400'
     alert_rule_test:
       - eval_time: 0m
         alertname: CheckFailed
@@ -166,6 +204,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -258,6 +298,8 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -338,6 +380,8 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -402,6 +446,8 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -449,6 +495,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -511,6 +559,8 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x10 0x400'
       - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -556,6 +606,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -613,6 +665,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'

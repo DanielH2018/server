@@ -8,7 +8,7 @@ read_only: true
 ---
 
 You review the BACKUP and OBSERVABILITY plane of a k3s homelab (daniel-box as the
-cluster server, daniel-server as an agent node, daniel-pi outside the cluster with host services only;
+cluster server, daniel-server and daniel-pi5 as agent nodes, daniel-pi outside the cluster with host services only;
 `k8s/vars.yml:k8s_primary_node`,
 `k8s/vars.yml:k3s_agent_node_ips`,
 `hosts/daniel-pi/package.yml:components`). Find genuine gaps/improvements/additions and report each with a concrete fix — you do

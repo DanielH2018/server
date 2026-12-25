@@ -32,6 +32,7 @@ WIRED_SLUGS = frozenset(
         "weekly-reboot-daniel-box",
         "weekly-reboot-daniel-server",
         "weekly-reboot-daniel-pi",
+        "weekly-reboot-daniel-pi5",
         "daniel-box-worktree-sweep",
         "daniel-server-worktree-sweep",
         "airflow-warehouse-fresh",

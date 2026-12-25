@@ -1,7 +1,7 @@
 # Homelab docs
 
-Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-server` (k3s
-agent), and `daniel-pi` (host services outside the cluster). The
+Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-server` and
+`daniel-pi5` (k3s agents), and `daniel-pi` (host services outside the cluster). The
 [Hosts reference](reference/hosts.md) lists every host the inventory declares.
 
 ## Where to start

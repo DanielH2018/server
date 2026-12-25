@@ -18,7 +18,7 @@ from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 NOT_HOSTS = frozenset({"components", "keys", "lib", "packages", "tests", "__pycache__"})
-KNOWN_HOSTS = frozenset({"daniel-box", "daniel-server", "daniel-pi"})
+KNOWN_HOSTS = frozenset({"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"})
 ROOTS = "scripts/validate/validate_lib/package_roots.py"
 GATE = "hosts/lib/builder_rollout_gate.py"
 SCRIPT = "hosts/bootstrap-host.sh"

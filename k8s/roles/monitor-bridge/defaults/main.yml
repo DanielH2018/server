@@ -36,6 +36,7 @@ monitor_bridge_healthchecks_expected:
   - {slug: weekly-reboot-daniel-box, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}
   - {slug: weekly-reboot-daniel-server, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}
   - {slug: weekly-reboot-daniel-pi, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}
+  - {slug: weekly-reboot-daniel-pi5, kind: cron, schedule: "30 9 * * 0", tz: UTC, grace: 3600}
   - {slug: daniel-box-worktree-sweep, kind: cron, schedule: "20 4 * * 0", tz: UTC, grace: 3600}
   - {slug: daniel-server-worktree-sweep, kind: cron, schedule: "20 4 * * 0", tz: UTC, grace: 3600}
   # The task retries three times five minutes apart, inside the hour's grace.

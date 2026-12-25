@@ -105,8 +105,8 @@ def graceful_hosts() -> set[str]:
     }
 
 
-def test_graceful_hosts_names_both_k3s_nodes():
-    assert graceful_hosts() == {"daniel-box", "daniel-server"}
+def test_graceful_hosts_names_every_k3s_node():
+    assert graceful_hosts() == {"daniel-box", "daniel-server", "daniel-pi5"}
 
 
 def test_every_graceful_host_arms_a_timer_that_runs_three_times_per_deadline():

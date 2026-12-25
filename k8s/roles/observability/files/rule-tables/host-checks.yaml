@@ -187,7 +187,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
       # The 15m `for` covers a k3s restart, which drops the lock until kubelet starts.
       - alert: KubeletShutdownLockMissing
-        hosts: {job: node}
+        hosts: [daniel-box, daniel-pi5, daniel-server]
         expr: |
           homelab_check_success{check="kubelet-shutdown-lock",origin="${host}"} == 0
         for: 15m
@@ -365,12 +365,12 @@ groups:
             ~/.local/state/fanout-server-lander/operator-waits.json with reason needs-input and no
             until name the PRs. Finish or close each one.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#fanoutbatchneedsinput
-      # Each such node falls back to WiFi when the link drops, so nothing else reports it; the
+      # A node with a WiFi link falls back to it when the wire drops, so nothing else reports it; the
       # carrier arm catches a pulled cable, the `up` arm an administratively-down link.
       # Critical: the node still serves Longhorn replicas, and the other node's engines time out on
       # them.
       - alert: WiredLinkDown
-        hosts: {host_var: k3s_node_static_link}
+        hosts: {host_var: [k3s_node_static_link, k3s_node_wifi_link]}
         expr: |
           node_network_carrier{device="${k3s_node_static_link}",origin="${host}"} == 0
             or
@@ -393,6 +393,11 @@ groups:
       # The 3m hold is short because the verdict arrives only while scrapes work.
       - alert: WiredGatewayUnreachable
         hosts: {host_var: k3s_node_static_link}
+        # A warning: daniel-pi5 holds no replica and no only copy of a service.
+        per_host:
+          daniel-pi5:
+            labels:
+              severity: warning
         expr: |
           homelab_check_success{check="wired-gateway",origin="${host}"} == 0
           unless on (origin)
