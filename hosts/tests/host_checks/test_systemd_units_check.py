@@ -10,9 +10,6 @@ lists itself beside the unit it found.
 
 EVERY HOST SHIPS AND ARMS THE TIMER, at a period that fits three runs inside the deadline.
 
-`test_rule_deadline_literals.py` holds the rules to one Failed and NotReporting pair per host, at
-the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_systemd_units_check.py
 """
 
@@ -22,10 +19,12 @@ import re
 import pytest
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 
-COMPONENT = REPO / "hosts" / "components" / "host-maintenance"
-SCRIPT = COMPONENT / "files" / "systemd-units-check.sh"
+SCRIPT = rendered_shell_text(
+    "components", "host-maintenance", "systemd-units-check.sh.j2"
+)
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
@@ -44,7 +43,7 @@ def _run(tmp_path, listed: str, rc: int = 0, shown: dict[str, str] | None = None
     `shown` lacks. Returns (exit code, stdout, every `homelab_*` series of check systemd-units
     by name).
     """
-    script = write_exec(tmp_path / "systemd-units-check.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "systemd-units-check.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     textfile.mkdir(exist_ok=True)
     (tmp_path / "listed").write_text(listed)
@@ -78,7 +77,7 @@ def _run(tmp_path, listed: str, rc: int = 0, shown: dict[str, str] | None = None
 
 
 def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
+    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(found)
 
 

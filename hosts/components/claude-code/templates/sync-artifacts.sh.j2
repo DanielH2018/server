@@ -8,14 +8,13 @@
 # would put an ssh key somewhere this one does not have to go.
 #
 # Usage: sync-artifacts (no arguments)
-# Runs from homelab-sync-artifacts.service on daniel-box as the sys user, every 5 minutes by
-# default (claude_code_artifacts_sync_minute). Each run logs a `status=<up|down>` line under the
-# `sync-artifacts` tag and writes `sync-artifacts.prom` for node_exporter's textfile collector;
-# Prometheus's ArtifactsSyncFailed and ArtifactsSyncNotReporting rules page from that file.
-# It exits 0 once the verdict is written, up or down, and non-zero when it could not write one.
-# Environment, optional: SYNC_ARTIFACTS_STATE_DIR (default /tmp), which holds
-# the lock and the per-peer failure counters. The peers it pulls from are the
-# artifacts_peer_sources entries rendered into this file.
+# Runs from homelab-sync-artifacts.service on daniel-box as the sys user. Each run logs a
+# `status=<up|down>` line under the `sync-artifacts` tag and writes `sync-artifacts.prom` for
+# node_exporter's textfile collector; Prometheus's CheckFailed and CheckNotReporting rules page
+# from that file. It exits 0 once the verdict is written, up or down, and non-zero when it could
+# not write one. Environment, optional: SYNC_ARTIFACTS_STATE_DIR (default /tmp), which holds the
+# lock and the per-peer failure counters. The peers it pulls from are the artifacts_peer_sources
+# entries rendered into this file.
 set -euo pipefail
 
 for arg in "$@"; do
@@ -105,18 +104,7 @@ verdict_ts=$(date +%s)
 echo "status=$verdict ${report:-no peers configured}" >&2
 
 # The textfile, which node_exporter's collector reads and host-checks.yaml pages.
-# deadline_s is the longest legitimate gap between two writes: two timer periods plus 300s. One
-# period is the normal gap, the second is a slot lost to the flock skip or a long run, and the
-# 300s covers timer start jitter, the 1m `node` scrape and the rule evaluation. It renders
-# from the timer's minute, read as `*/N`. Any other shape has no single period, so the render
-# fails rather than publish a deadline shorter than the real gap.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the NotReporting rule to it.
-{% set _every_n = claude_code_artifacts_sync_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
-{% if _every_n.isdigit() and '*/' ~ _every_n == claude_code_artifacts_sync_minute | string %}
-deadline_s={{ 2 * 60 * (_every_n | int) + 300 }}
-{% else %}
-{{ sync_artifacts_cron_minute_not_every_n | mandatory('claude_code_artifacts_sync_minute must be */N for sync-artifacts.sh to derive deadline_s, got ' ~ claude_code_artifacts_sync_minute) }}
-{% endif %}
+deadline_s={{ checks["sync-artifacts"].deadline_s }}
 check_lib="${SYNC_ARTIFACTS_CHECK_LIB:-/usr/lib/homelab/homelab-check-lib.sh}"
 if [ ! -r "$check_lib" ]; then
   echo "$check_lib missing, no textfile written; install homelab-daniel-box on this host" >&2

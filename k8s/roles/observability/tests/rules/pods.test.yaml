@@ -7,9 +7,9 @@
 # exporter sets, three cycles of 300s. A timestamp written `0+60x40` equals the evaluation time in
 # seconds, so the loop is fresh. The two cases the design names for AutofixBridgeStale are a stale
 # timestamp and a missing row; a single missed scrape and a restart's partial first cycle must
-# stay quiet, and so must a dead exporter, which AutofixBridgeDown owns. The CronJob's series
-# come from the kube-state-metrics job, with the annotation as the label kube-state-metrics gives
-# it. Each firing case also asserts the evaluation just short of the `for:` hold, so a shortened
+# stay quiet, and so must a dead exporter, which AutofixBridgeDown owns. The CronJobs' series
+# come from the kube-state-metrics job. Each firing case also asserts the evaluation just short of
+# the `for:` hold, so a shortened
 # hold fails here.
 rule_files:
   - ../../files/rules/pods.yaml
@@ -324,111 +324,6 @@ tests:
     alert_rule_test:
       - eval_time: 25m
         alertname: CloudflareDdnsUnavailable
-        exp_alerts: []
-  # PiPeerBackupFailed: a down annotation fires at once, an up annotation does not.
-  - interval: 1m
-    input_series:
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="pi-peer-backup-verdict",annotation_homelab_check_verdict="down"}
-        values: 1x20
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: PiPeerBackupFailed
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              configmap: pi-peer-backup-verdict
-              annotation_homelab_check_verdict: down
-              severity: warning
-              service: pi-peer-backup
-            exp_annotations:
-              summary: 'pi-peer-backup: the nightly daniel-pi peer-key backup failed.'
-              description: 'The pi-peer-backup script reported down: rsync from daniel-pi failed, its
-                host key no longer matches the committed pin, or fewer than two files came back. The WireGuard
-                peer keys are un-rebuildable. Read the annotation
-                `homelab/check-message` on the pi-peer-backup-verdict ConfigMap.'
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipeerbackupfailed
-  - interval: 1m
-    input_series:
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="pi-peer-backup-verdict",annotation_homelab_check_verdict="up"}
-        values: 1x20
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: PiPeerBackupFailed
-        exp_alerts: []
-  - interval: 1m
-    input_series: []
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              cronjob: pi-peer-backup
-              severity: warning
-              service: pi-peer-backup
-            exp_annotations:
-              summary: 'pi-peer-backup: the CronJob has not succeeded in three nights.'
-              description: The pi-peer-backup CronJob has no successful run newer than 72 hours, so the
-                WireGuard peer keys have not been copied off daniel-pi for three nights. Read `kubectl
-                -n homelab get jobs` for its newest Job and that Job's logs. A failed export of the verdict
-                ends the run with exit 1.
-  # The run clock stops at minute 0. It passes 259200s (4320m) and the 5m hold ends at 4326m.
-  - interval: 1m
-    input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="pi-peer-backup"}
-        values: '0x4400'
-    alert_rule_test:
-      - eval_time: 4320m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts: []
-      - eval_time: 4324m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts: []
-      - eval_time: 4330m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              cronjob: pi-peer-backup
-              severity: warning
-              service: pi-peer-backup
-            exp_annotations:
-              summary: 'pi-peer-backup: the CronJob has not succeeded in three nights.'
-              description: The pi-peer-backup CronJob has no successful run newer than 72 hours, so the
-                WireGuard peer keys have not been copied off daniel-pi for three nights. Read `kubectl
-                -n homelab get jobs` for its newest Job and that Job's logs. A failed export of the verdict
-                ends the run with exit 1.
-  - interval: 1m
-    input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="pi-peer-backup"}
-        values: 0+60x4400
-    alert_rule_test:
-      - eval_time: 4330m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="pi-peer-backup"}
-        values: '0x1439 86400x1440 172800x1440 259200x1440'
-    alert_rule_test:
-      - eval_time: 4300m
-        alertname: PiPeerBackupNotReporting
-        exp_alerts: []
-  # A dead kube-state-metrics leaves the run clock to ScrapeTargetDown: no series, `up` 0.
-  - interval: 1m
-    input_series:
-      - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: PiPeerBackupNotReporting
         exp_alerts: []
   # N8nExportNotReporting: never succeeded fires after its 5m hold, a three-night gap fires, a
   # nightly success stays silent.

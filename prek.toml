@@ -278,7 +278,7 @@ files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host
 # (promote.yml, secret-rotation-audit) runs `uv run --frozen`, which installs
 # the committed lock AS-IS and never re-resolves — so a pyproject edit merged without a refreshed
 # lock reaches the host as an environment missing the dependency it needs, surfacing later as a
-# confusing import failure (a failed promotion, or `SecretRotationAuditFailed` firing).
+# confusing import failure (a failed promotion, or the secret-rotation audit's `CheckFailed` firing).
 # Every `uv run` hook in this file carries `--frozen` too, so the gate resolves from the
 # same lock production does rather than silently regenerating one in the ephemeral checkout;
 # what `--frozen` cannot do is notice the drift, which is this hook's job: `uv lock --check`
@@ -342,10 +342,10 @@ files = '''(?x)^(
   | docs/services/media/configarr-anime-profile\.md
   | docs/services/media/arr-notification-before-state\.md
   | hosts/components/claude-code/CLAUDE\.md
+  | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
   | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/claude-code/units/homelab-claude-guardrail-ack\.timer\.j2
   | hosts/components/claude-code/units/homelab-claude-triage-poll-alert\.service
   | hosts/components/deploy-ui/CLAUDE\.md
   | hosts/components/deploy-ui/files/deploy_ui\.html
@@ -390,7 +390,6 @@ files = '''(?x)^(
   | k8s/roles/nut-exporter/CLAUDE\.md
   | k8s/roles/peanut/CLAUDE\.md
   | k8s/roles/peanut/builder\.py
-  | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
   | k8s/roles/pihole/builder\.py

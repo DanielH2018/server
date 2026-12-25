@@ -1595,7 +1595,7 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   it. pihole's instance 2 gets its annotation in `pihole-deferred`, which waits on `pihole`,
   so a shared ConfigMap edit rolls instance 2 only after instance 1 is Ready.
 - **A builder opts a workload out with `NO_RESTART`.** The constant maps each workload name to
-  the reason a config change must not roll it, as Scrutiny's InfluxDB does. The renderer
+  the reason a config change must not roll it, as CoreDNS's does. The renderer
   refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
@@ -1653,7 +1653,7 @@ the Secret that holds it in `render_sops_manifests`.
 - **The publish job's `ciphertext` step covers the copies**, because each has `.sops.` in its
   name under `out/cluster/`.
 
-`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: pi-peer-backup with
+`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: vault-mcp with
 a fixture file gets the copy, the generator and `decryption`, and bento-pdf beside it gets none.
 
 **Each value arrives byte for byte.** CI's `sops-manifest-type-proof` job measures that in a kind
@@ -1744,8 +1744,7 @@ never from the render, so a renderer bug cannot widen it. Each per-tag kind has 
 - `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
   `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n, prowlarr and media-volume do
-  the first; karakeep and pi-peer-backup do the second (#5652). configarr and n8n do the
-  second too.
+  the first; karakeep, configarr and n8n do the second.
 
 It fails when:
 
@@ -2084,6 +2083,10 @@ Removes-Object: <kind>/<namespace>/<name>
 - `<kind>` is the object's `kind`, such as `IngressRoute`.
 - A cluster-scoped object leaves the namespace empty: `Removes-Object: ClusterRole//<name>`.
 - The key is case-insensitive, and the line may sit anywhere in the commit message.
+- A line declares an object when the two names agree with the trailing `-<digest8>` removed from
+  each. `promote` pins a built image by its registry digest and the pull request's render does
+  not, so a gate Job's name can end differently in each. One line with either name satisfies
+  both checks.
 - Put the line on any commit of the PR. When one does, `land.sh` sends the squash commit's
   body itself: every commit's message, then each line again as a trailer. The line therefore
   reaches master whatever the repository's squash default says. A merge outside `land.sh`
@@ -2124,7 +2127,7 @@ names the exact line to add. Two removals pass without a line:
 A tag that leaves the render, because it lost its entry, is judged
 like any other, so each object still in its base render needs a line. The arm reads the PR's own commits, which a squash merge need not copy, so it runs on pull
 requests only. On master `decide` reads the same lines and applies both exemptions. The two
-checks share one implementation of them, `stem` and `prune_disabled` in
+checks strip the suffix and read the prune exemption through `stem` and `prune_disabled` in
 `scripts/deploy_tools/object_loss.py`, so they cannot judge the same drop differently (#5291).
 
 ## Retiring a flux-owned service

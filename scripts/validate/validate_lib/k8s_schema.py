@@ -62,9 +62,8 @@ def normalise_octal(node: JsonValue) -> JsonValue:
     arrives here with a string in an integer field, and the schema check would report four
     perfectly good ``defaultMode: 0o444`` volumes as type errors.
 
-    This is not a guess about which parser wins. The live objects were read while writing this:
-    ``scrutiny-web`` and ``scrutiny-influxdb`` both carry
-    ``secret.defaultMode: 292`` — 0444 — from exactly those templates.
+    This is not a guess about which parser wins: live objects rendered from such a template
+    carried ``secret.defaultMode: 292``, which is 0444.
 
     (The comment above mosquitto's ``defaultMode: 288`` claims the opposite, that kubectl reads
     ``0o440`` as a string. The live values disagree with it. Decimal is still the unambiguous

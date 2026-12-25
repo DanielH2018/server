@@ -45,8 +45,7 @@ JOB_KIND = "homelab/job-kind"
 RERUN_SAFE = "homelab/rerun-safe"
 ROLE_DIGEST8 = "homelab/role-digest8"
 GATE_INFIX = "-deploy-gate-"
-# The Job controller truncates the base name past 58 characters; `pull-pi-peers.sh` matches a gate
-# run by pod-name prefix.
+# The Job controller truncates the base name past 58 characters.
 MAX_NAME = 57
 
 

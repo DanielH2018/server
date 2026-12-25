@@ -157,8 +157,8 @@ groups:
           service: alert-escalation
         annotations:
           summary: >-
-            {{ $labels.escalated_service }}: {{ $labels.escalated_from }}{{ with $labels.unit }} ({{
-            . }}){{ end }} has fired as a warning for 48 hours.
+            {{ $labels.escalated_service }}: {{ $labels.escalated_from }}{{ with or $labels.unit
+            $labels.check }} ({{ . }}){{ end }} has fired as a warning for 48 hours.
           description: >-
             Fix the warning {{ $labels.escalated_from }} for {{ $labels.escalated_service }}, which
             has fired for 48 hours; the Karma link lists it with its own description and runbook.

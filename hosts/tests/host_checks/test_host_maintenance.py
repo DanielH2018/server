@@ -1,32 +1,29 @@
 """The weekly host-maintenance crons write a textfile verdict their rules read.
 
 The apt autoremove, dpkg purge and firmware update crons run through
-`files/host-maintenance.sh`, and two properties hold:
+`templates/host-maintenance.sh.j2`, and two properties hold:
 
 THE VERDICT IS THE JOB'S OWN EXIT CODE. fwupdmgr exits 2 when there is nothing to update, the
 normal weekly case, so 2 is a success there and nowhere else. A failed purge inside the dpkg
 pipeline reaches the verdict through pipefail.
 
-EACH CRON NAMES THE CHECK ITS RULES READ, on exactly the hosts that run it.
-
-`test_rule_deadline_literals.py` holds each rule's literals to the script's DEADLINE_S.
+EACH CRON NAMES THE CHECK ITS COMPONENT LISTS, on exactly the hosts that run it.
 
 Run: uv run pytest hosts/tests/host_checks/test_host_maintenance.py
 """
 
 import os
-import re
 
 import pytest
 from _helpers import REPO
 from _host_packages import package, shipped_text
+from _setup_render import component_check
+from _shell_render import rendered_shell_text
 from lib.estate import shared_vars
 from lib.proc_testing import fake_bin, run, write_exec
 from test_aide_check import _textfile
 
-SCRIPT = (
-    REPO / "hosts" / "components" / "host-maintenance" / "files" / "host-maintenance.sh"
-)
+SCRIPT = rendered_shell_text("components", "host-maintenance", "host-maintenance.sh.j2")
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
@@ -55,7 +52,7 @@ def _run(tmp_path, job: str, rc: int, *, writable: bool = True):
 
     `writable=False` leaves the textfile directory missing. Returns (exit code, stdout).
     """
-    script = write_exec(tmp_path / "host-maintenance.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "host-maintenance.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     if writable:
         textfile.mkdir()
@@ -78,11 +75,6 @@ def _run(tmp_path, job: str, rc: int, *, writable: bool = True):
     return result.returncode, result.stdout
 
 
-def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
-    return int(found)
-
-
 @pytest.mark.parametrize(
     ("job", "rc", "success"),
     [
@@ -100,7 +92,8 @@ def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, success):
     code, out = _run(tmp_path, job, rc)
     series = _textfile(tmp_path, job)
     assert series["homelab_check_success"] == success
-    assert series["homelab_check_deadline_seconds"] == str(deadline())
+    deadline = component_check("host-maintenance", job)["deadline_s"]
+    assert series["homelab_check_deadline_seconds"] == str(deadline)
     assert code == 0
     assert (f"{job} failed: exit" in out) == (success == "0")
 

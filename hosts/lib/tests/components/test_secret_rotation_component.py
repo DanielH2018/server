@@ -81,7 +81,7 @@ def test_the_audit_fires_outside_the_weekly_reboot_mute(package):
 
 
 def test_the_audit_fires_again_inside_its_not_reporting_deadline(package):
-    """`SecretRotationAuditNotReporting` pages on a verdict older than the script's DEADLINE_S."""
+    """`CheckNotReporting` pages on a verdict older than the script's DEADLINE_S."""
     script = text(package, f"{LIB}/secret-rotation-audit")
     [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", script, re.M)
     fires = _audit_fires(package)

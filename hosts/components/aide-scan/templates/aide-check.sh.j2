@@ -7,7 +7,7 @@
 # a packaged host, runs it as root, Monday 03:00. It runs `aide --update` against
 # /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to the journal under the
 # `aide` tag and a count of its entries per tree under `aide-check`, classifies every difference
-# (below), writes the verdict to the node_exporter textfile as check `aide-check`, where AideCheckFailed and AideCheckNotReporting read it. Running
+# (below), writes the verdict to the node_exporter textfile as check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running
 # it by hand is safe, but it takes as long as the scheduled run and it rewrites the textfile.
 #
 # --accept: after a human has reviewed a DOWN run's unexplained changes, moves that run's
@@ -91,11 +91,7 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer runs weekly (Monday 03:00,
-# hosts/components/aide-scan/units/homelab-aide-check.timer), 604800s, and the extra 6h
-# is the slack for a run that takes longer than the last. Move it with the timer.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
-DEADLINE_S=626400
+DEADLINE_S={{ checks["aide-check"].deadline_s }}
 
 # The report goes to the journal one line per entry. A baseline that predates months of package
 # upgrades reports every file they touched, which can run to thousands of lines. Past this many

@@ -16,7 +16,6 @@ it is a second destination for the handful of jobs whose silence actually matter
 | `longhorn-backup-health` | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | target unavailable, backups stale/missing/errored, the daily count exceeds the B2 budget, or k3s's newest S3 etcd snapshot is stale, missing or disarmed |
 | `daniel-box-disk-health` | `hosts/components/k3s-host-checks/templates/disk-health.sh.j2` | `/` over the headroom threshold, or `df` fails |
 | `etcd-snapshot-offbox` | `hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2` | the cluster token changed since the off-box copy was stamped, or the token or its stamp cannot be read |
-| `pi-peer-backup` | `k8s/roles/pi-peer-backup/files/pull-pi-peers.sh` | rsync failed, or fewer than 2 peer files landed |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure — see *Alertmanager's watcher* below |
 | `weekly-reboot-<host>` | the `Weekly system restart` cron in `hosts/components/host-maintenance/component.yml`, one slug per host | never: it pings before the reboot, and silence means the cron did not run |
 | `airflow-warehouse-fresh` | Airflow's `warehouse_freshness` DAG (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py`) | a warehouse DAG's check has not passed for yesterday; the ping's body names each one |
@@ -42,16 +41,8 @@ console drifts* below).
 The period or expression comes from the cron in the table above. A `*/10` minute cron is a
 Simple check with a 10-minute period. An `every <N>s` row is a Simple check too, but its sender
 is not a cron: its period is the slug's own `timeout`, which must stay above N so that one late
-send cannot page. Every other slug is a Cron check carrying its expression in the timezone its
-cron runs in. That is UTC for every host cron, and `America/Chicago` for
-`pi-peer-backup` alone: it is a k8s CronJob whose manifest sets `timeZone: {{ tz }}`
-(`k8s/roles/pi-peer-backup/builder.py:cronjob`), so its console check carries
-`0 23 * * *` in `America/Chicago`. The timezone field is load-bearing: a UTC expression
-matches the CronJob for one DST offset only, and drifts an hour at the next change. The
-CronJob moved from `30 23` to `0 23` on 2026-09-21, off the weekly Longhorn shard's slot. The
-console kept `30 23` until 2026-09-25 (#2563). Each ping then landed 30 minutes before its
-slot, so the check went DOWN at 06:30 UTC every day. The console was reconciled to the table
-below on 2026-09-25.
+send cannot page. Every other slug is a Cron check carrying its expression in UTC, the
+timezone every sender runs in.
 
 --8<-- "assets/generated/fragments/deadman-graces.md"
 
@@ -201,7 +192,6 @@ internal infrastructure, and some send no body at all:
 | `longhorn-backup-health` | full message | Names namespaces/PVCs, and the backup-target condition can carry the B2 bucket. **Kept deliberately** — this is the one whose detail makes a 3 AM page actionable. Drop the `--data-raw` argument to send status only. |
 | `daniel-box-disk-health` | full message | A disk percentage. Nothing to withhold. |
 | `etcd-snapshot-offbox` | none | Status only. Its failure message names the token's hash prefix and the stamp's path, so nothing about it goes off-site. The detail is in the journal, under `etcd-snapshot-offbox`. |
-| `pi-peer-backup` | generic | An rsync failure echoes `PI_SRC`, which carries the Pi's LAN IP and ssh user. |
 | `alertmanager-watchdog` | `{"status": "firing"}` | The receiver's `payload` carries the alert's status alone, so no label, annotation or URL goes off-site. |
 | `weekly-reboot-<host>` | none | Status only. The ping discards curl's output, and the cron sends no body. |
 
@@ -218,8 +208,6 @@ is why it is not inlined into the heartbeat scripts.
 The checks' scripts are `0755`, so anything inlined in them is readable by every local account
 on daniel-box. The ping key spoofs every check in the project, so each unit takes it as the
 credential `healthchecks_ping_key`, which only that unit's process can read.
-
-For `pi-peer-backup` the URL is a key in the existing k8s Secret, not a file on a host.
 
 The `host-maintenance` component ships the weekly reboot to all three hosts. Its unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots: the unit starts without the credential, and the script's `-r` guard skips the ping.
 
@@ -311,7 +299,6 @@ The `/10`-minute checks report within ten minutes of the deploy. To force the da
 
 ```bash
 sudo systemctl start homelab-etcd-token-drift.service   # compares the token with its stamp, changes nothing
-sudo k3s kubectl -n homelab create job ppb-manual --from=cronjob/pi-peer-backup
 ```
 
 A failed ping is logged locally, on the job's stderr in its unit's journal, and nowhere else,

@@ -10,7 +10,7 @@
 #
 # Runs `gzip -t` over every rotated log on this host, once a day, and writes a verdict file.
 # It alerts nothing itself: pi-sd-health reads the verdict every 5 minutes and folds it into its
-# own verdict, which PiSdHealthFailed pages, so this sweep needs no check of its own.
+# own verdict, which CheckFailed pages, so this sweep needs no check of its own.
 #
 # A rotated .gz that stops decompressing has two causes here, and the point is to tell either
 # from silence rather than to tell them apart:

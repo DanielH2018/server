@@ -27,4 +27,4 @@ ExecStart=/usr/bin/rsync -a --delete --mkpath --itemize-changes --chmod=a-w \
 # A run the ExecCondition skips writes nothing, so an empty store reads as a stopped timer: an empty
 # store is not healthy.
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-memory-sync', claude_code_memory_sync_interval) }}
+{{ timer_textfile('claude-memory-sync', checks['claude-memory-sync'].deadline_s) }}

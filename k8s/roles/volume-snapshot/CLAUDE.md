@@ -94,7 +94,6 @@ count toward the volume's `snapshotMaxSize`. The other two are the newest, which
   `airflow-db-migrate` in `flux_snapshot_migrators`, so the Job records the Airflow image and a
   Postgres rebuild moves nothing
   (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_named_migrators_image_is_the_apps`).
-  Scrutiny names none, because its snapshot is there for an InfluxDB update.
 - **For an image this repo builds, it is the base image.** The built tag moves for a comment in
   the Dockerfile, so the record is the last stage's `FROM`
   (`scripts/renderer/tests/bundle/test_renderer_snapshot.py::test_a_built_images_app_is_its_base_image`).

@@ -21,4 +21,4 @@ SyslogLevel=notice
 TimeoutStartSec=30min
 ExecStart=/usr/bin/uv run --no-python-downloads python scripts/dev/pipeline_timeline.py --days {{ claude_code_pipeline_timeline_days }} --pull-reviews {{ claude_code_pipeline_timeline_server_host }}
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-pipeline-timeline', claude_code_pipeline_timeline_interval, 1800) }}
+{{ timer_textfile('claude-pipeline-timeline', checks['claude-pipeline-timeline'].deadline_s) }}

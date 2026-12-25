@@ -575,10 +575,38 @@ tests:
               description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
-  # K8sNodesUnbalanced, with the shares a real outage left: 99% against 10%. daniel-server
-  # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
+  # K8sOtherNodeNotReady names a third node that goes down at minute 3, and never the two nodes
+  # that have their own reports. A 4-minute restart stays quiet.
   - interval: 1m
     input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="third-node", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="restarted-node", status="true"}'
+        values: '1x2 0x3 1x20'
+    alert_rule_test:
+      - alertname: K8sOtherNodeNotReady
+        eval_time: 7m
+        exp_alerts: []
+      - alertname: K8sOtherNodeNotReady
+        eval_time: 8m
+        exp_alerts:
+          - exp_labels: {node: third-node, service: observability, severity: warning}
+            exp_annotations:
+              summary: 'third-node: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read third-node as Ready for 5 minutes. The pods pinned to it are down or out of the cluster's reach. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sothernodenotready
+
+  # K8sNodesUnbalanced, with the shares a real outage left: 99% against 10%. daniel-server
+  # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
+  # A third node that is down throughout does not hold it back.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="third-node", status="true"}'
+        values: '0x100'
       - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
         values: '1x100'
       - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
@@ -720,10 +748,7 @@ tests:
       - &ds9
         series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s9"}'
         values: '0x10'
-      - &ds10
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s10"}'
-        values: '0x10'
-      - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s11"}'
+      - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s10"}'
         values: '0x10'
     alert_rule_test:
       - alertname: K8sDeploymentSeriesMissing
@@ -733,9 +758,9 @@ tests:
         eval_time: 6m
         exp_alerts: []
 
-  # One under each floor: 4 Deployments and 10 DaemonSets page both.
+  # One under each floor: 4 Deployments and 9 DaemonSets page both.
   - interval: 1m
-    input_series: [*deploy1, *deploy2, *deploy3, *deploy4, *ds1, *ds2, *ds3, *ds4, *ds5, *ds6, *ds7, *ds8, *ds9, *ds10]
+    input_series: [*deploy1, *deploy2, *deploy3, *deploy4, *ds1, *ds2, *ds3, *ds4, *ds5, *ds6, *ds7, *ds8, *ds9]
     alert_rule_test:
       - alertname: K8sDeploymentSeriesMissing
         eval_time: 6m
@@ -755,8 +780,8 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: Prometheus holds fewer than 11 DaemonSets from kube-state-metrics.
-              description: "11 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
+                observability: Prometheus holds fewer than 10 DaemonSets from kube-state-metrics.
+              description: "10 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
 
   - interval: 1m
     input_series:
@@ -827,8 +852,8 @@ tests:
           - exp_labels: {service: observability, severity: warning}
             exp_annotations:
               summary: >-
-                observability: Prometheus holds fewer than 11 DaemonSets from kube-state-metrics.
-              description: "11 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
+                observability: Prometheus holds fewer than 10 DaemonSets from kube-state-metrics.
+              description: "10 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
 
   - interval: 1m
     input_series: [*unavailable, *daemonset_unavailable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
@@ -955,8 +980,8 @@ tests:
           - exp_labels: {service: observability, severity: warning}
             exp_annotations:
               summary: >-
-                observability: Prometheus holds fewer than 11 DaemonSets from kube-state-metrics.
-              description: "11 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
+                observability: Prometheus holds fewer than 10 DaemonSets from kube-state-metrics.
+              description: "10 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
       - alertname: K8sNodeAllocatableMissing
         eval_time: 6m
         exp_alerts:

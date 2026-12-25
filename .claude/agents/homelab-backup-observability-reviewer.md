@@ -25,8 +25,8 @@ operator's time).
   Per-volume tiers (daily / weekly / **no-backup**) and
   their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
-  the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
-  The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
+  the TSDBs (prometheus, loki, tempo) and crowdsec-db.
+  The Pi holds no data that needs a backup: its VPN keys are encrypted secrets in the repo.
 - **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
 - **One alert plane: Prometheus rules → Alertmanager → Discord, plus email for a critical**
   (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). No alert goes through
@@ -43,20 +43,20 @@ operator's time).
   the `k8s/roles/observability/` + `k8s/roles/loki-homelab/` roles. **Read monitor-bridge's CLAUDE.md and
   `check_table.py`, and grep the rules directory, FIRST** — most "missing monitor" findings
   already exist as a check or a rule.
-- **Silence is covered by deadmen, not by heartbeats:** each textfile producer has a
-  `<Check>NotReporting` rule, `BridgeCheckStale` pages a bridge row that stopped updating, and
+- **Silence is covered by deadmen, not by heartbeats:** `CheckNotReporting` pages each check a
+  host package lists, `BridgeCheckStale` pages a bridge row that stopped updating, and
   the bridge's `*_CONSECUTIVE` streaks and the rules' `for:` hold are the hysteresis. Rules
   without a `for:` (the WAN family in `bridge-exporter.yaml`) are deliberate; read the comment
   above the rule before flagging one. Prometheus and Alertmanager run in the cluster with no
   node pin, so read their node from `kubectl get pods -n observability -o wide`.
 
 ## Tools (read-only)
-- `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter,pi-peer-backup}` +
+- `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter}` +
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
-  (`git ls-files 'hosts/components/*/units/*.timer'` and
-  `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'`).
-- `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` /
-  `scrutiny` — live scrape-target, metric, and log state
+  (`docs/reference/crons.md` lists the timers, and
+  `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'` finds the CronJobs).
+- `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` —
+  live scrape-target, metric, and log state
   (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.
 
 ## Method

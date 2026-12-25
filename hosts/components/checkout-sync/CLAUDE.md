@@ -23,15 +23,12 @@
   `homelab_checkout_dirty`, `homelab_checkout_sync_refused{reason}`,
   `homelab_checkout_head_info{sha}`, which the Renovate agent's runner waits on
   (`hosts/components/renovate-agent/files/checkout_wait.py:parse_checkout`), and check `checkout-sync`'s
-  `homelab_check_*` series, which CheckoutSyncFailed and CheckoutSyncNotReporting read.
+  `homelab_check_*` series, which `CheckFailed` and `CheckNotReporting` read.
 - **Next-run review:** before widening scope, read `journalctl -t homelab-checkout-sync` for the
   last week's refusals. A `dirty` refusal parks the checkout until the stray file moves.
 
 ENFORCED: hosts/lib/tests/host_lib/test_checkout_sync.py (the sync over a fixture repository) and
-hosts/lib/tests/components/test_checkout_sync_component.py (the units), and
-hosts/tests/host_checks/test_rule_deadline_literals.py (the rules' deadline on every host).
+hosts/lib/tests/components/test_checkout_sync_component.py (the units).
 
 The contract is per host. daniel-box and daniel-server list the component, and each host's
-copy of the two rules names that host
-(`k8s/roles/observability/files/rule-tables/host-checks.yaml`, selector
-`{component: checkout-sync}`).
+check list names `checkout-sync`.

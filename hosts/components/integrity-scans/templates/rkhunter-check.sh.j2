@@ -7,7 +7,7 @@
 # on a packaged host, runs it as root, Wednesday 02:00. It runs `rkhunter --check` at idle CPU and
 # IO priority, writes the warnings to the journal under the `rkhunter` tag, writes the verdict to
 # the node_exporter textfile as check `rkhunter-check`, where RkhunterScanFailed and
-# RkhunterScanNotReporting read it. Running it by hand is safe; a scan takes two to three minutes,
+# CheckNotReporting read it. Running it by hand is safe; a scan takes two to three minutes,
 # and it rewrites the textfile.
 #
 # WHY A SCRIPT. A cron that pipes `rkhunter --check` into `logger -t rkhunter` reports logger's
@@ -33,8 +33,7 @@ source {{ integrity_scans_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-# Weekly timer, 604800s, plus 2h slack for a run far longer than the last; move it with the timer.
-DEADLINE_S=612000
+DEADLINE_S={{ checks["rkhunter-check"].deadline_s }}
 
 # rkhunter rewrites its log every run, so its mtime and summary say whether THIS run finished.
 RKHUNTER_LOG=/var/log/rkhunter.log

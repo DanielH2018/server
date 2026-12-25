@@ -95,7 +95,7 @@ def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
 URL_SHAPES = {
     "userinfo": "redis://:${probe_key}@redis:6379/0",
     "host": "https://${probe_key}.r2.cloudflarestorage.com",
-    "path": "https://hc-ping.com/${probe_key}/pi-peer-backup",
+    "path": "https://hc-ping.com/${probe_key}/etcd-snapshot-offbox",
     "query": '{"url": "https://maps.example/v5/map?size=5&key=${probe_key}"}',
 }
 NOT_URL_SHAPES = {

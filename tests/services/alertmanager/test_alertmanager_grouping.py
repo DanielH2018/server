@@ -2,7 +2,7 @@
 
 `test_alertmanager_routing.py` proves which receivers a set reaches. This module reads the
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
-host-plane alert groups by `alertname` alone, so one fault on every host is one message. A
+host-plane alert groups by `alertname` and `check`, so one fault on every host is one message. A
 warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
 daniel-pi's warnings share one message at a slower pace, and its criticals do not. A warning
 waits before its first message, and a critical and `PiHostDown` do not.
@@ -18,6 +18,7 @@ from lib.inventory_lists import PI_HOST, host_names
 from lib.prom_duration import seconds
 from test_alertmanager_routing import (
     DEPLOY_HOLD,
+    EXPECTED_CHECKS,
     PAGING,
     STAND_IN_SERVICE,
     rule_sets,
@@ -79,14 +80,27 @@ def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
     )
 
 
-@pytest.mark.parametrize("name", sorted(rule_sets("host-checks.yaml", shadow=False)))
-def test_a_host_plane_alert_groups_by_alertname_alone(name):
+HOST_PLANE = {
+    name: labels
+    for name, labels in {
+        **rule_sets("host-checks.yaml", shadow=False),
+        **EXPECTED_CHECKS,
+    }.items()
+    if labels["service"] in host_names()
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOST_PLANE))
+def test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts(name):
     # fact: k8s/roles/observability/CLAUDE.md#One fault on every host is one message, so each grouping route nests the paging routes
     labels, receivers = PAGING[name]
     if on_the_pis_shared_message(labels):
-        assert inherited("group_by", labels) == [["service"]]
+        want = ["service"]
+    elif labels["service"] == PI_HOST:
+        want = ["alertname"]
     else:
-        assert inherited("group_by", labels) == [["alertname"]] * len(receivers)
+        want = ["alertname", "check"]
+    assert inherited("group_by", labels) == [want] * len(receivers)
 
 
 PI_LOAD = {"alertname": "PiLoadHigh", "service": "daniel-pi", "severity": "warning"}
@@ -140,8 +154,10 @@ def test_a_service_alert_groups_by_alertname_and_service():
 
 def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
     tree = route_tree()
-    tree["routes"] = [r for r in tree["routes"] if r.get("group_by") != ["alertname"]]
-    labels, _ = PAGING["RkhunterScanFailed/daniel-pi"]
+    tree["routes"] = [
+        r for r in tree["routes"] if r.get("group_by") != ["alertname", "check"]
+    ]
+    labels, _ = PAGING["RkhunterScanFailed/daniel-box"]
     assert inherited("group_by", labels, tree) == [["alertname", "service"]]
 
 
@@ -149,7 +165,7 @@ def host_plane_matcher(tree: dict) -> str:
     [matcher] = [
         m
         for r in tree["routes"]
-        if r.get("group_by") == ["alertname"]
+        if r.get("group_by") == ["alertname", "check"]
         for m in r["matchers"]
         if m.startswith("service=~")
     ]

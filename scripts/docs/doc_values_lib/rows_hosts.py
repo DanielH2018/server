@@ -52,11 +52,14 @@ VALUES = rows(
                 staged_count(ORDINALS, offset=1),
             ),
         ],
-        f"{_CLAUDE_CODE}/units/homelab-claude-guardrail-ack.timer.j2": [
+        f"{_CLAUDE_CODE}/component.yml": [
             (
                 _CC_DOC,
                 r"on both hosts, (\w+) minutes\s+after each audit run",
-                match(r"^OnCalendar=\S+ \*:(\d+)/", lambda v: cardinal(str(int(v)))),
+                match(
+                    r"^  claude-guardrail-ack:\n.*\n    on_calendar: \"\S+ \*:(\d+)/",
+                    lambda v: cardinal(str(int(v))),
+                ),
             ),
         ],
         f"{_CLAUDE_CODE}/templates/sync-artifacts.sh.j2": [

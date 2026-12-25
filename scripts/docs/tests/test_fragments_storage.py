@@ -108,5 +108,5 @@ def test_the_grace_table_has_a_row_per_slug():
 def test_the_real_grace_fragment_lists_the_wired_slugs():
     body, _ = FRAGMENTS["deadman-graces"]()
     assert "| `daniel-box-disk-health` | Simple | 25 minutes |" in body
-    assert "| `pi-peer-backup` | Cron | 2 hours |" in body
-    assert len(body.splitlines()) >= 2 + 11
+    assert "| `etcd-snapshot-offbox` | Cron | 1 hour |" in body
+    assert len(body.splitlines()) >= 2 + 10

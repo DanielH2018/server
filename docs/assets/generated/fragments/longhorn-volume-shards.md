@@ -28,12 +28,9 @@
 | `freshrss-config` | Weekly | B2 | Friday |
 | `n8n-files` | Weekly | B2 | Friday |
 | `lidarr-backups` | Weekly | B2 | Saturday |
-| `pi-peer-backup-data` | Weekly | B2 | Saturday |
-| `scrutiny-web-config` | Weekly | B2 | Saturday |
 | `sonarr-config` | Weekly | B2 | Saturday |
 | `crowdsec-db` | None | — | — |
 | `code-server-config` | None | — | — |
-| `scrutiny-influxdb-data` | None | — | — |
 | `lidarr-config` | None | — | — |
 | `slskd-config` | None | — | — |
 | `vault-mcp-vault` | None | — | — |

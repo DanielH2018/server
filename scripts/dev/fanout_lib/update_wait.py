@@ -1,6 +1,6 @@
 """The wait that keeps a batch from starting `claude` while the weekly update replaces it.
 
-`hosts/components/claude-code/files/claude-update.sh` moves the `claude` launcher, and moves it
+`hosts/components/claude-code/templates/claude-update.sh.j2` moves the `claude` launcher, and moves it
 back when the version it installed does not start. It holds an exclusive `flock` on
 `UPDATE_LOCK` from before the move until the launcher is final. A session started in between
 could run a version the update is about to take back.

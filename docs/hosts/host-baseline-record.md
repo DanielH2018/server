@@ -145,9 +145,8 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   another full-filesystem scan.
 - **Both scans write a node_exporter textfile** (#6168). Each calls `write_check_textfile` from
   `homelab-check-lib.sh`, as check `aide-check` or `rkhunter-check`. Its `DEADLINE_S` is
-  626400s for AIDE and 612000s for rkhunter. The `host-checks` rule group reads the files with a
-  `Failed` and a `NotReporting` rule per scan per host. A cron moved without its `DEADLINE_S` and
-  its rules fails `hosts/tests/host_checks/test_rule_deadline_literals.py`.
+  626400s for AIDE and 612000s for rkhunter. `AideCheckFailed` and
+  `RkhunterScanFailed` read the verdicts, and `CheckNotReporting` the deadlines.
 - **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock` with
   `flock -n`, and a run that finds the lock held reads DOWN without starting a second scan.
   The deadline counts from the last verdict, so a scan that never finishes stays silent
@@ -197,8 +196,8 @@ Two lessons from it still apply to any host check:
 ## Loki read-route witness (`loki_route_witness` tag)
 
 `/usr/lib/homelab/loki-read-route-health` runs hourly on both prod cluster nodes and writes that
-host's own `loki-read-route-health.prom` verdict, which `LokiReadRouteFailed` and
-`LokiReadRouteNotReporting` read per host. Each node's package lists the `loki-route-witness`
+host's own `loki-read-route-health.prom` verdict, which `CheckFailed` and
+`CheckNotReporting` read per host. Each node's package lists the `loki-route-witness`
 component, and `hosts/components/loki-route-witness/CLAUDE.md` carries the contract.
 `daniel-pi` is not in the route's ClientIP set, so it never lists the component.
 

@@ -1,8 +1,8 @@
 """The CronJob half of `probe.py health` — a role with a CronJob and no rollout to gate on.
 
 Split out of probe_lib/health.py, which had grown to 938 lines. `format_cronjob_health` is the
-analog of `health_rollout.format_k8s_health` for the two CronJob-only roles (configarr,
-pi-peer-backup): a CronJob has no rollout, so the gate reads its most recent owned Job instead.
+analog of `health_rollout.format_k8s_health` for a CronJob-only role such as configarr: a
+CronJob has no rollout, so the gate reads its most recent owned Job instead.
 
 WHAT "NOT FOUND" IS ALLOWED TO MEAN governs the absence messages here too — health.py's module
 docstring is the canonical statement, and `format_role_cronjob_health` resolves these names

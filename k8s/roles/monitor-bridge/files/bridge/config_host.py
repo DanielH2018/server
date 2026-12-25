@@ -1,7 +1,6 @@
 """The host-facing half of monitor-bridge's configuration.
 
-SMART and the speedtest — every threshold read by a check in
-`checks/host_thermal.py` (Scrutiny) and `checks/host_edge.py`.
+The speedtest: every threshold read by the check in `checks/host_edge.py`.
 
 A field's justification sits beside its DECLARATION; its env var name sits beside its READ in
 `host_config`, and its value in `templates/config/env.yaml.j2`. `bridge/config.py` composes this into the single frozen `Config`
@@ -15,12 +14,8 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class HostConfig:
-    """SMART and the speedtest."""
+    """The speedtest."""
 
-    SCRUTINY_URL: str
-    SCRUTINY_MAX_AGE_H: float
-    SCRUTINY_TEMP_MAX: float
-    SCRUTINY_WEAR_MAX: float
     SPEEDTEST_URL: str
     SPEEDTEST_TOKEN: str = field(repr=False)
     SPEEDTEST_DOWNLOAD_MIN_MBPS: float
@@ -37,17 +32,6 @@ def host_config(
 ) -> HostConfig:
     """The host fields, read through the parsers `load_config` built over its environment."""
     return HostConfig(
-        # The collector cron has no container healthcheck, so freshness (26h) shows a dead
-        # collector; `device_status` == 0 is asserted too because a SMART-failed drive can still
-        # report fresh.
-        # This check is the only alert path. SCRUTINY_TEMP_MAX is an optional ceiling in C, 0 =
-        # disabled.
-        SCRUTINY_URL=_env("SCRUTINY_URL").rstrip("/"),
-        SCRUTINY_MAX_AGE_H=_num("SCRUTINY_MAX_AGE_H"),
-        SCRUTINY_TEMP_MAX=_num("SCRUTINY_TEMP_MAX"),
-        # NVMe percentage_used ceiling: Scrutiny's own thresh is 100, so it flags only a fully
-        # consumed drive. 0 = disabled.
-        SCRUTINY_WEAR_MAX=_num("SCRUTINY_WEAR_MAX"),
         # A failed speedtest run leaves no stdout line, metric or monitor, and its only record is an
         # unreadable sqlite row, so this check reads the API. Empty URL/token = disabled.
         SPEEDTEST_URL=_env("SPEEDTEST_URL").rstrip("/"),

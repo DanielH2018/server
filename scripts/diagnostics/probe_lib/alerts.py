@@ -34,7 +34,7 @@ from diagnostics.probe_lib import core, metrics, pi_plane
 from lib import observability
 from lib.inventory_lists import PI_HOST
 from lib.observability import prom_endpoint
-from diagnostics.probe_lib.health_alerts import series_labels, to_float
+from diagnostics.probe_lib.health_alerts import alert_subject, series_labels, to_float
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
 from lib.progress import count_line
@@ -48,6 +48,8 @@ _GAP_STEPS = 2
 
 
 class Episode(TypedDict):
+    """One firing episode. `alertname` is `alert_subject`'s, so it can name a check too."""
+
     alertname: str
     service: str
     severity: str
@@ -84,7 +86,7 @@ def keep_series(
     """
     if check:
         needle = check.lower()
-        names = (labels.get("alertname", ""), labels.get("service", ""))
+        names = (alert_subject(labels), labels.get("service", ""))
         if not any(needle in n.lower() for n in names):
             return False
     if pi_jobs is not None:
@@ -109,7 +111,7 @@ def alert_episodes(
     for series in result:
         labels = series_labels(series)
         key = (
-            labels.get("alertname", "?"),
+            alert_subject(labels),
             labels.get("service", "?"),
             labels.get("severity", "?"),
             labels.get("shadow") == "true",

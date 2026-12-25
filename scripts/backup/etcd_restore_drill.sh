@@ -89,7 +89,7 @@
 # R2 env file at the paths this script reads, runs THIS script there unmodified (through
 # files/etcd-drill-guest-run.sh, which fetches the snapshot and hands it to --local-snapshot),
 # pulls restore.log and server.log out as evidence, and destroys the guest. Its verdict is the
-# etcd-restore-drill-vm textfile, which EtcdRestoreDrillFailed reads. The weekly --list-only cron
+# etcd-restore-drill-vm textfile, which CheckFailed reads. The weekly --list-only cron
 # on daniel-box is the cheap proof of the R2 leg on the host that owns the credentials.
 #
 # Usage:
@@ -147,11 +147,10 @@ die() { echo "etcd-restore-drill: $*" >&2; exit 1; }
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
 # DECIDED: the weekly drill's unit writes its own verdict, and monitor-bridge reads nothing here.
-# homelab-etcd-restore-drill.timer runs `--list-only` weekly (k3s_etcd_restore_drill_cron,
-# Monday 10:20), and the unit's ExecStopPost writes the `etcd-restore-drill-list-only` textfile
-# from the run's result. EtcdRestoreDrillListOnlyFailed and EtcdRestoreDrillListOnlyNotReporting in
-# observability's other-setup-checks.yaml page on it. The check runs where its source is, the
-# rule docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
+# homelab-etcd-restore-drill.timer runs `--list-only` weekly, and the unit's ExecStopPost writes
+# the `etcd-restore-drill-list-only` textfile from the run's result. CheckFailed and
+# CheckNotReporting page on it. The check runs where its source is, the rule
+# docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
 #
 # The stamps below are still written, and they key on the MODE. `last-success-list-only` and
 # `last-success-full` must not be conflated: only the weekly list-only leg is scheduled on

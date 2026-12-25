@@ -30,8 +30,8 @@ WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
 EPISODE_BUDGET = {"critical": 2, "warning": 5}
 # An alert that is meant to fire and clear often on one service gets its own budget here, keyed
-# (alertname, service), with the reason. Each alertname must be one a tracked rule file declares
-# (`unknown_overrides`). Closing an alert's finding as accepted silences it instead; an entry
+# (alertname, service), with the reason. One check of a general rule is `CheckFailed/<check>`. Each
+# alertname must be one a tracked rule file declares (`unknown_overrides`). Closing an alert's finding as accepted silences it instead; an entry
 # here raises its threshold.
 BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {
     ("HostMemoryAvailableLow", "daniel-box"): (
@@ -118,6 +118,7 @@ def _declared_services(alertname: str, texts: dict[str, str]) -> set[str] | None
     A rule table's `${host}` placeholder is skipped, because the file generated from it holds
     the literal labels.
     """
+    alertname, _, _ = alertname.partition("/")
     services: set[str] = set()
     for text in texts.values():
         starts = list(_RULE_START.finditer(text))
@@ -150,8 +151,10 @@ def rule_source(alertname: str, texts: dict[str, str]) -> str | None:
     """The `path:line` that declares `alert: <alertname>`, preferring a hand-written file. Pure.
 
     A file whose first line starts `# GENERATED` is a fallback only: the fix belongs in the
-    table it was generated from. `texts` maps repo-relative paths to their contents.
+    table it was generated from. `texts` maps repo-relative paths to their contents. The check in
+    `CheckFailed/<check>` names no rule, so it is dropped.
     """
+    alertname, _, _ = alertname.partition("/")
     pattern = re.compile(
         rf"^[ \t]*-?[ \t]*alert:[ \t]*{re.escape(alertname)}[ \t]*$", re.MULTILINE
     )

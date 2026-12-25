@@ -49,8 +49,7 @@ netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 # one leg per row that has an `expect`. A row is gated whether or not it is dialled.
 #
 # Columns:
-#   service — the Service name. It is the name the gate reads and the name the leg dials. It is
-#             not always the pod label (scrutiny's pods are `app: scrutiny-web`).
+#   service — the Service name, which the gate reads and the leg dials.
 #   plane   — `homelab`, `observability` or `flux-system`. It picks the namespace, through
 #             netpol_baseline_probe_namespaces, and the lever: a homelab row runs only while
 #             netpol_baseline_enforced is true, an observability row only while
@@ -102,11 +101,8 @@ netpol_baseline_probe_targets:
   - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: netpol-baseline/builder.py:mosquitto}
   # :53 is open to every source, so only the web port can show the fence going red.
   - {service: pihole, plane: homelab, port: 80, expect: refused, policy: netpol-baseline/builder.py:pihole}
-  # scrutiny's Service name differs from its pod label (`app: scrutiny-web`), the mistake most
-  # likely to select nothing.
   - {service: home-assistant, plane: homelab, port: 8123, expect: refused, policy: "home-assistant's netpol_from (k8s/services.yml)"}
   - {service: loki-homelab, plane: homelab, port: 3100, expect: refused, policy: netpol-baseline/builder.py:loki_homelab}
-  - {service: scrutiny, plane: homelab, port: 8080, expect: refused, policy: "scrutiny's netpol_from, pod label scrutiny-web"}
   - {service: karakeep-meilisearch, plane: homelab, port: 7700, expect: refused, policy: "karakeep's netpol_fences (k8s/services.yml)"}
   # Each Service maps port 80 to a NAMED target port, so rows dial 80 and name the pod port behind
   # it.

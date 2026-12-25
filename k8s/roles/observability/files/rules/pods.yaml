@@ -1,6 +1,5 @@
-# The pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
-# CronJob, the n8n-export CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed
-# CronJobs' runs.
+# The pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the n8n-export
+# CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed CronJobs' runs.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
 # its verdict through a metrics endpoint rather than a textfile or a Pushgateway. This file's
 # CronJob half copies the shape of pod-producers.yaml.
@@ -12,14 +11,12 @@
 # - favonia's cloudflare-ddns image serves no metrics, so the Deployments' availability is the
 #   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
 #   which never reaches `ALERTS`, so nothing here can see it.
-# - pi-peer-backup's script patches `homelab/check-verdict` onto a ConfigMap its role renders, and
-#   kube-state-metrics exports the annotation as the label `annotation_homelab_check_verdict` of
-#   `kube_configmap_annotations`. Freshness comes from `kube_cronjob_status_last_successful_time`,
-#   which only moves when a run exits 0.
+# - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
+#   only moves when a run exits 0.
 #
-# THE LITERALS. The pi-peer-backup age limit is three periods of the CronJob's daily schedule.
-# tests/services/alert_rules/test_pod_producer_rule_literals.py pins it and the ConfigMap name to the
-# role's defaults, and the autofix-bridge `check` literal to autofix.py.
+# THE LITERALS. A CronJob's age limit is three periods of its daily schedule.
+# tests/services/alert_rules/test_pods_rule_literals.py pins each one to the rendered schedule,
+# and the autofix-bridge `check` literal to autofix.py.
 #
 # `service` NAMES THE THING CHECKED (the DECIDED block in bridge-exporter.yaml). The autofix-bridge rules report on the remediation loop itself, so they
 # carry `autofix-bridge`, the deploy tag `probe.py health` gates on.
@@ -114,47 +111,10 @@ groups:
             {{ $labels.deployment }} has had no available replica for 10 minutes, or
             kube-state-metrics reports none, so its Cloudflare A records are not being kept
             current. Read its pod events and log in the homelab namespace.
-      # The script patches `homelab/check-verdict` after each scheduled run and skips it on a
-      # deploy-gate run;
-      # the series keeps its last value, so the NotReporting rule measures the run clock.
-      - alert: PiPeerBackupFailed
-        expr: >-
-          kube_configmap_annotations{namespace="homelab", configmap="pi-peer-backup-verdict", annotation_homelab_check_verdict="down"} == 1
-        labels:
-          severity: warning
-          service: pi-peer-backup
-        annotations:
-          summary: 'pi-peer-backup: the nightly daniel-pi peer-key backup failed.'
-          description: >-
-            The pi-peer-backup script reported down: rsync from daniel-pi failed, its host key no
-            longer matches the committed pin, or fewer than two files came back. The WireGuard peer
-            keys are un-rebuildable. Read the annotation `homelab/check-message` on the
-            pi-peer-backup-verdict ConfigMap.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipeerbackupfailed
-      # 259200s is three periods of the daily schedule. The second arm is a CronJob that never
-      # succeeded or is gone;
-      # `unless` leaves a dead kube-state-metrics to ScrapeTargetDown.
-      - alert: PiPeerBackupNotReporting
-        expr: |
-          (
-              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="pi-peer-backup"} > 259200
-            or
-              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="pi-peer-backup"}[72h])
-          )
-          unless on () (up{job="kube-state-metrics"} == 0)
-        for: 5m
-        labels:
-          severity: warning
-          service: pi-peer-backup
-        annotations:
-          summary: 'pi-peer-backup: the CronJob has not succeeded in three nights.'
-          description: >-
-            The pi-peer-backup CronJob has no successful run newer than 72 hours, so the
-            WireGuard peer keys have not been copied off daniel-pi for three nights. Read
-            `kubectl -n homelab get jobs` for its newest Job and that Job's logs. A failed
-            export of the verdict ends the run with exit 1.
-      # The same shape for n8n's nightly workflow export: 259200s is three periods of
-      # n8n_k8s_export_schedule. A stale export lets the daily R2 backup keep a green, old copy.
+      # n8n's nightly workflow export: 259200s is three periods of n8n_k8s_export_schedule. The
+      # second arm is a CronJob that never succeeded or is gone; `unless` leaves a dead
+      # kube-state-metrics to ScrapeTargetDown. A stale export lets the daily R2 backup keep a
+      # green, old copy.
       - alert: N8nExportNotReporting
         expr: |
           (

@@ -138,8 +138,7 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   `configarr_k8s_max_age_hours` (26h). kube-state-metrics exports no Job labels, so the rules
   select Jobs by name: the CronJob controller's `configarr-<minutes>` and the gate's
   `configarr-deploy-gate-<digest8>`. The rules count the gate's run like a scheduled one,
-  because that run performs the reconcile. `pi-peer-backup`'s gate run does not count toward
-  its dead-man monitor, and that role's CLAUDE.md has the other side of the choice.
+  because that run performs the reconcile.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py` pins the name pattern and
   the age limit to the role.
 - **A Loki rule judges the log, because the exit code can lie.** A sync can log an error and

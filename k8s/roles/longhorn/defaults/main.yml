@@ -127,8 +127,8 @@ k3s_longhorn_snapshot_data_integrity_cronjob: "0 0 */7 * *"
 # back on, set "true": under prune: false a removed Setting keeps its last value.
 k3s_longhorn_fast_replica_rebuild: "false"
 
-# true attaches a detached volume in maintenance mode for the backup; without it pi-peer-backup-data
-# is silently skipped.
+# true attaches a detached volume in maintenance mode for the backup; without it such a
+# volume is silently skipped.
 k3s_longhorn_backup_detached_volumes: "true"
 
 # NEW VOLUMES ONLY: block size is immutable per volume, so PVCs created at 2 stay at 2 until

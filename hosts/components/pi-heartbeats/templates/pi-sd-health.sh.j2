@@ -15,8 +15,8 @@
 # reliable "replace this card" signal (it persists across reboots until fsck clears
 # the superblock error state).
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiSdHealthFailed names a `down`
-# verdict fast, and PiSdHealthNotReporting fires when the verdict goes stale, which is how a
+# Prometheus reads the textfile. CheckFailed reports a `down`
+# verdict fast, and CheckNotReporting fires when the verdict goes stale, which is how a
 # dead timer or host shows.
 set -uo pipefail
 
@@ -68,8 +68,7 @@ if [ "$LOG_FSTYPE" != "tmpfs" ]; then
   MSG="${MSG}; /var/log is not log2ram's tmpfs (fstype '${LOG_FSTYPE:-none}'), so logs write to the SD card — check systemctl status log2ram"
 fi
 
-# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-sd-health"].deadline_s }}
 write_check_textfile pi-sd-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 

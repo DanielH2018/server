@@ -76,6 +76,7 @@ class Lab:
         self.env = {
             "CI_CONTEXTS": "prek",
             "CI_ANCESTOR_WALK_MAX": "10",
+            "DEADLINE_S": "7200",
             "GITHUB_REPO": "o/n",
             "CREDENTIALS_DIRECTORY": str(root / "creds"),
         }

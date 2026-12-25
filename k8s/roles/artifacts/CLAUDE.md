@@ -4,7 +4,7 @@ Serves the HTML/Markdown artifacts Claude Code sessions write to `~/.claude/arti
 (`estate/vars.yml:artifacts_host_dir`), so a report generated in a
 terminal session is readable in a browser behind Authelia. The cross-host sync that feeds it is
 a timer in daniel-box's host package
-(`hosts/components/claude-code/units/homelab-sync-artifacts.timer.j2`), and this file documents
+(the `sync-artifacts` check in `hosts/components/claude-code/component.yml`), and this file documents
 how that sync behaves.
 
 ## At a glance
@@ -106,7 +106,7 @@ repo declares its origin rather than asking for a prefix there.**
 ## The peer sync runs from daniel-box, and the direction is not arbitrary
 
 daniel-box's host package ships `/usr/lib/homelab/sync-artifacts` and
-`homelab-sync-artifacts.timer` (`claude_code_artifacts_sync_minute`, every 5 minutes), which
+`homelab-sync-artifacts.timer`, which every 5 minutes
 rsync each entry in `artifacts_peer_sources` onto daniel-box, then push the star
 list to the peer's `stars_path`. The template is
 `hosts/components/claude-code/templates/sync-artifacts.sh.j2`. The pod and the sync read the
@@ -135,7 +135,7 @@ Consequences worth knowing before debugging a missing artifact:
   connection, so a `LocalForward` on the peer's host entry applies to this one too, and a bind
   collision on its local port fails the whole connection. rsync needs no forward, so the sync
   declines all of them.
-- **The `ArtifactsSyncFailed` and `ArtifactsSyncNotReporting` rules are the monitor.**
+- **`CheckFailed` and `CheckNotReporting` for check `sync-artifacts` are the monitor.**
   Every run records one verdict for all peers, after the loop, as a `status=` journal line and
   a textfile. A peer at `claude_code_artifacts_sync_alert_after_failures` consecutive failures
   or more makes it `down`, and it stays `down` on every later run until the peer recovers.

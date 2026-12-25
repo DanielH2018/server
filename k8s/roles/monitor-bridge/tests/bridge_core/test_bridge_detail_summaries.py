@@ -32,7 +32,6 @@ DETAIL_ROWS = frozenset(
         "n8n",
         "prowlarr_indexers",
         "r2_usage",
-        "scrutiny",
         "speedtest",
         "uptime_robot_monitors",
     }

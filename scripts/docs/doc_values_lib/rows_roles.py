@@ -20,7 +20,6 @@ from docs.doc_values_lib.readers import (
     rows,
     service_port,
     signed,
-    weekly_shard,
 )
 
 _SERVICES = "k8s/services.yml"
@@ -151,11 +150,6 @@ VALUES = rows(
                 _role("media-volume", "CLAUDE.md"),
                 r"the volume (\w+) media-stack roles mount",
                 dependents("media-volume"),
-            ),
-            (
-                _role("pi-peer-backup", "CLAUDE.md"),
-                r"weekly shard \((weekly-backup-d\d+)\)",
-                weekly_shard("pi-peer-backup"),
             ),
             (
                 _role("docs", "CLAUDE.md"),

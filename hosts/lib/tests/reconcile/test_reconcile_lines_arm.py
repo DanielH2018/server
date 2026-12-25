@@ -294,15 +294,15 @@ def rewrite_keeps_the_mode(node: Node) -> None:
         node,
         {
             "path": "/home/pi/authorized_keys",
-            "line": "ssh-ed25519 AAA new pi-peer-backup-cronjob",
-            "regexp": "pi-peer-backup-cronjob",
+            "line": "ssh-ed25519 AAA new nightly-pull",
+            "regexp": "nightly-pull",
         },
     )
 
     assert node.run().returncode == 0
     target = node.root / "home/pi/authorized_keys"
     assert target.stat().st_mode & 0o7777 == 0o640
-    assert "new pi-peer-backup-cronjob" in target.read_text()
+    assert "new nightly-pull" in target.read_text()
 
 
 def test_rewriting_a_file_keeps_its_mode(node):
@@ -321,17 +321,17 @@ def test_red_an_arm_that_rewrites_with_a_default_mode_would_break_sshd_strictmod
     )
 
 
-# The Pi's key file: pi-peer-backup's forced-command key beside the operator's own.
+# A key file holding a forced-command key beside the operator's own.
 
 KEY_FILE = "/home/ubuntu/.ssh/authorized_" + "keys"
 OPERATOR = "ssh-ed25519 AAAAoperator ubuntu@laptop\n"
-FORCED = 'restrict,command="/usr/local/bin/pi-peer-backup-shell /d/" ssh-ed25519'
-OLD_KEY = f"{FORCED} AAAAold pi-peer-backup-cronjob"
-NEW_KEY = f"{FORCED} AAAAnew pi-peer-backup-cronjob"
+FORCED = 'restrict,command="/usr/local/bin/pull-shell /d/" ssh-ed25519'
+OLD_KEY = f"{FORCED} AAAAold nightly-pull"
+NEW_KEY = f"{FORCED} AAAAnew nightly-pull"
 KEY_EDIT = {
     "path": KEY_FILE,
     "line": NEW_KEY,
-    "regexp": "pi-peer-backup-cronjob",
+    "regexp": "nightly-pull",
     "mode": "0600",
 }
 

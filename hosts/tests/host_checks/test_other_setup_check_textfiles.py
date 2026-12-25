@@ -2,16 +2,14 @@
 
 ADR-0026 records the decision. The UPS secondary watchdog, the
 mkv attachment repair's heartbeat, the etcd restore drill with its egress-fence leg, daniel-box's weekly
-list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
-`other-setup-checks.yaml` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
+list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which
+`CheckFailed`, `CheckNotReporting` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
 would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
 stamped time and the rendered deadline.
-
-The rule literals are pinned to the rendered deadlines in test_rule_deadline_literals.py.
 
 Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 """
@@ -106,7 +104,7 @@ def test_an_up_ups_verdict_is_written_with_the_deadline(tmp_path):
     assert _value(
         textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
     ) == str(EPOCH)
-    # nut_host_watchdog_interval_minutes (10) x 2 periods + 300.
+    # Two periods of 10 minutes, plus 300.
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
 
 
@@ -164,7 +162,7 @@ def test_the_mkv_repair_state_becomes_a_verdict_and_a_status_line(
 
     check = "mkv-attachment-repair"
     assert _value(textfile_dir, check, "homelab_check_success") == success
-    # mkv_attachment_repair_health_cron_minute (*/10) x 2 periods + 300.
+    # Two periods of 10 minutes, plus 300.
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
     assert status_line in _logged(tmp_path)
 
@@ -225,7 +223,7 @@ def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
         == "1"
     )
     for check in ("etcd-restore-drill-vm", "etcd-restore-drill-egress-fence"):
-        # etcd_drill_full_deadline_s: the monthly cadence plus four days of slack.
+        # A 31-day month plus four days of slack.
         assert (
             _value(textfile_dir, check, "homelab_check_deadline_seconds") == "3024000"
         )

@@ -23,7 +23,7 @@ tests:
         values: '1x60'
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
         values: '0x60'
-      - series: 'ALERTS{alertname="DocsRefreshFailed", alertstate="firing", severity="warning", service="daniel-box", check="docs-refresh", origin="daniel-box"}'
+      - series: 'ALERTS{alertname="CheckFailed", alertstate="firing", severity="warning", service="daniel-box", check="docs-refresh", origin="daniel-box"}'
         values: '1x60'
     alert_rule_test:
       - eval_time: 47h
@@ -33,16 +33,16 @@ tests:
         alertname: WarningUnresolved
         exp_alerts:
           - exp_labels:
-              escalated_from: DocsRefreshFailed
+              escalated_from: CheckFailed
               escalated_service: daniel-box
               check: docs-refresh
               origin: daniel-box
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'daniel-box: DocsRefreshFailed has fired as a warning for 48 hours.'
+              summary: 'daniel-box: CheckFailed (docs-refresh) has fired as a warning for 48 hours.'
               description: >-
-                Fix the warning DocsRefreshFailed for daniel-box, which has fired for 48 hours; the
+                Fix the warning CheckFailed for daniel-box, which has fired for 48 hours; the
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
@@ -136,23 +136,25 @@ tests:
         values: '1x62'
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
         values: '0x62'
-      - series: 'ALERTS{alertname="SecretRotationAuditFailed", alertstate="firing", severity="warning", service="daniel-box"}'
+      - series: 'ALERTS{alertname="CheckFailed", alertstate="firing", severity="warning", service="daniel-box", check="secret-rotation-audit"}'
         values: '1x30 _ 1x30'
-      - series: 'ALERTS{alertname="DocsRefreshFailed", alertstate="firing", severity="warning", service="daniel-box"}'
+      - series: 'ALERTS{alertname="CheckFailed", alertstate="firing", severity="warning", service="daniel-box", check="docs-refresh"}'
         values: '1x25 _x9 1x26'
     alert_rule_test:
       - eval_time: 61h
         alertname: WarningUnresolved
         exp_alerts:
           - exp_labels:
-              escalated_from: SecretRotationAuditFailed
+              escalated_from: CheckFailed
               escalated_service: daniel-box
+              check: secret-rotation-audit
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'daniel-box: SecretRotationAuditFailed has fired as a warning for 48 hours.'
+              summary: >-
+                daniel-box: CheckFailed (secret-rotation-audit) has fired as a warning for 48 hours.
               description: >-
-                Fix the warning SecretRotationAuditFailed for daniel-box, which has fired for 48 hours; the
+                Fix the warning CheckFailed for daniel-box, which has fired for 48 hours; the
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
@@ -169,7 +171,7 @@ tests:
         values: '0x60'
       - series: 'ALERTS{alertname="FluxSuspended", alertstate="pending", severity="warning", service="flux"}'
         values: '1x60'
-      - series: 'ALERTS{alertname="EtcdRestoreDrillFailed", alertstate="firing", severity="critical", service="etcd"}'
+      - series: 'ALERTS{alertname="CheckFailed", alertstate="firing", severity="critical", service="daniel-server", check="etcd-restore-drill-vm"}'
         values: '1x60'
       - series: 'ALERTS{alertname="SomeInfo", alertstate="firing", severity="info", service="observability"}'
         values: '1x60'

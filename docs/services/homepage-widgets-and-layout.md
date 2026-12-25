@@ -201,7 +201,7 @@ browser at the same width. At that size the page measured 1044px tall before thi
 Three changes bring it to 702px:
 
 - **Twelve Services tiles in four rows.** The Scrutiny, slskd and Navidrome tiles were removed
-  at the operator's request, and the `scrutiny` and `slskd` entries dropped `homepage_widget`.
+  at the operator's request, and the `slskd` entry dropped `homepage_widget`.
 - **No group headings.** `custom.css.j2` hides the `Services` and `Calendar` collapse
   buttons, 32px each.
 - **The footer is a fixed corner badge.** In the flow it took 120px. Fixed at the bottom

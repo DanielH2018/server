@@ -119,9 +119,10 @@ route:
     # critical routes.
     - matchers: ['drill="true"']
       receiver: blackhole
-    # One message per escalated warning, listing each service it escalated for.
+    # One message per escalated warning, listing each service it escalated for. `check` splits
+    # the general check rules as the host-plane route below does.
     - matchers: ['alertname="WarningUnresolved"']
-      group_by: [alertname, escalated_from]
+      group_by: [alertname, escalated_from, check]
       routes:
         {{ paging_routes() | indent(8) }}
     # daniel-pi's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
@@ -139,10 +140,11 @@ route:
       group_by: [alertname]
       routes:
         {{ paging_routes() | indent(8) }}
-    # A host-plane rule carries its host as `service`, so grouping by alertname alone would send
-    # one fault on every host as one message.
+    # A host-plane rule carries its host as `service`, so grouping without it sends one fault on
+    # every host as one message. CheckFailed and CheckNotReporting cover every host check, so
+    # `check` gives each check a message of its own.
     - matchers: ['service=~"{{ observability_expected_hosts | list | sort | join('|') }}"']
-      group_by: [alertname]
+      group_by: [alertname, check]
       routes:
         {{ paging_routes() | indent(8) }}
     {{ paging_routes() | indent(4) }}
@@ -155,16 +157,14 @@ inhibit_rules:
   # The same shape for B2: one cap breach pages once, and `b2_storage` is the dependent.
   - source_matchers: ['alertname="B2Unreachable"']
     target_matchers: ['requires="b2"']
-  # A host check's own NotReporting pair outranks the catch-all deadman. Both compare
+  # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
   # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
   # minute by which a pair in another rule group can lag it, so the source is cached before
   # the target fires. `equal` keeps another check or another host's copy paging. This source is shadow on
   # purpose, against the rule above: a shadow pair still has its other pager, and
   # Alertmanager's inhibitor reads every alert whatever its route. A `shadow!="true"` source
   # would let HostCheckOverdue page beside that pager for every paired check.
-  # CheckNotReporting is no source while it is shadow: it covers every check, so it would also
-  # hold HostCheckOverdue for a check whose only pager that is, such as recovery-kit.
-  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
+  - source_matchers: ['alertname=~".+NotReporting"']
     target_matchers: ['alertname="HostCheckOverdue"']
     equal: [check, origin]
   # One dead blackbox_exporter pages once. A single dead target still pages through
@@ -192,7 +192,7 @@ inhibit_rules:
   # after 48h, naming it in `escalated_from`.
   # Each rule below repeats one above for that escalation (test_warning_escalation_exemptions.py
   # fails one that is missing); a `requires` target needs none.
-  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
+  - source_matchers: ['alertname=~".+NotReporting"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
     equal: [check, origin]
   - source_matchers: ['alertname="BlackboxExporterDown"']

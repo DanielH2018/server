@@ -140,7 +140,7 @@ authorized key.
 
 - **The clone stays current.** `claude-agent-setup` clones `~/server` when it is missing.
   `homelab-claude-clone-sync.timer` fast-forwards it as `claude` every
-  `claude_code_agent_clone_sync_interval` (15 minutes) and moves only a clean `master`, because
+  15 minutes and moves only a clean `master`, because
   a change to `ui_mcp.sh`, `ui_login.py` or `.claude/hooks/` ships no host package version. The
   script is `hosts/components/claude-code/files/claude-clone-sync.sh`, and it re-syncs the
   `.venv` and the collections when a pull moves their lock files. The hook shim and the
@@ -754,7 +754,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ScrapeTargetDown:daniel-pi` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
   | `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's scrape flaps, for the same reason. The operator ruled on it on 2026-12-22 |
-  | `HostCheckOverdue:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
+  | `CheckFailed`, `CheckNotReporting` | `none` | Any host check. The key holds no check name, so one route would open a run for every check |
+  | `HostCheckOverdue:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a
   `warning`, so from 2026-10-31 to 2026-11-12 the floor logged 168 skipped falls and opened
@@ -763,7 +764,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   accounts for 26 of them. On 2026-12-10 it was all 13 of the day's episodes, twice the daily cap.
   The table also holds back every `PiLoadHigh`, `FluxNotReady` and
   idle-fan-out-slots fall. The 12 critical falls the floor had opened, such as
-  `EtcdRestoreDrillFailed` and `HostReconcileFailed`, open nothing until a route names them.
+  the etcd restore drill's and `HostReconcileFailed`, open nothing until a route names them.
 - **No routed alert counts log text a session can write.** This is invariant I6 of the
   guardrails plan ([dotfiles#967](https://github.com/DanielH2018/dotfiles/issues/967)). A
   session can write a syslog line with any tag, so any rule that counts log lines, whatever it

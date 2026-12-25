@@ -37,7 +37,7 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
         ),
         Subject("a.sh", "journal_logger_tag=x"),
     ),
-    min_matches=477,
+    min_matches=455,
     must_find=frozenset(
         {
             "hosts/components/check-lib/files/homelab-check-lib.sh",
@@ -57,9 +57,6 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
             "hosts/components/pi-log-forwarder/log-forwarder-push.sh": (
                 "rsyslogd's omprog action runs it, reads its stdout as protocol and discards "
                 "its stderr"
-            ),
-            "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh": (
-                "an ssh forced command: its stderr goes to the remote client, not a journal"
             ),
         }
     ),

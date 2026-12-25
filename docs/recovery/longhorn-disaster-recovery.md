@@ -91,8 +91,8 @@ record of the kit's age. The daily secret-rotation audit on daniel-box runs
 `MAX_AGE_DAYS` in `scripts/secrets_mgmt/recovery_kit.py`.
 `uv run python scripts/secrets_mgmt/recovery_kit.py check` prints which condition failed: a
 stamp that is missing, unreadable, dated after today, or older than `MAX_AGE_DAYS`. The audit writes that verdict to
-its own `recovery-kit` check, and `RecoveryKitStale` fires on it. The kit's verdict stays out
-of `SecretRotationAuditFailed`, so a stale kit cannot hide an overdue secret. A fresh `record`
+its own `recovery-kit` check, and `CheckFailed` fires on it. The kit's verdict stays out
+of the secret-rotation audit's, so a stale kit cannot hide an overdue secret. A fresh `record`
 clears the alert at the next daily audit run. No CI check reads the stamp's age, so an old
 kit never turns a PR red.
 
@@ -143,7 +143,6 @@ the per-volume map and each exclusion's rationale:
   has run that many weeks.
 - **No-backup** (the listed volumes plus every `longhorn-nobackup` PV): rebuilt, not
   restored. The notable rebuild paths:
-  `scrutiny` (TSDB refills from collector runs),
   Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `vault-mcp` (syncs
   again from `livesync`, but only with both of its volumes empty: see
   `k8s/roles/vault-mcp/CLAUDE.md`), registry/caches/TSDBs (repopulate on use).

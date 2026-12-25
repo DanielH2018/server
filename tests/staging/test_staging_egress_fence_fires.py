@@ -185,7 +185,7 @@ def test_an_unproven_range_alarms_on_a_check_of_its_own(tmp_path):
     assert "SERVICECIDR" in unproven[0][1], (
         f"the alarm must name the fence and the range it could not measure: {unproven}"
     )
-    # The textfile is what EtcdRestoreDrillEgressFenceFailed reads.
+    # The textfile is what CheckFailed reads.
     assert fence_textfile_success(tmp_path) == "0"
 
     held = tmp_path / "held"

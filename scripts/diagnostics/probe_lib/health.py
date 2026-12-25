@@ -17,7 +17,7 @@ into the line `land_lib/health_gate.py` reads.
 The gate exits 0 only when the workload is fully rolled out AND nothing restarted recently,
 and then only when the tag's plumbing check and the alert plane agree (`_with_alert_plane`).
 Both rollout halves are load-bearing, and each one's reasoning sits with its function. A
-role with no Deployment/DaemonSet/StatefulSet but a CronJob (configarr, pi-peer-backup) is
+role with no Deployment/DaemonSet/StatefulSet but a CronJob, such as configarr, is
 gated the same way on its most recent Job instead — see health_cronjob.format_cronjob_health.
 
 WHAT "NOT FOUND" IS ALLOWED TO MEAN. This paragraph is the canonical statement of the rule, and
@@ -153,11 +153,11 @@ def role_workload_targets(
     None when `role` is not a k8s role this can resolve — then the caller falls back to
     probing the tag name itself.
 
-    A deploy tag is a role name, NOT a workload name, and for four roles today it names no
+    A deploy tag is a role name, NOT a workload name, and for three roles it names no
     workload at all: observability deploys grafana/loki/prometheus/tempo/otel-collector/
-    kube-state-metrics, scrutiny deploys scrutiny-{web,influxdb,collector}, cloudflare-ddns
+    kube-state-metrics, cloudflare-ddns
     deploys cloudflare-ddns-{direct,proxied}, and dri-device-plugin's DaemonSet lives in
-    kube-system rather than the default namespace. All four made `probe.py health <tag>` report
+    kube-system rather than the default namespace. All three made `probe.py health <tag>` report
     "no Deployment or DaemonSet", which the deploy notifier skipped — so the gate silently did
     not run. Seven more roles (crowdsec, freshrss, karakeep, loki-homelab, n8n, pihole,
     prowlarr) deploy a workload named after the tag PLUS siblings that went unchecked.
@@ -178,11 +178,10 @@ def role_cronjob_targets(
 
     Consulted by run_health only as a fallback, when role_workload_targets found nothing —
     a role that deploys both a Deployment and a CronJob is gated on the Deployment,
-    not on this. Only two roles are CronJob-only
-    (configarr, pi-peer-backup), both gated by a Job in `<tag>-verify` at each revision;
+    not on this. A CronJob-only role is gated by a Job in `<tag>-verify` at each revision;
     this is the read-only, after-the-fact check for the same claim `probe.py health` already
-    makes for a Deployment. Two censuses pin that pair from opposite sides, and both assert
-    equality rather than a lower bound so a third role cannot join unnoticed:
+    makes for a Deployment. Two censuses pin the CronJob-only roles from opposite sides, and
+    both assert equality rather than a lower bound so another role cannot join unnoticed:
     scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py from the health-gate side, and
     tests/deploy/test_cronjob_only_roles_include_the_gate.py from the deploy side.
     """

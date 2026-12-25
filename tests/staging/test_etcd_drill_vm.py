@@ -7,8 +7,8 @@ reads green from every other gate:
 
 - the guest's MAC and the staging network's DHCP reservation for it (a mismatch boots a guest
   on a dynamic lease, and the orchestrator waits on an address nothing answers);
-- the drill's deadline (`etcd_drill_full_deadline_s`) and the schedule it is derived from
-  (a deadline shorter than the period pages every month for nothing; one far longer lets a dead
+- the drill's deadline and the schedule it is sized for, both in the `etcd-restore-drill-vm`
+  entry of component.yml (a deadline shorter than the period pages every month for nothing; one far longer lets a dead
   drill sit green for a year);
 - the timer's shape: root, armed by the flag, day-of-month cadence, off every backup window.
 
@@ -32,7 +32,7 @@ from lib.proc_testing import run, write_exec
 from renderer.renderer_lib import host as host_mode
 from lib.guard_jinja_env import make_env, register_ansible_filters, template_env
 from _helpers import REPO
-from _setup_render import rendered_component_text
+from _setup_render import component_check, rendered_component_text
 from _shell_render import rendered_shell_text
 
 
@@ -316,10 +316,10 @@ def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
 
 
 def test_the_cadence_is_monthly_and_clear_of_every_backup_window():
-    minute, hour, dom, month, dow = _group_vars()["etcd_drill_full_cron"].split()
-    assert dom.isdigit() and month == "*" and dow == "*", (
-        "expected a day-of-month schedule"
-    )
+    schedule = component_check("hypervisor", "etcd-restore-drill-vm")["on_calendar"]
+    monthly = re.fullmatch(r"\*-\*-\d\d (\d\d):(\d\d):00", schedule)
+    assert monthly, "expected a day-of-month schedule"
+    hour, minute = monthly.groups()
     assert int(hour) not in range(2, 7), (
         "02:00-06:59 is the backup window on daniel-box"
     )
@@ -328,13 +328,10 @@ def test_the_cadence_is_monthly_and_clear_of_every_backup_window():
 
 def test_the_drill_deadline_is_derived_from_the_cadence():
     """Longer than the longest possible gap between runs, shorter than two of them."""
-    gv = _group_vars()
-    _, _, dom, month, dow = gv["etcd_drill_full_cron"].split()
-    assert dom.isdigit() and month == "*" and dow == "*"
     longest_gap_s = 31 * 86400
-    deadline = gv["etcd_drill_full_deadline_s"]
+    deadline = component_check("hypervisor", "etcd-restore-drill-vm")["deadline_s"]
     assert longest_gap_s < deadline < 2 * longest_gap_s, (
-        f"etcd_drill_full_deadline_s={deadline}: below {longest_gap_s} it pages on every "
+        f"deadline_s={deadline}: below {longest_gap_s} it pages on every "
         f"31-day month; above {2 * longest_gap_s} a dead drill sits green for a whole extra cycle"
     )
 

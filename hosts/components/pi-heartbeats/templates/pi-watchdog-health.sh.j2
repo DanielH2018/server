@@ -12,8 +12,8 @@
 # hands the device to it can fail. Nothing looks wrong from outside, and only the unit's state
 # shows it.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiWatchdogFailed names a daemon that stays
-# stopped, and PiWatchdogNotReporting fires when the verdict goes stale.
+# Prometheus reads the textfile. CheckFailed reports a daemon that stays
+# stopped, and CheckNotReporting fires when the verdict goes stale.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -36,8 +36,7 @@ else
   STATUS=down; MSG="watchdog.service is ${STATE:-unreadable}, so only wd_keepalive can feed the hardware watchdog — run: sudo systemctl start watchdog"
 fi
 
-# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-watchdog-health"].deadline_s }}
 write_check_textfile pi-watchdog-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 

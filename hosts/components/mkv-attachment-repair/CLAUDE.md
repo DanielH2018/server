@@ -22,9 +22,9 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
 - **Required evidence:** each repaired file is posted to Discord. A post the host could not
   deliver waits in `/var/lib/autofix-fake-remux/discord-spool/` and goes out, marked as delayed,
   at the end of the next run, so within 15 minutes of the network returning.
-  `mkv-attachment-repair-health`, every `mkv_attachment_repair_health_cron_minute`, writes the
-  state file's verdict to node_exporter's textfile directory, and the `MkvAttachmentRepair*`
-  rules in `k8s/roles/observability/files/rules/other-setup-checks.yaml` read it. The maximum
+  `mkv-attachment-repair-health`, every 10 minutes, writes the
+  state file's verdict to node_exporter's textfile directory, and `CheckFailed`
+  and `CheckNotReporting` read it. The maximum
   age follows the repair's own schedule (`mkv_attachment_repair_max_age_hours`): a grace shorter
   than the gap flaps, and one much longer hides a stopped repair.
 - **Next-run review:** before widening scope, such as a second library root, read the
@@ -33,7 +33,7 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
 ## Notable
 
 - **The config and state paths keep the name `autofix-fake-remux`.** A renamed state directory
-  holds no state file until the next repair, and `MkvAttachmentRepairFailed` fires on the first
+  holds no state file until the next repair, and `CheckFailed` fires on the first
   such verdict. The directory also holds queued Discord posts, and the ledger and outcomes of the
   retired fake-remux jobs, which the operator keeps. The config stays beside it under the same
   name.

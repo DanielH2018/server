@@ -125,17 +125,15 @@ console access to each: `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` â†
 within ~15 s (HOSTSYNC).
 
 **A watchdog re-proves the link.** `hosts/components/nut-secondary/templates/ups-secondary-health.sh.j2`
-checks it every `nut_host_watchdog_interval_minutes` (10 min), from the persisted
+checks it every 10 minutes, from the persisted
 `/var/lib/homelab-secrets/etc/nut/upsmon.conf`, on **every** armed host (daniel-box and
 `ups_host`/daniel-server both). A `homelab-ups-watchdog.timer` runs it. Each host writes its
 own `ups-secondary-health.prom` textfile, which Prometheus labels with the host's origin, and
-`UpsSecondaryFailed` and `UpsSecondaryNotReporting` in
-`k8s/roles/observability/files/rules/other-setup-checks.yaml` read each host's series
+`CheckFailed` and `CheckNotReporting` read each host's series
 apart, so one host's `up` cannot mask the other's `down`.
 
-**Arming the watchdog on a new host needs no ordering.** The rules select the host's `origin`
-label, so a new host needs its own pair of rules in the same change; no other side has to exist
-first.
+**Arming the watchdog on a new host needs no ordering.** The host's package adds the check to the
+list both rules read, so the change needs no rule of its own.
 
 ## Editing
 

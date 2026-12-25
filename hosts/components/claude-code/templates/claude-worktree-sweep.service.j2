@@ -16,4 +16,4 @@ Environment=TMPDIR=/tmp
 # ping and OnFailure= pages instead. The script is the worktree-sweep component's.
 ExecStart=/usr/lib/homelab/worktree-sweep
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-worktree-sweep', claude_code_agent_worktree_sweep_interval, 3600) }}
+{{ timer_textfile('claude-worktree-sweep', checks['claude-worktree-sweep'].deadline_s) }}

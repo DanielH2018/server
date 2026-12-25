@@ -1,9 +1,9 @@
 [Unit]
-Description=Sweep the {{ claude_code_agent_user }} agent user's worktrees every {{ claude_code_agent_worktree_sweep_interval }}
+Description=Sweep the {{ claude_code_agent_user }} agent user's worktrees every {{ checks["claude-worktree-sweep"].every }}
 
 [Timer]
 OnBootSec=1h
-OnUnitActiveSec={{ claude_code_agent_worktree_sweep_interval }}
+OnUnitActiveSec={{ checks["claude-worktree-sweep"].every }}
 
 [Install]
 WantedBy=timers.target

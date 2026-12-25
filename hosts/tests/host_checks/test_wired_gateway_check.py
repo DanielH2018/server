@@ -11,9 +11,6 @@ and the unit still exits 0 because the verdict is the report.
 EXACTLY THE HOSTS whose host_vars set k3s_node_static_link ARM THE TIMER, at a period that fits
 three runs inside the deadline, and its unit pings that host's own link.
 
-`test_rule_deadline_literals.py` holds the rules to one Unreachable and NotReporting pair per
-host that ships the timer, at the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 """
 
@@ -22,11 +19,11 @@ import re
 
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
+from _shell_render import rendered_shell_text
 from lib.estate import Estate, host_vars
-from lib.repo_paths import K3S_SERVER
 from lib.proc_testing import fake_bin, run, write_exec
 
-SCRIPT = K3S_SERVER / "files" / "wired-gateway-check.sh"
+SCRIPT = rendered_shell_text("components", "k3s-server", "wired-gateway-check.sh.j2")
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 TIMER = "/usr/lib/systemd/system/homelab-wired-gateway.timer"
 SERVICE = "/usr/lib/systemd/system/homelab-wired-gateway.service"
@@ -37,7 +34,7 @@ def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
 
     Returns the exit code, every `homelab_*` series of the check by name, and the argv ping got.
     """
-    script = write_exec(tmp_path / "check.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "check.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     textfile.mkdir()
     argv = tmp_path / "ping-argv"
@@ -65,7 +62,7 @@ def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
 
 
 def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
+    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(found)
 
 

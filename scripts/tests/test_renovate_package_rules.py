@@ -73,7 +73,6 @@ SPLIT_LSIO_RULES = {
     WIREGUARD: "LinuxServer tags WireGuard",
 }
 OPTIONAL = "timestamp-optional"
-INFLUXDB = k8s_image("influxdb", "scrutiny")
 POSTGRES = shared_image("postgres", tag="19.0-alpine3.24")
 EXPORTARR = shared_image("ghcr.io/onedr0p/exportarr")
 ALPINE = shared_image("alpine")
@@ -177,16 +176,6 @@ IMAGE_ROWS = [
         Row(f"jellyfin-{u}-automerge", JELLYFIN, u, "automerge", False)
         for u in ("major", "minor", "patch", "digest", "pinDigest")
     ),
-    Row("influxdb-major-enabled", INFLUXDB, "major", "enabled", False),
-    Row("influxdb-minor-enabled", INFLUXDB, "minor", "enabled", None),
-    Row(
-        "influxdb-minor-group",
-        INFLUXDB,
-        "minor",
-        "groupName",
-        Has("influxdb (manual", "k8s_autodeploy: false"),
-    ),
-    Row("influxdb-minor-automerge", INFLUXDB, "minor", "automerge", False),
     Row("postgres-major-enabled", POSTGRES, "major", "enabled", False),
     Row("postgres-minor-enabled", POSTGRES, "minor", "enabled", None),
     *(
@@ -205,7 +194,7 @@ SETUP_UV = Dep(
     "action",
     "github-actions",
 )
-ALPINE_BASE = k8s_base_image("alpine", "pi-peer-backup", tag="3.")
+ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
 BAZARR_BASE = k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr")
 PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
 N8N_BASE = k8s_base_image("n8nio/n8n", "n8n", tag="stable")

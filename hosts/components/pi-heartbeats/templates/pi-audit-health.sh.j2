@@ -14,8 +14,8 @@
 # the 128 MB log2ram tmpfs, and the packaged 50 MB threshold keeps the log silent for long
 # stretches with nothing reporting it. Only the log's age shows a suspended daemon.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiAuditFailed names a log that stays silent,
-# and PiAuditNotReporting fires when the verdict goes stale.
+# Prometheus reads the textfile. CheckFailed reports a log that stays silent,
+# and CheckNotReporting fires when the verdict goes stale.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -47,8 +47,7 @@ else
   STATUS=up;   MSG="auditd.service is active and wrote ${AUDIT_LOG} within ${MAX_SILENCE_MIN} minutes"
 fi
 
-# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-audit-health"].deadline_s }}
 write_check_textfile pi-audit-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 

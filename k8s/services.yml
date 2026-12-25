@@ -456,25 +456,6 @@ containers_list:
         # The scrape fails if the exporter finds several UPSes and no `ups`.
         params:
           ups: ["{{ nut_ups_name | default('apc-ups') }}"]
-  - name: pi-peer-backup
-    weekly_backup_claims: {pi-peer-backup-data: 6}  # Sat
-  - name: scrutiny
-    weekly_backup_claims: {scrutiny-web-config: 6}  # Sat
-    no_backup_claims:
-      scrutiny-influxdb-data: SMART time series that the daily collector runs rebuild
-    hostname: "scrutiny"
-    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    public_route: false
-    probe: false  # blackbox-extra's /api/health target covers it
-    port: 8080
-    auth_tier: one_factor
-    claude_access: {level: read_only}
-    netpol_app: scrutiny-web  # the pod label differs from the entry name
-    netpol_from:
-      - scrutiny-collector  # COLLECTOR_API_ENDPOINT
-      - monitor-bridge  # SCRUTINY_URL
-      - homelab-mcp  # SCRUTINY_URL
-      - airflow-task  # SCRUTINY_URL in homelab_warehouse/smart_history.py
   - name: flux
     tier: platform
   - name: system-upgrade

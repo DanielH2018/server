@@ -58,6 +58,7 @@ artifacts_retired_services:
   - kopia
   - minecraft
   - otel-collector
+  - pi-peer-backup
   - portainer
   - portainer-agent
   - prometheus

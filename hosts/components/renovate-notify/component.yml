@@ -7,7 +7,7 @@ files:
   - {src: files/notify_logic.py, dst: /usr/lib/homelab/renovate-notify/notify_logic.py}
   - {src: files/pending_logic.py, dst: /usr/lib/homelab/renovate-notify/pending_logic.py}
   - {src: templates/homelab-renovate-notify.service.j2, dst: /usr/lib/systemd/system/homelab-renovate-notify.service}
-  - {src: units/homelab-renovate-notify.timer, dst: /usr/lib/systemd/system/homelab-renovate-notify.timer}
+  - {src: units/homelab-renovate-notify.timer.j2, dst: /usr/lib/systemd/system/homelab-renovate-notify.timer}
 outputs:
   - src: templates/config.env.j2
     path: /etc/renovate-notify/config.env
@@ -20,4 +20,9 @@ outputs:
 enable:
   homelab-renovate-notify.timer: timers.target
 checks:
-  renovate-notify: {timer: homelab-renovate-notify.timer}
+  # A daily run, a missed one and slack.
+  renovate-notify:
+    timer: homelab-renovate-notify.timer
+    on_calendar: "*-*-* 13:00:00"
+    deadline_s: 129600
+    about: The daily Renovate notifier. Only a clean run reports, and silence says nothing about Renovate itself.

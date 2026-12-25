@@ -2,11 +2,11 @@
 # The mkv attachment repair's heartbeat, shipped by the mkv-attachment-repair component.
 #
 # Usage: mkv-attachment-repair-health [-h|--help]
-# Takes no arguments. homelab-mkv-attachment-repair-health.timer runs it as the deploy user every
-# mkv_attachment_repair_health_cron_minute minutes. Run it by hand the same way.
+# Takes no arguments. homelab-mkv-attachment-repair-health.timer runs it as the deploy user.
+# Run it by hand the same way.
 # It reads the repair's state file and writes the verdict to
 # $TEXTFILE_DIR/mkv-attachment-repair.prom for node_exporter's textfile collector. The
-# MkvAttachmentRepair* rules in other-setup-checks.yaml read it. It logs to syslog under the tag
+# CheckFailed and CheckNotReporting rules read it. It logs to syslog under the tag
 # mkv-attachment-repair-health.
 # Exit 1 means /usr/lib/homelab/homelab-check-lib.sh is missing.
 #
@@ -28,13 +28,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# Deadline: two cron periods plus 300s; mkv_attachment_repair_health_cron_minute must be `*/N`.
-{% set _every_n = mkv_attachment_repair_health_cron_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
-{% if _every_n.isdigit() and '*/' ~ _every_n == mkv_attachment_repair_health_cron_minute | string %}
-DEADLINE_S={{ 2 * 60 * (_every_n | int) + 300 }}
-{% else %}
-{{ mkv_attachment_repair_health_cron_minute_not_every_n | mandatory('mkv_attachment_repair_health_cron_minute must be */N for mkv-attachment-repair-health.sh to derive DEADLINE_S, got ' ~ mkv_attachment_repair_health_cron_minute) }}
-{% endif %}
+DEADLINE_S={{ checks["mkv-attachment-repair"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 LABEL="mkv attachment repair"

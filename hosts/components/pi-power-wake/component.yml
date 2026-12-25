@@ -12,11 +12,17 @@ defaults:
   # never moves, and a socket that no UPS feeds.
   pi_power_wake_signal_ip: 10.0.0.136
 files:
-  - {src: files/pi-power-wake.sh, dst: /usr/lib/homelab/pi-power-wake, mode: "0755"}
+  - {src: templates/pi-power-wake.sh.j2, dst: /usr/lib/homelab/pi-power-wake, mode: "0755"}
   - {src: files/pi_wake_packet.py, dst: /usr/lib/homelab/pi-wake-packet, mode: "0755"}
   - {src: units/homelab-pi-power-wake.service.j2, dst: /usr/lib/systemd/system/homelab-pi-power-wake.service}
-  - {src: units/homelab-pi-power-wake.timer, dst: /usr/lib/systemd/system/homelab-pi-power-wake.timer}
+  - {src: units/homelab-pi-power-wake.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-power-wake.timer}
 enable:
   homelab-pi-power-wake.timer: timers.target
 checks:
-  pi-power-wake: {timer: homelab-pi-power-wake.timer, own_rule: PiPowerWakeFailed}
+  # The verdict is written every 5 minutes, so the deadline is two of those writes plus 300s.
+  pi-power-wake:
+    timer: homelab-pi-power-wake.timer
+    on_calendar: "*:*:30"
+    deadline_s: 900
+    own_rule: PiPowerWakeFailed
+    about: Powers the servers on after a power cut.

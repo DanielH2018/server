@@ -17,22 +17,16 @@ failure report and the couplings it depends on:
 import re
 from itertools import pairwise
 
+from _host_packages import shipped_text
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run
-from lib.repo_paths import REPO
 
 SCRIPT = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
-TIMER = (
-    REPO / "hosts/components/docs-refresh/units/homelab-docs-refresh.timer"
-).read_text()
+TIMER = "/usr/lib/systemd/system/homelab-docs-refresh.timer"
 
 
 def _deadline_seconds() -> int:
-    """The `DEADLINE_S` the script renders, which `DocsRefreshNotReporting` carries as a literal.
-
-    M6 batch B2's Cutover-1a deleted the Docs Refresh Kuma tile this deadline once shared its
-    value with, so the script is the one place the number lives.
-    """
+    """The `DEADLINE_S` the script renders."""
     [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(deadline)
 
@@ -43,7 +37,8 @@ def _cron_period_seconds() -> int:
     Raises on any form other than the `*-*-* HH,HH:MM:SS` list this timer uses, so a future
     cadence cannot quietly resolve to a period that makes the assertions below vacuous.
     """
-    m = re.search(r"^OnCalendar=\*-\*-\* ([\d,]+):\d\d:\d\d$", TIMER, re.M)
+    timer = shipped_text("daniel-box", TIMER)
+    m = re.search(r"^OnCalendar=\*-\*-\* ([\d,]+):\d\d:\d\d$", timer, re.M)
     assert m, "docs-refresh timer has no OnCalendar= hour list"
     hours = sorted(int(h) for h in m.group(1).split(","))
     assert len(hours) >= 2, "a single daily run needs a different period derivation"

@@ -5,9 +5,8 @@
 #
 # homelab-checkout-sync.timer starts homelab-checkout-sync.service every 10 minutes as sys_user in
 # /home/<sys_user>/server. hosts/lib/checkout_sync.py does the work, and its docstring lists the
-# steps. The run writes checkout_sync.prom: CheckoutSyncFailed pages while a refusal lasts, and
-# CheckoutSyncNotReporting pages when no verdict lands within the 2-hour deadline
-# (k8s/roles/observability/files/rule-tables/host-checks.yaml, one copy per listing host). A crashed run pages through
+# steps. The run writes checkout_sync.prom: CheckFailed pages while a refusal lasts, and
+# CheckNotReporting pages when no verdict lands within the 2-hour deadline. A crashed run pages through
 # `homelab-alert@` (the `failure-alert` component).
 #
 # A host that lists this component lists `secrets-unit`, `failure-alert`, `host-lib` and `uv` (for
@@ -22,8 +21,13 @@ credentials:
 files:
   - {lib: checkout_sync.py, dst: /usr/lib/homelab/checkout-sync/checkout_sync.py, mode: "0755"}
   - {src: units/homelab-checkout-sync.service.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.service}
-  - {src: units/homelab-checkout-sync.timer, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
+  - {src: units/homelab-checkout-sync.timer.j2, dst: /usr/lib/systemd/system/homelab-checkout-sync.timer}
 enable:
   homelab-checkout-sync.timer: timers.target
 checks:
-  checkout-sync: {timer: homelab-checkout-sync.timer}
+  # Twelve runs, so a fetch outage shorter than two hours does not read as a stopped sync.
+  checkout-sync:
+    timer: homelab-checkout-sync.timer
+    every: 10min
+    deadline_s: 7200
+    about: Fast-forwards the primary checkout to master. Down means it refused, usually over a dirty tree or an untracked file.

@@ -39,6 +39,7 @@ def run(tmp_path):
             return issues
 
         args = ["--state-dir", str(tmp_path), "--textfile-dir", str(tmp_path)]
+        args += ["--deadline-s", "14400"]
         assert rd.main(args, fetch=fetch, now=now) == 0
         return {
             path.stem: re.findall(r"^homelab_check_success\{.*\} (\d)$", text, re.M)[0]

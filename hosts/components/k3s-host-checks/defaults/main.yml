@@ -33,11 +33,6 @@ k3s_longhorn_backup_error_max_age_hours: 24
 # could stop backing up with the check green. Per-volume, so weekday sharding leaves it unchanged.
 k3s_longhorn_weekly_backup_max_age_hours: 198
 
-# */10: this queries the k8s API, and nothing changes faster than the daily backup.
-# DEADLINE_S derives from it; the NotReporting rule's literal must follow
-# (test_rule_deadline_literals.py).
-k3s_longhorn_backup_health_cron_minute: "*/10"
-
 # The bucket has no default retention: each run locks every Longhorn object to now plus
 # RETENTION_DAYS;
 # a new block stays unlocked until the next run.
@@ -82,19 +77,10 @@ k3s_longhorn_daily_backup_budget: 16
 # 75, not the fleet's 90: Longhorn stops replica scheduling past 75% used
 # (storageMinimalAvailablePercentage=25), so this pages where the storage plane starts degrading.
 k3s_disk_max_pct: 75
-k3s_disk_health_cron_minute: "*/10"
 
 # Derived: above worst boot-to-Ready (5m18s) and strictly below the 600s cron interval.
 # Not for the daily etcd-token-drift cron: there a skipped slot is a skipped day.
 k3s_health_cron_boot_grace_s: 420
-
-# A day plus an hour; the textfile rule's literal is pinned to it (test_rule_deadline_literals.py).
-k3s_daily_check_deadline_s: 90000
-
-# This script compares the live cluster token with the operator's stamp; its etcd_s3 cron keys keep
-# their old names.
-k3s_etcd_s3_cron_hour: "2"
-k3s_etcd_s3_cron_minute: "45"
 
 # The restore side of the same tier. The snapshot above is taken, uploaded and alarmed; without
 # a schedule nothing proves it comes BACK, and an off-box copy verified once by hand drifts. The
@@ -111,14 +97,6 @@ k3s_etcd_s3_cron_minute: "45"
 # /var/tmp as a steady state. The list-only arm exits at the drill's `--list-only` branch,
 # BEFORE the `install -d "$SCRATCH"` that creates the directory, so however often it fails it
 # writes nothing to /var/tmp. The full drill is scheduled monthly in a throwaway guest on
-# daniel-server (`etcd_drill_full_cron` in group_vars, mechanism in the hypervisor's host half),
-# where the guest's disk is deleted after every run.
-#
-# Monday 10:20: clear of every backup window (02:45 snapshot, 03:30/04:30 Longhorn, 04:10 drill),
-# clear of the 06:10 trim, and in an hour nothing else uses. Daytime
-# is deliberate for a read-only drill — --list-only downloads ~8 MB and decompresses it, so there
-# is no restore stage to wedge, and a failure is visible on a day someone is around.
+# daniel-server (the hypervisor component's `etcd-restore-drill-vm` check), where the guest's
+# disk is deleted after every run.
 k3s_etcd_restore_drill_armed: true
-k3s_etcd_restore_drill_cron: "20 10 * * 1"
-# Seconds the etcd-restore-drill-list-only verdict stays fresh: the weekly cadence plus a day.
-k3s_etcd_restore_drill_deadline_s: 691200
