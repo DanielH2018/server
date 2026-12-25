@@ -91,19 +91,15 @@ If the weekly reboot's no-promotion window refused the PR, re-run `land.sh` afte
 To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then re-run
 `land.sh`.
 
-## Shell Commands — Shape Them to Auto-Approve
+## Shell Commands — What Decides Them
 
-- **Auto-approves:** read-only commands and pipelines, read-only stages joined with `;`, `&&`,
-  `||` or newlines, write-free redirects, and those commands over `ssh daniel-server` /
-  `ssh daniel-pi`.
-- **Decided by the permission mode:** everything else. In auto mode a classifier reads the whole
-  line, so a loop or a `$(…)` forces no prompt by itself. In Manual mode claude-guard also approves
-  a `for`, `while` or `until` loop, `${…}`, a trailing `&`, `sed -i` and `>` into `/tmp`, where
-  every command inside is allowed. It approves `$(…)` only in an assignment, or as an argument to
-  a command that only reads or prints, such as `echo`, `ls` or `grep`.
-- **Forces a prompt in Manual mode:** `if`, `while read`, backticks, `(…)`, `tee <file>` and `>`
-  to a file outside `/tmp` and `/var/tmp`.
-- `docs/claude/claude-shell-permissions.md` has the full tables.
+- **In auto mode, the classifier decides.** It reads the whole line, so a loop or a `$(…)` forces no
+  prompt by itself.
+- **claude-guard refuses or asks, and approves nothing** on daniel-box and daniel-server. Its message
+  names the form to run instead.
+- **A settings ask rule prompts in every mode:** `git restore`, `git reset --hard`, `git clean`, a
+  `gh api` write and most `docker` verbs. A headless batch cannot answer, so it is refused.
+- `docs/claude/claude-shell-permissions.md` has the detail.
 
 Plain `kubectl` runs as a **read-only ServiceAccount**, and `sudo` and `kubectl delete` are
 denied. **`promote` and Flux are the only write path to the cluster's workloads,** except the
