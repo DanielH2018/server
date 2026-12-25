@@ -71,10 +71,10 @@ Recovery has three independent legs: **B2** holds the data, an **out-of-band age
 decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypted
 secrets, every role and every host package. The age key alone can't reconstruct the secrets, so a
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.
-Close that leg by keeping the complete kit in ONE off-site place: the age key plus a repo
-bundle refreshed whenever the key backup is (or after a secret changes), with the
-`claude` issue register and Claude's memory notes beside it. Run the block on daniel-box, which
-holds the notes:
+Close that leg by keeping the kit off-site: a repo bundle, refreshed after a secret changes,
+with the `claude` issue register and Claude's memory notes beside it. The age key is kept
+outside the lab too, apart from the kit, as item 1 of [the recovery kit](break-glass.md)
+says. Run the block on daniel-box, which holds the notes:
 
 ```bash
 git bundle create "homelab-$(date +%F).bundle" --all
@@ -82,7 +82,7 @@ uv run python scripts/dev/findings.py export --out "homelab-register-$(date +%F)
 (umask 077 && tar -czf "homelab-memory-$(date +%F).tar.gz" "$HOME"/.claude/projects/*/memory)
 uv run python scripts/secrets_mgmt/recovery_kit.py record   # then commit secrets/recovery_kit.yml
 # recover: git clone homelab-YYYY-MM-DD.bundle server
-#   then, operator-only: sops -d needs the age key beside it, and prints every secret
+#   then, operator-only: sops -d needs the recovery age key, and prints every secret
 ```
 
 `recovery_kit.py record` writes the refresh date to `secrets/recovery_kit.yml`, the only

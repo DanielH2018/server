@@ -37,7 +37,7 @@ from a generated fragment shows on GitHub as its include line, such as
 
 ## The recovery kit — everything needed from outside the cluster
 
-Use these in this order. Each lives in the password manager unless the citation says
+Use these in this order. Each lives in the password manager unless its item says
 otherwise; none of the values below are secrets themselves, only names and locations.
 
 **The password manager must not be only the lab's own vault.** Vaultwarden runs in the
@@ -59,25 +59,22 @@ This page does not say where that copy is kept, because the repository is public
 operator. *Scenario: the password vault is unreachable* below covers reading the vault while
 the lab is down. *The offline vault export* below is the operator's export routine.
 
-1. **The off-box recovery age key.** A password-manager-held age keypair, added as a SOPS
+1. **The off-box recovery age key.** An age keypair, added as a SOPS
    recipient on 2026-06-11 so the secrets survive losing every host's own key. The recovery key
    and `daniel-box`'s key are the only two that open every file under `secrets/values/`. Each
    other machine's key opens only the secrets that machine reads. Nothing else in this list works
    without the recovery key if `daniel-box`'s own key is also gone.
-   The password manager holds this key beside the cluster key (item 10), which opens only the
-   secrets the cluster reads. To tell the two entries apart before you decrypt, print the public
-   half of the key you loaded with `age-keygen -y`. `secrets/.sops.yaml` lists the two public
-   halves as `recovery` and `cluster`. The recovery key's entry dates from
-   2026-06-11 and the cluster key's from 2026-10-15. The 2026-11-20 drill loaded the cluster
-   key first, and `sops` reported that no identity matched any of the recipients.
-   The password manager holds the only copy of the recovery key. The operator ruled on
-   2026-11-20 against a second offline copy
-   ([#8522](https://github.com/DanielH2018/server/issues/8522)), so losing the password
-   manager together with daniel-box loses every secret. That ruling predates
-   the vault's move into the cluster on 2026-11-26. If the password manager is Vaultwarden, the
-   key's one copy sits behind the key itself, so the ruling is the operator's to revisit. The
-   rule in this section's introduction applies until then.
-   Source: `secrets/.sops.yaml` (the comment above `recovery`).
+   The operator confirmed on 2026-12-25 that a copy of this key is kept outside the lab and
+   does not depend on it. The key is kept apart from the kit of item 8, so bring both to a
+   rebuild. Losing every copy of the key together with daniel-box's own key loses every secret.
+   On 2026-11-20 the operator ruled against keeping a second offline copy
+   ([#8522](https://github.com/DanielH2018/server/issues/8522)).
+   The cluster key (item 10) looks the same and opens only the secrets the cluster reads. To
+   tell the two apart before you decrypt, print the public half of the key you loaded with
+   `age-keygen -y`. `secrets/.sops.yaml` lists the two public halves as `recovery` and
+   `cluster`. The 2026-11-20 drill loaded the cluster key first, and `sops` reported that no
+   identity matched any of the recipients.
+   Source: `secrets/.sops.yaml` (the `recovery` line).
 
 2. **The k3s cluster token.** A copy taken out-of-band on 2026-08-23, matching
    `/var/lib/rancher/k3s/server/token` on daniel-box at the time of copy. The password
@@ -90,7 +87,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
    The repo does not record the entry's title, so find the entry by its date and its shape:
     - the entry dates from 2026-08-23, unless a later rotation re-copied it;
     - the value is one line in k3s's full token format, `K10<64 hex digits>::server:<secret>`.
-      An age key starts `AGE-SECRET-KEY-`, so the entries of items 1 and 10 cannot pass for it.
+      An age key starts `AGE-SECRET-KEY-`, so the keys of items 1 and 10 cannot pass for it.
    Source: `docs/recovery/k3s-etcd-restore.md` ("Since 2026-08-20…" section) and *Rebuilding a cluster
    node* in `docs/deploy/host-packages.md`.
 
@@ -149,10 +146,10 @@ the lab is down. *The offline vault export* below is the operator's export routi
    which hosts hold a key.
    Source: *The age keys* below, and *Adding a host* in `docs/deploy/host-packages.md`.
 
-8. **A GitHub-hosted repo bundle, refreshed alongside the age-key backup.** GitHub holds
+8. **An off-site bundle of the GitHub-hosted repo.** Without it, GitHub holds
    the only off-site copy of the encrypted secrets and of every role and host package;
-   the age key alone cannot reconstruct them. Keep a `git bundle create … --all` snapshot in
-   the same off-site place as the recovery age key so a simultaneous loss of both hosts and
+   the age key alone cannot reconstruct them. Keep a `git bundle create … --all` snapshot
+   off-site, apart from the recovery age key (item 1), so a simultaneous loss of both hosts and
    GitHub itself does not strand everything else on this list. To clone from the bundle, run
    `git clone homelab-<date>.bundle server`. The clone's `origin` is the bundle file, so once
    GitHub answers again, point it back with
@@ -267,7 +264,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
 
 10. **The cluster age key.** A dedicated age keypair that decrypts only each file under
     `secrets/values/` whose secret the cluster reads. Its
-    private half lives in the password manager, beside item 1, and in the Secret
+    private half lives in the password manager and in the Secret
     `flux-system/sops-age`. The cluster needs it only as that Secret: `kustomize-controller`
     reads `sops-age` to decrypt those files into the Secret `homelab-cluster-vars`. A
     rebuilt cluster gets `sops-age` by hand from the password-manager copy
