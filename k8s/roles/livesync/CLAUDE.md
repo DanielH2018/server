@@ -71,9 +71,11 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   `/opt/couchdb/data`, which is the claim, and to `local.d/`, which is an emptyDir. It logs to
   stderr, and the image's `vm.args` sets no `-name`, so the node is `nonode@nohost` and writes
   no Erlang cookie. The entrypoint runs as root under `set -e`, and it `chown`s and `chmod`s
-  everything under `/opt/couchdb` that is not `couchdb:couchdb` with modes 0755/0644. The
-  `couchdb:3.5.3` image ships every file that way, so those passes touch only the mounts. An
-  image bump that ships one root-owned or off-mode file under `/opt/couchdb` makes the pass
+  everything under `/opt/couchdb` that is not `couchdb:couchdb` with modes 0755/0644, except
+  the code directories (`bin`, `erts-*`, `lib`, `releases`, `share`), which the image ships
+  root-owned. Every other file in the `couchdb:3.5.4` image already has that owner and mode, so
+  those passes touch only the mounts. An
+  image bump that ships one root-owned or off-mode file outside the code directories makes the pass
   fail on the read-only root, and the container exits with nothing logged. When that happens,
   revert the image bump; the claim is untouched, so a volume revert is never the answer.
 - **Smoosh and `_compact` reclaim only MVCC revision bloat, not live chunk growth.** Compare
