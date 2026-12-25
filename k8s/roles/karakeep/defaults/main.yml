@@ -24,9 +24,9 @@ karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa1
 # base's interpreter: trixie-slim ships no compiler, so an sdist fails the build. Renovate's
 # custom manager reads every `name==version` in this file, so write that form nowhere else in it.
 karakeep_k8s_tagger_packages:
-  - karakeep-python-api==1.10.0
+  - karakeep-python-api==1.11.0
   - fire==0.7.1
-  - tqdm==4.70.1
+  - tqdm==4.70.2
   - beautifulsoup4==4.15.0
   - loguru==0.8.0
 

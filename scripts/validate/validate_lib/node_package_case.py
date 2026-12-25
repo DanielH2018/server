@@ -109,7 +109,6 @@ STUBBED_ONESHOTS = {
     " resolves once the seed has run",
     "homelab-claude-guardrail-audit.service": "the kernel's audit control, which it refuses"
     " outside the initial PID namespace",
-    "homelab-dev-shm-quota.service": "user quotas on /dev/shm, which Docker mounts without them",
 }
 ONESHOT_DROPIN = (
     "[Service]\nWorkingDirectory=/\nReadWritePaths=\nExecStartPre=\n"

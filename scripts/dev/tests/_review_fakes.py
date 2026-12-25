@@ -47,6 +47,15 @@ def _finding(title, severity="high", confidence=0.9, category="correctness"):
     }
 
 
+def saved_review(tmp_path, head):
+    """Save the record of a review that read `head`, unless a run has saved one already."""
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    if not any(state.iterdir()):
+        record = state / "1345-20261204T000000Z.json"
+        record.write_text(json.dumps({"head": head}))
+
+
 class Killed(BaseException):
     """The unit's end by SIGKILL: no handler in the pipeline catches it."""
 
@@ -126,6 +135,8 @@ class FakeRunner:
         self.log = []
         self.pr_fields = {}
         self.pr_fields_fixed: dict | None = None
+        # What `git log` of the unread range prints; "" is a range that holds nothing.
+        self.unread = "diff --git a/scripts/x.py b/scripts/x.py\n"
         # The files `git merge-tree` names as conflicting with the base; none merges clean.
         self.conflicts = []
         # Whether the `conflict` resume pushed the head it left in the worktree.
@@ -176,6 +187,8 @@ class FakeRunner:
                 out = "\0".join(self.changed_paths)
             elif "merge-base" in argv:
                 out = "base0"
+            elif argv[3] == "log":
+                out = self.unread
             elif "symbolic-ref" in argv:
                 out = BRANCH
             elif argv[-2:] == ["rev-parse", "HEAD"]:

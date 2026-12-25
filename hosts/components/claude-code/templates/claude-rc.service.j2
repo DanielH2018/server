@@ -172,11 +172,13 @@ ExecStart=/usr/lib/homelab/claude-rc/drop-redraw {{ claude_code_user_home }}/.lo
 Restart=always
 RestartSec=10
 
-# DECIDED: MemoryHigh only, deliberately NO MemoryMax. systemd applies a memory cap to the
-# whole cgroup — the host process plus every session it has spawned — so one runaway
-# session would take the OOM kill for all of them, and Restart=always would then bring back
-# an empty host with every phone session gone. MemoryHigh throttles instead of killing.
+# No MemoryMax here: the fleet's one hard limit is claude_code_fleet_memory_max on
+# {{ claude_code_fleet_slice }}.
 #
+# DECIDED: OOMPolicy=continue. The default, `stop`, ends the unit when the kernel kills any one
+# process in it, so one runaway test would end every phone session.
+OOMPolicy=continue
+
 # Capacity bounds session COUNT, not memory: the memory goes to what a session SPAWNS. Two live
 # sessions put 203 processes in this cgroup, 143 of them pytest workers, holding 6.96 GB anon
 # plus all 8 GB of the system's swap, while the `claude` processes themselves measured 404 MB
@@ -187,8 +189,7 @@ RestartSec=10
 # This is ONE PLANE's sub-bound, not the fleet's bound: the same value is
 # applied to user-{{ claude_code_login_uid }}.slice, and what holds the two of them together
 # is claude_code_fleet_memory_high on {{ claude_code_fleet_slice }}. It is deliberately more
-# than half the fleet bound, so this plane can use most of the budget while the login plane is
-# idle.
+# than half the fleet bound, so this plane can use the budget while the login plane is idle.
 MemoryHigh={{ claude_code_rc_memory_high }}
 
 # DECIDED: MemorySwapMax is set, and set to a FRACTION of the box's swap rather than to 0.
@@ -197,15 +198,10 @@ MemoryHigh={{ claude_code_rc_memory_high }}
 # takes all 8 GiB of the host's swap and starves k3s and kubepods.slice alongside it, while
 # the unit reads `active (running)`.
 #
-# Zero would be the wrong cap. It contains nothing: with no swap outlet nothing reclaims the
-# cgroup's anon pages, MemoryMax is deliberately infinity, and the growth simply stays
-# resident in RAM until the GLOBAL OOM killer picks a victim by badness — which may be a k3s
-# process rather than anything in this cgroup. That is the same kill the no-MemoryMax
-# decision above rejects, minus the containment.
+# Zero would be the wrong cap: with no swap outlet nothing reclaims the cgroup's anon pages, so
+# idle sessions hold RAM and the fleet reaches its hard limit sooner.
 #
-# It converts silent theft of the whole box's swap into a bounded share, harder reclaim
-# throttling inside this cgroup, and global OOM as the terminal state. It does not make the
-# cgroup safe; claude_code_rc_pytest_workers is still the bound on the fan-out that fills it.
+# claude_code_rc_pytest_workers is still the bound on the fan-out that fills this cgroup.
 MemorySwapMax={{ claude_code_rc_memory_swap_max }}
 
 OOMScoreAdjust={{ claude_code_fleet_oom_score_adjust }}

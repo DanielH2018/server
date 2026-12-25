@@ -76,9 +76,9 @@ def test_each_session_user_has_a_private_scratch_directory_on_disk(host):
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_scratchpads_age_at_three_days_and_the_tool_trees_at_one(host):
+def test_scratch_on_disk_ages_at_three_days_and_everything_under_tmp_at_one(host):
     ages = {
-        (line[1].endswith("/scratchpad"), line[5].rpartition(":")[2])
+        (line[1].startswith("/var/tmp/"), line[5].rpartition(":")[2])
         for line in packaged_lines(host)
         if line[0] == "e"
     }
@@ -105,7 +105,7 @@ def test_a_file_younger_than_the_age_survives_the_cleanup(tmp_path):
     assert all(p.exists() for p in planted)
 
 
-def test_only_a_scratchpad_on_the_tmpfs_is_kept_by_a_read():
+def test_only_a_scratchpad_under_tmp_is_kept_by_a_read():
     by_reads = [
         line[1]
         for line in packaged_lines("daniel-box")
