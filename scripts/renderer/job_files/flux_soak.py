@@ -26,7 +26,9 @@ notification-controller posts as `flux/soak`. In order, it:
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
    outside the scope is printed as advisory instead. A restart counts for a container or a native sidecar (an
-   initContainer with `restartPolicy: Always`), never for a plain init container's retries;
+   initContainer with `restartPolicy: Always`), never for a plain init container's retries.
+   An alert already pending or firing at T0 is printed as advisory too, and so is a restart of a
+   container that was crash-looping before T0 and that R left as it was (`soak_prior.py`);
 5. passes at W when no such alert is pending. Otherwise it reads the alerts every poll until
    one fires, none is pending or `wait_limit` is reached, then judges the pods once more.
 
@@ -65,12 +67,12 @@ from soak_pods import (
     samples_by_pod,
     sidecar_names,
 )
+from soak_prior import prior_loop
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
-from soak_stores import first_store, stored_after
+from soak_stores import FLUX_NAMESPACE, first_store, stored_after, stores
 from tag_kinds import split_kind  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
-FLUX_NAMESPACE = "flux-system"
 KUSTOMIZATIONS = (
     f"/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/{FLUX_NAMESPACE}/kustomizations"
 )
@@ -86,18 +88,15 @@ NEW_ARTIFACTS = (
     f"/api/v1/namespaces/{FLUX_NAMESPACE}/events?fieldSelector=reason%3DNewArtifact,"
     f"involvedObject.kind%3DOCIRepository,involvedObject.name%3D{SOURCE}"
 )
-# kube-state-metrics' series for `homelab`, one per artifact revision it has reported.
-STORES = (
-    'gotk_resource_info{customresource_kind="OCIRepository",'
-    f'exported_namespace="{FLUX_NAMESPACE}",name="{SOURCE}"}}'
-)
 # How far before the earlier of the artifact's last store and this pod's creation the read of
-# STORES reaches, so it holds the report of the revision before R's.
+# `homelab`'s stores reaches, so it holds the report of the revision before R's.
 STORES_LOOKBACK_SECONDS = 3600
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
-# What every wait adds to a `for:`: a kube-state-metrics scrape, and one evaluation each of a
+# How long a fault takes to show as a pending alert: a scrape, and one evaluation each of a
 # recording rule and the alert that reads it.
+# DECIDED: W is this alone, by the operator, with no rule's `for:` in it. The accepted cost: a
+# fault that starts after W pages but does not stop the deploy (ADR-0012).
 SCRAPE_AND_EVAL_SECONDS = 90
 POLL_SECONDS = 15
 # Both alert legs read through the filter of the C7 health gate, less the rules
@@ -133,7 +132,8 @@ class Inputs:
         revision: R's commit SHA.
         services: each flux-owned service's longest critical or `verify="true"` `for:`, in
             seconds, and the namespaces its tag renders into.
-        stabilise_seconds: `k8s_rollout_stabilise_seconds`, the floor of W.
+        stabilise_seconds: `k8s_rollout_stabilise_seconds`, the least `for:` a pending alert's
+            wait allows.
         scrape_seconds: kube-state-metrics' scrape interval.
         wait_seconds: how long the Kustomization wait runs before it fails.
         own_pod: this Job's pod name, whose creation bounds T0 and which is never judged.
@@ -164,9 +164,17 @@ class Scope:
 
 @dataclass
 class Verdict:
-    """The failures, and on a judged run the services judged and how long after T0 it judged them."""
+    """What the soak found.
+
+    Attributes:
+        failures: each failing service and why.
+        advisories: the faults that predate R, which fail nothing. The keys are an ordered set.
+        judged: on a judged run, the services judged.
+        window: on a judged run, how long after T0 the soak last read the alerts.
+    """
 
     failures: list[tuple[str, str]] = field(default_factory=list)
+    advisories: dict[str, None] = field(default_factory=dict)
     judged: list[str] = field(default_factory=list)
     window: float = 0.0
 
@@ -294,7 +302,7 @@ def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
     stamps = [artifact.stored, *(parse_time(meta["creationTimestamp"]) for meta in own)]
     reach = int(reads.clock() - min(stamps)) + STORES_LOOKBACK_SECONDS
     reports = retry_transient(
-        reads, deadline, lambda: reads.query(f"{STORES}[{reach}s]", None)
+        reads, deadline, lambda: reads.query(f"{stores(SOURCE)}[{reach}s]", None)
     )
     found = [
         first_store(events, artifact.revision),
@@ -375,16 +383,6 @@ def workload_pods(
     return pods
 
 
-def shared_wait(inputs: Inputs) -> int:
-    """W, the wait every soak makes past the last Ready.
-
-    A rule that names no service counts for all of them, so the smallest entry is the hold that
-    every service has.
-    """
-    shared = min((entry["for"] for entry in inputs.services.values()), default=0)
-    return max(inputs.stabilise_seconds, shared) + SCRAPE_AND_EVAL_SECONDS
-
-
 def longest_wait(inputs: Inputs, services: Iterable[str]) -> int:
     """How long the slowest rule of `services` needs to fire on a fault present from the start."""
     longest = max((inputs.services[s]["for"] for s in services), default=0)
@@ -404,11 +402,13 @@ def judge_pods(
     scope: Scope,
     t0: float,
     before: dict,
+    base: str,
     verdict: Verdict,
 ) -> None:
     """The restart legs over every in-scope pod R created, read after the wait.
 
-    Every read finishes before the first `verdict.fail`, so a caller may retry the whole call.
+    `base` is the artifact revision `last-good` held, or "" when it could not be used.
+    Every read finishes before the first write to `verdict`, so a caller may retry the whole call.
     A retry must be of the whole call, because the range window is computed from the clock.
     """
     namespaces = _namespaces(inputs, scope)
@@ -438,47 +438,78 @@ def judge_pods(
             )
         )
     gap = 2 * inputs.scrape_seconds
+    failures: list[tuple[str, str]] = []
+    advisories: list[str] = []
     for key, service in sorted(judged.items()):
         pod = pods[key].pod
         label = "/".join(key)
         if service == UNMAPPED:
-            verdict.fail(
-                UNMAPPED, f"pod {label} has no homelab:pod_service:info mapping"
+            failures.append(
+                (UNMAPPED, f"pod {label} has no homelab:pod_service:info mapping")
             )
             continue
         samples = [float(v) for _, v in ready.get(key, []) if float(v) >= t0]
         first_ready = min(samples, default=None)
         if first_ready is None and _ready_since(pod) is not None:
-            verdict.fail(
-                service, f"pod {label} is Ready but has no Ready sample since T0"
+            failures.append(
+                (service, f"pod {label} is Ready but has no Ready sample since T0")
             )
         counts = before.get(pod["metadata"].get("uid"), {})
         for status in long_running_statuses(pod):
             name = status["name"]
-            if status.get("restartCount", 0) > counts.get(
-                name, status.get("restartCount", 0)
-            ):
-                verdict.fail(
-                    service, f"container {label}/{name} restarted during the soak"
-                )
-                continue
-            finished = ((status.get("lastState") or {}).get("terminated") or {}).get(
-                "finishedAt"
-            )
-            if not finished:
-                continue
-            at = parse_time(finished)
             times = [float(t) for t, _ in scraped.get(key + (name,), [])]
-            if not any(abs(t - at) <= gap for t in times):
-                verdict.fail(
-                    service,
-                    f"container {label}/{name} restarted at {finished}, inside a "
-                    f"kube-state-metrics scrape gap longer than {gap}s",
+            why = _restarted(status, counts, times, first_ready, gap)
+            if not why:
+                continue
+            why = f"container {label}/{name} {why}"
+            prior = prior_loop(reads, pods[key], name, t0, base, gap)
+            if prior.excused:
+                advisories.append(f"{service}: {why}, but {prior.why}")
+            elif prior.why:
+                failures.append(
+                    (
+                        service,
+                        f"{why}; it was crash-looping before R too, but {prior.why}, so "
+                        "the soak cannot tell the two apart",
+                    )
                 )
-            elif first_ready is not None and at >= first_ready:
-                verdict.fail(
-                    service, f"container {label}/{name} restarted after its first Ready"
-                )
+            else:
+                failures.append((service, why))
+    verdict.failures += failures
+    verdict.advisories.update(dict.fromkeys(advisories))
+
+
+def _restarted(
+    status: Mapping,
+    counts: Mapping[str, int],
+    times: Collection[float],
+    first_ready: float | None,
+    gap: float,
+) -> str:
+    """How the container of `status` restarted since its pod was first Ready, or "".
+
+    Args:
+        counts: each container's restart count when the wait began.
+        times: when kube-state-metrics reported this container.
+        gap: the longest time between two reports that is no scrape gap, in seconds.
+    """
+    count = status.get("restartCount", 0)
+    if count > counts.get(status["name"], count):
+        return "restarted during the soak"
+    finished = ((status.get("lastState") or {}).get("terminated") or {}).get(
+        "finishedAt"
+    )
+    if not finished:
+        return ""
+    at = parse_time(finished)
+    if not any(abs(t - at) <= gap for t in times):
+        return (
+            f"restarted at {finished}, inside a kube-state-metrics scrape gap longer "
+            f"than {gap}s"
+        )
+    if first_ready is not None and at >= first_ready:
+        return "restarted after its first Ready"
+    return ""
 
 
 def _namespaces(inputs: Inputs, scope: Scope) -> set[str]:
@@ -498,29 +529,31 @@ def _alert_key(metric: Mapping) -> frozenset:
 
 @dataclass(frozen=True)
 class Alert:
-    """An alert that can fail the soak, firing or still pending, and when it activated."""
+    """A gated alert on an in-scope service, firing or still pending, and when it activated.
+
+    `prior` marks one already pending or firing at T0, which fails nothing.
+    """
 
     service: str
     name: str
     activated: float
     firing: bool
+    prior: bool
 
 
 def gated_alerts(reads: Reads, scope: Scope, t0: float) -> list[Alert]:
-    """Each critical or `verify="true"` alert on an in-scope service, activated after T0.
+    """Each critical or `verify="true"` alert on an in-scope service, pending or firing.
 
     A caller may retry the whole call. A retry must be of the whole call, because the reads are
     compared with each other.
     """
     preexisting: set[frozenset] = set()
     if reads.prometheus_start() > t0:
-        # A rule with no `for:` re-activates with a fresh `activeAt` on a Prometheus restart; one
-        # firing at T0 is not R's doing.
+        # A Prometheus restart gives an alert whose `for:` is under 10 minutes a fresh
+        # `activeAt`; one pending or firing at T0 is not R's doing.
         preexisting = {
             _alert_key(s["metric"])
-            for s in reads.query(
-                f'last_over_time(ALERTS{{alertstate="firing",{ALERT_FILTER}}}[5m])', t0
-            )
+            for s in reads.query(f"ALERTS{{{ALERT_FILTER}}}", t0)
         }
     # ALERTS_FOR_STATE holds pending alerts too, and only a firing one fails the soak.
     firing = {
@@ -538,8 +571,6 @@ def gated_alerts(reads: Reads, scope: Scope, t0: float) -> list[Alert]:
             or not (
                 metric.get("severity") == "critical" or metric.get("verify") == "true"
             )
-            or activated < t0
-            or _alert_key(metric) in preexisting
         ):
             continue
         found.append(
@@ -548,6 +579,7 @@ def gated_alerts(reads: Reads, scope: Scope, t0: float) -> list[Alert]:
                 str(metric.get("alertname")),
                 activated,
                 _alert_key(metric) in firing,
+                activated < t0 or _alert_key(metric) in preexisting,
             )
         )
     return found
@@ -568,7 +600,7 @@ def wait_limit(
 def next_pause(alerts: Collection[Alert], limit: float, now: float) -> float:
     """Seconds until the next read of the alerts, or 0 when `alerts` or `limit` ends the wait."""
     # DECIDED: past W the soak waits only while a gated alert is pending, by the operator. The
-    # accepted cost: a fault that starts after W pages but does not stop the deploy (ADR-0012).
+    # accepted cost is the one at SCRAPE_AND_EVAL_SECONDS (ADR-0012).
     if not alerts or any(alert.firing for alert in alerts):
         return 0
     return min(POLL_SECONDS, max(limit - now, 0))
@@ -626,23 +658,34 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
         since for key in judged if (since := _ready_since(first[key].pod)) is not None
     ]
     ready = max(readies, default=t0)
-    until = ready + shared_wait(inputs)
+    until = ready + SCRAPE_AND_EVAL_SECONDS
     if until > reads.clock():
         reads.sleep(until - reads.clock())
     verdict.judged = sorted(scope.services)
+
+    # A widened scope means `last-good` or R could not be compared, so it vouches for nothing.
+    base = (
+        "" if scope.widened else sources[BASE_SOURCE]["status"]["artifact"]["revision"]
+    )
 
     def read_alerts() -> list[Alert]:
         def read() -> list[Alert]:
             verdict.window = reads.clock() - t0
             return gated_alerts(reads, scope, t0)
 
-        return retry_transient(reads, judge_deadline, read)
+        found = retry_transient(reads, judge_deadline, read)
+        verdict.advisories.update(
+            (f"{a.service}: alert {a.name} was active before R", None)
+            for a in found
+            if a.prior
+        )
+        return [a for a in found if not a.prior]
 
     def judge_restarts() -> None:
         retry_transient(
             reads,
             judge_deadline,
-            lambda: judge_pods(reads, inputs, scope, t0, before, verdict),
+            lambda: judge_pods(reads, inputs, scope, t0, before, base, verdict),
         )
 
     alerts = read_alerts()
@@ -688,6 +731,8 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
             )
         )
         return 1
+    for advisory in verdict.advisories:
+        print(f"soak: advisory: {advisory}", file=sys.stderr)
     if not verdict.failures:
         if verdict.judged:
             # A judged pass names what it judged, so its log never reads like a missing one.

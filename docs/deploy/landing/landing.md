@@ -1256,7 +1256,7 @@ soak never reads. Its probe half requires a fresh `probe_success` of 1 for each 
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
 A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
-in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
 A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each

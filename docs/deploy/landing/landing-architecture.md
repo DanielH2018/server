@@ -757,10 +757,10 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
    waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
    alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
-   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. The rest
-   of W is the `for:` every service shares, 120 s, and one 60 s scrape. A deploy runs after the
-   merge, so a shorter soak frees no turn time, and it weakens a
-   safety check. It ranks last, and it waits for a new measurement.
+   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. On
+   2026-12-25 the operator ruled that W is 90 s, with the same cost from 90 s on. What is left of
+   W is one 60 s scrape and two 15 s evaluations. A deploy runs after the merge, so a shorter
+   soak frees no turn time, and it weakens a safety check. It ranks last, and it waits for a new measurement.
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
    that every edit is serial (`promote_lib/serial.py`, `DECIDED:`). Each such edit costs a
    promotion of its own. Nothing measured since reopens that ruling.

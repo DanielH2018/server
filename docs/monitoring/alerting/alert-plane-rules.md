@@ -386,8 +386,9 @@ A new group of warnings waits 15 minutes before its first Discord message, so a 
 clears inside that time posts nothing. A critical keeps
 the root `group_wait`, with one exception: `IngressProbeFailedCritical` waits two minutes longer, so
 a probe that recovers in that time posts nothing. The wait is Alertmanager's and not the rule's
-`for:`, because the deploy soak takes its length from the longest such `for:`. A warning that joins a group already open goes
-out at that group's next flush, one `group_interval` later at most.
+`for:`, because the deploy soak waits on a pending alert for as long as the longest such `for:`.
+A warning that joins a group already open goes out at that group's next flush, one
+`group_interval` later at most.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
 holds the wait.
 

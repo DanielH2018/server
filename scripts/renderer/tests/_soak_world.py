@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import flux_soak
+import soak_prior
 
 WORKLOAD_RULES = {
     "homelab:deployment_service:info": ("Deployment", "deployment"),
@@ -37,7 +38,7 @@ SERVICES = {
     "sonarr": {"for": 3600, "namespaces": ["media"]},
 }
 # W, which every soak waits, and the longest a pending alert can hold one that judges sonarr.
-W = 300 + flux_soak.SCRAPE_AND_EVAL_SECONDS
+W = flux_soak.SCRAPE_AND_EVAL_SECONDS
 LONGEST = 3600 + flux_soak.SCRAPE_AND_EVAL_SECONDS
 
 
@@ -172,9 +173,15 @@ class World:
         self.scrape_gaps = []
         self.alerts = []
         self.pending_alerts = []
-        self.firing_at_t0 = []
+        self.active_at_t0 = []
+        # The `metric` of each container in CrashLoopBackOff shortly before T0.
+        self.loops = []
+        # Each namespace's ReplicaSets, as the API server lists them.
+        self.replicaset_lists = {}
+        # The artifact revision `last-good` held whenever Prometheus is asked, or None for no report.
+        self.last_good_held = "last-good@sha256:" + "1" * 64
         self.prometheus_started = T0 - 86400
-        self.now = T0 + 300
+        self.now = T0 + 100
         self.sleeps = []
         self.on_sleep = lambda world: None
         self.reads_of = []
@@ -207,6 +214,8 @@ class World:
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
         if path in self.forbidden:
             raise flux_soak.SoakError(f"{path}: HTTP 403")
+        if path.endswith("/replicasets"):
+            return {"items": self.replicaset_lists.get(path.split("/")[5], [])}
         name = path.rsplit("/", 1)[1]
         owner = self.replicasets.get(name, {"kind": "Deployment", "name": name[:-3]})
         return {
@@ -272,11 +281,19 @@ class World:
             for s in series:
                 s["metric"]["container"] = "app"
             return series
-        if promql.startswith("last_over_time"):
+        if promql == soak_prior.LOOPS:
+            assert at is not None
+            return [{"metric": m, "value": [at, "1"]} for m in self.loops]
+        if promql.startswith("last_over_time(gotk_resource_info"):
+            held = self.last_good_held
+            metric = {"name": "last-good"} | ({"revision": held} if held else {})
+            return [{"metric": metric, "value": [at, "1"]}]
+        if promql.startswith("ALERTS{") and at is not None:
             assert at == T0
             return [
-                {"metric": {**m, "alertstate": "firing"}, "value": [T0, "1"]}
-                for m in self.firing_at_t0
+                {"metric": {**m, "alertstate": state}, "value": [T0, "1"]}
+                for m, state in self.active_at_t0
+                if f'alertstate="{state}"' in promql or "alertstate=" not in promql
             ]
         if promql.startswith("ALERTS{"):
             return [

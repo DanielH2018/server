@@ -2002,25 +2002,41 @@ from. The Job's exit is the `flux/soak` status.
   changes on every commit. `digests.json` records `soak` over a render at an all-zero SHA, so a
   docs-only commit still has an empty changed set. `homelab_render.py cluster --revision`
   names R, and defaults to the checkout's `HEAD`, which the publish job pins.
-- **W.** The ConfigMap's `services.json` maps each published tag to the longest `for:` among
-  the critical or `verify="true"` rules under `k8s/roles/observability/files/rules/`
-  that can fire for it, and to the namespaces its tag renders into. A rule with no static
-  `service` label counts for every tag, so the map's smallest entry is the hold that every
-  tag shares, 120 s. W is that entry plus the 90 s scrape and evaluation allowance: 210 s past
-  the last Ready pod, whatever R changes.
+- **W.** The Job first waits W, 90 s past the last Ready pod, whatever R changes. That is one
+  60 s scrape and two 15 s rule evaluations, so a fault present at the last Ready is a pending
+  alert when W ends. The operator chose it on 2026-12-25
+  (`flux_soak.py:SCRAPE_AND_EVAL_SECONDS`, `DECIDED:`). They accepted the cost: a fault that
+  starts after W pages but does not undo the deploy.
 - **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
   none pending it passes. With one pending it reads them again every 15 s, and ends when one
   fires, which fails R, or when none is pending. It then judges the pods again. An alert that
-  starts after W counts only if another is still pending. The Job stops waiting at the longest
-  entry among the changed tags plus the allowance, counted from the last Ready pod. An alert
-  pending when W ends moves that limit to the end of its own hold
+  starts after W counts only if another is still pending. The ConfigMap's `services.json` maps
+  each published tag to the longest `for:` among the critical or `verify="true"` rules under
+  `k8s/roles/observability/files/rules/` that can fire for it, and to the namespaces its tag
+  renders into. A rule with no static `service` label counts for every tag. The Job stops
+  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready
+  pod. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
+  `for: 2m`. An alert pending when W ends moves that limit to the end of its own hold
   (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
   chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
+- **A fault older than R.** The Job prints a fault that predates R as `soak: advisory:` and does
+  not fail R for it. An alert already pending or firing at T0 is one. A container that restarts
+  in a pod R created is another, when all three of these hold:
+    - Prometheus shows the same container of the same Deployment in `CrashLoopBackOff` in the 15
+      minutes before T0.
+    - The old and new ReplicaSets hold the same pod template, less the Deployment's other
+      `containers`. A checksum annotation that moved therefore counts as a change by R.
+    - `last-good` has moved to a later revision since the old ReplicaSet was created. Otherwise a
+      loop that a failed or superseded promotion introduced would pass under the next one.
+
+  When the container was looping but another condition does not hold, R fails, and the message
+  says why the soak cannot tell the two crashes apart. A DaemonSet's or StatefulSet's container
+  always fails, because the Job may not read a ControllerRevision (`soak_prior.py`).
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
   changes. `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
-  largest entry plus the allowance, and a minute. The Job stops waiting on an alert before that
+  largest entry plus 90 s, and a minute. The Job stops waiting on an alert before that
   deadline. The Kustomization's `timeout` adds another minute. With the eleven tags published on
   2026-10-17, that is 3210s, 3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
