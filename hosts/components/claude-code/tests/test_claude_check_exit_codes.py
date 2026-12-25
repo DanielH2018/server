@@ -7,10 +7,9 @@ import json
 
 import claude_dotfiles_mirror
 import claude_guardrail_ack
-import claude_weekly_summary
 import pytest
 
-CHECKS = [claude_dotfiles_mirror, claude_guardrail_ack, claude_weekly_summary]
+CHECKS = [claude_dotfiles_mirror, claude_guardrail_ack]
 
 
 @pytest.fixture(params=CHECKS, ids=lambda check: check.CHECK)
