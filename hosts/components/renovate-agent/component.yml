@@ -78,12 +78,11 @@ enable:
   # Armed or not, so the session's toolchain and clone exist before the first session.
   homelab-renovate-agent-setup.service: multi-user.target
 legacy:
-  # What the retired renovate-notify component's unit wrote outside its package. A file goes before
-  # its directory.
+  # What the retired renovate-notify component's unit wrote outside its package. The directory stays:
+  # a leftover temp file in it would fail the rmdir and hold the host.
   - {path: /var/lib/node-exporter-textfile/renovate-notify.prom}
   - {path: /var/lib/renovate-notify/last_run}
   - {path: /var/lib/renovate-notify/last_notified}
   - {path: /var/lib/renovate-notify/pending_seen.json}
-  - {path: /var/lib/renovate-notify}
 checks:
   renovate-agent: {timer: homelab-renovate-agent.timer}
