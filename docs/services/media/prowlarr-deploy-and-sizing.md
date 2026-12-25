@@ -70,9 +70,9 @@ works and the measurements behind flaresolverr's sizes.
   fences against the pod.
 - **`scripts/renderer/builders/servarr.py:notification` declares the `Discord (health)` notification.**
   It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
-  `arr_discord_webhook_url` into the row on every rollout. Prowlarr's all-indexers-down error
-  reaches Discord only through that row. `ArrNotificationsFailing` in
-  `k8s/roles/observability/files/rules/arr-apps.yaml` pages when its sends fail.
+  `arr_discord_webhook_url` into the row on every rollout, with every trigger off. Prowlarr's
+  all-indexers-down error pages through `ArrHealthFailing` in
+  `k8s/roles/observability/files/rules/arr-apps.yaml` once it has lasted an hour.
 
 ## A 429 from Prowlarr's per-indexer API is Prowlarr's own failure backoff
 

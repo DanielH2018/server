@@ -118,15 +118,14 @@ class _Apps:
         return [i for _, body in self.deletes for i in body["ids"]]
 
 
-class _Posts(list):
-    def __call__(self, msg: str) -> bool:
+class _Reports(list):
+    def __call__(self, msg: str) -> None:
         self.append(msg)
-        return True
 
 
 @pytest.fixture
 def serve():
-    """Serves an `_Apps` and returns a live actuator pointed at it, which records its posts."""
+    """Serves an `_Apps` and returns a live actuator pointed at it, which records its reports."""
     servers = []
 
     def start(apps: _Apps, dry_run: bool = False) -> autofix.LidarrActuator:
@@ -160,7 +159,7 @@ def serve():
             lidarr=(url, "lidarr-key"),
             qbt=(url, "qbt-key"),
             dry_run=dry_run,
-            post=_Posts(),
+            report=_Reports(),
         )
 
     yield start
@@ -190,7 +189,7 @@ def test_a_dead_torrent_is_removed_with_blocklist_and_research_once_grace_is_met
         "blocklist": ["true"],
         "skipRedownload": ["false"],
     }
-    assert actuator.post == [
+    assert actuator.report == [
         "Blocklisted + re-searched [Lidarr] Album 1 — "
         "stalledDL, 50%, running 3.0h, no data for 2.0h (3/3)"
     ]
@@ -201,7 +200,7 @@ def test_a_dry_run_cycle_reports_and_removes_nothing(serve):
     actuator = serve(apps, dry_run=True)
     _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
     assert apps.deletes == []
-    assert actuator.post[0].startswith("WOULD blocklist [Lidarr] Album 1")
+    assert actuator.report[0].startswith("WOULD blocklist [Lidarr] Album 1")
 
 
 def test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks(serve):
@@ -236,7 +235,7 @@ def test_an_unreachable_qbittorrent_fails_the_cycle_but_keeps_the_arr_verdict():
     actuator = autofix.LidarrActuator(
         lidarr=("http://127.0.0.1:9", "lidarr-key"),
         qbt=("http://127.0.0.1:9", "qbt-key"),
-        post=_Posts(),
+        report=_Reports(),
     )
     ok, msg = autofix.run_once(autofix.CycleState(), actuator)
     assert ok is False
