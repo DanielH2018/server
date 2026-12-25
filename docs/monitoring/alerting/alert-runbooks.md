@@ -293,13 +293,8 @@ therefore means the incident is over, not that memory came back for a moment.
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
-  is files under a tmpfs, such as daniel-box's `/tmp`, which `MemAvailable` does not count. Read
-  `sudo sh -c 'du -xsh /tmp/user/*/* /tmp/pytest-of-*'` for the tool that wrote them. The
-  glob runs as root, because each `/tmp/user/<uid>` is mode 0700. Claude's scratchpads are on
-  disk, under `/var/tmp/claude-scratch-<uid>`, unless a session started without
-  `CLAUDE_CODE_TMPDIR`. On
-  2026-12-10 a session's eight scratchpad git worktrees, each with its own `.venv`, held
-  5.3 GiB there. `block-footguns` refuses a `git worktree add` onto a tmpfs.
+  is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
+  `df -h -t tmpfs` for the mount that holds them.
 - On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
@@ -582,36 +577,6 @@ saves rotate after about ten days, so a gap that long loses data.
   Discord.
 - Read the `claude-pipeline-timeline` file in `/var/lib/node-exporter-textfile/`.
 - If `claude_code_pipeline_timeline_enabled` is false on purpose, delete this rule.
-
-### `ComposeUpStale`
-
-The boot's compose-run on daniel-pi wrote no result: `homelab_compose_up_timestamp_seconds`
-predates the boot or is missing.
-
-- The `homelab-compose` unit is masked or disabled, systemd killed the run at its
-  `TimeoutStartSec`, or compose-run failed to write the `homelab_compose` file in
-  `/var/lib/node-exporter-textfile/`.
-- Read `systemctl status homelab-compose` and `journalctl -b -u homelab-compose` on daniel-pi.
-
-### `ComposeRestartUnreported`
-
-`homelab-reconcile` started `homelab-compose.service` on daniel-pi, and compose-run wrote no
-result for that start.
-
-- systemd killed the run at its `TimeoutStartSec`.
-- compose-run failed to write the `homelab_compose` file in `/var/lib/node-exporter-textfile/`
-  after `up` succeeded. The run exits 0, so `HostReconcileFailed` stays quiet.
-- Read `journalctl -u homelab-compose -u homelab-reconcile` on daniel-pi.
-
-### `PiRecoveryNotReporting`
-
-No `pi-recovery-health` verdict newer than 15 minutes reached Prometheus from daniel-pi, so
-nothing confirms that the Pi's containers are watched.
-
-- Read `systemctl status homelab-pi-recovery.timer` on daniel-pi, then the
-  `pi-recovery-health` file in `/var/lib/node-exporter-textfile/`.
-- A host that sets `optimize_pi_recovery_restart_enabled` to false drops the timer, so this
-  alert fires on purpose there.
 
 ### `PiWatchdogFailed`
 
@@ -1445,3 +1410,44 @@ The repo is open to non-collaborators until the limit is set again.
   user, the PUT failed, or the limit read back did not match the declared one.
 - Run `gh auth status` as the deploy user to check the login.
 - Check the limit in the repo settings, and set it by hand if the script cannot.
+
+### `RenovateStopped`
+
+The `renovate-running` check found no Dependency Dashboard issue by Renovate, or one that nothing
+has updated for more than 8 days. Renovate rewrites that issue on every run, so it no longer runs on
+this repo. It opens no PR while it is stopped, and security updates wait too.
+
+- `journalctl -u homelab-renovate-dashboard` on daniel-box says whether the issue is missing or how
+  old it is.
+- Look for an open issue by Renovate about its configuration. An invalid `renovate.json` stops every
+  run until it is fixed.
+- Read the last job's log on developer.mend.io, then check that the Renovate app is still installed
+  on the repo.
+- The alert clears within an hour of Renovate's next run.
+
+### `RenovateLookupsFailing`
+
+Renovate's Dependency Dashboard has named the same dependency as a failed lookup for 48 hours. The
+dependency gets no update and no PR, and nothing else reports it.
+
+- `journalctl -u homelab-renovate-dashboard` on daniel-box names each dependency.
+- Check that the package or image still exists under that name in its registry. A project that moved
+  needs its new name in the pin.
+- A registry that asks for a login needs a rule in `renovate.json`.
+- A log line that says the dashboard has no `## Detected Dependencies` means Renovate changed the
+  issue's layout. Update `hosts/components/github-checks/files/renovate_dashboard.py` to match.
+- A failure shorter than 48 hours raises no alert, because most are a registry's bad hour.
+
+### `RenovateRunningNotReporting`
+
+No `renovate-running` verdict newer than 4 hours reached Prometheus from daniel-box. The hourly
+check did not run, or it could not read GitHub. The alert says nothing about Renovate itself.
+
+- Read `systemctl status homelab-renovate-dashboard.timer` and `journalctl -u
+  homelab-renovate-dashboard` on daniel-box. A failed read logs `no verdict` with the error.
+- Run `gh auth status` as the deploy user to check the login.
+
+### `RenovateLookupsNotReporting`
+
+No `renovate-lookups` verdict newer than 4 hours reached Prometheus from daniel-box. The same run
+writes both Renovate verdicts, so follow the steps for `RenovateRunningNotReporting`.

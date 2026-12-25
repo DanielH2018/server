@@ -1211,7 +1211,6 @@ jobs:
             scripts/validate/validate_lib/case_groups.py
             scripts/validate/validate_lib/conffile_case.py
             scripts/validate/validate_lib/disarm_case.py
-            scripts/validate/validate_lib/engine_case.py
             scripts/validate/validate_lib/fixture_host_case.py
             scripts/validate/validate_lib/host_fixtures.py
             scripts/validate/validate_lib/host_specs.py

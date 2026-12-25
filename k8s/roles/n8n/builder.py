@@ -58,9 +58,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             )
         ],
         "deployment.yaml": [deployment(ctx)],
-        # The entry's `bridge_bypass_prefixes` gives /webhook/ its public route with no
-        # Authelia. DECIDED: the UI keeps its public name despite near-zero traffic, by
-        # operator ruling 2026-11-15.
+        # DECIDED: the UI keeps its public name despite near-zero traffic, by operator ruling
+        # 2026-11-15.
         # No n8n-monitoring route: /api/v1 is read-write, so X-N8N-API-KEY would be the only
         # gate.
         "ingressroute.yaml": edge.default_ingressroutes(ctx),

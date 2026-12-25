@@ -17,6 +17,7 @@ from functools import cache
 from pathlib import Path
 
 import checkout_sync
+import renovate_dashboard
 from _helpers import K8S_ROLES, REPO, load_defaults
 from _host_packages import HOSTS, package
 from _setup_render import CLAUDE_CODE, render_component_text
@@ -24,7 +25,6 @@ from _shell_render import render_shell_script
 from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
-from lib.inventory_lists import PI_HOST
 from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from renderer.renderer_lib import host as host_mode
@@ -112,6 +112,12 @@ def checkout_sync_deadline(check: str, overrides: dict | None = None) -> int:
     return checkout_sync.DEADLINE_S
 
 
+def renovate_dashboard_deadline(check: str, overrides: dict | None = None) -> int:
+    assert check in (renovate_dashboard.RUNNING, renovate_dashboard.LOOKUPS)
+    assert not overrides
+    return renovate_dashboard.DEADLINE_S
+
+
 @dataclass(frozen=True)
 class Shipping:
     """The hosts whose package ships the systemd unit `unit`."""
@@ -177,7 +183,6 @@ B4 = {
     "k3s_metallb_ingress_vip": "10.0.0.240",
     "sys_user": "ubuntu",
 }
-PI_SERVICES = {"compose_services": host_vars(PI_HOST)["compose_services"]}
 MAINTENANCE = REPO / "hosts/components/host-maintenance/files"
 AGENT = "claude_code_agent_user_enabled"
 
@@ -272,6 +277,10 @@ ROWS = (
         shell("github-checks", "github-ruleset-drift.sh.j2"), ON_BOX),
     Row(GITOPS, "GitHubInteractionLimitNotReporting", "github-interaction-limit",
         shell("github-checks", "github-interaction-limit.sh.j2"), ON_BOX),
+    Row(GITOPS, "RenovateRunningNotReporting", "renovate-running", renovate_dashboard_deadline, ON_BOX,
+        paired="RenovateStopped", guarded=True),
+    Row(GITOPS, "RenovateLookupsNotReporting", "renovate-lookups", renovate_dashboard_deadline, ON_BOX,
+        paired="RenovateLookupsFailing", guarded=True),
     Row(INITIAL, "DocsRefreshNotReporting", "docs-refresh", shell("docs-refresh", "docs-refresh.sh.j2"), ON_BOX),
     Row(INITIAL, "SecretRotationAuditNotReporting", "secret-rotation-audit",
         shell("secret-rotation", "secret-rotation-audit.sh.j2"), ON_BOX),
@@ -294,10 +303,9 @@ ROWS = (
         unit("renovate-agent", "homelab-renovate-agent.service.j2"), ON_BOX),
     *(
         Row("pi-checks.yaml", f"{prefix}NotReporting", check,
-            shell("pi-heartbeats", f"{check}.sh.j2", **PI_SERVICES), ON_PI)
+            shell("pi-heartbeats", f"{check}.sh.j2"), ON_PI)
         for prefix, check in (
             ("PiSdHealth", "pi-sd-health"),
-            ("PiRecovery", "pi-recovery-health"),
             ("PiWatchdog", "pi-watchdog-health"),
             ("PiAudit", "pi-audit-health"),
             ("PiJournalWarnings", "pi-journal-warnings-health"),

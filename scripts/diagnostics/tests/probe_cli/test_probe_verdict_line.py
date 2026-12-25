@@ -25,13 +25,11 @@ from lib.exit_messages import verdict_line
 
 PROBE = "scripts/diagnostics/probe.py"
 VERDICT_LINE = re.compile(r"^PROBE-VERDICT: (\S+) \((.+)\)$")
-PI_SERVICE = "autoheal"
 
 VERDICT_SUBCOMMANDS = (
     ("monitors",),
     ("targets",),
     ("health",),
-    ("pi",),
     ("vip-placement",),
     ("flux",),
     ("readonly-rbac",),
@@ -133,49 +131,18 @@ def test_monitors_ends_with_its_verdict(monkeypatch, capsys, firing, expected_rc
     _assert_ends_with_verdict(capsys.readouterr().out, rc)
 
 
-def test_health_docker_ends_with_its_verdict(monkeypatch, capsys):
-    inspect = [
-        {"Name": f"/{PI_SERVICE}", "State": {"Status": "running"}, "RestartCount": 0}
-    ]
-    monkeypatch.setattr(
-        subprocess, "run", lambda argv, *a, **k: _completed(argv, json.dumps(inspect))
-    )
-    rc = _exit_code(lambda: probe.main(["health", PI_SERVICE, "--docker"]))
-    assert rc == OK
-    _assert_ends_with_verdict(capsys.readouterr().out, rc)
-
-
-def test_health_docker_that_cannot_reach_the_pi_ends_with_the_unreadable_verdict(
+def test_a_probe_that_cannot_reach_prometheus_ends_with_the_unreadable_verdict(
     monkeypatch, capsys
 ):
     monkeypatch.setattr(
         subprocess,
         "run",
         lambda argv, *a, **k: subprocess.CompletedProcess(
-            argv, 255, "", "ssh: connect to host daniel-pi port 22: Connection refused"
+            argv, 7, "", "curl: (7) Failed to connect"
         ),
     )
-    rc = _exit_code(lambda: probe.main(["health", PI_SERVICE, "--docker"]))
+    rc = _exit_code(lambda: probe.main(["targets"]))
     assert rc == TEMP_FAIL
-    _assert_ends_with_verdict(capsys.readouterr().out, rc)
-
-
-def test_pi_containers_ends_with_its_verdict(monkeypatch, capsys):
-    containers = [
-        {
-            "Name": f"/{PI_SERVICE}",
-            "Config": {"Image": "willfarrell/autoheal:latest"},
-            "State": {"Status": "running", "Health": {"Status": "healthy"}},
-            "NetworkSettings": {"Networks": {"bridge": {}}},
-        }
-    ]
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda argv, *a, **k: _completed(argv, json.dumps(containers)),
-    )
-    rc = _exit_code(lambda: probe.main(["pi", "containers"]))
-    assert rc == OK
     _assert_ends_with_verdict(capsys.readouterr().out, rc)
 
 

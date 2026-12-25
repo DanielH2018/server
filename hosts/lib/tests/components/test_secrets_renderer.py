@@ -1,4 +1,4 @@
-"""The host renderer's secret-bearing files: declared outputs, compose files and `secrets.json`.
+"""The host renderer's secret-bearing files: declared outputs and `secrets.json`.
 
 A render reads a fixture `hosts/` tree
 under `tmp_path` against the repo's own inventory, so no case touches a real key or ciphertext.
@@ -123,41 +123,6 @@ def test_an_output_without_a_link_ships_no_symlink_and_a_persisted_one_names_its
         "0640",
         "etc/app/app.conf",
     )
-
-
-def test_a_compose_file_keeps_its_placeholders_at_its_real_path_while_an_output_is_routed(
-    tree,
-):
-    compose = "image: x\nenvironment:\n  PW: {{ beta_token }}\n  LIT: $$HOME\n"
-    tree.component(
-        sources={"o.j2": "{{ alpha_token }}\n", "c.yml.j2": compose},
-        files=[
-            {
-                "src": "c.yml.j2",
-                "dst": "/usr/lib/homelab/compose/c.yml",
-                "compose": True,
-            }
-        ],
-        **output(),
-    )
-    package = tree.render()
-    assert text(package, "/usr/lib/homelab/compose/c.yml") == (
-        "image: x\nenvironment:\n  PW: ${beta_token}\n  LIT: $$$HOME\n"
-    )
-    assert f"{TEMPLATES}/usr/lib/homelab/compose/c.yml" not in package.files
-    assert f"{TEMPLATES}/etc/app/app.conf" in package.files
-    assert [row["destination"] for row in secrets_json(package)["outputs"]] == [
-        "etc/app/app.conf"
-    ]
-
-
-def test_a_compose_file_outside_the_compose_directory_is_flagged(tree):
-    tree.component(
-        sources={"c.j2": "x\n"},
-        files=[{"src": "c.j2", "dst": "/etc/c.yml", "compose": True}],
-    )
-    with pytest.raises(RenderRefused, match="outside /usr/lib/homelab/compose"):
-        tree.render()
 
 
 @pytest.mark.parametrize("name", ["alpha_token", "domain"])

@@ -333,7 +333,7 @@ scrape_configs:
       # carry that origin, so the floor fires only once both are gone; a single dead
       # exporter pages through ScrapeTargetDown instead. Labelling the exportarr pods would
       # put three more series behind the same floor and weaken it further.
-  # daniel-pi, the one host outside the cluster. STATIC targets, not discovery: the two
+  # daniel-pi, the one host outside the cluster. A STATIC target, not discovery: the two
   # jobs above use `role: pod`, which only ever finds pods, and the Pi runs no kubelet.
   #
   # `origin` is set by hand here. The pod-discovery jobs derive it from the node name via
@@ -342,11 +342,10 @@ scrape_configs:
   # `Pi*` rules in files/rules/hosts.yaml and pi-checks.yaml match `origin="daniel-pi"`, and
   # HostCoverageShortfall excludes it with `origin!~"daniel-pi"`.
   #
-  # Reached at the LAN IP, not a bridge address: Docker's published-port NAT bypasses the
-  # Pi's UFW INPUT chain (see the `ufw:` section of hosts/daniel-pi/package.yml), so no
-  # firewall rule is needed and the exporters are LAN-reachable.
+  # Reached at the LAN IP, which the `node-exporter` rule in the `ufw:` section of
+  # hosts/daniel-pi/package.yml admits.
   #
-  # `scrape_timeout: 30s` on every Pi job, against the 10s global default no other job
+  # `scrape_timeout: 30s` on the Pi's job, against the 10s global default no other job
   # overrides. The Pi is a 4-core Zero 2 W whose load5 reaches 2.4-6.6 and whose CPU PSI
   # sits at ~30% `some`, so a scrape that lands in a contended stretch takes seconds
   # rather than the 0.2-0.6s median, and one that crosses 10s reads `up == 0` with a
@@ -358,24 +357,6 @@ scrape_configs:
     scrape_timeout: 30s
     static_configs:
       - targets: ['{{ k8s_pi_client_ip }}:9100']
-        labels:
-          origin: daniel-pi
-          instance: daniel-pi
-  # containerd's metrics path is /v1/metrics, not /metrics.
-  - job_name: dockerd-pi
-    scrape_interval: 1m
-    scrape_timeout: 30s
-    static_configs:
-      - targets: ['{{ k8s_pi_client_ip }}:9323']
-        labels:
-          origin: daniel-pi
-          instance: daniel-pi
-  - job_name: containerd-pi
-    scrape_interval: 1m
-    scrape_timeout: 30s
-    metrics_path: /v1/metrics
-    static_configs:
-      - targets: ['{{ k8s_pi_client_ip }}:1338']
         labels:
           origin: daniel-pi
           instance: daniel-pi

@@ -158,8 +158,5 @@ def test_every_parent_under_the_operators_home_is_declared_and_owned_by_the_oper
                     if owners.get(parent) != SYS_USER:
                         undeclared.add((host, str(parent)))
 
-    assert {
-        ("daniel-box", str(HOME / ".claude")),
-        ("daniel-pi", str(HOME / "server")),
-    } <= nested
+    assert ("daniel-box", str(HOME / ".claude")) in nested
     assert undeclared == set()

@@ -107,7 +107,6 @@ def test_a_refused_policy_create_is_the_exit_code() -> None:
 
 
 def test_the_render_is_written_on_disk(monkeypatch) -> None:
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill. A temporary
-    # directory made with no `dir=` fails here.
+    # A temporary directory made with no `dir=` fails here.
     monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
     assert _run()[0] == 0

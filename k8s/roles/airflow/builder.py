@@ -401,8 +401,8 @@ def task_pod_policy(ctx: Context) -> list[Manifest]:
     a task pod. The match condition names the scheduler's ServiceAccount alone. The label rule
     reads the pod before the write and after it.
 
-    The binding's action is `Audit`, which writes each failed validation to the API server's
-    audit log. Under `failurePolicy: Fail` an expression that errors takes the same action.
+    The binding's action is `Deny`, so the API server refuses a write that fails a validation.
+    Under `failurePolicy: Fail` it also refuses a write on which an expression errors.
     """
     account = f"system:serviceaccount:{ctx['k8s_namespace']}:airflow-scheduler"
     images = [
@@ -512,7 +512,7 @@ def task_pod_policy(ctx: Context) -> list[Manifest]:
         "apiVersion": "admissionregistration.k8s.io/v1",
         "kind": "ValidatingAdmissionPolicyBinding",
         "metadata": {"name": TASK_POD_POLICY},
-        "spec": {"policyName": TASK_POD_POLICY, "validationActions": ["Audit"]},
+        "spec": {"policyName": TASK_POD_POLICY, "validationActions": ["Deny"]},
     }
     return [policy, binding]
 

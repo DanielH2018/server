@@ -480,9 +480,7 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   a `land.sh` run as `claude` on daniel-box
   (`scripts/dev/tests/fanout_review/test_fanout_operator_hold.py::test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not`,
   `hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
-- **The Pi** gets no agent user. Its one `probe.py` ssh path needs the `docker` group, which
-  is root-equivalent and returns every container's environment, so a no-sudo login there
-  unlocks nothing.
+- **The Pi** gets no agent user.
   [The delivery history](../../archive/claude-agent-user-delivery.md#peer-users-were-dropped)
   has the ruling.
 
@@ -756,7 +754,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ScrapeTargetDown:daniel-pi` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
   | `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's scrape flaps, for the same reason. The operator ruled on it on 2026-12-22 |
-  | `HostCheckOverdue:daniel-pi`, `PiRecoveryNotReporting:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
+  | `HostCheckOverdue:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a
   `warning`, so from 2026-10-31 to 2026-11-12 the floor logged 168 skipped falls and opened

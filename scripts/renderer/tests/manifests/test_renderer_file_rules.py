@@ -2,7 +2,7 @@
 
 Those are the shared defaults, the labelling wrapper, the claim files and the deferred
 directory. One role stands for each rule: littlelink is prune-armed and takes both shared
-defaults, authelia opts out of the prune, headlamp defers its observability RBAC, and karakeep
+defaults, authelia opts out of the prune label, headlamp defers its observability RBAC, and karakeep
 declares two claims. Each render reads the real tree and a fresh stub file.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py

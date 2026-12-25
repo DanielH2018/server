@@ -1,8 +1,7 @@
 # Server Homelab
 
 A **k3s** homelab managed as infrastructure-as-code: **Flux** applies the cluster from git,
-and each host installs a signed **Debian package** built from the repo. A small residual
-**Docker** footprint stays on the Pi. Services are fronted by **Traefik** with **Authelia** SSO,
+and each host installs a signed **Debian package** built from the repo. Services are fronted by **Traefik** with **Authelia** SSO,
 secrets encrypted with **SOPS/age**, storage on **Longhorn**, and reverse-proxied behind
 **Cloudflare**.
 
@@ -11,7 +10,7 @@ secrets encrypted with **SOPS/age**, storage on **Longhorn**, and reverse-proxie
      (they read 44 and 49 while the real total was 52). -->
 
 ```bash
-grep -c '^  - name:' hosts/*/vars.yml   # the actual per-host tally
+grep -c '^  - name:' k8s/services.yml   # the actual tally
 ```
 
 > Day-to-day conventions and the agent contract live in [`CLAUDE.md`](CLAUDE.md). Most
@@ -27,8 +26,8 @@ work already executed.
 | Host | Role | Notes |
 |------|------|-------|
 | `daniel-box` | k3s server (control plane) | Runs almost every workload. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
-| `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. **Docker uninstalled 2026-08-14** — it hosts no Compose services. |
-| `daniel-pi` | Raspberry Pi — Docker | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. A small utility stack (autoheal and its docker-proxy-lifecycle) makes it the only remaining Docker host. |
+| `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. |
+| `daniel-pi` | Raspberry Pi, outside the cluster | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. It runs host services and no containers. |
 
 ## Repository layout
 
@@ -42,8 +41,7 @@ estate/           # vars.yml: facts every plane reads (domain, subnets, CI conte
 secrets/          # One SOPS-encrypted file per secret, the list of public keys and the rotation register
 tests/            # Tests over the roles, their renders and the deploy path
 hosts/            # Host packages and the setup plane each one ships
-  components/         # Units, timers and scripts a host package installs; the Pi's
-                      #   Docker services are pi-compose/
+  components/         # Units, timers and scripts a host package installs
   vars.yml            # Defaults every host shares
   daniel-box/ …       # One package.yml and vars.yml per host
   packages/           # Packages shared across hosts
@@ -56,12 +54,6 @@ docs/             # Runbooks, design specs, security notes
   reference/          # Generated reference pages; never hand-edited
   archive/            # Superseded planning docs (incl. the Docker → k3s migration)
 ```
-
-**The Pi's rendered Compose project is not in this repo.** The `homelab-daniel-pi` package
-installs it at `/usr/lib/homelab/compose/` on `daniel-pi`, the only Docker host; neither
-cluster node runs Docker. Edits there are overwritten by the next package version: always
-change `hosts/components/pi-compose/services/<svc>/` instead. The cluster's equivalent is the
-manifests rendered from `k8s/roles/`.
 
 ## Ingress and segmentation
 
@@ -93,8 +85,8 @@ flowchart TD
     media --- longhorn
     monitoring --- longhorn
 
-    subgraph pi["daniel-pi — Docker, LAN-only"]
-      wg[backup WireGuard] --- autoheal[autoheal · log forwarder]
+    subgraph pi["daniel-pi — host services, LAN-only"]
+      wg[backup WireGuard] --- logs[log forwarder]
     end
 ```
 
@@ -116,11 +108,6 @@ workload by hand.
   role's own templates/entry, not hand-listed; an edge no template carries (crowdsec before
   traefik, for the LAPI machine credential) is declared as `depends_on:` on the entry instead.
   List order in `k8s/services.yml` is only the sort's tiebreak.
-
-- **The Pi's containers** are `compose_services` entries that its `homelab-daniel-pi` package
-  deploys. No host_vars file carries a `containers_list`. The Pi's ordering,
-  docker-proxy-lifecycle before autoheal, is the service file's `depends_on`, and
-  `hosts/lib/tests/pi_compose/test_pi_compose_autoheal.py` pins it.
 
 No playbook brings a host up. `hosts/bootstrap-host.sh` does, and `docs/deploy/host-packages.md`
 (*Rebuilding daniel-box*, *Rebuilding daniel-server*) and `docs/recovery/break-glass.md` (the Pi runbook)
@@ -178,6 +165,5 @@ doesn't matter — the renderer toposorts on derived Traefik-CRD and authelia ed
 `depends_on:` the entry declares — so add it wherever reads best. Deploy tags derive from
 the name.
 
-For the Pi's Docker services, the `new-container` skill adds a `pi-compose` service: a
-`compose_services` entry in `hosts/daniel-pi/vars.yml` and the service's compose file. See
-`CLAUDE.md` → "Project Overview".
+A service that must run on the Pi is a component under `hosts/components/`, listed in
+`hosts/daniel-pi/package.yml`. See `CLAUDE.md` → "Project Overview".

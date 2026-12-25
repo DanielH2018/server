@@ -55,8 +55,7 @@ def policy(
     """An ingress-only NetworkPolicy that admits `rules`, or everything when not `enforced`.
 
     INGRESS ONLY: an egress rule would be enforced and cut DNS unless it admits CoreDNS.
-    The allow-all body is the rollback lever, since apply does not prune and `kubectl
-    delete` is denied.
+    The allow-all body is the rollback lever: Flux deletes a policy dropped from the render.
     """
     return {
         "apiVersion": "networking.k8s.io/v1",
@@ -524,7 +523,7 @@ def traefik(ctx: Context) -> Manifest:
     # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
     # `app:` peers, and its header rules out growing it to absorb another shape.
     # ROLLBACK LEVER: each bespoke policy renders allow-all when `netpol_baseline_enforced`
-    # is false, since apply does not prune and `kubectl delete` is denied.
+    # is false.
     return homelab_fence(
         ctx,
         "traefik",

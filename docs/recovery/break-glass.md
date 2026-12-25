@@ -684,9 +684,9 @@ that role fails its `pi-peer-backup-verify` gate.
     `AllowGroups ssh-users` otherwise locks out `ubuntu` and `pi-peer-backup`.
 
 5. To let the first package decrypt its secrets, add the new key to the `daniel-pi` line of
-    `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** `compose-run`
-    refuses to start the project without `compose.env`, and `homelab-secrets` cannot write that
-    file until the package carries ciphertext for this key.
+    `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** The
+    backup VPN does not start without its config, and `homelab-secrets` cannot write that file
+    until the package carries ciphertext for this key.
 
     Each secret the Pi reads has its own file, and `secret.py set` encrypts it to both keys on that
     line. On daniel-box, from the repo root, encrypt every file that the old key opens again. The
@@ -713,18 +713,17 @@ that role fails its `pi-peer-backup-verify` gate.
     sudo sh /boot/firmware/bootstrap-host.sh daniel-pi
     ```
 
-7. To start the Compose project and move `/var/log` to RAM, reboot the Pi. Script step 6 only
-    installs the Docker engine, and `log2ram` mounts only at boot. After the reboot, check each:
+7. To move `/var/log` to RAM, reboot the Pi, because `log2ram` mounts only at boot. After the
+    reboot, check each:
 
     ```bash
     findmnt /var/log
     ls /var/lib/rkhunter/db/rkhunter.dat
-    systemctl is-active homelab-wireguard.service homelab-compose.service
-    sudo docker ps
+    systemctl is-active homelab-wireguard.service
     ```
 
-    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, `systemctl is-active` prints
-    `active` twice, and `docker ps` lists `autoheal` and `docker-proxy-lifecycle` running.
+    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, and `systemctl is-active` prints
+    `active`.
     The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
 8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the
@@ -832,9 +831,9 @@ every tag that is not suspended to `last-good` at once, and each suspended tag a
 ### Scenario: a planned shutdown of the whole lab
 
 This scenario powers off both k3s nodes for work on the power, the hardware or the building.
-Every step that writes is **operator-only**, and an agent can run every read. No planned
-shutdown has run by these steps (*Documented vs drilled*). Each step names the code it comes
-from, and an unproved step says so.
+Every step that writes is **operator-only**, and an agent can run every read. The operator
+powered both nodes off this way on 2026-12-25, but left the wake hold off to test the wake
+(*Documented vs drilled*). Each step names the code it comes from, and an unproved step says so.
 
 Two paths in the tree already stop the whole cluster, and both stop the two nodes together:
 
@@ -906,8 +905,8 @@ Pausing those checks is the operator's choice, and this page has not tested it.
 4. Power both nodes off at the same moment. Open a terminal on each, then run
    `sudo systemctl poweroff` on daniel-box and on daniel-server within a few seconds of each
    other. Each power-off waits on kubelet's delay lock, as the weekly reboot does, so a node
-   takes up to that lock's length to stop. **Unverified:** the weekly reboot proves a
-   simultaneous `shutdown -r` every week, never a power-off. The UPS chain's drill,
+   takes up to that lock's length to stop. On 2026-12-25 both nodes went down this way, and
+   no filesystem needed a journal recovery at the next boot. The UPS chain's drill,
    `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the same end
    through `upsmon`. It ran once, on 2026-11-08
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
@@ -950,8 +949,9 @@ lan=$(ip -4 route show proto kernel dev "$(ip route show default | awk '{print $
 /usr/lib/homelab/pi-wake-packet "$lan" $(sed -n 's/^macs=\([^ ]*\) .*/\1/p' /var/lib/pi-power-wake/daniel-box.state | tr ',' ' ')
 ```
 
-**It has never been proven to wake a server that is fully off.** Try it after the next planned
-power-off, while someone can still press the power button.
+The packet wakes both servers from a full power-off. daniel-server woke on one sent by hand on
+2026-12-23, and both servers woke on the ones `pi-power-wake` sent on 2026-12-25
+([#13341](https://github.com/DanielH2018/server/issues/13341)).
 
 1. Power on both nodes together, as the weekly reboot brings them back. daniel-server's k3s
    agent waits for the server on daniel-box. While one node stays down and the other runs, the
@@ -1451,8 +1451,8 @@ what each source records — not what "should" have happened.
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **Partly, once.** The guest drill passed on 2026-11-12 (run `20261112T165424Z`): `bootstrap-host.sh` rebuilt daniel-box in a guest, and k3s, CoreDNS and `ufw` came up. Not drilled: the token, etcd and signing-key restores, daniel-server's join, and real hardware. | `docs/deploy/host-packages.md`, *The guest drill* |
-| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** The weekly reboot restarts both nodes together every week, which proves a simultaneous `shutdown -r` and the cold return after it, never a power-off. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
-| daniel-pi waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **No.** Tests run the script against a fake clock, fake pings and a captured packet. No run has woken a node from a full power-off with it, and neither has the packet sent by hand. | `hosts/components/pi-power-wake/CLAUDE.md`; [#12756](https://github.com/DanielH2018/server/issues/12756) |
+| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** On 2026-12-25 the operator powered both nodes off together with `systemctl poweroff`, and all 48 attached volumes were healthy about 6 minutes after the boots. Not drilled: the wake hold, which was left off to test the wake. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
+| daniel-pi waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-25 the operator unplugged the signal device, powered both nodes off and plugged it in again. The Pi recorded the outage and sent each node one wake, and each booted within 22 seconds of it. A packet sent by hand woke daniel-server on 2026-12-23. Not drilled: a real loss of mains, and a wake after the UPS chain's own shutdown. | `hosts/components/pi-power-wake/CLAUDE.md`; [#13341](https://github.com/DanielH2018/server/issues/13341); [#12756](https://github.com/DanielH2018/server/issues/12756) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |

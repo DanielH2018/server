@@ -29,7 +29,6 @@ on:
       - "k8s/roles/crowdsec/**"
       - "estate/vars.yml"
       - "k8s/vars.yml"
-      - "hosts/lib/tests/pi_compose/test_pi_compose_network_measurement.py"
       - "pyproject.toml"
       - "uv.lock"
       # `$/` pins the setup action to this pull request's commit.
@@ -136,10 +135,8 @@ jobs:
         run: docker logout
 
       # `-m image` replaces the `not ui and not image` in addopts. The paths are the narrowest ones
-      # that collect the marked modules; `-n 0` keeps the pull on one process, and `-s` lets the
-      # Compose network measurement print Compose's own output into this log.
+      # that collect the marked modules; `-n 0` keeps the pull on one process.
       - name: Run the image tests
         run: >-
-          uv run python -m pytest --color yes -n 0 -s -m image tests/longhorn/
-          hosts/lib/tests/pi_compose/test_pi_compose_network_measurement.py
+          uv run python -m pytest --color yes -n 0 -m image tests/longhorn/
           k8s/roles/crowdsec/tests/test_jobs_image.py

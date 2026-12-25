@@ -18,9 +18,8 @@ Both are invisible at deploy time — Ansible reports the template as applied ei
 both surface only as a session that hangs or quietly sees nothing. That is the class this
 repo escalates from a comment into a check.
 
-`MemoryMax=` is asserted absent for a different reason: systemd applies a memory cap to the
-whole cgroup, so one runaway session would take the OOM kill for the host and every other
-session with it.
+`MemoryMax=` is asserted absent because the fleet's one hard limit is on `user.slice`, and
+`OOMPolicy=continue` is asserted so that a kill of one process there does not end this unit.
 
 The unit's `PYTEST_XDIST_AUTO_NUM_WORKERS`, `MemoryHigh`, `MemorySwapMax` and `Slice=` lines
 render from role variables. `CAPS` in `test_claude_login_slice_caps.py` holds each one to its
@@ -144,12 +143,15 @@ def test_home_is_set_to_the_real_user(unit: str) -> None:
 
 
 def test_no_memory_max(unit: str) -> None:
-    """A cgroup-wide cap kills every session at once, not the one that overran."""
+    """The fleet's one hard limit is on the parent slice, which bounds both planes together."""
     assert not directive(unit, "MemoryMax"), (
-        "MemoryMax applies to the whole cgroup, so one runaway session would OOM-kill the "
-        "host and every other session. Bound the fan-out with claude_code_rc_pytest_workers "
-        "instead — capacity bounds session count, not memory (see this role's CLAUDE.md)."
+        "a hard limit per plane is two limits; set claude_code_fleet_memory_max instead"
     )
+
+
+def test_a_kill_of_one_process_does_not_end_the_unit(unit: str) -> None:
+    """systemd's default, `stop`, ends every phone session when the kernel kills one process."""
+    assert directive(unit, "OOMPolicy") == ["continue"]
 
 
 def test_alert_unit_is_the_onfailure_target(unit: str, tmp_path) -> None:

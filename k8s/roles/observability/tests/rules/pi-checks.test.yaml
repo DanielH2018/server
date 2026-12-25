@@ -33,27 +33,10 @@ tests:
       - eval_time: 30m
         alertname: PiSdHealthFailed
         exp_alerts: []
-      - eval_time: 30m
-        alertname: PiRecoveryNotReporting
-        exp_alerts:
-          - exp_labels: {check: pi-recovery-health, origin: daniel-pi, severity: warning, service: daniel-pi}
-            exp_annotations:
-              summary: 'daniel-pi: the container-recovery heartbeat has stopped reporting.'
-              description: >-
-                No pi-recovery-health verdict newer than 15 minutes reached Prometheus from daniel-pi,
-                so nothing confirms its containers are watched. Read
-                `systemctl status homelab-pi-recovery.timer` there. Setting
-                optimize_pi_recovery_restart_enabled false drops the timer and fires this on purpose.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pirecoverynotreporting
-      - eval_time: 30m
-        alertname: PiRecoveryFailed
-        exp_alerts: []
 
   - interval: 1m
     input_series:
       - series: 'homelab_check_success{check="pi-sd-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1x3 0x3'
-      - series: 'homelab_check_success{check="pi-recovery-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '1x3 0x3'
     alert_rule_test:
       - eval_time: 2m
@@ -71,26 +54,10 @@ tests:
                 that is not log2ram's tmpfs. Only a nonzero errors_count calls for an fsck and a new
                 card.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pisdhealthfailed
-      - eval_time: 2m
-        alertname: PiRecoveryFailed
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: PiRecoveryFailed
-        exp_alerts:
-          - exp_labels: {check: pi-recovery-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
-            exp_annotations:
-              summary: 'daniel-pi: the container-recovery heartbeat found a container not running.'
-              description: >-
-                pi-recovery-health on daniel-pi ended with status=down: a watched container was
-                not running, whether or not its restart took. The `pi-recovery-health` line in
-                /var/log/pi-health/health.log names the container, why it died and any dockerd
-                fault.
 
   - interval: 1m
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="pi-sd-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0x30'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="pi-recovery-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x30'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '1x30'
@@ -110,37 +77,17 @@ tests:
                 `systemctl status homelab-pi-sd-health.timer` on daniel-pi, then
                 /var/lib/node-exporter-textfile/pi-sd-health.prom.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pisdhealthnotreporting
-      - eval_time: 15m
-        alertname: PiRecoveryNotReporting
-        exp_alerts: []
-      - eval_time: 16m
-        alertname: PiRecoveryNotReporting
-        exp_alerts:
-          - exp_labels: {check: pi-recovery-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
-            exp_annotations:
-              summary: 'daniel-pi: the container-recovery heartbeat has stopped reporting.'
-              description: >-
-                No pi-recovery-health verdict newer than 15 minutes reached Prometheus from daniel-pi,
-                so nothing confirms its containers are watched. Read
-                `systemctl status homelab-pi-recovery.timer` there. Setting
-                optimize_pi_recovery_restart_enabled false drops the timer and fires this on purpose.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pirecoverynotreporting
 
-  # A healthy heartbeat writes every 5 minutes, so the timestamp keeps up and neither rule fires.
+  # A healthy heartbeat writes every 5 minutes, so the timestamp keeps up and the rule is quiet.
   - interval: 1m
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="pi-sd-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+300x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="pi-recovery-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0+300x10'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 10m
         alertname: PiSdHealthNotReporting
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: PiRecoveryNotReporting
         exp_alerts: []
 
   # The file is gone from minute 2, so the series goes stale while the exporter stays up. The
@@ -170,18 +117,14 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pisdhealthnotreporting
 
   # The exporter is down from minute 2: `up` reads 0 and the series is gone, as in the control
-  # above. PiHostDown pages a dead exporter, so the `unless` clause keeps both NotReporting rules
-  # quiet past the point the control fires. Both Failed rules read a verdict of 0 that goes stale
-  # with the scrape, so they too leave a dead Pi to PiHostDown without an inhibit.
+  # above. PiHostDown pages a dead exporter, so the `unless` clause keeps the NotReporting rule
+  # quiet past the point the control fires. The Failed rule reads a verdict of 0 that goes stale
+  # with the scrape, so it too leaves a dead Pi to PiHostDown without an inhibit.
   - interval: 1m
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="pi-sd-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0+60x1 stale'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="pi-recovery-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x1 stale'
       - series: 'homelab_check_success{check="pi-sd-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0x1 stale'
-      - series: 'homelab_check_success{check="pi-recovery-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x1 stale'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '1x1 0x40'
@@ -190,13 +133,7 @@ tests:
         alertname: PiSdHealthNotReporting
         exp_alerts: []
       - eval_time: 30m
-        alertname: PiRecoveryNotReporting
-        exp_alerts: []
-      - eval_time: 30m
         alertname: PiSdHealthFailed
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: PiRecoveryFailed
         exp_alerts: []
 
   # A short gap: stale samples between fresh timestamps, as a node-exporter roll leaves. A bare

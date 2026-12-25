@@ -517,8 +517,7 @@ shows:
       A rotation re-sets that secret too, with `gh secret set DEPLOY_DISCORD_WEBHOOK -R
       DanielH2018/server` reading the new value from stdin (**operator-only**). A stale copy
       fails the next stateful hold's post red, with the hold already written.
-    - A host reads some of them too, such as `monitor_discord_webhook_url`, which autoheal on
-      `daniel-pi` reads through the package's Compose env file. *Rotating a value the cluster
+    - A host reads some of them too: `secret_rotation.py consumers <name>` names it. *Rotating a value the cluster
       reads*, above, has the step for a host, and the host installs the new value when its
       package's next version lands.
 - `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its

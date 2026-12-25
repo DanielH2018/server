@@ -33,7 +33,7 @@ def _chosen(path: str) -> set[str]:
     return {name for name, family in rt.FAMILIES.items() if family.files.match(path)}
 
 
-FAMILIES = ("compose", "k8s", "setup", "shell", "units")
+FAMILIES = ("k8s", "setup", "shell", "units")
 
 
 def test_the_entry_point_runs_every_family():
@@ -86,7 +86,7 @@ def _tracked() -> list[str]:
 def test_every_path_the_hook_matches_selects_a_family():
     pattern = _hook_pattern()
     matched = [path for path in _tracked() if pattern.search(path)]
-    assert "hosts/components/pi-compose/services/autoheal/compose.yaml.j2" in matched
+    assert "hosts/components/pi-wireguard/wg0.conf.j2" in matched
     assert [path for path in matched if not _chosen(path)] == []
 
 
@@ -95,13 +95,6 @@ def test_the_hook_matches_every_path_a_family_selects():
     selected = [path for path in _tracked() if _chosen(path)]
     assert "k8s/roles/longhorn/defaults/main.yml" in selected
     assert [path for path in selected if not pattern.search(path)] == []
-
-
-def test_a_compose_template_selects_compose_and_the_host_render_only():
-    assert _chosen("hosts/components/pi-compose/services/autoheal/compose.yaml.j2") == {
-        "compose",
-        "units",
-    }
 
 
 def test_a_role_shell_template_selects_shell_and_the_k8s_render_that_can_embed_it():

@@ -54,15 +54,6 @@ def test_the_census_credits_a_role_rendering_the_secret_out_of_another_roles_fil
     }
 
 
-def test_the_census_names_the_pi_package_as_a_consumer_of_autoheals_webhook():
-    """daniel-pi counts because its compose component declares the key in its `outputs`. Without it
-    `secret.py set` would encrypt the file for the cluster alone, and the Pi could not open it."""
-    consumers = tree_consumers("monitor_discord_webhook_url")
-
-    assert consumers["daniel-pi"] == "host"
-    assert {"monitor-bridge", "observability"} <= set(consumers)
-
-
 def test_the_census_separates_the_host_plane_from_the_k8s_plane():
     consumers = tree_consumers("arr_discord_webhook_url")
 

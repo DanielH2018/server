@@ -94,7 +94,6 @@ plugins:
         pi-host-tuning-record.md: hosts/pi-host-tuning-record.md
         k3s-node-plane-crons-and-incidents.md: hosts/k3s-node-plane-crons-and-incidents.md
         hypervisor-libvirt-internals.md: hosts/hypervisor-libvirt-internals.md
-        docker-engine-pins-and-runtime.md: hosts/docker-engine-pins-and-runtime.md
         headlamp-oidc-and-plugins.md: services/headlamp-oidc-and-plugins.md
         homepage-widgets-and-layout.md: services/homepage-widgets-and-layout.md
         n8n-community-packages.md: services/n8n-community-packages.md
@@ -187,7 +186,6 @@ nav:
       - Pi host tuning record: hosts/pi-host-tuning-record.md
       - k3s node-plane crons and incidents: hosts/k3s-node-plane-crons-and-incidents.md
       - hypervisor internals: hosts/hypervisor-libvirt-internals.md
-      - Docker engine pins and runtime: hosts/docker-engine-pins-and-runtime.md
       - Security tools: hosts/security-tools.md
   - Services:
       - All services: reference/services.md

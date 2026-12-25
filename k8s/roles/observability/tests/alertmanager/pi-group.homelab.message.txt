@@ -6,8 +6,8 @@ Started <t:1794713400:R>
 Read the host's load and memory, then the exporter pod's restarts and log.
 Started <t:1794714000:R>
 
-**WARNING** dockerd-pi: Prometheus's scrapes of the target daniel-pi:9323 keep failing.
-Read the host's load and memory, then the exporter pod's restarts and log.
+**WARNING** daniel-pi: 41.2MiB of memory available.
+daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host.
 Started <t:1794714060:R>
 
 Karma: https://karma.daniel-hunter.com/?q=service%3Ddaniel-pi

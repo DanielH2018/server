@@ -217,7 +217,7 @@ A role's templates render with these variables:
   `depends_on:` on the entry;
 - `container_item`, the tag's own entry from that list;
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal
-  `server_ip`, `compose_services`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
+  `server_ip`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
   `render_gid` and `claude_code_triage_enabled` (`scripts/lib/render_context.py:_hosts`). `group_vars`' `k8s_pi_client_ip` reads
   `hosts['daniel-pi'].server_ip`, so it is daniel-pi's address, not daniel-box's.
 
@@ -1167,7 +1167,7 @@ Every host package uses these names:
 ### Host mode renders no secret
 
 Host mode has no substitution step after it, so it renders no placeholder and escapes no `$`. The
-two kinds of file in *Secret-bearing files*, below, are the exception.
+files in *Secret-bearing files*, below, are the exception.
 
 - Host mode withholds every secret's name from every layer,
   through `render_context`'s `withhold` keyword, and resolves under the strict undefined class.
@@ -1182,13 +1182,10 @@ layer.
 
 ### Secret-bearing files
 
-Two kinds of host file hold a secret reference, and the renderer writes each reference as
-`${<key>}` with cluster mode's `$$` escape (`scripts/renderer/renderer_lib/host_outputs.py`):
-
-- **A declared output.** A spec lists the file under `outputs:`. It installs under
-  `/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
-- **A Compose file.** A file entry marked `compose: true` installs under
-  `/usr/lib/homelab/compose/`, and Compose substitutes it.
+A host file that holds a secret reference is a declared output: a spec lists it under
+`outputs:`. The renderer writes each reference as `${<key>}` with cluster mode's `$$` escape
+(`scripts/renderer/renderer_lib/host_outputs.py`). The file installs under
+`/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
 
 Each file passes through exactly one substitution, because a second pass would read an escaped `$$`
 as a reference. The package ships a symlink at the output's path. When another package owns that

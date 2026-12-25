@@ -1,6 +1,5 @@
-{#- rsyslogd's configuration for homelab-log-forwarder.service, which tails the Pi's container
-    logs and its host-plane log files and pushes them to loki-homelab. component.yml has the
-    design.
+{#- rsyslogd's configuration for homelab-log-forwarder.service, which tails the Pi's
+    host-plane log files and pushes them to loki-homelab. component.yml has the design.
 
     Quoting: an object such as input() takes double-quoted strings only. A ruleset's expressions
     take either, and both forms read `\\` as one backslash. -#}
@@ -9,29 +8,11 @@ global(workDirectory="/var/lib/homelab-log-forwarder" maxMessageSize="64k")
 module(load="imfile" mode="inotify")
 module(load="omprog")
 
-input(type="imfile" file="/var/lib/docker/containers/*/*-json.log" tag="container"
-      ruleset="containers" persistStateInterval="20")
 input(type="imfile" file="/var/log/pi-health/*.log" tag="pi-health"
       ruleset="pi-health" addMetadata="on" persistStateInterval="20")
 
 template(name="escaped" type="list") { property(name="msg" format="json") }
 template(name="entry" type="string" string="%$.entry%\n")
-
-# A json-file line is {"log":"<text>\n","stream":"stdout","attrs":{"tag":"<container>"},"time":"…"}.
-# Docker escapes every quote inside <text>, so `","stream":"` matches only the line's own keys.
-# <text> is already a JSON string body, so it goes into the push as it is.
-ruleset(name="containers") {
-  set $.container = re_extract($msg, '","stream":"(stdout|stderr)","attrs":\\{"tag":"([^"]+)"', 0, 2, "");
-  if $.container == "" then stop
-  # A line past 16 KB arrives in parts with no newline, and one can end in an escaped backslash.
-  if re_match($msg, '[^\\]\\\\n","stream":"')
-    then set $.body = replace($msg, '\\n","stream":"', '","stream":"');
-    else set $.body = $msg;
-  set $.line = re_extract($.body, '^\\{"log":"(.*)","stream":"', 0, 1, "");
-  set $.time = re_extract($msg, '"time":"([^"]+)"\\}$', 0, 1, "");
-  set $.stream = '{"job":"{{ loki_streams.pi_containers.job }}","machine":"{{ loki_streams.pi_containers.machine }}","container":"' & $.container & '"}';
-  call push
-}
 
 # Every writer of these files starts its line with an ISO 8601 time. A line without one takes the
 # time it was read.

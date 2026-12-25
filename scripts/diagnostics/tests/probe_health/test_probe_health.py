@@ -1,4 +1,4 @@
-"""`probe.py health <svc>`: the Docker verdict, the rollout verdict, and the role rollup.
+"""`probe.py health <svc>`: the rollout verdict and the role rollup.
 
 It exits 0 only when the workload is fully rolled out AND nothing restarted in the last 180s.
 Both halves matter: readiness flips a Deployment to Available before a bad liveness probe starts
@@ -12,154 +12,11 @@ the CronJob path. Shared fakes are in `_probe_health_fixtures.py`.
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health.py
 """
 
-import pytest
 from _probe_health_fixtures import NOW, pods
 
-from diagnostics.probe_lib import health, health_docker, health_rollout
+from diagnostics.probe_lib import health, health_rollout
 from diagnostics.probe_lib import health_kubectl
 from diagnostics.probe_lib.health_rollout import Workload, parse_pods
-from lib.exit_codes import PROBE_NOT_APPLICABLE
-
-
-def _inspect(state, restarts=0):
-    return [{"State": state, "RestartCount": restarts}]
-
-
-def test_inspect_argv():
-    assert health_docker.inspect_argv("jellyfin") == ["docker", "inspect", "jellyfin"]
-
-
-def test_health_running_and_healthy_exits_zero():
-    data = _inspect(
-        {
-            "Status": "running",
-            "Health": {
-                "Status": "healthy",
-                "FailingStreak": 0,
-                "Log": [{"Output": "ok\n"}],
-            },
-        }
-    )
-    text, code = health_docker.format_health(data, "jellyfin")
-    assert code == 0
-    assert "healthy" in text and "running" in text
-
-
-def test_health_unhealthy_exits_one_and_shows_streak_and_last_log():
-    data = _inspect(
-        {
-            "Status": "running",
-            "Health": {
-                "Status": "unhealthy",
-                "FailingStreak": 3,
-                "Log": [{"Output": "connection refused\n"}],
-            },
-        }
-    )
-    text, code = health_docker.format_health(data, "qbittorrent")
-    assert code == 1
-    assert "unhealthy" in text and "3" in text and "connection refused" in text
-
-
-def test_health_starting_with_no_failing_probe_exits_zero():
-    """The accept half.
-
-    A deploy recreates the container, so the post-deploy gate reads it before its healthcheck
-    has completed a probe. `starting` with FailingStreak 0 is no evidence of failure and must
-    not produce `VERDICT: unhealthy` on a correct deploy.
-    """
-    data = _inspect(
-        {
-            "Status": "running",
-            "Health": {"Status": "starting", "FailingStreak": 0, "Log": []},
-        }
-    )
-    text, code = health_docker.format_health(data, "autoheal")
-    assert code == 0
-    assert "startup window" in text
-
-
-def test_health_starting_with_a_failing_probe_exits_one():
-    """The reject half: a non-zero streak means a probe has actually failed."""
-    data = _inspect(
-        {
-            "Status": "running",
-            "Health": {
-                "Status": "starting",
-                "FailingStreak": 2,
-                "Log": [{"Output": "connection refused\n"}],
-            },
-        }
-    )
-    text, code = health_docker.format_health(data, "autoheal")
-    assert code == 1
-    assert "startup window" not in text
-
-
-def test_health_no_healthcheck_running_exits_zero():
-    text, code = health_docker.format_health(_inspect({"Status": "running"}), "valheim")
-    assert code == 0
-    assert "no healthcheck" in text
-
-
-def test_health_exited_exits_one():
-    text, code = health_docker.format_health(_inspect({"Status": "exited"}), "valheim")
-    assert code == 1
-    assert "exited" in text
-
-
-def test_health_absent_and_undeclared_is_clean():
-    """An undeclared name is a block tag or a typo — the one absence the notifier may skip."""
-    text, code = health_docker.format_health([], "nope", declared=False)
-    assert code == PROBE_NOT_APPLICABLE
-    assert "not a declared service on any host" in text
-
-
-def test_health_absent_but_declared_is_flagged():
-    """The reject half.
-
-    A service daniel-pi's inventory declares, with no container on the host, is a deploy that did
-    not create it, and must not share the undeclared case's "not found (not created" message,
-    which the notifier skips.
-    """
-    text, code = health_docker.format_health([], "wg-easy", declared=True)
-    assert code == 1
-    assert "MISSING" in text
-    assert "not a declared service on any host" not in text
-
-
-def test_declared_on_pi_reads_the_pis_compose_services():
-    assert health_docker.declared_on_pi("autoheal") is True
-    assert health_docker.declared_on_pi("definitely-not-a-service") is False
-
-
-def _pi_inventory(tmp_path, text):
-    path = tmp_path / "daniel-pi.yml"
-    path.write_text(text)
-    return path
-
-
-def test_declared_on_pi_reads_compose_services_alone(tmp_path):
-    """ACCEPT: a `compose_services` name is declared, and a `containers_list` name is not."""
-    path = _pi_inventory(
-        tmp_path,
-        "containers_list:\n  - name: autoheal\ncompose_services:\n  - name: alloy\n",
-    )
-    assert health_docker.declared_on_pi("alloy", path) is True
-    assert health_docker.declared_on_pi("autoheal", path) is False
-    assert health_docker.declared_on_pi("wg-easy", path) is False
-
-
-def test_declared_on_pi_raises_when_compose_services_is_missing(tmp_path):
-    """REJECT: a file without `compose_services` is not read as a list that omits the name."""
-    path = _pi_inventory(tmp_path, "containers_list:\n  - name: alloy\n")
-    with pytest.raises(ValueError, match="compose_services"):
-        health_docker.declared_on_pi("alloy", path)
-
-
-def test_declared_on_pi_fails_closed_on_an_unreadable_inventory(tmp_path):
-    """Fail closed: an unreadable inventory must not turn a missing container into a skip."""
-    assert health_docker.declared_on_pi("wg-easy", tmp_path / "gone.yml") is True
 
 
 def _deploy(generation=1, observed=1, replicas=1, updated=1, ready=1, available=1):
@@ -401,8 +258,7 @@ def _module_imports(source):
 def test_health_kubectl_imports_nothing_so_its_argv_shapes_need_no_cluster():
     """health_kubectl.py's docstring promises it imports no sibling and runs no command.
 
-    That promise is why the ClusterIP pair stays in health_docker.py — the `# DECIDED:` marker
-    above `k8s_service_ip_args` cites this test. A docstring nobody enforces rots into a comment
+    That promise is why the ClusterIP lookups live in cluster_ip.py. A docstring nobody enforces rots into a comment
     the first time someone moves a subprocess call in here, so assert it.
     """
     from pathlib import Path

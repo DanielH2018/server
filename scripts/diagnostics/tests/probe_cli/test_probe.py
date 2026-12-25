@@ -12,7 +12,7 @@ import subprocess
 import pytest
 
 from diagnostics.probe_lib import arr
-from diagnostics.probe_lib import health_docker
+from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import core
@@ -74,7 +74,7 @@ def test_curl_argv():
 
 
 def test_k8s_service_ip_args_target_the_service():
-    argv = health_docker.k8s_service_ip_args("sonarr", "homelab")
+    argv = cluster_ip.k8s_service_ip_args("sonarr", "homelab")
     assert argv[-1] == "jsonpath={.spec.clusterIP}"
     assert "sonarr" in argv
     assert "homelab" in argv
@@ -139,13 +139,6 @@ def test_format_metric_empty_is_no_data():
         metrics.format_metric({"data": {"resultType": "vector", "result": []}})
         == "no data"
     )
-
-
-def test_pi_subcommand_accepts_only_containers():
-    p = subcommands.build_parser()
-    assert p.parse_args(["pi", "containers"]).subpath == "containers"
-    with pytest.raises(SystemExit):
-        p.parse_args(["pi", "fs"])
 
 
 def test_format_loki_prints_lines_oldest_first_across_streams():
@@ -273,10 +266,9 @@ def test_resolve_arr_ip_uses_kubectl_not_docker(monkeypatch):
         calls.append(argv)
         return FakeResult()
 
-    monkeypatch.setattr(health_docker, "kubectl", fake_run)
+    monkeypatch.setattr(cluster_ip, "kubectl", fake_run)
     assert arr.resolve_arr_ip("sonarr") == "10.43.114.186"
-    assert calls == [tuple(health_docker.k8s_service_ip_args("sonarr", "homelab"))]
-    assert "docker" not in calls[0]
+    assert calls == [tuple(cluster_ip.k8s_service_ip_args("sonarr", "homelab"))]
 
 
 def test_resolve_arr_ip_raises_on_kubectl_failure(monkeypatch):
@@ -288,7 +280,7 @@ def test_resolve_arr_ip_raises_on_kubectl_failure(monkeypatch):
         stderr = 'services "sonarr" not found'
 
     monkeypatch.setattr(
-        health_docker, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
+        cluster_ip, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
     )
     with pytest.raises(SystemExit) as excinfo:
         arr.resolve_arr_ip("sonarr")
@@ -304,7 +296,7 @@ def test_resolve_arr_ip_raises_on_empty_cluster_ip(monkeypatch):
         stderr = ""
 
     monkeypatch.setattr(
-        health_docker, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
+        cluster_ip, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
     )
     with pytest.raises(SystemExit) as excinfo:
         arr.resolve_arr_ip("sonarr")

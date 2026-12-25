@@ -49,12 +49,6 @@ regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	
 regex	hosts/bootstrap-host.sh	k3s-io/k3s	github-releases	-	-
 regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
-regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
-regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-ce	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-compose-plugin	deb	-	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	coredns/coredns	github-release-attachments	digest	-
