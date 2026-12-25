@@ -15,8 +15,7 @@ sanctioned automatic *fix* (`k8s/roles/autofix-bridge/files/autofix.py`).
 
 Remediation of an app's runtime state lives here: a queue record, a download, a release to
 blocklist. Reconciliation of a role's own config stays with that role, as `prowlarr-app-keys`,
-`qbittorrent-prefs-check`, `karakeep-archive-pruner`, `crowdsec-home-ips` and
-`dri-admission-reaper` do. A new remediation is an actuator in the sidecar below, never a
+`karakeep-archive-pruner`, `crowdsec-home-ips` and `dri-admission-reaper` do. A new remediation is an actuator in the sidecar below, never a
 CronJob of its own.
 
 ## The exporter's `check` label is `arr-autoblock` on purpose, so a grep hit on it is not a missed rename
