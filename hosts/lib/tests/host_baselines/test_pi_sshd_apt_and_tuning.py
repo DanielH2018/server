@@ -213,8 +213,6 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
         "systemd-journald.service",
         "auditd.service",
         "systemd-modules-load.service",
-        "postfix.service",
-        "sysstat.service",
         "apt-daily.timer",
         "apt-daily-upgrade.timer",
     ):

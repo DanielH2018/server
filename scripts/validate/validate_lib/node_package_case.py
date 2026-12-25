@@ -173,7 +173,7 @@ def case_dropins(package: "Package") -> dict[str, str]:
 def seed_node_host(c: Container, dropins: dict[str, str]) -> None:
     """Seed in container `c` the host state a cluster node has and the container lacks.
 
-    The nodes ship the Pi's sshd, ufw, auditd, postfix, hosts and modules-load subjects, so they
+    The nodes ship the Pi's sshd, ufw, auditd, hosts and modules-load subjects, so they
     get `seed_pi_host`, which unmounts /etc/resolv.conf: no name resolves after it, so every
     fetch from the archive comes first. A node adds the Ubuntu server packages in
     SERVER_PACKAGES, the dotfiles tools in DOTFILES_TOOLS, `udevadm` and `virsh` as stubs that
