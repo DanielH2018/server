@@ -182,10 +182,9 @@
    dominated by the bulbs when on). Color comes from Adaptive Lighting in the caller; this is
    brightness only. TUNE the bases / `least` here.
    DECIDED: the operator chose the 90 and 0.7 by day and the 70 from 17:00 to 21:00 (2026-12-24).
-   The 75 here is this curve's OWN scale, no longer the auto_light_allowed ceiling — that gate moved
-   to the T1 at 90 lux. This curve still reads the FP300, so the two numbers are on different scales
-   and must NOT be resynced. Moving this curve onto the T1 is a separate change needing its own
-   recalibration of the slopes. #}
+
+   The 75 here is this curve's OWN scale: the curve reads the FP300 and auto_light_allowed's 90 lux
+   reads the T1, so the two numbers must NOT be resynced. #}
 {%- macro natural_brightness(hour, illuminance) -%}
 {%- set h = hour | int(12) -%}
 {%- set lux = illuminance | float(0) -%}

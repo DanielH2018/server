@@ -7,7 +7,7 @@
 #   - the Remote Control host (homelab-claude-rc.service), installed but not enabled while
 #     claude_code_rc_enabled is false, its weekly restart and its failure page;
 #   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
-#   - the weekly update of the operator's Claude Code, armed only in daniel-box's host_vars;
+#   - the weekly update of the operator's Claude Code;
 #   - the fleet and login-session caps, and the pytest fan-out cap;
 #   - the session stop alert and the fan-out alert, with the polkit rules that let a session start
 #     them;
@@ -25,13 +25,7 @@
 #
 # Templates, scripts and defaults sit beside this file (`templates/`, `files/` and
 # `defaults/main.yml`); the renderer loads defaults/main.yml beneath the `defaults:` below. Each
-# template that names a sibling unit takes that name from a variable, which defaults/main.yml
-# sets to the packaged name. Each host's
-# package.yml reaches them with `component: claude-code`.
-#
-# DECIDED: the scripts keep their /usr/local paths (/usr/local/bin/rootq, the clone and dotfiles
-# syncs, homelab-rootq and its socket helper). The scripts, the sudoers grant and the dotfiles'
-# claude-guard allowlist name those paths.
+# host's package.yml reaches them with `component: claude-code`.
 #
 # A subject a host can switch off carries the `when:` of its toggle, so the toggle set false in
 # the host's host_vars takes the subject back; a subject every host ships carries none. The
@@ -46,6 +40,9 @@
 # authorized_keys file stays untouched.
 #
 # Not shipped: the operator's own Claude Code install, which the dotfiles repo owns.
+#
+# DECIDED: the scripts keep their /usr/local paths, because the sudoers grant and the dotfiles'
+# claude-guard allowlist name those paths.
 defaults:
   # What the role computes in tasks: the agents switched on, and the group initial_setup names.
   claude_code_agents_present: [claude]

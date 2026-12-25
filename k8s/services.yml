@@ -145,7 +145,7 @@ containers_list:
       - radarr
       - lidarr
       - qbittorrent-reach-probe
-      - qbittorrent-prefs-check
+      - qbittorrent-prefs
       - autofix-bridge
       - qui
     homepage_widget: true

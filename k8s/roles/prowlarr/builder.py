@@ -14,9 +14,7 @@ FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
 
-# The budget of both Deployments, sized from a cold pull: daniel-server pulls the 292 MB
-# flaresolverr digest in 8m53.87s and prowlarr's own 80 MB image in 3m40.96s, both uncached.
-# The flaresolverr pod starts 535s after it is scheduled.
+# The budget of both Deployments, sized from a cold pull of flaresolverr on daniel-server.
 # DECIDED: 780s, which leaves 245s over the one measured pull. A cached image rolls in seconds,
 # so the budget costs time only on a real hang.
 ROLLOUT_TIMEOUT = "780s"
@@ -70,9 +68,8 @@ def verify_job(ctx: Context) -> list[Manifest]:
     k8s/roles/prowlarr/tests/test_prowlarr_verify.py fails if that fence admits the label.
 
     DECIDED: the spec embeds a digest of flaresolverr's NetworkPolicy and Deployment, not
-    prowlarr's Deployment as sonarr's embeds its app's. The fence is what this Job tests, so
-    an edit to it alone must rename the Job. The Deployment is in the digest because a roll
-    replaces the pod the policy selects.
+    prowlarr's Deployment. The fence is what this Job tests, so an edit to it alone must rename
+    the Job, and a Deployment roll replaces the pod the policy selects.
     """
     entry = ctx["container_item"]
     namespace = ctx["k8s_namespace"]
@@ -315,12 +312,12 @@ def app_keys(ctx: Context) -> list[Manifest]:
 
     `files/seed_prowlarr_app_keys.py` has the design.
 
-    DECIDED: the seed runs on a schedule as well as once per revision. A `prowlarr-config`
-    revert restores whatever key the snapshot held and changes no render, so only a
-    scheduled run writes the SOPS key back. A second run writes nothing, so the schedule
-    costs one list call and three app tests an hour. `flux_cronjob_gates` copies the
-    jobTemplate into `prowlarr-verify`, which waits on sonarr, radarr and lidarr
-    (`flux_verify_after`), so a revision still seeds the keys before it passes.
+    `flux_cronjob_gates` copies the jobTemplate into `prowlarr-verify`, which waits on sonarr,
+    radarr and lidarr (`flux_verify_after`), so a revision still seeds the keys before it passes.
+
+    DECIDED: the seed runs on a schedule as well as once per revision, because a `prowlarr-config`
+    revert restores whatever key the snapshot held and changes no render, so only a scheduled run
+    writes the SOPS key back.
 
     DECIDED: the keys come from the `<app>-exportarr` Secrets, which each app's own render
     applies. A Secret of its own here would be a second copy of each key to keep in step.

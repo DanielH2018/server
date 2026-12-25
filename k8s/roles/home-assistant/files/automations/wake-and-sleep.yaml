@@ -132,15 +132,8 @@
         # daylight and natural_brightness would treat the room as dark. turn_on_lights:false so a
         # mid-ramp manual-off is never re-lit.
         # DECIDED: the release does NOT arm input_number.bedroom_light_expected_color_temp.
-        # bedroom_color_track exists only to drift the color while AL is TAKEN OVER; once released,
-        # AL drives the color itself. A color_track write on top of it is an explicit light.turn_on,
-        # which marks the group manually controlled (AL take_over) and re-pauses the AL this branch
-        # just released. bedroom_color_track's manual_control_color condition is what keeps it out,
-        # not the stale tracker: on a winter morning AL's color is within ~150K of the ramp's 2200K,
-        # so the "still auto" check alone passes. Every writer that takes AL over again arms on
-        # the way in (bedroom_set_natural_brightness and bedroom_apply_wake), so the tracker is
-        # never both stale and needed. The Tap Dial writes the lights directly and is meant to read
-        # as manual.
+        # bedroom_color_track drifts the color only while AL is taken over, and a write from it
+        # would mark the group manually controlled and pause the AL this branch just released.
         - conditions: "{{ release_due }}"
           sequence:
             - service: adaptive_lighting.set_manual_control

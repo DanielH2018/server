@@ -106,12 +106,9 @@ def service_config(
         PROWLARR_URL=_env("PROWLARR_URL").rstrip("/"),
         PROWLARR_API_KEY=_env("PROWLARR_API_KEY"),
         PROWLARR_INDEXER_MIN_DOWN_MIN=_num("PROWLARR_INDEXER_MIN_DOWN_MIN"),
-        # Comma-separated indexer names (case-insensitive) never counted as offenders. For
-        # chronically flaky PUBLIC trackers whose backend routinely 503s/times-out past the
-        # sustained-down gate (e.g. The Pirate Bay's apibay.org) — they'd page every outage
-        # though the other indexers cover the same searches. The ArrHealthFailing rule is the
-        # backstop if every indexer, ignored or not, fails at once.
-        # Empty = ignore nothing.
+        # Comma-separated indexer names (case-insensitive) never counted as offenders, for public
+        # trackers that fail often while other indexers cover the same searches. The
+        # ArrHealthFailing rule is the backstop if every indexer fails at once. Empty = ignore none.
         PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
         # Seconds, from the role defaults. The lag bound exceeds the master CI run many times over;
         # the fetch bound is 15 builder runs.

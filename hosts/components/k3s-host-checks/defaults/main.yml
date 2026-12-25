@@ -39,33 +39,10 @@ k3s_longhorn_weekly_backup_max_age_hours: 198
 k3s_b2_retention_cron_hour: "7"
 k3s_b2_retention_cron_minute: "30"
 
-# Daily-backup-volume budget. B2 exposes no cap-headroom API, so nothing can measure the
-# remaining allowance directly; what CAN be watched is the input that grows, the count of
-# Longhorn's daily backups against the free tier's 2500-transaction Class B/C ceiling.
-#
-# A PROXY, and the health script says so in its message: it counts Longhorn's own daily backups,
-# not the other callers of the same account-wide cap. Those are monitor-bridge's B2 checks
-# (authorize and bucket listing, held to B2_PROBE_INTERVAL_S), the retention sweep above, and a
-# hand-run `probe.py b2-longhorn`. The budget reserves no share for them; where it sits is set by
-# the growth-tripwire reasoning below.
-#
-# Raising it is NOT silencing the warning — this arm counts backups, not what they cost, so a
-# threshold below the normal count fires every morning on a condition deliberately created, and
-# a monitor that pages daily for an expected reason is one nobody reads. What detects the thing
-# actually feared — the cap firing — is **B2 Reachable**, which probes b2_authorize_account and
-# reports B2's own `transaction_cap_exceeded`. This arm stays a growth tripwire, set above the
-# normal count.
-#
-# A tripwire on GROWTH, not a derived ceiling: the threshold sits just above the normal count
-# rather than coming from a per-backup cost model.
-#
-# 16: every backed-up volume uses 16 MiB blocks, so block count per volume fell about 8.6x
-# (sonarr 200 -> 23, prowlarr 216 -> 25) and with it the prune cost each backup carries. Cost is
-# therefore not the binding constraint and the count is, which is when a growth tripwire has to
-# stay tight. 16 sits just above what a migration-sized night produced (12).
-#
-# B2 publishes no usage API, so the console's Caps & Alerts page is the only ground truth for
-# what was actually spent.
+# The most B2-destined Longhorn backups in 24 hours before backup health warns. It is a tripwire on
+# growth, set just above the normal count, and not a ceiling derived from cost. It does not count
+# the other callers of the account-wide cap. **B2 Reachable** is what detects the cap firing, and
+# Backblaze's Caps & Alerts page is the only ground truth for what was spent.
 #
 # Raise it only together with a decision about the cap itself, never to silence the warning.
 #
@@ -82,21 +59,10 @@ k3s_disk_max_pct: 75
 # Not for the daily etcd-token-drift cron: there a skipped slot is a skipped day.
 k3s_health_cron_boot_grace_s: 420
 
-# The restore side of the same tier. The snapshot above is taken, uploaded and alarmed; without
-# a schedule nothing proves it comes BACK, and an off-box copy verified once by hand drifts. The
-# Longhorn plane applies the same rule — its drill is scheduled and its stamp is read
-# fail-closed — and etcd is the tier that carries the Backup CRs needed to FIND the Longhorn
-# backups, so it is the worse one to leave unproven.
+# Arms the weekly drill that proves an off-box etcd snapshot comes back: credentials, bucket,
+# folder, download and decompression. The full restore runs monthly in a throwaway guest on
+# daniel-server (the hypervisor component's `etcd-restore-drill-vm` check).
 #
-# DECIDED: `--list-only`, weekly, and NOT the full restore. --list-only proves the off-box leg
-# end to end: credentials, bucket, folder, download, decompression. The FULL drill does not pass
-# on daniel-box at all — five structural failures listed in scripts/backup/etcd_restore_drill.sh's
-# header, under `It does NOT pass beside a live k3s` — and scheduling it would be strictly
-# harmful: cleanup() sets KEEP=1 on ANY non-zero exit and scratch dirs are swept only at +30
-# days, so a failing full drill holds restored etcd databases plus cluster-token copies in
-# /var/tmp as a steady state. The list-only arm exits at the drill's `--list-only` branch,
-# BEFORE the `install -d "$SCRATCH"` that creates the directory, so however often it fails it
-# writes nothing to /var/tmp. The full drill is scheduled monthly in a throwaway guest on
-# daniel-server (the hypervisor component's `etcd-restore-drill-vm` check), where the guest's
-# disk is deleted after every run.
+# DECIDED: `--list-only`, weekly, and NOT the full restore. The full drill cannot pass beside a live
+# k3s, and each failed run keeps a scratch dir that holds a restored database and the cluster token.
 k3s_etcd_restore_drill_armed: true

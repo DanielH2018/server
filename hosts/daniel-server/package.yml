@@ -5,7 +5,7 @@
 #
 # Each secret this tree names is in its own file under secrets/values/.
 #
-# The initial_setup subjects ship as the same components as daniel-pi: apt's unattended upgrades,
+# The host settings ship as the same components as daniel-pi: apt's unattended upgrades,
 # the sshd drop-ins, the kernel, journald, limits and login hardening, the scans
 # (integrity-scans for rkhunter and aide-scan for AIDE), postfix and accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove and dpkg purge; this
@@ -28,7 +28,7 @@
 # component is forward-only. The `hypervisor` component carries the monthly etcd restore drill and
 # its libvirt state, and reads the `r2_*` keys.
 #
-# `claude-code` ships the agent user and everything the claude_code role installed here, and
+# `claude-code` ships the agent user and the Claude Code setup, and
 # `failure-alert` the page its oneshots name. Both need `discord_alert_webhook`, and the agent's gh
 # login needs `claude_code_agent_gh_token`.
 #

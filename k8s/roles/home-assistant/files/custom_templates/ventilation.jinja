@@ -16,13 +16,9 @@
 {%- set op10 = outdoor_pm10 | float(999) -%}
 {%- set stale = air_stale | bool -%}
 {# Smoke guard: block on fine PM2.5 over its cap OR coarse PM10 over its own (higher) cap — the two
-   absolute air-quality gates. There is deliberately NO relative "outdoor dirtier than indoors" term:
-   a HEPA purifier drives indoor PM near zero, so any such term vetoed CO2/cooling ventilation on
-   normal safe-but-moderate outdoor air (e.g. outdoor 18 vs a scrubbed indoor 2) — the recurring
-   regression this macro kept re-introducing across three fixes (a relative margin, then a relative
-   floor, both leaky). Objectively-safe outdoor air (under the caps) is fine to bring in; the purifier
-   re-scrubs it. Genuinely bad air is caught by the absolute pm_safe / pm10_safe caps alone. The
-   indoor_pm arg is retained for call-site compatibility but no longer gates. #}
+   absolute air-quality gates. There is deliberately NO relative "outdoor dirtier than indoors"
+   term: a HEPA purifier drives indoor PM near zero, so any such term vetoes CO2/cooling ventilation
+   on safe outdoor air. The indoor_pm arg does not gate. #}
 {%- if op > pm_safe or op10 > pm10_safe -%}none
 {%- elif stale and comfort_lo <= ot <= comfort_hi -%}stale
 {%- elif it > comfort_hi and (it - ot) >= cool_delta -%}cool

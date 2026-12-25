@@ -5,10 +5,10 @@ Every new mkv arriving from any path (Sonarr, Radarr, a manual copy) can carry t
 name, and the symptom — burned-in-subtitle transcodes returning "source error" while direct play
 works — points at Jellyfin rather than at the file, so it is expensive to rediscover.
 
-# DECIDED: renaming the attachment is safe, and this is the load-bearing correctness claim. An ASS
-# subtitle script references a font by its INTERNAL family name (the `Style:` line's fontname),
-# never by the attachment's filename, so libass still matches the font after the header rewrite.
-# mkvpropedit rewrites the header in place without touching or re-encoding any track.
+mkvpropedit rewrites the header in place without touching or re-encoding any track.
+
+DECIDED: renaming the attachment is safe, because an ASS subtitle script references a font by its
+INTERNAL family name (the `Style:` line's fontname), never by the attachment's filename.
 
 Runs on daniel-box from homelab-mkv-attachment-repair.timer, under `uv run --no-project --python
 <pin>` (host_python_version in estate/vars.yml). Reads the env file MKV_ATTACHMENT_CONFIG names

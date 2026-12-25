@@ -29,21 +29,15 @@ does.
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-# The ceiling of every derived timeout, 5.5 hours. GitHub stops a hosted job at 6 hours, and a
-# `verify` stopped by its job limit leaves no verdict, so `settle` writes `<T> unverified`,
-# which names no Kustomization. Capping here makes `verify` print `failed` first, naming the
-# names (docs/deploy/flux-deploy-plane.md, *The timeout follows the chain*). The three workflow limits are sized from this figure
+# The ceiling of every derived timeout. GitHub stops a hosted job at 6 hours, and a `verify`
+# stopped by its job limit leaves no verdict, so `settle` writes `<T> unverified`, which names no
+# Kustomization. Capping here makes `verify` print `failed` first, naming the names. The three
+# workflow limits are sized from this figure
 # (the `promote-verify-timeout-holds-the-capped-derived-timeout` row of
 # tests/repo/census_rows/test_census_rows_workflows.py).
 # DECIDED: the clamp stands although the published bundle's all-changed chain is past it
-# (#5868: 46014s with 135 Kustomizations, soak included, against 19800s). `verify`'s own wait is the same
-# `promote_timeout`, so it stops at this cap too. Lifting only the soak's rendered wait would
-# let the soak outlast a `verify` that has already written `failed=<names>`, and would pass no
-# promotion. The soak's wait cannot shrink to the chain of what changed either: the render
-# cannot know R's changed set (renderer_lib/soak.py). A narrow revision stays well under the
-# cap. A revision that changes every tag at once, such as a renderer change, can fail at the
-# cap, and the hold names the Kustomizations that had not settled. The remedy is a `verify`
-# that re-enters rather than holding one runner (docs/archive/contracts.md, *Requests on C2*).
+# (#5868: 46014s), because `verify`'s own wait stops at this cap too. A revision that changes every
+# tag at once can fail at the cap, and the hold names the Kustomizations that had not settled.
 VERIFY_CAP_S = 330 * 60
 
 

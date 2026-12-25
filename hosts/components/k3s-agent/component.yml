@@ -18,21 +18,16 @@
 # k3s defaults and the pin's template are k3s-server's, loaded through `component: k3s-server`, so
 # the two nodes cannot fork them.
 #
-# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
-# `netplan generate` fails on a dangling link in that directory, so a
-# missing SOPS key would take every link down at the next boot. `homelab-netplan-wifi` installs
-# the rendered file only after it passes the generator, and leaves the old file otherwise. The
-# copy has no owner in dpkg, so emptying `k3s_node_wifi_link` is the way back: the next package
-# drops the output and the units, and the `legacy:` entries retire both copies. Do that before
-# dropping this component, which would leave the installed file behind.
+# The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
+# is the way back: the next package drops the output and the units, and the `legacy:` entries
+# retire both copies. Do that before dropping this component, which would leave the file behind.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the
 # link an SSH session rides on, so a change goes live at the next boot.
 #
 # FORWARD-ONLY for the address pin. Reverting the PR that added it deletes the file, and an agent
-# that boots while the gateway's DHCP is down cannot bind server_ip. A revert therefore owes
-# `k3s-bringup.yml -e pin_agent_address=daniel-server --tags node-address` on daniel-server before
-# the next reboot (operator-only); the revert restores that play's tasks.
+# that boots while the gateway's DHCP is down cannot bind server_ip. After a revert, restore
+# /etc/netplan/90-homelab-static-address.yaml by hand before the next reboot (operator-only).
 #
 # The read-only kubeconfig is k3s-server's script, unit, token output and shell profile,
 # borrowed whole. Sessions and landings run on this node too, and without it every cluster read
@@ -40,6 +35,10 @@
 #
 # kubelet's graceful node shutdown, its logind delay and the lock check are k3s-server's files
 # too, shipped here under the agent's activation.
+#
+# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
+# `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link
+# down at the next boot.
 component: k3s-server
 depends:
   - open-iscsi

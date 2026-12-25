@@ -72,9 +72,8 @@ hook_delivered() {
   props=$(systemctl show -p ActiveState -p Result -p InactiveEnterTimestampMonotonic "$hook") || return 1
   delivered_at=$(prop InactiveEnterTimestampMonotonic <<<"$props")
   # DECIDED: a page the hook's ExecCondition= rate limit skipped mutes SystemdUnitsFailed like a
-  # delivered one. The skip proves a delivery inside the window, and a unit that re-fails each
-  # tick is a new failure every run, so counting a skip as unpaged would flip the label and page
-  # twice. A unit that recovers and fails again inside the window pages only via WarningUnresolved.
+  # delivered one. The skip proves a delivery inside the window, and counting it as unpaged would
+  # flip the label and page twice for a unit that re-fails each tick.
   [[ $(prop ActiveState <<<"$props") == inactive && $(prop Result <<<"$props") =~ ^(success|exec-condition)$ ]] &&
     ((${delivered_at:-0} > ${failed_at:-0}))
 }

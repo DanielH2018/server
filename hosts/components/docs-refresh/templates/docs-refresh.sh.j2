@@ -277,13 +277,9 @@ fi
 # Commit-stage hooks run. This commit has no live-but-uncommitted state to strand: if a hook
 # rejects it, nothing has been deployed and the right outcome is a clean abort.
 #
-# A hook that can fail on GENERATED content wedges this cron permanently -- it would abort,
-# alert and exit 1 on every run until someone fixed the generator. Vale is scoped to exclude
-# docs/reference/ for that reason, and end-of-file-fixer needs the generators to emit exactly one
-# trailing newline. Before adding any hook that matches a path staged above, check it cannot fail
-# on generator output.
-# No second `trap ... EXIT` here: on_exit above already removes this file, and a second trap on
-# the same signal would REPLACE that one.
+# A hook that can fail on GENERATED content wedges this cron: it aborts and reports down on every
+# run until someone fixes the generator. Before adding any hook that matches a path staged above,
+# check it cannot fail on generator output.
 LOG="$(mktemp)"
 
 # NOT `if ! git commit`: inside that branch `$?` is the negation's status, which is always 0.

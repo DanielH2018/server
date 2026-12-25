@@ -5,7 +5,7 @@
 - Never name a fleet unit's or user manager's drop-in `50-homelab.conf`: its change restarts the manager and ends sessions (*The fleet bound*).
 - Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set `MemoryMax` on `user.slice` alone, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
-- Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
+- Stop any hand-run Remote Control host before a deploy; a restart that applies a `Slice=` change drops its sessions (*Activating it*).
 - Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
 - Change a timer's schedule or deadline in its entry under `checks:` in `component.yml`, never in the timer or the script (*Monitoring*).
 - Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
@@ -238,7 +238,8 @@ The same drop-in sets
 fleet below `system.slice`, where k3s runs, while the CPU is contended. A weight on
 `user-1000.slice` would rank it only against its siblings under `user.slice`, never against k3s.
 `docs/claude/sessions/claude-code-rc-caps.md` has the derivation. **The `Slice=` line takes effect at the next
-start**, so the deploy that changes it drops the RC host's sessions.
+start**. The unit's `policy: manual` leaves that start to the operator, and it drops the RC host's
+sessions.
 
 `claude_code_fleet_oom_score_adjust` (1000) makes a global OOM kill a fleet process before a
 pod. A slice cannot carry `OOMScoreAdjust=`, so the two fleet units set it, a

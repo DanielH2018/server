@@ -1,32 +1,26 @@
-# The log and telemetry pipeline's loss, from monitor-bridge's shipper_dropped check
-# arms. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
+# The log and telemetry pipeline's loss. Plain YAML, never Jinja: builder.py:prometheus_rules
+# carries this file verbatim.
 #
-# Each arm is a rule below. The two boot graces read `node_boot_time_seconds` of daniel-box:
+# The two boot graces read `node_boot_time_seconds` of daniel-box:
 #
-# - BOOT_SETTLE_S (1200s). The weekly reboot makes Alloy's pushes fail while Loki is down, and
-#   the bridge never read back past the end of that settle window. A rule cannot
-#   shorten its range, so it holds for the settle window PLUS the 1h range, after which the
-#   reboot's own drops have left the range. A real drop in that 80 minutes pages when the hold
-#   ends, where the bridge paged at once. DECIDED: the later page is the price of expressing
-#   the grace in PromQL, and the 168h soak found no episode where it mattered.
-# - SHIPPER_BACKLOG_GRACE_S (21600s). After a reboot Alloy ships a backlog for hours and Loki
-#   discards the late part as `too_far_behind`. That one reason is held for 6h, and
-#   every other reason pages through it.
+# - 4800s. The weekly reboot makes Alloy's pushes fail while Loki is down. A rule cannot shorten its
+#   range, so it holds for a 1200s settle window plus the 1h range, after which the reboot's own
+#   drops have left the range.
+# - 21600s. After a reboot Alloy ships a backlog for hours and Loki discards the late part as
+#   `too_far_behind`. That one reason is held for 6h, and every other reason pages through it.
 #
-# The bridge compares the larger of the client and server totals against one threshold, and
-# names the top server reason. A rule cannot take a max of two metrics' totals into one alert
-# without losing the reason, so the two sides are separate rules, and the server side counts
-# per reason. A reboot morning with two reasons each under 3000 and a sum over it does not
-# page.
-#
+# The client and server sides are separate rules, and the server side counts per reason, because one
+# alert over both would lose the reason.
+# DECIDED: the later page is the price of expressing the grace in PromQL. A real drop inside the
+# 4800s hold pages when the hold ends.
 # tests/services/alert_rules/test_scrape_target_rule_jobs.py pins each number below as a literal.
 groups:
   - name: log-pipeline
     rules:
       # Client side: entries the cluster's Alloy gave up on, over every drop reason. The Pi's
       # forwarder exports no counter: it retries until Loki answers, and LokiDiscardingEntries
-      # counts what Loki refuses. Ordinary churn tops out near 1020 an hour and the smallest
-      # genuine burst measured was 6261 an hour. The `DECIDED:` marker in test_scrape_target_rule_jobs.py has why 3000.
+      # counts what Loki refuses. 3000 sits between ordinary churn, which tops out near 1020 an
+      # hour, and the smallest genuine burst, 6261.
       - alert: LogShipperDroppingEntries
         expr: >-
           sum(increase(loki_write_dropped_entries_total[1h])) > 3000
@@ -112,8 +106,8 @@ groups:
             and on(job, instance)
             up{job=~"otel-collector-internal|tempo-internal"} offset 15m == 1
           )
-      # The collector's export arm. Any failed export is loss, so the threshold is 0, over
-      # OTELCOL_SEND_FAILED_WINDOW (15m). The `up` conjunct gives the expression a metric name
+      # The collector's export arm. Any failed export is loss, so the threshold is 0 over 15m.
+      # The `up` conjunct gives the expression a metric name
       # for scripts/validate/alert_conventions.py, which a bare `__name__` selector lacks, and
       # reads as "the collector is scraped", the only case a send failure can be measured in.
       # The `__name__` regex stays, so a send-failed family a new signal adds is covered.
