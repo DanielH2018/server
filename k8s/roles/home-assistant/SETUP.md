@@ -132,7 +132,7 @@ of use:
   morning, and a brighter level holds until the ramp passes it.
 - **Do Not Disturb** (watch) → routine alerts go silent; critical ones pierce (if you set the
   channel override).
-- **Notification buttons** — Boost fan (air quality), Turn back on (away), Start now (bedtime).
+- **Notification buttons** — Boost fan (air quality), Turn back on (away).
 
 ---
 
@@ -163,7 +163,6 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
-| Bedtime prompt time (wind-down: alarm − 9h, or 20:00 on a night with no wind-down of its own) | `sensor.bedroom_winddown_start` (`templates.yaml`) and `fallback_prompt_due` (`custom_templates/lighting.jinja`), consumed by `bedroom_bedtime_prompt` |
 | FP300 presence drop-out (desk-sitting), or any FP300 / T1 / Tap Dial device setting | Z2M **device settings** (not git): the *Zigbee device settings* table in [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md) lists every value; set one with the `z2m-device-setting` skill (FP300 presence: mmwave / high / 60 s) |
 | Which alerts are critical / watch | `cfg` map in `bedroom_threshold_alert`; flags on `bedroom_notify` calls |
 

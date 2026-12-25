@@ -182,18 +182,6 @@ KNOWN = (
     ),
     Known(
         12962,
-        "no bedtime prompt when the next alarm is not tomorrow",
-        WHEN_WRITTEN,
-        "the_bedtime_prompt_comes",
-        day(
-            f"{MONDAY} 19:00",
-            2,
-            ("19:00", "go", "room"),
-            ("19:00", "alarms", _minutes(24 * 2 + 11)),
-        ),
-    ),
-    Known(
-        12962,
         "a window message blames CO2 for a VOC reading",
         WHEN_WRITTEN,
         "a_window_message_names_the_right_cause",

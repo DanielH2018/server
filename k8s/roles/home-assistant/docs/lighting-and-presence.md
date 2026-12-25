@@ -400,7 +400,7 @@ and the bedtime/wake routines that drive them.
   mid-fade. The bulb does the
   brightness+color ramp internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart
   mid-fade doesn't abort it — only a bulb power-cycle would. Triggered by `automation.bedroom_bedtime`
-  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), off the bedtime prompt's button, and off a **Tap
+  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), and off a **Tap
   Dial button-2 (Sleep) press** (`bedroom_tap_dial_control`). **Charging is deliberately
   NOT a trigger** (operator charges in-room). **Fan stays temperature-responsive, just bounded to a
   seasonal band:** when `bedroom_sleep_mode` is on, `bedroom_apply_fan`/`fan_target_level` apply an

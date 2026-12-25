@@ -199,13 +199,6 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             state("22:35", SLEEP_MODE, "on"),
         ],
     ),
-    "a late alarm puts the wind-down after midnight": lambda: (
-        "the_bedtime_prompt_comes",
-        [
-            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 9, 30, tzinfo=ZONE)),
-            *DAYS["the_bedtime_prompt_comes"][0],
-        ],
-    ),
     "a second wake opens while the lights are still at full": lambda: (
         "a_wake_starts_gently",
         [

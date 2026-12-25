@@ -103,10 +103,7 @@ that reports rather than actuates.
   namespaced `BEDROOM_*` action id. Wired buttons: air-quality bad → **Boost fan**
   (`BEDROOM_BOOST_FAN`: fan_manual on + 100% — persists until button-4/morning reset; moves air,
   doesn't lower CO2); away "Left on" → **Turn back on** (`BEDROOM_AWAY_TURN_ON`: apply_natural +
-  apply_fan, ignores home-gates — undo a false-away); and a nightly **bedtime prompt**
-  (`automation.bedroom_bedtime_prompt`, alarm-anchored: fires at `sensor.bedroom_winddown_start` =
-  next morning alarm − 9h, with a 20:00 fallback on a night with no wind-down of its own; gated: present + not in sleep mode +
-  home) → **Start now** (`BEDROOM_START_BEDTIME` → `script.bedroom_bedtime`). Add a button = pass `actions` to
+  apply_fan, ignores home-gates — undo a false-away). Add a button = pass `actions` to
   `bedroom_notify` + a case in the dispatcher.
 - **Update-available digest (since 2026-06-18).** `automation.update_available_digest` (homelab-wide,
   no `bedroom_` prefix) — Sunday 10:00, notifies a digest of any `update.*` entity that is `on`
