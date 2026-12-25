@@ -205,7 +205,6 @@ containers_list:
     netpol_from:
       - traefik
       - monitor-bridge  # the Bazarr Health check dials bazarr:6767
-      - bazarr-providers-check
 
   - name: jellyfin
     weekly_backup_claims: {jellyfin-config: 1}  # Mon

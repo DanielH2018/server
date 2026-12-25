@@ -1,11 +1,9 @@
-"""bazarr's manifests: the Deployment, its caller fence, and the daily providers check."""
+"""bazarr's manifests: the Deployment and its caller fence."""
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.homepage_tiles import netpol_callers
 
-CHECK = "bazarr-providers-check"
 RUN = "bazarr-run"
 TMP = "bazarr-tmp"
 
@@ -21,11 +19,17 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "networkpolicy-bazarr.yaml": [
             edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
         ],
-        "providers-check-configmap.yaml": [providers_check_configmap(ctx)],
-        "providers-check-cronjob.yaml": [providers_check_cronjob(ctx)],
-        "providers-check-secret.yaml": [providers_check_secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def verify(_ctx: Context) -> dict[str, list[Manifest]]:
+    """Keep `bazarr-verify` with no object, so its inventory prune deletes the gate Job.
+
+    Without this function the Kustomization leaves the bundle, and its `deletionPolicy: Orphan`
+    leaves the Job behind (docs/deploy/flux-deploy-plane.md, *Retiring a flux-owned service*).
+    """
+    return {"job.yaml": []}
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -117,113 +121,6 @@ def deployment(ctx: Context) -> Manifest:
                         },
                         {"name": TMP, "emptyDir": {}},
                     ],
-                },
-            },
-        },
-    }
-
-
-def providers_check_configmap(ctx: Context) -> Manifest:
-    """The CronJob's code. The API key reaches the pod from the Secret, never from here."""
-    return {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {"name": CHECK, "namespace": ctx["k8s_namespace"]},
-        "data": role_scripts(ctx, "files/providers_check.py"),
-    }
-
-
-def providers_check_secret(ctx: Context) -> Manifest:
-    """The API key the check reads as `BAZARR_API_KEY_HEADER`.
-
-    The value is the whole request header, never the bare key. A field whose whole value is
-    one secret is a standalone placeholder under Flux, which would add `bazarr_api_key` to
-    bazarr's row in the renderer's `standalone_secret_keys.json`.
-    """
-    return opaque_secret(
-        ctx, CHECK, {"api_key_header": f"X-API-KEY: {ctx['bazarr_api_key']}"}
-    )
-
-
-def providers_check_cronjob(ctx: Context) -> Manifest:
-    container = {
-        "name": CHECK,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/config/providers_check.py"],
-        "env": [
-            {
-                "name": "BAZARR_URL",
-                "value": f"http://bazarr.{ctx['k8s_namespace']}.svc.cluster.local:6767",
-            },
-            {
-                "name": "BAZARR_EXPECTED_PROVIDERS",
-                "value": ",".join(ctx["bazarr_k8s_subtitle_providers"]),
-            },
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-            workload.secret_env("BAZARR_API_KEY_HEADER", CHECK, "api_key_header"),
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {
-                "name": "bazarr-providers-check-code",
-                "mountPath": "/config",
-                "readOnly": True,
-            }
-        ],
-        "resources": workload.container_resources(
-            cpu_limit=ctx["bazarr_k8s_providers_check_cpu_limit"],
-            mem_limit=ctx["bazarr_k8s_providers_check_mem_limit"],
-            cpu_request=ctx["bazarr_k8s_providers_check_cpu_request"],
-            mem_request=ctx["bazarr_k8s_providers_check_mem_request"],
-        ),
-    }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": CHECK, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["bazarr_k8s_providers_check_schedule"],
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            # A missed day is not made up: the next run reports the same drift.
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "metadata": {"labels": {"app": CHECK}},
-                "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "bazarr_k8s_providers_check_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "bazarr_k8s_providers_check_job_ttl_seconds"
-                    ],
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": {
-                            "labels": {"app": CHECK, "netpol-baseline": "enforced"}
-                        },
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "automountServiceAccountToken": False,
-                            "securityContext": {
-                                "runAsUser": ctx["puid"],
-                                "runAsGroup": ctx["pgid"],
-                                "runAsNonRoot": True,
-                            },
-                            "priorityClassName": "homelab-best-effort",
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "bazarr-providers-check-code",
-                                    "configMap": {"name": CHECK},
-                                }
-                            ],
-                        },
-                    },
                 },
             },
         },
