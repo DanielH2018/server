@@ -24,16 +24,12 @@ files:
   - {shared: longhorn_skipped_volumes_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_skipped_volumes_logic.py, mode: "0755"}
   - {src: tmpfiles.d/homelab-k3s-host-checks.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-host-checks.conf}
   - {src: units/homelab-longhorn-backup-health.service.j2, dst: /usr/lib/systemd/system/homelab-longhorn-backup-health.service}
-  - {src: units/homelab-longhorn-backup-health.timer.j2, dst: /usr/lib/systemd/system/homelab-longhorn-backup-health.timer}
   - {src: units/homelab-disk-health.service.j2, dst: /usr/lib/systemd/system/homelab-disk-health.service}
-  - {src: units/homelab-disk-health.timer.j2, dst: /usr/lib/systemd/system/homelab-disk-health.timer}
   - {src: units/homelab-etcd-token-drift.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-token-drift.service}
-  - {src: units/homelab-etcd-token-drift.timer.j2, dst: /usr/lib/systemd/system/homelab-etcd-token-drift.timer}
   - {src: units/homelab-b2-retention.service.j2, dst: /usr/lib/systemd/system/homelab-b2-retention.service}
   - {src: units/homelab-b2-retention.timer.j2, dst: /usr/lib/systemd/system/homelab-b2-retention.timer}
   - {shared: etcd_restore_drill.sh, dst: /usr/lib/homelab/etcd-restore-drill, mode: "0755", when: k3s_etcd_restore_drill_armed}
   - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service, when: k3s_etcd_restore_drill_armed}
-  - {src: units/homelab-etcd-restore-drill.timer.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.timer, when: k3s_etcd_restore_drill_armed}
   - {src: templates/etcd-restore-drill-seed.sh.j2, dst: /usr/lib/homelab/etcd-restore-drill-seed.sh, mode: "0755", when: k3s_etcd_restore_drill_armed}
   - {src: units/homelab-etcd-restore-drill-seed.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill-seed.service, when: k3s_etcd_restore_drill_armed}
 # 0600 root: R2 write credentials for the bucket that also holds every Longhorn backup.
@@ -57,17 +53,27 @@ enable:
 checks:
   disk-health:
     timer: homelab-disk-health.timer
+    on_calendar: "*:00/10"
     severity: critical
     about: Watches the root disk. Down means its use is over the threshold or df failed. Longhorn stops scheduling replicas at 75%.
+  # Each run queries the k8s API, and nothing changes faster than the daily backup.
   longhorn-backup-health:
     timer: homelab-longhorn-backup-health.timer
+    on_calendar: "*:00/10"
     severity: critical
     own_rule: LonghornBackupHealthFailed
     about: Watches the Longhorn backup plane.
+  # A day plus an hour.
   etcd-snapshot-offbox:
     timer: homelab-etcd-token-drift.timer
+    on_calendar: "*-*-* 2:45:00"
+    deadline_s: 90000
     severity: critical
     about: Compares the cluster token with its off-box stamp. Down means the token changed or the two could not be compared.
+  # Clear of every backup window (02:45 snapshot, 03:30 and 04:30 Longhorn, 04:10 drill) and of
+  # the 06:10 trim, on a day someone is around. The deadline is a week plus a day.
   etcd-restore-drill-list-only:
     timer: homelab-etcd-restore-drill.timer
+    on_calendar: "Mon *-*-* 10:20:00"
+    deadline_s: 691200
     about: The weekly etcd drill's off-box leg. Down means the R2 credentials, the listing, the download or restore gate 3 failed.

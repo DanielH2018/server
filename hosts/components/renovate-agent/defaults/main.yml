@@ -34,9 +34,3 @@ renovate_agent_unit_timeout: 1131min
 # after it ends, inside renovate_agent_run_timeout_s. templates/renovate-agent-pins.j2 says why
 # this figure.
 renovate_agent_session_timeout_s: 2700
-
-# Daily, 2.5 hours after Renovate's "before 6am" window closes, so CI has finished on the night's
-# PRs. In UTC, as that window and the weekly reboot are. An earlier start would fall inside Sunday's
-# no-promotion window, which closes at 08:15 UTC, and near daniel-box's package upgrades, which
-# start between 06:00 and 07:00.
-renovate_agent_oncalendar: "*-*-* 08:30:00 UTC"

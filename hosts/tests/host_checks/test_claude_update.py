@@ -15,12 +15,13 @@ from datetime import UTC, date, datetime, time
 import pytest
 from _helpers import REPO
 from _host_packages import package, shipped_text
+from _shell_render import rendered_shell_text
 from deploy_tools.promote_lib.reboot_window import read_schedule
 from deploy_tools.promotion_window import window
 from dev.fanout_lib.update_wait import UPDATE_LOCK, WAIT_S
 from lib.proc_testing import fake_bin, run, write_exec
 
-SCRIPT = REPO / "hosts" / "components" / "claude-code" / "files" / "claude-update.sh"
+SCRIPT = rendered_shell_text("components", "claude-code", "claude-update.sh.j2")
 CHECK_LIB_DIR = REPO / "hosts" / "components" / "check-lib" / "files"
 UNITS = "/usr/lib/systemd/system"
 
@@ -66,7 +67,7 @@ def _run(
     if textfile:
         results.mkdir()
     done = run(
-        ["bash", str(SCRIPT)],
+        ["bash", str(write_exec(tmp_path / "claude-update", SCRIPT))],
         env={
             **os.environ,
             "HOME": str(home),
@@ -128,10 +129,9 @@ def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path):
 
 
 def test_the_script_gives_up_inside_the_units_five_minutes():
-    text = SCRIPT.read_text()
-    limits = dict(re.findall(r"^(\w+)=(\d+)$", text, re.M))
-    calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', text)
-    assert len(calls) == text.count('"$LAUNCHER" --version') + 1 == 3
+    limits = dict(re.findall(r"^(\w+)=(\d+)$", SCRIPT, re.M))
+    calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', SCRIPT)
+    assert len(calls) == SCRIPT.count('"$LAUNCHER" --version') + 1 == 3
     unit = shipped_text("daniel-server", f"{UNITS}/homelab-claude-update.service")
     assert "\nTimeoutStartSec=5min\n" in unit
     urls = re.findall(r'PROM_URLS=([^"]+)"', unit)[0].split()

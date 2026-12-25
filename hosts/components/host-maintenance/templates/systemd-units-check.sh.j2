@@ -43,8 +43,7 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-# Three 5-minute timer runs; move it with homelab-systemd-units.timer.
-DEADLINE_S=900
+DEADLINE_S={{ checks["systemd-units"].deadline_s }}
 
 # --plain drops the bullet column, so the unit name is the first field.
 if ! FAILED=$(systemctl --system list-units --state=failed --no-legend --plain 2>&1); then
@@ -114,7 +113,7 @@ fi
 # Without the state file every run decides afresh, as if each failure were new.
 if ! {
   tmp=$(mktemp "${STATE_FILE}.XXXXXX" 2>/dev/null) &&
-    { ((${#STATE[@]} == 0)) || printf '%s\n' "${STATE[@]}"; } >"$tmp" &&
+    { (({% raw %}${#STATE[@]}{% endraw %} == 0)) || printf '%s\n' "${STATE[@]}"; } >"$tmp" &&
     mv "$tmp" "$STATE_FILE"
 }; then
   echo "cannot write ${STATE_FILE}" >&2

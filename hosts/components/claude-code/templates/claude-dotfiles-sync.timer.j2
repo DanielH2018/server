@@ -1,9 +1,9 @@
 [Unit]
-Description=Apply the operator's dotfiles to the {{ claude_code_agent_user }} agent user every {{ claude_code_agent_dotfiles_sync_interval }}
+Description=Apply the operator's dotfiles to the {{ claude_code_agent_user }} agent user every {{ checks["claude-dotfiles-sync"].every }}
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec={{ claude_code_agent_dotfiles_sync_interval }}
+OnUnitActiveSec={{ checks["claude-dotfiles-sync"].every }}
 
 [Install]
 WantedBy=timers.target

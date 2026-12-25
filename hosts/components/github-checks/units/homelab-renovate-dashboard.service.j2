@@ -24,4 +24,4 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 # uv opens its cache for write on every run, and ProtectHome= makes the default one read-only.
 Environment=UV_CACHE_DIR=/tmp/uv-cache
 TimeoutStartSec=120
-ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/github-checks/renovate_dashboard.py
+ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/github-checks/renovate_dashboard.py --deadline-s {{ checks["renovate-running"].deadline_s }}

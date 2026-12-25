@@ -35,7 +35,7 @@ files:
   - {src: templates/rkhunter.conf.local.j2, dst: /etc/rkhunter.conf.local}
   - {src: templates/rkhunter-check.sh.j2, dst: /usr/lib/homelab/rkhunter-check, mode: "0755"}
   - {src: units/homelab-rkhunter-check.service.j2, dst: /usr/lib/systemd/system/homelab-rkhunter-check.service}
-  - {src: units/homelab-rkhunter-check.timer, dst: /usr/lib/systemd/system/homelab-rkhunter-check.timer}
+  - {src: units/homelab-rkhunter-check.timer.j2, dst: /usr/lib/systemd/system/homelab-rkhunter-check.timer}
   # The hook starts the refresh unit without blocking; the unit needs no enable link.
   - {src: templates/91homelab-rkhunter-propupd, dst: /etc/apt/apt.conf.d/91homelab-rkhunter-propupd}
   - {src: files/rkhunter-propupd, dst: /usr/lib/homelab/rkhunter-propupd, mode: "0755"}
@@ -47,8 +47,11 @@ files:
 enable:
   homelab-rkhunter-check.timer: timers.target
 checks:
+  # A week plus 2h: a scan can take far longer than the last.
   rkhunter-check:
     timer: homelab-rkhunter-check.timer
+    on_calendar: "Wed *-*-* 02:00:00"
+    deadline_s: 612000
     own_rule: RkhunterScanFailed
     about: The weekly rkhunter scan. Down means a warning, or a scan with no summary. Read /var/log/rkhunter.log.
 lines:

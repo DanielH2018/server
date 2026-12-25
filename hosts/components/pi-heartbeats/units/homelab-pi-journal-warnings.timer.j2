@@ -4,7 +4,7 @@
 Description=Copy the Pi journal's warning-and-above lines every minute
 
 [Timer]
-OnCalendar=*:*:00
+OnCalendar={{ checks["pi-journal-warnings-health"].on_calendar }}
 AccuracySec=10s
 
 [Install]

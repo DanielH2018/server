@@ -5,10 +5,12 @@ A `component.yml` names each check its timers run::
     checks:
       disk-health:
         timer: homelab-disk-health.timer
+        on_calendar: "*:00/10"
         severity: critical
         about: Watches the root disk. Down means its use is over the threshold or df failed.
       systemd-units:
         timer: homelab-systemd-units.timer
+        on_calendar: "*:0/5"
         own_rule: SystemdUnitsFailed
         about: Counts the host's failed systemd units.
 
@@ -18,12 +20,21 @@ unless it says `critical`. `own_rule` names the alert that judges the check's ve
 `CheckFailed`; `CheckNotReporting` still covers the check. `about` is one line of at most
 `ABOUT_CAP` characters that both alerts print: what the check does, and what a down verdict means.
 
-An entry may also own what its timer and script need, `on_calendar` and `deadline_s`. The
-component's templates read them as `checks["<check>"].on_calendar` and `.deadline_s`.
+The entry is the one place a check's schedule and deadline are written. `on_calendar` is the
+timer's `OnCalendar=`, and `every`, an `<N>min` span, is the `OnUnitActiveSec=` of a timer that
+counts from its last run. `deadline_s` is the longest legitimate gap between two verdicts. Leave
+it out where the schedule repeats every N minutes and one missed run is what the check may lose:
+it is then two periods plus 300 seconds. Any other schedule needs it written. When two entries
+name one timer, one of them holds the schedule and the deadline, and the other reads them.
 
-The deadline is read from the producer: the timer's service, and the packaged files that service
-names. The render fails when they do not name the check, do not hold exactly one deadline, or do
-not carry the `on_calendar` or `deadline_s` the entry gives.
+The component's templates read `checks["<check>"].on_calendar`, `.every` and `.deadline_s`. A
+component that borrows another through `component:` also has each of its checks whose timer it
+enables. A timer the component's `files:` does not ship is written here, with the schedule and
+nothing else; a timer with a setting of its own, such as `Persistent=`, keeps its file.
+
+The deadline is then read back from the producer: the timer's service, and the packaged files
+that service names. The render fails when they do not name the check, or when what the timer or
+the producer holds is not what the entry says.
 
 The list ships as a static textfile. It never comes from the result files, because a missing
 result file would then remove its own expectation. `about` and the timer's unit travel on a
@@ -32,6 +43,7 @@ second series, because a label of the first becomes a label of the alert.
 
 import dataclasses
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from renderer.renderer_lib.cluster import RenderRefused
@@ -49,61 +61,150 @@ _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _ALERT = re.compile(r"[A-Z][A-Za-z0-9]*")
 _PATH = re.compile(r"/[\w./@-]+")
 _ABOUT = re.compile(rf'[^"\\\n]{{1,{ABOUT_CAP}}}')
+_EVERY = re.compile(r"([1-9]\d*)min")
+# An `OnCalendar=` that repeats every N minutes of each hour, as `*:0/5` or `*-*-* *:07/15:00`.
+_MINUTE_STEP = re.compile(r"(?:\*-\*-\* )?\*:(\d{1,2})/([1-9]\d?)(?::00)?")
+_SCHEDULE = ("on_calendar", "every", "deadline_s")
 _DEADLINES = (
-    r"^\s*(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
+    r"^\s*(?:Environment=)?(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
     r'"deadline_s":\s*(\d+)',
+    r"--deadline-s (\d+)",
     r'write_check_textfile {check} \S+ "\$\(date \+%%s\)" (\d+)',
 )
 
 
-def add_checks(package: Package, directory: Path, spec: dict) -> None:
-    """Record in `package` each entry of a component's `checks:` map.
+def component_checks(
+    spec: dict, lender: Mapping[str, dict], where: object
+) -> dict[str, dict]:
+    """Each check a component lists or borrows, with its schedule and deadline filled in.
+
+    Args:
+        spec: The parsed `component.yml`.
+        lender: What this returned for the component `spec` borrows, empty when it borrows none.
+        where: What a refusal names, such as the component's directory.
 
     Raises:
         RenderRefused: An entry is malformed, names a timer the component's `enable:` map does
-            not hold, or repeats a check another component lists on this host.
+            not hold, or has no one schedule and deadline.
     """
-    checks = spec.get("checks") or {}
-    if not isinstance(checks, dict):
-        raise RenderRefused(f"{directory}: checks {checks!r} is not a map")
-    for name, entry in checks.items():
-        check = _parse(entry) if _NAME.fullmatch(str(name)) else None
-        if check is None:
+    enable = spec.get("enable") or {}
+    own = spec.get("checks") or {}
+    if not isinstance(own, dict):
+        raise RenderRefused(f"{where}: checks {own!r} is not a map")
+    for name, entry in own.items():
+        if not _NAME.fullmatch(str(name)) or not _valid(entry):
             raise RenderRefused(
-                f"{directory}: checks entry {name!r}: {entry!r} is not a check name mapped "
+                f"{where}: checks entry {name!r}: {entry!r} is not a check name mapped "
                 f"to {{timer, about: <up to {ABOUT_CAP} characters>, "
                 f"severity: {' | '.join(SEVERITIES)}, own_rule: <alert>, "
-                "on_calendar: <text>, deadline_s: <seconds>}"
+                "on_calendar: <text> or every: <N>min, deadline_s: <seconds>}"
             )
-        if check.timer not in (spec.get("enable") or {}):
+        if entry["timer"] not in enable:
             raise RenderRefused(
-                f"{directory}: check {name!r} names {check.timer!r}, which the "
+                f"{where}: check {name!r} names {entry['timer']!r}, which the "
                 "component's enable map does not hold"
             )
-        if check.timer not in package.enable_links():
+    borrowed = {n: e for n, e in lender.items() if e["timer"] in enable}
+    return borrowed | {
+        name: entry | _schedule(name, entry["timer"], own, where)
+        for name, entry in own.items()
+    }
+
+
+def _valid(entry: object) -> bool:
+    """Whether every key and value of `entry` is one the map takes."""
+    if not isinstance(entry, dict) or not {"timer", "about"} <= set(entry):
+        return False
+    if set(entry) - {field.name for field in dataclasses.fields(Check)}:
+        return False
+    texts = {"timer": ".+", "about": _ABOUT, "severity": "|".join(SEVERITIES)}
+    texts |= {"own_rule": _ALERT, "on_calendar": ".+", "every": _EVERY}
+    return all(
+        type(value) is int
+        if key == "deadline_s"
+        else isinstance(value, str) and re.fullmatch(texts[key], value)
+        for key, value in entry.items()
+    )
+
+
+def _schedule(name: str, timer: str, checks: dict[str, dict], where: object) -> dict:
+    """The `on_calendar` or `every`, and the `deadline_s`, of the check `timer` runs."""
+    owners = [
+        entry
+        for entry in checks.values()
+        if entry["timer"] == timer and any(key in entry for key in _SCHEDULE)
+    ]
+    if len(owners) != 1 or ("on_calendar" in owners[0]) == ("every" in owners[0]):
+        raise RenderRefused(
+            f"{where}: check {name!r}: exactly one entry that names {timer} takes "
+            "on_calendar or every, and only one of the two"
+        )
+    found = {key: owners[0][key] for key in _SCHEDULE if key in owners[0]}
+    if "deadline_s" not in found:
+        period_s = _period_s(**found)
+        if period_s is None:
+            raise RenderRefused(
+                f"{where}: check {name!r}: its schedule does not repeat every N minutes, so "
+                "its entry takes a deadline_s"
+            )
+        found["deadline_s"] = 2 * period_s + 300
+    return found
+
+
+def _period_s(on_calendar: str = "", every: str = "") -> int | None:
+    """The seconds between two runs, or None when the schedule is not one of every N minutes."""
+    if every:
+        return 60 * int(every.removesuffix("min"))
+    step = _MINUTE_STEP.fullmatch(on_calendar)
+    if step is None:
+        return None
+    start, minutes = int(step[1]), int(step[2])
+    return 60 * minutes if 60 % minutes == 0 and start < minutes else None
+
+
+def add_checks(package: Package, directory: Path, checks: dict[str, dict]) -> None:
+    """Record in `package` each of `checks` whose timer it enables, and write the missing timers.
+
+    Args:
+        package: The package, once the component's files and enable links are in it.
+        directory: The component's directory, which a refusal and a written timer name.
+        checks: `component_checks` with its Jinja expanded in the host's context.
+
+    Raises:
+        RenderRefused: Another component of the package lists one of the checks.
+    """
+    enabled = package.enable_links()
+    for name, entry in checks.items():
+        check = Check(**entry)
+        if check.timer not in enabled:
             continue
         if name in package.checks:
             raise RenderRefused(f"{package.name}: two components list check {name!r}")
         package.checks[name] = check
+        unit = str(UNIT_DIR / check.timer)
+        if unit not in package.files:
+            package.files[unit] = (_timer(directory.name, check).encode(), 0o644)
 
 
-def _parse(entry: object) -> Check | None:
-    """`entry` as a `Check`, or None when a key or a value is not one the map takes."""
-    if not isinstance(entry, dict) or not {"timer", "about"} <= set(entry):
-        return None
-    if set(entry) - {field.name for field in dataclasses.fields(Check)}:
-        return None
-    check = Check(**entry)
-    valid = (
-        isinstance(check.timer, str)
-        and isinstance(check.about, str)
-        and _ABOUT.fullmatch(check.about) is not None
-        and check.severity in SEVERITIES
-        and (check.own_rule is None or _ALERT.fullmatch(str(check.own_rule)))
-        and (check.on_calendar is None or isinstance(check.on_calendar, str))
-        and (check.deadline_s is None or type(check.deadline_s) is int)
-    )
-    return check if valid else None
+def _timer(component: str, check: Check) -> str:
+    """The unit of a timer that has a schedule and no other setting."""
+    if check.on_calendar is None:
+        raise RenderRefused(
+            f"{component}: {check.timer} counts from its last run, so the component ships its "
+            "file, which says when the first run is"
+        )
+    return f"""\
+# Written from this timer's entry under `checks:` in hosts/components/{component}/component.yml.
+[Unit]
+Description=Schedule of {check.timer.removesuffix(".timer")}.service
+
+[Timer]
+OnCalendar={check.on_calendar}
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+"""
 
 
 def producer_text(package: Package, timer: str) -> str:
@@ -145,13 +246,18 @@ def deadline(package: Package, check: str, entry: Check) -> int:
         )
     [seconds] = found
     unit = package.files[str(UNIT_DIR / timer)][0].decode()
-    calendars = re.findall(r"^OnCalendar=(.*)$", unit, re.M)
-    if entry.on_calendar and calendars != [entry.on_calendar]:
+    setting, want = (
+        ("OnUnitActiveSec", entry.every)
+        if entry.every
+        else ("OnCalendar", entry.on_calendar)
+    )
+    held = re.findall(rf"^{setting}=(.*)$", unit, re.M)
+    if held != [want]:
         raise RenderRefused(
-            f"{package.name}: check {check!r}: {timer} has OnCalendar {calendars}, not the "
-            f"entry's {entry.on_calendar!r}"
+            f"{package.name}: check {check!r}: {timer} has {setting} {held}, not the "
+            f"entry's {want!r}"
         )
-    if entry.deadline_s not in (None, seconds):
+    if seconds != entry.deadline_s:
         raise RenderRefused(
             f"{package.name}: check {check!r}: what {timer} starts writes the deadline "
             f"{seconds}, not the entry's {entry.deadline_s}"

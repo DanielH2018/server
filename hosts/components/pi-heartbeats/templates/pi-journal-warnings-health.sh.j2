@@ -30,8 +30,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# DEADLINE_S is 2 x the 300s write period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-journal-warnings-health"].deadline_s }}
 write_check_textfile pi-journal-warnings-health 1 "$NOW" "$DEADLINE_S" \
   || echo "textfile write failed" >&2
 

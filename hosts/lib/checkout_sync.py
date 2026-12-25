@@ -26,7 +26,8 @@ records the decision. The run:
      run tries again.
 
 It writes `checkout_sync.prom` in the node-exporter textfile directory: the
-`homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`.
+`homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`,
+whose verdict stays fresh for the unit's `DEADLINE_S` seconds.
 `homelab_checkout_head_info{sha}` names the commit the checkout is on once the run is over, after a
 refusal too. The Renovate agent's runner waits on it, because it cannot read the checkout.
 A refusal exits 0 with `homelab_check_success` 0, which CheckFailed pages on for as long
@@ -66,8 +67,6 @@ CHECK = "checkout-sync"
 STATE_DIR = "/var/lib/homelab-checkout-sync"
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 PROM = "checkout_sync.prom"
-# Two hours: twelve 10-minute runs, so a fetch outage short of that does not read as a stopped sync.
-DEADLINE_S = 7200
 REASONS = ("dirty", "branch", "ci", "token", "ancestry")
 # Seconds of grading before the walk stops, under the unit's TimeoutStartSec=150.
 WALK_BUDGET_S = 100
@@ -314,7 +313,7 @@ class CheckoutSync:
                 self.textfile_dir / PROM,
                 CHECK,
                 success=reason is None,
-                deadline_s=DEADLINE_S,
+                deadline_s=int(self.env["DEADLINE_S"]),
                 started=self.started,
                 now=now,
                 detail=lines,

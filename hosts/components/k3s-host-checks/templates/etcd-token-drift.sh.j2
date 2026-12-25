@@ -2,12 +2,11 @@
 # Cluster-token drift check — shipped by the k3s-host-checks component.
 #
 # Usage: etcd-token-drift.sh [-h|--help]
-# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily at
-# k3s_etcd_s3_cron_hour:k3s_etcd_s3_cron_minute. It reads the token and the stamp and changes no
-# state, so running it by hand is safe, but it pings Healthchecks.io. It reads the optional
-# healthchecks ping key from the unit's credential. Each run writes its verdict to
-# $TEXTFILE_DIR/etcd-snapshot-offbox.prom for node_exporter's textfile collector. Prometheus rules
-# in host-checks.yaml page the verdict through Alertmanager.
+# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily. It reads the token and
+# the stamp and changes no state, so running it by hand is safe, but it pings Healthchecks.io. It
+# reads the optional healthchecks ping key from the unit's credential. Each run writes its verdict
+# to $TEXTFILE_DIR/etcd-snapshot-offbox.prom for node_exporter's textfile collector. Prometheus
+# rules in host-checks.yaml page the verdict through Alertmanager.
 #
 # The check, the Healthchecks.io slug and the syslog tag keep the name etcd-snapshot-offbox, so no
 # rule or dead-man changes name. k3s's own schedule writes the off-box snapshots, and check 12 of
@@ -36,9 +35,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: a day plus an hour.
-# `k3s_daily_check_deadline_s` names it in defaults/main.yml.
-DEADLINE_S={{ k3s_daily_check_deadline_s }}
+DEADLINE_S={{ checks["etcd-snapshot-offbox"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # Off-site dead-man's switch; the key is a credential, not inlined, because this script is 0755.

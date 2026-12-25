@@ -149,14 +149,25 @@ Each host package installs `homelab-expected-checks.prom`, a static textfile wit
 reasons `HostCheckOverdue` is only a backstop. The list says which series should exist, so a file
 that is gone is noticed. It also carries the deadline, so a check that loses its own is noticed.
 
-A component names its checks under `checks:`, each with the timer that runs it, one `about:` line
-that both alerts print, its severity when that is `critical`, and `own_rule` when another alert
-judges its verdict. The `about:` line and the unit ship on a second series, `homelab_check_info`,
+A component names its checks under `checks:`, each with the timer that runs it, its schedule, one
+`about:` line that both alerts print, its severity when that is `critical`, and `own_rule` when
+another alert judges its verdict. The `about:` line and the unit ship on a second series, `homelab_check_info`,
 because a label of the first would become a label of the alert.
-`scripts/renderer/renderer_lib/host_checks.py` reads the deadline from the script or unit the timer
-starts, and lists a check only where the package enables the timer. An entry can also own the
-schedule and the deadline (`on_calendar`, `deadline_s`), which the component's timer and script
-then read; `hosts/components/loki-route-witness/component.yml` does.
+`scripts/renderer/renderer_lib/host_checks.py` lists a check only where the package enables the
+timer.
+
+That entry is the only place a listed check's schedule and deadline are written:
+
+- `on_calendar` is the timer's `OnCalendar=`. `every: <N>min` is for a timer that counts from its
+  last run instead.
+- `deadline_s` is the longest gap between two verdicts that is still normal. A schedule that
+  repeats every N minutes leaves it out and gets two periods plus 300 seconds, so one missed run
+  does not page.
+- When two checks share a timer, one entry holds both values and the other reads them.
+
+The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
+renderer writes the whole timer when the component ships no file for it. The render reads both
+values back from the packaged files, and fails when one differs from the entry.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 

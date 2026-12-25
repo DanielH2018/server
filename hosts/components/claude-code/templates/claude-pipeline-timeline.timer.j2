@@ -1,9 +1,9 @@
 [Unit]
-Description=Snapshot the per-PR pipeline timeline every {{ claude_code_pipeline_timeline_interval }}
+Description=Snapshot the per-PR pipeline timeline every {{ checks["claude-pipeline-timeline"].every }}
 
 [Timer]
 OnBootSec=15min
-OnUnitActiveSec={{ claude_code_pipeline_timeline_interval }}
+OnUnitActiveSec={{ checks["claude-pipeline-timeline"].every }}
 
 [Install]
 WantedBy=timers.target

@@ -6,10 +6,10 @@
 #        etcd-restore-drill-vm.sh --rehearse-suc --repo DIR --rendered DIR --expect upgrade|red
 #                                 [--guest-version VERSION] [--plan NAME]
 #        etcd-restore-drill-vm.sh --rehearse-bootstrap --repo DIR
-# With no arguments it is the monthly drill. homelab-etcd-restore-drill.service (schedule
-# etcd_drill_full_cron) runs it as root on daniel-server, and its output goes to the journal.
-# Running it by hand starts a real guest and a real
-# restore. Exit 0 = the drill passed; the evidence of each run is under LOG_ROOT/<utc-run-id>/.
+# With no arguments it is the monthly drill. homelab-etcd-restore-drill.service runs it as root on
+# daniel-server, and its output goes to the journal. Running it by hand starts a real guest and a
+# real restore. Exit 0 = the drill passed; the evidence of each run is under
+# LOG_ROOT/<utc-run-id>/.
 #
 # The drill itself is scripts/backup/etcd_restore_drill.sh, which restores the newest off-box
 # snapshot into a scratch data-dir and reads the object graph back. It cannot pass beside a live
@@ -147,10 +147,9 @@ FENCE_SERVICE_URL="{{ hypervisor_etcd_drill_fence_service_url }}"
 FENCE_VERDICT=not-checked
 TAG=etcd-restore-drill-vm
 # Two verdicts (drill, egress fence): the syslog tag is shared and a check file takes one verdict.
-# DEADLINE_S is the monthly cadence plus slack (etcd_drill_full_deadline_s).
 CHECK_DRILL=etcd-restore-drill-vm
 CHECK_FENCE=etcd-restore-drill-egress-fence
-DEADLINE_S={{ etcd_drill_full_deadline_s }}
+DEADLINE_S={{ checks["etcd-restore-drill-vm"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # DECIDED: a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer

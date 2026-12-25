@@ -4,7 +4,7 @@
 Description=Judge Renovate from its Dependency Dashboard (timer)
 
 [Timer]
-OnCalendar=*-*-* *:52:00
+OnCalendar={{ checks["renovate-running"].on_calendar }}
 Persistent=true
 
 [Install]

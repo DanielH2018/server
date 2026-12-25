@@ -207,7 +207,6 @@ def _render(
             str(dep) for dep in unit.get("depends") or [] if dep not in package.depends
         )
         _render_unit(package, directory, unit, host, inventory, withheld, lib)
-        add_checks(package, directory, unit)
     _render_maintainer_scripts(
         package, spec.get("maintainer_scripts") or [], host, inventory, withheld, lib
     )
@@ -400,6 +399,7 @@ def _render_unit(
         else:
             content = source.read_bytes()
         package.files[dst] = (content, mode)
+    add_checks(package, directory, ctx.get("checks", {}))
     package.add_handoff(units_before, legacy_before)
 
 

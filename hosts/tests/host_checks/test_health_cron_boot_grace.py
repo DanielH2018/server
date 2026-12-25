@@ -19,6 +19,7 @@ also the number `GRACE_S` is compared against above.
 import re
 
 from _helpers import REPO
+from _setup_render import component_check
 from _shell_render import rendered_names_for, rendered_shell_text
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -75,16 +76,13 @@ def test_guard_fails_open_when_the_clock_is_unreadable():
 def test_grace_is_shorter_than_the_cron_interval():
     # The dead-men's graces are sized for a single missed slot, which holds only while the guard
     # cannot span two.
-    for key in (
-        "k3s_longhorn_backup_health_cron_minute",
-        "k3s_disk_health_cron_minute",
-    ):
-        minute = K3S_DEFAULT_VALUES[key]
-        every = re.fullmatch(r"\*/(\d+)", minute)
-        assert every, f"{key}={minute} is not a `*/N` cadence"
-        step = int(every.group(1))
-        assert GRACE_S < step * 60, (
-            f"{key}={minute} is a {step * 60}s interval; a {GRACE_S}s grace can skip two slots"
+    for check in ("longhorn-backup-health", "disk-health"):
+        schedule = component_check("k3s-host-checks", check)["on_calendar"]
+        every = re.fullmatch(r"\*:00/(\d+)", schedule)
+        assert every, f"{check}: {schedule} does not repeat every N minutes"
+        period = int(every.group(1)) * 60
+        assert GRACE_S < period, (
+            f"{check} runs every {period}s; a {GRACE_S}s grace can skip two slots"
         )
 
 

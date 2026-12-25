@@ -7,14 +7,13 @@
 #
 # Usage: github-ruleset-drift [-h|--help]
 # Takes no arguments and changes nothing on GitHub. systemd timer
-# homelab-github-ruleset-drift.timer runs it as root once a day
-# (github_ruleset_drift_cron_hour and _minute), and again every 30 minutes while the last
-# run failed. It reads the live rulesets with the deploy user's gh login (anonymous when there is
-# none), compares them with the values rendered into this file, and records the verdict. Exit 0 =
-# no drift; exit 1 = drift or an unverifiable read. Each verdict goes to the journal under the
-# github-ruleset-drift tag and to $TEXTFILE_DIR/github-ruleset-drift.prom for node_exporter's
-# textfile collector (default /var/lib/node-exporter-textfile; a test points it elsewhere).
-# Prometheus's GitHubRulesetDrift and CheckNotReporting rules page from that file.
+# homelab-github-ruleset-drift.timer runs it as root once a day, and again every 30 minutes
+# while the last run failed. It reads the live rulesets with the deploy user's gh login (anonymous
+# when there is none), compares them with the values rendered into this file, and records the
+# verdict. Exit 0 = no drift; exit 1 = drift or an unverifiable read. Each verdict goes to the
+# journal under the github-ruleset-drift tag and to $TEXTFILE_DIR/github-ruleset-drift.prom for
+# node_exporter's textfile collector (default /var/lib/node-exporter-textfile; a test points it
+# elsewhere). Prometheus's GitHubRulesetDrift and CheckNotReporting rules page from that file.
 #
 # The ruleset is what stops an un-CI'd commit reaching master, and `promote` and checkout-sync
 # trust that: each reads the check runs for a master SHA and acts on a green verdict. An edit in
@@ -69,9 +68,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer fires daily (86400s), and the
-# extra hour is the margin each daily check keeps.
-DEADLINE_S=90000
+DEADLINE_S={{ checks["github-ruleset-drift"].deadline_s }}
 
 push() { # up|down msg
   echo "status=$1 $2" >&2

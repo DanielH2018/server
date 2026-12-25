@@ -101,8 +101,8 @@ not accepted on first connect.
   define`, never the live cluster, and never the name `daniel-server` for the agent: its
   kubelet would start every restored pod bound there, with real credentials.
 - **Mode (explicit + reversible):** `hypervisor_etcd_drill_armed` (`defaults/main.yml`, `true`)
-  gates the timer's enable link; `false` stops it at the next package version. The cadence, `etcd_drill_full_cron` in
-  `hosts/vars.yml`, also sizes the textfile verdicts' deadline.
+  gates the timer's enable link; `false` stops it at the next package version. The
+  `etcd-restore-drill-vm` entry in `component.yml` holds the cadence and both verdicts' deadline.
 - **Authoritative sources:** the snapshot listed in R2, daniel-server's own
   `/usr/local/bin/k3s`, and `K3S_TOKEN` from the k3s-agent unit's env file — a wrong token fails
   the restore loudly. Nothing rewrites that file on a joined agent, so after a deliberate
@@ -115,8 +115,7 @@ not accepted on first connect.
   agent guest's k3s journal — retained
   `hypervisor_etcd_drill_log_retention_days`, and the two textfile verdicts that alarm,
   `etcd-restore-drill-vm.prom` (the drill) and `etcd-restore-drill-egress-fence.prom` (the fence
-  leg) in node_exporter's textfile directory, with a deadline from
-  `etcd_drill_full_deadline_s`. `CheckFailed` and
+  leg) in node_exporter's textfile directory, with one deadline. `CheckFailed` and
   `CheckNotReporting` read them, and the run's
   `status=` and `fence=` syslog lines carry the messages.
 - **Next-run review:** read the last run's directory before changing the cadence or what ships

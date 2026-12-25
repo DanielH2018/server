@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
+# Usage: pi-wireguard-check [-h|--help]
 # Compares the backup VPN's config with the running wg0. Prints `match` or `differ` for each field
 # and never a value, and writes the verdict to pi-wireguard.prom in node_exporter's textfile
 # directory. homelab-pi-wireguard-check.timer runs it every 5 minutes. By hand, run it as root.
 set -uo pipefail
+case "${1:-}" in
+  -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+esac
 export LC_ALL=C
 conf=${WG_CONF:-/etc/wireguard/wg0.conf}
 # shellcheck source=/dev/null
@@ -31,6 +35,5 @@ compare "devices" \
     $1 == "AllowedIPs" { gsub(/, */, " ", $2); print key, psk, $2 }' "$conf" | sort)" \
   "$(join <(wg show wg0 preshared-keys | sort) <(wg show wg0 allowed-ips | sort))"
 
-# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-wireguard"].deadline_s }}
 write_check_textfile pi-wireguard "$ok" "$(date +%s)" "$DEADLINE_S" || echo "textfile write failed" >&2

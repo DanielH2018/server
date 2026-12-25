@@ -78,12 +78,6 @@ github_update_restriction_rulesets:
     rules: [creation, deletion, update]
     bypass: [RepositoryRole:5:always]
 
-# Daily, offset from the other daniel-box health crons. Rulesets change on a human cadence, and
-# the endpoint is rate-limited per source IP (60/hr unauthenticated, shared with renovate_notify),
-# so this is a safety net rather than a control loop.
-github_ruleset_drift_cron_hour: "6"
-github_ruleset_drift_cron_minute: "40"
-
 # Runner pods take any run's job, so every outside author's PR must wait for approval.
 github_fork_approval_policy: all_external_contributors
 
@@ -95,5 +89,3 @@ github_interaction_limit_repos:
   - DanielH2018/dotfiles
 github_interaction_limit: collaborators_only
 github_interaction_limit_expiry: six_months
-github_interaction_limit_cron_hour: "6"
-github_interaction_limit_cron_minute: "50"

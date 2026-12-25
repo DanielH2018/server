@@ -33,5 +33,5 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   echo "seed: homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
-CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ k3s_etcd_restore_drill_deadline_s }} \
+CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ checks["etcd-restore-drill-list-only"].deadline_s }} \
   || echo "seed: textfile write to ${TEXTFILE_DIR} failed" >&2

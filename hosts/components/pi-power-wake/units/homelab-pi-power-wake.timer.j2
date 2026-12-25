@@ -4,7 +4,7 @@
 Description=Watch every minute for mains coming back, to wake the k3s nodes
 
 [Timer]
-OnCalendar=*:*:30
+OnCalendar={{ checks["pi-power-wake"].on_calendar }}
 AccuracySec=5s
 
 [Install]

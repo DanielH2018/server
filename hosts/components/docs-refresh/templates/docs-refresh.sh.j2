@@ -90,9 +90,7 @@ FAILURE_LOGS_KEPT=5
 # The PUSH_ prefix is vestigial: nothing is pushed.
 PUSH_STATUS=down
 PUSH_MSG="docs-refresh exited without setting a status"
-# The longest legitimate gap between two textfile writes. The cron runs at 06:17 and 18:17, so
-# the gap is 12h (43200s), and the extra hour is the margin for a slow run.
-DEADLINE_S=46800
+DEADLINE_S={{ checks["docs-refresh"].deadline_s }}
 # Separate from PUSH_STATUS because a generator failure does not stop the run: the site is still
 # built and the surviving pages are still worth committing (see below). Without this flag the
 # successful publish at the end would overwrite the degradation and report a clean up.
