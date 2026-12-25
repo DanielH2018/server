@@ -70,7 +70,7 @@ def _quality_job(docs: list[dict]) -> dict:
 
 def test_lidarr_verify_passes_every_job_census_row(verify_docs) -> None:
     assert problems({"lidarr-verify": verify_docs}) == []
-    assert len(_jobs(verify_docs)) == 2
+    assert len(_jobs(verify_docs)) == 1
 
 
 def test_the_job_reads_the_key_lidarr_applies_and_the_declared_profiles(

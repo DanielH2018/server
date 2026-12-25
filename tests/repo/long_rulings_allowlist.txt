@@ -24,4 +24,4 @@ mkdocs.yml 1
 prek.toml 2
 pyproject.toml 3
 scripts/lib/k8s_role_callers.py 1
-scripts/renderer/builders/servarr.py 5
+scripts/renderer/builders/servarr.py 2

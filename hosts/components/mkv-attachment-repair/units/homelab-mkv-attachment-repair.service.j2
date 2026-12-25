@@ -1,10 +1,6 @@
 # Shipped by the mkv-attachment-repair component. Started by homelab-mkv-attachment-repair.timer.
 [Unit]
 Description=Rename mkv font attachments that jellyfin-ffmpeg refuses
-After=network-online.target homelab-secrets.service
-Wants=network-online.target homelab-secrets.service
-# Without its config the sweep repairs files and posts nothing.
-AssertPathExists=/etc/autofix-fake-remux/config.env
 
 [Service]
 SyslogLevel=notice

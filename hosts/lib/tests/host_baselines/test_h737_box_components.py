@@ -64,18 +64,16 @@ def test_the_mkv_repair_service_keeps_its_journal_tag_config_and_state(package):
     assert unit.rstrip().endswith(script)
     assert "SyslogIdentifier=mkv-attachment-repair\n" in unit
     assert "StateDirectory=autofix-fake-remux\n" in unit
-    assert "AssertPathExists=/etc/autofix-fake-remux/config.env\n" in unit
     assert package.policies["homelab-mkv-attachment-repair.service"] == "manual"
 
 
 def test_the_mkv_repair_reads_the_config_path_the_package_installs():
-    """The script skips a config that does not exist, so a wrong path posts nothing."""
+    """The script skips a config that does not exist, so a wrong path sweeps the wrong root."""
     component = COMPONENTS / "mkv-attachment-repair"
     spec = yaml.safe_load((component / "component.yml").read_text())
-    [output] = spec["outputs"]
-    assert output["keys"] == ["arr_discord_webhook_url"]
+    [config] = [f["dst"] for f in spec["files"] if f["dst"].endswith("config.env")]
     source = (component / "files/mkv_attachment_repair.py").read_text()
-    assert f'"{output["path"]}"' in source
+    assert f'"{config}"' in source
 
 
 def test_the_package_needs_the_media_tools(package):

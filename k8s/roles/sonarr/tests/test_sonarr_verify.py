@@ -93,7 +93,7 @@ def flipped(stubs) -> list[dict]:
 
 
 def _job(docs: list[dict]) -> dict:
-    """The verify Job; arr-notification's seed Job shares `sonarr-verify` with it."""
+    """The verify Job; the release profile's seed Job shares `sonarr-verify` with it."""
     (job,) = [
         doc
         for doc in docs

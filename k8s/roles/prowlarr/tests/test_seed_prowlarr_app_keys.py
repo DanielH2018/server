@@ -212,13 +212,12 @@ def test_prowlarr_verify_waits_on_every_app_whose_secret_the_job_reads(bundle):
 def _render_tree_copy(
     tree, stubs, rotate: str | None = None, edit_deployment: bool = False
 ) -> dict[str, list[dict]]:
-    """`_render` over a copy of the roles it reads and of the digest inputs.
+    """`_render` over a copy of the role and of the digest inputs.
 
     With `rotate`, that key is rotated in the copy first.
     With `edit_deployment`, prowlarr's Deployment renders another log level.
     """
-    for role in (TAG, "arr-notification"):
-        shutil.copytree(K8S_ROLES / role, tree / "k8s" / "roles" / role)
+    shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
     if edit_deployment:
         builder = tree / "k8s" / "roles" / TAG / BUILDER_FILE
         text = builder.read_text()

@@ -37,10 +37,7 @@ when both paths share one mount.
   revert can desync import/rename history from files left in place, recoverable by a library
   rescan.
 - **Its snapshot and rollout.** The `radarr-snapshot` Job takes the pre-apply snapshot, and
-  the Kustomization's `wait` holds the rollout. arr-notification's seed Job in
-  `radarr-verify` declares the Discord notification (*Notable*). The builder's two
-  `role_file` reads of arr-notification are what make radarr a caller of it in
-  `scripts/lib/k8s_role_callers.py:role_callers`.
+  the Kustomization's `wait` holds the rollout.
 
 ## Notable
 
@@ -49,10 +46,6 @@ when both paths share one mount.
   `k8s/roles/radarr/builder.py:ROLLOUT_TIMEOUT` is the one place that budget is written. Flux's
   `timeout` and the Deployment's `progressDeadlineSeconds` both read it — see
   `k8s/roles/sonarr/CLAUDE.md` for why the deadline has to move with the budget.
-- **`builder.py`'s `verify` writes arr-notification's seed Job.** The renderer emits it into
-  `radarr-verify`, which holds only that Job and its `radarr-verify` ServiceAccount. The Job's
-  pod carries `app: radarr-verify`, which radarr's `netpol_from` lists.
-  `k8s/roles/arr-notification/CLAUDE.md` has the Job's design.
 - **Radarr shows no login form to a LAN client, so Authelia is the login there.**
   `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
   The public name still asks for Radarr's login after Authelia.

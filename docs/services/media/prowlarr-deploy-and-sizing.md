@@ -68,10 +68,7 @@ works and the measurements behind flaresolverr's sizes.
   rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again.
   `verify_job`'s docstring carries the caller census, and `tests/test_prowlarr_verify.py` checks both
   fences against the pod.
-- **`scripts/renderer/builders/servarr.py:notification` declares the `Discord (health)` notification.**
-  It is arr-notification's seed Job (`k8s/roles/arr-notification/`), which writes the SOPS
-  `arr_discord_webhook_url` into the row on every rollout, with every trigger off. Prowlarr's
-  all-indexers-down error pages through `ArrHealthFailing` in
+- **Prowlarr's all-indexers-down error pages through `ArrHealthFailing`** in
   `k8s/roles/observability/files/rules/arr-apps.yaml` once it has lasted an hour.
 
 ## A 429 from Prowlarr's per-indexer API is Prowlarr's own failure backoff

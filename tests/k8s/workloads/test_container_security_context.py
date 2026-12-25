@@ -38,8 +38,6 @@ _UNCOVERED_ROLES = {
     "image-builder",
     # No manifest templates — each resolves a fact or drives kubectl/the Longhorn API directly.
     "volume-snapshot",
-    # Writes a row in the app's database: renders no manifest and starts no container.
-    "arr-notification",
     # Only upstream's vendored CRD file; starts no container.
     "traefik-crds",
     # Workloads are upstream's vendored longhorn.yaml, which the fleet guards do not read.

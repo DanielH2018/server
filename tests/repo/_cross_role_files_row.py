@@ -7,10 +7,6 @@ _SIDECAR_WHITELISTS = (
     "the CrowdSec agent sidecar loads the whitelists crowdsec's role owns, so a whitelist "
     "edit rolls this pod with crowdsec's"
 )
-_ARR_SEED = (
-    "arr-notification's seed Job runs in this app's verify, from arr-notification's script "
-    "and defaults"
-)
 
 BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     name="builders-read-another-roles-file-on-purpose",
@@ -36,10 +32,6 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     allow={
         "k8s/roles/authelia/builder.py": _SIDECAR_WHITELISTS,
         "k8s/roles/traefik/builder_lib/configs.py": _SIDECAR_WHITELISTS,
-        "k8s/roles/lidarr/builder.py": _ARR_SEED,
-        "k8s/roles/prowlarr/builder.py": _ARR_SEED,
-        "k8s/roles/radarr/builder.py": _ARR_SEED,
-        "k8s/roles/sonarr/builder.py": _ARR_SEED,
         "k8s/roles/slskd/builder.py": (
             "its WireGuard sidecar runs qbittorrent's netns reset, the one script both "
             "tunnelled pods share"

@@ -49,7 +49,6 @@ _KNOWN_CREDENTIAL_FIELDS = frozenset(
         "R2_S3_SECRET_KEY",
         "DISCORD_WEBHOOK_URL",
         "DISCORD_GITOPS_WEBHOOK_URL",
-        "DISCORD_ARR_WEBHOOK_URL",
         "SMTP_PASSWORD",
         "N8N_API_KEY",
         "SONARR_API_KEY",
