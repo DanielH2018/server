@@ -249,9 +249,9 @@ class Reviewed(NamedTuple):
     saved: str = ""
 
     def landed_since(self, landed: str) -> bool:
-        """Whether a landing whose log name carries the time `landed` ran after the record.
+        """Whether a landing whose log carries the time `landed` ran after the record.
 
-        Both are UTC to the second, and the two file names punctuate it differently.
+        Both are UTC to the second, and the two are punctuated differently.
         """
         return re.sub(r"\D", "", landed) > re.sub(r"\D", "", self.saved)
 

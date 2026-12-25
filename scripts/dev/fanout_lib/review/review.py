@@ -333,7 +333,8 @@ class Pipeline(BatchRun):
         Args:
             pr: the batch's PR URL.
             line: the `VERDICT:` line of the landing that stopped.
-            landed: the time in that landing's log name, "" when no landing has run.
+            landed: that landing's `resume.LandingLog.stamp`, "" when no landing has run or
+                its log holds no time.
 
         Returns:
             The report the unit writes to `report.json`, as `run_all` returns it.
@@ -343,7 +344,13 @@ class Pipeline(BatchRun):
         record.pr = pr
         reviewed = last_review(self.state_dir, self.batch)
         if reviewed.held and not reviewed.landed_since(landed):
-            why = "The resume ran nothing, because no landing is newer than this hold"
+            why = "The resume ran nothing, because " + (
+                "no landing is newer than this hold"
+                if landed
+                else "no landing's time was found to compare with this hold; if a person has "
+                "landed the PR since, rename that landing's log to "
+                "`land<pr>-<UTC start as YYYYMMDD-HHMMSS>.log` and name it with --log"
+            )
             report = needs_input(record, f"{reviewed.held} {why}")
             return {**report, RAN_NOTHING: True}
         try:
