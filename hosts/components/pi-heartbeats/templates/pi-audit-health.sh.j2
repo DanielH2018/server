@@ -14,8 +14,8 @@
 # the 128 MB log2ram tmpfs, and the packaged 50 MB threshold keeps the log silent for long
 # stretches with nothing reporting it. Only the log's age shows a suspended daemon.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiAuditFailed names a log that stays silent,
-# and PiAuditNotReporting fires when the verdict goes stale.
+# Prometheus reads the textfile. CheckFailed reports a log that stays silent,
+# and CheckNotReporting fires when the verdict goes stale.
 set -uo pipefail
 
 for arg in "$@"; do

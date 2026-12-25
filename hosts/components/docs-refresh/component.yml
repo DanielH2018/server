@@ -17,4 +17,6 @@ files:
 enable:
   homelab-docs-refresh.timer: timers.target
 checks:
-  docs-refresh: {timer: homelab-docs-refresh.timer}
+  docs-refresh:
+    timer: homelab-docs-refresh.timer
+    about: Regenerates the docs. Down means a generator, the site build, a commit hook or the publish failed, or an earlier PR is unlanded.

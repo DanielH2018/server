@@ -8,8 +8,8 @@
 # back at the version it found. Meanwhile it holds ~/.local/state/claude-update.lock, which a
 # fan-out batch waits for before it starts a session. It logs a `status=<up|down>` line under the
 # claude-update tag and writes claude-update.prom for node_exporter's textfile collector
-# (TEXTFILE_DIR, default /var/lib/node-exporter-textfile). Prometheus's ClaudeUpdateFailed and
-# ClaudeUpdateNotReporting rules page from that file.
+# (TEXTFILE_DIR, default /var/lib/node-exporter-textfile). Prometheus's CheckFailed and
+# CheckNotReporting rules page from that file.
 #
 # CLAUDE_UPDATE_AFTER names a host that updates first. With it set, this run updates only when a
 # Prometheus of CLAUDE_UPDATE_PROM_URLS (space-separated) holds a good claude-update run of that

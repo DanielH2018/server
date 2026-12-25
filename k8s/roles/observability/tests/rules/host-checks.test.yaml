@@ -6,7 +6,7 @@
 # `instance`, both the node name. promtool's `time()` is the eval time in seconds from 0, so a
 # fresh timestamp series reads 60 x the minute index (`0+60xN`), and a frozen one stays put.
 #
-# DiskHealthNotReporting fires with one of two label sets. Its first arm keeps the series'
+# IscsiSessionsNotReporting fires with one of two label sets. Its first arm keeps the series'
 # labels, `job` and `instance` included. Its absent_over_time arm carries only the equality
 # matchers' `check` and `origin`. HostUpdateStale's two arms differ the same way.
 #
@@ -19,12 +19,15 @@ rule_files:
   - ../../files/rules/host-checks.yaml
 evaluation_interval: 1m
 tests:
-  # The zero-series case: no input at all, so no disk-health series has existed for longer
-  # than the 1500s deadline. DiskHealthNotReporting fires through absent_over_time, and the
-  # rules that read a series stay quiet.
+  # The zero-series case: no input at all, so no iscsi-sessions series has existed for longer
+  # than its deadline. The two NotReporting rules fire through absent_over_time, and the rules
+  # that read a series stay quiet.
   - interval: 1m
     input_series: []
     alert_rule_test:
+      - eval_time: 26m
+        alertname: LonghornBackupHealthFailed
+        exp_alerts: []
       - eval_time: 26m
         alertname: ClaudeTriagePollNotReporting
         exp_alerts:
@@ -42,25 +45,6 @@ tests:
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
-      - eval_time: 26m
-        alertname: DiskHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the root disk check has stopped reporting.'
-              description: >-
-                No disk-health verdict newer than 25 minutes reached Prometheus from daniel-box's
-                textfile collector, so nothing is watching the root disk. Read the `daniel-box
-                disk health` cron and the `disk-health` syslog tag, then
-                /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
-      - eval_time: 26m
-        alertname: DiskHealthFailed
-        exp_alerts: []
       - eval_time: 26m
         alertname: TextfileCollectorError
         exp_alerts: []
@@ -105,166 +89,8 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x2 0x5'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x7'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x7'
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: DiskHealthFailed
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: DiskHealthFailed
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the root disk check is red.'
-              description: >-
-                disk-health.sh on daniel-box read the root filesystem above its threshold, or
-                df failed. Longhorn stops scheduling replicas on the node at 75%.
-                homelab_disk_root_used_ratio{check="disk-health"} holds the share it read, and
-                the `disk-health` syslog tag holds the run's message.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthfailed
-      - eval_time: 4m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x40'
-    alert_rule_test:
-      - eval_time: 24m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-      - eval_time: 26m
-        alertname: DiskHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the root disk check has stopped reporting.'
-              description: >-
-                No disk-health verdict newer than 25 minutes reached Prometheus from daniel-box's
-                textfile collector, so nothing is watching the root disk. Read the `daniel-box
-                disk health` cron and the `disk-health` syslog tag, then
-                /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
-
-  # The file is gone from minute 6, so the series goes stale while the exporter stays up. The
-  # absent_over_time arm fires once 1500s pass with no sample, after minute 30 and not
-  # before. The exporter-down group below differs from this one only in `up`, so this group
-  # is its control.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x5 stale'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x45'
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: DiskHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the root disk check has stopped reporting.'
-              description: >-
-                No disk-health verdict newer than 25 minutes reached Prometheus from daniel-box's
-                textfile collector, so nothing is watching the root disk. Read the `daniel-box
-                disk health` cron and the `disk-health` syslog tag, then
-                /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
-
-  # The exporter is down from minute 6: `up` reads 0 and the series is gone, as in the
-  # control above. The bridge's `targets` check pages the dead exporter, so the `unless`
-  # clause keeps DiskHealthNotReporting quiet past the point the control fires.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x5 stale'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x5 0x40'
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-
-  # The zero-series case: no input at all, so no k3s cron has written a verdict
-  # inside its deadline. Each NotReporting rule fires through absent_over_time, once the
-  # longest deadline (90000s) has passed. The Failed rules read a series and stay quiet.
-  - interval: 10m
-    input_series: []
-    alert_rule_test:
-      - eval_time: 26h
-        alertname: LonghornBackupHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: longhorn-backup-health
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the longhorn-backup-health check has stopped reporting.'
-              description: >-
-                Read the `longhorn-backup-health` syslog tag on daniel-box, then
-                /var/lib/node-exporter-textfile/longhorn-backup-health.prom. No verdict newer than
-                25 minutes reached Prometheus, so nothing watches the Longhorn backup plane.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthnotreporting
-      - eval_time: 26h
-        alertname: LonghornBackupHealthFailed
-        exp_alerts: []
-      - eval_time: 26h
-        alertname: EtcdSnapshotOffboxNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: etcd-snapshot-offbox
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the etcd-snapshot-offbox check has stopped reporting.'
-              description: >-
-                Read the `etcd-snapshot-offbox` syslog tag on daniel-box, then
-                /var/lib/node-exporter-textfile/etcd-snapshot-offbox.prom. No verdict newer than 25
-                hours reached Prometheus, so nothing compares the cluster token with its off-box
-                stamp.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdsnapshotoffboxnotreporting
-      - eval_time: 26h
-        alertname: EtcdSnapshotOffboxFailed
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
       - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x2 0x5'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x7'
-      - series: 'homelab_check_success{check="etcd-snapshot-offbox", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x2 0x5'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="etcd-snapshot-offbox", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x7'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x7'
     alert_rule_test:
@@ -289,33 +115,6 @@ tests:
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
-      - eval_time: 4m
-        alertname: LonghornBackupHealthNotReporting
-        exp_alerts: []
-      - eval_time: 2m
-        alertname: EtcdSnapshotOffboxFailed
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: EtcdSnapshotOffboxFailed
-        exp_alerts:
-          - exp_labels:
-              check: etcd-snapshot-offbox
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the cluster-token drift check is red.'
-              description: >-
-                etcd-token-drift.sh on daniel-box found the cluster token changed since the off-box
-                copy was stamped, or could not compare the two. `journalctl -t etcd-snapshot-offbox`
-                names which. Read docs/recovery/k3s-etcd-restore.md after it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
-      - eval_time: 4m
-        alertname: EtcdSnapshotOffboxNotReporting
-        exp_alerts: []
-
   # The backup check is red for tier-coverage from minute 1, and a second problem class,
   # etcd-s3, joins at minute 4. The second class opens a second alert, and the bare
   # success arm stays quiet while a detail series names the problem.
@@ -327,8 +126,6 @@ tests:
         values: '_ 1x7'
       - series: 'homelab_check_detail{check="longhorn-backup-health", detail="etcd-s3", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '_x3 1x4'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x7'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x7'
     alert_rule_test:
@@ -386,73 +183,6 @@ tests:
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
-
-  # The file stops being refreshed: node_exporter keeps serving the timestamp
-  # written at 0. The first arm fires once the timestamp is more than the deadline old, so
-  # longhorn-backup-health (1500s) fires between minutes 25 and 26.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x70'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x70'
-    alert_rule_test:
-      - eval_time: 24m
-        alertname: LonghornBackupHealthNotReporting
-        exp_alerts: []
-      - eval_time: 26m
-        alertname: LonghornBackupHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: longhorn-backup-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: critical
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the longhorn-backup-health check has stopped reporting.'
-              description: >-
-                Read the `longhorn-backup-health` syslog tag on daniel-box, then
-                /var/lib/node-exporter-textfile/longhorn-backup-health.prom. No verdict newer than
-                25 minutes reached Prometheus, so nothing watches the Longhorn backup plane.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthnotreporting
-
-  # The exporter is down from minute 0 and every file is gone, so the bridge's
-  # `targets` check pages the dead exporter and the `unless` clause keeps both
-  # NotReporting rules quiet past the point the zero-series case fires them.
-  - interval: 10m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x160'
-    alert_rule_test:
-      - eval_time: 26h
-        alertname: LonghornBackupHealthNotReporting
-        exp_alerts: []
-      - eval_time: 26h
-        alertname: EtcdSnapshotOffboxNotReporting
-        exp_alerts: []
-
-  # A bare absent() would fire at each stale minute; the absent_over_time arm stays quiet.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x4 stale 360+60x4 stale stale 780+60x10'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x23'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-      - eval_time: 11m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-      - eval_time: 12m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: DiskHealthNotReporting
-        exp_alerts: []
 
   - interval: 1m
     input_series:
@@ -803,13 +533,10 @@ tests:
   # daniel-box's NIC hangs at minute 3: eno1 keeps carrier and operstate, but the gateway stops
   # answering the pings bound to it, so the wired-gateway check reads 0. WiredGatewayUnreachable
   # is pending at 5 minutes and fires at 7, past its 3-minute hold. WiredLinkDown stays quiet.
-  # The check's timestamp keeps moving, so WiredGatewayCheckNotReporting stays quiet too.
   - interval: 1m
     input_series:
       - series: 'homelab_check_success{check="wired-gateway", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x2 0x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="wired-gateway", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x12'
       - series: 'node_network_carrier{device="eno1", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x12'
       - series: 'node_network_up{device="eno1", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -820,9 +547,6 @@ tests:
         exp_alerts: []
       - eval_time: 7m
         alertname: WiredLinkDown
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: WiredGatewayCheckNotReporting
         exp_alerts: []
       - eval_time: 7m
         alertname: WiredGatewayUnreachable
@@ -901,38 +625,6 @@ tests:
       - eval_time: 9m
         alertname: WiredGatewayUnreachable
         exp_alerts: []
-
-  # daniel-box's wired-gateway check stops writing at minute 2 while node_exporter stays up.
-  # Its timestamp is past the 180s deadline from minute 6, so WiredGatewayCheckNotReporting
-  # fires through the stale arm. daniel-server has never written the file, so its copy's
-  # absent arm stays quiet.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="wired-gateway", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0 60 120x10'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x12'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: WiredGatewayCheckNotReporting
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: WiredGatewayCheckNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: wired-gateway
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the wired gateway check has stopped reporting.'
-              description: >-
-                No wired-gateway verdict newer than 180s reached Prometheus from daniel-box, so
-                nothing reads whether the gateway answers over eno1. Read `systemctl status
-                homelab-wired-gateway.timer` and `journalctl -t wired-gateway` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewaychecknotreporting
 
   # A FREE session on daniel-server, beside a logged-in one on daniel-box. IscsiSessionStale
   # fires for the FREE one after its 15m `for:` and never for the logged-in one. Both nodes'
@@ -1030,143 +722,6 @@ tests:
       - eval_time: 6m
         alertname: IscsiSessionsNotReporting
         exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="sync-artifacts", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x30'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="sync-artifacts", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x30'
-      - series: 'homelab_check_success{check="claude-otel-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x30'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-otel-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x30'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: ArtifactsSyncFailed
-        exp_alerts:
-          - exp_labels:
-              check: sync-artifacts
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the peer artifact sync is failing.'
-              description: >-
-                sync-artifacts.sh has failed a peer for claude_code_artifacts_sync_alert_after_failures
-                consecutive runs, so that peer's artifacts are stale in the browser. Run `journalctl -t
-                sync-artifacts` on daniel-box for the peer and its streak, then ssh to the named peer.
-      - eval_time: 20m
-        alertname: OtlpDoorClosed
-        exp_alerts:
-          - exp_labels:
-              check: claude-otel-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the telemetry OTLP receiver on loopback refuses connections.'
-              description: >-
-                Claude Code cannot export telemetry even with every pod Ready, because the hostPort
-                DNAT is an iptables rule rather than a socket. Check the otel-collector DaemonSet pod
-                on daniel-box, then the portmap rule.
-      - eval_time: 20m
-        alertname: ArtifactsSyncNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: OtlpDoorNotReporting
-        exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="sync-artifacts", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x40'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="sync-artifacts", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
-      - series: 'homelab_check_success{check="claude-otel-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x40'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-otel-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x40'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x40'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: ArtifactsSyncNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: sync-artifacts
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations: &sync_not_reporting
-              summary: 'daniel-box: the peer artifact sync has stopped reporting.'
-              description: >-
-                No sync-artifacts verdict newer than 15 minutes reached Prometheus from
-                daniel-box, so the cron stopped, or a hung run holds its flock. Read the `Sync
-                peer Claude artifacts` cron and `journalctl -t sync-artifacts`, then
-                /var/lib/node-exporter-textfile/sync-artifacts.prom on the host.
-      - eval_time: 20m
-        alertname: OtlpDoorNotReporting
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: OtlpDoorNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-otel-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations: &otlp_not_reporting
-              summary: 'daniel-box: the telemetry OTLP-door check has stopped reporting.'
-              description: >-
-                No claude-otel-health verdict newer than 25 minutes reached Prometheus from
-                daniel-box, so nothing is watching the OTLP door. Read the `Claude Code
-                telemetry health` cron and `journalctl -t claude-otel-health`, then
-                /var/lib/node-exporter-textfile/claude-otel-health.prom on the host.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: ArtifactsSyncNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: sync-artifacts
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations: *sync_not_reporting
-      - eval_time: 30m
-        alertname: OtlpDoorNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-otel-health
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations: *otlp_not_reporting
-  # A dead node exporter is the `targets` check's page, so both NotReporting rules stay quiet.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: ArtifactsSyncNotReporting
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: OtlpDoorNotReporting
-        exp_alerts: []
-
   # daniel-box and daniel-pi write a fresh red aide-check verdict. AideCheckFailed fires for
   # daniel-box and not for daniel-pi, which schedules no AIDE scan, so a red verdict left from
   # before its timer went fires nothing.
@@ -1196,86 +751,7 @@ tests:
                 every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then
                 `sudo systemctl start homelab-aide-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x10'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x10'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1x10'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: AideCheckNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: aide-check
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly AIDE check has stopped reporting.'
-              description: >-
-                No aide-check verdict newer than 626400s reached Prometheus from daniel-box, so
-                nothing confirms the file-integrity scan still runs. Read the `Weekly AIDE file
-                integrity check` cron and `journalctl -t aide-check`, then
-                /var/lib/node-exporter-textfile/aide-check.prom on the host.
-          - exp_labels:
-              check: aide-check
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the weekly AIDE check has stopped reporting.'
-              description: >-
-                No aide-check verdict newer than 626400s reached Prometheus from daniel-server,
-                so nothing confirms the file-integrity scan still runs. Read the `Weekly AIDE
-                file integrity check` cron and `journalctl -t aide-check`, then
-                /var/lib/node-exporter-textfile/aide-check.prom on the host.
-
-  # daniel-server's rkhunter file holds a verdict taken 611000s before time 0, so the test runs
-  # minutes rather than a week. RkhunterScanNotReporting's first arm stays quiet at 10m
-  # (611600s old) and fires at 20m, past the 612000s deadline. The verdict was green, so
-  # RkhunterScanFailed stays quiet. The other two exporters read down, which keeps their hosts'
-  # absent arms out of the case.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x25'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0x25'
-      - series: 'homelab_check_success{check="rkhunter-check", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x25'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="rkhunter-check", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '-611000x25'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x25'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: RkhunterScanNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: RkhunterScanFailed
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: RkhunterScanNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: rkhunter-check
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the weekly rkhunter scan has stopped reporting.'
-              description: >-
-                No rkhunter-check verdict newer than 612000s reached Prometheus from
-                daniel-server, so nothing confirms the malware scan still runs. Read the `Weekly
-                rkhunter malware scan` cron and `journalctl -t rkhunter-check`, then
-                /var/lib/node-exporter-textfile/rkhunter-check.prom on the host.
-
-  # A check no per-check rule names stops writing at time 0 with a 600s deadline. HostCheckOverdue
+  # A check no host package lists stops writing at time 0 with a 600s deadline. HostCheckOverdue
   # crosses its own deadline series at 11m, holds pending through 12m and fires at 13m. A pod exporter's check with
   # the same origin and an older timestamp is pods.yaml's to page, so it never appears here.
   - interval: 1m
@@ -1419,87 +895,18 @@ tests:
                 then run `sudo systemctl start homelab-rkhunter-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
 
-  # The claude_code timers. Every check file stopped being refreshed at 0 while both
-  # exporters stay up. Each NotReporting rule stays quiet at its deadline and fires in the next
-  # minute: the three syncs at 2100s, the config render at 2700s, the lander at 3300s.
-  # claude-triage-poll crosses 660s at
-  # 12m and fires at 19m, after its 7m `for`. The two
-  # syncs that run on both hosts fire once per host. The absent_over_time arm is the
+  # The triage poll's file stopped being refreshed at 0 while the exporter stays up. The rule
+  # crosses 660s at 12m and fires at 19m, after its 7m `for`. The absent_over_time arm is the
   # zero-series case's.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-clone-sync", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-clone-sync", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-sync", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-sync", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-memory-sync", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-config-render", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-triage-poll", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-fanout-server-lander", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
-      # The daily snapshot's file was taken 171600s before time 0, so it is 174900s old at 55m.
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-pipeline-timeline", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '-171600x60'
-      # The agent's weekly sweep wrote its file 1210200s before time 0, so it is 1213500s old at 55m.
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-worktree-sweep", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x60'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-worktree-sweep", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '-1210200x60'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x60'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '1x60'
     alert_rule_test:
-      - eval_time: 55m
-        alertname: ClaudeWorktreeSweepNotReporting
-        exp_alerts: []
-      - eval_time: 56m
-        alertname: ClaudeWorktreeSweepNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-worktree-sweep
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the agent worktree sweep has stopped reporting.'
-              description: >-
-                No claude-worktree-sweep verdict newer than 1213500s from daniel-server, so the
-                agent's weekly worktree sweep has not completed a clean run. Read `journalctl -u
-                homelab-claude-worktree-sweep`. If you disabled the timer on purpose, delete
-                this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeworktreesweepnotreporting
-      - eval_time: 55m
-        alertname: ClaudePipelineTimelineNotReporting
-        exp_alerts: []
-      - eval_time: 56m
-        alertname: ClaudePipelineTimelineNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-pipeline-timeline
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the pipeline timeline snapshot has stopped reporting.'
-              description: >-
-                No claude-pipeline-timeline verdict newer than 174900s from daniel-box, so the
-                PR timeline snapshot is not running, and the journal inputs it saves rotate
-                after about ten days. Read `systemctl status
-                homelab-claude-pipeline-timeline.timer` and `journalctl -u
-                homelab-claude-pipeline-timeline`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudepipelinetimelinenotreporting
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
         exp_alerts: []
@@ -1522,143 +929,6 @@ tests:
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
-      - eval_time: 35m
-        alertname: ClaudeCloneSyncNotReporting
-        exp_alerts: []
-      - eval_time: 36m
-        alertname: ClaudeCloneSyncNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-clone-sync
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the agent clone sync has stopped reporting.'
-              description: >-
-                No claude-clone-sync verdict newer than 2100s from daniel-box, so the agent's
-                clone fast-forward has not completed a clean run. Read `systemctl status
-                claude-clone-sync.timer` and `journalctl -u claude-clone-sync`. If you disabled
-                the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeclonesyncnotreporting
-          - exp_labels:
-              check: claude-clone-sync
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the agent clone sync has stopped reporting.'
-              description: >-
-                No claude-clone-sync verdict newer than 2100s from daniel-server, so the agent's
-                clone fast-forward has not completed a clean run. Read `systemctl status
-                claude-clone-sync.timer` and `journalctl -u claude-clone-sync`. If you disabled
-                the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeclonesyncnotreporting
-      - eval_time: 35m
-        alertname: ClaudeDotfilesSyncNotReporting
-        exp_alerts: []
-      - eval_time: 36m
-        alertname: ClaudeDotfilesSyncNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-dotfiles-sync
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the agent dotfiles sync has stopped reporting.'
-              description: >-
-                No claude-dotfiles-sync verdict newer than 2100s from daniel-box, so the agent's
-                dotfiles apply has not completed a clean run. Read `systemctl status
-                claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`. If you
-                disabled the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilessyncnotreporting
-          - exp_labels:
-              check: claude-dotfiles-sync
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the agent dotfiles sync has stopped reporting.'
-              description: >-
-                No claude-dotfiles-sync verdict newer than 2100s from daniel-server, so the
-                agent's dotfiles apply has not completed a clean run. Read `systemctl status
-                claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`. If you
-                disabled the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilessyncnotreporting
-      - eval_time: 35m
-        alertname: ClaudeMemorySyncNotReporting
-        exp_alerts: []
-      - eval_time: 36m
-        alertname: ClaudeMemorySyncNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-memory-sync
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the Claude memory sync has stopped reporting.'
-              description: >-
-                No claude-memory-sync verdict newer than 2100s from daniel-box, so the memory
-                store copy to daniel-server has not completed a clean run. Read `systemctl
-                status homelab-claude-memory-sync.timer` and `journalctl -u
-                homelab-claude-memory-sync`. An empty MEMORY.md also skips the run.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudememorysyncnotreporting
-      - eval_time: 45m
-        alertname: ClaudeConfigRenderNotReporting
-        exp_alerts: []
-      - eval_time: 46m
-        alertname: ClaudeConfigRenderNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-config-render
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the unattended sessions'' config render has stopped reporting.'
-              description: >-
-                No claude-config-render verdict newer than 2700s from daniel-box, so the triage
-                and Renovate sessions keep reading the last published settings. Read `systemctl
-                status homelab-claude-config-render.timer` and `journalctl -t
-                claude-config-render`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeconfigrendernotreporting
-      - eval_time: 55m
-        alertname: ClaudeFanoutLanderNotReporting
-        exp_alerts: []
-      - eval_time: 56m
-        alertname: ClaudeFanoutLanderNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-fanout-server-lander
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the fan-out server lander has stopped reporting.'
-              description: >-
-                No claude-fanout-server-lander verdict newer than 3300s from daniel-box, so the
-                lander has not completed a clean run. Read `systemctl status
-                homelab-claude-fanout-server-lander.timer` and `journalctl -u
-                homelab-claude-fanout-server-lander`. If you disabled the timer on purpose,
-                delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudefanoutlandernotreporting
-
   # The triage poll's timer stopped after its clean run at 0, so the unit never fails. Its
   # pair is pending from 12m to 19m, and HostCheckOverdue skips the check while it is, so the
   # catch-all does not page at 14m. The pair fires at 19m and pages alone, as the
@@ -1778,335 +1048,6 @@ tests:
         alertname: ClaudeTriagePollNotReporting
         exp_alerts: []
 
-  # The weekly host-maintenance crons on daniel-box. Every check file holds a green verdict
-  # taken 611000s before time 0, so each NotReporting rule's first arm stays quiet at 10m
-  # (611600s old) and fires at 20m, past the 612000s deadline. The verdicts are green, so the
-  # Failed rules stay quiet.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x25'
-      - series: 'homelab_check_success{check="apt-autoremove", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x25'
-      - series: 'homelab_check_success{check="dpkg-purge", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x25'
-      - series: 'homelab_check_success{check="firmware-update", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x25'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="apt-autoremove", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '-611000x25'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="dpkg-purge", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '-611000x25'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="firmware-update", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '-611000x25'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: AptAutoremoveNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: AptAutoremoveFailed
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: DpkgPurgeNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: DpkgPurgeFailed
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: FirmwareUpdateNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: FirmwareUpdateFailed
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: AptAutoremoveNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: apt-autoremove
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly apt autoremove has stopped reporting.'
-              description: >-
-                No apt-autoremove verdict newer than 612000s reached Prometheus from daniel-box,
-                so nothing confirms the weekly apt autoremove still runs. Read the `Weekly apt
-                autoremove` cron and `journalctl -t apt-autoremove`, then
-                /var/lib/node-exporter-textfile/apt-autoremove.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aptautoremovenotreporting
-      - eval_time: 20m
-        alertname: DpkgPurgeNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: dpkg-purge
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: >-
-                daniel-box: the weekly dpkg purge of orphaned configs has stopped reporting.
-              description: >-
-                No dpkg-purge verdict newer than 612000s reached Prometheus from daniel-box, so
-                nothing confirms the weekly dpkg purge still runs. Read the `Weekly dpkg purge
-                orphaned configs` cron in root's crontab and `journalctl -t dpkg-purge`, then
-                /var/lib/node-exporter-textfile/dpkg-purge.prom on the host.
-      - eval_time: 20m
-        alertname: FirmwareUpdateNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: firmware-update
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly firmware update has stopped reporting.'
-              description: >-
-                No firmware-update verdict newer than 612000s reached Prometheus from
-                daniel-box, so nothing confirms the weekly firmware update still runs. Read the
-                `Weekly firmware update` cron in root's crontab and `journalctl -t fwupd-auto`,
-                then /var/lib/node-exporter-textfile/firmware-update.prom on the host.
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="apt-autoremove", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x10'
-      - series: 'homelab_check_success{check="dpkg-purge", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x10'
-      - series: 'homelab_check_success{check="firmware-update", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="apt-autoremove", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="dpkg-purge", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="firmware-update", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x10'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: AptAutoremoveFailed
-        exp_alerts:
-          - exp_labels:
-              check: apt-autoremove
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly apt autoremove failed.'
-              description: >-
-                host-maintenance.sh apt-autoremove on daniel-box wrote success 0:
-                apt-get autoremove exited non-zero. Read `journalctl -t
-                apt-autoremove` on daniel-box for the command's output.
-      - eval_time: 5m
-        alertname: DpkgPurgeFailed
-        exp_alerts:
-          - exp_labels:
-              check: dpkg-purge
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly dpkg purge of orphaned configs failed.'
-              description: >-
-                host-maintenance.sh dpkg-purge on daniel-box wrote success 0: the
-                dpkg purge of removed packages' configs exited non-zero. Read
-                `journalctl -t dpkg-purge` on daniel-box for the command's output.
-      - eval_time: 5m
-        alertname: FirmwareUpdateFailed
-        exp_alerts:
-          - exp_labels:
-              check: firmware-update
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the weekly firmware update failed.'
-              description: >-
-                host-maintenance.sh firmware-update on daniel-box wrote success 0:
-                fwupdmgr update exited with an error rather than 0 or 2 (nothing to
-                update). Read `journalctl -t fwupd-auto` on daniel-box for the
-                command's output.
-
-  # The guardrail audit pairs. Each host's verdict reads 0, so Failed fires. The files were
-  # last written at minute 0, so at 10m they are 600s old and NotReporting holds; at 20m they
-  # are 1200s old, past the 900s deadline, and it fires.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="claude-guardrail-audit", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-guardrail-audit", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x20'
-      - series: 'homelab_check_success{check="claude-guardrail-audit", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-guardrail-audit", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x20'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x20'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: ClaudeGuardrailAuditFailed
-        exp_alerts:
-          - exp_labels:
-              check: claude-guardrail-audit
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: >-
-                daniel-box: the audit watches on the Claude Code guardrail paths are not in place.
-              description: >-
-                claude-guardrail-audit on daniel-box ended with status=down: auditd is not
-                running, kernel auditing is off, or a guardrail path has no watch, so guardrail
-                writes leave no audit record. Run `journalctl -t claude-guardrail-audit` on
-                daniel-box, then `systemctl status auditd`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditfailed
-          - exp_labels:
-              check: claude-guardrail-audit
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: >-
-                daniel-server: the audit watches on the Claude Code guardrail paths are not in
-                place.
-              description: >-
-                claude-guardrail-audit on daniel-server ended with status=down: auditd is not
-                running, kernel auditing is off, or a guardrail path has no watch, so guardrail
-                writes leave no audit record. Run `journalctl -t claude-guardrail-audit` on
-                daniel-server, then `systemctl status auditd`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditfailed
-      - eval_time: 10m
-        alertname: ClaudeGuardrailAuditNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: ClaudeGuardrailAuditNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-guardrail-audit
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the guardrail audit check has stopped reporting.'
-              description: >-
-                No claude-guardrail-audit verdict newer than 15 minutes reached Prometheus from
-                daniel-box, so nothing reloads a watch an auditd restart dropped. Read
-                `systemctl status homelab-claude-guardrail-audit.timer` and `journalctl -t
-                claude-guardrail-audit`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditnotreporting
-          - exp_labels:
-              check: claude-guardrail-audit
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the guardrail audit check has stopped reporting.'
-              description: >-
-                No claude-guardrail-audit verdict newer than 15 minutes reached Prometheus from
-                daniel-server, so nothing reloads a watch an auditd restart dropped. Read
-                `systemctl status homelab-claude-guardrail-audit.timer` and `journalctl -t
-                claude-guardrail-audit`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditnotreporting
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="claude-guardrail-ack", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-guardrail-ack", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x20'
-      - series: 'homelab_check_success{check="claude-guardrail-ack", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-guardrail-ack", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x20'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x20'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: ClaudeGuardrailAckFailed
-        exp_alerts:
-          - exp_labels:
-              check: claude-guardrail-ack
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the guardrail change poster is failing.'
-              description: >-
-                claude-guardrail-ack on daniel-box ended with status=down: it could not read a guardrail
-                path, render the dotfiles, or deliver its Discord post. Until it clears, a change
-                to a hook or a settings file reaches nobody. Run `journalctl -t claude-guardrail-ack`
-                on daniel-box.
-          - exp_labels:
-              check: claude-guardrail-ack
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the guardrail change poster is failing.'
-              description: >-
-                claude-guardrail-ack on daniel-server ended with status=down: it could not read a guardrail
-                path, render the dotfiles, or deliver its Discord post. Until it clears, a change
-                to a hook or a settings file reaches nobody. Run `journalctl -t claude-guardrail-ack`
-                on daniel-server.
-      - eval_time: 10m
-        alertname: ClaudeGuardrailAckNotReporting
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: ClaudeGuardrailAckNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-guardrail-ack
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the guardrail change poster has stopped reporting.'
-              description: >-
-                No claude-guardrail-ack verdict newer than 15 minutes reached Prometheus from
-                daniel-box, so no guardrail change is being posted. Read `systemctl status
-                homelab-claude-guardrail-ack.timer` and `journalctl -t claude-guardrail-ack`,
-                then /var/lib/node-exporter-textfile/claude-guardrail-ack.prom.
-          - exp_labels:
-              check: claude-guardrail-ack
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the guardrail change poster has stopped reporting.'
-              description: >-
-                No claude-guardrail-ack verdict newer than 15 minutes reached Prometheus from
-                daniel-server, so no guardrail change is being posted. Read `systemctl status
-                homelab-claude-guardrail-ack.timer` and `journalctl -t claude-guardrail-ack`,
-                then /var/lib/node-exporter-textfile/claude-guardrail-ack.prom.
   # SystemdUnitsFailed: every host counts a failed unit from minute 0. The 10m `for`
   # holds the page through the 9th minute, and each failed unit fires its own alert at the 10th:
   # daniel-box's two units, daniel-server's escaped unit, and one unnamed alert for daniel-pi,
@@ -2121,16 +1062,10 @@ tests:
         values: '1x15'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x15'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x15'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x15'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0+60x15'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x15'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="nut-monitor.service"}'
         values: '1x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-pipeline-timeline.service"}'
@@ -2140,9 +1075,6 @@ tests:
     alert_rule_test:
       - eval_time: 9m
         alertname: SystemdUnitsFailed
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: SystemdUnitsNotReporting
         exp_alerts: []
       - eval_time: 10m
         alertname: SystemdUnitsFailed
@@ -2216,219 +1148,19 @@ tests:
         values: '1x20'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
     alert_rule_test:
-      - eval_time: 15m
-        alertname: SystemdUnitsNotReporting
-        exp_alerts: []
       - eval_time: 16m
         alertname: SystemdUnitsFailed
         exp_alerts: []
-      - eval_time: 16m
-        alertname: SystemdUnitsNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: systemd-units
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the failed-unit check has stopped reporting.'
-              description: >-
-                No systemd-units verdict newer than 900s reached Prometheus from daniel-box, so
-                nothing is counting its failed units. Read `systemctl status
-                homelab-systemd-units.timer` and `journalctl -t systemd-units` on daniel-box,
-                then /var/lib/node-exporter-textfile/systemd-units.prom.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x5'
-      - series: 'homelab_check_success{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x5'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x5'
-      - series: 'homelab_check_success{check="ucf-dist", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x5'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="ucf-dist", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0+60x5'
-    alert_rule_test:
-      - eval_time: 0m
-        alertname: UcfDistPending
-        exp_alerts:
-          - exp_labels:
-              check: ucf-dist
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: a new package config copy (*-dist) has waited more than a day.'
-              description: >-
-                An upgrade kept a locally edited config file and left the package's new version
-                beside it. Run `journalctl -t ucf-dist` on daniel-box for the paths, then merge
-                or replace each file and delete its dist copy; the runbook has the steps.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ucfdistpending
-  - interval: 10m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x20'
-      - series: 'homelab_check_success{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x20'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x20'
-    alert_rule_test:
-      - eval_time: 180m
-        alertname: UcfDistNotReporting
-        exp_alerts: []
-      - eval_time: 190m
-        alertname: UcfDistNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: ucf-dist
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the pending-config check has stopped reporting.'
-              description: >-
-                No ucf-dist verdict newer than 10800s reached Prometheus from daniel-box, so
-                nothing is counting its pending *.ucf-dist and *.dpkg-dist copies. Read `systemctl status
-                homelab-ucf-dist.timer` and `journalctl -t ucf-dist` on daniel-box, then
-                /var/lib/node-exporter-textfile/ucf-dist.prom.
-  # SystemdUnitsNotReporting's absent arm: daniel-box's file reports for 5 minutes and is gone,
-  # so the arm fires once 900s pass with no sample. daniel-server never wrote one, as before its
-  # package installs the timer, and its history guard keeps it quiet.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1x30'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x5'
-    alert_rule_test:
-      - eval_time: 19m
-        alertname: SystemdUnitsNotReporting
-        exp_alerts: []
-      - eval_time: 21m
-        alertname: SystemdUnitsNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: systemd-units
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the failed-unit check has stopped reporting.'
-              description: >-
-                No systemd-units verdict newer than 900s reached Prometheus from daniel-box, so
-                nothing is counting its failed units. Read `systemctl status
-                homelab-systemd-units.timer` and `journalctl -t systemd-units` on daniel-box,
-                then /var/lib/node-exporter-textfile/systemd-units.prom.
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="claude-dotfiles-mirror", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x45'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-mirror", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x45'
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x45'
-      - series: 'homelab_check_success{check="claude-dotfiles-mirror", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x45'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-mirror", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x45'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x45'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: ClaudeDotfilesMirrorFailed
-        exp_alerts:
-          - exp_labels:
-              check: claude-dotfiles-mirror
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the dotfiles root mirror refused a tag or could not fetch.'
-              description: >-
-                claude-dotfiles-mirror on daniel-box ended with status=down: it could not fetch
-                the repo, or the newest tag is unsigned, signed by another key, or does not
-                descend from the last verified tag. T2's config stays at the last verified tag.
-                Run `journalctl -t claude-dotfiles-mirror` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrorfailed
-          - exp_labels:
-              check: claude-dotfiles-mirror
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the dotfiles root mirror refused a tag or could not fetch.'
-              description: >-
-                claude-dotfiles-mirror on daniel-server ended with status=down: it could not
-                fetch the repo, or the newest tag is unsigned, signed by another key, or does
-                not descend from the last verified tag. T2's config stays at the last verified
-                tag. Run `journalctl -t claude-dotfiles-mirror` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrorfailed
-      - eval_time: 30m
-        alertname: ClaudeDotfilesMirrorNotReporting
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: ClaudeDotfilesMirrorNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: claude-dotfiles-mirror
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              severity: warning
-              service: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: the dotfiles root mirror has stopped reporting.'
-              description: >-
-                No claude-dotfiles-mirror verdict newer than 35 minutes reached Prometheus from
-                daniel-box, so no new dotfiles tag is being verified. Read `systemctl status
-                homelab-claude-dotfiles-mirror.timer` and `journalctl -t
-                claude-dotfiles-mirror`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
-          - exp_labels:
-              check: claude-dotfiles-mirror
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the dotfiles root mirror has stopped reporting.'
-              description: >-
-                No claude-dotfiles-mirror verdict newer than 35 minutes reached Prometheus from
-                daniel-server, so no new dotfiles tag is being verified. Read `systemctl status
-                homelab-claude-dotfiles-mirror.timer` and `journalctl -t
-                claude-dotfiles-mirror`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
   # KubeletShutdownLockMissing: the lock is missing from minute 0 and kubelet takes it at minute
   # 20. The 15m `for` holds the page through the 14th minute, and the next verdict of 1 resolves
-  # it with no silence. The check keeps writing, so NotReporting stays quiet.
+  # it with no silence.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '1x30'
       - series: 'homelab_check_success{check="kubelet-shutdown-lock", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x20 1x10'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0+60x30'
     alert_rule_test:
       - eval_time: 14m
         alertname: KubeletShutdownLockMissing
@@ -2456,111 +1188,6 @@ tests:
       - eval_time: 21m
         alertname: KubeletShutdownLockMissing
         exp_alerts: []
-      - eval_time: 25m
-        alertname: KubeletShutdownLockNotReporting
-        exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0+60x5 300x25'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: KubeletShutdownLockNotReporting
-        exp_alerts: []
-      - eval_time: 21m
-        alertname: KubeletShutdownLockNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: kubelet-shutdown-lock
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: 'daniel-server: the kubelet shutdown-lock check has stopped reporting.'
-              description: >-
-                No kubelet-shutdown-lock verdict newer than 900s reached Prometheus from
-                daniel-server, so nothing reads kubelet's shutdown lock. Read `systemctl status
-                homelab-kubelet-shutdown-lock.timer` and `journalctl -t kubelet-shutdown-lock`
-                on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlocknotreporting
-
-  - interval: 1h
-    input_series:
-      - series: 'homelab_check_success{check="checkout-sync", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x3 0x3'
-      - series: 'homelab_check_success{check="checkout-sync", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x6'
-    alert_rule_test:
-      - eval_time: 2h
-        alertname: CheckoutSyncFailed
-        exp_alerts: []
-      - eval_time: 4h
-        alertname: CheckoutSyncFailed
-        exp_alerts:
-          - exp_labels: {check: checkout-sync, instance: daniel-server, job: node, origin: daniel-server, severity: warning, service: daniel-server}
-            exp_annotations:
-              summary: 'daniel-server: the primary checkout sync is refusing to fast-forward.'
-              description: >-
-                homelab-checkout-sync on daniel-server refused its last run, so the primary
-                checkout is not following master. The homelab_checkout_sync_refused metric names
-                the reason; a dirty tree, an untracked file included, is the usual one. Read
-                `journalctl -t homelab-checkout-sync` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncfailed
-
-  - interval: 1h
-    input_series:
-      - series: 'homelab_check_last_run_timestamp_seconds{check="checkout-sync", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x4'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x4'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="checkout-sync", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+3600x4'
-    alert_rule_test:
-      - eval_time: 2h
-        alertname: CheckoutSyncNotReporting
-        exp_alerts: []
-      - eval_time: 3h
-        alertname: CheckoutSyncNotReporting
-        exp_alerts:
-          - exp_labels: {check: checkout-sync, instance: daniel-server, job: node, origin: daniel-server, severity: warning, service: daniel-server}
-            exp_annotations:
-              summary: 'daniel-server: the primary checkout sync has stopped reporting.'
-              description: >-
-                No checkout-sync verdict newer than 2 hours reached Prometheus from
-                daniel-server, so nothing confirms the primary checkout follows master. A fetch
-                that keeps failing writes no verdict. Read `journalctl -t homelab-checkout-sync`
-                on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
-
-  - interval: 1h
-    input_series: []
-    alert_rule_test:
-      - eval_time: 3h
-        alertname: CheckoutSyncNotReporting
-        exp_alerts:
-          - exp_labels: {check: checkout-sync, origin: daniel-box, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: the primary checkout sync has stopped reporting.'
-              description: >-
-                No checkout-sync verdict newer than 2 hours reached Prometheus from daniel-box,
-                so nothing confirms the primary checkout follows master. A fetch that keeps
-                failing writes no verdict. Read `journalctl -t homelab-checkout-sync` on
-                daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
-          - exp_labels: {check: checkout-sync, origin: daniel-server, severity: warning, service: daniel-server}
-            exp_annotations:
-              summary: 'daniel-server: the primary checkout sync has stopped reporting.'
-              description: >-
-                No checkout-sync verdict newer than 2 hours reached Prometheus from
-                daniel-server, so nothing confirms the primary checkout follows master. A fetch
-                that keeps failing writes no verdict. Read `journalctl -t homelab-checkout-sync`
-                on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
-
   # The dotfiles user timers. The check label is `<unit>@<user>`, so the `@.+` regex matches the
   # operator's `@ubuntu` and the agent's `@claude` alike, and the alert keeps the user's check
   # label. daniel-box's agent scan exits 1 and pages critical; daniel-server's operator scan exits
@@ -2768,3 +1395,269 @@ tests:
       - eval_time: 2m
         alertname: ClaudeTriageNotDiagnosing
         exp_alerts: []
+
+  # The daniel-pi verdicts that need a hold.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x40 1x10'
+    alert_rule_test:
+      - eval_time: 33m
+        alertname: PiWatchdogFailed
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: PiWatchdogFailed
+        exp_alerts:
+          - exp_labels: {check: pi-watchdog-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+            exp_annotations:
+              summary: 'daniel-pi: watchdog.service is not active.'
+              description: >-
+                watchdog.service on daniel-pi has not been active for 30 minutes, so only
+                wd_keepalive can feed the hardware watchdog, and its start can fail.
+                Run `sudo systemctl start watchdog` on daniel-pi.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
+      - eval_time: 46m
+        alertname: PiWatchdogFailed
+        exp_alerts: []
+
+  # An apply's stop, 8 minutes long, ends before the `for` does, so the rule never fires.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x7 1x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PiWatchdogFailed
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PiWatchdogFailed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x40 1x10'
+    alert_rule_test:
+      - eval_time: 33m
+        alertname: PiAuditFailed
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: PiAuditFailed
+        exp_alerts:
+          - exp_labels: {check: pi-audit-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+            exp_annotations:
+              summary: 'daniel-pi: auditd is not writing its log.'
+              description: >-
+                pi-audit-health on daniel-pi has read status=down for 30 minutes: auditd.service is not
+                active, or /var/log/audit/audit.log has had no write for an hour. Read
+                `df -m /var/log` on daniel-pi, then run `sudo systemctl restart auditd`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
+      - eval_time: 46m
+        alertname: PiAuditFailed
+        exp_alerts: []
+
+  # The cycles after a boot read the restored log's old mtime. They end before the `for` does, so
+  # the rule never fires.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x15 1x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: PiAuditFailed
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PiAuditFailed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-power-wake", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x40 1x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PiPowerWakeFailed
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PiPowerWakeFailed
+        exp_alerts:
+          - exp_labels: {check: pi-power-wake, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+            exp_annotations:
+              summary: 'daniel-pi: a server stays off after a power cut until someone turns it on.'
+              description: >-
+                pi-power-wake on daniel-pi cannot do its job, or did it and a server is still off. It holds
+                no hardware address, sent wakes that failed, or the device that shows mains is silent for
+                a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
+      - eval_time: 50m
+        alertname: PiPowerWakeFailed
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'homelab_power_wake_held_since_timestamp_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x60 3600x1500 0x10'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PiPowerWakeHeld
+        exp_alerts: []
+      - eval_time: 1500m
+        alertname: PiPowerWakeHeld
+        exp_alerts: []
+      - eval_time: 1501m
+        alertname: PiPowerWakeHeld
+        exp_alerts:
+          - exp_labels: {instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+            exp_annotations:
+              summary: 'daniel-pi: waking the servers has been on hold for a day.'
+              description: >-
+                /var/lib/pi-power-wake/do-not-wake was set more than a day ago, so the servers stay
+                off after a power cut. Once the planned work is over, run
+                `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakeheld
+      - eval_time: 1565m
+        alertname: PiPowerWakeHeld
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="pi-wireguard", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '1x3 0x5 1x5 0x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PiWireguardFailed
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: PiWireguardFailed
+        exp_alerts:
+          - exp_labels: {check: pi-wireguard, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+            exp_annotations:
+              summary: 'daniel-pi: the backup VPN is not running, or not on its own config.'
+              description: >-
+                wg0 on daniel-pi is missing, or its key, port or device list differs from the config,
+                so nobody can reach the LAN when the cluster's VPN is down. Run
+                `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
+                homelab-wireguard.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwireguardfailed
+
+  # Thirteen sessions in a row that landed nothing stay quiet, the fourteenth fires, and a landing
+  # clears it.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_renovate_agent_unlanded_sessions{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '13 14 0'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts:
+          - exp_labels:
+              escalate: "false"
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the renovate agent keeps running and lands no PR.'
+              description: >-
+                The newest 14 renovate agent sessions in a row landed no PR. Each run's Discord digest
+                says why every nomination failed. Fix that cause; the next PR the agent lands clears
+                this.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
+      - eval_time: 2m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'homelab_renovate_agent_unlanded_sessions{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '14'
+      - series: 'homelab_check_disarmed{check="renovate-agent", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: RenovateAgentLandsNothing
+        exp_alerts: []
+
+  # The two GitHub verdicts.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="github-ruleset-drift", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: GitHubRulesetDrift
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: GitHubRulesetDrift
+        exp_alerts:
+          - exp_labels: {check: github-ruleset-drift, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: 'github: the live rulesets no longer match the values the repo declares.'
+              description: >-
+                github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not
+                public, a ruleset differs from the github-checks defaults, or GitHub could not
+                be read. The `github-ruleset-drift` syslog tag names the ruleset and the
+                property. Revert an accidental change, otherwise update the defaults.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="github-interaction-limit", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: GitHubInteractionLimitNotArmed
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: GitHubInteractionLimitNotArmed
+        exp_alerts:
+          - exp_labels: {check: github-interaction-limit, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: the repo's interaction limit was not re-armed."
+              description: >-
+                github-interaction-limit.sh on daniel-box ended with status=down: gh is not
+                logged in for the deploy user, the PUT failed, or the readback did not match the
+                declared limit. Run `gh auth status` as the deploy user, then check the limit
+                in the repo settings.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubinteractionlimitnotarmed
+
+  # The two verdicts on Renovate.
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-running", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateStopped
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateStopped
+        exp_alerts:
+          - exp_labels: {check: renovate-running, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has stopped, so no dependency update is proposed."
+              description: >-
+                Renovate's Dependency Dashboard issue is missing, or nothing has updated it for more
+                than 8 days. Renovate rewrites it on every run, so updates, security fixes included,
+                have stopped with no other sign. Read `journalctl -u homelab-renovate-dashboard` on
+                daniel-box, then Renovate's own log.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatestopped
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-lookups", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateLookupsFailing
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateLookupsFailing
+        exp_alerts:
+          - exp_labels: {check: renovate-lookups, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has been unable to look up a dependency for 48 hours."
+              description: >-
+                The dependency gets no update and no PR until the lookup works. The check is also down
+                when the Dependency Dashboard has a layout it cannot read. Read
+                `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing

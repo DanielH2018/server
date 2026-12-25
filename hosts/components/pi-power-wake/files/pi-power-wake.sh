@@ -17,7 +17,7 @@
 #
 # Each host's record is /var/lib/pi-power-wake/<host>.state, on the SD card, and is written only
 # when it changes. The tick counters are in /run, so a reboot or a missed tick starts them again.
-# The metrics are in pi-power-wake.prom, which PiPowerWake* in pi-checks.yaml reads.
+# The metrics are in pi-power-wake.prom, which CheckFailed, CheckNotReporting and PiPowerWakeHeld read.
 # Exits 1 when a record cannot be written or a packet cannot be sent, and 2 on bad usage.
 set -uo pipefail
 

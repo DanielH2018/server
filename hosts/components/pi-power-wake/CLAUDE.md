@@ -37,8 +37,8 @@ again. This timer on daniel-pi wakes them over the LAN.
   recorded outage, a wake and a refused wake are each one warning line in the journal, which
   homelab-pi-journal-warnings ships to Loki.
 - **Next-run review:** after an outage, read `pi-power-wake status` on the Pi and the
-  `pi-power-wake` lines in the journal before you change a threshold. `PiPowerWakeFailed`,
-  `PiPowerWakeNotReporting` and `PiPowerWakeHeld` are the three alerts.
+  `pi-power-wake` lines in the journal before you change a threshold. `CheckFailed` and
+  `CheckNotReporting` for check `pi-power-wake`, and `PiPowerWakeHeld`, are the three alerts.
 
 ENFORCED: hosts/components/pi-power-wake/tests/test_pi_power_wake.py, which runs the script tick
 by tick, and hosts/lib/tests/components/test_pi_power_wake_component.py, which renders the package.

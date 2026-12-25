@@ -41,4 +41,7 @@ files:
 enable:
   homelab-aide-check.timer: timers.target
 checks:
-  aide-check: {timer: homelab-aide-check.timer}
+  aide-check:
+    timer: homelab-aide-check.timer
+    own_rule: AideCheckFailed
+    about: The weekly AIDE file-integrity scan. Down means an unexplained file change, an AIDE error or a held lock.

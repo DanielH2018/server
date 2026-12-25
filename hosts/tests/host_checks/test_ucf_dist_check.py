@@ -9,9 +9,6 @@ read the directory fails the check's own unit.
 
 EVERY HOST SHIPS AND ARMS THE TIMER.
 
-`test_rule_deadline_literals.py` holds the rules to one Pending and NotReporting pair per host,
-at the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_ucf_dist_check.py
 """
 

@@ -30,7 +30,7 @@ rebuilds the site, and publishes the diff through a PR that a detached landing m
   fails, the run publishes the rest and reads DOWN, and the alert names the container until a
   PR raises its request.
 - **Required evidence:** `status=<up|down> <msg>` in the log, and `docs-refresh.prom` in the
-  node_exporter textfile directory, which DocsRefreshFailed and DocsRefreshNotReporting read.
+  node_exporter textfile directory, which `CheckFailed` and `CheckNotReporting` read.
 - **Next-run review:** before adding a third staged path, check no prek hook matching it can fail
   on generator output. `docs/hosts/host-baseline-record.md`'s *The generated-docs refresh cron, in
   detail* has why, the `PUSH_STATUS` default and the `vale` exception.

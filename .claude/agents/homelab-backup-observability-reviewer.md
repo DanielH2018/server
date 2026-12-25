@@ -43,8 +43,8 @@ operator's time).
   the `k8s/roles/observability/` + `k8s/roles/loki-homelab/` roles. **Read monitor-bridge's CLAUDE.md and
   `check_table.py`, and grep the rules directory, FIRST** — most "missing monitor" findings
   already exist as a check or a rule.
-- **Silence is covered by deadmen, not by heartbeats:** each textfile producer has a
-  `<Check>NotReporting` rule, `BridgeCheckStale` pages a bridge row that stopped updating, and
+- **Silence is covered by deadmen, not by heartbeats:** `CheckNotReporting` pages each check a
+  host package lists, `BridgeCheckStale` pages a bridge row that stopped updating, and
   the bridge's `*_CONSECUTIVE` streaks and the rules' `for:` hold are the hysteresis. Rules
   without a `for:` (the WAN family in `bridge-exporter.yaml`) are deliberate; read the comment
   above the rule before flagging one. Prometheus and Alertmanager run in the cluster with no

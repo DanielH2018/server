@@ -20,4 +20,6 @@ outputs:
 enable:
   homelab-renovate-notify.timer: timers.target
 checks:
-  renovate-notify: {timer: homelab-renovate-notify.timer}
+  renovate-notify:
+    timer: homelab-renovate-notify.timer
+    about: The daily Renovate notifier. Only a clean run reports, and silence says nothing about Renovate itself.

@@ -11,7 +11,7 @@
 # it was not, and the verdict says down. Each verdict goes to the journal under the
 # github-interaction-limit tag and to $TEXTFILE_DIR/github-interaction-limit.prom for
 # node_exporter's textfile collector (default /var/lib/node-exporter-textfile; a test points it
-# elsewhere). Prometheus's GitHubInteractionLimitNotArmed and GitHubInteractionLimitNotReporting
+# elsewhere). Prometheus's GitHubInteractionLimitNotArmed and CheckNotReporting
 # rules page from that file.
 #
 # The interaction limit is the only lever GitHub offers that keeps a PUBLIC repo closed to
@@ -60,8 +60,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 }
 
 # The longest legitimate gap between two textfile writes: the timer fires daily (86400s), and the
-# extra hour is the margin the NotReporting rules keep.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
+# extra hour is the margin each daily check keeps.
 DEADLINE_S=90000
 
 push() { # up|down msg

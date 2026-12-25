@@ -16,9 +16,10 @@
   nothing written. The updater's hold stops every package install after a failed reconcile until `--clear-hold`.
 - **Required evidence, every run:** a `status=<up|down>` line tagged github-ruleset-drift or
   github-interaction-limit in the journal, and each check's .prom in node_exporter's textfile
-  directory, which the GitHub rules in observability's gitops-checks.yaml read. The Renovate check
-  logs `check=<name> status=<up|down>` for renovate-running and renovate-lookups, each with its own
-  .prom. A read of GitHub that fails writes neither, and four hours without one pages.
+  directory, which the GitHub and Renovate rules in observability's `rule-tables/host-checks.yaml`
+  and `CheckNotReporting` read. The Renovate check logs `check=<name> status=<up|down>` for
+  renovate-running and renovate-lookups, each with its own .prom. A read of GitHub that fails writes
+  neither, and four hours without one pages.
 - **Next-run review:** a ruleset or interaction-limit `down` that survives one rerun means the setting moved. Read the status line
   before you change defaults/main.yml: the declaration is reconciled only when the change on
   GitHub was deliberate.

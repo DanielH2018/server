@@ -13,7 +13,7 @@
   the `apt-mark hold` call, so the steady state changes nothing and takes no dpkg lock.
 - **Required evidence:** `journalctl -u homelab-log2ram-hold` on daniel-pi, and
   `apt-mark showhold` listing `log2ram`. An unplanned upgrade that got through still pages as
-  `PiSdHealthFailed`, because `/var/log` stops being a tmpfs.
+  `CheckFailed` for `pi-sd-health`, because `/var/log` stops being a tmpfs.
 - **Next-run review:** a failed run means `apt-mark` could not take the dpkg lock within 60
   seconds. The next boot or 05:05 run retries it. `docs/hosts/pi-host-tuning-record.md` has the
   planned-upgrade steps that lift the hold.

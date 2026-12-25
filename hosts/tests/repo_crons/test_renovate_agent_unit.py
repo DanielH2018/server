@@ -158,16 +158,14 @@ def test_arming_is_wired_in_both_directions() -> None:
 
 
 def test_the_disarmed_marker_follows_the_arm_flag_both_ways() -> None:
-    """RenovateAgentNotReporting goes quiet on the marker, so the marker must track the flag.
+    """RenovateAgentLandsNothing goes quiet on the marker, so the marker must track the flag.
 
     Disarming ships the series the rule's `unless` reads; arming drops the file from the package.
     """
-    rules = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
-    rule_file: dict = as_object(
-        yaml_fast.safe_load(rules.read_text()), "other-setup-checks.yaml"
-    )
+    rules = K8S_ROLES / "observability/files/rules/host-checks.yaml"
+    rule_file: dict = as_object(yaml_fast.safe_load(rules.read_text()), rules.name)
     [group] = rule_file["groups"]
-    [rule] = [r for r in group["rules"] if r["alert"] == "RenovateAgentNotReporting"]
+    [rule] = [r for r in group["rules"] if r["alert"] == "RenovateAgentLandsNothing"]
     [(metric, check)] = re.findall(
         r'unless on \(origin\) \((\w+)\{check="([^"]+)",origin="daniel-box"\} == 1\)',
         rule["expr"],

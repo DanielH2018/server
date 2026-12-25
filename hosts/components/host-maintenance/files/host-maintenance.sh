@@ -15,8 +15,8 @@
 #
 # WHY A WRAPPER. A cron that pipes its command straight into `logger` reports logger's exit
 # status and writes no textfile, so a job that failed every week, or stopped running, reads the
-# same as one that ran clean. The <job>NotReporting rules in
-# k8s/roles/observability/files/rules/host-checks.yaml read the file this writes.
+# same as one that ran clean. The CheckFailed and
+# CheckNotReporting rules read the file this writes.
 set -uo pipefail
 
 JOB="${1:-}"

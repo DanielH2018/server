@@ -2,16 +2,14 @@
 
 ADR-0026 records the decision. The UPS secondary watchdog, the
 mkv attachment repair's heartbeat, the etcd restore drill with its egress-fence leg, daniel-box's weekly
-list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
-`other-setup-checks.yaml` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
+list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which
+`CheckFailed`, `CheckNotReporting` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
 would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
 stamped time and the rendered deadline.
-
-The rule literals are pinned to the rendered deadlines in test_rule_deadline_literals.py.
 
 Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 """

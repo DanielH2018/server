@@ -6,8 +6,7 @@
 # minutes on both cluster nodes, and its enable link ships only while nut_host_watchdog_armed is
 # true. It reads /var/lib/homelab-secrets/etc/nut/upsmon.conf. Running it by hand needs root.
 # Each run writes its verdict to $TEXTFILE_DIR/ups-secondary-health.prom for node_exporter's
-# textfile collector, which UpsSecondaryFailed and UpsSecondaryNotReporting read
-# (other-setup-checks.yaml).
+# textfile collector, which CheckFailed and CheckNotReporting read.
 #
 # Answers the one question nothing else in this estate asks: can THIS host's upsmon still
 # reach upsd, right now?
@@ -51,8 +50,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# Two timer periods plus 300s; it renders from the timer's variable (test_rule_deadline_literals.py pins
-# the rules).
+# Two timer periods plus 300s; it renders from the timer's variable.
 DEADLINE_S={{ 2 * 60 * (nut_host_watchdog_interval_minutes | int) + 300 }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 

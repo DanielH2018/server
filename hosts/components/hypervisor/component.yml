@@ -42,5 +42,10 @@ outputs:
 enable:
   homelab-etcd-restore-drill.timer: {target: timers.target, when: hypervisor_etcd_drill_armed}
 checks:
-  etcd-restore-drill-vm: {timer: homelab-etcd-restore-drill.timer, severity: critical}
-  etcd-restore-drill-egress-fence: {timer: homelab-etcd-restore-drill.timer}
+  etcd-restore-drill-vm:
+    timer: homelab-etcd-restore-drill.timer
+    severity: critical
+    about: The monthly etcd restore drill. Down means a preflight, the fence, the restore or the agent join failed. Read /var/log/etcd-restore-drill.
+  etcd-restore-drill-egress-fence:
+    timer: homelab-etcd-restore-drill.timer
+    about: The etcd drill's fence leg. Down means a leak or an unmeasured range. Read egress-fence.log under /var/log/etcd-restore-drill.

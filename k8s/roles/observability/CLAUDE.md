@@ -44,7 +44,7 @@ Never write either mute interval as a literal; both derive from `estate/vars.yml
 ## One fault on every host is one message, so each grouping route nests the paging routes
 
 An alert stops at the first route it matches
-(`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_alone`).
+(`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts`).
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
@@ -66,10 +66,11 @@ Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
 Add the job to one rule in `files/rules/scrape-targets.yaml` and to its flapping twin
 (`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
 
-## `HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
+## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
 
-A new host check still gets its own `Failed`/`NotReporting` pair, and a `checks:` entry in its
-component (`hosts/tests/host_checks/test_expected_checks.py`)
+The entry sits in the check's component, with its timer and an `about:` line, and `CheckFailed` and
+`CheckNotReporting` then page the check. Give it a rule only for a hold, a label or a series those
+two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expected_checks.py`)
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`).
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named

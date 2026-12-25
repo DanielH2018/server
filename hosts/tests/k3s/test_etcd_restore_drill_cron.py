@@ -33,7 +33,7 @@ import re
 
 import pytest
 
-from _helpers import REPO, K8S_ROLES
+from _helpers import REPO
 from _helpers import load_defaults
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -42,7 +42,6 @@ from renderer.renderer_lib import host as host_mode
 
 
 DRILL = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
-PAGING_RULES = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
 VERDICT_CHECK = "etcd-restore-drill-list-only"
 SERVICE = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 TIMER = "homelab-etcd-restore-drill.timer"
@@ -172,19 +171,10 @@ def test_the_verdict_deadline_spans_one_weekly_run_and_no_more(package) -> None:
     )
 
 
-def test_the_scripts_decided_block_names_the_verdict_that_pages() -> None:
-    """The script's DECIDED block names the unit's verdict and the rules that page on it.
+def test_the_scripts_decided_block_names_the_verdict_that_pages(package) -> None:
+    """The script's DECIDED block names the check the package lists, and so the page.
 
     A stale reader named there is how the next reviewer re-derives a closed decision.
     """
-    header = DRILL.read_text()
-    rules = PAGING_RULES.read_text()
-    assert VERDICT_CHECK in header
-    for alert in (
-        "EtcdRestoreDrillListOnlyFailed",
-        "EtcdRestoreDrillListOnlyNotReporting",
-    ):
-        assert alert in header, f"the block must name {alert}"
-        assert f"alert: {alert}" in rules, (
-            f"the block names {alert}, which other-setup-checks.yaml does not define"
-        )
+    assert VERDICT_CHECK in DRILL.read_text()
+    assert package.checks[VERDICT_CHECK].own_rule is None
