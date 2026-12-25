@@ -459,8 +459,6 @@ containers_list:
         # The scrape fails if the exporter finds several UPSes and no `ups`.
         params:
           ups: ["{{ nut_ups_name | default('apc-ups') }}"]
-  - name: pi-peer-backup
-    weekly_backup_claims: {pi-peer-backup-data: 6}  # Sat
   - name: scrutiny
     weekly_backup_claims: {scrutiny-web-config: 6}  # Sat
     no_backup_claims:

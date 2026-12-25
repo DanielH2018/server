@@ -35,7 +35,6 @@ _REPLACED_WEEKLY = {
     "homelab/tft-assistant-keep": 3,
     "homelab/wg-easy-config": 4,
     "homelab/n8n-files": 5,
-    "homelab/pi-peer-backup-data": 6,
     "homelab/lidarr-backups": 6,
     "homelab/livesync-data": 0,
     "homelab/maintainerr-data": 1,
