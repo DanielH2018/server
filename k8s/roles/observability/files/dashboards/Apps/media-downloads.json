@@ -1,0 +1,169 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "What the media apps downloaded, imported, refused or repaired, newest first. The log lines are kept for 744 hours (31 days) in the homelab Loki, and the app problems for 30 days in Prometheus. A download that needs a person still alerts in Discord, through ArrQueueNeedsReview and ArrAutoBlockFailing.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "bf4q19tuivta8e"
+      },
+      "description": "autofix-bridge's actions, the downloads each app sent to qBittorrent, imports that failed or were blocked, and the mkv files whose font names were repaired. Sonarr and Radarr log no line for an import that worked; their own History pages list those.",
+      "gridPos": {
+        "h": 20,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "{container=\"autofix-bridge\"} !~ \"^OK  |^autofix-bridge starting\" | line_format \"autofix: {{ __line__ }}\"",
+          "maxLines": 1000,
+          "queryType": "range",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "{container=~\"sonarr|radarr|lidarr\"} |~ \"\\\\] (DownloadService: Report sent|CompletedDownloadService:|FailedDownloadService:|DownloadedEpisodesImportService:|DownloadedMovieImportService:)\" | regexp `\\] \\w+: (?P<what>.*)` | line_format \"{{ .container }}: {{ .what }}\"",
+          "maxLines": 1000,
+          "queryType": "range",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "{job=\"syslog\", program=\"mkv-attachment-repair\"} |~ \"[.]mkv|FAILED\" | regexp `mkv-attachment-repair\\[\\d+\\]: +(?:/.*/)?(?P<what>.*)` | line_format \"mkv repair: {{ .what }}\"",
+          "maxLines": 1000,
+          "queryType": "range",
+          "refId": "C"
+        }
+      ],
+      "title": "What happened",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Every error an app's own health page showed in the time range, with how many minutes it lasted.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "id": 2,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Minutes"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (arr, source, message) (count_over_time({__name__=~\"(sonarr|radarr|lidarr|prowlarr)_system_health_issues\", type=\"error\"}[$__range:1m]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "App problems in the range",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value": 3,
+              "arr": 0,
+              "message": 1,
+              "source": 2
+            },
+            "renameByName": {
+              "Value": "Minutes",
+              "arr": "App",
+              "message": "Problem",
+              "source": "Check"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "media"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Media downloads",
+  "uid": "media-downloads",
+  "version": 1
+}
