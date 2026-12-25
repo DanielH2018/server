@@ -27,7 +27,7 @@ reaches master (H3.11). A digest that differs from its pin fails the command.
 
 `scan-roots` and `placeholders` read the head render's named package roots (`package_roots.NAMED`).
 `scan-roots` runs `gitleaks dir` over each, `prove-scan` is that scan's red proof on the real
-binary, and `placeholders` fails on a `${key}` the root's SOPS file does not carry (H4.1c). The job
+binary, and `placeholders` fails on a `${key}` the root ships no secret for (H4.1c). The job
 runs them on every PR, ahead of its steps that stand down on an unchanged tree.
 
 `cases-changed` says whether a PR changes what the container cases depend on, beyond the

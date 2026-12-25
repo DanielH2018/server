@@ -73,7 +73,7 @@ templates and builder, and those reads are each app's only edge to this role
   the rendered Deployment (`ARR_DEPLOYMENT_DIGEST8` in
   `scripts/renderer/builders/servarr.py:notification`).
 - **The Job also reruns when `arr_discord_webhook_url` rotates.** Its spec embeds the
-  `cluster-vars.source` digest of that key (`ARR_WEBHOOK_DIGEST8`), so a rotation alone renames
+  ciphertext digest of that key (`ARR_WEBHOOK_DIGEST8`), so a rotation alone renames
   the Job and the seed writes the new URL into each app's database. The rendered
   `<app>-notification` Secret cannot carry the rotation, because its placeholder text does not
   move when the key does, and a test holds it

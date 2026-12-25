@@ -57,17 +57,14 @@ NO_POLICY = re.compile(r"\n *imagePullPolicy: Always")
 
 @pytest.fixture(scope="module")
 def out(tmp_path_factory):
-    root = tmp_path_factory.mktemp("images")
-    dotenv = root / "cluster-vars"
-    dotenv.write_text("x=ENC[AES256_GCM,data:eA==,type:str]\n")
+    out = tmp_path_factory.mktemp("images") / "out"
     code = homelab_render.cluster(
-        root / "out",
+        out,
         [*images.builder_roles(), "littlelink"],
         None,
-        cluster_file=dotenv,
     )
     assert code == RENDER_OK
-    return root / "out"
+    return out
 
 
 def _tags(out) -> dict[str, str]:
@@ -114,7 +111,7 @@ def test_a_render_of_every_target_builds_every_image():
     """A render without `--role` names `select_tags(None)`, which must hold every builder.
 
     A builder role that left the render targets would drop its context from the full render,
-    and from `cluster_vars.py` and `standalone_map.py`, which render the same tag set.
+    and from `cluster_use.py` and `standalone_map.py`, which render the same tag set.
     """
     keys = secret_store.names()
     built = images.render_images(

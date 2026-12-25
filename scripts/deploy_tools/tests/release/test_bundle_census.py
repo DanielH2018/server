@@ -1,7 +1,6 @@
 """`promote.py check-bundle`'s census against fixture bundles the bundle writer builds.
 
-Each fixture carries every shared kind the renderer writes, its `cluster-vars` copy holding
-`DOTENV`, fake ciphertext, rather than the tree's cluster file.
+Each fixture carries every shared kind the renderer writes.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_bundle_census.py
 """
@@ -31,7 +30,6 @@ from renderer.renderer_lib.placeholders import render_placeholders
 
 TIMEOUT = "600s"
 DEPLOYMENT = "kind: Deployment\nmetadata:\n  name: {name}\n"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 
 def _bundle(tmp_path, tags, deferring=(), kinds=()):
@@ -48,7 +46,7 @@ def _bundle(tmp_path, tags, deferring=(), kinds=()):
         }
         for name in [*tags, *(f"{tag}-deferred" for tag in deferring), *kinds]
     }
-    files = bundle_files(directories, {}, tags, TIMEOUT, DOTENV)
+    files = bundle_files(directories, {}, tags, TIMEOUT, {})
     for tag, held in directories.items():
         files |= {f"cluster/{tag}/{name}": text for name, text in held.items()}
     out = tmp_path / "out"
@@ -381,14 +379,11 @@ def test_a_rendered_verify_directory_passes_check_bundle_only_for_its_role(
     fails: a renderer that emitted `-verify` for that role would be refused.
     """
     roles = _verifying_role(tmp_path, "littlelink")
-    cluster_file = tmp_path / "cluster-vars.sops.env"
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         ["littlelink"],
         None,
-        cluster_file=cluster_file,
         render=lambda tags, keys: render_placeholders(tags, keys, roles=roles),
         vendored=roles,
     )

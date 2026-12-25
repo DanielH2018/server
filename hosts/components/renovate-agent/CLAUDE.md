@@ -29,8 +29,8 @@ The rule then fires until the next run writes a verdict.
 The component default is `false`, and `hosts/daniel-box/vars.yml` sets it `true`, so the
 agent runs daily on daniel-box. Arming it on another host is a decision with a spend attached and a blast radius — the
 lander deploys what the session picks — not a sign the component is unfinished. The session's
-own GitHub token and Claude credential are declared outputs, so `host_secrets.py check` fails a
-host file that lacks them; `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has the checklist.
+own GitHub token and Claude credential are declared outputs, so the render refuses the host's
+package while either has no file; `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has the checklist.
 
 **The session can neither push nor merge.** It runs as `renovate-agent`, with a read-only
 token, in its own clone, inside `homelab-renovate-agent-session.service`. The runner runs as

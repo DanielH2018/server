@@ -6,7 +6,7 @@ Run: uv run pytest scripts/lib/tests/k8s/test_role_files.py
 import jinja2
 import pytest
 
-from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, REPO
+from lib.repo_paths import K8S_ROLES, REPO
 from lib.role_files import repo_file_path
 from renderer.renderer_lib.environment import renderer_env
 
@@ -48,7 +48,6 @@ def test_a_repo_file_reads_from_the_repository_root(tree):
 
 def test_the_live_roles_resolve_the_live_repository_root():
     assert repo_file_path(K8S_ROLES / "crowdsec", "secrets") == REPO / "secrets"
-    assert CLUSTER_VARS_SOURCE.is_file()
 
 
 def test_a_render_with_no_role_path_is_refused(tree):

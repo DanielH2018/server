@@ -39,7 +39,7 @@ k8s/              # Render inputs for the k8s workloads   ← EDIT HERE
   vars.yml            # The cluster's facts: CIDRs, VIPs, namespaces
   templates/          # Shared Jinja partials the k8s roles include
 estate/           # vars.yml: facts every plane reads (domain, subnets, CI contexts)
-secrets/          # SOPS-encrypted secrets.yml, its .sops.yaml and the rotation register
+secrets/          # One SOPS-encrypted file per secret, the list of public keys and the rotation register
 tests/            # Tests over the roles, their renders and the deploy path
 hosts/            # Host packages and the setup plane each one ships
   components/         # Units, timers and scripts a host package installs; the Pi's
@@ -130,11 +130,11 @@ that no package can do is verified by
 
 ## Cross-cutting systems
 
-- **Secrets** — `secrets/secrets.yml`, encrypted with SOPS + age (`.sops.yaml`
-  auto-encrypts any YAML under `secrets/`). Decrypted at runtime via the
-  `community.sops` lookup. Edit with `sops secrets/secrets.yml`. **Never commit
-  plaintext secrets** — gitleaks runs pre-commit. The age private key is backed up
-  out-of-band (single point of recovery).
+- **Secrets** — one file per secret under `secrets/values/`, encrypted with SOPS + age to the
+  machines that read it. Flux decrypts the cluster's, and each host decrypts its own. Set one
+  with `uv run python scripts/secrets_mgmt/secret.py set <name>`. **Never commit plaintext
+  secrets** — gitleaks runs pre-commit. The recovery age key is backed up out-of-band (single
+  point of recovery).
 - **Observability** — the Prometheus / Grafana / Loki / Tempo stack runs in-cluster from
   `k8s/roles/observability/`, alongside `k8s/roles/loki-homelab/` (Loki + an Alloy
   DaemonSet) for homelab logs. Prometheus scrapes node-exporter / cAdvisor / Traefik /

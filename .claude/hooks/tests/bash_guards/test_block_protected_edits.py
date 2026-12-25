@@ -36,7 +36,7 @@ is_sops_encrypted = _mod.is_sops_encrypted
 find_repo_root = _mod.find_repo_root
 
 # Not hardcoded: the test must work in any checkout; a hardcoded path made `classify()` read a
-# nonexistent secrets.yml in CI.
+# nonexistent secret file in CI.
 REPO = str(REPO_PATH)
 
 
@@ -124,8 +124,8 @@ def test_nonexistent_file_does_not_crash():
 
 
 def test_blocks_the_real_secrets_file():
-    # integration: the repo's actual encrypted secrets file must be blocked.
-    assert classify("secrets/secrets.yml", REPO) is not None
+    # integration: one of the repo's actual encrypted secrets must be blocked.
+    assert classify("secrets/values/sonarr_api_key.sops.env", REPO) is not None
 
 
 # settings.json invokes the primary checkout's copy of the hook, so repo_root must come from the

@@ -155,8 +155,8 @@ def netns_reset_volume(app: str) -> Manifest:
 def mullvad_volume(app: str) -> Manifest:
     """The pod volume `<app>-mullvad`: the device key `<app>-mullvad` and the account.
 
-    DECIDED: both pods read qbittorrent's account Secret, not a copy. `cluster-vars.source`
-    files each SOPS key under one manifest, and both devices sit on the one Mullvad account.
+    DECIDED: both pods read qbittorrent's account Secret, not a copy, because both devices sit
+    on the one Mullvad account.
     """
     return {
         "name": f"{app}-mullvad",

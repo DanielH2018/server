@@ -509,8 +509,6 @@ ignore_names = [
   "assert_complete", "package_entry_points",
   # stdlib_only.py: test_stdlib_only.py's census of every no-venv module.
   "stdlib_only_set", "runtime_import",
-  # git_dates.py: test_departed_secrets_are_accounted_for.py over secrets.yml's history.
-  "historical_names", "undeclared_departures", "revived_departures",
   # kubectl.py: test_every_named_node_is_a_host_in_the_inventory.
   "RETIRED_CLUSTER_NODES",
   # secret_registry.py: the live-registry check in test_secret_registry.py.

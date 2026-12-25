@@ -2,30 +2,19 @@
 #
 # The first allowlist covers the SOPS-encrypted files. Every value in them is AES256-GCM
 # ciphertext — `ENC[AES256_GCM,data:...]`. The default rules occasionally false-positive on that
-# random base64 when it sits next to a suggestive key name (e.g.
-# `monitor_bridge_discord_push_token` tripped `discord-client-secret`). Scanning ciphertext only
-# ever yields false positives.
+# random base64 when it sits next to a suggestive key name: one holding `discord` and `token` trips
+# `discord-client-secret`. Scanning ciphertext only ever yields false positives.
 #
 # It is path-scoped to those files ONLY — every other file in the repo is scanned unchanged, so a
-# plaintext secret committed anywhere else still trips. A creation rule in secrets/.sops.yaml
-# applies only when `sops` itself encrypts, so it keeps nothing out of these paths. These guards
-# do, per path:
-#   - secrets/secrets.yml: the block-protected-edits hook denies an Edit or Write to a file
-#     carrying a SOPS MAC, and asks before a shell write to one, so the file is written only
-#     through `sops`.
-#   - the cluster file secrets/cluster-vars.sops.env: the same hook, which also knows the
-#     dotenv form's `sops_mac=` line; the `cluster-vars-ciphertext` pre-commit hook, which fails
-#     a plaintext value or a hand edit; and `cluster_vars.py check` in CI.
-#   - the per-host SOPS files secrets/hosts/<host>.sops.yaml (target slice H4): the
-#     pytest job's `host_secrets.py check`, which fails a value that is not an `ENC[` string
-#     and a key that drifts from `secrets.yml`. It reads no key. `host_secrets.py sync` is the
-#     only writer.
-#   - each secret's own file, secrets/values/<name>.sops.env or <name>.sops.bin, and its copy in
-#     a host package: the pytest job's `secret.py check`, which fails a value that is not an
-#     `ENC[` string and any second value beside it. `secret.py set` and `move` are the writers.
-#   - the publish job's copies of these under out/cluster/: `cluster_vars.py check
-#     --ciphertext-only` on exactly those files, ahead of its gitleaks step. That step loads
-#     this file with
+# plaintext secret committed anywhere else still trips. These guards keep plaintext out of them,
+# per path:
+#   - each secret's file, secrets/values/<name>.sops.env or <name>.sops.bin, and its copy in a
+#     host package: `secret.py check`, in the `secret-values` pre-commit hook and the pytest job,
+#     which fails a value that is not an `ENC[` string and any second value beside it.
+#     `secret.py set` is the writer. The block-protected-edits hook denies an Edit or Write to
+#     a file carrying a SOPS MAC, and asks before a shell write to one.
+#   - the publish job's copies of these under out/cluster/: `secret.py check` on exactly those
+#     files, ahead of its gitleaks step. That step loads this file with
 #     `--config .gitleaks.toml`. The rest of out/cluster/ is plaintext by design and stays
 #     scanned.
 # (A line/match-target regex on `ENC[AES256_GCM` works in `gitleaks detect` but not in the
@@ -35,24 +24,13 @@
 useDefault = true
 
 [[allowlists]]
-description = "SOPS (AES256-GCM) ciphertext files: secrets.yml, the cluster file, the per-host files, each secret's own file, and their publish copies"
+description = "SOPS (AES256-GCM) ciphertext files: each secret's own file, and its copies in the bundle and the host packages"
 paths = [
-  '''^secrets/secrets\.yml$''',
-  '''^secrets/cluster-vars\.sops\.env$''',
-  '''^secrets/hosts/[^/]+\.sops\.yaml$''',
   '''^secrets/values/[^/]+\.sops\.(env|bin)$''',
   '''^out/cluster/cluster-vars/[^/]+\.sops\.env$''',
   '''^out/cluster/[^/]+/[^/]+\.sops\.bin$''',
-  '''^usr/lib/homelab/secrets/[^/]+\.sops\.yaml$''',
   '''^usr/lib/homelab/secrets/values/[^/]+\.sops\.env$''',
 ]
-
-# `generic-api-key` fires on the digest beside a suggestive key name; the value is a digest of
-# tracked ciphertext, so a hit is a false positive by construction.
-[[allowlists]]
-description = "secrets/cluster-vars.source holds ciphertext digests keyed by secret name, never a credential"
-targetRules = ["generic-api-key"]
-paths = ['''^secrets/cluster-vars\.source$''']
 
 # `generic-api-key` reads the `api` in an `apis__<group>` key beside a 64-hex digest as a
 # credential; the values are digests of public files.

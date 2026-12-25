@@ -14,7 +14,7 @@ gate 4 is for.
 The gates, in the order the runbook gives them:
 
   1. The secret is registered `pinned` and is not a `source: record` key. The weekly cron
-     rotates `auto`-tier secrets unattended with a bare `sops set`, and that is exactly the
+     rotates `auto`-tier secrets unattended with a bare `secret.py set`, and that is exactly the
      swap that loses the data — a reclassified row would hand the cron this key.
   2. A snapshot of the anchored data was taken for THIS rotation: a `readyToUse` Longhorn
      snapshot of the `homelab/authelia-config` volume, not from a recurring job, younger than
@@ -84,7 +84,7 @@ DEPLOYMENT_ARGS = ("-n", WORKLOAD[0], "get", "deployment", WORKLOAD[1], "-o", "j
 
 
 def not_pinned(registry: Registry, secret: str = SECRET) -> list[str]:
-    """Why the registry row would let a bare `sops set` reach this secret, else nothing."""
+    """Why the registry row would let a bare `secret.py set` reach this secret, else nothing."""
     entry = registry.entries.get(secret)
     if entry is None:
         return [f"{secret} is not in the registry — run secret_rotation.py sync first"]

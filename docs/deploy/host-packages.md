@@ -107,9 +107,8 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
 - **A unit that cannot start yet.** A unit whose rendered outputs do not exist, or whose call
   fails, is added to `pending.json` and keeps its old hash in `applied.json`. The run exits 1,
   so the host holds. The next run tries it again.
-- **A package that ships `secrets-unit`.** The package holds the host's SOPS file and each
-  `secrets/values/` file whose name the host's tree names (`secret-rotation.md`, *A secret in
-  its own file*). The manifest then carries `secrets_inputs_sha256`. When it differs from
+- **A package that ships `secrets-unit`.** The package holds each `secrets/values/` file whose
+  name the host's tree names (`secret-rotation.md`, *How a secret is stored*). The manifest then carries `secrets_inputs_sha256`. When it differs from
   `applied.json`, or `homelab-secrets.service` is not active, reconcile runs a blocking
   `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
   that unit is active and every credential and output in `secrets.json` exists. A package
@@ -774,7 +773,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
    ([the break-glass scenario](../recovery/break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
    has the order). A new disk holds no local
    snapshot, so the restore reads R2. `homelab-secrets` renders
-   `/etc/rancher/k3s/etcd-s3.env` from the host's SOPS file, and the package links it there. Follow
+   `/etc/rancher/k3s/etcd-s3.env` from the host's secrets, and the package links it there. Follow
    *Restoring* in [the etcd restore doc](../recovery/k3s-etcd-restore.md), which also reads the config the
    package installed.
 1. **On a new cluster only**, move the CoreDNS marker aside before the first start. The package
@@ -1137,14 +1136,15 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     sudo ./bootstrap-host.sh <host> --until 3
     ```
 
-1. In `secrets/.sops.yaml`, add the creation rule for `^hosts/<host>\.sops\.yaml$` ahead of the
-   generic rule. Its keys are the host's printed key, daniel-box's key and the recovery key, in that
-   order. Adding a recipient is **operator-only**.
-1. **Operator-only**, when the tree names a credential for the host: write its SOPS file, and commit
-   the file. A host whose tree names no key needs no file.
+1. In `secrets/.sops.yaml`, add the printed key under `keys:`, as `<host>: <public key>`. The
+   operator approves each change to that file.
+1. **Operator-only**, when the tree names a secret for the host: add the host's key to that secret's
+   file, and commit the file. To list the files, run
+   `uv run python scripts/secrets_mgmt/secret.py check`, which names each one that lacks a reader's
+   key. A host whose tree names no secret skips this step.
 
     ```bash
-    cd /home/ubuntu/server && uv run python scripts/secrets_mgmt/host_secrets.py sync <host>
+    cd /home/ubuntu/server/secrets && sops rotate -i --add-age <host key> values/<name>.sops.env
     ```
 
 1. Add the host to every other set that names hosts:
@@ -1161,7 +1161,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
       generator renders the host's `HostReconcileFailed` rule, and every other host-plane rule
       whose selector takes it, from that entry.
 
-    `host_secrets.py check` finds the host from `hosts/<host>/package.yml`, so it takes no edit.
+    `secret.py check` finds the host from `hosts/<host>/package.yml`, so it takes no edit.
 
     A host outside the cluster also needs its metrics to reach Prometheus, because the updater's
     series are textfile metrics:
@@ -1199,7 +1199,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
    canary: a package that breaks daniel-box can stop the publish of its own fix.
 
 `hosts/lib/tests/host_lib/test_host_census.py` fails when a directory under `hosts/` is missing from `NAMED`,
-from both `CANARY_ORDER` and `NEVER_CANARY`, or from `HOSTS`, or has no creation rule of its own. It names the set. The `host_packages`
+from both `CANARY_ORDER` and `NEVER_CANARY`, or from `HOSTS`, or has no key in `secrets/.sops.yaml`. It names the set. The `host_packages`
 job builds a fixture host from step 1's file list, so the YAML block above stays one that renders.
 
 ## Upgrading a host's Ubuntu release

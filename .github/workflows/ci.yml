@@ -935,7 +935,7 @@ jobs:
               scripts/renderer/renderer_lib/bundle.py \
               scripts/renderer/renderer_lib/sops_entries.py \
               scripts/secrets_mgmt/secret.py \
-              scripts/secrets_mgmt/tests/_cluster_vars_fixture.py \
+              scripts/secrets_mgmt/tests/_secret_tree.py \
               scripts/secrets_mgmt/tests/_sops_type_proof.py \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/ci.yml; then

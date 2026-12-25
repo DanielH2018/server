@@ -188,7 +188,7 @@ def test_a_pr_that_is_not_the_batchs_own_clean_pr_never_lands(tmp_path, over):
         ".github/workflows/ci.yml",
         ".claude/settings.json",
         "hosts/components/claude-code/component.yml",
-        "secrets/secrets.yml",
+        "secrets/values/a_token.sops.env",
         "uv.lock",
     ],
 )

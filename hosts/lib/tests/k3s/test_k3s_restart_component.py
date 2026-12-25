@@ -19,40 +19,6 @@ from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_sources import lib_source
 
-# Every key the daniel-box package names: a credential outside secrets.yml fails the render.
-_KEYS = (
-    "k3s_readonly_token: x\n"
-    "k3s_dryrun_token: x\n"
-    "docs_refresh_push_token: x\n"
-    "homelab_eval_push_token: x\n"
-    "anthropic_api_key: x\n"
-    "secret_rotation_push_token: x\n"
-    "loki_route_witness_push_token: x\n"
-    "ups_secondary_push_token: x\n"
-    "nut_monitor_password: x\n"
-    "homelab_builder_github_token: x\n"
-    "discord_alert_webhook: x\n"
-    "claude_code_agent_gh_token: x\n"
-    "claude_code_triage_claude_oauth_token: x\n"
-    "authelia_agent_password: x\n"
-    "mqtt_agent_username: x\n"
-    "mqtt_agent_password: x\n"
-    "healthchecks_ping_key: x\n"
-    "games_panel_token: x\n"
-    "r2_access_key_id: x\n"
-    "r2_secret_access_key: x\n"
-    "r2_bucket: x\n"
-    "r2_account_id: x\n"
-    "wifi_ssid: x\n"
-    "wifi_password: x\n"
-    "renovate_agent_claude_oauth_token: x\n"
-    "renovate_agent_gh_token: x\n"
-    "renovate_agent_gh_read_token: x\n"
-    "arr_discord_webhook_url: x\n"
-    "sonarr_api_key: x\n"
-    "deploy_ui_proxy_key: x\n"
-)
-
 COMPONENT = REPO / "hosts/components/k3s-restart"
 SYSTEM = "/usr/lib/systemd/system/"
 SERVICE = f"{SYSTEM}homelab-k3s-restart.service"
@@ -60,12 +26,8 @@ TIMER = f"{SYSTEM}homelab-k3s-restart.timer"
 
 
 @pytest.fixture(scope="module")
-def package(tmp_path_factory):
-    root = tmp_path_factory.mktemp("box")
-    (root / "secrets.yml").write_text(_KEYS)
-    (root / "sops").mkdir()
-    (root / "sops/daniel-box.sops.yaml").write_text(_KEYS)
-    return host_mode.render_host("daniel-box", secrets_dir=root, sops_dir=root / "sops")
+def package():
+    return host_mode.render_host("daniel-box")
 
 
 def text(package, dst: str) -> str:
@@ -196,15 +158,7 @@ def test_a_daniel_box_package_without_the_link_leaves_the_updater_unarmed(tmp_pa
     spec = yaml.safe_load(spec_path.read_text())
     del spec["enable"]["homelab-updater.timer"]
     spec_path.write_text(yaml.safe_dump(spec))
-    (tmp_path / "secrets.yml").write_text(_KEYS)
-    (tmp_path / "sops").mkdir()
-    (tmp_path / "sops/daniel-box.sops.yaml").write_text(_KEYS)
 
-    unarmed = host_mode.render_host(
-        "daniel-box",
-        hosts,
-        secrets_dir=tmp_path,
-        sops_dir=tmp_path / "sops",
-    )
+    unarmed = host_mode.render_host("daniel-box", hosts)
 
     assert UPDATER_LINK not in unarmed.links

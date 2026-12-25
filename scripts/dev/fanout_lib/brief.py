@@ -169,7 +169,7 @@ def _issue_block(issue: Issue) -> str:
 
 APPLY_OWED = """### A verdict that leaves a change unapplied
 `needs-manual-apply` means the PR merged and a change is still owed a hand: a rotated secret,
-because `secrets/secrets.yml` derives no deploy tag. `land.sh` printed it after "it needs
+because something outside the repo holds a copy too. `land.sh` printed it after "it needs
 applying by hand". promote and Flux apply every k8s tag, and a host's updater applies its
 package, so `land.sh` starts no apply of its own. Read what is still pending:
 ```bash

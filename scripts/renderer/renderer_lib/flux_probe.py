@@ -284,7 +284,7 @@ def probe(
             flux_says = f"the CLI's build exited {result.returncode}"
         else:
             flux_says = f"the CLI publishes {'it whole' if whole else repr(published)}"
-        named = bool(breakages(_placement(case), {PLACEMENT_KEY: value}))
+        named = breakages(_placement(case), PLACEMENT_KEY, value) != []
         line = (
             f"placement {case} {value!r}: {flux_says}, breakages "
             f"{'names' if named else 'passes'} it"

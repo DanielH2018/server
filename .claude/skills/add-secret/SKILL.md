@@ -5,7 +5,7 @@ allowed-tools: Bash, Read, Edit
 disable-model-invocation: false
 ---
 
-Add a new secret end-to-end. `docs/deploy/secret-rotation.md`, *A secret in its own file*, says
+Add a new secret end-to-end. `docs/deploy/secret-rotation.md`, *How a secret is stored*, says
 what the file holds and who can open it. Run everything from the repo root (your worktree).
 
 **Never print or echo a secret value.** It must not land in the transcript, the shell
@@ -51,8 +51,7 @@ terminal rather than putting the value in a command you run.
      terminal, and pastes the value at the hidden prompt.
 
 5. **Check it.** `uv run python scripts/secrets_mgmt/secret.py check` must print
-   `secret check: clean`: the file is ciphertext, for exactly its readers. Do not run `git diff`
-   on the file, because its `diff=sops` driver decrypts before diffing.
+   `secret check: clean`: the file is ciphertext, for exactly its readers.
 
 6. **Register for rotation tracking:** `uv run python scripts/secrets_mgmt/secret_rotation.py sync` — this
    reconciles `secrets/secret_rotation.yml` (plaintext registry: names/tiers/dates, no values)

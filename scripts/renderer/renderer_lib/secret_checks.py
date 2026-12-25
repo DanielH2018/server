@@ -5,7 +5,7 @@
 key.
 
 1. `known-key`: in a directory that substitutes, every `${NAME}` that opens a Flux reference
-   names a key in `secrets/secrets.yml`.
+   names a secret.
 2. `no-bare-dollar-brace`: in a directory that substitutes, every `${` that opens a reference
    is a placeholder of pass 3, read as Flux reads it, each `$$` paired first. In every
    directory, no sentinel fragment remains.
@@ -230,7 +230,7 @@ def var_violations(
     """Every breach of rule 5: a secret key named in a Jinja string of a vars file.
 
     Args:
-        keys: The key names of `secrets/secrets.yml`.
+        keys: Every secret's name.
         var_files: The files to read, by default each role's defaults and every vars file.
         root: The directory a violation's file path is relative to.
     """

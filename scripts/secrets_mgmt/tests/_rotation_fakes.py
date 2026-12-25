@@ -7,9 +7,8 @@ Every fake appends `(name, args, kwargs)` to a shared `calls` list, which is how
 import datetime as dt
 from dataclasses import dataclass, field
 
-import yaml
-
-from lib.secret_store import VALUES_PATH
+from lib import secret_store
+from lib.role_paths import VALUES_PATH
 
 # Package-qualified: a bare `import rotation_tools` binds a SECOND module object in a pytest
 # session.
@@ -30,9 +29,9 @@ class Fakes:
     registry: dict = field(default_factory=lambda: {"entries": {}})
     names: list[str] = field(default_factory=list)
     today: dt.date = TODAY
-    # Newest-first (sha, "YYYY-MM-DD", {name: ciphertext}), one per commit touching the encrypted
-    # store.
-    history: list[tuple[str, str, dict[str, str]]] = field(default_factory=list)
+    # Newest-first (sha, "YYYY-MM-DD", name, text of its file before, and after), one per commit
+    # that modified a secret's file.
+    history: list[tuple[str, str, str, str, str]] = field(default_factory=list)
     git_error: BaseException | None = None
     shallow: bool = False
 
@@ -40,8 +39,12 @@ class Fakes:
 def build_tools(f: Fakes) -> tuple[RotationTools, list]:
     """A `RotationTools` answering from `f`, and the call record every fake appends to."""
     calls: list[tuple] = []
-    log = "\n".join("@%s %s" % (sha, day) for sha, day, _ in f.history)
-    blobs = {sha: values for sha, _, values in f.history}
+    log = ""
+    texts = {}
+    for sha, day, name, before, after in f.history:
+        path = f"{VALUES_PATH}{name}{secret_store.SUFFIX}"
+        log += f"@{sha} {day}\n\n{path}\n"
+        texts |= {f"{sha}^:{path}": before, f"{sha}:{path}": after}
 
     def git(*args: str) -> str:
         calls.append(("git", args, {}))
@@ -49,19 +52,12 @@ def build_tools(f: Fakes) -> tuple[RotationTools, list]:
             raise f.git_error
         if args == ("rev-parse", "--is-shallow-repository"):
             return "true\n" if f.shallow else "false\n"
-        # No secret in this history has its own file.
-        if VALUES_PATH in args:
-            return ""
         if args[0] == "log":
-            return log + "\n"
-        # A named AssertionError carrying the argv, the shape every sibling fake raises
-        # (`_findings_fakes.py`, `_land_fakes.py`, `_deploy_fakes.py`). A bare `KeyError`
-        # naming the sha alone would make an unscripted VERB — a `git rev-parse` a future
-        # caller adds — read as "that sha is not in this history" rather than "this call was
-        # never scripted", and the argv would never reach the report.
-        if args[0] != "show" or args[1].split(":", 1)[0] not in blobs:
-            raise AssertionError(f"unscripted git call: {args}")
-        return yaml.safe_dump(blobs[args[1].split(":", 1)[0]])
+            return log
+        if args[0] == "show" and args[1] in texts:
+            return texts[args[1]]
+        # The argv, so a call a caller adds does not read as a missing revision.
+        raise AssertionError(f"unscripted git call: {args}")
 
     def load_registry(*_args, **_kwargs) -> Registry:
         calls.append(("load_registry", (), {}))

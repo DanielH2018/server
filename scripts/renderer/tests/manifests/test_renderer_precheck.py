@@ -26,7 +26,6 @@ from lib.json_types import as_object, as_object_list
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
-    CLUSTER_VARS_FILE,
     SHARED_KINDS,
     bundle_files,
     reserved_tags,
@@ -37,7 +36,6 @@ from lib.tag_kinds import TAG_KINDS, split_kind
 from renderer.renderer_lib.ordering import Ordering, kustomization_edges
 from renderer.renderer_lib.placeholders import render_placeholders
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 TAG = "littlelink"
 PRECHECK = f"{TAG}-precheck"
 CHECK_BUILDER = """
@@ -120,14 +118,11 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     with (roles / TAG / "builder.py").open("a") as builder:
         builder.write(CHECK_BUILDER)
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         [TAG],
         None,
-        cluster_file=cluster_file,
         render=lambda tags, keys: render_placeholders(tags, keys, roles=roles),
         vendored=roles,
     )
@@ -159,7 +154,7 @@ CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 
 def _docs(ordering: Ordering, tags, directories) -> dict[str, dict]:
     """Every tag Kustomization `bundle_files` writes for `tags`, by name."""
-    files = bundle_files(directories, {}, tags, TIMEOUT, DOTENV, (), ordering)
+    files = bundle_files(directories, {}, tags, TIMEOUT, {}, (), ordering)
     parsed: list[dict] = [
         as_object(doc, f"{tag}.yaml")
         for tag in tags
@@ -217,7 +212,7 @@ def test_a_precheck_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():
 
 
 def test_a_precheck_kind_follows_its_tag_in_suffix_order():
-    files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
+    files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], TIMEOUT, {})
     pihole_docs: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
     )
@@ -242,7 +237,7 @@ def test_a_tag_ending_in_the_precheck_suffix_takes_a_reserved_name():
 
 def test_the_precheck_timeout_outlasts_its_guard_jobs_deadline():
     """The default sits below the guard's 420s, so only a timeout read from the Job passes."""
-    files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], "300s", DOTENV)
+    files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], "300s", {})
     parsed: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
     )
@@ -279,7 +274,7 @@ def test_a_revision_that_reruns_the_guard_counts_its_wait_in_verifys_timeout():
 
     def bundle(deadline: int) -> dict[str, str]:
         directories = _prechecking(deadline=deadline)
-        return bundle_files(directories, {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
+        return bundle_files(directories, {}, ["bento-pdf", "pihole"], TIMEOUT, {})
 
     old, new = bundle(420), bundle(480)
     parsed: list[dict] = [

@@ -1,13 +1,13 @@
-"""Tests for the repair commands scripts/secrets_mgmt/consumers.py prints.
+"""Tests for `tree_consumers` in scripts/secrets_mgmt/consumers.py, over fixture trees.
 
-`tests/k8s/workloads/test_secret_consumer_census.py` covers `tree_consumers` over the live tree.
+`tests/k8s/workloads/test_secret_consumer_census.py` covers it over the live tree.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_consumers.py
 """
 
 from pathlib import Path
 
-from secrets_mgmt.consumers import FLUX_PATH, consumer_commands, tree_consumers
+from secrets_mgmt.consumers import tree_consumers
 
 
 # DECIDED: no test here asserts a cross-host token is not badly overdue. One did, and on
@@ -27,15 +27,6 @@ def _repo_with_two_k8s_consumers(tmp_path: Path) -> str:
         template.parent.mkdir(parents=True)
         template.write_text(f"apiKey: {{{{ {_FIXTURE_SECRET} }}}}\n")
     return str(tmp_path)
-
-
-def test_consumer_commands_prints_the_flux_path_for_every_k8s_consumer(tmp_path):
-    commands = consumer_commands(
-        _FIXTURE_SECRET, repo=_repo_with_two_k8s_consumers(tmp_path)
-    )
-
-    assert commands == [FLUX_PATH % "bento-pdf", FLUX_PATH % "sonarr"]
-    assert "`uv run python scripts/secrets_mgmt/cluster_vars.py write`" in commands[0]
 
 
 def test_a_role_reading_only_a_longer_key_is_no_consumer(tmp_path):

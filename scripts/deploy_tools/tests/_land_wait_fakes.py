@@ -177,7 +177,7 @@ def substituting_promote_timeout() -> int:
         {"peanut": frozenset({"peanut_password"})},
         ["peanut"],
         "10m",
-        "x=ENC[y]\n",
+        {},
     )
     docs = vp.flux_kustomizations({p: t.encode() for p, t in files.items()})
     names = {d["metadata"]["name"] for d in docs}

@@ -37,8 +37,8 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   **A stored hash carries no `user:` prefix.** The builder writes each line as the username,
   a colon and the hash, with no transform on the hash, so a stored `mosquitto_passwd` line
   would render `user:user:$7$...` and fail that login.
-  `scripts/secrets_mgmt/cluster_vars.py:successor_refusals` refuses either hash when it holds
-  a colon, so `secret.py set` writes nothing, and names the key without the value.
+  `scripts/secrets_mgmt/value_rules.py:refusals` refuses either hash when it holds a colon, so
+  `secret.py set` writes nothing, and names the key without the value.
 - **The ACL denies every topic a user's block does not name.**
   `k8s/roles/mosquitto/builder.py:acl` gives the shared login `readwrite #`, which
   zigbee2mqtt and Home Assistant use. It gives the agent login only what
@@ -49,7 +49,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   (`k8s/roles/mosquitto/tests/test_mosquitto_acl.py::test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl`).
   The claude-code host component renders the agent's password into
   `/etc/homelab/mqtt-agent.json` on daniel-box and daniel-server, so a Claude session runs the
-  script without decrypting `secrets/secrets.yml`.
+  script without decrypting a secret's file.
 - **Why `Recreate` + its own PVC matters for the denylist:** a bad image swap can migrate
   broker state before the gate observes a fault.
 

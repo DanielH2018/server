@@ -2,16 +2,16 @@
 
 ## Autonomous-role contract (the audit only reads and reports; it changes no credential)
 
-- **Scope / exclusions:** the audit reads `secrets/secret_rotation.yml`, the key list of
-  `secrets/secrets.yml`, the `gh` token's auth status, and the
+- **Scope / exclusions:** the audit reads `secrets/secret_rotation.yml`, the file names under
+  `secrets/values/`, the `gh` token's auth status, and the
   off-site recovery kit's refresh stamp `secrets/recovery_kit.yml`. It writes only its journal lines and its two textfiles, and stages nothing.
 - **Mode (explicit and reversible):** the timer's and the boot unit's enable links in this package
   arm them. Dropping a link from a package version, or reverting this component, stops that unit
   on the install that drops it (reconcile's step 1).
   `systemctl stop homelab-secret-rotation-audit.timer` on daniel-box stops the audit until the
   next package install.
-- **Authoritative sources:** `secrets/secret_rotation.yml`, the key list of
-  `secrets/secrets.yml` and `secrets/recovery_kit.yml` in the primary checkout.
+- **Authoritative sources:** `secrets/secret_rotation.yml`, the file names under
+  `secrets/values/` and `secrets/recovery_kit.yml` in the primary checkout.
 - **Abort valves:** a run that cannot source the check library or enter the checkout exits 1
   before it reads anything. The audit changes no state, so it holds no lock.
 - **Required evidence, every run:** a `status=<up|down>` line tagged secret-rotation-audit in the

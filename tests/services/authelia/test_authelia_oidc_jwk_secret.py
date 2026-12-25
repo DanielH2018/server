@@ -7,8 +7,8 @@ PR 7 moved it out of authelia-config. Three things have to agree for the portal 
   the Deployment would mount a Secret no deploy wrote.
 - The Deployment's volume, mount and `X_AUTHELIA_CONFIG_FILTERS` follow the same lever.
 - With the filter on, Authelia runs Go templating over the whole configuration.yml, so a real
-  value holding `{{` would stop it starting. `cluster_vars.py write` refuses such a value, and
-  `scripts/secrets_mgmt/tests/test_cluster_vars_write.py` holds that refusal.
+  value holding `{{` would stop it starting. `secret.py set` refuses such a value
+  (`scripts/secrets_mgmt/value_rules.py`).
 """
 
 import pytest

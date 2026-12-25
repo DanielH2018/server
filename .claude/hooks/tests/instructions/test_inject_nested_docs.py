@@ -61,8 +61,8 @@ def repo(tmp_path, monkeypatch):
     (role / "templates").mkdir(parents=True)
     (role / "CLAUDE.md").write_text(ROLE_DOC)
     (role / "templates" / "deployment.yaml.j2").write_text("kind: Deployment\n")
-    (root / "secrets").mkdir()
-    (root / "secrets" / "secrets.yml").write_text("sops: {}\n")
+    (root / "secrets" / "values").mkdir(parents=True)
+    (root / "secrets" / "values" / "a.sops.env").write_text("sops_version=3\n")
     (root / "k8s" / "plain.txt").write_text("x\n")
     (root / ".claude" / "rules").mkdir(parents=True)
     (root / ".claude" / "rules" / "ansible.md").write_text(RULE)
@@ -111,7 +111,7 @@ def test_a_reading_rule_is_flagged_on_a_read(repo):
     (repo / ".claude" / "rules" / "secrets.md").write_text(
         '---\npaths:\n  - "secrets/**"\n---\n\n# Secrets body\n'
     )
-    _, chosen = _build(repo, "grep -c sops secrets/secrets.yml")
+    _, chosen = _build(repo, "grep -c sops secrets/values/a.sops.env")
     assert [d for d, _ in chosen] == [".claude/rules/secrets.md"]
 
 
@@ -146,7 +146,7 @@ def test_the_root_claude_md_is_never_injected(repo):
 
 
 def test_a_rule_glob_selects_its_rule_and_not_another_path(repo):
-    _, chosen = _build(repo, "sed -i s/a/b/ secrets/secrets.yml")
+    _, chosen = _build(repo, "sed -i s/a/b/ secrets/values/a.sops.env")
     assert [d for d, _ in chosen] == [".claude/rules/ansible.md"]
     assert _build(repo, "cat k8s/plain.txt", session="other") == ("", [])
 
@@ -377,7 +377,9 @@ def test_every_reading_rule_names_a_real_rule_file():
 
 def test_the_real_rules_globs_match_their_own_examples():
     root = _mod._checkout_root(_REPO)
-    assert ".claude/rules/secrets.md" in _mod.docs_for(root, "secrets/secrets.yml")
+    assert ".claude/rules/secrets.md" in _mod.docs_for(
+        root, "secrets/values/a.sops.env"
+    )
     assert ".claude/rules/k8s-templates.md" in _mod.docs_for(
         root, "k8s/roles/maintainerr/templates/deployment.yaml.j2"
     )

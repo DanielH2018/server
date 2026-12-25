@@ -3,8 +3,7 @@ id: "0030"
 title: The ansible/ tree is renamed for what it holds, after its installed readers accept both paths
 status: Accepted
 date: 2026-11-13
-governs:
-  - "scripts/secrets_mgmt/git_dates.py#DECIDED: kept, the walks cross the rename"
+governs: []
 ---
 
 # ADR-0030: The ansible/ tree is renamed for what it holds, after its installed readers accept both paths
@@ -21,6 +20,10 @@ accepts both paths and is installed.
 The operator confirmed the four names that installed code reads on 2026-11-13, after the PR
 that taught those readers both paths had installed. Step 2 settled the other rows of the table
 below.
+
+2026-12-24: `secrets.yml` and the walk over its history no longer exist
+([ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), so what this record says
+about reading that file at two paths is history.
 
 ## Context
 
@@ -146,9 +149,7 @@ tree. [#8372](https://github.com/DanielH2018/server/issues/8372) dropped that la
 
 ## Governs
 
-The `DECIDED:` marker on `PRE_RENAME_DIR` in `scripts/secrets_mgmt/git_dates.py` keeps the
-secret-rotation walk reading both paths. The tests that hold the installed readers to the new
-paths are `hosts/tests/claude_code/test_claude_lander.py`,
+The tests that hold the installed readers to the new paths are `hosts/tests/claude_code/test_claude_lander.py`,
 `hosts/components/renovate-agent/tests/test_land_renovate_pr.py`,
 `hosts/lib/tests/package_builder/test_host_package_builder_python.py` and
 `hosts/components/hypervisor/tests/test_suc_rehearsal.py`.

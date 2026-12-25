@@ -109,7 +109,7 @@ def render_context(
             defaults beneath ``all.yml``. A host_vars value of the same name therefore wins,
             which an ``overrides`` entry would not.
         withhold: Names removed from every layer before anything resolves. Host mode passes
-            the key names of ``secrets.yml``. Under a strict `undefined_cls`, a value that
+            every secret's name. Under a strict `undefined_cls`, a value that
             reads a withheld name is dropped too.
 
     Returns:

@@ -19,6 +19,7 @@ from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file
 from lib.render_guard import copy_host_files
 from lib.repo_paths import REPO
+from lib.secret_store import value_file
 from renderer.renderer_lib import host as host_mode
 
 REAL = REPO / "hosts" / "components" / "pi-compose"
@@ -105,12 +106,11 @@ class ComposeTree:
         self.scratch = tmp_path
         # The Pi's `compose_services`: None lists the fixture services, MISSING omits the key.
         self.listing = None
-        self.secrets = tmp_path / "secrets.yml"
-        self.sops_dir = tmp_path / "host-sops"
+        self.secrets = tmp_path / "secrets"
         self.component = self.root / "components" / "pi-compose"
-        self.secrets.write_text(yaml.safe_dump({name: "ENC[x]" for name in names}))
-        self.sops_dir.mkdir()
-        (self.sops_dir / "daniel-pi.sops.yaml").write_text("sops: {}\ndomain: ENC[x]\n")
+        (self.secrets / "values").mkdir(parents=True)
+        for name in names:
+            value_file(name, self.secrets).write_text(f"{name}=ENC[x]\n")
         (self.root / "lib").mkdir(parents=True)
         shutil.copy(SCRIPT, self.root / "lib" / "homelab-secrets")
         unit = self.root / "components" / "secrets-unit"
@@ -192,8 +192,7 @@ class ComposeTree:
             "daniel-pi",
             self.root,
             inventory=self.inventory(),
-            secrets_dir=self.secrets.parent,
-            sops_dir=self.sops_dir,
+            secrets_dir=self.secrets,
         )
 
 

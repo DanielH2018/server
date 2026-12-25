@@ -35,7 +35,7 @@ class Entry:
 
 @dataclass
 class Registry:
-    """Every registered secret, keyed by its name in secrets.yml.
+    """Every registered secret, keyed by its name.
 
     Attributes:
       entries: one `Entry` per secret name.

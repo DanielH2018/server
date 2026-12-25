@@ -86,7 +86,7 @@ def deploy_phase(ln: Landing) -> None:
     so nothing can apply it. A landing whose PR moves the bundle, or changes code the promotion
     runs, then waits on the promotion, and land-wait's changed set names the tags the gate
     reads. Any other PR, or one whose changed set names no tag, ends in `no_tag_outcome`. A
-    plane it also carries, such as the rotation note for `secrets.yml`, is reported by the
+    plane it also carries, such as the note for a rotated secret, is reported by the
     health step after a settled wait, and by `wait_on_promotion` when the wait ends the landing.
     """
     if ln.needs_diff:

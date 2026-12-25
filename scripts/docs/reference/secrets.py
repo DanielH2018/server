@@ -2,7 +2,7 @@
 """Generate docs/reference/secrets.md — the secret ROTATION REGISTRY, never any value.
 
 WHAT THIS READS. secrets/secret_rotation.yml only. That file is plaintext on purpose and
-holds names, tiers and dates — no values. It never reads secrets/secrets.yml and never
+holds names, tiers and dates — no values. It never reads secrets/values/ and never
 invokes the decryption tool, because this page is committed and browsable behind SSO: a
 generator able to read plaintext secrets is one bug away from publishing them.
 
@@ -37,7 +37,7 @@ REGISTRY = SECRETS / "secret_rotation.yml"
 
 # What each tier means for an operator. The registry stores the tier name only.
 TIER_NOTES = {
-    "assisted": "needs a human to mint the new value in the app, then `sops set` it",
+    "assisted": "needs a human to mint the new value in the app, then `secret.py set` it",
     "internal": "no reminder: no provider issued it, and nothing accepts it from the internet "
     "without Authelia. Rotate it when it leaks",
     "external": "lives in a third-party system; rotate there first",

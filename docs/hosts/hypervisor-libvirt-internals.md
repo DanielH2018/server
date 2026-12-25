@@ -79,9 +79,6 @@ that an unmeasured fence does not read as a held one, and at the monitor layer i
   decision: critical is exactly the email tier here. The fatal half already escalates through
   the drill's check, so what is unique to this one is a probe whose target moved — a
   maintenance fault, not a page.
-- Both drill push tokens, `etcd_drill_full_push_token` and `etcd_drill_fence_push_token`, stopped
-  being read at M6 batch B4's Cutover-2, which retired their env file on daniel-server with an
-  `absent` task. B4's token PR retired both keys a week later.
 
 The two cluster targets carry a host-side control leg. Without it a probe against an address
 that no longer answers would pass forever. The pod IP is discovered from `ip neigh show dev cni0`,

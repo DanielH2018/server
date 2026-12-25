@@ -1060,7 +1060,7 @@ A first run on an empty registry has two costs:
   the second run's commit does not wait for the next merge (*Publishing and promotion*).
 
 **A serial commit deploys alone.** A serial commit changes the role of a forward-only pin,
-the `flux` role, `cluster-vars`, a secret's own file or the service list
+the `flux` role, a secret's file or the service list
 (`scripts/deploy_tools/promote_lib/serial.py:is_serial`). Its failure is hard to undo or reaches
 every service, so its verdict covers no other change:
 
@@ -1442,8 +1442,7 @@ The build step passes each published tag to the renderer with `--role` and no
 publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
 `homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
 without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
-and no tag, so the first decryption of the cluster file gets a revision of its own. Both
-branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
+and no tag. Both branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
 
 The bundle's own steps are the composite action `.github/actions/render-bundle`. It renders the
 bundle with each ref pinned at its digest (`--image-digests`), checks it, scans it and uploads
@@ -1465,7 +1464,7 @@ The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.
 
-After the census, the step `ciphertext` runs `cluster_vars.py check --ciphertext-only` on
+After the census, the step `ciphertext` runs `secret.py check <file>…` on
 every `*.sops.*` file under `out/cluster/`, and fails when it finds none. `.gitleaks.toml`
 skips those copies, so this check stands in for the scan there. The same test fails the
 workflow when the step is missing or runs after gitleaks.
@@ -1600,12 +1599,12 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
-  name to the `secrets/secrets.yml` keys it holds, because the render the value hashes does
+  name to the secrets it holds, because the render the value hashes does
   not include that Secret.
 - **The value is per workload.** It is one SHA-256 over the ConfigMaps and Secrets
   that the workload's own pod template names through `envFrom`, `env[].valueFrom` or
-  `volumes`, each re-serialised in canonical form. It also covers the `.source` digest of
-  every secret key those objects reference, a ConfigMap's included: traefik's static
+  `volumes`, each re-serialised in canonical form. It also covers the ciphertext digest of
+  every secret those objects reference, a ConfigMap's included: traefik's static
   ConfigMap holds `${email}`, whose text does not move when the key rotates. A YAML comment
   edit moves nothing, and a rotated key moves the value of each workload that reads it, in
   the revision that carries its new ciphertext.
@@ -1615,7 +1614,7 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   never its own stub output.
 - **A workload that names no ConfigMap or Secret gets no annotation.** bento-pdf's is one.
 - **The render refuses** a `NO_RESTART` name that is no rendered Deployment, DaemonSet or
-  StatefulSet, and a Secret key that `.source` does not record. Either would leave a workload
+  StatefulSet, and a secret that has no file. Either would leave a workload
   that a rotation never rolls.
 
 The stamp inserts one block of lines at the place the YAML parser marks, and keeps every other
@@ -1677,19 +1676,18 @@ census fails a bundle that lacks either. Each member needs a footprint rule in
 `cluster-vars` delivers the Secret `homelab-cluster-vars` that a substituting tag's
 `postBuild` names:
 
-- `cluster/cluster-vars/` holds `cluster-vars.sops.env`, a byte copy of the cluster file
-  `secrets/cluster-vars.sops.env`, and a `kustomization.yaml` whose `secretGenerator`
-  makes `homelab-cluster-vars` in `flux-system` from it, with no name suffix.
+- `cluster/cluster-vars/` holds a byte copy of `secrets/values/<name>.sops.env` for each secret
+  a published tag substitutes, and a `kustomization.yaml` whose `secretGenerator` makes
+  `homelab-cluster-vars` in `flux-system` from them, with no name suffix.
 - `flux/cluster-vars.yaml` sets the same fields as a tag's Kustomization, no `postBuild`, and
   `decryption` with provider `sops` and the Secret `sops-age`, the cluster's age key.
-  Flux decrypts the copy with that key in the cluster. CI holds no key, so the bundle stays
+  Flux decrypts the copies with that key in the cluster. CI holds no key, so the bundle stays
   ciphertext until it reaches the cluster.
-- Membership does not depend on any tag. A render that cannot read the cluster file refuses
-  and writes nothing, so the census never narrows. No PR-time render reads the file, so
-  deleting it fails CI through `cluster_vars.py check` ("does not exist"), which
-  `scripts/secrets_mgmt/tests/test_cluster_vars_tree.py` runs in the `pytest` job (D3.2c).
-- Its footprint rule counts its files for every substituting tag, so an edit to the cluster
-  file moves each such tag's `footprint` and no other tag's.
+- Every bundle carries the kind, whichever tags it publishes. A tag that names a secret with no
+  file fails the render under the `known-key` rule, so a deleted file cannot drop a value from the
+  Secret unnoticed.
+- Its footprint rule counts its files for every substituting tag, so a change to one secret
+  the cluster reads moves each such tag's `footprint` and no other tag's.
 - `promote.py verify` expects `flux/cluster-vars` like a tag's status whenever the kind's
   footprint moves, its first promotion included.
 
@@ -1797,7 +1795,7 @@ gate's name.
 - **source**: the gate judges each Kustomization document in `flux/<tag>.yaml` against its
   own `spec.path` directory, so `<tag>-deferred` is judged against
   `cluster/<tag>-deferred/` (#5172). A document with no `postBuild` applies a directory that
-  holds no `${K}` whose `K` is a key name of `secrets/secrets.yml`. Flux would not substitute such a reference.
+  holds no `${K}` whose `K` is a secret's name. Flux would not substitute such a reference.
   The gate pairs each `$$` first, as Flux does, so `$${K}` and a shell `${HOME}` pass. A
   document with `postBuild` may name in `substituteFrom` only a Secret that a `secretGenerator` in
   the bundle makes. The `cluster-vars` kind generates `homelab-cluster-vars`, the one Secret
@@ -1808,8 +1806,8 @@ gate's name.
   `estate/vars.yml` defines. A `${domain}`, a `stub-domain` and a
   hand-written host each fail. While bento-pdf is published, its `.local.` route is the
   gate's named member, and the gate fails when that route holds no matching Host rule.
-- **no-stub**: no file in the bundle holds an R1 stub value, `stub-<key>` for a key name of
-  `secrets.yml`. The gate decodes each Secret's `data` before it searches.
+- **no-stub**: no file in the bundle holds an R1 stub value, `stub-<key>` for a secret's name.
+  The gate decodes each Secret's `data` before it searches.
 
 ### The Job census
 

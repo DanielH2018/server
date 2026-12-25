@@ -141,7 +141,7 @@ def stubs(tmp_path_factory):
 def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
 
-    The seeds' file reads take arr-notification and `cluster-vars.source`, so the copy holds
+    The seeds read arr-notification's files and the encrypted secrets, so the copy holds
     those too, laid out as the repo lays them out.
     """
     roles = tree / "k8s" / "roles"

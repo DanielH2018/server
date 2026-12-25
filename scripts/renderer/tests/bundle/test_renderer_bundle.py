@@ -2,8 +2,7 @@
 
 Most fixtures are file maps handed to `bundle_files` and `digests`, so no role renders. The
 determinism pair runs the real CLI on littlelink. `dependsOn` and the reserved names are in
-`test_renderer_bundle_ordering.py`. Every render that publishes copies `DOTENV`, a fixture
-cluster file in `tmp_path` holding fake ciphertext, never the tree's cluster file.
+`test_renderer_bundle_ordering.py`.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle.py
 """
@@ -13,7 +12,7 @@ import pytest
 
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
-from lib.exit_codes import RENDER_BAD_ARGS, RENDER_OK, RENDER_REFUSED
+from lib.exit_codes import RENDER_BAD_ARGS, RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
@@ -21,7 +20,6 @@ from renderer.renderer_lib.bundle import (
     DIGESTS,
     FLUX_INDEX,
     SHARED_KINDS,
-    CLUSTER_VARS_FILE,
     CONTENT_DIGEST,
     UNCLASSIFIED,
     bundle_files,
@@ -33,16 +31,8 @@ from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
 
 TIMEOUT = "600s"
 DEPLOYMENT = "kind: Deployment\nmetadata:\n  name: {name}\nspec:\n  value: {value}\n"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
+EMAIL = "email=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CLUSTER_VARS_DIR = "cluster/cluster-vars"
-
-
-@pytest.fixture
-def cluster_file(tmp_path):
-    """A fixture cluster file holding `DOTENV`."""
-    path = tmp_path / CLUSTER_VARS_FILE
-    path.write_text(DOTENV)
-    return path
 
 
 def _tag(name: str, value: str = "plain") -> RenderedTag:
@@ -50,12 +40,19 @@ def _tag(name: str, value: str = "plain") -> RenderedTag:
     return RenderedTag(name, {**files, KUSTOMIZATION: kustomization_text(files)})
 
 
-def _bundle(*tags: RenderedTag, keys=("email",), dotenv=DOTENV) -> dict[str, str]:
-    """The bundle files for `tags`, through the placeholder passes."""
+def _bundle(*tags: RenderedTag, keys=("email",), email=EMAIL) -> dict[str, str]:
+    """The bundle files for `tags`, through the placeholder passes.
+
+    `email` is the text of that secret's file. No tag names the secret `unread`.
+    """
     result = apply_placeholders(list(tags), keys)
     directories = {n: f for t in result.tags for n, f in t.directories().items()}
     return bundle_files(
-        directories, result.key_sets, [t.tag for t in result.tags], TIMEOUT, dotenv
+        directories,
+        result.key_sets,
+        [t.tag for t in result.tags],
+        TIMEOUT,
+        {"email": email, "unread": "unread=ENC[x]\n"},
     )
 
 
@@ -148,7 +145,7 @@ def test_a_placeholder_only_in_deferred_substitutes_there_and_counts_for_the_tag
     assert deferred["dependsOn"] == [{"name": "cluster-vars"}, {"name": "pihole"}]
     assert "postBuild" in deferred
     old = json.loads(_bundle(tag)[DIGESTS])
-    new = json.loads(_bundle(tag, dotenv=DOTENV + "x=ENC[y]\n")[DIGESTS])
+    new = json.loads(_bundle(tag, email="email=ENC[y]\n")[DIGESTS])
     assert old["pihole"]["footprint"] != new["pihole"]["footprint"]
 
 
@@ -191,17 +188,11 @@ def test_a_deferred_tag_gets_its_second_document_in_its_own_file():
     assert deferred["spec"]["path"] == "./cluster/pihole-deferred"
 
 
-def test_two_renders_of_one_tree_write_identical_bundles(tmp_path, cluster_file):
+def test_two_renders_of_one_tree_write_identical_bundles(tmp_path):
     texts = []
     for name in ("first", "second"):
         out = tmp_path / name
-        code = homelab_render.cluster(
-            out,
-            ["littlelink"],
-            None,
-            cluster_file=cluster_file,
-        )
-        assert code == RENDER_OK
+        assert homelab_render.cluster(out, ["littlelink"], None) == RENDER_OK
         texts.append(
             {
                 p.relative_to(out).as_posix(): p.read_bytes()
@@ -212,7 +203,6 @@ def test_two_renders_of_one_tree_write_identical_bundles(tmp_path, cluster_file)
     # The image contexts are compared too, and are no bundle file (D5.4a1).
     assert texts[0] == texts[1]
     assert sorted(p for p in texts[0] if not p.startswith(("images/", "README"))) == [
-        f"{CLUSTER_VARS_DIR}/{CLUSTER_VARS_FILE}",
         f"{CLUSTER_VARS_DIR}/kustomization.yaml",
         "cluster/homelab-namespace/kustomization.yaml",
         "cluster/homelab-namespace/limitrange.yaml",
@@ -237,17 +227,9 @@ def test_two_renders_of_one_tree_write_identical_bundles(tmp_path, cluster_file)
     }
 
 
-def test_a_flux_owned_tag_that_defers_files_publishes_both_kustomizations(
-    tmp_path, cluster_file
-):
+def test_a_flux_owned_tag_that_defers_files_publishes_both_kustomizations(tmp_path):
     out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out,
-        ["pihole"],
-        None,
-        cluster_file=cluster_file,
-    )
-    assert code == RENDER_OK
+    assert homelab_render.cluster(out, ["pihole"], None) == RENDER_OK
     docs: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all((out / "flux" / "pihole.yaml").read_text())),
         "pihole.yaml",
@@ -363,24 +345,25 @@ def test_the_cluster_vars_kustomization_decrypts_with_the_cluster_key():
     assert yaml_fast.safe_load(files["flux/cluster-vars.yaml"]) == expected
 
 
-def test_the_cluster_vars_directory_generates_the_secret_from_a_byte_copy():
-    files = _bundle(_tag("bento-pdf"))
-    assert files[f"{CLUSTER_VARS_DIR}/{CLUSTER_VARS_FILE}"] == DOTENV
+def test_the_cluster_vars_directory_generates_the_secret_from_the_files_tags_name():
+    files = _bundle(_tag("bento-pdf", sentinel("email")))
+    assert files[f"{CLUSTER_VARS_DIR}/email.sops.env"] == EMAIL
+    assert f"{CLUSTER_VARS_DIR}/unread.sops.env" not in files
     assert yaml_fast.safe_load(files[f"{CLUSTER_VARS_DIR}/kustomization.yaml"]) == {
         "apiVersion": "kustomize.config.k8s.io/v1beta1",
         "kind": "Kustomization",
         "namespace": "flux-system",
         "generatorOptions": {"disableNameSuffixHash": True},
         "secretGenerator": [
-            {"name": "homelab-cluster-vars", "envs": [CLUSTER_VARS_FILE]}
+            {"name": "homelab-cluster-vars", "envs": ["email.sops.env"]}
         ],
     }
 
 
-def test_a_cluster_file_edit_moves_only_a_substituting_tags_footprint():
+def test_a_rotated_secret_moves_only_a_substituting_tags_footprint():
     tags = (_tag("bento-pdf", sentinel("email")), _tag("sonarr"))
     old = json.loads(_bundle(*tags)[DIGESTS])
-    new = json.loads(_bundle(*tags, dotenv=DOTENV + "x=ENC[y]\n")[DIGESTS])
+    new = json.loads(_bundle(*tags, email="email=ENC[y]\n")[DIGESTS])
     assert old["bento-pdf"]["footprint"] != new["bento-pdf"]["footprint"]
     assert old["bento-pdf"]["own"] == new["bento-pdf"]["own"]
     assert old["sonarr"] == new["sonarr"]
@@ -388,17 +371,11 @@ def test_a_cluster_file_edit_moves_only_a_substituting_tags_footprint():
     assert new[UNCLASSIFIED]["paths"] == ["README.md"]
 
 
-def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(
-    tmp_path, cluster_file
-):
+def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(tmp_path):
     out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out, None, None, cluster_file=cluster_file, shared_only=True
-    )
-    assert code == RENDER_OK
+    assert homelab_render.cluster(out, None, None, shared_only=True) == RENDER_OK
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.*")) == [
         "README.md",
-        f"{CLUSTER_VARS_DIR}/{CLUSTER_VARS_FILE}",
         f"{CLUSTER_VARS_DIR}/kustomization.yaml",
         "cluster/homelab-namespace/kustomization.yaml",
         "cluster/homelab-namespace/limitrange.yaml",
@@ -426,20 +403,6 @@ def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(
         "soak",
         UNCLASSIFIED,
     }
-
-
-def test_a_render_without_the_cluster_file_is_refused_and_writes_nothing(
-    tmp_path, capsys
-):
-    out = tmp_path / "out"
-    out.mkdir()
-    missing = tmp_path / "absent" / CLUSTER_VARS_FILE
-    code = homelab_render.cluster(
-        out, None, None, cluster_file=missing, shared_only=True
-    )
-    assert code == RENDER_REFUSED
-    assert "cannot copy the cluster file" in capsys.readouterr().err
-    assert list(out.iterdir()) == []
 
 
 def test_shared_only_beside_role_is_a_usage_error(tmp_path):

@@ -58,14 +58,19 @@ def test_a_stub_writer_that_adds_a_non_secret_key_is_flagged(tmp_path):
     assert unexpected_entries(out) == {"widget_live_fact": "x"}
 
 
-def test_stub_vars_over_a_secrets_file_without_clashes_is_clean(tmp_path):
-    secrets = tmp_path / "secrets.yml"
-    secrets.write_text("email: ENC[x]\nsops:\n  version: 3\n")
+def _name_secrets(secrets_dir: Path, *names: str) -> None:
+    for name in names:
+        path = secret_store.value_file(name, secrets_dir)
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+
+
+def test_stub_vars_over_secrets_without_clashes_is_clean(tmp_path):
+    _name_secrets(tmp_path, "email")
     assert shadow_diff.stub_vars(tmp_path)["email"] == "stub-email"
 
 
-def test_stub_vars_over_a_secret_key_named_like_the_sentinel_is_flagged(tmp_path):
-    secrets = tmp_path / "secrets.yml"
-    secrets.write_text("email: ENC[x]\nhomelab_secret_stubs: ENC[x]\n")
+def test_stub_vars_over_a_secret_named_like_the_sentinel_is_flagged(tmp_path):
+    _name_secrets(tmp_path, "email", "homelab_secret_stubs")
     with pytest.raises(ValueError, match="homelab_secret_stubs"):
         shadow_diff.stub_vars(tmp_path)

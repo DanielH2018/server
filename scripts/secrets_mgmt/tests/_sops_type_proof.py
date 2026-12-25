@@ -17,7 +17,7 @@ builds what the job applies:
   half, on separate paths of one artifact, so red's failure cannot block green's apply.
 - `sops/keys/cluster.txt` is the age key the job loads into the `sops-age` Secret.
 
-Every key is generated per run by `_cluster_vars_fixture.make_sops_tree`. Nothing here reads
+Every key is generated per run by `_secret_tree.make_secret_tree`. Nothing here reads
 the real `secrets/`.
 
 Run (the job's form): PYTHONPATH=scripts:scripts/secrets_mgmt/tests \
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import yaml
 
-from _cluster_vars_fixture import make_sops_tree
+from _secret_tree import make_secret_tree
 from lib import secret_store
 from renderer.renderer_lib.bundle import KUSTOMIZATION, kustomization_text
 from renderer.renderer_lib.cluster import RenderedTag
@@ -105,13 +105,14 @@ def flux_objects(registry: str) -> str:
 
 def build(out: Path, registry: str) -> None:
     """Write the fixture tree under `out`."""
-    fixture = make_sops_tree(out / "sops")
+    fixture = make_secret_tree(out / "sops")
     secrets_dir = fixture.tree.secrets_dir
-    (secrets_dir / secret_store.VALUES_NAME).mkdir()
     (out / "expected").mkdir()
     for field, value in VALUES.items():
         name = f"proof_{field}"
-        text = encrypt_value(name, value, True, {fixture.cluster}, fixture.run)
+        text = encrypt_value(
+            name, value, True, {fixture.public["cluster"]}, fixture.run
+        )
         secret_store.whole_file(name, secrets_dir).write_text(text)
         (out / "expected" / field).write_text(value)
 

@@ -112,8 +112,8 @@ def test_an_imported_module_under_no_member_is_flagged(render, tracked):
     )
 
 
-def test_host_inputs_names_the_secrets_file_and_covers_every_shared_file():
-    assert "secrets/secrets.yml" in HOST_INPUTS
+def test_host_inputs_names_the_secrets_and_covers_every_shared_file():
+    assert "secrets/values/" in HOST_INPUTS
     # A directory member ends `/` and covers what sits under it, as `scripts/lib/` covers the
     # backup-health reader's libraries.
     directories = tuple(i for i in HOST_INPUTS if i.endswith("/"))

@@ -174,20 +174,6 @@ def references(text: str) -> Iterator[str]:
     return (body for _, body in _pieces(text) if body is not None)
 
 
-def adjacent_references(text: str) -> Iterator[tuple[str, ...]]:
-    """The bodies of each run of two or more references in `text` with no text between them."""
-    run: list[str] = []
-    for piece, body in _pieces(text):
-        if body is not None:
-            run.append(body)
-        elif piece:
-            if len(run) > 1:
-                yield tuple(run)
-            run = []
-    if len(run) > 1:
-        yield tuple(run)
-
-
 def strings(node: object) -> Iterator[str]:
     """Every string in a parsed document `node`, mapping keys included."""
     if isinstance(node, str):

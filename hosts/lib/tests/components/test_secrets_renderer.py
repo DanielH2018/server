@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from lib.repo_paths import REPO
+from lib.secret_store import value_file
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.environment import RenderError
@@ -23,21 +24,24 @@ SCRIPT = REPO / "hosts" / "lib" / "homelab-secrets"
 REAL_COMPONENT = REPO / "hosts" / "components" / "secrets-unit"
 TEMPLATES = "/usr/lib/homelab/secret-templates"
 UNITS = "/usr/lib/systemd/system"
+VALUES = "/usr/lib/homelab/secrets/values"
 NAMES = ("alpha_token", "beta_token", "domain")
-CIPHERTEXT = "sops:\n  version: fixture\nalpha_token: ENC[AES256_GCM,data:fixture]\n"
 
 
 class Tree:
-    """A fixture `hosts/` tree, a secrets file and a per-host ciphertext directory."""
+    """A fixture `hosts/` tree and a `secrets/` directory holding a file for each of `NAMES`."""
 
     def __init__(self, tmp_path):
         self.root = tmp_path / "hosts"
-        self.secrets = tmp_path / "secrets.yml"
-        self.sops_dir = tmp_path / "host-sops"
-        self.secrets.write_text(yaml.safe_dump({name: "ENC[x]" for name in NAMES}))
-        self.sops_dir.mkdir()
+        self.secrets = tmp_path / "secrets"
+        (self.secrets / "values").mkdir(parents=True)
+        for name in NAMES:
+            self.seal(name, "ENC[x]")
         (self.root / "lib").mkdir(parents=True)
         (self.root / "lib" / "homelab-secrets").write_text(SCRIPT.read_text())
+
+    def seal(self, name, ciphertext):
+        value_file(name, self.secrets).write_text(f"{name}={ciphertext}\n")
 
     def package(
         self, host="daniel-server", components=("secrets-unit", "beat"), **extra
@@ -45,7 +49,6 @@ class Tree:
         spec = {"components": list(components), **extra}
         (self.root / host).mkdir(exist_ok=True)
         (self.root / host / "package.yml").write_text(yaml.safe_dump(spec))
-        (self.sops_dir / f"{host}.sops.yaml").write_text(CIPHERTEXT)
         return self
 
     def component(self, name="beat", sources=None, **spec):
@@ -58,9 +61,7 @@ class Tree:
         return self
 
     def render(self, host="daniel-server"):
-        return host_mode.render_host(
-            host, self.root, secrets_dir=self.secrets.parent, sops_dir=self.sops_dir
-        )
+        return host_mode.render_host(host, self.root, secrets_dir=self.secrets)
 
 
 @pytest.fixture
@@ -276,7 +277,7 @@ def test_a_package_without_secrets_carries_no_secrets_field_or_file(tmp_path):
     assert "/usr/lib/homelab/secrets.json" not in package.files
 
 
-def test_the_secrets_json_names_the_ciphertext_credentials_and_outputs(tree):
+def test_the_secrets_json_names_the_files_credentials_and_outputs(tree):
     tree.component(
         sources={"o.j2": "{{ alpha_token }}\n"},
         credentials=["beta_token"],
@@ -284,7 +285,9 @@ def test_the_secrets_json_names_the_ciphertext_credentials_and_outputs(tree):
     )
     package = tree.render()
     assert secrets_json(package) == {
-        "sops_file": "/usr/lib/homelab/secrets/daniel-server.sops.yaml",
+        "sops_values": [
+            f"{VALUES}/{name}.sops.env" for name in ("alpha_token", "beta_token")
+        ],
         "credentials": ["beta_token"],
         "outputs": [
             {
@@ -300,9 +303,15 @@ def test_the_secrets_json_names_the_ciphertext_credentials_and_outputs(tree):
             }
         ],
     }
-    assert (
-        text(package, "/usr/lib/homelab/secrets/daniel-server.sops.yaml") == CIPHERTEXT
-    )
+    shipped = {
+        path.removeprefix(f"{VALUES}/"): text(package, path)
+        for path in package.files
+        if path.startswith(f"{VALUES}/")
+    }
+    assert shipped == {
+        "alpha_token.sops.env": "alpha_token=ENC[x]\n",
+        "beta_token.sops.env": "beta_token=ENC[x]\n",
+    }
 
 
 def test_the_inputs_hash_changes_with_the_ciphertext_a_template_and_the_manifest(tree):
@@ -314,7 +323,7 @@ def test_the_inputs_hash_changes_with_the_ciphertext_a_template_and_the_manifest
 
     first = manifest()
     assert manifest() == first
-    (tree.sops_dir / "daniel-server.sops.yaml").write_text(CIPHERTEXT + "x: 1\n")
+    tree.seal("alpha_token", "ENC[rotated]")
     second = manifest()
     tree.component(sources={"o.j2": "b {{ alpha_token }}\n"}, **output())
     third = manifest()
@@ -322,64 +331,19 @@ def test_the_inputs_hash_changes_with_the_ciphertext_a_template_and_the_manifest
     assert len({first, second, third, manifest()}) == 4
 
 
-def test_a_package_that_ships_secrets_needs_its_ciphertext(tree):
-    tree.component()
-    (tree.sops_dir / "daniel-server.sops.yaml").unlink()
-    with pytest.raises(RenderRefused, match=r"no daniel-server\.sops\.yaml to carry"):
-        tree.render()
-
-
-def _own_file(tree, name: str, ciphertext: str = "ENC[x]") -> None:
-    """Move `name` out of the fixture `secrets.yml` into a value file beside `sops_dir`."""
-    held = yaml.safe_load(tree.secrets.read_text())
-    held.pop(name, None)
-    tree.secrets.write_text(yaml.safe_dump(held))
-    path = tree.secrets.parent / "values" / f"{name}.sops.env"
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(f"{name}={ciphertext}\n")
-
-
-def test_a_package_ships_the_value_file_of_each_key_it_names(tree):
-    tree.component(
-        sources={"o.j2": "{{ alpha_token }}\n"},
-        credentials=["beta_token"],
-        **output(),
-    )
-    for name in ("alpha_token", "domain"):
-        _own_file(tree, name)
-    package = tree.render()
-    shipped = "/usr/lib/homelab/secrets/values/alpha_token.sops.env"
-    assert secrets_json(package)["sops_values"] == [shipped]
-    assert text(package, shipped) == "alpha_token=ENC[x]\n"
-    assert [p for p in package.files if "/values/" in p] == [shipped]
-
-    before = package.secrets_inputs_sha256
-    _own_file(tree, "alpha_token", "ENC[rotated]")
-    assert tree.render().secrets_inputs_sha256 != before
-
-
-def test_a_host_whose_every_key_has_its_own_file_needs_no_host_file(tree):
-    tree.component(credentials=["beta_token"])
-    _own_file(tree, "beta_token")
-    (tree.sops_dir / "daniel-server.sops.yaml").unlink()
-    assert "sops_file" not in secrets_json(tree.render())
-
-
 def test_a_shared_package_may_list_the_component_but_no_output(tree):
     spec = tree.root / "packages" / "shared" / "package.yml"
     spec.parent.mkdir(parents=True)
     spec.write_text(yaml.safe_dump({"components": ["secrets-unit"]}))
-    package = host_mode.render_package(
-        "shared", tree.root, secrets_dir=tree.secrets.parent
-    )
+    package = host_mode.render_package("shared", tree.root, secrets_dir=tree.secrets)
     assert "/usr/lib/homelab/secrets.json" not in package.files
     tree.component(sources={"o.j2": "{{ alpha_token }}\n"}, **output())
     spec.write_text(yaml.safe_dump({"components": ["secrets-unit", "beat"]}))
     with pytest.raises(RenderRefused, match="a shared package lists no output"):
-        host_mode.render_package("shared", tree.root, secrets_dir=tree.secrets.parent)
+        host_mode.render_package("shared", tree.root, secrets_dir=tree.secrets)
 
 
-def test_the_renderers_key_names_are_the_ones_host_secrets_reads(tree):
+def test_the_renderers_key_names_are_the_ones_the_consumer_census_reads(tree):
     tree.component(
         sources={"o.j2": "{{ alpha_token }}\n"}, credentials=["beta_token"], **output()
     )

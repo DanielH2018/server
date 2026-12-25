@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 NOT_HOSTS = frozenset({"components", "keys", "lib", "packages", "tests", "__pycache__"})
@@ -53,19 +53,6 @@ def _script_hosts(path: Path) -> set[str]:
     return set(found[1].split())
 
 
-def has_own_creation_rule(rules: list[dict], host: str) -> bool:
-    """Whether the first rule matching `host`'s SOPS file is one that matches no other host's.
-
-    SOPS takes the first match, so a rule shared with another host would encrypt this host's
-    file to that host's key.
-    """
-    path = f"hosts/{host}.sops.yaml"
-    for rule in rules:
-        if re.search(rule["path_regex"], path):
-            return not re.search(rule["path_regex"], "hosts/no-such-host.sops.yaml")
-    return False
-
-
 def census_problems(tree: Path) -> list[str]:
     """One line per host and set that lacks it, naming the set."""
     named = _python_tuple(tree / ROOTS, "NAMED")
@@ -74,7 +61,7 @@ def census_problems(tree: Path) -> list[str]:
     )
     script = _script_hosts(tree / SCRIPT)
     sops: dict = as_object(yaml_fast.safe_load((tree / SOPS).read_text()), SOPS)
-    rules: list[dict] = as_object_list(sops["creation_rules"], "creation_rules")
+    keys = as_object(sops["keys"], "keys")
     problems = []
     for host in sorted(host_dirs(tree)):
         if f"homelab-{host}" not in named:
@@ -85,13 +72,9 @@ def census_problems(tree: Path) -> list[str]:
             )
         if host not in script:
             problems.append(f"{host}: missing from HOSTS in {SCRIPT}")
-        if not has_own_creation_rule(rules, host):
-            problems.append(f"{host}: no creation rule of its own in {SOPS}")
+        if host not in keys:
+            problems.append(f"{host}: no key in {SOPS}")
     return problems
-
-
-def _rule(host: str) -> str:
-    return f'  - path_regex: ^hosts/{host}\\.sops\\.yaml$\n    age: "age1new"\n'
 
 
 def _edit_sub(tree: Path, relative: str, pattern: str, replacement: str) -> None:
@@ -101,9 +84,6 @@ def _edit_sub(tree: Path, relative: str, pattern: str, replacement: str) -> None
     )
     assert count == 1, f"{relative} no longer holds {pattern}"
     path.write_text(changed)
-
-
-GENERIC_RULE = r"^  - path_regex: \^\(cluster-manifests/\)\?"
 
 
 @pytest.fixture
@@ -129,8 +109,8 @@ def _add_script(tree: Path) -> None:
     _edit_sub(tree, SCRIPT, r'^HOSTS="', f'HOSTS="{NEW_HOST} ')
 
 
-def _add_rule(tree: Path) -> None:
-    _edit_sub(tree, SOPS, GENERIC_RULE, _rule(NEW_HOST) + r"\g<0>")
+def _add_key(tree: Path) -> None:
+    _edit_sub(tree, SOPS, r"^keys:\n", f"keys:\n  {NEW_HOST}: age1new\n")
 
 
 ADDS = {"NAMED": _add_named, "CANARY_ORDER": _add_canary, "HOSTS": _add_script}
@@ -144,7 +124,7 @@ def test_the_tree_is_clean():
 def test_a_host_in_every_set_is_clean(fixture_tree):
     for add in ADDS.values():
         add(fixture_tree)
-    _add_rule(fixture_tree)
+    _add_key(fixture_tree)
 
     assert census_problems(fixture_tree) == []
 
@@ -154,7 +134,7 @@ def test_a_host_missing_from_a_set_is_flagged_and_the_set_named(fixture_tree, le
     for name, add in ADDS.items():
         if name != left_out:
             add(fixture_tree)
-    _add_rule(fixture_tree)
+    _add_key(fixture_tree)
 
     problems = census_problems(fixture_tree)
 
@@ -163,10 +143,8 @@ def test_a_host_missing_from_a_set_is_flagged_and_the_set_named(fixture_tree, le
     assert left_out in problems[0]
 
 
-def test_a_host_with_no_creation_rule_is_flagged(fixture_tree):
+def test_a_host_with_no_key_is_flagged(fixture_tree):
     for add in ADDS.values():
         add(fixture_tree)
 
-    assert census_problems(fixture_tree) == [
-        f"{NEW_HOST}: no creation rule of its own in {SOPS}"
-    ]
+    assert census_problems(fixture_tree) == [f"{NEW_HOST}: no key in {SOPS}"]

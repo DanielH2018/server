@@ -132,8 +132,8 @@ units:
 credentials:
   - k3s_readonly_token
   - healthchecks_ping_key
-# On the host, not the component: host_secrets.py names every output key a component declares for
-# each host that lists it, and daniel-server's SOPS file must not carry these.
+# On the host, not the component: each host that lists a component gets every secret its outputs
+# name, and daniel-server must not get these.
 outputs:
   # Read by systemd as root, outside the agent's files, so a session cannot copy it.
   - src: "component:templates/claude-triage-oauth-token.j2"

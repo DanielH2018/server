@@ -7,10 +7,10 @@ from here by bare name, because `tests` is on `pythonpath`.
 ## Why
 
 `--dist loadscope` keeps a module on one worker, so a module-scoped fixture that renders the
-fleet runs once per module. Six modules rendered the same fleet, 10 to 16 seconds each:
-the standalone-map, secret-checks-tree, restart and string-values tests, the two
-`cluster_vars` tests, and the collision census through `homelab_render.cluster`. The render is
-a pure function of the tree, and the tree does not change during a run.
+fleet runs once per module. Several modules render the same fleet, 10 to 16 seconds each:
+the standalone-map, secret-checks-tree, restart, string-values and secrets-tree tests, and the
+collision census through `homelab_render.cluster`. The render is a pure function of the tree,
+and the tree does not change during a run.
 
 ## What is shared
 

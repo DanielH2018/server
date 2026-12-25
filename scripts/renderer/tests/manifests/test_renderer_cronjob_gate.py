@@ -24,7 +24,6 @@ from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.cronjob_gate import (
     attach_gates,
@@ -38,7 +37,6 @@ from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.ordering import Ordering, verify_timeout
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 TAG = "pi-peer-backup"
 VERIFY = f"{TAG}-verify"
 GATE_FILE = f"{TAG}-deploy-gate.yaml"
@@ -66,14 +64,11 @@ def _roles(tmp_path, defaults: str = OPT_IN):
 
 
 def _render(tmp_path, roles):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         [TAG],
         None,
-        cluster_file=cluster_file,
         ordering=Ordering,
         vendored=roles,
     )

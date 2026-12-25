@@ -238,6 +238,7 @@ nav:
           - "ADR-0049 The vault connector may replace a section and move a note": adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md
           - "ADR-0050 The vault connector's public route admits only Anthropic's egress": adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md
           - "ADR-0052 daniel-pi runs its own WireGuard and no Docker": adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md
+          - "ADR-0053 Each secret has one file": adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md
       - Storage and Backup:
           - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
           - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md

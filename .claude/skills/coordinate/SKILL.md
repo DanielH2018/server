@@ -321,7 +321,7 @@ outside its theme as well.
 These pool issues are gated, so they go under `asks:` and are not launched:
 
 - an issue `next` marks `solo_only`, which is the root's to offer as a session;
-- an issue that cites `secrets/secrets.yml`;
+- an issue that cites a file under `secrets/`;
 - an issue whose batch would need `--allow-shared-file` or `--no-review`.
 
 `next` already withholds a held, deferred, blocked or claimed issue, one an open PR

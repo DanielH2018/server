@@ -20,8 +20,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_tags.py
 
 import re
 import subprocess
-import tempfile
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable
 from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
@@ -29,7 +28,7 @@ from typing import NamedTuple
 import yaml
 
 
-from lib.git import extract, git, git_stdout
+from lib.git import git, git_stdout
 from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through this module)
     entry_tags,
     k8s_services,
@@ -37,71 +36,15 @@ from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through
 )
 from lib import secret_store
 from lib.repo_paths import REPO
-from lib.role_paths import SECRETS_FILE, tag_for
+from lib.role_paths import VALUES_PATH, tag_for
 from lib.yaml_fast import UnparsableYaml, parse_yaml
 from renderer.renderer_lib.task_inputs import image_users
-from secrets_mgmt.consumers import tree_consumers
-from secrets_mgmt.stale_copies import OUTSIDE_THE_TREE, unapplied_keys
-
-# A rotated secret's value lives in no role's template, so changed-path matching has nothing to
-# match.
-# Named for the rotation, not `SECRET`: CodeQL flags a constant so named as sensitive data when
-# printed.
-_ROTATION_NOTE = (
-    "A secret changed (`secrets/secrets.yml` or `secrets/values/`), and a secret's VALUE "
-    "lives in no role's template — so "
-    "a rotation **maps to no deploy tag by construction**, and a consumer keeps rendering the "
-    "OLD value until its own role renders again. Resolve them: `uv run python "
-    "scripts/secrets_mgmt/secret_rotation.py consumers <secret>` greps the tree for who now "
-    "holds a stale copy and prints the exact repair command per plane; run each printed "
-    "command. To retire a key instead, follow `docs/deploy/secret-rotation.md#retiring-a-secret`: "
-    "list it in `RETIRED` (`scripts/secrets_mgmt/git_dates.py`), and `secret_rotation.py sync` "
-    "drops its registry row."
-)
-
-_K8S_READERS_NOTE = (
-    "A k8s consumer reads a changed key through `homelab-cluster-vars`: regenerate it with "
-    "`cluster_vars.py write` (operator-only), and `promote` applies it with the next bundle."
-)
+from secrets_mgmt.consumers import unapplied_keys
 
 
 def declared_tags() -> set[str]:
     """Every name that selects a service, read from `k8s/services.yml`."""
     return {tag for entry in k8s_services() for tag in entry_tags(entry)}
-
-
-def rotation_note(stale: Mapping[str, str], unread_additions: Collection[str]) -> str:
-    """The note for the keys a landing leaves stale, or "" when none of them is owed.
-
-    A key in `unread_additions` was added by the PR and no file reads it, so no copy of it
-    exists to apply: it owes nothing, whatever `stale` says about it.
-    """
-    owed = {name: why for name, why in stale.items() if name not in unread_additions}
-    if not owed:
-        return ""
-    listed = "; ".join(f"`{name}`: {why}" for name, why in owed.items())
-    return f"{_ROTATION_NOTE} Left stale by this landing: {listed}."
-
-
-def unread_additions(
-    names: Iterable[str], old: str, deployed: str, repo: str | Path = REPO
-) -> set[str]:
-    """The keys in `names` that the store lacks at `old` and no file reads at `deployed`.
-
-    A reader counts as `stale_copies.unapplied_keys` counts one: a consumer
-    (`consumers.tree_consumers`) in `deployed`'s `k8s/` or `hosts/`. A key in `OUTSIDE_THE_TREE`
-    has a holder outside the tree, so it is never returned.
-
-    Raises:
-        subprocess.CalledProcessError: git cannot read `old`'s store or `deployed`'s tree.
-    """
-    before = secret_store.ciphertexts_at(lambda *a: git(*a, cwd=repo).stdout, old)
-    added = [n for n in names if n not in before and n not in OUTSIDE_THE_TREE]
-    if not added:
-        return set()
-    with tempfile.TemporaryDirectory(prefix="land-tags-readers-") as tree:
-        extract(deployed, Path(tree), ("k8s", "hosts"), repo=repo)
-        return {name for name in added if not tree_consumers(name, tree)}
 
 
 def plane_note(
@@ -110,50 +53,42 @@ def plane_note(
     deployed: str = "",
     /,
     *,
-    read_stale: Callable[..., Mapping[str, str]] = unapplied_keys,
     repo: str | Path = REPO,
 ) -> str:
     """What this PR still needs a HUMAN to apply, or "" if nothing.
 
-    A rotated secret is the one shape left. A secret's value lives in no role's template, so
-    `secrets/secrets.yml` or a secret's own file derives zero tags however many roles consume
-    it. `range_` is the
-    PR's own `<base>..<head>`: with it, the note names only the changed keys whose copies
-    the landing leaves stale (`stale_copies.unapplied_keys`), and is "" when the PR
-    refreshed every copy it applies. A key the PR added that no file reads owes nothing; it
-    is printed as added but unreferenced. `deployed` is the merge commit the landing
-    applies, where the copies and their readers are read; it defaults to the range's head.
-    `read_stale` answers the staleness question and `repo` is where git reads; a test
-    replaces both.
+    A rotated secret is the one shape left. The deploy brings the new value to every reader in
+    the tree, and the note names each secret whose value something outside it holds too
+    (`consumers.unapplied_keys`). `range_` is the PR's own `<base>..<head>`. `deployed` is the
+    merge commit the landing applies, where the readers are read; it defaults to the range's
+    head. `repo` is where git reads.
     """
-    # DECIDED: name the changed keys by comparing ciphertext across the PR's range, never by
-    # decrypting. This contradicts the marker that fired on ANY change because naming the keys
-    # "means decrypting": SOPS leaves an untouched value's ciphertext alone, and
-    # `git_dates.rotation_evidence` reads rotations that way. Anything the range cannot
-    # answer keeps the blanket note: a missing range, an unreadable side. A changed key no
-    # file reads keeps it too, because a UI login is such a key; an ADDED one has no copy.
-    if not any(
-        path == SECRETS_FILE or path.startswith(secret_store.VALUES_PATH)
+    names = {
+        name
         for path in files
-    ):
+        if path.startswith(VALUES_PATH) and (name := secret_store.name_of(path))
+    }
+    if not names:
         return ""
+    # DECIDED: name the changed keys by comparing ciphertext across the PR's range, never by
+    # decrypting: SOPS leaves an untouched value's ciphertext alone. Without a range git can
+    # read, the note names every secret whose file the PR touches.
     old, sep, new = range_.partition("..")
-    if not (sep and old and new):
-        return f"{_ROTATION_NOTE} {_K8S_READERS_NOTE}"
     try:
-        stale = read_stale(old, new, deployed=deployed or None)
+        if not (sep and old and new):
+            raise ValueError("no range to compare")
+        owed = unapplied_keys(old, new, deployed or new, repo)
     except subprocess.CalledProcessError, OSError, ValueError, yaml.YAMLError:
-        return f"{_ROTATION_NOTE} {_K8S_READERS_NOTE}"
-    try:
-        unread = unread_additions(stale, old, deployed or new, repo) if stale else set()
-    except subprocess.CalledProcessError, OSError, ValueError, yaml.YAMLError:
-        unread = set()
-    if unread:
-        print(
-            "  added as a secret but read by no file, so owed nothing: "
-            + ", ".join(f"`{name}`" for name in sorted(unread))
-        )
-    return rotation_note(stale, unread)
+        owed = dict.fromkeys(sorted(names), "not compared with the value before it")
+    if not owed:
+        return ""
+    # Named for the rotation, not `SECRET`: CodeQL flags a value so named as sensitive data
+    # when printed.
+    listed = "; ".join(f"`{name}`: {why}" for name, why in owed.items())
+    return (
+        "A rotated secret can have a copy where no deploy reaches it. "
+        f"`docs/deploy/secret-rotation.md` holds the step for each one: {listed}."
+    )
 
 
 class DeriveSource(StrEnum):

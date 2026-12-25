@@ -3,8 +3,8 @@
 # lists. A bucket name grants nothing without the key pair, and the BackupTarget CR
 # already shows it to the read-only ServiceAccount, so the probe reads it here with no age key.
 # The BackupTarget renders it as a literal, so this is the only copy.
-# DECIDED: not named `longhorn_b2_bucket`. Every `secrets.yml` key's stub overrides inventory in
-# a render, so that name would keep rendering the SOPS key's placeholder.
+# DECIDED: not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a
+# render, so that name would keep rendering the secret's placeholder.
 k3s_longhorn_b2_bucket: daniel-server-kopia
 # Global because the hypervisor role's staging-guest egress fence must name these ranges.
 # Unfenced, the guest reaches prod's unauthenticated Longhorn API (ClusterIPs are off the LAN).

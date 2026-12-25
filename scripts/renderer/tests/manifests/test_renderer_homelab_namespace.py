@@ -17,14 +17,13 @@ from renderer.renderer_lib.ordering import Ordering
 from renderer.renderer_lib.prune_label import label
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: {namespace}\n"
 HOMELAB = Ordering(workload_namespace="homelab")
 
 
 def _depends(ordering: Ordering, tags: list[str], directories: dict) -> dict:
     """Each Kustomization `bundle_files` writes for `tags`, mapped to its `dependsOn` names."""
-    files = bundle_files(directories, {}, tags, TIMEOUT, DOTENV, (), ordering)
+    files = bundle_files(directories, {}, tags, TIMEOUT, {}, (), ordering)
     docs: list[dict] = [
         as_object(doc, f"{tag}.yaml")
         for tag in tags

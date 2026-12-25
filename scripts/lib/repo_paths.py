@@ -84,10 +84,8 @@ CRON_STAGED = (
     "docs/assets/generated/",
 )
 
-# The SOPS files, their creation rules and the plaintext rotation register.
+# The SOPS files, the keys they are encrypted to and the plaintext rotation register.
 SECRETS = REPO / "secrets"
-# Each cluster key's ciphertext digest, which `checksum/restart` and the verify Jobs' roll hash.
-CLUSTER_VARS_SOURCE = SECRETS / "cluster-vars.source"
 # ADR-0042's shared layers: the estate's facts, the cluster's, and the defaults every host shares.
 ESTATE_VARS = REPO / "estate" / "vars.yml"
 K8S_VARS = K8S / "vars.yml"

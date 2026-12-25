@@ -16,161 +16,41 @@ a whole plain scalar differently, so `lib.plain_scalar.refused` stays the judge 
 is a field's whole value.
 """
 
-from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
-from itertools import combinations
+from collections.abc import Iterator, Mapping
 
 import yaml
 
 from lib import yaml_fast
 from renderer.renderer_lib.manifest_yaml import dump_as_flux
-from renderer.renderer_lib.placeholders import (
-    adjacent_references,
-    references,
-    strings,
-    substitute,
-)
-
-# A run of adjacent references longer than this is left to `_shrunk`, so one run costs at
-# most 2**8 parses.
-_RUN_KEYS = 8
+from renderer.renderer_lib.placeholders import references, strings, substitute
 
 # PyYAML's constructors raise ValueError or OverflowError on a plain scalar shaped like an
 # impossible date or time, such as `2001-13-40`. Either counts as a breakage, fail closed.
 _UNREADABLE = (yaml.YAMLError, ValueError, OverflowError)
 
 
-@dataclass(frozen=True, order=True)
-class Breakage:
-    """One key whose value Flux would not publish whole in one resource.
-
-    Attributes:
-        key: The key.
-        field: The dotted path of the field its value changes, or None when Flux's build
-            of the resource fails.
-    """
-
-    key: str
-    field: str | None
-
-
-def breakages(document: object, values: Mapping[str, str]) -> list[Breakage]:
-    """The keys of `values` that Flux's substitution would not publish whole in `document`.
-
-    Every value is substituted at once, so a run that two adjacent values form is caught. A
-    changed field, or a failed build, is blamed on the keys `_blamed` names among the keys it
-    involves: a changed field involves the keys it references, and a failed build every key.
-    It names them all when `_blamed` names none.
+def breakages(document: object, key: str, value: str) -> list[str] | None:
+    """The fields of `document` that Flux would not publish whole with `value` for `key`.
 
     Args:
         document: One parsed resource of a placeholder render, its references as `${key}`.
-        values: The value of each key to judge. A reference to any other name keeps its text.
+        key: The key to judge. A reference to any other keeps its text.
+        value: The key's value.
+
+    Returns:
+        Each field's dotted path, or None when Flux's build of the resource fails.
     """
-    text = dump_as_flux(document)
-    runs = [
-        frozenset(run)
-        for string in strings(document)
-        for run in adjacent_references(string)
-    ]
-    parsed: dict[frozenset[str], dict[str, set[str]] | None] = {}
-
-    def changed(keys: frozenset[str]) -> dict[str, set[str]] | None:
-        if keys not in parsed:
-            parsed[keys] = _changed_fields(
-                document, text, {key: values[key] for key in keys}
-            )
-        return parsed[keys]
-
-    fields = changed(frozenset(values))
-    if fields is None:
-        failed = _blamed(set(values), runs, lambda keys: changed(keys) is None)
-        return [Breakage(key, None) for key in sorted(failed or values)]
-    found = set()
-    for field, keys in fields.items():
-        blamed = _blamed(
-            keys,
-            runs,
-            lambda subset, field=field: (
-                (run := changed(subset)) is None or field in run
-            ),
-        )
-        found.update(Breakage(key, field) for key in blamed or keys)
-    return sorted(found, key=lambda b: (b.key, b.field or ""))
-
-
-def _blamed(
-    keys: set[str],
-    runs: list[frozenset[str]],
-    breaks: Callable[[frozenset[str]], bool],
-) -> set[str]:
-    """The keys of `keys` that take part in a set of values that `breaks`.
-
-    A key that breaks alone is blamed, and is tried in no larger set. Within each of `runs`,
-    the keys of adjacent references where values join into one run of text, every smallest
-    breaking set is found, so a set that shares a key with another is not hidden by it. The
-    keys left over that still break together are shrunk to a smallest set, one call per key,
-    until they do not. A set that spans a run and a key outside it can go unnamed.
-
-    The cost is one call per key and one for the keys left over, plus the subsets of a run.
-    """
-    singles = {key for key in keys if breaks(frozenset({key}))}
-    blamed = set(singles)
-    for run in runs:
-        members = (run & keys) - singles
-        if 1 < len(members) <= _RUN_KEYS:
-            blamed |= _smallest_breaking(members, breaks)
-    rest = keys - blamed
-    while len(rest) > 1 and breaks(frozenset(rest)):
-        smallest = _shrunk(rest, breaks)
-        blamed |= smallest
-        rest -= smallest
-    return blamed
-
-
-def _smallest_breaking(
-    keys: frozenset[str], breaks: Callable[[frozenset[str]], bool]
-) -> set[str]:
-    """The keys of every subset of two or more `keys` that `breaks` and holds no smaller one that does."""
-    smallest: list[frozenset[str]] = []
-    for size in range(2, len(keys) + 1):
-        for subset in map(frozenset, combinations(sorted(keys), size)):
-            if not any(found <= subset for found in smallest) and breaks(subset):
-                smallest.append(subset)
-    return set().union(*smallest)
-
-
-def _shrunk(keys: set[str], breaks: Callable[[frozenset[str]], bool]) -> frozenset[str]:
-    """`keys`, which break, less each key whose removal leaves them breaking."""
-    kept = frozenset(keys)
-    for key in sorted(keys):
-        if breaks(kept - {key}):
-            kept -= {key}
-    return kept
-
-
-def _changed_fields(
-    document: object, text: str, values: Mapping[str, str]
-) -> dict[str, set[str]] | None:
-    """Each field Flux would publish changed, with the keys of `values` it references.
-
-    None when Flux's build fails, that is when the substituted `text` does not parse.
-    """
+    values = {key: value}
     try:
-        published = yaml_fast.safe_load(substitute(text, values))
+        published = yaml_fast.safe_load(substitute(dump_as_flux(document), values))
     except _UNREADABLE:
         return None
-    fields: dict[str, set[str]] = {}
-    for field, node in _differences(
-        document, _substituted(document, values), published, ""
-    ):
-        keys = fields.setdefault(field, set())
-        keys.update(
-            key
-            for string in strings(node)
-            for key in references(string)
-            if key in values
-        )
-    return fields
+    changed = _differences(document, _substituted(document, values), published, "")
+    return sorted(
+        field
+        for field, node in changed
+        if any(key in references(string) for string in strings(node))
+    )
 
 
 def _substituted(node: object, values: Mapping[str, str]) -> object:
@@ -192,22 +72,23 @@ def _differences(
     """Each smallest part of `placed` whose substitution `want` differs from `got`, by path."""
     if want == got:
         return
-    if isinstance(placed, dict) and isinstance(want, dict) and isinstance(got, dict):
-        if want.keys() != got.keys():
-            yield path or ".", placed
-            return
+    if (
+        isinstance(placed, dict)
+        and isinstance(want, dict)
+        and isinstance(got, dict)
+        and want.keys() == got.keys()
+    ):
         # `want` was built from `placed` in order, so the two share their key order.
         for (key, value), sub in zip(placed.items(), want, strict=False):
             field = f"{path}.{key}" if path else str(key)
             yield from _differences(value, want[sub], got[sub], field)
-        return
-    if (
+    elif (
         isinstance(placed, list)
-        and isinstance(got, list)
         and isinstance(want, list)
+        and isinstance(got, list)
         and len(want) == len(got)
     ):
         for i, (p, w, g) in enumerate(zip(placed, want, got, strict=True)):
             yield from _differences(p, w, g, f"{path}[{i}]")
-        return
-    yield path or ".", placed
+    else:
+        yield path or ".", placed

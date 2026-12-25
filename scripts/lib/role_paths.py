@@ -12,10 +12,7 @@ from typing import NamedTuple
 # The second group takes a TRAILING SLASH, so a file at a role's root reports no subdirectory.
 _ROLE_PATH = re.compile(r"^k8s/roles/([^/]+)/(?:([^/]+)/)?")
 
-SECRETS_FILE = "secrets/secrets.yml"
-CLUSTER_VARS_PREFIX = "secrets/cluster-vars."
-# Where a secret with its own file sits. `lib.secret_store` reads the files and needs a YAML
-# parser, which a caller that runs outside the venv does not have.
+# Where each secret's file sits (`lib.secret_store`).
 VALUES_PATH = "secrets/values/"
 
 

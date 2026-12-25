@@ -46,7 +46,4 @@ NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA = Census(
             "scripts/validate/vale.sh",
         }
     ),
-    allow={
-        "scripts/secrets_mgmt/git_dates.py": "names the retired push tokens to date them",
-    },
 )

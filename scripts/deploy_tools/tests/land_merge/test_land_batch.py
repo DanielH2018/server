@@ -248,7 +248,7 @@ def test_a_landing_that_could_merge_no_member_forms_no_batch(batch_of, opts):
 
 
 def test_prs_whose_commits_deploy_alone_share_a_batch(batch_of):
-    secrets = {"files": [{"path": "secrets/cluster-vars.sops.yaml"}]}
+    secrets = {"files": [{"path": "secrets/values/a_token.sops.env"}]}
     services = {"files": [{"path": "k8s/services.yml"}]}
     ln, hub, _ = batch_of(drafts=("7", "9"), over={OWN: secrets, "7": services})
     land(ln)

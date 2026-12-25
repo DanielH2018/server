@@ -101,7 +101,6 @@ on:
       - "scripts/renderer/renderer_lib/*.py"
       - "scripts/renderer/builders/*.py"
       - "scripts/renderer/template_filters/*.py"
-      - "scripts/secrets_mgmt/cluster_vars_check.py"
       - "scripts/validate/render_lib/shell.py"
       - "scripts/validate/validate_lib/host_specs.py"
       - "scripts/validate/validate_lib/scratch.py"

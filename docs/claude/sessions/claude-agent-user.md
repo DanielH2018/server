@@ -284,8 +284,8 @@ truth, with a reason beside each entry. It holds:
   derives the set from the two jobs. The operator added them on 2026-11-20.
 - `hosts/components/host-hardening/` and `hosts/components/sshd/`, which hold the sudo cache,
   ssh and the operator's login
-- `secrets/.sops.yaml`, `secrets/secrets.yml`, and `secrets/values/`, which holds each secret
-  that has a file of its own. The operator added the folder on 2026-12-23.
+- `secrets/.sops.yaml`, which names the public key of each machine that can decrypt, and
+  `secrets/values/`, which holds the secrets. The operator added the folder on 2026-12-23.
 - alert-triggered triage: every `templates/claude-triage*` template, which includes the pins
   template that sets the run's caps, the rule `templates/50-claude-triage.rules.j2`,
   `files/claude_triage_run.py` and `files/claude_triage_poll.py`, all under
@@ -508,7 +508,7 @@ session that runs as `ubuntu` uses the same account.
   digest `authelia_agent_password_argon2`, a SOPS key of its own, so a rotation mints a new
   digest by the procedure in `docs/deploy/secret-rotation.md`, *Authelia user passwords*.
 - daniel-box's host package renders the login, with the username, the password and the
-  domain, as an output of its SOPS file under `/run/homelab-secrets`. `claude-agent-setup`
+  domain, as an output under `/run/homelab-secrets`. `claude-agent-setup`
   links `/var/lib/claude/.config/homelab-ui/credentials.json` to it. The host decrypts the
   values with its own age key, so the agent never holds one.
 - The file carries the domain because `ui_mcp.sh` and `ui_login.py` read it from SOPS for the
@@ -1070,7 +1070,7 @@ of them is its own change.
 Outside the repo, each further agent needs:
 
 1. Its own GitHub machine account, made a write collaborator.
-1. Its classic `public_repo` token in the host's SOPS file.
+1. Its classic `public_repo` token, stored with `secret.py set`.
 1. `refs/heads/worktree-<prefix>+**` in the "agent branch fence" ruleset's excludes, and
    the same pattern in `github-ruleset-drift.sh`'s declaration. A ruleset cannot tell two bot
    accounts apart, so each can push to the other's prefix. The primary agent's lander lands

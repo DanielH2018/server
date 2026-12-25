@@ -20,7 +20,6 @@ from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.derived import content_tag
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.images import GHCR, BuiltImage
@@ -34,20 +33,16 @@ from renderer.renderer_lib.snapshot import (
     snapshot_name,
 )
 
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 TAG = "speedtest"
 UPSTREAM = "bento-pdf"
 
 
 def _render(tmp_path, tag: str, upstream: list[str]):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         [tag],
         None,
-        cluster_file=cluster_file,
         ordering=lambda: Ordering(deps={tag: upstream} | {u: [] for u in upstream}),
     )
     assert code == RENDER_OK

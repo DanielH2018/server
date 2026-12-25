@@ -12,8 +12,8 @@ description: >-
 runs:
   using: composite
   steps:
-    # `cluster_vars.py write`'s tests (target slice D3) run the real sops against a throwaway
-    # age key, and they fail rather than skip without it. The step reads the hosts' pin, the
+    # `secret.py set`'s tests run the real sops against a throwaway age key, and they fail
+    # rather than skip without it. The step reads the hosts' pin, the
     # `version` and `sha256` of `sops` for the runner's architecture in homelab-tools'
     # package.yml, so a sops bump has no CI copy to move. Renovate moves the version and the
     # digest together there. age comes from apt, as the hosts install it.

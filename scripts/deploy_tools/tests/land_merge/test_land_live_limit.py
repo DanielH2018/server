@@ -46,7 +46,6 @@ def test_a_failed_read_lowers_nothing():
         ("k8s/roles/longhorn/defaults/main.yml", Kind.PIN),
         ("k8s/roles/metallb/defaults/main.yml", Kind.PIN),
         ("k8s/roles/flux/builder.py", Kind.K8S),
-        ("secrets/cluster-vars.sops.env", Kind.K8S),
         ("secrets/values/a_token.sops.env", Kind.K8S),
         ("k8s/services.yml", Kind.K8S),
         (K8S_PATH, Kind.K8S),

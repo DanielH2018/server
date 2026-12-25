@@ -130,7 +130,7 @@ def test_due_date_is_none_for_a_tier_without_a_cadence():
 def test_sync_adds_missing_and_preserves_existing():
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
-    added, _dropped, _stale = sync(reg, ["kept_push_token", "new_push_token"], today)
+    added, _dropped = sync(reg, ["kept_push_token", "new_push_token"], today)
     assert added == ["new_push_token"]
     assert reg.entries["kept_push_token"].last_rotated == dt.date(
         2026, 5, 5
@@ -144,21 +144,9 @@ def test_sync_gives_a_new_key_of_a_tier_without_a_cadence_no_date():
     assert reg.entries["authelia_user"] == Entry("ignore", None)
 
 
-def test_sync_reports_stale_registry_entries():
-    today = dt.date(2026, 6, 11)
+def test_sync_deletes_the_row_of_a_departed_secret():
     reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
-    _added, dropped, stale = sync(reg, [], today)
-    assert (dropped, stale) == ([], ["gone_push_token"])
-    assert "gone_push_token" in reg.entries
-
-
-def test_sync_deletes_the_row_of_a_departed_retired_key():
-    today = dt.date(2026, 6, 11)
-    reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
-    _added, dropped, stale = sync(
-        reg, [], today, retired=frozenset({"gone_push_token"})
-    )
-    assert (dropped, stale) == (["gone_push_token"], [])
+    assert sync(reg, [], dt.date(2026, 6, 11)) == ([], ["gone_push_token"])
     assert reg.entries == {}
 
 
@@ -172,8 +160,8 @@ def test_sync_preserves_a_manual_tier_override():
 
 def test_registry_drift_detects_missing_and_stale():
     missing, stale = registry_drift({"a", "b"}, {"b", "c"})
-    assert missing == ["c"]  # in secrets.yml, not the registry (forgot `sync`)
-    assert stale == ["a"]  # in the registry, secret removed from secrets.yml
+    assert missing == ["c"]
+    assert stale == ["a"]
 
 
 def test_registry_drift_clean_when_in_sync():

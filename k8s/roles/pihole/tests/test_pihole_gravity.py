@@ -41,7 +41,6 @@ DECLARED = {
     "regex_deny": REGEX,
 }
 GRAVITY_OK = "  [i] Swapping databases...\n  [✓] Swapping databases\n  [✓] Done.\n"
-DOTENV = "pihole_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 
 class FakeFTL:
@@ -435,7 +434,7 @@ def test_instance_2_applies_from_pihole_deferred_after_instance_1_is_ready(flipp
     }
     assert deployments["pihole"] == ["pihole"]
     assert deployments["pihole-deferred"] == ["pihole-2"]
-    files = bundle_files(flipped_tag.directories(), {}, [TAG], "600s", DOTENV)
+    files = bundle_files(flipped_tag.directories(), {}, [TAG], "600s", {})
     kustomizations = {
         doc["metadata"]["name"]: doc["spec"]
         for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})

@@ -517,8 +517,8 @@ def build_parser() -> ArgumentParser:
         metavar="PATH",
         help="excuse this one file from the shared-file refusals, within this launch and "
         "against live batches in other runs (its citation is context, not an edit target); "
-        "repeatable, and the collision is still printed. Never excuses secrets/secrets.yml "
-        "or a secrets/cluster-vars file held by another run",
+        "repeatable, and the collision is still printed. Never excuses a file under "
+        "secrets/values/ held by another run",
     )
     launch_parser.add_argument(
         "--lock-wait",

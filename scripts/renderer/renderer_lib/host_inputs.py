@@ -22,11 +22,7 @@ HOST_INPUTS = (
     "uv.lock",
     # Host mode removes the secrets' names (`lib.secret_store.names`), and a package ships the
     # ciphertext of the ones it reads.
-    "secrets/secrets.yml",
     "secrets/values/",
-    "secrets/hosts/",
     # The drill script daniel-server's hypervisor component ships (`host_sources.SHARED_FILES`).
     "scripts/backup/etcd_restore_drill.sh",
-    # `homelab_render.py` imports it at load, for cluster mode.
-    "scripts/secrets_mgmt/cluster_vars_check.py",
 )

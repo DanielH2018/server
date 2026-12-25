@@ -51,7 +51,7 @@ def test_an_unreadable_range_is_empty_and_says_so(landing, capsys):
 def test_classify_fills_tags_and_plane(landing):
     ln, _ = landing(
         Fakes(
-            plane="secrets.yml changed",
+            plane="a secret changed",
             derived=(["sonarr", "radarr"], "pr"),
         )
     )
@@ -59,38 +59,23 @@ def test_classify_fills_tags_and_plane(landing):
     classify.classify(ln)
     assert (ln.tags_csv, ln.plane, ln.needs_diff) == (
         "sonarr,radarr",
-        "secrets.yml changed",
+        "a secret changed",
         False,
     )
 
 
-def test_a_rotation_that_refreshed_every_copy_classifies_with_no_plane(landing):
-    """The PR's own range reaches `plane_note`, which a blanket note would ignore."""
-    ranges = []
+def test_the_note_is_asked_about_the_prs_own_range_and_the_merge_commit(landing):
+    asked = []
 
-    def read_stale(old, new, deployed):
-        ranges.append((old, new, deployed))
-        return {}
+    def plane_note(paths, range_="", deployed=""):
+        asked.append((range_, deployed))
+        return ""
 
-    ln, _ = landing(
-        Fakes(
-            gh_views={
-                "files,changedFiles": {
-                    "files": [{"path": "secrets/secrets.yml"}],
-                    "changedFiles": 1,
-                }
-            }
-        )
-    )
-    ln.classifier = dataclasses.replace(
-        ln.classifier,
-        plane_note=lambda paths, range_="", deployed="": land_tags.plane_note(
-            paths, range_, deployed, read_stale=read_stale
-        ),
-    )
+    ln, _ = landing(Fakes())
+    ln.classifier = dataclasses.replace(ln.classifier, plane_note=plane_note)
     ln.merge_sha = MERGE_SHA
     classify.classify(ln)
-    assert ranges == [("prbase", "prhead", MERGE_SHA)]
+    assert asked == [("prbase..prhead", MERGE_SHA)]
     assert ln.plane == ""
 
 

@@ -63,7 +63,7 @@ authelia_k8s_redis_mem_request: 16Mi
 # `maxmemory` sits under the container limit so redis evicts old sessions instead of OOM-killing.
 authelia_k8s_redis_maxmemory: 96mb
 # This role alone consumes the storage key (authelia_storage), so it rotates on its own:
-# docs/deploy/secret-rotation.md under `pinned`, not a `sops set`.
+# docs/deploy/secret-rotation.md under `pinned`, not a `secret.py set`.
 authelia_k8s_storage: 1Gi
 
 # Plain `longhorn` so the claim rides the daily R2 tier; the SQLite data is not regenerable.
@@ -115,7 +115,7 @@ authelia_k8s_log_size: 512Mi
 # two_factor tier unattended means the second factor becomes another value under the age
 # key either way, so the factor count is not what this buys. What it buys is a blast radius
 # with an edge: revoking Claude's reach into code-server, n8n and longhorn is deleting one
-# block from `users_database.yml`, and rotating either credential is a `sops set` plus a
+# block from `users_database.yml`, and rotating either credential is a `secret.py set` plus a
 # deploy rather than re-enrolling a phone. The operator's own login is untouched by both.
 #
 # Its groups match the operator's deliberately. Only Karma's access_control rules read a
@@ -140,7 +140,7 @@ authelia_k8s_claude_groups:
 authelia_k8s_manage_claude_user: true
 
 # Empty stand-ins, not values: SOPS supplies both where the user is managed.
-# `cluster_vars.py write` refuses an empty one on a cluster with the flag on.
+# `secret.py set` refuses an empty value.
 authelia_claude_password_argon2: ''
 authelia_claude_totp_secret: ''
 

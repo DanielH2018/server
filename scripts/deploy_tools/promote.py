@@ -11,9 +11,8 @@ loses no object that `prod`'s holds unless a `Removes-Object:` line in (`prod`, 
 it (`object_loss.py`).
 
 A SERIAL COMMIT DEPLOYS ALONE. When (`prod`, tip] holds a commit that changes a forward-only
-pin's role, the flux role, `cluster-vars`, a secret's own file or the service list, `decide`
-tries the commits before it first, then that commit, then the ones after it
-(`promote_lib/serial.py`). `settle` dispatches the next run, which promotes the rest.
+pin's role, the flux role, a secret's file or the service list, `decide` tries the commits
+before it first, then that commit, then the ones after it (`promote_lib/serial.py`). `settle` dispatches the next run, which promotes the rest.
 
 THE VERDICTS.
   promote  T was found. `target` is T, and `digest` is the digest of `sha-<T>`.

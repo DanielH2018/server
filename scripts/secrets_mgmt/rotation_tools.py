@@ -22,13 +22,15 @@ import yaml
 
 from lib import secret_store, yaml_fast
 from lib.git import git
+from lib.repo_paths import REPO as _REPO_PATH
 from secrets_mgmt.secrets_lib.registry_model import (
     Registry,
     dump_registry,
     parse_registry,
 )
-from secrets_mgmt.sops_io import REPO
 
+# `str`, because every consumer builds paths with os.path.join.
+REPO = str(_REPO_PATH)
 REGISTRY_FILE = os.path.join(REPO, "secrets", "secret_rotation.yml")
 
 
@@ -61,15 +63,16 @@ def load_registry(path: str | os.PathLike = REGISTRY_FILE) -> Registry:
 
 _HEADER = """\
 # Secret rotation registry — MANAGED by scripts/secrets_mgmt/secret_rotation.py.
-# Plaintext on purpose (names + dates + tiers only, never values); lives outside vars/ so
-# SOPS does not encrypt it. Run `secret_rotation.py sync` after adding or removing a secret, and
+# Plaintext on purpose (names + dates + tiers only, never values).
+# Run `secret_rotation.py sync` after adding or removing a secret, and
 # after committing a rotation: it moves a row to the date git shows the value last changed.
 # You MAY edit a `tier` to override classification (sync preserves it); don't hand-edit
-# `last_rotated` — `record` sets it to a date only the operator knows (a rename's
-# carry-over, an app-side rotation). The audit and the Secrets page read dates from here alone.
+# `last_rotated` — `record` sets it to a date only the operator knows (an app-side rotation),
+# and `rename` carries a row to a new name. The audit and the Secrets page read dates from here
+# alone.
 # Tiers: assisted|internal|external|external-90d|pinned|ignore. `audit --check` refuses any other.
 # `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
-# nothing in the tree writes it there, so `sops set` alone rotates nothing and the deploy reads
+# nothing in the tree writes it there, so `secret.py set` alone rotates nothing and the deploy reads
 # green either way. Change the credential in the app first, then record it here.
 # docs/deploy/secret-rotation.md names each key's mechanism. sync preserves the field.
 """

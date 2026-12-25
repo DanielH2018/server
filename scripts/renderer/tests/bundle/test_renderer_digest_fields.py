@@ -24,7 +24,6 @@ from renderer.renderer_lib.bundle import (
 )
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 DIRECTORIES = {
     "sonarr": {"deployment.yaml": "kind: Deployment\nmetadata:\n  name: sonarr\n"},
     "bento-pdf": {
@@ -41,9 +40,7 @@ def _digests(roles, claims: dict[str, list[str]] | None = None) -> dict:
         (defaults / "main.yml").write_text(
             yaml.safe_dump({"k8s_autodeploy_snapshot_pvcs": names})
         )
-    files = bundle_files(
-        DIRECTORIES, {}, list(DIRECTORIES), TIMEOUT, DOTENV, roles=roles
-    )
+    files = bundle_files(DIRECTORIES, {}, list(DIRECTORIES), TIMEOUT, {}, roles=roles)
     return json.loads(files[DIGESTS])
 
 
@@ -102,7 +99,7 @@ def test_a_claims_value_that_is_not_a_literal_list_is_flagged(tmp_path):
 
 
 def test_the_bundle_readme_is_the_one_unclassified_path_and_a_change_widens_the_set():
-    files = bundle_files(DIRECTORIES, {}, list(DIRECTORIES), TIMEOUT, DOTENV)
+    files = bundle_files(DIRECTORIES, {}, list(DIRECTORIES), TIMEOUT, {})
     assert files["README.md"] == BUNDLE_README
     old = json.loads(files[DIGESTS])
     assert old[UNCLASSIFIED]["paths"] == ["README.md"]
