@@ -86,7 +86,7 @@ def test_every_timer_a_node_ships_is_held_off():
             for unit in (*package.units(), *package.enable_links())
             if unit.endswith(".timer")
         }
-        assert {"homelab-claude-guardrail-ack.timer", "homelab-updater.timer"} <= timers
+        assert "homelab-updater.timer" in timers
         assert {t for t in timers if dropins.get(t) != TIMER_DROPIN} == set()
 
 

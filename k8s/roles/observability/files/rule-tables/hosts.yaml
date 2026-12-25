@@ -471,7 +471,7 @@ groups:
       # past a warning's `group_wait`. node_exporter scales the alarm file from millivolts to volts,
       # so a set bit reads 0.001.
       - alert: PiUndervoltage
-        hosts: [daniel-pi]
+        hosts: [daniel-pi, daniel-pi5]
         expr: |
           max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="${host}"}[1h]) > 0
         labels:
@@ -517,7 +517,7 @@ groups:
       # because log2ram's /var/log fills and flushes by design.
       # DECIDED: over 90% of a block device, the bridge's value kept as is.
       - alert: PiDiskFull
-        hosts: [daniel-pi]
+        hosts: [daniel-pi, daniel-pi5]
         expr: |
           max by (origin, job, instance, device) (
             100 * (
@@ -538,7 +538,7 @@ groups:
             A filling SD card is the slow Pi death. Read `df -h` on the host.
       # No `for:`: a read-only remount does not self-heal.
       - alert: PiFilesystemReadOnly
-        hosts: [daniel-pi]
+        hosts: [daniel-pi, daniel-pi5]
         expr: |
           node_filesystem_readonly{origin="${host}", mountpoint=~"/|/boot/firmware"} > 0
         labels:
@@ -552,7 +552,7 @@ groups:
             come back from it.
       # `for: 10m` is ScrapeTargetDown's floor; the undervoltage arm is PiUndervoltageMissing.
       - alert: PiMetricsMissing
-        hosts: [daniel-pi]
+        hosts: [daniel-pi, daniel-pi5]
         expr: |
           label_replace(
             up{job="${job}", origin="${host}"} == 1
@@ -596,7 +596,7 @@ groups:
       # `up == 1`
       # start keeps a dead scrape ScrapeTargetDown's.
       - alert: PiUndervoltageMissing
-        hosts: [daniel-pi]
+        hosts: [daniel-pi, daniel-pi5]
         expr: |
           label_replace(
             up{job="${job}", origin="${host}"} == 1

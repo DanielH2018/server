@@ -48,6 +48,9 @@ def _render(tmp_path: Path) -> dict[str, Path]:
     return {
         "homelab-updater": _package(tmp_path, "homelab-updater", "packages/u"),
         "homelab-daniel-pi": _package(tmp_path, "homelab-daniel-pi", "hosts/daniel-pi"),
+        "homelab-daniel-pi5": _package(
+            tmp_path, "homelab-daniel-pi5", "hosts/daniel-pi5"
+        ),
         "homelab-daniel-server": _package(
             tmp_path, "homelab-daniel-server", "hosts/daniel-server"
         ),

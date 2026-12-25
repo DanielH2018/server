@@ -142,12 +142,15 @@ def test_longhorns_prerequisites_and_multipath_drop_in(package, manifest):
 
 
 def test_the_join_rules_equal_the_role_ports_and_are_kept(manifest):
-    agent = render_context(None, HOST, inventory=REPO_INVENTORY)["k3s_agent_node_ips"][
-        0
+    server, pi5 = render_context(None, HOST, inventory=REPO_INVENTORY)[
+        "k3s_agent_node_ips"
     ]
     expected = {
-        f"allow from {agent} to any port {p['port']} proto {p['proto']}"
+        f"allow from {server} to any port {p['port']} proto {p['proto']}"
         for p in role_defaults(K3S_DEFAULTS.parents[1])["k3s_join_server_ports"]
+    } | {
+        f"allow from {pi5} to any port 6443 proto tcp",
+        f"allow from {pi5} to any port 8472 proto udp",
     }
     rules = [r for r in manifest["ufw"]["rules"] if r["id"].startswith("k3s-join-")]
     assert {r["spec"] for r in rules} == expected
@@ -159,6 +162,7 @@ def test_each_live_k3s_rule_is_adopted_by_its_legacy_entry(manifest):
         r["spec"]: r["id"]
         for r in manifest["ufw"]["rules"]
         if r["id"].startswith(("k3s-join-", "coredns-host-"))
+        and not r["id"].startswith("k3s-join-pi5-")
     }
     assert len(rules) == 8
     legacy = {e["spec"]: e for e in manifest["ufw"]["legacy"]}

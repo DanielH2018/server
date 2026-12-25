@@ -23,7 +23,12 @@ HostTree = dict[str, tuple[str, int, bytes]]
 NFPM = "nfpm.yaml"
 # The Debian architecture of each host with a `hosts/<host>/package.yml`. A host missing here
 # counts as installing every architecture's deb, so the landing waits on it rather than skipping.
-HOST_ARCHES = {"daniel-box": "amd64", "daniel-pi": "arm64", "daniel-server": "amd64"}
+HOST_ARCHES = {
+    "daniel-box": "amd64",
+    "daniel-pi": "arm64",
+    "daniel-pi5": "arm64",
+    "daniel-server": "amd64",
+}
 # The arch of a deb every host installs, and of a changed file no `nfpm.yaml` claims.
 ALL = "all"
 

@@ -253,9 +253,9 @@ def _host_findings(tmp_path, **docs):
     }
 
 
-def test_the_real_inventory_yields_the_three_hosts_and_their_prefix():
+def test_the_real_inventory_yields_every_host_and_their_prefix():
     hosts = frozenset(host_names(REPO / INVENTORY_REL))
-    assert hosts == {"daniel-box", "daniel-server", "daniel-pi"}
+    assert hosts == {"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"}
     rx = host_pattern(hosts)
     assert rx is not None and r"daniel\-[a-z0-9]+" in rx.pattern
 

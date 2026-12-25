@@ -17,6 +17,8 @@ from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
 
+import jinja2
+
 from lib import secret_store, yaml_fast
 from lib.git import extract, git
 from lib.k8s_lookups import k8s_lookup_map
@@ -95,11 +97,23 @@ def load_mapping(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _unit_keys(spec: dict) -> set[str]:
+def _ships(output: dict, variables: dict) -> bool:
+    """Whether an output's `when:` holds; a condition that cannot be evaluated counts as true."""
+    when = output.get("when")
+    if not isinstance(when, str):
+        return True
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    try:
+        return bool(env.compile_expression(when, undefined_to_none=False)(variables))
+    except jinja2.TemplateError:
+        return True
+
+
+def _unit_keys(spec: dict, variables: dict) -> set[str]:
     """The keys one `package.yml` or `component.yml` names: its credentials and output keys."""
     keys = {str(k) for k in spec.get("credentials") or []}
     for output in spec.get("outputs") or []:
-        if isinstance(output, dict):
+        if isinstance(output, dict) and _ships(output, variables):
             keys |= {str(k) for k in output.get("keys") or []}
     return keys
 
@@ -108,17 +122,31 @@ def tree_keys(root: Path, host: str) -> frozenset[str]:
     """The secret keys `hosts/<host>/package.yml` and its components name.
 
     These are the credentials `homelab-secrets` materialises and the keys each declared
-    output's placeholders use. A host with no `package.yml`
-    names none.
+    output's placeholders use. An output whose `when:` is false for the host ships nothing, so
+    its keys do not count. A host with no `package.yml` names none.
     """
-    spec = load_mapping(root / "hosts" / host / "package.yml")
-    keys = _unit_keys(spec)
+    hosts = root / "hosts"
+    spec = load_mapping(hosts / host / "package.yml")
+    inventory = load_mapping(hosts / "vars.yml") | load_mapping(
+        hosts / host / "vars.yml"
+    )
+    keys = _unit_keys(spec, _literals(inventory))
     for name in spec.get("components") or []:
         if isinstance(name, str) and PLAIN_NAME.fullmatch(name):
-            keys |= _unit_keys(
-                load_mapping(root / "hosts" / "components" / name / "component.yml")
-            )
+            component = load_mapping(hosts / "components" / name / "component.yml")
+            defaults: dict = {}
+            for owner in (component.get("component"), name):
+                if isinstance(owner, str) and PLAIN_NAME.fullmatch(owner):
+                    path = hosts / "components" / owner / "defaults" / "main.yml"
+                    defaults |= load_mapping(path)
+            defaults |= component.get("defaults") or {}
+            keys |= _unit_keys(component, _literals(defaults | inventory))
     return frozenset(keys)
+
+
+def _literals(variables: dict) -> dict:
+    """`variables` without its templated values, which nothing here expands."""
+    return {k: v for k, v in variables.items() if "{{" not in str(v)}
 
 
 def tree_hosts(root: Path) -> list[str]:

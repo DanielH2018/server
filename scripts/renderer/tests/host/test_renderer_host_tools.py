@@ -169,7 +169,7 @@ def arm64_scope_problems(
 
 def pi_packages() -> list:
     arm64_hosts = [host for host, arch in HOST_ARCHES.items() if arch == "arm64"]
-    assert arm64_hosts == ["daniel-pi"]
+    assert arm64_hosts == ["daniel-pi", "daniel-pi5"]
     return [
         *(host_mode.render_host(host) for host in arm64_hosts),
         host_mode.render_package("homelab-updater"),

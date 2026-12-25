@@ -79,6 +79,38 @@ groups:
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
     expr: |
+      homelab_check_success{origin="daniel-pi5"} == 0
+      and on (check, origin)
+        homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="critical",own_rule=""}
+    labels:
+      severity: critical
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: the {{ $labels.check }} check failed.'
+      description: >-
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi5'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-pi5.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+  - alert: CheckFailed
+    expr: |
+      homelab_check_success{origin="daniel-pi5"} == 0
+      and on (check, origin)
+        homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="warning",own_rule=""}
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: the {{ $labels.check }} check failed.'
+      description: >-
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi5'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-pi5.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+  - alert: CheckFailed
+    expr: |
       homelab_check_success{origin="daniel-server"} == 0
       and on (check, origin)
         homelab_check_expected_deadline_seconds{origin="daniel-server",severity="critical",own_rule=""}
@@ -262,6 +294,84 @@ groups:
       summary: 'daniel-pi: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+  - alert: CheckNotReporting
+    expr: |
+      (
+          homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="critical"}
+        unless on (check, origin)
+          (
+              time() - homelab:check_last_run:timestamp_seconds{origin="daniel-pi5"}
+            <= on (check, origin)
+              homelab_check_expected_deadline_seconds{origin="daniel-pi5"}
+            unless on (check, origin)
+              (
+                  homelab_check_last_run_timestamp_seconds{origin="daniel-pi5"}
+                unless on (check, origin)
+                  (
+                    homelab_check_deadline_seconds{origin="daniel-pi5"}
+                    and on (check, origin) homelab_check_success{origin="daniel-pi5"}
+                  )
+              )
+          )
+      )
+      or
+        label_replace(
+            absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="critical"}[15m])
+          unless on (origin)
+            (up{job="node-pi5",origin="daniel-pi5"} == 0),
+          "check", "expected-checks", "", ""
+        )
+    labels:
+      severity: critical
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: the {{ $labels.check }} check is not reporting.'
+      description: >-
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi5'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+  - alert: CheckNotReporting
+    expr: |
+      (
+          homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="warning"}
+        unless on (check, origin)
+          (
+              time() - homelab:check_last_run:timestamp_seconds{origin="daniel-pi5"}
+            <= on (check, origin)
+              homelab_check_expected_deadline_seconds{origin="daniel-pi5"}
+            unless on (check, origin)
+              (
+                  homelab_check_last_run_timestamp_seconds{origin="daniel-pi5"}
+                unless on (check, origin)
+                  (
+                    homelab_check_deadline_seconds{origin="daniel-pi5"}
+                    and on (check, origin) homelab_check_success{origin="daniel-pi5"}
+                  )
+              )
+          )
+      )
+      or
+        label_replace(
+            absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="warning"}[15m])
+          unless on (origin)
+            (up{job="node-pi5",origin="daniel-pi5"} == 0),
+          "check", "expected-checks", "", ""
+        )
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: the {{ $labels.check }} check is not reporting.'
+      description: >-
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi5'}" $labels.check | query }}{{
         with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
         }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
         end }}

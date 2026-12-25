@@ -194,11 +194,10 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
         "disk-health": {"on_calendar": "*:00/5"},
         "etcd-snapshot-offbox": {"on_calendar": "*-*-* 2:45:00"},
     }
-    group_vars = {
+    reboot = {
         "weekly_reboot_minute": 30,
         "weekly_reboot_hour": 7,
         "weekly_reboot_weekday": 0,
-        "ops_cron_host": "box",
     }
     worktree_sweep = {
         "worktree_sweep_cron_minute": 20,
@@ -208,9 +207,8 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     out = renderers.render_deadman_cadences(
         renderers.DeadmanInputs(
             k3s_checks=k3s_checks,
-            group_vars=group_vars,
             worktree_sweep=worktree_sweep,
-            hosts=["box", "pi"],
+            hosts={"box": reboot, "pi": {**reboot, "weekly_reboot_hour": 9}},
             observability={"observability_alertmanager_watchdog_repeat_seconds": 60},
             sweep_hosts=["box", "server"],
             warehouse_freshness="0 6 * * *",
@@ -220,7 +218,7 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     assert "| `daniel-box-disk-health` | `*/5 * * * *` |" in out
     assert "| `etcd-snapshot-offbox` | `45 2 * * *` |" in out
     assert "| `weekly-reboot-box` | `30 7 * * 0` |" in out
-    assert "| `weekly-reboot-pi` | `30 7 * * 0` |" in out
+    assert "| `weekly-reboot-pi` | `30 9 * * 0` |" in out
     assert "| `box-worktree-sweep` | `20 4 * * 0` |" in out
     assert "| `server-worktree-sweep` | `20 4 * * 0` |" in out
     assert "pi-worktree-sweep" not in out
@@ -232,9 +230,8 @@ def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
         renderers.render_deadman_cadences(
             renderers.DeadmanInputs(
                 k3s_checks={},
-                group_vars={},
                 worktree_sweep={},
-                hosts=[],
+                hosts={},
                 observability={},
                 sweep_hosts=[],
                 warehouse_freshness="x",

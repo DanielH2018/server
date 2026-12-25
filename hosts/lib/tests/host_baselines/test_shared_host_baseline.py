@@ -21,7 +21,7 @@ from reconcile_lib import lines
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
-HOSTS = ("daniel-pi", "daniel-box", "daniel-server")
+HOSTS = ("daniel-pi", "daniel-pi5", "daniel-box", "daniel-server")
 CLUSTER_HOSTS = {"daniel-box", "daniel-server"}
 SSHD_D = "/etc/ssh/sshd_config.d"
 APT_LOCAL = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
@@ -38,7 +38,12 @@ TIMER_HOSTS = {
     "homelab-firmware-update.timer": {"daniel-box"},
 }
 # Whether each host's main sshd_config sets PermitRootLogin, as rkhunter.conf.local reads it.
-ALLOW_SSH_ROOT_USER = {"daniel-pi": "unset", "daniel-box": "no", "daniel-server": "no"}
+ALLOW_SSH_ROOT_USER = {
+    "daniel-pi": "unset",
+    "daniel-pi5": "unset",
+    "daniel-box": "no",
+    "daniel-server": "no",
+}
 # The bytes initial_setup's tasks wrote to each path.
 WRITTEN = {
     "/etc/audit/rules.d/hardening.rules": (

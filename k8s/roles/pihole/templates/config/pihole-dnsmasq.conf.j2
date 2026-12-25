@@ -46,6 +46,7 @@ address=/{{ name }}.local.{{ domain }}/{{ k3s_metallb_ingress_vip }}
 # Private `.lan` TLD, not a <domain> subdomain: HSTS with stsIncludeSubdomains force-upgrades
 # *.<domain> to HTTPS and breaks the Pi's plain-HTTP services.
 host-record=daniel-pi.lan,{{ hosts['daniel-pi'].server_ip }}
+host-record=daniel-pi5.lan,{{ hosts['daniel-pi5'].server_ip }}
 
 # The BARE names are load-bearing: otel-sweep addresses `daniel-box`/`daniel-server` from a fixed
 # enum and the client SSH alias is not deployed to these hosts. /etc/hosts still resolves a node's

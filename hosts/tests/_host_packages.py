@@ -9,7 +9,7 @@ import functools
 
 from renderer.renderer_lib import host as host_mode
 
-HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
 
 
 @functools.cache

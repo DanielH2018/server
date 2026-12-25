@@ -80,7 +80,7 @@ ROUTED = [
     ("flux.yaml", 5, {"FluxControllerDown"}),
     (
         "host-checks.yaml",
-        52,
+        60,
         {
             "ClaudeTranscriptScanFailed",
             "HostReconcileFailed",
@@ -92,7 +92,7 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        39,
+        47,
         {
             "HostDiskFull",
             "UPSOnBattery",
@@ -114,7 +114,7 @@ ROUTED = [
     ),
     ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 49, set()),
+    ("scrape-targets.yaml", 51, set()),
     (
         "storage.yaml",
         11,
@@ -400,7 +400,7 @@ def test_the_general_check_rules_page_for_every_host_and_severity():
     } == {
         (alert, host, severity)
         for alert in ("CheckFailed", "CheckNotReporting")
-        for host in ("daniel-box", "daniel-server", "daniel-pi")
+        for host in ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
         for severity in ("critical", "warning")
     }
     assert EXPECTED_CHECKS.items() <= {k: v for k, (v, _) in PAGING.items()}.items()
@@ -467,17 +467,17 @@ def test_every_deploy_pipeline_rule_has_an_expected_outcome():
 def test_rule_sets_names_every_host_check_rule():
     """Non-vacuity for `rule_sets` over host-checks.yaml: every shadow rule of the group, per host for the rules each
     host carries, and the paging host-plane rules, the AIDE and rkhunter scans' among them."""
-    hosts = ("daniel-box", "daniel-server", "daniel-pi")
+    hosts = ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
     assert set(rule_sets("host-checks.yaml", shadow=True)) == {
         f"TextfileCollectorError/{host}" for host in hosts
     }
     # A `warning` posts to Discord alone, the channel the six Kuma tiles notified.
-    # daniel-pi schedules no AIDE scan.
+    # Neither Pi schedules an AIDE scan.
     scans = {
         f"{alert}/{host}"
         for alert in ("AideCheckFailed", "RkhunterScanFailed")
         for host in hosts
-        if not (alert.startswith("Aide") and host == "daniel-pi")
+        if not (alert.startswith("Aide") and host.startswith("daniel-pi"))
     }
     assert (
         set(rule_sets("host-checks.yaml", shadow=False))

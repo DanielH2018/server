@@ -134,18 +134,16 @@ class DeadmanInputs:
 
     Attributes:
         k3s_checks: the `checks:` map of the `k3s-host-checks` component.
-        group_vars: the estate-wide group variables.
         worktree_sweep: the `worktree-sweep` component's defaults.
-        hosts: each host the weekly reboot pings a slug for.
+        hosts: each host the weekly reboot pings a slug for, with the variables it renders from.
         observability: the `observability` role's defaults.
         sweep_hosts: each host whose package lists the `worktree-sweep` component.
         warehouse_freshness: the cron of Airflow's `warehouse_freshness` DAG.
     """
 
     k3s_checks: dict
-    group_vars: dict
     worktree_sweep: dict
-    hosts: list[str]
+    hosts: dict[str, dict]
     observability: dict
     sweep_hosts: list[str]
     warehouse_freshness: str
@@ -181,7 +179,7 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
     checks = inputs.k3s_checks
-    group_vars, sweep_vars = inputs.group_vars, inputs.worktree_sweep
+    sweep_vars = inputs.worktree_sweep
     observability = inputs.observability
     rows = [
         (
@@ -203,17 +201,14 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
             "repeat, not a cron",
         ),
     ]
-    reboot = (
-        f"{group_vars['weekly_reboot_minute']} {group_vars['weekly_reboot_hour']} "
-        f"* * {group_vars['weekly_reboot_weekday']}"
-    )
     rows += [
         (
             f"weekly-reboot-{host}",
-            reboot,
+            f"{host_vars['weekly_reboot_minute']} {host_vars['weekly_reboot_hour']} "
+            f"* * {host_vars['weekly_reboot_weekday']}",
             f"`weekly_reboot_weekday` / `_hour` / `_minute`, on {host}",
         )
-        for host in inputs.hosts
+        for host, host_vars in inputs.hosts.items()
     ]
     sweep = (
         f"{sweep_vars['worktree_sweep_cron_minute']} "

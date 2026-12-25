@@ -191,6 +191,20 @@ groups:
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
   - alert: RkhunterScanFailed
+    expr: homelab_check_success{check="rkhunter-check",origin="daniel-pi5"} == 0
+    labels:
+      severity: warning
+      service: daniel-pi5
+      escalate: 'false'
+    annotations:
+      summary: 'daniel-pi5: the weekly rkhunter scan warned or did not complete.'
+      description: >-
+        rkhunter-check.sh on daniel-pi5 ended with status=down: rkhunter raised a warning, a suspect file
+        or a possible rootkit, or the scan wrote no summary. Read /var/log/rkhunter.log and `journalctl
+        -t rkhunter-check` on daniel-pi5, then run `sudo systemctl start homelab-rkhunter-check.service`.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
+  - alert: RkhunterScanFailed
     expr: homelab_check_success{check="rkhunter-check",origin="daniel-server"} == 0
     labels:
       severity: warning
@@ -252,6 +266,29 @@ groups:
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
   - alert: SystemdUnitsFailed
     expr: |
+      homelab_systemd_unit_failed{origin="daniel-pi5"} == 1
+      or
+      (
+          homelab_check_success{check="systemd-units",origin="daniel-pi5"} == 0
+        unless on (origin)
+          homelab_systemd_unit_failed{origin="daniel-pi5"}
+      )
+    for: 10m
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: >-
+        daniel-pi5: {{ with $labels.unit }}{{ . }} has failed.{{ else }}system units have failed that
+        the check did not name.{{ end }}
+      description: >-
+        Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-pi5, fix the cause, then
+        run `systemctl reset-failed <unit>`; the next check resolves this alert. A summary that names
+        no unit means the check named none, so run `systemctl --failed` on daniel-pi5.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
+  - alert: SystemdUnitsFailed
+    expr: |
       homelab_systemd_unit_failed{origin="daniel-server"} == 1
       or
       (
@@ -283,6 +320,22 @@ groups:
     annotations:
       summary: >-
         daniel-box: the kubelet holds no shutdown delay lock, so its next shutdown skips the pod drain.
+      description: >-
+        Without the lock, a shutdown stops pods undrained and can abort Longhorn's ext4 journals. Read
+        {job="k3s"} in loki-homelab for "Failed to start node shutdown manager" and the logind value it
+        names, then restart the node's k3s unit (k3s or k3s-agent).
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlockmissing
+  - alert: KubeletShutdownLockMissing
+    expr: |
+      homelab_check_success{check="kubelet-shutdown-lock",origin="daniel-pi5"} == 0
+    for: 15m
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: >-
+        daniel-pi5: the kubelet holds no shutdown delay lock, so its next shutdown skips the pod drain.
       description: >-
         Without the lock, a shutdown stops pods undrained and can abort Longhorn's ext4 journals. Read
         {job="k3s"} in loki-homelab for "Failed to start node shutdown manager" and the logind value it
@@ -348,6 +401,26 @@ groups:
   - alert: HostCheckOverdue
     expr: |
       (
+          time() - homelab_check_last_run_timestamp_seconds{job="node-pi5",origin="daniel-pi5"}
+        > on (check, origin)
+          homelab_check_deadline_seconds{job="node-pi5",origin="daniel-pi5"}
+      )
+      unless on (check, origin) (homelab_check_disarmed{job="node-pi5",origin="daniel-pi5"} == 1)
+      unless on (check, origin) ALERTS{alertname=~".+NotReporting",alertstate="pending",origin="daniel-pi5"}
+      unless on (origin) (up{job="node-pi5"} == 0)
+    for: 2m
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: the {{ $labels.check }} check is past its own deadline.'
+      description: >-
+        The {{ $labels.check }} textfile on daniel-pi5 holds a verdict older than the homelab_check_deadline_seconds
+        it declares, so its producer stopped writing. Read /var/lib/node-exporter-textfile/{{ $labels.check
+        }}.prom on the host, then the journal of the cron or timer that writes it.
+  - alert: HostCheckOverdue
+    expr: |
+      (
           time() - homelab_check_last_run_timestamp_seconds{job="node",origin="daniel-server"}
         > on (check, origin)
           homelab_check_deadline_seconds{job="node",origin="daniel-server"}
@@ -399,6 +472,25 @@ groups:
         }}{{ else }}none known{{ end }}.
       description: >-
         Read the node-exporter log on daniel-pi for the textfile it rejects: a file in /var/lib/node-exporter-textfile
+        is malformed or unreadable, so every series in it is gone. The summary lists candidates, and the
+        runbook says which files the list misses.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#textfilecollectorerror
+  - alert: TextfileCollectorError
+    expr: node_textfile_scrape_error{origin="daniel-pi5"} == 1
+    for: 10m
+    labels:
+      severity: warning
+      service: daniel-pi5
+      shadow: 'true'
+    annotations:
+      summary: >-
+        daniel-pi5: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
+        (last_over_time(node_textfile_mtime_seconds{origin="daniel-pi5"}[7d])) unless count by (file)
+        (node_textfile_mtime_seconds{origin="daniel-pi5"})` }}{{ if $files }}{{ range $i, $s := $files
+        }}{{ if $i }}, {{ end }}{{ $s.Labels.file }}{{ end }}{{ else }}none known{{ end }}.
+      description: >-
+        Read the node-exporter log on daniel-pi5 for the textfile it rejects: a file in /var/lib/node-exporter-textfile
         is malformed or unreadable, so every series in it is gone. The summary lists candidates, and the
         runbook says which files the list misses.
       runbook_url: >-
@@ -590,6 +682,27 @@ groups:
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
   - alert: WiredGatewayUnreachable
     expr: |
+      homelab_check_success{check="wired-gateway",origin="daniel-pi5"} == 0
+      unless on (origin)
+        (
+            node_network_carrier{device="eth0",origin="daniel-pi5"} == 0
+          or
+            node_network_up{device="eth0",origin="daniel-pi5"} == 0
+        )
+    for: 3m
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: >-
+        daniel-pi5: the gateway does not answer over the wired link eth0, which still has carrier.
+      description: >-
+        The gateway has not answered a ping over eth0 for 3 minutes while the link keeps carrier, and
+        the wired route still wins, so daniel-pi5 is offline. Read `journalctl -k -g eth0` on daniel-pi5.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
+  - alert: WiredGatewayUnreachable
+    expr: |
       homelab_check_success{check="wired-gateway",origin="daniel-server"} == 0
       unless on (origin)
         (
@@ -636,6 +749,20 @@ groups:
         Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-pi, fix the cause, then run
         `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has read 0 for
         15 minutes, so daniel-pi installs no newer homelab package.
+      runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+  - alert: HostReconcileFailed
+    expr: homelab_host_reconcile_ok{origin="daniel-pi5"} == 0
+    for: 15m
+    labels:
+      severity: critical
+      service: daniel-pi5
+    annotations:
+      summary: >-
+        daniel-pi5: the homelab package reconcile failed, so it installs no newer package.
+      description: >-
+        Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-pi5, fix the cause, then run
+        `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has read 0 for
+        15 minutes, so daniel-pi5 installs no newer homelab package.
       runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
   - alert: HostReconcileFailed
     expr: homelab_host_reconcile_ok{origin="daniel-server"} == 0
@@ -685,6 +812,24 @@ groups:
       description: >-
         Reconcile recorded a reboot-class package change on daniel-pi more than 8 days ago, and the host
         has not booted since. Read `journalctl -t weekly-restart` on daniel-pi and docs/deploy/host-packages.md,
+        "Reboot-pending and activation-pending", then reboot the host.
+      runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+  - alert: HostRebootOverdue
+    expr: |
+      (
+          homelab_host_reboot_pending{origin="daniel-pi5"} == 1
+        and on (origin)
+          time() - homelab_host_reboot_pending_since_seconds{origin="daniel-pi5"} > 691200
+      )
+    for: 15m
+    labels:
+      severity: warning
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: a reboot has been owed for more than 8 days.'
+      description: >-
+        Reconcile recorded a reboot-class package change on daniel-pi5 more than 8 days ago, and the host
+        has not booted since. Read `journalctl -t weekly-restart` on daniel-pi5 and docs/deploy/host-packages.md,
         "Reboot-pending and activation-pending", then reboot the host.
       runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
   - alert: HostRebootOverdue
@@ -746,6 +891,27 @@ groups:
         Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on daniel-pi.
         No homelab-updater run there has succeeded in 25 hours, or its exporter is up and serves no success
         timestamp. The runbook lists what leaves it stale.
+      runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+  - alert: HostUpdateStale
+    expr: |
+      (
+          time() - homelab_host_update_success_timestamp_seconds{job="node-pi5",origin="daniel-pi5"} > 3600
+        or
+          (
+              absent(homelab_host_update_success_timestamp_seconds{job="node-pi5",origin="daniel-pi5"})
+            and on (job, origin)
+              up{job="node-pi5",origin="daniel-pi5"} == 1
+          )
+      )
+    labels:
+      severity: critical
+      service: daniel-pi5
+    annotations:
+      summary: 'daniel-pi5: no successful homelab update for 60 minutes.'
+      description: >-
+        Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on daniel-pi5.
+        No homelab-updater run there has succeeded in 60 minutes, or its exporter is up and serves no
+        success timestamp. The runbook lists what leaves it stale.
       runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
   - alert: HostUpdateStale
     expr: |

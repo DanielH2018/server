@@ -31,7 +31,7 @@ PI_HOST = "daniel-pi"
 # cluster's primary node.
 K8S_HOST = "daniel-box"
 # The production k3s nodes: the hosts whose vars.yml sets `k3s_node_static_link`.
-K8S_NODES = ("daniel-box", "daniel-server")
+K8S_NODES = ("daniel-box", "daniel-server", "daniel-pi5")
 
 
 def host_vars_file(host: str, host_vars: Path = HOST_VARS) -> Path:

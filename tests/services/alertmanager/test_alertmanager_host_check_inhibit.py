@@ -96,7 +96,7 @@ def inhibited(target: dict[str, str], firing: list[dict[str, str]]) -> bool:
 
 def overdue_rules() -> list[dict]:
     rules = [r for r in host_rules() if r["alert"] == OVERDUE]
-    assert len(rules) == 3, [r["labels"]["service"] for r in rules]
+    assert len(rules) == 4, [r["labels"]["service"] for r in rules]
     return rules
 
 
@@ -187,4 +187,5 @@ def test_host_check_overdue_holds_past_another_groups_first_evaluation():
         "daniel-box": "2m",
         "daniel-server": "2m",
         "daniel-pi": "2m",
+        "daniel-pi5": "2m",
     }

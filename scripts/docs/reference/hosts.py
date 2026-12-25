@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/reference/hosts.md — the three hosts and what each one is.
+"""Generate docs/reference/hosts.md — the hosts and what each one is.
 
 STATIC PARSING ONLY. Reads hosts/*/vars.yml, k8s/services.yml and each
 hosts/<host>/package.yml with yaml.safe_load and plain text parsing, never `ansible` or
@@ -34,6 +34,8 @@ ROLES = {
     "landings and most workloads run here.",
     "daniel-server": "k3s agent node. Intel iGPU for transcoding, LVM storage, and the "
     "UPS hardware behind the NUT shutdown chain.",
+    "daniel-pi5": "k3s agent node, a Raspberry Pi 5 on an SD card. It is tainted, so only a "
+    "workload that tolerates the taint runs here.",
     "daniel-pi": "Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake "
     "timer and the edge probe are host services.",
 }
