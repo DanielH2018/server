@@ -27,7 +27,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -37,7 +37,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -47,7 +47,7 @@ tests:
             exp_annotations:
               summary: 'daniel-server: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -57,7 +57,7 @@ tests:
             exp_annotations:
               summary: 'daniel-server: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -67,7 +67,7 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -77,7 +77,7 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
 
   # A healthy fleet fires nothing, from the first scrape to six hours in.
@@ -294,7 +294,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckNotReporting
@@ -310,8 +310,8 @@ tests:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
                 Watches the root disk. Down means its use is over the threshold or df failed.
-                It gives no current verdict: read `systemctl status
-                homelab-disk-health.timer` on daniel-box.
+                No current verdict: read `systemctl status
+                homelab-disk-health.timer`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: kubelet-shutdown-lock
@@ -324,7 +324,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckFailed
@@ -373,7 +373,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 49m
         alertname: CheckNotReporting
@@ -388,7 +388,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 51m
         alertname: CheckNotReporting
@@ -439,7 +439,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
 
   # A check that keeps running but whose file loses its deadline fires, and so does one whose file
@@ -485,7 +485,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: ucf-dist
@@ -497,7 +497,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the ucf-dist check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 20m
         alertname: CheckFailed
@@ -647,7 +647,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
@@ -657,5 +657,5 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                It gives no current verdict. `expected-checks` means the host's check list is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

@@ -145,9 +145,9 @@ groups:
       summary: 'daniel-box: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-box.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -184,9 +184,9 @@ groups:
       summary: 'daniel-box: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-box.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -223,9 +223,9 @@ groups:
       summary: 'daniel-pi: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-pi.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -262,9 +262,9 @@ groups:
       summary: 'daniel-pi: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-pi.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -301,9 +301,9 @@ groups:
       summary: 'daniel-server: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-server.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -340,8 +340,8 @@ groups:
       summary: 'daniel-server: the {{ $labels.check }} check is not reporting.'
       description: >-
         {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
-        with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl status {{ .Labels.unit
-        }}.timer` on daniel-server.{{ end }}{{ else }}It gives no current verdict. `expected-checks` means
-        the host's check list is gone.{{ end }}
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

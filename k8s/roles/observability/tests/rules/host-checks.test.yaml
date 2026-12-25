@@ -1874,3 +1874,44 @@ tests:
                 declared limit. Run `gh auth status` as the deploy user, then check the limit
                 in the repo settings.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubinteractionlimitnotarmed
+
+  # The two verdicts on Renovate.
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-running", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateStopped
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateStopped
+        exp_alerts:
+          - exp_labels: {check: renovate-running, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has stopped, so no dependency update is proposed."
+              description: >-
+                Renovate's Dependency Dashboard issue is missing, or nothing has updated it for more
+                than 8 days. Renovate rewrites it on every run, so updates, security fixes included,
+                have stopped with no other sign. Read `journalctl -u homelab-renovate-dashboard` on
+                daniel-box, then Renovate's own log.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatestopped
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-lookups", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateLookupsFailing
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateLookupsFailing
+        exp_alerts:
+          - exp_labels: {check: renovate-lookups, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has been unable to look up a dependency for 48 hours."
+              description: >-
+                The dependency gets no update and no PR until the lookup works. The check is also down
+                when the Dependency Dashboard has a layout it cannot read. Read
+                `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing

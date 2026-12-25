@@ -1,15 +1,18 @@
-# daniel-box's two GitHub repository checks as packaged timers.
+# daniel-box's GitHub checks as packaged timers.
 #
 # - homelab-github-ruleset-drift, daily 06:40: compares the live rulesets, the repo's visibility
 #   and its fork approval policy with the declarations in defaults/main.yml. It writes github-ruleset-drift.prom and never
 #   writes the rulesets.
 # - homelab-github-interaction-limit, daily 06:50: re-applies the declared interaction limit, which
 #   GitHub lets lapse after six months, and writes github-interaction-limit.prom.
+# - homelab-renovate-dashboard, hourly at minute 52: reads Renovate's Dependency Dashboard issue once
+#   and writes renovate-running.prom and renovate-lookups.prom.
 #
-# Each script exits 1 after a `down` verdict, so Restart=on-failure reruns it every 30 minutes until
+# The two daily scripts are shell. Each exits 1 after a `down` verdict, so Restart=on-failure reruns it every 30 minutes until
 # it exits 0, and its boot unit reruns it once at boot while the last verdict was not up.
 # Both run as root, and read the deploy user's GitHub login through `sudo -u <sys_user> gh auth
-# token`. Neither loads a credential.
+# token`. The Renovate check is Python and runs as the deploy user, with the same login. It exits 0
+# whatever it finds, because its next hourly run is the rerun. None of the three loads a credential.
 files:
   - {src: templates/github-ruleset-drift.sh.j2, dst: /usr/lib/homelab/github-ruleset-drift, mode: "0750"}
   - {src: templates/github-interaction-limit.sh.j2, dst: /usr/lib/homelab/github-interaction-limit, mode: "0750"}
@@ -19,11 +22,15 @@ files:
   - {src: units/homelab-github-interaction-limit.service, dst: /usr/lib/systemd/system/homelab-github-interaction-limit.service}
   - {src: units/homelab-github-interaction-limit.timer.j2, dst: /usr/lib/systemd/system/homelab-github-interaction-limit.timer}
   - {src: units/homelab-github-interaction-limit-boot.service, dst: /usr/lib/systemd/system/homelab-github-interaction-limit-boot.service}
+  - {src: files/renovate_dashboard.py, dst: /usr/lib/homelab/github-checks/renovate_dashboard.py, mode: "0755"}
+  - {src: units/homelab-renovate-dashboard.service.j2, dst: /usr/lib/systemd/system/homelab-renovate-dashboard.service}
+  - {src: units/homelab-renovate-dashboard.timer, dst: /usr/lib/systemd/system/homelab-renovate-dashboard.timer}
 enable:
   homelab-github-ruleset-drift.timer: timers.target
   homelab-github-ruleset-drift-boot.service: multi-user.target
   homelab-github-interaction-limit.timer: timers.target
   homelab-github-interaction-limit-boot.service: multi-user.target
+  homelab-renovate-dashboard.timer: timers.target
 checks:
   github-ruleset-drift:
     timer: homelab-github-ruleset-drift.timer
@@ -33,3 +40,11 @@ checks:
     timer: homelab-github-interaction-limit.timer
     own_rule: GitHubInteractionLimitNotArmed
     about: Re-arms the GitHub interaction limit before it lapses.
+  renovate-running:
+    timer: homelab-renovate-dashboard.timer
+    own_rule: RenovateStopped
+    about: Checks that Renovate still updates its Dependency Dashboard issue.
+  renovate-lookups:
+    timer: homelab-renovate-dashboard.timer
+    own_rule: RenovateLookupsFailing
+    about: Checks the Dependency Dashboard for dependencies Renovate cannot look up.

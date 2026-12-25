@@ -84,7 +84,7 @@ groups:
           summary: '${host}: the {{ $labels.check }} check is not reporting.'
           description: >-
             {{ with printf "homelab_check_info{check='%s',origin='${host}'}" $labels.check | query
-            }}{{ with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl
-            status {{ .Labels.unit }}.timer` on ${host}.{{ end }}{{ else }}It gives no current
-            verdict. `expected-checks` means the host's check list is gone.{{ end }}
+            }}{{ with first . }}{{ .Labels.about }} No current verdict: read `systemctl status
+            {{ .Labels.unit }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks`
+            means the check list is gone.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

@@ -80,7 +80,7 @@ ROUTED = [
     ("flux.yaml", 5, {"FluxControllerDown"}),
     (
         "host-checks.yaml",
-        53,
+        55,
         {
             "ClaudeTranscriptScanFailed",
             "HostReconcileFailed",

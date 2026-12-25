@@ -684,8 +684,9 @@ groups:
             this.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
       # DECIDED: `service` names the thing checked, not the host that runs the check (operator,
-      # 2026-10-23; the same ruling as bridge-exporter.yaml's). Both verdicts below are about the
-      # GitHub repository's settings, so both carry `service: github`. A check that stops reporting
+      # 2026-10-23; the same ruling as bridge-exporter.yaml's). The GitHub verdicts below are
+      # about the repository's settings and the Renovate ones about an app on it, so all carry
+      # `service: github`. A check that stops reporting
       # is a fault of daniel-box's timer, so CheckNotReporting names the host.
       - alert: GitHubRulesetDrift
         hosts: [daniel-box]
@@ -715,3 +716,30 @@ groups:
             limit. Run `gh auth status` as the deploy user, then check the limit in the repo
             settings.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubinteractionlimitnotarmed
+      - alert: RenovateStopped
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="renovate-running",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: "github: Renovate has stopped, so no dependency update is proposed."
+          description: >-
+            Renovate's Dependency Dashboard issue is missing, or nothing has updated it for more
+            than 8 days. Renovate rewrites it on every run, so updates, security fixes included,
+            have stopped with no other sign. Read `journalctl -u homelab-renovate-dashboard` on
+            daniel-box, then Renovate's own log.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatestopped
+      - alert: RenovateLookupsFailing
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="renovate-lookups",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: "github: Renovate has been unable to look up a dependency for 48 hours."
+          description: >-
+            The dependency gets no update and no PR until the lookup works. The check is also down
+            when the Dependency Dashboard has a layout it cannot read. Read
+            `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing

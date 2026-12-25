@@ -241,6 +241,8 @@ def test_go_templates_that_survive_the_render_are_clean():
         "homelab.title",
         "homelab.message",
         "homelab.email",
+        "homelab.check",
+        "homelab.karma",
     }
     assert alert_rules.go_template_problems(source, rendered, templates) == []
 

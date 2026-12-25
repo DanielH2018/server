@@ -59,7 +59,10 @@ the session's toolchain under `/var/lib/renovate-agent-tools` (the operator's uv
 claude_guard, claude_worktree and hooks, the pinned Python and Claude Code) and the clone at
 `/var/lib/renovate-agent-clone`. The session reads both through its group and cannot write
 them. The controller runs every command that writes into them, and only while no run holds the
-lock.
+lock. Each copy replaces the last one, so a file the operator deletes leaves the session's copy
+too. The setup fails when the copied claude_guard has no working `shfmt`, which that guard needs
+to read a command
+(`hosts/lib/tests/components/test_session_toolchain.py::test_a_guard_copy_without_a_working_shfmt_fails_the_setup`).
 
 **The session carries the shared guard hooks and a deny floor.** The session passes
 `/var/lib/homelab-claude-config/current/renovate.json` with `--settings`, and refuses to start
