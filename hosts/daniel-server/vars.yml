@@ -44,6 +44,8 @@ claude_code_update_after: daniel-box
 # With the RC unit disabled, user-1000.slice is the only plane here, so the 23G login cap is
 # the effective per-plane bound and the fleet cap only matters once a second plane appears.
 claude_code_fleet_memory_high: 24G
+# The hard limit is daniel-box's alone.
+claude_code_fleet_memory_max: infinity
 # Derived per k3s_kubepods_memory_low in hosts/components/k3s-server/defaults/main.yml (14-day rss
 # peaks).
 k3s_kubepods_memory_low: 8G

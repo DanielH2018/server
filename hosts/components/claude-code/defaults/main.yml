@@ -64,34 +64,39 @@ claude_code_rc_alert_quiet_minutes: 360
 # A service placed in user-<uid>.slice would stop with it at the last logout (StopWhenUnneeded=yes).
 claude_code_fleet_slice: user.slice
 
-# DECIDED: 20G on the shared parent, with the per-plane caps below at 14G as sub-bounds.
-# Lowering both planes to 10G would also make the sum 20G, and is the worse shape: a plane
-# would throttle at half the box's fleet budget while the other plane sat idle. A parent
-# ceiling shares elastically — either plane may take up to its own 14G, and the two together
-# are held to 20G by the parent.
+# DECIDED: a hard limit of 14G on the shared parent on daniel-box (operator ruling, 2026-12-23,
+# #13121). At the limit the kernel kills one process of the fleet, the largest one: memory.oom.group
+# is 0, and the global kills of 2026-12-22 and 2026-12-23 left every other session running. Without
+# it the host runs out of memory before the fleet reaches any bound of its own. daniel-server sets
+# `infinity`.
+claude_code_fleet_memory_max: 14G
+
+# DECIDED: 1G under the hard limit, so the kernel reclaims the fleet's page cache before the limit
+# is reached. ClaudeCgroupMemoryEvent fires on every hit of the hard limit, so an equal value would
+# alert on ordinary cache growth. The per-plane caps below are the same number: either plane may use
+# the whole budget while the other is idle, and the parent holds their sum.
 #
-# The cap was meant to hold a floor of 8 GiB of MemAvailable on every node. It does not hold it
-# when the fleet's memory is anon. MemAvailable is about MemTotal minus the anon and kernel
-# memory of user.slice, kubepods.slice and system.slice, since their page cache counts as
-# available. memory.high bounds the fleet's anon, file and kernel together, so the worst-case
-# floor is MemTotal - homelab (anon + kernel) - this cap. claude_host_plane_memory_bytes reports
-# each term. Measured on daniel-box on 2026-11-22:
+# Neither bound holds a floor of 8 GiB of MemAvailable when the fleet's memory is anon.
+# MemAvailable is about MemTotal minus the anon and kernel memory of user.slice, kubepods.slice and system.slice, since their page cache counts as
+# available. memory.max bounds the fleet's anon, file and kernel together, so the worst-case
+# floor is MemTotal - homelab (anon + kernel) - the hard limit. claude_host_plane_memory_bytes
+# reports each term. Measured on daniel-box on 2026-11-22:
 #   MemTotal 27.7 GiB. Homelab anon + kernel 12.6 GiB at its peak: kubepods.slice anon 9.2
 #     (the 14-day peak of cAdvisor's rss), its kernel 0.9, system.slice anon 2.1 and kernel 0.4.
-#   Worst-case floor at 20G: 27.7 - 12.6 - 20 = -4.9 GiB, so reclaim and swap take the gap.
+#   Worst-case floor at 14G: 27.7 - 12.6 - 14 = 1.1 GiB.
 #   A cap that holds 8 GiB with all-anon fleet memory: 27.7 - 12.6 - 8 = 7.1 GiB, or 10.6 GiB
 #     against the homelab plane's median.
 # The 2026-11-18 episode fits this model. The fleet held 17.3 GiB, nearly all of it unreclaimable,
 # and MemAvailable fell to 2.7 GiB. The floor holds on an ordinary busy day only because much of
 # the fleet's memory is page cache: on 2026-11-20 the fleet peaked at 15.9 GiB and MemAvailable
 # stayed at or above 9.8 GiB. docs/claude/sessions/claude-code-rc-caps.md has the full record.
-# The cap stays, and the homelab plane is protected directly instead:
+# The homelab plane is also protected directly:
 # k3s_kubepods_memory_low in hosts/components/k3s-server makes reclaim take the fleet's pages first.
 #
 # memory.high counts PAGE CACHE as well as anon, so an ordinary multi-agent pytest fan-out
 # will touch this bound and reclaim cache. That is the cheap half of reclaim and it is
 # intended.
-claude_code_fleet_memory_high: 20G
+claude_code_fleet_memory_high: 13G
 
 # 2G is a quarter of the 8 GiB /swap.img, so the homelab plane keeps three quarters; not zero.
 claude_code_fleet_swap_max: 2G
@@ -110,10 +115,9 @@ claude_code_fleet_cpu_weight: 20
 # was ruled out on 2026-11-22 and again on 2026-12-03 (docs/claude/sessions/claude-code-rc-caps.md).
 claude_code_fleet_oom_score_adjust: 1000
 
-# Must be <= the fleet bound. Deliberately over half of 20G: the parent bounds the two planes
-# together.
+# Must be <= the fleet bound. Deliberately all of it: the parent bounds the two planes together.
 # Fan-out agents run in the login plane, so raising the fleet cap alone adds no fan-out width.
-claude_code_rc_memory_high: 14G
+claude_code_rc_memory_high: 13G
 
 # Without it one cgroup can take all 8 GiB of swap and starve k3s; MemoryHigh only throttles.
 # NOT 0: no swap moves the growth into RAM, ending in the global OOM killer, k3s included.
