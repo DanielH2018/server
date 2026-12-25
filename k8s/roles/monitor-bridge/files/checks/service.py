@@ -282,9 +282,9 @@ def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
     caught here — it bubbles up and _evaluate renders it `down` with the error (the
     check_n8n/check_bazarr convention; the sustained-failure grace is about indexer flaps, not
     the bridge's own reach). check_arr_queue does not share it — its *arrs are Deployments
-    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages. The all-indexers-down red error stays with Prowlarr's own in-app
-    onHealthIssue notification, which arr-notification's seed declares and ArrNotificationsFailing
-    pages on when its sends fail — this owns the per-indexer sustained signal Prowlarr can't express.
+    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages.
+    The all-indexers-down red error pages through ArrHealthFailing; this owns the per-indexer
+    sustained signal Prowlarr can't express.
     """
     if not cfg.PROWLARR_API_KEY:
         return True, "prowlarr indexer monitoring disabled (no API key)"

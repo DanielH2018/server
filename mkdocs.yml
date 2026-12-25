@@ -205,7 +205,6 @@ nav:
           - Jellyfin plugins: services/media/jellyfin-plugins.md
           - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
           - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
-          - arr-notification before-state: services/media/arr-notification-before-state.md
           - configarr Anime profile: services/media/configarr-anime-profile.md
           - prowlarr deploy and sizing: services/media/prowlarr-deploy-and-sizing.md
       - Games:

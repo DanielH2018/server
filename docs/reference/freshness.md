@@ -150,5 +150,4 @@ generated_sha: 61391a863
 | [repo/renovate/renovate-notify-internals.md](../repo/renovate/renovate-notify-internals.md) | 2026-12-25 | 12 | 0 | — |
 | [services/airflow-warehouse.md](../services/airflow-warehouse.md) | 2026-12-25 | 8 | 0 | — |
 | [services/homepage-widgets-and-layout.md](../services/homepage-widgets-and-layout.md) | 2026-12-25 | 26 | 0 | — |
-| [services/media/arr-notification-before-state.md](../services/media/arr-notification-before-state.md) | 2026-12-25 | 7 | 0 | — |
 | [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-25 | 8 | 0 | — |

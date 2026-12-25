@@ -1,7 +1,7 @@
 """The outbound half of monitor-bridge's configuration: object storage, logs and alerting.
 
 Backblaze B2, Cloudflare R2, the Loki ingestion and log-pattern arms, the log-shipper drop
-counters, the three Discord webhooks and the SMTP backstop.
+counters, the two Discord webhooks and the SMTP backstop.
 
 Two probe intervals here are deliberately opposite in kind and the comments say why:
 `B2_PROBE_INTERVAL_S` caches BOTH outcomes because the fault it detects is a spend cap that
@@ -64,7 +64,6 @@ class IoConfig:
     UPTIME_ROBOT_PROBE_INTERVAL_S: float
     DISCORD_WEBHOOK_URL: str = field(repr=False)
     DISCORD_GITOPS_WEBHOOK_URL: str = field(repr=False)
-    DISCORD_ARR_WEBHOOK_URL: str = field(repr=False)
     DISCORD_CONSECUTIVE: int
     SMTP_HOST: str
     SMTP_PORT: int
@@ -240,9 +239,6 @@ def io_config(
         # via Alertmanager, so a rotated/revoked webhook here drops every digest silently.
         # Verify it too. Empty = not checked.
         DISCORD_GITOPS_WEBHOOK_URL=_env("DISCORD_GITOPS_WEBHOOK_URL"),
-        # Sonarr/Radarr/Prowlarr POST onHealthIssue alerts directly to this webhook, so a revoked
-        # one drops them while every container-up check stays green. Empty = not checked.
-        DISCORD_ARR_WEBHOOK_URL=_env("DISCORD_ARR_WEBHOOK_URL"),
         DISCORD_CONSECUTIVE=_int("DISCORD_CONSECUTIVE"),
         # SMTP login probe for the Alertmanager email backstop, folded into check_discord so a
         # revoked app-password flips it down.

@@ -107,5 +107,5 @@ scripts/backup/etcd_restore_drill.sh 1
 scripts/deploy_tools/promotion_window.py 1
 scripts/lib/k8s_role_callers.py 1
 scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py 1
-scripts/renderer/builders/servarr.py 5
+scripts/renderer/builders/servarr.py 2
 scripts/renderer/job_files/flux_snapshot.py 1

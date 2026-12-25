@@ -84,13 +84,6 @@ VALUES = rows(
                 constant("EXTERNAL_WAIT_SECONDS"),
             ),
         ],
-        "scripts/renderer/job_files/flux_job_connect.py": [
-            (
-                "docs/services/media/arr-notification-before-state.md",
-                r"retries for (\d+) seconds",
-                constant("RETRY_SECONDS"),
-            ),
-        ],
         _CONFIGARR_CONFIG: [
             (
                 _CONFIGARR_PROFILE,

@@ -23,8 +23,8 @@ from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.ordering import ships_jobs
 
-# 22 digest-pinned containers render across these Jobs; the floor is the count.
-_FLOOR = 22
+# 20 digest-pinned containers render across these Jobs; the floor is the count.
+_FLOOR = 20
 
 _MUST_FIND = frozenset(
     {

@@ -140,18 +140,17 @@ def test_discord_disabled_without_url(cfg):
 
 
 def test_discord_verifies_all_configured_webhooks(cfg):
-    # All three webhooks valid -> up, naming each verified hop.
+    # Both webhooks valid -> up, naming each verified hop.
     cfg = replace(
         cfg, DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager"
     )
-    cfg = replace(cfg, DISCORD_ARR_WEBHOOK_URL="https://discord.com/api/webhooks/2/arr")
     cfg = replace(
         cfg, DISCORD_GITOPS_WEBHOOK_URL="https://discord.com/api/webhooks/3/gitops"
     )
     src = FakeSources(get_json=lambda *a, **k: {"name": "Homelab Alerts"})
     ok, msg = checks.notify.check_discord(cfg, src)
     assert ok
-    assert "Alertmanager" in msg and "Arr" in msg and "GitOps/Renovate" in msg
+    assert "Alertmanager" in msg and "GitOps/Renovate" in msg
 
 
 def test_discord_gitops_webhook_failure_pages(cfg):
@@ -225,7 +224,6 @@ def test_check_discord_email_backstop_failure_pages(cfg):
         cfg,
         DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager",
         DISCORD_GITOPS_WEBHOOK_URL="",
-        DISCORD_ARR_WEBHOOK_URL="",
         SMTP_PASSWORD="app-pw",
     )
     src = FakeSources(get_json=lambda *a, **k: {"name": "Homelab Alerts"})

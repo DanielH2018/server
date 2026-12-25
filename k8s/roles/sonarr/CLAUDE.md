@@ -36,9 +36,7 @@ conventions.
   rescan.
 - **Its snapshot and checks.** The `sonarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library
-  reads. arr-notification's seed Job beside it declares the Discord notification
-  (*Notable*). The builder's two reads of arr-notification's files are what make sonarr
-  a caller of that role in `scripts/lib/k8s_role_callers.py:role_callers`.
+  reads.
 
 ## Notable
 
@@ -85,9 +83,7 @@ conventions.
   `DECIDED:` note in `builder.py` says why. Its pod carries `app: sonarr-verify`, which
   sonarr's `netpol_from` lists, so the fence admits it. `tests/test_sonarr_verify.py`
   renders the directory and runs the rendered script against a
-  fixture API. `notification.yaml` beside it is arr-notification's seed Job, which shares
-  the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
-  has its design.
+  fixture API.
 - **Sonarr shows no login form to a LAN client, so Authelia is the login there.**
   `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
   The public name still asks for Sonarr's login after Authelia.

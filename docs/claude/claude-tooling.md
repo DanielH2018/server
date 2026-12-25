@@ -137,7 +137,7 @@ fails exits 75 rather than printing an all-clear.
 `notification`, `downloadclient`, `indexer` and `importlist` return objects whose
 `fields[].value` hold a live credential — the Discord webhook URL, the qbittorrent password,
 an indexer API key. The subcommand is read-only against the app, which says nothing about the transcript: an
-`arr sonarr notification` call put the `arr_discord_webhook_url` value into an agent transcript,
+`arr sonarr notification` call put the media channel's webhook URL into an agent transcript,
 and the webhook had to be rotated (#1388, #1389).
 
 `redact_arr_payload` in `probe_lib/arr.py` masks those values with `<redacted>` before
