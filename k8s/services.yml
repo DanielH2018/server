@@ -136,6 +136,8 @@ containers_list:
     weekly_backup_claims: {qbittorrent-config: 4}  # Thu
     depends_on: [media-volume]
     hostname: "qbittorrent"
+    # DECIDED: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
     netpol_role_owned: true
