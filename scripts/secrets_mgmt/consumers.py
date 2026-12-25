@@ -97,7 +97,7 @@ def load_mapping(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _ships(output: dict, variables: dict) -> bool:
+def _ships(output: Mapping[str, object], variables: Mapping[str, object]) -> bool:
     """Whether an output's `when:` holds; a condition that cannot be evaluated counts as true."""
     when = output.get("when")
     if not isinstance(when, str):
@@ -109,7 +109,7 @@ def _ships(output: dict, variables: dict) -> bool:
         return True
 
 
-def _unit_keys(spec: dict, variables: dict) -> set[str]:
+def _unit_keys(spec: dict, variables: Mapping[str, object]) -> set[str]:
     """The keys one `package.yml` or `component.yml` names: its credentials and output keys."""
     keys = {str(k) for k in spec.get("credentials") or []}
     for output in spec.get("outputs") or []:
@@ -144,7 +144,7 @@ def tree_keys(root: Path, host: str) -> frozenset[str]:
     return frozenset(keys)
 
 
-def _literals(variables: dict) -> dict:
+def _literals(variables: Mapping[str, object]) -> dict[str, object]:
     """`variables` without its templated values, which nothing here expands."""
     return {k: v for k, v in variables.items() if "{{" not in str(v)}
 
