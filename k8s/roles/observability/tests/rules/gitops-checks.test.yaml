@@ -164,3 +164,104 @@ tests:
       - eval_time: 28h
         alertname: GitHubInteractionLimitNotReporting
         exp_alerts: []
+
+  # The two verdicts on Renovate.
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-running", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateStopped
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateStopped
+        exp_alerts:
+          - exp_labels: {check: renovate-running, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has stopped, so no dependency update is proposed."
+              description: >-
+                Renovate's Dependency Dashboard issue is missing, or nothing has updated it for more
+                than 8 days. Renovate rewrites it on every run, so updates, security fixes included,
+                have stopped with no other sign. Read `journalctl -u homelab-renovate-dashboard` on
+                daniel-box, then Renovate's own log.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatestopped
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_last_run_timestamp_seconds{check="renovate-running", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x6'
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: RenovateRunningNotReporting
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateRunningNotReporting
+        exp_alerts:
+          - exp_labels: {check: renovate-running, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: the check that Renovate still runs has stopped reporting."
+              description: >-
+                No renovate-running verdict newer than 4 hours reached Prometheus from daniel-box, so
+                nothing confirms Renovate still runs. Read
+                `systemctl status homelab-renovate-dashboard` and
+                `journalctl -u homelab-renovate-dashboard` on daniel-box.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovaterunningnotreporting
+  - interval: 1h
+    input_series:
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: RenovateRunningNotReporting
+        exp_alerts: []
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_success{check="renovate-lookups", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: RenovateLookupsFailing
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateLookupsFailing
+        exp_alerts:
+          - exp_labels: {check: renovate-lookups, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: Renovate has been unable to look up a dependency for 48 hours."
+              description: >-
+                The dependency gets no update and no PR until the lookup works. The check is also down
+                when the Dependency Dashboard has a layout it cannot read. Read
+                `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing
+  - interval: 1h
+    input_series:
+      - series: 'homelab_check_last_run_timestamp_seconds{check="renovate-lookups", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x6'
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: RenovateLookupsNotReporting
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: RenovateLookupsNotReporting
+        exp_alerts:
+          - exp_labels: {check: renovate-lookups, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
+            exp_annotations:
+              summary: "github: the check on Renovate's dependency lookups has stopped reporting."
+              description: >-
+                No renovate-lookups verdict newer than 4 hours reached Prometheus from daniel-box, so
+                nothing confirms Renovate can look up each dependency. Read
+                `systemctl status homelab-renovate-dashboard` and
+                `journalctl -u homelab-renovate-dashboard` on daniel-box.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsnotreporting
+  - interval: 1h
+    input_series:
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: RenovateLookupsNotReporting
+        exp_alerts: []

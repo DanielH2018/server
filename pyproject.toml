@@ -176,6 +176,7 @@ pythonpath = [
   # worktree-holders components.
   "hosts/components/renovate-agent/files",
   "hosts/components/renovate-notify/files",
+  "hosts/components/github-checks/files",
   "hosts/components/mkv-attachment-repair/files",
   "hosts/components/hypervisor/files",
   "hosts/components/worktree-holders/files",
@@ -564,6 +565,7 @@ extraPaths = [
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
   "hosts/components/pi-power-wake/files",
+  "hosts/components/github-checks/files",
   "hosts/lib",
   "hosts/components/deploy-ui/files",
   "k8s/roles/monitor-bridge/files",
