@@ -1088,11 +1088,11 @@ before you count on them:
   [the no-backup volumes](longhorn-disaster-recovery.md#what-is-and-isnt-in-the-backupstore)
   are rebuilt.
 
-The B2 lock does not make every surviving backup restorable. A Longhorn backup uploads only
-the blocks that changed, so the older base blocks that a recent backup still references
-carry no lock. A backup whose base blocks were deleted fails its restore even though its
-`.cfg` survived. ADR-0041's *Consequences* has the detail, and
-[#9685](https://github.com/DanielH2018/server/issues/9685) tracks the gap.
+The B2 lock covers the older blocks too. A Longhorn backup uploads only the blocks that
+changed, so a recent backup still needs base blocks that are months old. The daily sweep renews
+the lock of every current object, whatever its age: on 2026-12-25 it renewed all 1,185. The
+locks lapse 7 days after the sweep stops, and a backup that lost a base block fails its restore
+even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
 
 1. To stop further deletes, revoke the key that did them before you restore anything. In the
     Backblaze console (kit item 5), delete the Longhorn application key; in the Cloudflare

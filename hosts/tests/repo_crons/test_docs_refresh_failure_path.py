@@ -14,6 +14,7 @@ test can go red:
 - **one_line keeps a message's reason on the `status=` line**, and the unlanded arm goes through
   it. The journal splits a record at each newline.
 - **keep_failure_log keeps one log per failing run**, pruned to the newest few.
+- **save_due lets a run publish once a week**, dated by the last save the tree's history holds.
 - **build_docs_failure tells a generator failure from a site-build failure**, which
   build_docs.py reports as exit 2 and exit 3.
 """
@@ -23,6 +24,8 @@ import shlex
 import subprocess
 from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 from _shell_render import rendered_shell_text
 from lib.proc_testing import run, write_exec
@@ -40,6 +43,7 @@ SOURCED = (
     "prepare_tree",
     "stray_writes",
     "build_docs_failure",
+    "save_due",
 )
 
 STAMP_DIR = "/var/lib/homelab/docs-refresh.d"
@@ -69,7 +73,9 @@ def _function(name: str) -> str:
     return body
 
 
-PRELUDE = "\n".join(_function(name) for name in SOURCED)
+PRELUDE = "\n".join(
+    re.findall(r"^SAVE_\w+=.*$", SCRIPT, re.M) + [_function(name) for name in SOURCED]
+)
 
 
 def _bash(script: str, cwd: Path, stamp_dir: Path) -> subprocess.CompletedProcess:
@@ -424,3 +430,42 @@ def test_build_docs_failure_names_which_half_failed(tmp_path):
     assert "generators failed" in generators and "site build failed" not in generators
     assert "site build failed" in site and "generators failed" not in site
     assert "crashed (exit 1)" in crash
+
+
+HOUR_S = 3600
+NOW = 1_800_000_000
+
+
+def _save_is_due(tmp_path: Path, age_s: int, subject: str) -> bool:
+    """Whether `save_due` passes in a tree whose newest `subject` commit is `age_s` old."""
+    repo = _tree(tmp_path)
+    return (
+        _bash(
+            f"date() {{ echo {NOW}; }}; GIT_COMMITTER_DATE='@{NOW - age_s} +0000' git -c commit.gpgsign=false commit "
+            f"-q --allow-empty --no-verify -m {shlex.quote(subject)} && save_due",
+            repo,
+            tmp_path / "stamp",
+        ).returncode
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("age_h", "due"),
+    [(12, False), (6 * 24 + 12, False), (7 * 24 - 1, True), (30 * 24, True)],
+)
+def test_a_save_is_due_one_week_after_the_last_one(tmp_path, age_h, due):
+    """The last save lands up to an hour after its run, so 7 days less an hour is due."""
+    subject = "docs: refresh generated reference pages (#13500)"
+    assert _save_is_due(tmp_path, age_h * HOUR_S, subject) is due
+
+
+def test_a_history_with_no_save_is_due(tmp_path):
+    assert _save_is_due(tmp_path, HOUR_S, "Correct a sentence")
+
+
+def test_a_run_that_is_not_due_publishes_nothing():
+    """The gate sits before the commit and the publish, and it ends the run."""
+    gate = SCRIPT.index("if ! save_due; then")
+    assert "\n  exit 0\nfi\n" in SCRIPT[gate : SCRIPT.index("git commit -m")]
+    assert gate < SCRIPT.index("publish_pr.py publish")
