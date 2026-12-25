@@ -14,10 +14,9 @@
 # the kernel, journald, limits and login hardening. No file here needs a credential.
 #
 # The optimize_pi role's subjects ship as the memory, log and watchdog tuning (pi-tuning), the
-# node exporter unit and its textfile directory (pi-node-exporter), the resolver and hostname
-# line (pi-resolver), and pi-peer-backup's forced-command wrapper and key
-# (pi-peer-backup-target). The interim heartbeat token files are legacy entries below. No file
-# here needs a credential.
+# node exporter unit and its textfile directory (pi-node-exporter), and the resolver and hostname
+# line (pi-resolver). The interim heartbeat token files are legacy entries below. No file here
+# needs a credential.
 #
 # The rest of initial_setup's Pi subjects: integrity-scans for rkhunter, postfix and
 # accounting, the maintenance timers (host-maintenance: the weekly reboot,
@@ -44,7 +43,7 @@
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
 description: daniel-pi's homelab host package
-components: [reconcile, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, pi-peer-backup-target, sops, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, sops, integrity-scans, postfix, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key

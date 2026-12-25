@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-25 13:54 UTC
-generated_sha: 5f00a84b7
+generated_at: 2026-12-25 15:13 UTC
+generated_sha: 5811e5dae
 ---
 
 !!! warning "Generated file — do not edit"
@@ -17,21 +17,20 @@ generated_sha: 5f00a84b7
 | Page | Changed | Sources named | Moved since | Most recently moved |
 |---|---|---|---|---|
 | [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-10 | 32 | 28 | `k8s/vars.yml` (2026-12-25) |
-| [repo/python-code-organization.md](../repo/python-code-organization.md) | 2026-12-23 | 44 | 21 | `pyproject.toml` (2026-12-25) |
+| [repo/python-code-organization.md](../repo/python-code-organization.md) | 2026-12-23 | 44 | 22 | `pyproject.toml` (2026-12-25) |
 | [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-03 | 25 | 14 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [monitoring/alerting/alert-plane-rules.md](../monitoring/alerting/alert-plane-rules.md) | 2026-12-24 | 49 | 11 | `docs/monitoring/alerting/healthchecks-io-deadman.md` (2026-12-25) |
 | [monitoring/observability/monitor-bridge-checks.md](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-24 | 48 | 11 | `docs/deploy/host-packages.md` (2026-12-25) |
 | [adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-23 | 14 | 10 | `CLAUDE.md` (2026-12-25) |
+| [monitoring/observability/monitor-bridge-internals.md](../monitoring/observability/monitor-bridge-internals.md) | 2026-12-24 | 45 | 10 | `k8s/roles/monitor-bridge/tests/check_bodies/test_check_table.py` (2026-12-25) |
 | [claude/review/harness-articles-2026-12-09.md](../claude/review/harness-articles-2026-12-09.md) | 2026-12-22 | 16 | 9 | `scripts/dev/fanout_lib/brief.py` (2026-12-25) |
-| [monitoring/observability/monitor-bridge-internals.md](../monitoring/observability/monitor-bridge-internals.md) | 2026-12-24 | 45 | 9 | `k8s/roles/monitor-bridge/tests/check_bodies/test_check_table.py` (2026-12-25) |
 | [services/headlamp-oidc-and-plugins.md](../services/headlamp-oidc-and-plugins.md) | 2026-12-17 | 11 | 8 | `renovate.json` (2026-12-25) |
 | [claude/review/production-backprop.md](../claude/review/production-backprop.md) | 2026-12-23 | 13 | 8 | `scripts/diagnostics/probe.py` (2026-12-25) |
 | [edge/external-dependencies.md](../edge/external-dependencies.md) | 2026-12-23 | 12 | 8 | `hosts/daniel-pi/vars.yml` (2026-12-25) |
 | [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-24 | 27 | 8 | `CLAUDE.md` (2026-12-25) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-24 | 18 | 8 | `CLAUDE.md` (2026-12-25) |
 | [adr/0042-each-variable-lives-with-what-it-describes.md](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-03 | 7 | 7 | `hosts/daniel-box/package.yml` (2026-12-25) |
+| [services/karakeep-image-and-prepull-record.md](../services/karakeep-image-and-prepull-record.md) | 2026-12-22 | 13 | 7 | `tests/k8s/rendered_properties/test_rendered_properties.py` (2026-12-25) |
 | [services/games/terraria-restore.md](../services/games/terraria-restore.md) | 2026-12-03 | 6 | 6 | `estate/vars.yml` (2026-12-25) |
-| [services/karakeep-image-and-prepull-record.md](../services/karakeep-image-and-prepull-record.md) | 2026-12-22 | 13 | 6 | `renovate.json` (2026-12-25) |
 | [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-12-23 | 9 | 6 | `scripts/deploy_tools/land_lib/land_tags.py` (2026-12-25) |
 | [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-23 | 7 | 6 | `.github/workflows/ci.yml` (2026-12-25) |
 | [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-23 | 22 | 6 | `renovate.json` (2026-12-25) |
@@ -65,7 +64,7 @@ generated_sha: 5f00a84b7
 | [services/code-server-image-and-volumes.md](../services/code-server-image-and-volumes.md) | 2026-12-22 | 4 | 3 | `docs/deploy/flux-deploy-plane.md` (2026-12-25) |
 | [adr/background/networkpolicy-slice-answers.md](../adr/background/networkpolicy-slice-answers.md) | 2026-12-23 | 5 | 3 | `scripts/renderer/template_filters/toposort.py` (2026-12-25) |
 | [claude/sessions/claude-code-rc-caps.md](../claude/sessions/claude-code-rc-caps.md) | 2026-12-24 | 12 | 3 | `hosts/components/claude-code/CLAUDE.md` (2026-12-25) |
-| [monitoring/observability/observability-dashboards.md](../monitoring/observability/observability-dashboards.md) | 2026-12-24 | 15 | 3 | `k8s/roles/observability/templates/config/prometheus.yml.j2` (2026-12-25) |
+| [monitoring/observability/observability-dashboards.md](../monitoring/observability/observability-dashboards.md) | 2026-12-24 | 19 | 3 | `k8s/roles/observability/templates/config/prometheus.yml.j2` (2026-12-25) |
 | [services/media/qbittorrent-vpn-and-prefs.md](../services/media/qbittorrent-vpn-and-prefs.md) | 2026-12-24 | 9 | 3 | `scripts/diagnostics/probe.py` (2026-12-25) |
 | [adr/0015-d2-for-hand-authored-diagrams.md](../adr/0015-d2-for-hand-authored-diagrams.md) | 2026-09-01 | 2 | 2 | `scripts/docs/build_docs.py` (2026-12-22) |
 | [adr/0019-fact-support-stops-at-the-repo-store.md](../adr/0019-fact-support-stops-at-the-repo-store.md) | 2026-11-13 | 2 | 2 | `CLAUDE.md` (2026-12-25) |
@@ -92,7 +91,7 @@ generated_sha: 5f00a84b7
 | [adr/0009-networkpolicy-default-deny-ingress.md](../adr/0009-networkpolicy-default-deny-ingress.md) | 2026-11-25 | 1 | 1 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-22) |
 | [adr/0018-the-repository-stays-public-and-ci-stays-hosted.md](../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md) | 2026-11-26 | 2 | 1 | `tests/repo/census_rows/test_census_rows_workflows.py` (2026-12-24) |
 | [adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md](../adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md) | 2026-12-11 | 1 | 1 | `k8s/roles/vault-mcp/builder.py` (2026-12-24) |
-| [services/media/configarr-anime-profile.md](../services/media/configarr-anime-profile.md) | 2026-12-17 | 4 | 1 | `k8s/roles/configarr/CLAUDE.md` (2026-12-21) |
+| [services/media/configarr-anime-profile.md](../services/media/configarr-anime-profile.md) | 2026-12-17 | 4 | 1 | `k8s/roles/configarr/CLAUDE.md` (2026-12-25) |
 | [services/games/valheim-modding.md](../services/games/valheim-modding.md) | 2026-12-22 | 1 | 1 | `k8s/roles/valheim/CLAUDE.md` (2026-12-24) |
 | [adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-12-23 | 5 | 1 | `hosts/lib/checkout_sync.py` (2026-12-24) |
 | [adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | 2026-12-23 | 6 | 1 | `hosts/components/k3s-server/defaults/main.yml` (2026-12-25) |
@@ -139,13 +138,14 @@ generated_sha: 5f00a84b7
 | [deploy/homelab-render.md](../deploy/homelab-render.md) | 2026-12-25 | 82 | 0 | — |
 | [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-25 | 67 | 0 | — |
 | [deploy/landing/landing.md](../deploy/landing/landing.md) | 2026-12-25 | 57 | 0 | — |
-| [deploy/secret-rotation.md](../deploy/secret-rotation.md) | 2026-12-25 | 28 | 0 | — |
+| [deploy/secret-rotation.md](../deploy/secret-rotation.md) | 2026-12-25 | 25 | 0 | — |
 | [hosts/hypervisor-libvirt-internals.md](../hosts/hypervisor-libvirt-internals.md) | 2026-12-25 | 12 | 0 | — |
 | [hosts/pi-host-tuning-record.md](../hosts/pi-host-tuning-record.md) | 2026-12-25 | 32 | 0 | — |
 | [index.md](../index.md) | 2026-12-25 | 3 | 0 | — |
+| [monitoring/alerting/alert-plane-rules.md](../monitoring/alerting/alert-plane-rules.md) | 2026-12-25 | 49 | 0 | — |
 | [monitoring/alerting/alert-runbooks.md](../monitoring/alerting/alert-runbooks.md) | 2026-12-25 | 36 | 0 | — |
 | [monitoring/alerting/autofix-bridge-actuators.md](../monitoring/alerting/autofix-bridge-actuators.md) | 2026-12-25 | 5 | 0 | — |
-| [monitoring/alerting/healthchecks-io-deadman.md](../monitoring/alerting/healthchecks-io-deadman.md) | 2026-12-25 | 15 | 0 | — |
+| [monitoring/alerting/healthchecks-io-deadman.md](../monitoring/alerting/healthchecks-io-deadman.md) | 2026-12-25 | 14 | 0 | — |
 | [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-25 | 52 | 0 | — |
 | [recovery/host-bring-up.md](../recovery/host-bring-up.md) | 2026-12-25 | 21 | 0 | — |
 | [recovery/k3s-etcd-restore.md](../recovery/k3s-etcd-restore.md) | 2026-12-25 | 14 | 0 | — |

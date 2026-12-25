@@ -214,16 +214,6 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         read("batch", "jobs"),
         # For the two kube_cronjob_status_* run clocks that files/rules/pods.yaml reads.
         read("batch", "cronjobs"),
-        # For kube_configmap_annotations alone, and one annotation of it: the
-        # `homelab/check-verdict` pi-peer-backup patches onto its verdict ConfigMap. A list
-        # grant cannot be narrowed by name, so kube-state-metrics reads every ConfigMap's
-        # data in memory. It exports only metadata: --metric-annotations-allowlist names
-        # the one annotation, no collector exports `data`, and the Prometheus job drops
-        # every other kube_configmap_* family and every series without the annotation. No
-        # Secret grant is added, and
-        # tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py keeps secret values
-        # out of ConfigMaps in any case.
-        read("", "configmaps"),
         # The Flux kinds for gotk_resource_info. The collector also watches the CRDs.
         read("kustomize.toolkit.fluxcd.io", "kustomizations"),
         read("source.toolkit.fluxcd.io", "ocirepositories"),
@@ -236,11 +226,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "imagePullPolicy": "IfNotPresent",
         "args": [
             "--resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,"
-            "services,jobs,cronjobs,configmaps",
-            # The one ConfigMap annotation exported: the verdict pi-peer-backup writes. It
-            # reaches Prometheus as the annotation_homelab_check_verdict label of
-            # kube_configmap_annotations.
-            "--metric-annotations-allowlist=configmaps=[homelab/check-verdict]",
+            "services,jobs,cronjobs",
             # homelab/role and kustomize.toolkit.fluxcd.io/name name the deploy tag that
             # applied a Deployment or DaemonSet. They reach Prometheus as
             # label_homelab_role and label_kustomize_toolkit_fluxcd_io_name on

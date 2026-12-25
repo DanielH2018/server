@@ -396,7 +396,6 @@ BUILD_ROLES = frozenset(
         "karakeep",
         "n8n",
         "nut",
-        "pi-peer-backup",
         "valheim",
         "vault-mcp",
     }

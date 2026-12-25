@@ -38,10 +38,10 @@ EXEMPT = {
     "k8s/roles/sports-db/files/postgres-init/10-sports.sh",
 }
 
-# One of each shape: a forced command, a hook launcher, a host cron template.
+# One of each shape: a plain host script, a hook launcher, a host cron template.
 MUST_FIND = frozenset(
     {
-        "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh",
+        "hosts/components/pi-power-wake/files/pi-power-wake.sh",
         ".claude/hooks/run-hook.sh",
         "components/k3s-host-checks/longhorn-backup-health.sh.j2",
         "components/docs-refresh/docs-refresh.sh.j2",

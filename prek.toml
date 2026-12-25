@@ -390,7 +390,6 @@ files = '''(?x)^(
   | k8s/roles/nut-exporter/CLAUDE\.md
   | k8s/roles/peanut/CLAUDE\.md
   | k8s/roles/peanut/builder\.py
-  | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
   | k8s/roles/pihole/builder\.py

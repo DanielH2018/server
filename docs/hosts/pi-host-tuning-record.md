@@ -3,7 +3,7 @@
 What each step of the Pi's tuning does on daniel-pi, and the measurements behind the numbers it
 sets. Since H7.25 the `optimize_pi` role is empty and `homelab-daniel-pi` ships the steps:
 `hosts/components/pi-tuning/` (zram, Log2Ram, the watchdog, earlyoom, the log caps, the apt
-timers), `pi-node-exporter/`, `pi-resolver/` and `pi-peer-backup-target/`. Each `component.yml`
+timers), `pi-node-exporter/` and `pi-resolver/`. Each `component.yml`
 header carries the rules a session must not break; this page is the working-out, read when you
 edit one of them. The task and tag names below name the Ansible-era steps, which the git history
 keeps (`git show 4e5d0b8f9:ansible/roles/setup/optimize_pi/tasks/main.yml`). The heartbeats

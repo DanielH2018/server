@@ -78,8 +78,6 @@ observability_otlp_host_ip: 127.0.0.1
 docs_host_site_dir: "/home/{{ sys_user }}/docs-site"
 # Mode is inherited from daniel-server's containers/data (0755) and deliberately not enforced.
 media_volume_host_path: /srv/media
-# The Pi's wg-easy config. The key's forced command refuses every other path.
-pi_peer_backup_src_dir: "/home/{{ sys_user }}/server/containers/wg-easy/config/"
 # upsd's Service, pinned because daniel-box's upsmon.conf names the address.
 nut_k8s_cluster_ip: 10.43.171.124
 # The ServiceAccount behind the hosts' read-only kubeconfig, which the audit policy exempts.

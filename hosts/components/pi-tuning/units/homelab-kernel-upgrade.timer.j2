@@ -7,8 +7,7 @@
 # DECIDED: Sunday 06:00 UTC, 90 minutes before the 07:30 reboot, operator ruling 2026-12-03 on
 # #10141. The slot is chosen against the Pi's Sunday schedule, each entry in UTC:
 # - homelab-apt-autoremove at 02:00 removes the kernels this run leaves unused, a week later.
-# - homelab-updater at 03:05, pi-peer-backup at 04:00 (CDT) or 05:00 (CST) and apt-daily at 04:20
-#   all start before 06:00. apt-daily-upgrade runs on Saturday, never on Sunday.
+# - homelab-updater at 03:05 and apt-daily at 04:20 both start before 06:00. apt-daily-upgrade runs on Saturday, never on Sunday.
 # - homelab-reboot boots the new kernel. The installs measured on 2026-11-24 and 11-25 took 20 to
 #   35 minutes, so the run ends about an hour before it; the service's Before= covers a run that
 #   does not.

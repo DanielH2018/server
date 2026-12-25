@@ -1,13 +1,11 @@
 """The optimize_pi role's subjects as packaged components on daniel-pi.
 
-`pi-tuning`, `pi-node-exporter`, `pi-resolver` and `pi-peer-backup-target` replace the
-`optimize_pi` and `config_files` roles and `k8s_host_files`' two Pi tasks. These tests hold what
+`pi-tuning`, `pi-node-exporter` and `pi-resolver` replace the `optimize_pi` and `config_files` roles and `k8s_host_files`' two Pi tasks. These tests hold what
 the move added: each edit adopts the line Ansible wrote, the patched Log2Ram differs from upstream
 only by `--sparse`, and the textfile directory exists with M3's owner contract.
 `test_pi_log_tmpfs.py` holds what fills the 128 MB log2ram tmpfs, and
 `test_pi_unattended_upgrade.py` what bounds the weekly unattended upgrade run. The unit tests of
-the node exporter and the forced command stay beside the code they read: `hosts/tests/` and
-`tests/services/`.
+the node exporter stay beside the code they read, in `hosts/tests/`.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_tuning_component.py
 """
@@ -389,9 +387,6 @@ def test_the_profile_exports_the_sops_age_key_path(package):
     )
 
 
-# pi-peer-backup's key and the interim tokens.
-
-
 # The node exporter's textfile directory.
 
 
@@ -479,7 +474,6 @@ def test_the_component_directories_hold_only_files_the_specs_ship():
         "pi-tuning",
         "pi-node-exporter",
         "pi-resolver",
-        "pi-peer-backup-target",
     ):
         spec: dict = as_object(
             yaml_fast.safe_load((COMPONENTS / name / "component.yml").read_text()),
@@ -492,11 +486,8 @@ def test_the_component_directories_hold_only_files_the_specs_ship():
         }
     on_disk = {
         p.resolve()
-        for name in ("pi-tuning", "pi-node-exporter", "pi-peer-backup-target")
+        for name in ("pi-tuning", "pi-node-exporter")
         for p in (COMPONENTS / name).rglob("*")
         if p.is_file() and p.name not in ("component.yml", "CLAUDE.md")
     }
-    assert {p.name for p in on_disk - shipped} == {
-        "log2ram-1.7.2",
-        "pi-peer-backup.pub",
-    }
+    assert {p.name for p in on_disk - shipped} == {"log2ram-1.7.2"}
