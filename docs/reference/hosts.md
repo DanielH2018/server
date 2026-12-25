@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-24 06:17 UTC
-generated_sha: acf487ed1
+generated_at: 2026-12-25 06:17 UTC
+generated_sha: 73705e239
 ---
 
 !!! warning "Generated file — do not edit"
@@ -23,7 +23,7 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 |---|---|
 | LAN address | `10.0.0.215` |
 | Host package | `homelab-daniel-box` (52 components) |
-| Services declared | 77 |
+| Services declared | 78 |
 | Has Docker | no |
 
 ## daniel-pi
@@ -33,7 +33,7 @@ Raspberry Pi, and the only remaining Docker host. LAN-only utilities.
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.139` |
-| Host package | `homelab-daniel-pi` (26 components) |
+| Host package | `homelab-daniel-pi` (25 components) |
 | Services declared | 1 |
 | Has Docker | yes |
 
