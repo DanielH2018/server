@@ -91,7 +91,7 @@ pod vault-mcp --+-- livesync-cli daemon --> /vault (plaintext, no backup)
   against the JWKS, so an issued access token stays valid for up to its lifespan after the
   client is cut off.
 - **CrowdSec gets no allowlist for Anthropic's range.** `160.79.104.0/21` is shared by every
-  claude.ai user's connectors, and the trusted-remote whitelist keeps to `/32` exits.
+  claude.ai user's connectors.
 - **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of
   `secrets/secrets.yml`, so git cannot merge two such edits even when their keys differ.
 - **The plaintext lives in a PVC without a backup.** A lost `vault-mcp-vault` claim rebuilds
