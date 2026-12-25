@@ -20,6 +20,10 @@ on Monday, about thirty branches waited for those two slots, and Renovate fills 
 and patches first, so a minor or major manual bump could wait indefinitely. The priority puts
 a window's manual groups ahead of the daily digests and patches that fill every run's slots.
 
+The fast lane rule lifts the weekly window for the minor and patch bumps of the images it names,
+which the operator chose on 2026-12-25. Most of those bumps have no half to finish, so their PR is
+green and a push costs one run.
+
 Vulnerability fixes are unaffected: Renovate applies `vulnerabilityAlerts`, whose schedule is
 `at any time`, as a forced rule over every packageRule.
 

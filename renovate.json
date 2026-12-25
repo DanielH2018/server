@@ -27,7 +27,7 @@
   "rebaseWhen": "auto",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate exempts a vulnerability alert from prHourlyLimit, so the hourly limit never delays a CVE bump. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for pinned Docker images, which Dependabot does not cover, and both need repo Dependabot alerts enabled.",
+    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate exempts a vulnerability alert from prHourlyLimit, so the hourly limit never delays a CVE bump. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for the language and Go datasources, and both need repo Dependabot alerts enabled. Neither covers a Docker image: Renovate checks no docker datasource against OSV, so the fast lane rule below is what shortens an image's wait.",
     "enabled": true,
     "schedule": [
       "at any time"
@@ -726,7 +726,7 @@
       "automerge": false
     },
     {
-      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). It must follow both denylist rules, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
+      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). The dashboards, the notes database and the vault keep one too, so a batch cannot hold a security fix to one of them. It must follow both denylist rules, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
       "matchManagers": [
         "custom.regex",
         "dockerfile"
@@ -737,15 +737,21 @@
       "matchFileNames": [
         "k8s/roles/authelia/defaults/main.yml",
         "k8s/roles/crowdsec/templates/Dockerfile*.j2",
+        "k8s/roles/livesync/defaults/main.yml",
+        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
-        "k8s/roles/traefik/defaults/main.yml"
+        "k8s/roles/traefik/defaults/main.yml",
+        "k8s/roles/vaultwarden/defaults/main.yml"
       ],
       "matchPackageNames": [
         "authelia/authelia",
+        "couchdb",
         "crowdsecurity/crowdsec",
+        "grafana/grafana",
         "klutchell/unbound",
         "pihole/pihole",
-        "traefik"
+        "traefik",
+        "vaultwarden/server"
       ],
       "groupName": "k8s image {{depName}} (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
@@ -1493,6 +1499,27 @@
         "pinDigest"
       ],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "The fast lane, ruled by the operator on 2026-12-25: the vault, sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
+      "matchPackageNames": [
+        "authelia/authelia",
+        "couchdb",
+        "grafana/grafana",
+        "klutchell/unbound",
+        "pihole/pihole",
+        "traefik",
+        "traefik/traefik",
+        "vaultwarden/server"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "1 day",
+      "schedule": [
+        "before 6am"
+      ]
     },
     {
       "description": "Turn `pinDigests` back on for the k8s-images manager's container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",

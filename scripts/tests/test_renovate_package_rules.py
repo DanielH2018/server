@@ -228,6 +228,44 @@ DATED_ROWS = [
     ),
 ]
 
+# The images whose security fixes must not wait for the 7-day soak and a weekly slot.
+FAST_LANE_RULE = "The fast lane"
+TRAEFIK_CRDS = Dep(
+    "traefik/traefik", "k8s/roles/traefik-crds/defaults/main.yml", "github-releases"
+)
+FAST_LANE = [
+    k8s_image("authelia/authelia", "authelia"),
+    k8s_image("couchdb", "livesync"),
+    k8s_image("grafana/grafana", "observability"),
+    k8s_image("klutchell/unbound", "pihole"),
+    k8s_image("pihole/pihole", "pihole"),
+    k8s_image("traefik", "traefik"),
+    TRAEFIK_CRDS,
+    k8s_image("vaultwarden/server", "vaultwarden"),
+]
+GRAFANA = k8s_image("grafana/grafana", "observability")
+FAST_LANE_ROWS = [
+    *(
+        Row(f"fast-{d.name}-{u}-{field}", d, u, field, value)
+        for d in FAST_LANE
+        for u in ("minor", "patch")
+        for field, value in (
+            ("minimumReleaseAge", "1 day"),
+            ("schedule", ["before 6am"]),
+            ("automerge", False),
+        )
+    ),
+    Row("fast-major-keeps-its-soak", GRAFANA, "major", "minimumReleaseAge", "7 days"),
+    Row(
+        "fast-without-the-rule-soaks-7-days",
+        GRAFANA,
+        "patch",
+        "minimumReleaseAge",
+        "7 days",
+        rules=without(FAST_LANE_RULE),
+    ),
+]
+
 # The dotfiles commit is pinned in CI's pytest-tools action and in pyproject's uv source.
 DOTFILES_CI = Dep(
     "DanielH2018/dotfiles", ".github/actions/pytest-tools/action.yml", "git-refs"
@@ -255,7 +293,7 @@ DOTFILES_ROWS = [
         rules=moved(DOTFILES_RULE, before="CI toolchain and docs-lint pins"),
     ),
 ]
-ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DATED_ROWS, *DOTFILES_ROWS]
+ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DATED_ROWS, *FAST_LANE_ROWS, *DOTFILES_ROWS]
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
