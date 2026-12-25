@@ -236,7 +236,6 @@ def test_only_an_offline_run_turns_off_apt_s_retries(monkeypatch, tmp_path):
 
 
 def test_stock_works_in_a_directory_on_disk(tmp_path, monkeypatch):
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
     parents = []
 
     def record_and_stop(suffix=None, prefix=None, dir=None):
