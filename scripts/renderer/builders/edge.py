@@ -125,7 +125,14 @@ def networkpolicy(
 
     The policy adds to the namespace baseline, so `from_apps` lists only the callers the
     baseline does not already admit. A fence of any other shape stays in its role.
+
+    Raises:
+        ValueError: `from_apps` is empty, which Kubernetes reads as admitting every source.
     """
+    if not from_apps:
+        raise ValueError(
+            f"the {name} fence names no caller, so it would admit every source"
+        )
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",

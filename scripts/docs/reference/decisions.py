@@ -9,7 +9,7 @@ for. This page is the register: every marker the tree carries today, grouped by 
 that owns it, so a reviewer can browse rather than guess a phrase to grep.
 
 WHAT A MARKER LOOKS LIKE. `# DECIDED: <reasoning>`, usually followed by more `#`-prefixed
-lines continuing the same paragraph — `docs/adr/index.md`'s convention. `_marker_at` decides
+lines continuing the same paragraph — `docs/adr/index.md`'s convention. `marker_at` decides
 which lines carry one. A marker either opens its line, or starts a sentence outside backticks
 on a comment line. Opening the line means that after leading whitespace, optional comment
 leaders (`#`, `//`, `{#`, `<!--`, `--`, `;`), then an optional Markdown bullet and `**`, the
@@ -182,7 +182,7 @@ def _iter_candidate_files(root: Path) -> Iterator[Path]:
             yield current / name
 
 
-def _marker_at(line: str) -> int:
+def marker_at(line: str) -> int:
     """Where `line`'s marker starts, or -1 when the line has none or only mentions one.
 
     A marker either opens the line, or starts a sentence on a comment line outside backticks.
@@ -294,11 +294,11 @@ def build_rows(root: Path = REPO, repo: Path = REPO) -> list[dict[str, str]]:
         except ValueError:
             rel_path = path.as_posix()
         for idx, line in enumerate(lines):
-            marker_at = _marker_at(line)
-            if marker_at == -1:
+            at = marker_at(line)
+            if at == -1:
                 continue
-            after = line[marker_at + len(_MARKER) :].strip()
-            if line[:marker_at].endswith("**"):
+            after = line[at + len(_MARKER) :].strip()
+            if line[:at].endswith("**"):
                 after = after.replace("**", "", 1)
             first_sentence = _first_sentence(after) if after else ""
             continuation: list[str] = []
