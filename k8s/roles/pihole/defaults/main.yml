@@ -5,11 +5,8 @@ pihole_k8s_image: pihole/pihole:2026.11.0@sha256:66c798d79a95c2691f280329c3611db
 pihole_k8s_unbound_image: klutchell/unbound:v1.26.3@sha256:327a63933b64ec218b1e5908904ea84ba49995a04fff3b867f7c17e6bc754856
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: the LAN's DNS resolver. A failed deploy breaks name resolution fleet-wide, and
-# etp-local-vips-blackout-on-node-join shows host probes stay green straight through that kind
-# of outage — DNS-dependent tooling (including the ability to reach a fix) goes dark first.
-# Also Recreate + PVC (the gravity/FTL databases) on its own state, which compounds the risk
-# but isn't the primary reason.
+# Platform: the LAN's DNS resolver. A failed deploy breaks name resolution fleet-wide, and host
+# probes stay green through that kind of outage.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — LAN DNS resolver; a failed deploy breaks name resolution fleet-wide, and host probes stay green through that kind of outage"
 
@@ -57,10 +54,8 @@ pihole_k8s_unbound_mem_request: 32Mi
 # Restore true in a second PR; CLAUDE.md has the procedure.
 pihole_k8s_sibling_guard: true
 
-# Desired blocklist state, reconciled into gravity.db by k8s/roles/pihole/builder.py:verify (idempotent
-# INSERT/UPDATE, then a gravity rebuild only when something changed). DECLARED rather than
-# volume-seeded: pihole-FTL.db moves on every DNS query, so a seed could not be verified against
-# a quiescent source.
+# Desired blocklist state, reconciled into gravity.db by k8s/roles/pihole/builder.py:verify
+# (idempotent INSERT/UPDATE, then a gravity rebuild only when something changed).
 # StevenBlack is Pi-hole's first-boot default; declaring it disabled keeps a fresh boot from
 # silently re-enabling it.
 pihole_k8s_adlists:

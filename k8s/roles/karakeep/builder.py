@@ -32,15 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             *edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"]),
             # Homepage's karakeep widget is a session-less API-key caller, so it reaches the
             # app through this ClientIP-gated route. The pod CIDR admits homepage in-cluster.
-            #
-            # The prefix is the ONE path the widget reads: it renders
-            # `{url}/api/v1/{endpoint}` with a single `users/me/stats` endpoint
-            # (src/widgets/karakeep/widget.js in gethomepage/homepage). A wider `/api/`
-            # would also match next-auth's `/api/auth/*`, the password login that stays
-            # behind Authelia on the public name and would be open to every pod on the
-            # `.local` one. Widen it only with the widget source in hand, and never past
-            # `/api/v1/`: tests/services/apps/test_karakeep_public_bypass.py refuses a
-            # prefix that reaches next-auth.
+            # The prefix is the one path the widget reads.
             edge.monitoring_route(
                 ctx,
                 "/api/v1/users/me/stats",
@@ -48,18 +40,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             ),
         ],
         "middleware.yaml": [csp_middleware(ctx)],
-        # Each fence ships with this role, not in k8s/roles/netpol-baseline/, because the
-        # app's `wait-for-deps` init container retries both backends in an unbounded loop:
-        # without the fences the pod sits in Init forever, with no restart count to read. A
-        # dependency in a sibling role gives `build_k8s_dep_map` no ordering edge
-        # (scripts/renderer/template_filters/toposort.py).
-        # tests/services/apps/test_karakeep_backend_policies.py pins the co-location and
-        # holds each fence's port to its containerPort and Service port.
-        #
-        # Neither reads `netpol_baseline_enforced`. That lever is a default of the
-        # netpol-baseline role, so it does not resolve here, and it exists to restore
-        # reachability in a rollback: the only path to either backend is the one its fence
-        # grants.
+        # Each fence ships with this role, because the app's `wait-for-deps` init container
+        # retries both backends in an unbounded loop and never leaves Init without them.
         #
         # Chrome renders attacker-supplied pages and is exempt from the baseline, so its
         # fence is the pod's whole policy: karakeep on 9222, and no traefik, prometheus or
@@ -319,17 +301,10 @@ def chrome_deployment(ctx: Context) -> Manifest:
             # Default medium, not Memory: --disable-dev-shm-usage files are large per tab
             # and would count against the limit.
             {"name": "chrome-tmp", "mountPath": "/tmp"},
-            # DECIDED: an emptyDir alone, no env var.
-            # fontconfig's cache. This is the FIRST entry in the cachedir list the image's
-            # fonts.conf ships, so with a read-only root and no mount here fontconfig finds
-            # nothing writable — it logs `Fontconfig error: No writable cache directories`
-            # once per chrome process and rescans the whole font tree on each start.
-            # An emptyDir is the whole fix: fontconfig needs the directory to be writable,
-            # not preserved, and one rescan per pod is what it costs. No env var goes with
-            # it — the two fallbacks in that log (`$HOME/.cache/fontconfig`,
-            # `$HOME/.fontconfig`, with HOME=/nonexistent for uid 65534) are only consulted
-            # when this path fails, so XDG_CACHE_HOME would be redundant, and FONTCONFIG_PATH
-            # names the CONFIG dir rather than the cache and would change font discovery.
+            # fontconfig's cache, the first cachedir the image's fonts.conf lists.
+            # DECIDED: an emptyDir alone, no env var. fontconfig needs the directory to be
+            # writable, not preserved, and it tries its other cache paths only when this one
+            # fails.
             {"name": "chrome-fontconfig-cache", "mountPath": "/var/cache/fontconfig"},
         ],
         **_http_probes(version, ready_after=15, live_after=60),
@@ -535,12 +510,9 @@ def deployment(ctx: Context) -> Manifest:
         # root-owned and this image runs as root, so nothing
         # here needs CHOWN or DAC_OVERRIDE.
         #
-        # /run is an emptyDir (`karakeep-run` below) because of that missing CHOWN. Since
-        # 0.34.0 the image ships `/run` owned by `node`.
-        # s6-overlay's preinit chowns /run to the container uid whenever the two differ, and
-        # without CHOWN that exits 111 before the app starts. kubelet creates an
-        # emptyDir owned by root, so preinit finds uid 0 on uid 0 and changes nothing. The
-        # image puts nothing else in /run, so the mount hides nothing.
+        # /run is an emptyDir (`karakeep-run` below) because the image ships it owned by
+        # `node`. s6-overlay's preinit chowns /run to the container uid when the two differ,
+        # which fails without CHOWN. The kubelet creates an emptyDir owned by root.
         #
         # Read-only root: s6-overlay writes only /run. The workers and the tools they spawn
         # (yt-dlp, monolith, ghostscript, SQLite's temp store) write to /tmp. Anything else

@@ -1,7 +1,5 @@
 ---
 # generic-device-plugin advertises arbitrary /dev nodes as schedulable extended resources.
-# Chosen over the vendor AMD plugin (which targets ROCm compute, not the render node VAAPI uses)
-# and over smarter-device-manager (same idea, larger config surface).
 # Pinned by digest, Renovate-trackable.
 # `:latest` plus a digest, not a version tag, because upstream publishes no version tags at all
 # — every tag is `latest` or a commit SHA, none semver. The digest is what actually pins. The

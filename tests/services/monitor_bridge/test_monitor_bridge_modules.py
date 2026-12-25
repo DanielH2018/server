@@ -78,9 +78,7 @@ def _patched_pairs(test_files=None, module_names=None):
                         _add(target, attr.value)
                 # DECIDED: a method call on `module.NAME` is not a patch. On an unbound name,
                 # `mod.gone.clear()` raises AttributeError, so the test fails loudly and this
-                # guard has nothing to catch. Counting the shape also counted every read, such
-                # as `gates.STARTUP_GRACE.isdisjoint(...)`. The boundary census in
-                # test_bridge_patch_boundary.py omits it for the same reason.
+                # guard has nothing to catch.
             targets = []
             if isinstance(node, ast.Assign):
                 targets = node.targets

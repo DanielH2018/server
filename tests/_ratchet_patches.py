@@ -114,10 +114,8 @@ def _targets_a_first_party_module(
     there is no local binding to read and its root segment is matched against the first-party
     names themselves.
     """
-    # DECIDED: the string form counts, resolved against `first_party` rather than `bound`. It
-    # is the object form's equal at runtime, and counting only the object form taught authors
-    # which spelling the guard could not see. The rationale and the incident are in this
-    # module's docstring.
+    # DECIDED: the string form counts, resolved against `first_party` rather than `bound`,
+    # because it is the object form's equal at runtime and holds the module's own dotted name.
     if isinstance(target, ast.Constant) and isinstance(target.value, str):
         root, _, attr = target.value.partition(".")
         return bool(attr) and root in first_party

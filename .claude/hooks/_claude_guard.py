@@ -15,10 +15,8 @@ the dotfiles hooks' `claude-guard-call.sh` reads. Import this module before anyt
 package is not already importable, then imports `claude_guard` itself so a caller can rely on
 `sys.modules["claude_guard"]` being populated.
 
-# DECIDED: no fallback to a stale local copy when the deploy is missing. Raise instead. A
-# machine mid-deploy can have the new hook code before the dotfiles package, and a fallback
-# copy would silently serve decisions pinned at whatever it last held. `_hook_common.py`
-# reports the segmenter as missing, and each guard applies its own unreadable-command posture.
+# DECIDED: no fallback to a stale local copy when the deploy is missing. Raise instead, because
+# a fallback copy would silently serve decisions pinned at whatever it last held.
 """
 
 import os

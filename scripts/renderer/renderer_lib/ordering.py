@@ -229,10 +229,9 @@ def kustomization_edges(
         if tag in ordering.applies_last:
             # No applies-last tag's deferred apply, its own included: `<tag>-deferred`
             # depends on `<tag>`, so either edge would close a cycle.
-            # DECIDED: an applies-last tag waits on no other tag's `-snapshot` or `-verify`.
-            # D4 left the choice to D5.1a1. A verify Job probes through netpol-baseline's
-            # fences, so netpol-baseline waiting on another tag's `-verify` would run that Job
-            # before the fences it dials are applied. A snapshot gates only its own tag.
+            # DECIDED: an applies-last tag waits on no other tag's `-snapshot` or `-verify`,
+            # because a verify Job probes through netpol-baseline's fences, so it would run
+            # before the fences it dials are applied.
             kept |= {
                 DEFERRED.name(other)
                 for other in deferring
@@ -268,9 +267,8 @@ def kustomization_edges(
             edges[name] = edges[tag]
         if PRECHECK.name(tag) in directories:
             # A role's own checks apply before the role, so a namespace they name must exist
-            # first. DECIDED: the tag itself is not subtracted, as `-deferred` subtracts it. A
-            # precheck in a namespace its own tag creates then forms the cycle
-            # `<tag>-precheck -> <tag>`, and `bundle_files` refuses the render, where dropping
+            # first. DECIDED: the tag itself is not subtracted, as `-deferred` subtracts it,
+            # because the cycle that forms makes `bundle_files` refuse the render, where dropping
             # the edge would leave the Job failing on a fresh cluster with no namespace.
             name = PRECHECK.name(tag)
             wanted = {

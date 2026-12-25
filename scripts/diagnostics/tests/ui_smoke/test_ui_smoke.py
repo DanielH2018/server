@@ -45,13 +45,8 @@ WRAPPER = REPO_ROOT / "scripts" / "diagnostics" / "ui_mcp.sh"
 # CI never runs.
 SERVICES = [
     # DECIDED: homepage's expectation stays `My Awesome Homepage`; do NOT relax it to
-    # `Homepage`. `Homepage` is the app's OWN fallback — `initialSettings.title || "Homepage"`
-    # in gethomepage's `src/pages/index.jsx` — so seeing it means the page rendered with NO
-    # settings at all, which is the failure this entry exists to catch. The live pod's
-    # `__NEXT_DATA__.props.pageProps.initialSettings.title` reads `My Awesome Homepage`, and
-    # `title:` at `k8s/roles/homepage/templates/config/settings.yaml.j2:2` is what puts it
-    # there. A `Homepage` failure is not a stale expectation: relaxing this line or deleting that
-    # setting would make the check permanently green on the broken state.
+    # `Homepage`, the app's own fallback title, because seeing that one means the page rendered
+    # with no settings at all.
     ("homepage", "My Awesome Homepage", "/"),
     ("freshrss", "Login · FreshRSS", "/i/"),
     # `/login` is Grafana's own page behind one_factor, so it proves ingress, Authelia and backend,

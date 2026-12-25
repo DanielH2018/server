@@ -3,10 +3,6 @@
 loki_homelab_k8s_alloy_image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Observability: the log store the Alert History reconstruction, the ruler's own rules
-# (homelab-logs) and monitor-bridge's remaining LogQL check (the HA ban arm) read from
-# — a broken deploy blinds those without
-# paging about it. ALSO Recreate + a PVC (loki-homelab-data) on its
 # own state, which compounds the risk but isn't the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — log store other monitors read from; a broken deploy blinds them without paging. ALSO Recreate + PVC on its own log data"

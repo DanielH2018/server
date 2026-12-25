@@ -71,11 +71,8 @@ def l2_advertisement(ctx: Context) -> Manifest:
         "metadata": {"name": "homelab-l2", "namespace": NAMESPACE},
         "spec": {
             "ipAddressPools": ["ingress-pool", "homelab-pool"],
-            # DECIDED: `k8s_primary_node`, not the literal `daniel-box` it read until
-            # 2026-08-27. The workload pins this must stay in step with are all that
-            # variable already, and a literal here was the last way the two halves could
-            # drift apart. It also lets a single-node staging cluster announce from its
-            # own node instead of naming prod's.
+            # DECIDED: `k8s_primary_node`, not the literal `daniel-box` because the workload
+            # pins this must stay in step with read the same variable.
             "nodeSelectors": [
                 {"matchLabels": {"kubernetes.io/hostname": ctx["k8s_primary_node"]}}
             ],

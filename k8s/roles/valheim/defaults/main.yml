@@ -1,8 +1,4 @@
 ---
-# The community-valheim-tools package publishes semver tags (the old
-# ghcr.io/lloesche/valheim-server package is stuck on `latest`/`dev`). Pinning the semver tag hands the bump to Renovate,
-# so this image does NOT need a rolling-tag exception.
-#
 # This tag pins the WRAPPER, not the game. SteamCMD fetches the current Valheim build on every
 # start, so the server is always on the latest release regardless of what this says; the tag
 # is the wrapper's own release.
@@ -39,14 +35,12 @@ valheim_k8s_bepinex: "{{ 'true' if valheim_k8s_mods | length > 0 else 'false' }}
 # ORE THROUGH PORTALS NEEDS NO MOD. `valheim_k8s_server_args` sets the vanilla `portals casual`
 # world modifier.
 #
-# MODS THAT FAILED ON VALHEIM 1.0 ARE NOT LISTED. Seven threw on load, one carried the same
-# broken reference, and two loaded cleanly but nothing needed them. The git history of this file
-# holds each one's pinned version, sha256 and recorded boot-log error; check it before
-# re-adding any of them.
+# MODS THAT FAILED ON VALHEIM 1.0 ARE NOT LISTED. The git history of this file holds each one's
+# recorded boot-log error; check it before re-adding one.
 #
 # A SERVERSYNC VERSION LINE IS NOT PROOF A MOD WORKS. The log prints
 # `Sending <mod> version <x> ... to the client` on every join because ServerSync registers
-# statically. It kept printing for a plugin whose type initializer had thrown.
+# statically.
 #
 # Vet each entry before adding it, by checking each assembly for a `ZRoutedRpc.Everybody`
 # reference. That is necessary, NOT sufficient: a Harmony `Undefined target method` failure is
@@ -64,10 +58,8 @@ valheim_k8s_mods:
     url: https://thunderstore.io/package/download/MidnightMods/AchievementEnabler/0.3.2/
     sha256: 2e7346d86a975f9c1c8a3e3a7d4599fcad186114e0ccea1078e24ea17fd07d46
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Two independent reasons: (1) probe-less — the
-# Deployment renders no readinessProbe at all; (2) migrating state —
-# strategy is Recreate and valheim-config comes from k8s_claims below (hardcoded
-# ReadWriteOnce), holding worlds/lists/prefs. Either alone would justify the denylist entry.
+# Two independent reasons: (1) the Deployment renders no readinessProbe; (2) migrating state:
+# Recreate plus a ReadWriteOnce valheim-config claim that holds worlds, lists and prefs.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "two reasons: (1) probe-less — no readinessProbe at all; (2) migrating state — Recreate + RWO PVC holding worlds"
 
@@ -78,22 +70,13 @@ valheim_k8s_storage_class: longhorn
 # Hourly zips go to the nobackup claim, so this claim carries only the world and the lists.
 # The seed pod's `tar -p --numeric-owner` restores uid 0, which the server runs as.
 
-# /opt/valheim is the SteamCMD install — a 1.8 G download that unpacks to 2.2 G — and
-# entirely re-downloadable.
-# nobackup, so it never costs B2 bytes (the cap is already a live constraint), but a real
-# PVC rather than an emptyDir: the image re-runs steamcmd on every start, and an emptyDir
-# would turn each pod recreate into a 1.8 G cold download instead of a delta check.
+# /opt/valheim is the SteamCMD install, which is entirely re-downloadable, so it takes no backup.
+# A real PVC rather than an emptyDir: the image re-runs steamcmd on every start, and an emptyDir
+# would turn each pod recreate into a full download instead of a delta check.
 #
 # DECIDED: 20Gi, not the 10Gi it was until 2026-09-17, because the volume holds THREE copies
-# of the install at rest and a FOURTH during every game update. The image keeps steamcmd's
-# own tree (dl/server), the rsync'd vanilla copy (server) and the BepInEx merge (bepinex),
-# which with the three-day zip rotation measured 7.7 G steady. A Steam update
-# then rsyncs server + the BepInEx pack into bepinex.tmp before swapping it in, so the merge
-# needs one more install's worth free. At 10Gi that left 2.1 G free against a 2.2 G copy, so an
-# update hit ENOSPC, the hourly world zip failed alongside it, and the PVC Fullness tile went
-# DOWN. Longhorn thin-provisions, so
-# the unused half costs nothing on disk; it exists so the peak sits near 55% rather than
-# 100%. longhorn-nobackup allows expansion, so this line grows the live claim in place.
+# of the install at rest and a FOURTH during every game update. A full volume fails the update
+# and the hourly world zip.
 valheim_k8s_server_claim: valheim-server
 valheim_k8s_server_size: 20Gi
 # nobackup: every byte here is re-downloadable from Steam, and B2 is the scarce resource.

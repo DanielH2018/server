@@ -2,9 +2,8 @@
 # `scripts/validate/alert_tools.sh promtool test rules <this file>`; the validate-alert-rules
 # hook runs it on every commit that touches the rules.
 #
-# Each alert has a case that fires it and a case that keeps it silent, as D2's item 12 lists
-# them. The series carry the labels the deploy-pipeline scrape job gives them: `job` and the
-# static target as `instance`.
+# Each alert has a case that fires it and a case that keeps it silent. The series carry the labels
+# the deploy-pipeline scrape job gives them: `job` and the static target as `instance`.
 rule_files:
   - ../../files/rules/deploy-pipeline.yaml
 evaluation_interval: 1m

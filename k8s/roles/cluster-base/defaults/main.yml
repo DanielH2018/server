@@ -45,12 +45,9 @@ cluster_base_dryrun_resources:
   traefik.io: [ingressroutes, middlewares, tlsoptions]
   upgrade.cattle.io: [plans]
 
-# DECIDED: never pruned. Deleting a PriorityClass or the read-only identity from the render
-# would make Flux delete it, and the API server then refuses every pod that names the class and
-# every kubectl call that runs as the identity. With prune: false a render that drops an object
-# leaves it serving. The cost is that an object removed here stays live until the operator
-# deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
-# *Plumbing tags are never pruned*, has the rule.
+# DECIDED: never pruned. Deleting a PriorityClass makes the API server refuse every pod that names
+# it. An object a render drops stays live until the operator deletes it
+# (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*).
 flux_prune: false
 
 # Flux applies the tag, so this gates no apply.

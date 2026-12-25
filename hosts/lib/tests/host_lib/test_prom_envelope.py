@@ -4,9 +4,8 @@ from flux_job_parse import parse_prom_result
 from prom_envelope import prom_result
 
 # DECIDED: the two envelope parsers stay two copies, held equal by
-# `test_the_two_envelope_parsers_agree` (operator ruling on #10374, 2026-12-03).
-# `prom_envelope.py` ships in host packages and `flux_job_parse.py` in Flux Job ConfigMaps, and
-# a marker in either file would change a shipped payload, so the ruling is recorded here.
+# `test_the_two_envelope_parsers_agree`, because `prom_envelope.py` ships in host packages and
+# `flux_job_parse.py` in Flux Job ConfigMaps.
 ENVELOPES = {
     "success": {"status": "success", "data": {"result": [{"metric": {}}]}},
     "missing data": {"status": "success"},

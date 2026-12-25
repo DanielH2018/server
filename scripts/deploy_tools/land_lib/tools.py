@@ -65,21 +65,17 @@ def gate_snapshot(primary: Path, sha: str) -> Generator[Path | None]:
     UV_PROJECT_ENVIRONMENT is pointed at the primary's `.venv` for the life of the snapshot,
     because a snapshot carries no `.venv`, so the probe would otherwise build a fresh environment in a directory removed seconds later.
 
-    DECIDED: NO tree lock is taken. `git worktree add --detach <tmp> <pinned sha>` writes the
-    new directory and one file under `.git/worktrees/`, nothing in the primary's working tree,
-    so there is nothing for the lock that guards that tree to serialise. Taking it
-    non-blocking and degrading on a refusal is what the first cut did, and it reopened the
-    gap this whole path closes: a checkout-sync run holding that lock is exactly when the
-    gate would have fallen back to the primary and read `skipped` on a role the primary has
-    not pulled.
+    DECIDED: NO tree lock is taken. `git worktree add --detach <tmp> <pinned sha>` writes
+    nothing in the primary's working tree, so the lock that guards that tree has nothing to
+    serialise.
 
     Yields None, never raises, when the worktree could not be created. The caller must NOT
     assume the primary can answer instead (see `health_verdict.gate_from_the_deployed_tree`).
 
     DECIDED: the parent directory is PINNED to GATE_TMP_ROOT rather than left to `mkdtemp`'s
-    own default, which honours TMPDIR -- on this host that is `/tmp/user/1000`, so a leaked
-    snapshot would sit where the recovery below does not look. GATE_TMP_ROOT is under the
-    landing user's home. GATE_TMP_ROOT_ENV moves it.
+    own default, which honours TMPDIR, so a leaked snapshot sits where the recovery below looks.
+
+    GATE_TMP_ROOT is under the landing user's home. GATE_TMP_ROOT_ENV moves it.
 
     A SIGKILL or a host reboot still leaks the registration: the directory survives, so
     nothing prunes it. Recover by hand with `rm -rf ~/.cache/homelab/land-gate/land-gate-*` then

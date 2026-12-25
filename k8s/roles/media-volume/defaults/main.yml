@@ -11,9 +11,8 @@ media_volume_storage_class: media-local
 
 # ADVISORY ONLY: no quota backs this directory. The claim requests the same number, because binding
 # needs the request no larger than the capacity.
-# DECIDED: the media library has no ceiling, accepted by the operator on 2026-12-21 (#12764). Two
-# critical alerts fire before daniel-box's root filesystem fills: CheckFailed for disk-health at 75% and
-# HostDiskFull at 90%.
+# DECIDED: the media library has no ceiling, accepted by the operator, because two critical alerts
+# (CheckFailed for disk-health, HostDiskFull) fire before daniel-box's root filesystem fills.
 media_volume_size: 400Gi
 
 # ReadWriteMany matches the PV and live claim; access modes are immutable. A claim created before

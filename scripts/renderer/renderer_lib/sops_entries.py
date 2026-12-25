@@ -89,10 +89,9 @@ def _generated(where: str, text: str) -> tuple[GeneratedSecret, list[str], list[
     return generated, sorted(set(fields.values())), problems
 
 
-# DECIDED: no check reads a template's source for the name of such a secret. Every role has a
-# builder, so a payload template that names one ships its placeholder, and rule 4 of
-# `secret_checks.py` refuses that placeholder in any render that reaches the template. A branch
-# no render reaches goes unchecked, one of the losses ADR-0046 accepts.
+# DECIDED: no check reads a template's source for the name of such a secret. Rule 4 of
+# `secret_checks.py` refuses its placeholder in any render that reaches the template, and a
+# branch no render reaches goes unchecked (ADR-0046).
 def sops_manifest_entries(
     render: PlaceholderRender, whole: Collection[str]
 ) -> list[str]:

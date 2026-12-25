@@ -230,9 +230,8 @@ def main(
     """Parse, run, print the outcome, and annotate every run that became a landing."""
     tools = tools or Tools()
     # DECIDED: a usage error is not a landing, so it annotates nothing. `parse_args` exits
-    # `LAND_BAD_ARGS` before a Landing or a Ledger exists, so the only line this could write is
-    # `pr=unknown verdict=aborted` -- a row meaning "you typed the command wrong" in the same
-    # stream the Landings board counts.
+    # `LAND_BAD_ARGS` before a Landing or a Ledger exists, so the only row it could write means
+    # "you typed the command wrong".
     opts = parse_args(argv, help_text(__doc__ or ""))
     if opts.status:
         return land_status.main(tools.hostname())

@@ -139,9 +139,8 @@ LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 # `current`, restated from `verify_promotion.IN_FLIGHT_WAIT_S`, which imports this module
 # (test_promote_land_wait_deadline.py pins the two together).
 # DECIDED: the deadline moves while that verification is in flight, rather than
-# LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S. The constant would cover the same worst
-# case, but every stuck landing would then take about 6.7 hours to give up, where this costs
-# only the time a verification is actually in flight.
+# LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S, because every stuck landing would then take
+# hours longer to give up.
 IN_FLIGHT_WAIT_S = 350 * 60
 
 # How far back `_published_ancestor` walks M's first-parent history. `publish` pushes every

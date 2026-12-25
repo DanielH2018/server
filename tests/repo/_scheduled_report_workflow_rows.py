@@ -35,11 +35,9 @@ REPORTED = frozenset(
     }
 )
 UNREPORTED = {
-    # DECIDED: a failed scheduled promote opens no issue. A run that fails leaves a green master
-    # commit unpromoted, and PromotionStalled in
-    # k8s/roles/observability/files/rules/deploy-pipeline.yaml pages on that age once the
-    # reboot window closes, whichever event started the run. A hold that stops it pages as
-    # DeployHoldActive.
+    # DECIDED: a failed scheduled promote opens no issue, because PromotionStalled in
+    # k8s/roles/observability/files/rules/deploy-pipeline.yaml fires on the green commit it left
+    # unpromoted, and DeployHoldActive fires on a hold that stops it.
     "promote": "PromotionStalled pages on the commit a failed scheduled run left unpromoted",
 }
 _NIGHTLY = "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs: {}\n"

@@ -54,11 +54,8 @@ its own hook. `updatedInput` is the one key the decision does govern: a `deny` d
 reproduces what two separate hooks did.
 
 DECIDED: every arm runs under its own `try/except`, and an arm that raises loses its verdict
-while the others keep theirs. That matches what separate processes did — an
-unhandled raise in one `.py` exited non-zero with no stdout, which the harness reads as "no
-decision" for that hook alone. What it must never become is silent: the traceback goes to
-stderr named by arm, because an arm that has stopped judging while the dispatcher still
-reports clean verdicts is the failure this file is most able to hide (#2394).
+while the others keep theirs. A line in `additionalContext` names the arm that raised, because
+an arm that stopped judging must not look like a clean verdict.
 
 Run standalone: `uv run --no-sync python .claude/hooks/bash-pretool.py < payload.json`.
 """

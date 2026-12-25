@@ -209,11 +209,9 @@ def deployment(ctx: Context) -> Manifest:
             "template": {
                 "metadata": {"labels": dict(SELECTOR)},
                 "spec": {
-                    # DECIDED: `system-cluster-critical`, a system class, not a homelab tier. k3s ships it so,
-                    # and every tier and Flux's own controllers resolve names through this pod, so it outranks
-                    # every homelab class. The entry is untiered on purpose, because `tier: platform` would
-                    # derive `homelab-critical` and lower it. tests/k8s/workloads/test_pod_template_hygiene.py
-                    # lists it in `_SYSTEM_TIER` with this reason.
+                    # DECIDED: `system-cluster-critical`, a system class, not a homelab tier,
+                    # because every tier and Flux's own controllers resolve names through this pod.
+                    # The entry is untiered: `tier: platform` would derive `homelab-critical`.
                     **workload.pod_shell(
                         "system-cluster-critical",
                         service_account="coredns",

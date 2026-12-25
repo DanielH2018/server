@@ -58,10 +58,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             )
         ],
         "deployment.yaml": [deployment(ctx)],
-        # DECIDED: the UI keeps its public name despite near-zero traffic, by operator ruling
-        # 2026-11-15.
         # No n8n-monitoring route: /api/v1 is read-write, so X-N8N-API-KEY would be the only
         # gate.
+        # DECIDED: the UI keeps its public name despite near-zero traffic, by operator ruling.
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "networkpolicy.yaml": [networkpolicy(ctx)],
         # ONE Service with both ports so runners keep http://n8n:5679; a second Service would
@@ -134,13 +133,9 @@ def deployment(ctx: Context) -> Manifest:
             "N8N_WEBHOOK_URL": f"https://{host}/",
             "N8N_PORT": str(port),
             "N8N_PROTOCOL": "https",
-            # DECIDED: 2 hops, and it must not drop to 1. Getting this wrong does not break
-            # routing; it makes n8n attribute every request to the wrong client IP, which is
-            # what its login throttling and audit log key on. The two hops on a public
-            # request are Cloudflare and the cluster Traefik. Cloudflare's ranges sit in
-            # `forwardedHeaders.trustedIPs` on both entrypoints (see the traefik role's
-            # cloudflare-ip-drift.sh.j2), so it is a trusted proxy that sets
-            # X-Forwarded-For and counts.
+            # DECIDED: 2 hops, and it must not drop to 1. A public request crosses Cloudflare
+            # and Traefik, and a wrong count makes n8n key its login throttling and audit log
+            # on the wrong client IP.
             "N8N_PROXY_HOPS": "2",
             "N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS": "true",
             # N8N_TEMPLATES_ENABLED=false removes the editor's workflow-templates panel; set
@@ -153,11 +148,10 @@ def deployment(ctx: Context) -> Manifest:
             # nodes panel. n8n's default is DISABLED.
             #
             # The install path is PVC state, not image state: n8n npm-installs each package
-            # under `$N8N_USER_FOLDER/.n8n/nodes`, N8N_USER_FOLDER is unset fleet-wide, so
-            # the path is /home/node/.n8n/nodes, a child of the n8n-data PVC mounted below.
+            # under /home/node/.n8n/nodes, a child of the n8n-data PVC mounted below.
             # The `.cache` emptyDir shadows only /home/node/.n8n/.cache, never `nodes`. So
             # an installed package survives a pod restart and an image rebuild, and NOTHING
-            # in this repo records which packages are installed. See this role's CLAUDE.md.
+            # in this repo records which packages are installed.
             "N8N_COMMUNITY_PACKAGES_ENABLED": "true",
             # Held at "true": installed packages cannot be enumerated, so tightening has an
             # unmeasurable blast radius.
@@ -179,27 +173,22 @@ def deployment(ctx: Context) -> Manifest:
             "N8N_RUNNERS_BROKER_LISTEN_ADDRESS": "0.0.0.0",
             "N8N_NATIVE_PYTHON_RUNNER": "true",
             "N8N_RUNNERS_TASK_REQUEST_TIMEOUT": "300",
-            # Three defaults n8n 2.41.6 logs as shrinking in a future version, pinned at the
-            # upstream defaults of 2.41.6, except the task timeout, which is lowered on
-            # purpose. Unset, a Renovate digest bump would cut them silently. Defaults read
-            # from packages/@n8n/config/src/configs/{runners,compression}.config.ts at
-            # `n8n@2.41.6`.
+            # Three defaults n8n logs as shrinking in a future version, pinned at the
+            # upstream defaults, except the task timeout, which is lowered on purpose.
+            # Unset, a Renovate digest bump would cut them silently.
             #
-            # DECIDED: 60 s, the same value `runners_deployment` gives the runners. Two
-            # timeouts apply: this one is the BROKER's limit (upstream default 300 s,
-            # dropping to 60), and the runner aborts a task at its own. The operator chose
-            # 60 because the runners pod executes arbitrary workflow code, and a short task
-            # limit backs up its resource cap as the DoS guard.
-            # To let Code nodes run longer, raise BOTH, or the lower one still wins.
+            # Two timeouts apply: this one is the BROKER's limit, and the runner aborts a
+            # task at its own. To let Code nodes run longer, raise BOTH.
+            # DECIDED: 60 s, the same value `runners_deployment` gives the runners, because the
+            # runners pod executes arbitrary workflow code and a short task limit backs up its
+            # resource cap as the DoS guard.
             "N8N_RUNNERS_TASK_TIMEOUT": "60",
             "N8N_COMPRESSION_NODE_MAX_DECOMPRESSED_SIZE_BYTES": "2147483648",
             "N8N_COMPRESSION_NODE_MAX_ZIP_ENTRIES": "5000",
-            # Keeps database.sqlite small (execution history once reached 840M, and its
-            # daily page churn drove B2 billable growth). The Kopia backup only needs
-            # workflows and credentials, so successful-run data is not saved at all (the
-            # operator never reads it; errors still are), the rest is pruned after 3 days,
-            # and the DB is compacted on startup so the space returns to the filesystem. At
-            # 168h with save-all the post-vacuum DB was still 214M.
+            # Keeps database.sqlite small, because its daily page churn is backed up to B2.
+            # Successful-run data is not saved at all (the operator never reads it; errors
+            # still are), the rest is pruned after 3 days, and the DB is compacted on startup
+            # so the space returns to the filesystem.
             "EXECUTIONS_DATA_SAVE_ON_SUCCESS": "none",
             "EXECUTIONS_DATA_PRUNE": "true",
             "EXECUTIONS_DATA_MAX_AGE": "72",
@@ -502,8 +491,9 @@ def verify_job(ctx: Context) -> list[Manifest]:
 
     DECIDED: the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only
     the Deployment as sonarr's does. The policy is what this Job tests, so a change that only
-    edits `networkpolicy` must rename the Job and make Flux run it again. The Deployment is in
-    the digest because a roll replaces the pod the policy selects.
+    edits `networkpolicy` must rename the Job.
+
+    The Deployment is in the digest because a roll replaces the pod the policy selects.
 
     The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
     `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:

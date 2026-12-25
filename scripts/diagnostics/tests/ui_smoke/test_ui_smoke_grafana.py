@@ -55,16 +55,12 @@ GRAFANA_DASHBOARDS = [
     ("6L2GdB47z", 0),  # crowdsec-details-per-machine
     # The shape the four above do not have: no `row` at all, so
     # every panel must draw on load and `min_headers` is the board's whole panel count.
-    # DECIDED: `speedtest-tracker` is not enrolled, and its `table` panel is not why
-    # `exportarr-arr-stack` is. Two of the four boards above already carry a `table`
-    # (claude-code-otel, traefik-custom), so `table` is not a new shape — flatness is.
-    # speedtest-tracker is that same flat shape carrying only `stat` and `timeseries`, both
-    # enrolled twice over, so under this list's own one-per-shape rule it adds nothing while
-    # costing another board in the single browser the 2Gi limit bounds. Re-enrol it only
-    # against a shape argument, not because it is unenrolled.
     # Enrol at 999 and read the observed count out of the failure (`the dashboard mounted but
     # drew N panel header(s)`) to re-measure this list; a derivation from the board's panel
     # count only holds while it carries no `row`.
+    # DECIDED: `speedtest-tracker` is not enrolled, and its `table` panel is not why
+    # `exportarr-arr-stack` is. The list holds one board per shape, and both boards are the
+    # shape with no `row`.
     ("exportarr-arr-stack", 15),
 ]
 

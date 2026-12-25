@@ -1,13 +1,8 @@
 ---
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# NOT probe-less — verified against builder.py, this Deployment DOES render
-# a readinessProbe (and a livenessProbe). The denylist comment block groups this role under
-# "probe-less Deployments," which is stale for nut specifically; the real reason is the
-# builder.py comment beside the `Recreate` strategy — the USB device and the
-# loopback hostPort are both node-exclusive, so a rolling update would fight the old pod for
-# both. That, plus this being the pod half of the UPS/nut_host emergency-shutdown chain
-# (privileged: true, direct /dev/bus/usb access) makes it worth a human watching every deploy,
-# regardless of probe coverage.
+# False because this is the pod half of the UPS emergency-shutdown chain (privileged: true, direct
+# /dev/bus/usb access), and its `Recreate` roll stops the old pod before the new one starts. A
+# human watches every deploy.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "NOT probe-less (has a readinessProbe) despite the denylist comment grouping — real reason: USB-passthrough + node-exclusive hostPort (Recreate strategy) on the UPS shutdown-chain pod, privileged:true"
 
@@ -20,24 +15,15 @@ nut_k8s_mem_request: 16Mi
 # Seconds on battery before the primary raises FSD and every ARMED secondary shuts down.
 #
 # This timer fires that many seconds into ANY mains interruption, not at battery end, so a low
-# value costs a full cluster restart on a short blip. Measured on daniel-server
-# (`upsc apc-ups@127.0.0.1`): battery.runtime 987 at battery.charge 100 and ups.load 43, against
-# ups.realpower.nominal 900. Arming the control-plane node with a low value would stop
-# daniel-box two minutes into a short outage, so the raise to 300 is the prerequisite for
-# arming it.
+# value costs a full cluster restart on a short blip.
 #
-# WHY 300 AND NOT THE WHOLE BATTERY. This timer is the ride-out knob, not the safety net.
-# upsmon itself raises FSD once the UPS reports on battery and low battery together. This unit
-# asserts low battery at battery.charge.low 10 or battery.runtime.low 120, so the
-# end of the battery is already covered by a different trigger. 300 rides out the blips that
-# dominate residential outages while leaving ~11 minutes of measured runtime for two poweroffs,
-# and that margin absorbs battery ageing and a load above 43%. Going higher is a
-# follow-up to take after a drill has shown how long the two hosts actually need, not a free win.
+# This timer is the ride-out knob, not the safety net. upsmon itself raises FSD once the UPS
+# reports on battery and low battery together. 300 rides out a short blip and leaves enough
+# measured runtime for two poweroffs, battery ageing and a higher load. Before going higher, run a
+# drill to learn how long the two hosts need.
 #
 # There is exactly ONE upssched (the pod, the primary), so FSD is a single global event every
-# secondary sees at the same moment, and this value delays every armed host equally. That is the
-# intent rather than a limitation: see the DECIDED marker at FINALDELAY in
-# hosts/components/nut-secondary/templates/host-upsmon.conf.j2 for why the two hosts need no staggering.
+# secondary sees at the same moment, and this value delays every armed host equally.
 #
 # Order of operations when arming a further host: raise this FIRST, run the console-attended
 # `upsmon -c fsd` drill there, and only then list the nut-secondary component in its host package.

@@ -1,9 +1,7 @@
 ---
 # Navidrome — Subsonic-compatible music server.
 #
-# Pinned tag@sha256 rather than a bare digest: the k8s-images Renovate manager keys on
-# `_image:` in this file and needs the tag to read a version stream, and a bare repo@sha256
-# would freeze the pin with no update signal (same reasoning as texbrain_k8s_image).
+# Pinned tag@sha256 rather than a bare digest: Renovate needs the tag to read a version stream.
 navidrome_k8s_image: ghcr.io/navidrome/navidrome:0.66.0@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.

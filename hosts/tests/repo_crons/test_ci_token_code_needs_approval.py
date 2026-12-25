@@ -39,11 +39,9 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 
 # The jobs whose write-scoped token reaches a step that runs a script from the checkout.
-# DECIDED: the census covers these jobs only, not every write-scoped job (operator, 2026-12-05).
-# Widening it puts the promote pipeline and the renderer on the approval list: those paths took
-# 217 of about 2,230 commits from 2026-11-05 to 2026-12-05, so about one PR in ten would wait
-# for the operator. A wrong promote decision is caught after merge by the verify Jobs, the soak
-# and the revert path.
+# DECIDED: the census covers these jobs only, not every write-scoped job, because widening it
+# puts the promote pipeline and the renderer on the approval list, and about one PR in ten would
+# wait for the operator.
 TOKEN_JOBS = {"ci.yml": "prek", "promote.yml": "images"}
 # The steps whose output a `TOKEN_JOBS` step posts, as (workflow, job, step id). Their job holds
 # no write scope: the code is on the list for what the token writes, not for what it holds.
@@ -95,10 +93,8 @@ def _data(job: dict, step: dict) -> str:
     only label it.
     """
     # DECIDED: a token step's `if:` reads, and the implicit `success()` an earlier step adds,
-    # do not count as posting, though they decide a constant-payload post such as prek's
-    # `ci/tested-tree` records (operator, 2026-12-05). Listing the files behind
-    # `needs.pytest.outputs.scope` would cost about 50 approvals a month. Their failure is a
-    # selection that runs no tests, which the nightly pytest-sweep.yml catches within a day.
+    # do not count as posting, because their failure is a selection that runs no tests, which
+    # the nightly pytest-sweep.yml catches within a day.
     kept = [value for key, value in step.items() if key not in {"if", "name", "id"}]
     return "\n".join(_strings([job.get("env", {}), *kept]))
 

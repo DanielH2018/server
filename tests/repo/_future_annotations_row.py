@@ -7,13 +7,8 @@ from _row_table import Census, Subject, tracked
 FUTURE_ANNOTATIONS = re.compile(r"^from __future__ import annotations\b", re.MULTILINE)
 
 # DECIDED: the pod-image `k8s/roles/*/files/*.py` are EXEMPT, and the exemption is not
-# cosmetic. They run under whatever python their pod image ships, which can be older than 3.14.
-# Below 3.14 there is no PEP 649, so annotations evaluate EAGERLY at def/class time and the
-# import is load-bearing insurance against a forward reference — `def merge(self, other: Foo)
-# -> Foo:` inside `class Foo` raises NameError without it. The repo suite cannot observe that:
-# it runs on 3.14, where every such annotation is lazy either way. Host code is not exempt:
-# every host runs Ubuntu 26.04, whose `/usr/bin/python3` is 3.14 (measured on daniel-server and
-# daniel-pi on 2026-11-22), and each host package depends on `python3 (>= 3.14)`.
+# cosmetic. A pod image's python can be older than 3.14, where annotations evaluate at def time
+# and a forward reference raises NameError without the import.
 _POD_IMAGE_TREE = re.compile(r"^k8s/roles/[^/]+/files/")
 
 

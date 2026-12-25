@@ -57,17 +57,13 @@ crowdsec_k8s_mem_request: 128Mi
 # The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
 # onto k8s_primary_node before the crowdsec Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the
-# LAPI is down for the whole pull. The amd64 images are alpine/k8s's 330.0 MB and python's
-# 20.4 MB from Docker Hub, and this role's own, about 245 MB, from GHCR: about 595 MB in all.
-# 600s covers the set down to 1.0 MB/s. The Job has no deadline, so a pull
-# slower still costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec
-# on a later retry.
+# LAPI is down for the whole pull. 600s covers the set down to 1.0 MB/s. The Job has no deadline, so
+# a slower pull costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec on
+# a later retry.
 flux_prepull_timeout: 600s
 
-# Sized from peak RSS (python 12 MB, cscli 61-63 MB, kubectl 136 MB): the allowlist and AppSec
-# verify overlap at minutes 0/15/30/45, about 250 MB, and the limit doubles it because an OOM kill
-# takes the whole pod out of Ready.
-# Read the peak with
+# Sized at twice the peak of the overlapping allowlist and AppSec runs, because an OOM kill takes
+# the whole pod out of Ready. Read the peak with
 # `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
 crowdsec_k8s_jobs_cpu_limit: "500m"
 crowdsec_k8s_jobs_mem_limit: 512Mi

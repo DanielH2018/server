@@ -350,17 +350,9 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "volumeMounts": [
             {"name": "prometheus-config", "mountPath": "/etc/prometheus"},
             {"name": "prometheus-tmp", "mountPath": "/tmp"},
-            # DECIDED: rules reload in place. A rule edit reaches the pod through this mount
-            # and --config.auto-reload, and the prometheus-rules ConfigMap carries no
-            # checksum annotation, so the edit never rolls Prometheus. A roll of this
-            # Recreate pod costs an evaluation gap and a WAL replay, and every monitoring
-            # slice edits rules. The renderer's checksum/restart skips this ConfigMap too
-            # (RELOADED_IN_PLACE in scripts/renderer/renderer_lib/restart.py).
-            # prometheus.yml keeps its checksum and still rolls the pod. Two things hold
-            # it: the mount is a whole directory, because a subPath mount never sees a
-            # ConfigMap update, and it sits beside /etc/prometheus, which is the
-            # prometheus-config volume. test_observability_config_rolls_one_workload.py
-            # fails if Prometheus mounts the rules without the reload flag.
+            # DECIDED: rules reload in place. A rule edit reaches the pod through this mount and
+            # --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap
+            # and a WAL replay.
             {
                 "name": "prometheus-rules",
                 "mountPath": "/etc/prometheus-rules",
@@ -398,10 +390,8 @@ def prometheus(ctx: Context) -> list[Manifest]:
             fs_group=65534,
         ),
         # DECIDED: Prometheus, Alertmanager and kube-state-metrics are pinned to
-        # k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A pod with
-        # a Longhorn volume never leaves a dead node by itself. A preference is not enough: a
-        # pod rescheduled during a reboot stays where it landed. The pin costs little, because
-        # nothing reschedules while the primary node, which holds the control plane, is down.
+        # k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference
+        # is not enough: a pod rescheduled during a reboot stays where it landed.
         "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         "containers": [container],
         "volumes": [

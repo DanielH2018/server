@@ -509,14 +509,12 @@ def pytest_configure(config: pytest.Config) -> None:
 
     real_popen_init = subprocess.Popen.__init__
 
-    # DECIDED: the wrapper shims a hand-built PATH per binary, never by prepending the whole
-    # stub directory. That would put every shim in FRONT of the test's own stub directory, so
-    # a test's stub `curl` would lose to the shim, and a test that pins `/usr/bin:/bin` to hide
-    # a binary would find a shim instead. `shim_hand_built_path` shims only a name whose first
-    # match on the child's PATH is already the real binary, so neither case changes.
-    # It runs only while a non-exempt test owns the process, as the PATH prefix in
+    # The wrapper runs only while a non-exempt test owns the process, as the PATH prefix in
     # `pytest_runtest_setup` does. `shim_absolute_program` follows the same rule for a child
     # started by absolute path: only a program in a real PATH directory is swapped.
+    # DECIDED: the wrapper shims a hand-built PATH per binary, never by prepending the whole
+    # stub directory, which would put every shim in FRONT of the test's own stubs. A name is
+    # shimmed only when its first match on the child's PATH is the real binary.
 
     def carrying_popen_init(self, *args, **kwargs):
         # Every caller in this repo passes `env` by keyword; a positional one is not covered.
