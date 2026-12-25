@@ -1,10 +1,9 @@
 """Whether every warehouse DAG's check passed for yesterday, reported to Healthchecks.io.
 
-A failed nightly load shows only in Airflow's UI, and several sources keep days, not months:
-Scrutiny's daily readings about six, Home Assistant seven. A failure nobody sees for a week
-loses those days for good. So `warehouse_freshness` reads `meta.check_log` each morning and
-pings one off-site Healthchecks.io check: success when every DAG's check passed for
-yesterday, `/fail` naming each one that did not. When nothing pings at all, because the
+A failed nightly load shows only in Airflow's UI, and Home Assistant keeps only seven days.
+A failure nobody sees for a week loses those days for good. So `warehouse_freshness` reads
+`meta.check_log` each morning and pings one off-site Healthchecks.io check: success when every
+DAG's check passed for yesterday, `/fail` naming each one that did not. When nothing pings at all, because the
 scheduler or this DAG is down, Healthchecks.io alerts on the silence.
 
 Stdlib only, so the repo's tests import it without Airflow.

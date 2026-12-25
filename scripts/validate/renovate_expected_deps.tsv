@@ -151,9 +151,6 @@ regex	k8s/roles/pihole/defaults/main.yml	pihole/pihole	docker	digest	-
 regex	k8s/roles/prowlarr/defaults/main.yml	ghcr.io/flaresolverr/flaresolverr	docker	digest	-
 regex	k8s/roles/prowlarr/defaults/main.yml	lscr.io/linuxserver/prowlarr	docker	digest	-
 regex	k8s/roles/qui/defaults/main.yml	ghcr.io/autobrr/qui	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	ghcr.io/mrusse/soularr	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-
 regex	k8s/roles/smartctl-exporter/defaults/main.yml	prometheuscommunity/smartctl-exporter	docker	digest	-

@@ -38,7 +38,6 @@ KNOWN_SSO = frozenset(
         "n8n",
         "sonarr",
         "observability",
-        "scrutiny",
     }
 )
 
@@ -308,7 +307,6 @@ CLAUDE_REACH = {
     "lidarr": ("deny", "one_factor", False),
     "prowlarr": ("deny", "one_factor", False),
     "slskd": ("one_factor", "one_factor", False),
-    "scrutiny": ("one_factor", "one_factor", False),
     "tft": ("one_factor", "one_factor", False),
     "longhorn": ("two_factor", "two_factor", False),
     "maintainerr": ("deny", "deny", False),

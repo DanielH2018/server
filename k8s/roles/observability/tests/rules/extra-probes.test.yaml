@@ -30,9 +30,9 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'probe_success{job="blackbox-extra", instance="https://scrutiny.local.example.com/api/health", service="scrutiny", module="http_2xx", page_tier="warning"}'
+      - series: 'probe_success{job="blackbox-extra", instance="https://email-rss.example.com/admin/login", service="email-to-rss", module="http_2xx", page_tier="warning"}'
         values: '1x2 0x10'
-      - series: 'up{job="blackbox-extra", instance="https://scrutiny.local.example.com/api/health", service="scrutiny", module="http_2xx", page_tier="warning"}'
+      - series: 'up{job="blackbox-extra", instance="https://email-rss.example.com/admin/login", service="email-to-rss", module="http_2xx", page_tier="warning"}'
         values: '1x12'
     alert_rule_test:
       - eval_time: 4m
@@ -43,15 +43,15 @@ tests:
         exp_alerts:
           - exp_labels:
               job: blackbox-extra
-              instance: https://scrutiny.local.example.com/api/health
-              service: scrutiny
+              instance: https://email-rss.example.com/admin/login
+              service: email-to-rss
               module: http_2xx
               page_tier: warning
               severity: warning
             exp_annotations:
-              summary: 'scrutiny: the probe is failing.'
+              summary: 'email-to-rss: the probe is failing.'
               description: >-
-                blackbox_exporter's http_2xx probe of https://scrutiny.local.example.com/api/health has failed for 2
+                blackbox_exporter's http_2xx probe of https://email-rss.example.com/admin/login has failed for 2
                 minutes. Read probe_http_status_code for this instance when the module is an http
                 one, then the workload's own log.
       - eval_time: 6m

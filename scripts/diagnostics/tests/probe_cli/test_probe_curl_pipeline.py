@@ -102,16 +102,6 @@ def test_plan_loki_query_without_step_leaves_it_to_loki(fake_k8s_endpoint):
     assert "step=" not in stages[0][-1]
 
 
-def test_plan_scrutiny_uses_cluster_endpoint_with_vip_pin(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(_parse(["scrutiny"]), fake_k8s_endpoint)
-    assert stages == [
-        observability.curl_argv(
-            "https://scrutiny.example/api/summary",
-            resolve="scrutiny.example:443:10.0.0.240",
-        )
-    ]
-
-
 def test_plan_cert_defaults_port_and_sni_to_host():
     stages = curl_pipeline.plan(_parse(["cert", "homepage.daniel-hunter.com"]))
     assert stages == curl_pipeline.cert_stages(
@@ -150,7 +140,6 @@ def test_no_cluster_route_carries_the_retired_k8s_suffix(fake_k8s_endpoint):
         ["targets"],
         ["loki-labels"],
         ["loki-query", '{job="x"}'],
-        ["scrutiny"],
     ):
         curl_pipeline.plan(_parse(argv), record)
 
@@ -281,13 +270,13 @@ def test_plan_needs_nothing_beyond_args_for_a_lookup_free_subcommand():
 
 def test_plan_routes_when_given_only_its_endpoint_lookups(fake_k8s_endpoint):
     try:
-        stages = _plan(_parse(["scrutiny"]), k8s_endpoint=fake_k8s_endpoint)
+        stages = _plan(_parse(["loki-labels"]), k8s_endpoint=fake_k8s_endpoint)
     except TypeError as exc:
         pytest.fail(f"plan() still requires an argument beyond its lookups: {exc}")
     assert stages == [
         observability.curl_argv(
-            "https://scrutiny.example/api/summary",
-            resolve="scrutiny.example:443:10.0.0.240",
+            "https://loki-homelab.example/loki/api/v1/labels",
+            resolve="loki-homelab.example:443:10.0.0.240",
         )
     ]
 

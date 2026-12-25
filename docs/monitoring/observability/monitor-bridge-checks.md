@@ -57,7 +57,7 @@ checks each gate suppresses.
   day. `SONARR_API_KEY`/`RADARR_API_KEY` are independent: an empty one skips that app, and both
   empty disables the whole check (stays up), like `N8N_API_KEY`.
   An unreachable *arr API rides `ARR_FETCH_CONSECUTIVE` (3 cycles = 15 min). That DIVERGES from
-  `check_n8n`/`check_scrutiny`, which let the error bubble to `_evaluate` and page at once. The
+  `check_n8n`, which lets the error bubble to `_evaluate` and page at once. The
   *arrs are Deployments this same bridge watches rolling, so their API refuses connections every
   time k3s replaces the pod, and three of this monitor's DOWN episodes in the 30 days to
   2026-09-11 were a fetch error co-timed with a k3s Workload Health `radarr(1)` episode, one rollout
@@ -310,31 +310,6 @@ checks each gate suppresses.
   `homelab_domain_registration_expiry_days`, recomputed every cycle, and observability's
   `DomainRegistrationExpiringSoon` warns at 25 days, once Cloudflare's auto-renew at about 30 days is overdue, and `DomainRegistrationExpiring` pages at
   14. Gate: `wan_reachable`. An empty URL disables it, and it stays up.)
-- **`scrutiny`** (Scrutiny's web API `/api/summary` over `monitoring`: every
-  non-archived device must have a `collector_date` within 26 h **AND a passing `device_status`**
-  (0 = SMART self-assessment and Scrutiny's attribute thresholds both OK; non-zero decodes to
-  "SMART self-assessment FAILED" / "attribute threshold breached"). Freshness catches a silently
-  dead collector (cron-as-PID1, no usable healthcheck, so it only shows as aging data). The status
-  check catches a drive that goes SMART-FAILED or breaches a threshold while STILL reporting fresh
-  data. Nothing else alerts on that: Scrutiny writes to InfluxDB not Prometheus, and its own
-  Shoutrrr notifier is unconfigured, so this bridge check is the only drive-failure alert path.
-  Also `down` when Scrutiny lists no devices at all. When freshness and status are both down, one
-  result joins their messages, status first, and carries both sets of details, so a stale drive
-  never hides a failing one. `SCRUTINY_TEMP_MAX` (°C, default 0 = off) adds
-  an optional early warning temperature ceiling.
-  **A third arm watches NVMe endurance**: `percentage_used` against `SCRUTINY_WEAR_MAX` (default
-  80). Scrutiny ships that attribute with `thresh=100`, so its own evaluation cannot fold a breach
-  into `device_status` until the drive's rated write endurance is fully spent, while the wear
-  curve offers months of warning where `device_status` offers days. It is the one arm NOT served
-  by `/api/summary`, whose `smart` block carries `collector_date`, `temp` and `power_on_hours` but
-  no wear attributes. It costs one `/api/device/<wwn>/details` fetch per non-archived device per
-  cycle (~19 KB each, only `smart_results[0]` read), taken after freshness and status pass so a dead
-  collector costs no per-device calls. A device that reports no `percentage_used` is **unwatched,
-  not healthy**: the message names it, and says INERT when no device reports the field at all.
-  Missing must not page, because `percentage_used` is NVMe-only and a SATA disk added later
-  legitimately has none. Pure `scrutiny_freshness()`, `scrutiny_health()`,
-  `scrutiny_device_wear()` and `scrutiny_wear_verdict()` are unit-tested; those tests mock the
-  payload, so they prove the verdict logic and nothing about the endpoint path.)
 - **`ha_heartbeat`** (HA's REST API `/api/states/input_datetime.ha_heartbeat` over
   `apps`, Bearer `HA_TOKEN`. An HA `time_pattern:/1min` automation stamps that helper with
   `now()`, so its `last_changed` is fresh ONLY while HA's automation *scheduler* is executing.
