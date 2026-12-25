@@ -106,7 +106,7 @@ def test_a_plain_unit_runs_claude_under_the_batch_labels_merged_with_the_users(
     execs = []
 
     telemetry.main(
-        unit[script + 1 : unit.index(";", script)],
+        unit[script + 1 : unit.index("||", script)],
         execvp=lambda file, argv: execs.append(argv),
     )
 

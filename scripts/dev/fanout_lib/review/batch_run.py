@@ -16,8 +16,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dev.fanout_lib.brief import lands
-from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, SYSTEM_PROMPT_FILE
-from dev.fanout_lib.prompt_tool import prompt_tool_args
+from dev.fanout_lib.launch import (
+    PROMPTS_OFF,
+    REVIEW_RUNTIME_MAX_S,
+    SYSTEM_PROMPT_FILE,
+)
 from dev.fanout_lib.record_store import STATE_DIR
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
@@ -276,7 +279,7 @@ class BatchRun:
         return [
             *(prefix or self._batch_hooks()),
             "-p", "--model", self.record.implementer.model, "--permission-mode", "auto",
-            *prompt_tool_args(), "--output-format", "json", "--max-budget-usd",
+            *PROMPTS_OFF, "--output-format", "json", "--max-budget-usd",
             str(self.record.implementer.budget_usd), "--append-system-prompt",
             self.headless_prompt + prompt, "--effort", self.record.implementer.effort,
         ]  # fmt: skip
@@ -297,7 +300,7 @@ class BatchRun:
         prompt += self._rules()
         return [
             *self._held_settings(),
-            "-p", "--model", REVIEWER.model, "--permission-mode", "auto", *prompt_tool_args(),
+            "-p", "--model", REVIEWER.model, "--permission-mode", "auto", *PROMPTS_OFF,
             "--output-format", "json", "--max-budget-usd", str(REVIEWER.budget_usd),
             "--append-system-prompt", prompt,
             "--disallowedTools", "Edit,Write,NotebookEdit", "--effort", self.record.review_effort,
