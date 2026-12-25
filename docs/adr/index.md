@@ -27,8 +27,8 @@ marker could carry goes stale without failing, so it has another home:
   message, or in an ADR when it is long. Both carry a date, so a reader knows how old they are.
 - **How another file works** goes in that file's docstring.
 
-The `rulings-keep-one-reason` row of `tests/repo/census_rows/test_census_rows_text.py` holds the
-three lines in the directories it lists. Longer markers elsewhere predate it.
+A longer marker fails `tests/repo/ratchets/test_allowlist_ratchets.py`, in every tracked file but
+Markdown. `tests/repo/long_rulings_allowlist.txt` lists the files that still hold longer ones.
 
 To read the evidence behind a line, run `why.py`. It searches history for the marker's opening
 words, so it finds the first commit after a file moved, where `git blame` stops at the move:
