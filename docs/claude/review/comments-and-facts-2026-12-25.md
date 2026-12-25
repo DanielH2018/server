@@ -2,8 +2,8 @@
 
 **Recommendation: cut comments to a short, checked budget.** A `#` comment gets two lines, a
 docstring gets one, and a check fails anything longer. That deletes about 73,000 of 120,000
-comment lines. Short comments stay because they are rarely wrong: 2 of 111 one-line comments
-in a random sample were wrong, against 19 of 99 longer ones.
+comment lines. In a random sample, 2 of 111 one-line comments were wrong, 4 of 26 two-line ones
+and 15 of 73 longer ones.
 
 The `headlamp` role is done as a pilot in the pull request that carries this page. Nothing else
 has changed, and the sweep waits for the operator's answer.
@@ -51,15 +51,18 @@ opening the code and any other file the comment names. I graded 25 blind and agr
 | True and useful, nothing depends on it | 54 | 23 | 13 |
 | A constraint the code cannot show | 45 | 23 | 4 |
 
-- **About 2,600 comments in the repo are wrong**, somewhere between 1,400 and 4,400. Three of
+- **About 2,600 comments in the repo are wrong**, somewhere between 1,400 and 4,400.
+  That leaves out one-paragraph docstrings, where the sample found none. Three of
   the 21 wrong ones are borderline wording.
 - **20 of the 21 make a claim about something elsewhere**: another file, a test, a tool or a
   deleted program. The one exception is borderline.
 - **Being wrong matters sometimes.** `k8s/roles/netpol-baseline/defaults/main.yml` says that
   deleting the template leaves the live policy enforcing. Flux applies that role with pruning
   on, so it would delete the policy.
-- **Length is a proxy, not a cause.** A longer comment makes more claims. Counted per
-  line, the error rate is 2% to 8% at every length, so cutting lines cuts errors with them.
+- **One line is the only safe length.** Two-line `#` comments were wrong as often as longer ones:
+  4 of 24 against 2 of 13. The budget still allows two lines, because 39 of the 45 constraints in
+  `#` comments fit in two and only 21 fit in one.
+- **Length is a proxy, not a cause.** A longer comment makes more claims.
 - **Of the 72 constraints, a test or schema holds 40.** The other 32 had no guard, or none the
   graders could confirm.
 
@@ -73,7 +76,7 @@ still name it.
 |---|---|---|---|
 | Citation and removed-name lint (`facts-lint-changed`) | 12 settled findings in five weeks of sessions, outside three bulk runs: 10 corrected a doc, 1 went with its deleted doc, 1 left the doc alone | 1.6 s a commit | Keep |
 | Stated values (`regen-doc-values`, 69 rows) | 14 failed runs in 5 sessions; it repairs the number itself | 0.6 s a commit | Keep |
-| Diff notice in CI (`scripts/lib/facts/notice.py`) | 0 false sentences in the 50 rows graded for the 2026-12-16 ruling, and 3 in 48 on 2026-11-13 | About 1,100 lines with its tests and CI steps, 3 s a run | Delete |
+| Diff notice in CI (`scripts/lib/facts/notice.py`) | Among rows whose doc the PR left unedited: 0 false sentences in 50 graded for the 2026-12-16 ruling, 3 in 48 on 2026-11-13. Nobody has measured the edits it prompts. | About 1,100 lines with its tests and CI steps, 3 s a run | Delete, on cost |
 | Removed-name advice on comments | 12 of 54 rows were real when graded | Part of `scripts/lib/facts/removed.py` | Delete |
 
 The library and its tests are 5,487 lines. A comment sweep makes the lint noisier while it runs:
@@ -86,7 +89,7 @@ thing, and 7 of them changed a doc.
 |---|---|---|---|
 | Comment lines left | About 14,000 | 120,000 | About 47,000 |
 | Sampled wrong comments dealt with | 21 of 21 | 3 of 21 | 14 of 21 in deleted text; the other 7 need a reader |
-| What is lost | Every constraint, 32 of 72 without a confirmed guard | Nothing | Explanation, and any constraint the sweep misses |
+| What is lost | Every constraint, 32 of 72 without a confirmed guard | Nothing | Explanation, and some long constraints in docstrings (below) |
 | The check | Refuse any untagged comment | Resolve every name a comment uses | Refuse a long comment |
 | Checks that go | The comment-advice code, three comment rules, docstring lint | None | The comment-advice code, two docstring lint rules |
 | Size | 106,000 lines | A new tool | 73,000 lines in 3,227 files |
@@ -98,7 +101,19 @@ thing, and 7 of them changed a doc.
   `.github/workflows/pytest-sweep.yml` on why one tool must stay out of `pyproject.toml`: it
   pins a `pydantic` older than the project allows.
 - **(c) does not prove the remaining comments true.** It leaves fewer claims, each beside the
-  code it governs. Its check cannot tell a useful short comment from an idle one.
+  code it governs. Its check cannot tell a useful short comment from an idle one. It also passes
+  a comment after code, a long comment split by a blank line, and a `DECIDED:` block of any length.
+
+## What one-line docstrings cost
+
+Of the 23 constraints found in docstring bodies, 7 fit in a two-line comment and 16 do not. A test
+already holds 14 of the 23. The real risk is the 6 that need more than two lines and have no
+confirmed test: about 800 docstrings across the repo. For each, the sweep splits the constraint
+over the lines it governs or writes a test. It drops one only when neither is worth the cost, and
+the pull request lists every drop.
+
+**The alternative is a three-line docstring.** It cuts 49,400 docstring lines instead of 65,600,
+and 12 of the 23 constraints fit.
 
 Deleting the diff notice does not depend on this choice. It can go under any option.
 
@@ -136,7 +151,7 @@ Deleting the diff notice does not depend on this choice. It can go under any opt
 3. Wait for the open pull requests that overlap. On 2026-12-25 they touch 476 of these files,
    most of them in the Docker removal and the two alert-rule changes.
 4. Read each docstring body before deleting it. About 1,200 bodies probably carry a constraint
-   with no confirmed test, and those move to a short comment at the line they govern.
+   with no confirmed test, including the 800 above.
 5. Delete the diff notice and the comment advice in their own pull request, and record the
    ruling as an ADR that amends ADR-0023 and ADR-0031.
 
@@ -144,4 +159,4 @@ Deleting the diff notice does not depend on this choice. It can go under any opt
 
 **Should I apply the budget to the whole repo, including cutting every docstring to one line?**
 I recommend yes. The docstrings are 65,600 of the 73,000 lines, so leaving them out keeps most
-of the volume and the group with the highest error rate.
+of the volume and the group with the highest error rate. A three-line docstring is the fallback.
