@@ -175,8 +175,6 @@ claude_code_operator_memory_dir: >-
 # does not exist on claude_code_memory_sync_target, where sessions read the operator's store.
 claude_code_memory_sync_target_dir: "{{ claude_code_operator_memory_dir }}"
 
-claude_code_memory_sync_interval: 15min
-
 # A dedicated Unix user for the operator's Claude sessions. Each host's package.yml declares it
 # to the users arm, as renovate-agent's component.yml declares that agent's user, and
 # claude-agent-setup builds its home. A session running as
@@ -201,12 +199,6 @@ claude_code_agent_user_uid: 900
 claude_code_agent_user_home: /var/lib/claude
 claude_code_agent_user_clone_dir: "{{ claude_code_agent_user_home }}/server"
 claude_code_agent_user_repo: DanielH2018/server
-# A merge touching only the hook shim's or homelab-ui launcher's code applies no role, so this
-# bounds how long the agent runs the old copy.
-claude_code_agent_clone_sync_interval: 15min
-# How often the worktree sweep runs in the agent's clone, as `<N>min`: the textfile deadline
-# derives from it, and the weekly reboot restarts the count.
-claude_code_agent_worktree_sweep_interval: 10080min
 
 # The dotfiles user units whose verdict the agent writes, as `<unit>@<agent>.prom` in the
 # node-exporter textfile directory. The package pre-creates each file owned by the agent, its
@@ -242,9 +234,6 @@ claude_code_agent_dotfiles: true
 claude_code_agent_dotfiles_repo: https://github.com/DanielH2018/dotfiles.git
 # The dotfiles' `profile` answer: `server`, as the operator's own config on these hosts holds.
 claude_code_agent_dotfiles_profile: server
-# A dotfiles merge ships no host package version, so this bounds how long the agent runs the old
-# hooks.
-claude_code_agent_dotfiles_sync_interval: 15min
 
 # No ruleset bypass; the agent branch fence limits it to refs/heads/worktree-claude+**.
 # Classic public_repo token; no `workflow` scope, so pushes editing .github/workflows/ are refused.
@@ -341,7 +330,6 @@ claude_code_restart_enabled: false
 # Runs `fanout.py land-server` on daniel-box; false stops the timer, and server batches stop at
 # their PR.
 claude_code_fanout_server_lander_enabled: false
-claude_code_fanout_server_lander_interval: 10min
 # land.sh's policy (LAND_REQUIRE_*); autoland.py holds the same two values, and a test holds them
 # equal.
 claude_code_fanout_server_lander_branch_prefix: worktree-fanout-
@@ -349,8 +337,6 @@ claude_code_fanout_server_lander_author: DanielH2018
 
 # Two inputs sit in the journal, which rotates after ~10 days; a daily run copies them out first.
 claude_code_pipeline_timeline_enabled: false
-# Must be <N>min: timer-textfile.j2 derives the NotReporting deadline from it.
-claude_code_pipeline_timeline_interval: 1440min
 # A later snapshot's rows supersede an earlier one's, so N days survives N-1 missed runs.
 claude_code_pipeline_timeline_days: 3
 # The host whose review records the run copies with a read-only rsync.
@@ -365,18 +351,9 @@ claude_code_pipeline_timeline_server_host: daniel-server
 # node holds the tree the sync fills and the loopback OTLP door the heartbeat probes. The values
 # they share with the artifacts and observability roles are in estate/vars.yml.
 
-# A `*/N` minute, read as the timer's period.
-# daniel-server holds no key to daniel-box, so the sync only pulls, on a timer; it cannot be
-# instant.
-claude_code_artifacts_sync_minute: "*/5"
-
 # Failed runs before the once-per-outage line to stderr; 12 runs at the interval is an hour.
 # Below it each failure writes only its journal line, because daniel-server being off is ordinary.
 claude_code_artifacts_sync_alert_after_failures: 12
-
-# A `*/N` minute; the script derives its textfile deadline from it, so a dead timer trips
-# CheckNotReporting.
-claude_code_telemetry_health_minute: "*/10"
 
 # The operator's account, where fan-out batches and sessions run; not the agent user, whose
 # NoNewPrivileges stops sudo.
@@ -395,8 +372,6 @@ claude_code_rootq_socket_client: /usr/local/bin/rootq-socket
 # A run, not a rules.d file: augenrules stops at the first watch whose directory is missing, taking
 # the host-hardening watches down. False removes the watches under the two keys on the next run.
 claude_code_guardrail_audit_enabled: true
-# A `*/N` minute, read as the timer's period. A watch lost to an auditd restart is back within it.
-claude_code_guardrail_audit_minute: "*/5"
 # Watched under the key `claude-guardrail`: what decides what a session may do. Write and attribute
 # changes only (`-p wa`). A directory watch covers its whole subtree.
 claude_code_guardrail_audit_paths:
@@ -423,8 +398,6 @@ claude_code_guardrail_audit_memory_dirs:
 # Memory stores are audited, never posted. False drops the timer and units from the next version,
 # keeping state.
 claude_code_guardrail_ack_enabled: true
-# A `*/N` minute, read as the timer's period.
-claude_code_guardrail_ack_minute: "*/5"
 # Keys Claude Code writes itself via /config and /model stay quiet; a change to any other key posts.
 claude_code_guardrail_ack_quiet_settings_keys:
   - model
@@ -436,8 +409,6 @@ claude_code_guardrail_ack_dotfiles_repo: https://github.com/DanielH2018/dotfiles
 # Records the newest signature-verified tag that descends from the last one recorded;
 # a T2 session's config is rendered only from that record. False keeps the mirror and the record.
 claude_code_dotfiles_mirror_enabled: true
-# A `*/N` minute, read as the timer's period.
-claude_code_dotfiles_mirror_minute: "*/15"
 claude_code_dotfiles_mirror_repo: https://github.com/DanielH2018/dotfiles.git
 # homelab-claude-config-render.timer renders the unattended sessions' Claude Code config from the
 # mirror's record as claude-triage-render, which only daniel-box's package.yml declares, and

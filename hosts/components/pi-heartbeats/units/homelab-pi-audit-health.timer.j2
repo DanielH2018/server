@@ -1,0 +1,10 @@
+# Shipped by homelab-daniel-pi with its enable link.
+[Unit]
+Description=Check that the Pi's auditd is writing its log
+
+[Timer]
+OnCalendar={{ checks["pi-audit-health"].on_calendar }}
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

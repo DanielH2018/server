@@ -5,7 +5,7 @@
 Description=GitHub interaction-limit re-arm (timer)
 
 [Timer]
-OnCalendar=*-*-* {{ '%02d' | format(github_interaction_limit_cron_hour | int) }}:{{ '%02d' | format(github_interaction_limit_cron_minute | int) }}:00
+OnCalendar={{ checks["github-interaction-limit"].on_calendar }}
 # A slot lost to an outage runs once at boot; the -boot service reruns a check red before reboot.
 Persistent=true
 

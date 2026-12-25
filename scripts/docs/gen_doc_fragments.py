@@ -102,6 +102,7 @@ from lib.repo_paths import (
     REPO,
 )
 from lib.service_tiers import resolved_tier_lists
+from renderer.renderer_lib.host_spec import ComponentFile, load_spec
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.secret_registry import record_names
 
@@ -175,7 +176,9 @@ def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
     """
     estate = estate or Estate()
     return DeadmanInputs(
-        k3s=estate.role_vars(K3S_HOST_CHECKS),
+        k3s_checks=load_spec(K3S_HOST_CHECKS / "component.yml", ComponentFile)[
+            "checks"
+        ],
         pi_peer=estate.role_vars(PI_PEER_ROLE),
         group_vars=estate.group_vars,
         host_timers={
@@ -206,7 +209,7 @@ def warehouse_freshness_schedule(path: _Path = WAREHOUSE_FRESHNESS) -> str:
 
 def _deadman() -> tuple[str, list[str]]:
     return render_deadman_cadences(deadman_inputs()), [
-        "hosts/components/k3s-host-checks/defaults/main.yml",
+        "hosts/components/k3s-host-checks/component.yml",
         "k8s/roles/pi-peer-backup/defaults/main.yml",
         "k8s/roles/observability/defaults/main.yml",
         "hosts/components/pi-docker/defaults/main.yml",

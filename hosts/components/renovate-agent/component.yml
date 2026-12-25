@@ -78,6 +78,10 @@ enable:
   # Armed or not, so the session's toolchain and clone exist before the first session.
   homelab-renovate-agent-setup.service: multi-user.target
 checks:
+  # After Renovate's own "before 6am" cycle has opened the day's PRs. That cycle is in UTC, so it
+  # closes at midnight or 1am Central. The deadline is a day plus four hours.
   renovate-agent:
     timer: homelab-renovate-agent.timer
+    on_calendar: "*-*-* 06:00:00 America/Chicago"
+    deadline_s: 100800
     about: The daily Renovate agent. Only a clean run reports, and a blocked worktree skips the run.

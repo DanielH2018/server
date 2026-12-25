@@ -27,8 +27,7 @@ HOLD_FILE=$STATE_DIR/do-not-wake
 TICK_FILE=$ROOT/run/pi-power-wake/ticks
 
 CHECK=pi-power-wake
-# 2 x the 300s write period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-power-wake"].deadline_s }}
 WRITE_EVERY_S=300
 
 MAX_TICK_GAP_S=180

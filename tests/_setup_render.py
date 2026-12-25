@@ -21,6 +21,8 @@ from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_outputs import COMPOSE_ROOT, TEMPLATE_ROOT
 from renderer.renderer_lib.host_package import Package
+from renderer.renderer_lib.host_sources import check_defaults
+from renderer.renderer_lib.host_spec import ComponentFile, load_spec
 from validate.render_lib.setup_plane import (
     HOST_RENDER_CONTEXT,
     COMPONENTS,
@@ -35,11 +37,22 @@ def role_context(role_dir: Path, overrides: dict | None = None) -> dict:
 
     A default that will not expand is left out, so it renders as `STUB`: some defaults call a
     filter `lib.render_context`'s light environment does not carry, which `_resolve`
-    there names.
+    there names. A host component's `checks:` entries are in it, under `checks`.
     """
-    return render_context(
-        role_dir, overrides={**HOST_RENDER_CONTEXT, **(overrides or {})}
+    spec = role_dir / "component.yml"
+    checks = (
+        check_defaults(load_spec(spec, ComponentFile), role_dir)
+        if spec.is_file()
+        else {}
     )
+    return render_context(
+        role_dir, overrides={**HOST_RENDER_CONTEXT, **checks, **(overrides or {})}
+    )
+
+
+def component_check(component: str, check: str) -> dict:
+    """The entry of `check` in a component's `checks:`, schedule and deadline filled in."""
+    return role_context(COMPONENTS / component)["checks"][check]
 
 
 def render_setup_texts(

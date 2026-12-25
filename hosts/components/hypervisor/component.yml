@@ -29,7 +29,6 @@ files:
   - {src: templates/etcd-drill-meta-data.j2, dst: /usr/lib/homelab/etcd-drill/meta-data}
   - {src: templates/etcd-drill-user-data.j2, dst: /usr/lib/homelab/etcd-drill/user-data.in}
   - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service}
-  - {src: units/homelab-etcd-restore-drill.timer.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.timer}
 outputs:
   # The R2 bucket also holds every Longhorn backup, so the file is root-only (tmpfs between runs).
   - src: templates/etcd-drill-s3.env.j2
@@ -42,8 +41,12 @@ outputs:
 enable:
   homelab-etcd-restore-drill.timer: {target: timers.target, when: hypervisor_etcd_drill_armed}
 checks:
+  # Clear of every backup window and of Monday's 10:20 list-only drill. The deadline is a 31-day
+  # month plus four days, so one missed drill pages.
   etcd-restore-drill-vm:
     timer: homelab-etcd-restore-drill.timer
+    on_calendar: "*-*-01 11:20:00"
+    deadline_s: 3024000
     severity: critical
     about: The monthly etcd restore drill. Down means a preflight, the fence, the restore or the agent join failed. Read /var/log/etcd-restore-drill.
   etcd-restore-drill-egress-fence:

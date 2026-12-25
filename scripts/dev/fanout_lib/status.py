@@ -53,8 +53,8 @@ RESULT_TYPE = "result"
 
 PARKED_LINE = re.compile(r"(?im)^parked:")
 AWAITING_LANDER = "awaiting the server lander"
-# Three lander passes (`claude_code_fanout_server_lander_interval`); past it the lander is not going
-# to take the PR, and the batch reads `needs-input`.
+# Three lander passes (the `claude-fanout-server-lander` check's `every`); past it the lander is
+# not going to take the PR, and the batch reads `needs-input`.
 AWAIT_LANDER_S = 30 * 60
 NEXT_STEP = {
     "lander-surface": "land it with land.sh after probe.py lander",

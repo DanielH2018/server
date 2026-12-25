@@ -1,0 +1,10 @@
+# Shipped by homelab-daniel-pi with its enable link.
+[Unit]
+Description=Check the Pi's SD-card health
+
+[Timer]
+OnCalendar={{ checks["pi-sd-health"].on_calendar }}
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

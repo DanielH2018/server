@@ -37,7 +37,6 @@ from renderer.renderer_lib import host as host_mode
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
 NUT_COMPONENT = REPO / "hosts" / "components" / "nut-secondary" / "component.yml"
-NUT_TIMER = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.timer.j2"
 NUT_WATCHDOG_UNIT = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.service.j2"
 
 # A floor, not a guarantee: runtime falls with battery age and load, so the ceiling below reserves a
@@ -333,10 +332,9 @@ def test_the_watchdog_logs_above_the_journald_store_cap():
 
 def test_the_watchdog_is_armable_and_armed():
     assert NUT_HOST_DEFAULTS["nut_host_watchdog_armed"] is True
-    assert NUT_HOST_DEFAULTS["nut_host_watchdog_interval_minutes"] == 10
-    assert "*:0/{{ nut_host_watchdog_interval_minutes }}" in NUT_TIMER.read_text()
     component: dict = as_object(
         yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
     )
     enable = component["enable"]
+    assert component["checks"]["ups-secondary-health"]["on_calendar"] == "*:0/10"
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"

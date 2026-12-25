@@ -343,11 +343,8 @@ def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     assert DAY + 2 * 3600 < int(deadline) < 2 * DAY, (
         f"deadline {deadline}s must sit between one jittered daily period and two days"
     )
-    defaults: dict = as_object(
-        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
-    )
     assert re.fullmatch(
-        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", defaults["renovate_agent_oncalendar"]
+        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", SPEC["checks"][NAME]["on_calendar"]
     ), (
         "the deadline above assumes a once-daily OnCalendar — re-derive it if the cadence moves"
     )

@@ -64,6 +64,7 @@ from collections.abc import Callable
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from validate.render_lib.setup_plane import component_context
 from validate.validate_lib.host_specs import load_package
 from validate.validate_lib.scratch import SCRATCH_ROOT
 from validate.validate_lib.shipped_render import render_shipped
@@ -368,7 +369,7 @@ def run(ok: Callable[[str], None], hosts_root: Path = HOSTS) -> tuple[int, int]:
         out_dir = Path(tmp)
         for path in templates:
             rel = path.relative_to(REPO)
-            ctx = render_context(path)
+            ctx = component_context(path.parents[1], {})
             err = check_template(path, ctx, out_dir, systemd_analyze_bin)
             if err:
                 failures += 1

@@ -2,9 +2,8 @@
 # daniel-box root-disk headroom heartbeat — shipped by the k3s-host-checks component.
 #
 # Usage: disk-health.sh [-h|--help]
-# Takes no arguments. homelab-disk-health.timer runs it as the deploy user every
-# k3s_disk_health_cron_minute minutes. It reads the optional healthchecks ping key from the
-# unit's credential. Each run writes its verdict to
+# Takes no arguments. homelab-disk-health.timer runs it as the deploy user. It reads the optional
+# healthchecks ping key from the unit's credential. Each run writes its verdict to
 # $TEXTFILE_DIR/disk-health.prom for node_exporter's textfile collector, then pings
 # Healthchecks.io. Prometheus rules in host-checks.yaml page the verdict through Alertmanager.
 # TEXTFILE_DIR defaults to /var/lib/node-exporter-textfile; a test points it elsewhere. Running
@@ -47,16 +46,7 @@ if boot_grace_active {{ k3s_health_cron_boot_grace_s }}; then
 fi
 
 MAX_PCT={{ k3s_disk_max_pct }}
-# Two cron periods (one is the slot boot grace skips) plus 300s for jitter, scrape and rule
-# evaluation.
-# The cron minute must be `*/N`; any other shape fails the render rather than publish a short
-# deadline.
-{% set _every_n = k3s_disk_health_cron_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
-{% if _every_n.isdigit() and '*/' ~ _every_n == k3s_disk_health_cron_minute | string %}
-DEADLINE_S={{ 2 * 60 * (_every_n | int) + 300 }}
-{% else %}
-{{ disk_health_cron_minute_not_every_n | mandatory('k3s_disk_health_cron_minute must be */N for disk-health.sh to derive DEADLINE_S, got ' ~ k3s_disk_health_cron_minute) }}
-{% endif %}
+DEADLINE_S={{ checks["disk-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 read -r USED_PCT AVAIL_KB < <(df -P / | awk 'NR==2 { sub("%","",$5); print $5, $4 }')

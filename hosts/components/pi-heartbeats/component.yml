@@ -45,17 +45,17 @@ files:
   # A plain file at the path optimize_pi wrote, so dpkg takes it over on unpack.
   - {src: templates/pi-health.logrotate.j2, dst: /etc/logrotate.d/pi-health}
   - {src: units/homelab-pi-sd-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-sd-health.service}
-  - {src: units/homelab-pi-sd-health.timer, dst: /usr/lib/systemd/system/homelab-pi-sd-health.timer}
+  - {src: units/homelab-pi-sd-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-sd-health.timer}
   - {src: units/homelab-pi-gz-integrity.service.j2, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.service}
   - {src: units/homelab-pi-gz-integrity.timer, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.timer}
   - {src: units/homelab-pi-recovery.service.j2, dst: /usr/lib/systemd/system/homelab-pi-recovery.service}
-  - {src: units/homelab-pi-recovery.timer, dst: /usr/lib/systemd/system/homelab-pi-recovery.timer}
+  - {src: units/homelab-pi-recovery.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-recovery.timer}
   - {src: units/homelab-pi-watchdog-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.service}
-  - {src: units/homelab-pi-watchdog-health.timer, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.timer}
+  - {src: units/homelab-pi-watchdog-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.timer}
   - {src: units/homelab-pi-audit-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.service}
-  - {src: units/homelab-pi-audit-health.timer, dst: /usr/lib/systemd/system/homelab-pi-audit-health.timer}
+  - {src: units/homelab-pi-audit-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.timer}
   - {src: units/homelab-pi-journal-warnings.service.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.service}
-  - {src: units/homelab-pi-journal-warnings.timer, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.timer}
+  - {src: units/homelab-pi-journal-warnings.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.timer}
 enable:
   homelab-pi-sd-health.timer: timers.target
   homelab-pi-gz-integrity.timer: timers.target
@@ -66,19 +66,26 @@ enable:
 checks:
   pi-sd-health:
     timer: homelab-pi-sd-health.timer
+    on_calendar: "*:0/5"
     severity: critical
     about: Watches the SD card. Down means ext4 errors, a bad log rotation or /var/log off its tmpfs. /var/log/pi-health/health.log names which.
   pi-recovery-health:
     timer: homelab-pi-recovery.timer
+    on_calendar: "*:0/5"
     about: Restarts stopped containers. Down means one was not running, restarted or not. /var/log/pi-health/health.log names it.
   pi-watchdog-health:
     timer: homelab-pi-watchdog-health.timer
+    on_calendar: "*:0/5"
     own_rule: PiWatchdogFailed
     about: Watches the watchdog daemon.
   pi-audit-health:
     timer: homelab-pi-audit-health.timer
+    on_calendar: "*:0/5"
     own_rule: PiAuditFailed
     about: Watches auditd and its log.
+  # The verdict is written every 5 minutes, so the deadline is two of those writes plus 300s.
   pi-journal-warnings-health:
     timer: homelab-pi-journal-warnings.timer
+    on_calendar: "*:*:00"
+    deadline_s: 900
     about: Copies the journal's warnings to Loki, where a hard reboot cannot erase them.

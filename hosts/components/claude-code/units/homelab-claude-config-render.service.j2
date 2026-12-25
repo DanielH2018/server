@@ -52,6 +52,5 @@ ExecStart=/usr/bin/env UV_CACHE_DIR=/run/homelab-claude-config-render/uv-cache \
 ExecStartPost=+/usr/bin/env UV_CACHE_DIR=/var/cache/homelab-claude-config-publish \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py publish
-{% set _every_n = claude_code_dotfiles_mirror_minute | string | regex_replace('^[*]/([0-9]+)$', '\\1') %}
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-config-render', _every_n ~ 'min', 600) }}
+{{ timer_textfile('claude-config-render', checks['claude-config-render'].deadline_s) }}

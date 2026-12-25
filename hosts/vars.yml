@@ -30,12 +30,6 @@ has_repo_checkout: true
 # Global: the hypervisor role builds from gateway+netmask, the fence needs the prefix form.
 # A wrong fence is no fence: tests/staging/test_staging_egress_fence.py asserts they match.
 staging_net_cidr: "192.168.140.0/24"
-# Deadline derives from this cadence: a yearly alarm over a monthly cron hides eleven failures.
-# Runs clear of every backup window and the Monday 10:20 list-only slot.
-etcd_drill_full_cron: "20 11 1 * *"
-# Derived from the cron: the longest gap is 31 days plus four days of slack.
-# tests/staging/test_etcd_drill_vm.py pins it between one and two periods.
-etcd_drill_full_deadline_s: 3024000
 has_github_cli: false
 has_chezmoi: false
 

@@ -2,11 +2,11 @@
 # Host-side UPS secondary watchdog — shipped by the nut-secondary host package; edits overwritten.
 #
 # Usage: ups-secondary-health [-h|--help]
-# Takes no arguments. homelab-ups-watchdog.timer runs it every nut_host_watchdog_interval_minutes
-# minutes on both cluster nodes, and its enable link ships only while nut_host_watchdog_armed is
-# true. It reads /var/lib/homelab-secrets/etc/nut/upsmon.conf. Running it by hand needs root.
-# Each run writes its verdict to $TEXTFILE_DIR/ups-secondary-health.prom for node_exporter's
-# textfile collector, which CheckFailed and CheckNotReporting read.
+# Takes no arguments. homelab-ups-watchdog.timer runs it on both cluster nodes, and its enable
+# link ships only while nut_host_watchdog_armed is true. It reads
+# /var/lib/homelab-secrets/etc/nut/upsmon.conf. Running it by hand needs root. Each run writes its
+# verdict to $TEXTFILE_DIR/ups-secondary-health.prom for node_exporter's textfile collector, which
+# CheckFailed and CheckNotReporting read.
 #
 # Answers the one question nothing else in this estate asks: can THIS host's upsmon still
 # reach upsd, right now?
@@ -50,8 +50,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# Two timer periods plus 300s; it renders from the timer's variable.
-DEADLINE_S={{ 2 * 60 * (nut_host_watchdog_interval_minutes | int) + 300 }}
+DEADLINE_S={{ checks["ups-secondary-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 UPSMON_CONF=/var/lib/homelab-secrets/etc/nut/upsmon.conf

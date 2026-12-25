@@ -33,16 +33,15 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-# Weekly jobs (604800s) plus 2h slack for a run longer than the last; move it with the crons.
-DEADLINE_S=612000
-
 case "$JOB" in
   apt-autoremove)
+    DEADLINE_S={{ checks["apt-autoremove"].deadline_s }}
     apt-get autoremove -y -q 2>&1
     RC=$?
     SUCCESS=$((RC == 0))
     ;;
   dpkg-purge)
+    DEADLINE_S={{ checks["dpkg-purge"].deadline_s }}
     # `rc` rows: removed packages with config left; pipefail surfaces xargs exit 123 (a dpkg
     # failed).
     dpkg -l | awk '/^rc/{print $2}' | xargs -r dpkg --purge 2>&1
@@ -50,6 +49,7 @@ case "$JOB" in
     SUCCESS=$((RC == 0))
     ;;
   firmware-update)
+    DEADLINE_S={{ checks["firmware-update"].deadline_s }}
     # `refresh --force`: a plain refresh exits non-zero when metadata is fresh, the normal weekly
     # case.
     # Its failure is not the verdict; `update` uses the metadata on disk.
