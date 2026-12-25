@@ -35,9 +35,9 @@ from datetime import UTC, datetime, timedelta
 # workflow limits are sized from this figure
 # (the `promote-verify-timeout-holds-the-capped-derived-timeout` row of
 # tests/repo/census_rows/test_census_rows_workflows.py).
-# DECIDED: the clamp stands although the published bundle's all-changed chain is past it, because
-# `verify`'s own wait stops at this cap too. A revision that changes every tag at once can fail at
-# the cap, and the hold names the Kustomizations that had not settled.
+# DECIDED: the clamp stands although the published bundle's all-changed chain is past it
+# (#5868: 46014s), because `verify`'s own wait stops at this cap too. A revision that changes every
+# tag at once can fail at the cap, and the hold names the Kustomizations that had not settled.
 VERIFY_CAP_S = 330 * 60
 
 

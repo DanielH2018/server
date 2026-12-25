@@ -150,8 +150,8 @@ log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 # graph. Best-effort: a drill that passed must not be reported as failed because its stamp could
 # not be written, so failures here warn.
 #
-# DECIDED: the weekly drill's unit writes its own verdict, and monitor-bridge reads nothing here,
-# because a check runs where its source is.
+# DECIDED: the weekly drill's unit writes its own verdict, `etcd-restore-drill-list-only`, and
+# monitor-bridge reads nothing here, because a check runs where its source is.
 stamp_success() {
   local mode="$1"
   mkdir -p "$STAMP_DIR" 2>/dev/null || { echo "warning: cannot create $STAMP_DIR" >&2; return 0; }
