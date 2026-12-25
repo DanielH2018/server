@@ -48,7 +48,7 @@ def _alloy_relabel_targets():
 LOKI_STREAM_LABELS = _LOKI_STREAM_LABELS_OBSERVED | _alloy_relabel_targets()
 
 _PI_STREAMS = {
-    role: {**labels, "container": "wg-easy"} if role == "pi_containers" else labels
+    role: labels
     for role, labels in LOKI_STREAMS.items()
     if labels.get("machine") == "daniel-pi"
 }

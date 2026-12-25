@@ -185,18 +185,18 @@ def test_a_first_run_with_no_state_leaves_an_unlinked_timer_inactive(node):
     assert node.state["units"]["homelab-updater.timer"]["active"] == "inactive"
 
 
-def test_a_disarmed_recovery_timer_stays_stopped_when_its_file_changes_later(node):
-    node.unit("homelab-pi-recovery.timer", active="active", linked=True)
+def test_a_disarmed_timer_stays_stopped_when_its_file_changes_later(node):
+    node.unit("homelab-pi-sd-health.timer", active="active", linked=True)
     settled(node)
-    node.unlink("homelab-pi-recovery.timer")
+    node.unlink("homelab-pi-sd-health.timer")
     settled(node)
-    node.write_unit("homelab-pi-recovery.timer", "[Timer]\nOnBootSec=10min\n")
+    node.write_unit("homelab-pi-sd-health.timer", "[Timer]\nOnBootSec=10min\n")
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
     assert node.actions() == []
-    assert node.state["units"]["homelab-pi-recovery.timer"]["active"] == "inactive"
+    assert node.state["units"]["homelab-pi-sd-health.timer"]["active"] == "inactive"
 
 
 def test_a_masked_timer_whose_hash_changed_is_never_touched_and_the_run_succeeds(node):

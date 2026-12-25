@@ -209,7 +209,7 @@ def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
             return subprocess.CompletedProcess(argv, 1, out, "")
         return subprocess.CompletedProcess(argv, sonarr_rc, "", "sonarr: no answer")
 
-    tools = health_gate.GateTools(run=run, tag_platforms=lambda tag, host_vars: {"k8s"})
+    tools = health_gate.GateTools(run=run)
     tags = ("airflow", "sonarr")
     fakes = _drill(
         LINE,
@@ -221,25 +221,10 @@ def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
     assert (rc, _verdict(out)) == ends, out
 
 
-def _check(platforms: set[str], docker_rc: int) -> health_gate.CheckResult:
-    """airflow's check, with the cluster's probe failing on PROBE and the Pi's as given."""
-
+def test_a_check_carries_the_inputs_the_probe_named():
     def run(argv, **kwargs):
-        if "--docker" in argv:
-            return subprocess.CompletedProcess(argv, docker_rc, "airflow: up", "")
         out = f"airflow: FAILED\n{failing_inputs.render([PROBE])}\n"
         return subprocess.CompletedProcess(argv, 1, out, "")
 
-    tools = health_gate.GateTools(
-        run=run, tag_platforms=lambda tag, host_vars: platforms
-    )
-    return health_gate.check_one("airflow", tools=tools)
-
-
-def test_a_check_carries_the_inputs_the_probe_named():
-    assert _check({"k8s"}, 0).inputs == {PROBE}
-    assert _check({"k8s", "docker"}, 0).inputs == {PROBE}
-
-
-def test_a_failure_on_the_pi_leaves_the_tag_with_no_nameable_input():
-    assert _check({"k8s", "docker"}, 1).inputs == frozenset()
+    result = health_gate.check_one("airflow", tools=health_gate.GateTools(run=run))
+    assert result.inputs == {PROBE}

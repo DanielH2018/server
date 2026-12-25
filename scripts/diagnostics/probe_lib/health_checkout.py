@@ -101,8 +101,8 @@ def stale_checkout_reason(
     """Why this checkout cannot judge `role`, or None when it can.
 
     None when the role directory exists here and `origin/master` has not changed it since this
-    checkout's HEAD, or when `origin/master` has no such role either: a Pi tag such as
-    `glances` must still reach the guess-the-name path and `--docker`.
+    checkout's HEAD, or when `origin/master` has no such role either: a tag that
+    names no role must still reach the guess-the-name path.
     The caller exits `PROBE_UNREADABLE`, so the deploy notifier reports the tag as unread
     rather than as skipped.
     """

@@ -73,7 +73,6 @@ def test_discover_templates_finds_the_known_set():
         "promote-window-end.sh.j2",
         "pi-sd-health.sh.j2",
         "pi-gz-integrity.sh.j2",
-        "pi-recovery-health.sh.j2",
         "pi-watchdog-health.sh.j2",
         "pi-audit-health.sh.j2",
         "pi-journal-warnings-health.sh.j2",
@@ -196,12 +195,10 @@ def test_a_host_components_templates_are_discovered():
 def test_component_defaults_and_host_reach_the_render_context():
     # A component has no role defaults file: its defaults are component.yml's `defaults:` map, and
     # its host is the one whose package lists it.
-    path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-recovery-health.sh.j2"
+    path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-sd-health.sh.j2"
     ctx = v.template_context(path)
-    assert ctx["optimize_pi_recovery_restart_enabled"] is True
-    # autoheal runs only on daniel-pi, so its compose_services entry proves the host layer is the
-    # Pi's.
-    assert any(c["name"] == "autoheal" for c in ctx["compose_services"])
+    assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
+    assert ctx["server_ip"] == host_vars("daniel-pi")["server_ip"]
 
 
 def test_hostvars_carries_every_hosts_inventory_address():

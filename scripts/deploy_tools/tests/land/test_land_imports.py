@@ -264,7 +264,6 @@ ALLOWED = {
         "landing",
         "outcome",
         "tools",
-        "compose_wait",
         "host_prometheus",
         "host_published",
         "host_schedule",
@@ -276,7 +275,6 @@ ALLOWED = {
     # cc-wait's `land` source runs under `uv run --no-project`, so it reads only the stdlib-only
     # fork record and the verdict words.
     "land_probe": {"detach", "outcome"},
-    "compose_wait": {"outcome"},
     "host_published": {"outcome"},
     # The Prometheus query the host wait and its readers share; it knows no landing.
     "host_prometheus": set(),

@@ -19,11 +19,9 @@
 #   4. does nothing when it already started the updater for each of those versions. A failed,
 #      held or lock-refused run therefore waits for homelab-updater.timer, never for this poll's
 #      next fire;
-#   5. skips, recording nothing, while anything that owns dpkg or the updater is busy:
-#      homelab-docker-engine.service (the Pi's; it reads inactive on a host without it), a masked
-#      homelab-updater.timer (the operator's lever, and the engine's interlock), the updater,
-#      reconcile or its wait unit, or apt's two daily services. The next poll retries, and a skip
-#      that repeats is logged once;
+#   5. skips, recording nothing, while anything that owns dpkg or the updater is busy: a masked
+#      homelab-updater.timer (the operator's lever), the updater, reconcile or its wait unit, or
+#      apt's two daily services. The next poll retries, and a skip that repeats is logged once;
 #   6. starts homelab-updater.service without waiting for it, then records the versions.
 #
 # The index is not verified here: the poll trusts nothing it reads. The updater fetches the
@@ -45,7 +43,7 @@ SKIPPED=$STATE/skipped
 SOURCES=$ROOT/etc/apt/sources.list.d/homelab.sources
 HOST_PKG=homelab-$(hostname)
 # The units whose activity means dpkg or the updater is spoken for (step 5).
-BUSY="homelab-docker-engine.service homelab-updater.service homelab-reconcile-wait.service homelab-reconcile.service apt-daily.service apt-daily-upgrade.service"
+BUSY="homelab-updater.service homelab-reconcile-wait.service homelab-reconcile.service apt-daily.service apt-daily-upgrade.service"
 
 say() { echo "homelab-updater-poll: $*" >&2; }
 

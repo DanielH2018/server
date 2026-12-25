@@ -141,6 +141,6 @@ removed with the playlist library they served.
 
 The *arr queue was the best-fit case in the fleet, and disk was the one other genuinely
 additive one. prowlarr indexers, b2, recyclarr and targets were each evaluated and REJECTED —
-they self-heal through backoff, or autoheal and watchtower already cover the restarts and
+they self-heal through backoff, or liveness probes and Renovate already cover the restarts and
 images, or they need a human. recyclarr itself was retired 2026-07-17 and replaced by
 configarr. Do not re-propose these.

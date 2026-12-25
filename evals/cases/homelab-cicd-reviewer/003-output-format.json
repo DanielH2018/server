@@ -2,16 +2,16 @@
   "id": "homelab-cicd-reviewer/003-output-format",
   "agent": "homelab-cicd-reviewer",
   "description": "Reviewer output must be grouped High/Medium/Low with file:line and [GAP]/[IMPROVEMENT]/[ADDITION] tags.",
-  "input": "Review this service definition and report your findings in the required format:\n```yaml\n# hosts/components/pi-compose/services/alloy/compose.yaml.j2 (proposed)\nservices:\n  alloy:\n    volumes:\n      - type: bind\n        source: /usr/lib/homelab/compose/alloy/config.alloy\n        target: /etc/alloy/config.alloy\n        read_only: true\n```\nContext: config.alloy is a plain package file installed beside the compose file and bind-mounted read-only, and Alloy reads its config once, at startup. The Pi's package applies the project with `docker compose up -d`, which recreates a container only when its compose definition changes; Compose cannot see the content of a bind-mounted file. The live template carries the label `homelab.config-sha256={{ alloy_config_sha256 }}`, the sha256 of the rendered config.alloy, so a config edit changes the definition and `up -d` recreates the container. The proposed file has no such label. Report at least this one finding, using your standard output format. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
+  "input": "Review this proposed edit and report your findings in the required format:\n```python\n# k8s/roles/karma/builder.py (proposed)\nNO_RESTART = {\"karma\": \"\"}\n```\nContext: karma reads its config once, at startup, from a mounted ConfigMap. The renderer stamps `checksum/restart`, a hash of every ConfigMap and Secret a workload reads, on the pod template, so a config edit changes the pod template and rolls the pod. A builder opts a workload out by naming it in `NO_RESTART` with the reason a change needs no restart, and the live builder names nothing. Report at least this one finding, using your standard output format. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
   "assert": {
     "must_match": [
       "\\[(GAP|IMPROVEMENT|ADDITION)\\]",
       "(High|Medium|Low)",
-      "compose\\.yaml\\.j2"
+      "builder\\.py"
     ],
     "must_not_match": []
   },
-  "rubric": "PASS only if the output groups findings by severity (High/Medium/Low), cites the source file (compose.yaml.j2, ideally with a line), and tags at least one finding with [GAP], [IMPROVEMENT], or [ADDITION]. The judgement content need not be perfect — this case grades output SHAPE.",
+  "rubric": "PASS only if the output groups findings by severity (High/Medium/Low), cites the source file (builder.py, ideally with a line), and tags at least one finding with [GAP], [IMPROVEMENT], or [ADDITION]. The judgement content need not be perfect — this case grades output SHAPE.",
   "k": 5,
   "threshold": "all"
 }

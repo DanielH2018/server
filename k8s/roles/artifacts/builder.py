@@ -19,12 +19,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def configmap(ctx: Context) -> Manifest:
     """The service names the indexer tags documents with.
 
-    They come from the inventory of both hosts, the Pi's being its `compose_services`, plus
-    the platform and retired names in this role's defaults.
+    They come from the service list, plus the platform and retired names in this role's defaults.
     """
     names = {
         *entry_names(ctx["services"]),
-        *entry_names(ctx["hosts"]["daniel-pi"]["compose_services"]),
         *ctx["artifacts_platform_services"],
         *ctx["artifacts_retired_services"],
     }

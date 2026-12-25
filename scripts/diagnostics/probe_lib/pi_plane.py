@@ -1,4 +1,4 @@
-"""`probe.py targets [--pi]` and `probe.py pi containers` — scrape targets and daniel-pi triage.
+"""`probe.py targets [--pi]` — scrape targets, and daniel-pi's own.
 
 Plain `targets` prints each down target and the up count; `targets --json` streams the raw
 Prometheus JSON through `plan()` instead. A down target whose job names a Deployment at
@@ -7,19 +7,14 @@ does not fail the verdict. daniel-pi runs no kubelet, so `--pi` scopes the view
 to the jobs observability's prometheus.yml.j2 declares on it.
 
 `alerts --pi` filters in probe_lib/alerts.py, beside the series it reads, and takes its job
-set from `declared_pi_job_names` here. This module carries the two things that have no other
-home: Prometheus target formatting and the Pi's own Docker container inspect.
+set from `declared_pi_job_names` here.
 """
 
 import argparse
-import json
 import re
 import subprocess
 from collections.abc import Callable, Collection, Iterable, Sequence
 from collections.abc import Set as AbstractSet
-
-import sys as _sys
-
 
 from diagnostics.probe_lib.cli_parser import Subcommand, exits, flag
 
@@ -35,7 +30,6 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_object_list, object_or_empty
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, WrongCluster, kubectl_json
 from lib.repo_paths import REPO
-from lib.ssh import ssh_argv
 
 PROMETHEUS_TEMPLATE_PATH = (
     REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
@@ -51,7 +45,7 @@ _JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
 def declared_pi_job_names(text: str) -> set[str]:
     """Prometheus job names whose static target is daniel-pi's LAN IP.
 
-    Parses observability's prometheus.yml.j2 rather than hand-listing "node-pi"/"dockerd-pi": a
+    Parses observability's prometheus.yml.j2 rather than hand-listing "node-pi": a
     job renamed or added there is picked up with no change to this file. `k8s_pi_client_ip`
     is the only thing in the template that names daniel-pi — the Pi runs no kubelet, so it
     can never appear via the pod-discovery jobs, only via a STATIC target (see the "daniel-pi,
@@ -221,91 +215,6 @@ def run_pi_targets(
     return code
 
 
-# ONE ssh invocation: daniel-pi's `ufw limit ssh` REJECTs the 6th connection in 30s.
-# Timeout sits above the observed tail (3.65s to 19.3s on a Zero 2 W).
-PI_CONTAINERS_TIMEOUT = 45
-
-
-def pi_containers_argv(hostname: str | None = None) -> list[str]:
-    return ssh_argv(PI_HOST, "docker inspect $(docker ps -aq)", here=hostname)
-
-
-def format_pi_containers(containers: Sequence[JsonObject]) -> tuple[str, int]:
-    """Summarize every container on daniel-pi: name, image, state, health, networks. Pure.
-
-    Returns (text, exit_code). Flags only what the caller asked for — a running container with
-    no network at all (the reboot-detach failure MEMORY records: `Up (healthy)` with
-    `Networks={}`) and an unhealthy healthcheck. A merely-stopped container is not flagged: this
-    host runs a docker-proxy-lifecycle sub-proxy and other short-lived helpers, and gating the
-    exit code on ANY non-running container would make this red on a normal day and get ignored.
-    """
-    if not containers:
-        return f"no containers on {PI_HOST} (docker ps -a returned nothing)", 1
-    flagged, lines = [], []
-    for c in sorted(containers, key=lambda c: str(c.get("Name") or "")):
-        name = str(c.get("Name") or "?").lstrip("/")
-        image = object_or_empty(c.get("Config")).get("Image", "?")
-        state = object_or_empty(c.get("State"))
-        status = state.get("Status", "unknown")
-        health = object_or_empty(state.get("Health")).get("Status")
-        networks = sorted(
-            object_or_empty(object_or_empty(c.get("NetworkSettings")).get("Networks"))
-        )
-        problems = []
-        if status == "running" and not networks:
-            problems.append("DETACHED — running with no network")
-        if health and health != "healthy":
-            problems.append(f"health={health}")
-        line = f"  {name}: {image}, status={status}"
-        if health:
-            line += f", health={health}"
-        line += f", networks={','.join(networks) or 'none'}"
-        if problems:
-            line += f" — {'; '.join(problems)}"
-            flagged.append(name)
-        lines.append(line)
-    if flagged:
-        head = f"{len(flagged)} of {len(containers)} containers flagged — {', '.join(flagged)}"
-    else:
-        head = f"all {len(containers)} containers clean"
-    return "\n".join([head, *lines]), 1 if flagged else 0
-
-
-def run_pi_containers(ns: argparse.Namespace) -> int:
-    """`probe.py pi containers` (exit 0 = no detached or unhealthy container)."""
-    argv = pi_containers_argv()
-    if ns.dry_run:
-        print(" ".join(argv))
-        return 0
-    try:
-        out = subprocess.run(
-            argv, capture_output=True, text=True, timeout=PI_CONTAINERS_TIMEOUT
-        )
-    except subprocess.TimeoutExpired:
-        print(
-            f"ssh {PI_HOST} docker inspect timed out after {PI_CONTAINERS_TIMEOUT}s",
-            file=_sys.stderr,
-        )
-        return PROBE_UNREADABLE
-    if out.returncode != 0:
-        print(
-            f"ssh {PI_HOST} docker inspect failed: {out.stderr.strip()}",
-            file=_sys.stderr,
-        )
-        return PROBE_UNREADABLE
-    try:
-        containers = json.loads(out.stdout)
-    except json.JSONDecodeError:
-        print(
-            f"ssh {PI_HOST} docker inspect returned unparseable output",
-            file=_sys.stderr,
-        )
-        return PROBE_UNREADABLE
-    text, code = format_pi_containers(containers)
-    print(text)
-    return code
-
-
 def _targets_arguments(parser: argparse.ArgumentParser) -> None:
     flag(
         parser, "--json", "print the raw /api/v1/targets JSON instead, with no verdict"
@@ -322,15 +231,6 @@ def _targets_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _pi_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "subpath",
-        choices=["containers"],
-        help="`containers`: a one-ssh docker inspect view of every container on the host "
-        "(the glances API this took until 2026-09-18 retired with glances, #2004)",
-    )
-
-
 TARGETS = Subcommand(
     name="targets",
     summary="Prometheus scrape-target health: down targets and the up count, a job whose "
@@ -343,12 +243,4 @@ TARGETS = Subcommand(
         "every target is up, or down with its Deployment scaled to 0",
         "a target is down",
     ),
-)
-PI = Subcommand(
-    name="pi",
-    summary="daniel-pi container view (`pi containers`, one ssh + docker inspect)",
-    help="daniel-pi container view over one ssh",
-    arguments=_pi_arguments,
-    run=run_pi_containers,
-    exits=("every container is clean", "a container is detached or unhealthy"),
 )

@@ -460,7 +460,7 @@ The updater cases' group wall times on the 26.04 legs of runs 46065308899, 46070
 - `node_package_case`, both nodes in turn: 340 to 372 s;
 - `upgrade_path`: 217 to 224 s;
 - `bootstrap_age_case`: 193 to 199 s;
-- `engine_case`: 81 to 91 s;
+- `engine_case`, since removed with the Docker engine: 81 to 91 s;
 - the other eight groups: 7 to 77 s each.
 
 **The first shard ends with `upgrade_path`, and no shard count shortens it.** The group is
@@ -780,12 +780,11 @@ The operator ruled on its two preconditions on 2026-11-15:
 
 - **A daniel-server fan-out pipeline may land its own PRs.** This lifts the rule that only
   daniel-box's lander unit lands a fan-out PR. Sessions already landed from daniel-server.
-- **The health gate on daniel-server reads a daniel-pi container through daniel-box
-  (#8773).** daniel-pi accepts no key from daniel-server, so the gate's `docker inspect`
-  ended `gate-unreadable`. `scripts/lib/ssh.py:ssh_argv` runs the Pi's command through an
-  ssh session on daniel-box, the host the turn, the line and the slots already reach. Two
-  options were refused: giving daniel-server a key the Pi accepts widens what daniel-server
-  can reach, and handing a Pi landing to daniel-box keeps it on the slow path.
+- **A command for daniel-pi from daniel-server runs through daniel-box (#8773).** daniel-pi
+  accepts no key from daniel-server, so `scripts/lib/ssh.py:ssh_argv` runs the Pi's command
+  through an ssh session on daniel-box, the host the turn, the line and the slots already
+  reach. Two options were refused: giving daniel-server a key the Pi accepts widens what
+  daniel-server can reach, and handing a Pi landing to daniel-box keeps it on the slow path.
 
 **Option B, ruled by the operator on 2026-11-15: build it, whatever the measurement shows.**
 A daniel-server review pipeline lands its own draft (`review_ci.server_lands`). It does so

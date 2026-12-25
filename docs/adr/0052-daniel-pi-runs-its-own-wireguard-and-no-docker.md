@@ -14,6 +14,10 @@ Accepted. The operator decided it on 2026-12-22: "You can take it off docker com
 supersedes [ADR-0013](0013-daniel-pi-stays-on-docker.md). It keeps that record's other half: the
 Pi is not a k3s node.
 
+Steps 1 to 4 below are carried out in this repo. The package cannot uninstall the engine, because
+the updater installs with `--no-remove`. The operator purges Docker from the Pi by hand after
+step 4 lands. Step 5 follows.
+
 ## Context
 
 ADR-0013 kept Docker on the Pi for a set of small services. By 2026-12-22 the metrics viewer, the

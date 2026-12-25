@@ -199,7 +199,6 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
     (node.root / "usr/lib/homelab/secrets.json").write_bytes(secrets)
     for key in json.loads(secrets)["credentials"]:
         node.credential(key)
-    # The Compose env file is an output the secrets unit renders.
     for output in json.loads(secrets)["outputs"]:
         node.output_file(output["destination"], persist=output["persist"])
     for name in node.manifest["units"]:
@@ -229,7 +228,7 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
         target = node.root / edit["path"].lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("a") as handle:
-            # A block edit (pi-docker's containerd block) is seeded in its marked form.
+            # A block edit is seeded in its marked form.
             handle.write(
                 edit["line"] + "\n" if "line" in edit else lines.with_block("", edit)
             )

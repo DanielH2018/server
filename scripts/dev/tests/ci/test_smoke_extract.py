@@ -8,8 +8,8 @@ from dev.smoke_extract import extract_changed_images
 
 def test_extracts_added_image_line():
     diff = (
-        "diff --git a/hosts/components/pi-compose/services/cadvisor/compose.yaml.j2 "
-        "b/hosts/components/pi-compose/services/cadvisor/compose.yaml.j2\n"
+        "diff --git a/k8s/roles/cadvisor/defaults/main.yml "
+        "b/k8s/roles/cadvisor/defaults/main.yml\n"
         "--- a/...\n+++ b/...\n"
         "@@ -1 +1 @@\n"
         "-    image: ghcr.io/google/cadvisor:v0.53.0\n"
