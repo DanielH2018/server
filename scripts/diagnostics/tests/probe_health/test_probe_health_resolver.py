@@ -32,7 +32,6 @@ _ROLES_WITH_NO_WORKLOAD = {
     "longhorn-ui": "an IngressRoute, Middleware and TLSOption onto longhorn-system's own UI",
     "media-volume": "a StorageClass, PV, PVC and a one-shot Job — storage, not a workload",
     "netpol-baseline": "NetworkPolicies plus the Job that probes them",
-    "pi-peer-backup": "its claim alone, while the role retires",
     "tft-dev": "a selector-less Service, its EndpointSlice and an IngressRoute onto homelab-tft-dev.service on daniel-box",
     "traefik-crds": "upstream Traefik's CustomResourceDefinitions, vendored; no workload",
 }

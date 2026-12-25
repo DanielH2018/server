@@ -101,9 +101,6 @@ listed here.
   `valheim-server` claim on 2026-09-02 (`BACKUPS_DIRECTORY`); see *The storage cap is a second
   axis*.
 - `valheim-stats-data`: added after the original doc. It is a small stats database.
-- `pi-peer-backup-data`: added after the original doc on 2026-08-14. The Pi's nightly rsync
-  lands at 04:30 UTC, so a Saturday 04:30 backup captures the previous day's sync. It is
-  crash-consistent either way.
 - `navidrome-data`: added after the original doc on 2026-09-03 (issue #946). It moved from
   Sunday into healthchecks-config's index when that role retired (#2806). `ND_DATAFOLDER`
   holds Navidrome's SQLite DB, not the music library, which is a read-only `media-data`
