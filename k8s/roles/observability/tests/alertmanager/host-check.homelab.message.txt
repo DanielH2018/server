@@ -1,0 +1,9 @@
+**WARNING** daniel-box: the apt-autoremove check failed.
+The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-box.
+Started <t:1794713400:R>
+
+**WARNING** daniel-server: the apt-autoremove check failed.
+The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-server.
+Started <t:1794713400:R>
+
+Karma: https://karma.daniel-hunter.com/?q=alertname%3DCheckFailed&q=check%3Dapt-autoremove

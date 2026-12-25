@@ -145,7 +145,7 @@ reports correctly. The sibling `renovate_agent` role behaves the same way.
 ## What the liveness verdict does not cover
 
 The role doc's *Liveness, and the sandbox* section states the limit: the `renovate-notify`
-textfile verdict, which `RenovateNotifyNotReporting` reads, watches the notifier, not Renovate,
+textfile verdict, which `CheckNotReporting` reads, watches the notifier, not Renovate,
 and it greens whatever Discord did. The
 staleness arm covers Renovate going quiet. monitor-bridge verifies delivery of the
 GitOps/Renovate webhook separately (`checks/notify.py`).

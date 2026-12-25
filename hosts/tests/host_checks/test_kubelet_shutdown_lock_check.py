@@ -10,9 +10,6 @@ lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the un
 EVERY HOST THAT SHIPS kubelet's graceful-shutdown config ARMS THE TIMER, at a period that fits
 three runs inside the deadline.
 
-`test_rule_deadline_literals.py` holds the rules to one Missing and NotReporting pair per host
-that ships the timer, at the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 """
 

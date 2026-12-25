@@ -225,7 +225,7 @@ checkout does not, and when `origin/master` changed the role after this checkout
 `origin/master` ref, so it is as fresh as the last fetch. To gate a merged change, run the probe
 from a checkout at or after the merge commit.
 
-A role with no Deployment/DaemonSet/StatefulSet but a CronJob (configarr and pi-peer-backup) is gated the same way on its most recent Job instead
+A role with no Deployment/DaemonSet/StatefulSet but a CronJob, such as configarr, is gated the same way on its most recent Job instead
 (`scripts/diagnostics/probe_lib/health_cronjob.py`'s `format_cronjob_health`): the Job must have
 succeeded, be newer than the deploy that just ran, and carry no restarted container.
 `homelab-readonly`, the identity `probe.py` runs as, cannot

@@ -3,7 +3,7 @@
 What each step of the Pi's tuning does on daniel-pi, and the measurements behind the numbers it
 sets. Since H7.25 the `optimize_pi` role is empty and `homelab-daniel-pi` ships the steps:
 `hosts/components/pi-tuning/` (zram, Log2Ram, the watchdog, earlyoom, the log caps, the apt
-timers), `pi-node-exporter/`, `pi-resolver/` and `pi-peer-backup-target/`. Each `component.yml`
+timers), `pi-node-exporter/` and `pi-resolver/`. Each `component.yml`
 header carries the rules a session must not break; this page is the working-out, read when you
 edit one of them. The task and tag names below name the Ansible-era steps, which the git history
 keeps (`git show 4e5d0b8f9:ansible/roles/setup/optimize_pi/tasks/main.yml`). The heartbeats
@@ -99,7 +99,7 @@ log2ram mounts its tmpfs only at boot, and reconcile marks the host reboot-pendi
 
 **An unclean reset could trip the guard again until #8234.** On 2026-11-12 the watchdog reset
 the Pi at 12:43 UTC during an AIDE scan (#8084). log2ram exited with status 1 at the next boot,
-and `PiSdHealthFailed` paged for two hours. The card was healthy: every pi-sd-health line in
+and the `pi-sd-health` alert paged for two hours. The card was healthy: every pi-sd-health line in
 that window reads `errors_count=0`. It failed on the other two legs, because `/var/log` was not a
 tmpfs and `/var/hdd.log` held no rotated `.gz`. The start path has two `exit 1` lines. One is
 `is_safe`, which cannot fire right after the script's own `mkdir`, so the size guard refused the
@@ -528,8 +528,8 @@ version to the cluster DaemonSet's.
 SD cards have no SMART, so `hosts/components/pi-heartbeats/templates/pi-sd-health.sh.j2` writes
 the root filesystem's ext4 `errors_count` verdict to `pi-sd-health.prom` in node_exporter's
 textfile directory. `homelab-pi-sd-health.timer` runs it every 5 minutes. A nonzero count is a
-failing verdict, which `PiSdHealthFailed` pages, and a verdict older than 900 seconds trips
-`PiSdHealthNotReporting`. The script pushed to a Kuma monitor until M6 batch B5's Cutover-2, and
+failing verdict, which `CheckFailed` pages, and a verdict older than 900 seconds trips
+`CheckNotReporting`. The script pushed to a Kuma monitor until M6 batch B5's Cutover-2, and
 B5's token PR retired its push token a week later.
 
 **The same verdict carries the rotated-log integrity result** (#2715).
@@ -549,7 +549,7 @@ after the boot that left `/var/log` on the card.
 The package's `prerm` runs `deb-systemd-invoke stop log2ram.service` on `upgrade`, and its
 `postinst` only enables the unit and prints `Reboot to activate log2ram`. `/var/log` then stays
 on the card until the next boot. The Ubuntu 26.04 upgrade did this on 2026-11-21 at 22:32 UTC,
-when it replaced Azlux's `log2ram 1.7.2` with Ubuntu's `1.7.2+ds-1build1`. `PiSdHealthFailed`
+when it replaced Azlux's `log2ram 1.7.2` with Ubuntu's `1.7.2+ds-1build1`. The `pi-sd-health` alert
 then paged three times between 22:37 and 00:40 with `errors_count=0` on every line, until the
 00:35 reboot remounted the tmpfs. The 2026-11-12 page had the same leg but a different cause:
 log2ram's size guard refused at boot. Ubuntu's archive is the package's only source on the Pi,

@@ -1,7 +1,7 @@
 """The B2 host checks write a homelab_check_* textfile (M6 batch B2).
 
 ADR-0026 records the decision. Docs-refresh and the secret-rotation audit each write
-`<check>.prom` through homelab-check-lib.sh, which the rules in `initial-setup-checks.yaml` read.
+`<check>.prom` through homelab-check-lib.sh, which `CheckFailed` and `CheckNotReporting` read.
 (The Loki witness's cases are in test_loki_route_witness.py.) Each case runs the rendered
 script, or the rendered `on_exit` trap for docs-refresh, which is too large to run whole, with
 the real library and a `date` stub.

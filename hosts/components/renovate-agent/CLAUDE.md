@@ -21,10 +21,10 @@ it back to `false` makes reconcile stop **and** disable the timer. That is the r
 `hosts/tests/repo_crons/test_renovate_agent_unit.py` pins that both directions stay wired.
 
 **A disarmed agent tells Prometheus so.** The package ships `renovate-agent-disarmed.prom` in
-node_exporter's textfile directory. `RenovateAgentNotReporting` and `HostCheckOverdue` stay
-quiet on the check while the marker reads 1, so a run started by hand while disarmed pages
-nothing a day later. Arming removes the marker.
-The rule then fires until the next run writes a verdict.
+node_exporter's textfile directory. `HostCheckOverdue` stays quiet
+on the check while the marker reads 1, and the package stops listing the check, so
+`CheckNotReporting` does too. A run started by hand while disarmed therefore pages nothing a day
+later. Arming removes the marker and lists the check again.
 
 The component default is `false`, and `hosts/daniel-box/vars.yml` sets it `true`, so the
 agent runs daily on daniel-box. Arming it on another host is a decision with a spend attached and a blast radius — the
@@ -167,6 +167,9 @@ the caps or the schedule cannot quietly widen it.
   after the session, the lander's verdict files, CI's own verdict through `land.sh`, and the
   health gate `land.sh` runs.
   Never the session's closing paragraph — it reads confident whatever happened.
+- **When it runs:** once a day, at `renovate_agent_oncalendar` in `defaults/main.yml`: after
+  Renovate's nightly window, and on Sunday after the weekly reboot's no-promotion window closes
+  (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_daily_run_starts_after_renovates_window_and_the_reboots`).
 - **Abort valves:** `renovate_agent_max_prs`, `renovate_agent_run_timeout_s`, the systemd
   `renovate_agent_unit_timeout` backstop, and `renovate_agent_budget_usd` as a runaway catch.
   The templates read each cap, and the permission mode, from the literals in
@@ -180,7 +183,7 @@ the caps or the schedule cannot quietly widen it.
   names each PR the runner retried with how the retry ended, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
-  not gain it. `RenovateAgentNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
+  not gain it. `CheckNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
   sessions in a row that landed no PR. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.

@@ -15,5 +15,9 @@ enable:
   homelab-secret-rotation-audit.timer: timers.target
   homelab-secret-rotation-audit-boot.service: multi-user.target
 checks:
-  secret-rotation-audit: {timer: homelab-secret-rotation-audit.timer}
-  recovery-kit: {timer: homelab-secret-rotation-audit.timer}
+  secret-rotation-audit:
+    timer: homelab-secret-rotation-audit.timer
+    about: Audits secret rotation. Down means a secret is overdue or unregistered, a tier has no cadence, or gh is not logged in.
+  recovery-kit:
+    timer: homelab-secret-rotation-audit.timer
+    about: Reads the age of the off-site recovery kit. Down means it is overdue or its stamp is unreadable. Run `recovery_kit.py check`.

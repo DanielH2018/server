@@ -14,7 +14,8 @@ them. A tag counts for arm 2 whenever its
   born with its edges.
 - **Arm 3, a dropped object (D5.1f, D6.19).** A tag that is a k8s entry at the base loses an object of
   any kind from its render, or leaves the render whole, and no commit in `base..head` carries `Removes-Object:
-  <kind>/<namespace>/<name>` for it (`lib/removes_object.py`). Flux would prune it while its
+  <kind>/<namespace>/<name>` for it (`lib/removes_object.py`), compared with the trailing
+  `-<digest8>` removed from both names. Flux would prune it while its
   Kustomization reads Ready. A rename passes: the object's kind, namespace and name, with the
   renderer's trailing `-<digest8>` removed, still render in the head. So does an object
   labelled or annotated `kustomize.toolkit.fluxcd.io/prune: disabled`, which prune never
@@ -162,13 +163,13 @@ def removal_problems(
     Args:
         declared: The objects a `Removes-Object` line in the PR's commits declares.
     """
-    declared, unpruned = set(declared), set(base.unpruned)
+    unpruned = set(base.unpruned)
     held = set().union(*(set(idents) for idents in head.objects.values()))
-    held_stems = {stem(ident) for ident in held}
+    accounted = {stem(ident) for ident in held.union(declared)}
     found = []
     for tag in sorted(base.deps):
         for ident in sorted(set(base.objects.get(tag, ())) - held):
-            if ident in declared or ident in unpruned or stem(ident) in held_stems:
+            if ident in unpruned or stem(ident) in accounted:
                 continue
             found.append(
                 f"arm 3: {tag} no longer renders {ident}, so Flux prunes it while its "

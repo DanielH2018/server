@@ -87,7 +87,7 @@ def test_every_paging_warning_escalates_but_those_that_hold_by_design():
         for r in alert_rules()
         if r["labels"]["severity"] == "warning" and "shadow" not in r["labels"]
     ]
-    assert {"DocsRefreshFailed", "SecretRotationAuditFailed", "HostCheckOverdue"} <= {
+    assert {"CheckFailed", "CheckNotReporting", "HostCheckOverdue"} <= {
         r["alert"] for r in warnings if escalates(r)
     }
     assert {r["alert"] for r in warnings if not escalates(r)} == HOLDS_BY_DESIGN
@@ -106,7 +106,7 @@ def test_shadow_criticals_and_the_escalation_itself_never_escalate():
 def test_an_escalation_pages_discord_and_email():
     target = escalated(
         {
-            "alertname": "DocsRefreshFailed",
+            "alertname": "CheckFailed",
             "severity": "warning",
             "service": "daniel-box",
         }
@@ -125,7 +125,7 @@ def test_an_escalation_links_karma_filtered_to_the_warning_it_escalates():
         assert link in (renders / f"escalation.homelab.{body}.txt").read_text(), body
 
 
-def test_an_escalation_groups_by_the_warning_it_escalates():
+def test_an_escalation_groups_by_the_warning_and_the_check_it_escalates():
     target = escalated(
         {
             "alertname": "SystemdUnitsFailed",
@@ -133,7 +133,9 @@ def test_an_escalation_groups_by_the_warning_it_escalates():
             "service": "daniel-box",
         }
     )
-    assert inherited("group_by", target) == [["alertname", "escalated_from"]] * 2
+    assert (
+        inherited("group_by", target) == [["alertname", "escalated_from", "check"]] * 2
+    )
 
 
 def sample(matchers: list[str]) -> dict[str, str]:
@@ -177,7 +179,7 @@ def test_every_inhibited_warning_stays_inhibited_once_it_escalates():
 
 def test_an_escalation_with_another_equal_label_still_pages():
     pair = {"severity": "warning", "service": "daniel-box", "origin": "daniel-box"}
-    source = {"alertname": "AideCheckNotReporting", "check": "aide-check", **pair}
+    source = {"alertname": "CheckNotReporting", "check": "aide-check", **pair}
     target = escalated({"alertname": "HostCheckOverdue", "check": "aide-check", **pair})
     other = escalated({"alertname": "HostCheckOverdue", "check": "unpaired", **pair})
     assert inhibited(target, [source])

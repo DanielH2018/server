@@ -63,9 +63,11 @@ groups:
       # DECIDED: over 5% of requests past the 5.0s bucket, at least 3 slow requests in the 300s
       # window, and the 0.05 rps floor: the bridge's values kept as is.
       # The exempt services are headlamp (Kubernetes watch streams), home-assistant and
-      # uptime-kuma (websocket UIs). A healthy stream lands past every bucket edge, since the
-      # histogram times a request until its response completes. bazarr and prowlarr are not
-      # exempt: an *arr indexer search takes 5-30s and the user waits for it, which is the
+      # uptime-kuma (websocket UIs), and loki-homelab-monitoring, Loki's query route, where a
+      # search over days of logs is slow by nature. Loki's push route stays measured, because a
+      # slow push delays the other hosts' logs. A healthy stream lands past every bucket edge,
+      # since the histogram times a request until its response completes. bazarr and prowlarr are
+      # not exempt: an *arr indexer search takes 5-30s and the user waits for it, which is the
       # slowness this rule exists to catch. The regex matches `homelab-<name>-`, never the full
       # label, because the hash after it moves when an IngressRoute is renamed.
       # DECIDED: jellyfin is not exempt either (#6649). Its slow requests in the 168h soak were
@@ -86,21 +88,21 @@ groups:
               (
                 (
                   (
-                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m]))
-                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m]))
+                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m]))
+                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m]))
                   )
-                  / sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m]))
+                  / sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m]))
                   > 0.05
                 )
                 and
                 (
                   (
-                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m]))
-                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m]))
+                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m]))
+                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m]))
                   ) * 300 >= 3
                 )
                 and
-                (sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m])) >= 0.05)
+                (sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m])) >= 0.05)
               )[10m:1m]
             ) >= 5,
             "backend", "$1", "service", "(.+)")
@@ -120,9 +122,9 @@ groups:
       - alert: TraefikLatencyBucketMissing
         expr: >-
           label_replace(
-            sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m])) >= 0.05
+            sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m])) >= 0.05
             unless
-            sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|uptime-kuma)-.*"}[5m])),
+            sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring|uptime-kuma)-.*"}[5m])),
             "backend", "$1", "service", "(.+)")
         for: 10m
         labels:

@@ -453,16 +453,16 @@ def go_template_problems(source: str, rendered: str, templates: str) -> list[str
     Args:
         source: The text of the Jinja template that renders `alertmanager.yml`.
         rendered: The rendered `alertmanager.yml`.
-        templates: The text of `homelab.tmpl`, whose every `define` the render must
-            reference.
+        templates: The text of `homelab.tmpl`. The render must reference each `define` that no
+            other template in it does.
     """
+    references = (
+        f'{{{{ template "{name}" . }}}}' for name in TEMPLATE_DEFINE.findall(templates)
+    )
     required = {
         WATCHDOG_STATUS,
         *(block for block in RAW_BLOCK.findall(source) if block.strip()),
-        *(
-            f'{{{{ template "{name}" . }}}}'
-            for name in TEMPLATE_DEFINE.findall(templates)
-        ),
+        *(reference for reference in references if reference not in templates),
     }
     if not TEMPLATE_DEFINE.search(templates):
         return [

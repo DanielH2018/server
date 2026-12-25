@@ -18,7 +18,9 @@ from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib.cluster import KUSTOMIZATION
 
-TAG, KEY = "pi-peer-backup", "pi_peer_backup_ssh_key"
+TAG, KEY = "vault-mcp", "livesync_e2ee_passphrase"
+# vault-mcp's restart annotation digests this key, so the render needs its file.
+RESTART_KEY = "livesync_db_password"
 CIPHERTEXT = "ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]"
 WHOLE = (
     f'{{\n\t"data": "{CIPHERTEXT}",\n\t"sops": {{\n\t\t"version": "3.13.3"\n\t}}\n}}\n'
@@ -27,9 +29,12 @@ WHOLE = (
 
 @pytest.fixture
 def secrets_dir(tmp_path):
-    """A fixture `secrets/` holding `KEY`'s file."""
+    """A fixture `secrets/` holding the files of `KEY` and `RESTART_KEY`."""
     (tmp_path / secret_store.VALUES_NAME).mkdir()
     secret_store.whole_file(KEY, tmp_path).write_text(WHOLE)
+    secret_store.value_file(RESTART_KEY, tmp_path).write_text(
+        f"{RESTART_KEY}={CIPHERTEXT}\n"
+    )
     return tmp_path
 
 
@@ -59,8 +64,8 @@ def test_a_role_with_render_sops_manifests_generates_its_secret_from_the_copy(
     kustomization = _document(directory / KUSTOMIZATION)
     assert f"{KEY}.sops.bin" not in kustomization["resources"]
     [generator] = kustomization["secretGenerator"]
-    assert generator["name"] == "pi-peer-backup-ssh-key"
-    assert generator["files"] == [f"id={KEY}.sops.bin"]
+    assert generator["name"] == "vault-mcp-passphrase"
+    assert generator["files"] == [f"LIVESYNC_PASSPHRASE={KEY}.sops.bin"]
     assert generator["options"]["disableNameSuffixHash"] is True
     assert _document(out / "flux" / f"{TAG}.yaml")["spec"]["decryption"] == {
         "provider": "sops",

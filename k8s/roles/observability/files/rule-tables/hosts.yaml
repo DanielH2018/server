@@ -254,6 +254,20 @@ groups:
                   or
                     (node_hwmon_temp_celsius{origin="${host}"} * 0 + 85)
                 )
+          # DECIDED: daniel-server's thermal_zone0 is left out. It is the firmware's (acpitz) copy
+          # of the CPU temperature and declares no limit, so the flat 85C judged it 5C below the
+          # limit coretemp declares for the same CPU.
+          daniel-server:
+            expr: |
+              node_hwmon_temp_celsius{origin="${host}", chip!~".*nvme_.*|thermal_thermal_zone0"}
+              >=
+                (
+                    (0.9 * ((node_hwmon_temp_max_celsius{origin="${host}"} > 20) <= 150))
+                  or
+                    (0.9 * ((node_hwmon_temp_crit_celsius{origin="${host}"} > 20) <= 150))
+                  or
+                    (node_hwmon_temp_celsius{origin="${host}"} * 0 + 85)
+                )
         expr: |
           node_hwmon_temp_celsius{origin="${host}", chip!~".*nvme_.*"}
           >=

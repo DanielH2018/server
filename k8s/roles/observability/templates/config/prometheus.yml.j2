@@ -100,13 +100,6 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: kube_cronjob_(annotations|created|info|labels|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|spec_suspend|status_active)
-      # Keep only series with the check-verdict annotation; else one empty series per ConfigMap.
-      - source_labels: [__name__]
-        action: drop
-        regex: kube_configmap_(created|info|labels|metadata_resource_version)
-      - source_labels: [__name__, annotation_homelab_check_verdict]
-        action: drop
-        regex: kube_configmap_annotations;
   # Target labels are `app` and `pod` only: `controller`, `name`, `kind`, `namespace` would
   # rename the controllers' own series to exported_*.
   - job_name: flux
@@ -339,7 +332,7 @@ scrape_configs:
   # `origin` is set by hand here. The pod-discovery jobs derive it from the node name via
   # relabel; a static target has no such metadata. Without the label the Pi's series would
   # be indistinguishable from the origin-less ones. The rules select the Pi by `origin`: the
-  # `Pi*` rules in files/rules/hosts.yaml and pi-checks.yaml match `origin="daniel-pi"`, and
+  # `Pi*` rules in files/rules/hosts.yaml and host-checks.yaml match `origin="daniel-pi"`, and
   # HostCoverageShortfall excludes it with `origin!~"daniel-pi"`.
   #
   # Reached at the LAN IP, which the `node-exporter` rule in the `ufw:` section of

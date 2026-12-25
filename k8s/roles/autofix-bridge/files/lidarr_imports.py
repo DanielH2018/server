@@ -181,7 +181,7 @@ class Plan:
     fits: tuple[tuple[Album, Fit], ...] = ()
 
     def report(self, dry_run: bool, streak: int, grace: int) -> str:
-        """One action-log / Discord line for this plan."""
+        """One action-log line for this plan."""
         done, would = VERBS[self.action]
         return "%s [%s] %s — %s (%d/%d)" % (
             would if dry_run else done,

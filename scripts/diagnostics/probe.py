@@ -40,7 +40,6 @@ Subcommands:
                              selector routes there on its own, and is refused at an
                              explicit --loki homelab rather than answered empty)
     alerts                   ALERTS firing history as episodes [--days N --check X --pi --json]
-    check-trial              where the two general check rules and the per-check rules fired
                              differently [--days N --all --json]
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     stray-claims             live PersistentVolumeClaims that no role renders, such as

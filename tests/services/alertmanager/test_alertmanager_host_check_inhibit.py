@@ -1,9 +1,9 @@
-"""A per-check `*NotReporting` alert inhibits `HostCheckOverdue` for the same check and origin.
+"""A `*NotReporting` alert inhibits `HostCheckOverdue` for the same check and origin.
 
 `HostCheckOverdue` (`host-checks.yaml`, one rule per host) compares each check's timestamp with
-the deadline the check declares, so it fires beside every per-check NotReporting rule's stale
-arm. An Alertmanager inhibit keyed on `check` and `origin` suppresses that duplicate, which
-lets the catch-all page alone for a producer with no pair. This module evaluates the
+the deadline the check declares, so it fires beside `CheckNotReporting` for a stale file. An
+Alertmanager inhibit keyed on `check` and `origin` suppresses that duplicate, which lets the
+catch-all page alone for a producer no host package lists. This module evaluates the
 rendered `inhibit_rules` the way Alertmanager does: a target alert is muted while a source
 alert fires whose `equal` labels match it, a label both lack counting as equal.
 
@@ -26,6 +26,7 @@ MATCHER = re.compile(r'^(\w+)\s*(=~|!~|!=|=)\s*"([^"]*)"$')
 STALE_ARM = re.compile(
     r'homelab_check_last_run_timestamp_seconds\{check="([^"]+)",origin="([^"]+)"\}'
 )
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
 
 
 def host_rules() -> list[dict]:
@@ -113,94 +114,73 @@ def overdue_alert(check: str, origin: str) -> dict[str, str]:
     }
 
 
-def not_reporting_pairs() -> dict[str, dict[str, str]]:
-    """Each per-check NotReporting alert as its stale arm fires it, keyed `<alert>/<origin>`."""
-    pairs = {}
+def _silent(alert: str, check: str, origin: str) -> dict[str, str]:
+    return {
+        "alertname": alert,
+        "check": check,
+        "origin": origin,
+        "service": origin,
+        "severity": "warning",
+    }
+
+
+def named_not_reporting() -> dict[str, dict[str, str]]:
+    """Each NotReporting alert that names its own check, keyed `<alert>/<origin>`."""
+    named = {}
     for rule in host_rules():
         if not rule["alert"].endswith("NotReporting"):
             continue
         found = STALE_ARM.search(rule["expr"])
         assert found, rule["alert"]
-        check, origin = found.groups()
-        pairs[f"{rule['alert']}/{origin}"] = {
-            "alertname": rule["alert"],
-            **rule["labels"],
-            "check": check,
-            "origin": origin,
-            "job": "node-pi" if origin == "daniel-pi" else "node",
-            "instance": f"{origin}:9100",
-        }
-    return pairs
+        named[f"{rule['alert']}/{found[2]}"] = _silent(rule["alert"], *found.groups())
+    return named
 
 
-PAIRS = not_reporting_pairs()
+SILENT = {
+    **named_not_reporting(),
+    **{
+        f"CheckNotReporting/{host}": _silent("CheckNotReporting", "ucf-dist", host)
+        for host in HOSTS
+    },
+}
 
 
 def test_alertmanager_inhibits_host_check_overdue_on_check_and_origin():
     targets = [
         rule
         for rule in inhibit_rules()
-        if _selects(rule, "target", overdue_alert("aide-check", "daniel-box"))
+        if _selects(rule, "target", overdue_alert("ucf-dist", "daniel-box"))
     ]
     assert [sorted(rule.get("equal", [])) for rule in targets] == [["check", "origin"]]
     [rule] = targets
-    assert _selects(rule, "source", PAIRS["AideCheckNotReporting/daniel-box"])
+    assert _selects(rule, "source", SILENT["CheckNotReporting/daniel-box"])
 
 
-@pytest.mark.parametrize("name", sorted(PAIRS))
-def test_a_paired_not_reporting_alert_inhibits_the_duplicate_overdue(name):
-    # Non-vacuity for `PAIRS`: the cases run on every host's HostCheckOverdue.
-    assert {key.split("/")[1] for key in PAIRS} == {
-        "daniel-box",
-        "daniel-server",
-        "daniel-pi",
-    }
-    source = PAIRS[name]
+@pytest.mark.parametrize("name", sorted(SILENT))
+def test_a_not_reporting_alert_inhibits_the_duplicate_overdue(name):
+    # Non-vacuity for `named_not_reporting`.
+    assert "ClaudeTriagePollNotReporting/daniel-box" in SILENT
+    source = SILENT[name]
     target = overdue_alert(source["check"], source["origin"])
     assert inhibited(target, [source, target])
 
 
-def test_an_unpaired_check_overdue_pages_beside_another_checks_not_reporting():
-    source = PAIRS["AideCheckNotReporting/daniel-box"]
-    target = overdue_alert("a-producer-with-no-pair", "daniel-box")
+def test_an_unlisted_check_overdue_pages_beside_another_checks_not_reporting():
+    source = SILENT["CheckNotReporting/daniel-box"]
+    target = overdue_alert("a-producer-no-package-lists", "daniel-box")
     assert not inhibited(target, [source, target])
     assert [r["receiver"] for r in reached(route_tree(), target)] == ["discord"]
 
 
-def test_the_shadow_general_rule_holds_no_page():
-    """`recovery-kit` has no pair, so HostCheckOverdue is the one alert that pages it stale."""
-    source = {
-        "alertname": "CheckNotReporting",
-        "check": "recovery-kit",
-        "origin": "daniel-box",
-        "service": "daniel-box",
-        "severity": "warning",
-        "shadow": "true",
-    }
-    target = overdue_alert("recovery-kit", "daniel-box")
-    escalated = {
-        **target,
-        "alertname": "WarningUnresolved",
-        "escalated_from": OVERDUE,
-        "severity": "critical",
-        "service": "alert-escalation",
-    }
-    assert not inhibited(target, [source, target])
-    assert not inhibited(escalated, [source, escalated])
-    pair = {**source, "alertname": "RecoveryKitNotReporting"}
-    assert inhibited(target, [pair, target])
-    assert inhibited(escalated, [pair, escalated])
-
-
 def test_the_same_check_overdue_on_another_origin_still_pages():
-    source = PAIRS["AideCheckNotReporting/daniel-box"]
-    target = overdue_alert("aide-check", "daniel-server")
+    source = SILENT["CheckNotReporting/daniel-box"]
+    target = overdue_alert("ucf-dist", "daniel-server")
     assert not inhibited(target, [source, target])
     assert BLACKHOLE not in [r["receiver"] for r in reached(route_tree(), target)]
 
 
-def test_host_check_overdue_holds_past_a_cross_group_pairs_first_evaluation():
-    # A pair in another rule group starts firing up to one evaluation interval (Prometheus's
+def test_host_check_overdue_holds_past_another_groups_first_evaluation():
+    # CheckNotReporting is in another rule group, so it starts firing up to one evaluation interval (Prometheus's
     # default 1m; prometheus.yml.j2 sets none) after HostCheckOverdue crosses. The hold must
     # outlast that, or the target's page flushes before the inhibit's source exists.
     assert {r["labels"]["service"]: r.get("for") for r in overdue_rules()} == {

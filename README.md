@@ -134,8 +134,8 @@ that no package can do is verified by
 - **Backups** — Longhorn takes scheduled volume backups to **Backblaze B2**; the per-volume
   tier (daily / weekly / no-backup) and its rationale are in
   [`docs/adr/background/longhorn-backup-tiering.md`](docs/adr/background/longhorn-backup-tiering.md). Recovery procedure:
-  [`docs/recovery/longhorn-disaster-recovery.md`](docs/recovery/longhorn-disaster-recovery.md). The Pi's own
-  data is covered by `pi-peer-backup`. **Kopia is retired** (2026-08-13; repo deleted
+  [`docs/recovery/longhorn-disaster-recovery.md`](docs/recovery/longhorn-disaster-recovery.md). The Pi holds
+  no data that needs a backup. **Kopia is retired** (2026-08-13; repo deleted
   2026-08-14) — [`docs/archive/kopia-disaster-recovery.md`](docs/archive/kopia-disaster-recovery.md) is kept
   only as history.
 - **Updates** — **Renovate** opens PRs for version-pinned images and the pinned `prek.toml`

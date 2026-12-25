@@ -194,7 +194,7 @@ SETUP_UV = Dep(
     "action",
     "github-actions",
 )
-ALPINE_BASE = k8s_base_image("alpine", "pi-peer-backup", tag="3.")
+ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
 BAZARR_BASE = k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr")
 PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
 N8N_BASE = k8s_base_image("n8nio/n8n", "n8n", tag="stable")

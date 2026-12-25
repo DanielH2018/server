@@ -8,237 +8,19 @@
 # *Host-plane pages*, is the runbook for the host-plane rules at the end.
 #
 # Every copy names its host as a literal `service`, because a node is not a workload and so has no
-# workload-service join.
+# workload-service join. The two GitHub rules name `github`.
+#
+# A rule that judges a listed check's verdict is that check's `own_rule` in hosts/components, and
+# expected-checks.yaml pages every other verdict and every silence of a listed check.
 groups:
   - name: host-checks
     rules:
-      - alert: DiskHealthFailed
-        hosts: {component: k3s-host-checks}
-        expr: homelab_check_success{check="disk-health",origin="${host}"} == 0
-        labels:
-          severity: critical
-          service: ${host}
-        annotations:
-          summary: '${host}: the root disk check is red.'
-          description: >-
-            disk-health.sh on ${host} read the root filesystem above its threshold, or df
-            failed. Longhorn stops scheduling replicas on the node at 75%.
-            homelab_disk_root_used_ratio{check="disk-health"} holds the share it read, and the
-            `disk-health` syslog tag holds the run's message.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthfailed
-      # This rule pages a silent cron.
-      #
-      # The first arm catches a file that stopped being refreshed: node_exporter keeps serving
-      # its last timestamp. The second catches a file that is gone, or a series that never
-      # arrived. It is absent_over_time over the deadline, never a bare absent(): Prometheus
-      # marks a target's series stale on every failed scrape and every node-exporter roll, and
-      # a bare absent() would fire at the next evaluation. The `unless` clause leaves a dead
-      # exporter to the bridge's `targets` check, so one dead exporter pages once.
-      #
-      # Both 1500s literals equal the DEADLINE_S that disk-health.sh.j2 renders from
-      # k3s_disk_health_cron_minute. hosts/tests/host_checks/test_rule_deadline_literals.py
-      # pins them to it.
-      - alert: DiskHealthNotReporting
-        hosts: {component: k3s-host-checks}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="disk-health",origin="${host}"} > 1500
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="disk-health",origin="${host}"}[1500s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: critical
-          service: ${host}
-        annotations:
-          summary: '${host}: the root disk check has stopped reporting.'
-          description: >-
-            No disk-health verdict newer than 25 minutes reached Prometheus from ${host}'s
-            textfile collector, so nothing is watching the root disk. Read the `${host} disk
-            health` cron and the `disk-health` syslog tag, then
-            /var/lib/node-exporter-textfile/disk-health.prom on the host.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
-      # The next four rules cover the Artifacts Peer Sync and k3s Telemetry OTLP Door checks.
-      # Both producers are daniel-box crons that write a check file through
-      # homelab-check-lib.sh. Each NotReporting pair mirrors DiskHealthNotReporting, and its two
-      # literals equal the deadline the producer renders from its own cron minute:
-      # hosts/tests/host_checks/test_rule_deadline_literals.py pins them. The rules are `warning`, so
-      # Discord alone. No inhibit: each NotReporting rule carries its own
-      # `unless on (origin) (up{job="node"} == 0)`, and a dead exporter leaves each Failed rule
-      # no series, so `ScrapeTargetDown` is the one page.
-      - alert: ArtifactsSyncFailed
-        hosts: [daniel-box]
-        expr: homelab_check_success{check="sync-artifacts",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the peer artifact sync is failing.'
-          description: >-
-            sync-artifacts.sh has failed a peer for claude_code_artifacts_sync_alert_after_failures
-            consecutive runs, so that peer's artifacts are stale in the browser. Run `journalctl -t
-            sync-artifacts` on ${host} for the peer and its streak, then ssh to the named peer.
-      - alert: ArtifactsSyncNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="sync-artifacts",origin="${host}"} > 900
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="sync-artifacts",origin="${host}"}[900s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the peer artifact sync has stopped reporting.'
-          description: >-
-            No sync-artifacts verdict newer than 15 minutes reached Prometheus from ${host}, so
-            the cron stopped, or a hung run holds its flock. Read the `Sync peer Claude artifacts`
-            cron and `journalctl -t sync-artifacts`, then
-            /var/lib/node-exporter-textfile/sync-artifacts.prom on the host.
-      - alert: OtlpDoorClosed
-        hosts: [daniel-box]
-        expr: homelab_check_success{check="claude-otel-health",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the telemetry OTLP receiver on loopback refuses connections.'
-          description: >-
-            Claude Code cannot export telemetry even with every pod Ready, because the hostPort
-            DNAT is an iptables rule rather than a socket. Check the otel-collector DaemonSet pod
-            on ${host}, then the portmap rule.
-      - alert: OtlpDoorNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-otel-health",origin="${host}"} > 1500
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-otel-health",origin="${host}"}[1500s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the telemetry OTLP-door check has stopped reporting.'
-          description: >-
-            No claude-otel-health verdict newer than 25 minutes reached Prometheus from ${host},
-            so nothing is watching the OTLP door. Read the `Claude Code telemetry health` cron
-            and `journalctl -t claude-otel-health`, then
-            /var/lib/node-exporter-textfile/claude-otel-health.prom on the host.
-      # The guardrail audit: claude-guardrail-audit loads the auditd watches on
-      # Claude Code's guardrail paths every 5 minutes, and its textfile says whether auditd runs
-      # with every watch in place. One pair per host that runs Claude Code. The NotReporting
-      # literals equal the DEADLINE_S the script renders, which
-      # hosts/tests/host_checks/test_rule_deadline_literals.py pins.
-      - alert: ClaudeGuardrailAuditFailed
-        hosts: {component: claude-code}
-        expr: homelab_check_success{check="claude-guardrail-audit",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the audit watches on the Claude Code guardrail paths are not in place.'
-          description: >-
-            claude-guardrail-audit on ${host} ended with status=down: auditd is not running,
-            kernel auditing is off, or a guardrail path has no watch, so guardrail writes leave
-            no audit record. Run `journalctl -t claude-guardrail-audit` on ${host}, then
-            `systemctl status auditd`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditfailed
-      - alert: ClaudeGuardrailAuditNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-guardrail-audit",origin="${host}"} > 900
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-guardrail-audit",origin="${host}"}[900s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the guardrail audit check has stopped reporting.'
-          description: >-
-            No claude-guardrail-audit verdict newer than 15 minutes reached Prometheus from
-            ${host}, so nothing reloads a watch an auditd restart dropped. Read `systemctl
-            status homelab-claude-guardrail-audit.timer` and `journalctl -t
-            claude-guardrail-audit`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditnotreporting
-      - alert: ClaudeGuardrailAckFailed
-        hosts: {component: claude-code}
-        expr: homelab_check_success{check="claude-guardrail-ack",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the guardrail change poster is failing.'
-          description: >-
-            claude-guardrail-ack on ${host} ended with status=down: it could not read a guardrail
-            path, render the dotfiles, or deliver its Discord post. Until it clears, a change
-            to a hook or a settings file reaches nobody. Run `journalctl -t claude-guardrail-ack`
-            on ${host}.
-      - alert: ClaudeGuardrailAckNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-guardrail-ack",origin="${host}"} > 900
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-guardrail-ack",origin="${host}"}[900s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the guardrail change poster has stopped reporting.'
-          description: >-
-            No claude-guardrail-ack verdict newer than 15 minutes reached Prometheus from
-            ${host}, so no guardrail change is being posted. Read `systemctl status
-            homelab-claude-guardrail-ack.timer` and `journalctl -t claude-guardrail-ack`, then
-            /var/lib/node-exporter-textfile/claude-guardrail-ack.prom.
-      - alert: ClaudeDotfilesMirrorFailed
-        hosts: {component: claude-code}
-        expr: homelab_check_success{check="claude-dotfiles-mirror",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the dotfiles root mirror refused a tag or could not fetch.'
-          description: >-
-            claude-dotfiles-mirror on ${host} ended with status=down: it could not fetch the
-            repo, or the newest tag is unsigned, signed by another key, or does not
-            descend from the last verified tag. T2's config stays at the last verified tag. Run
-            `journalctl -t claude-dotfiles-mirror` on ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrorfailed
-      - alert: ClaudeDotfilesMirrorNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-mirror",origin="${host}"} > 2100
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-mirror",origin="${host}"}[2100s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the dotfiles root mirror has stopped reporting.'
-          description: >-
-            No claude-dotfiles-mirror verdict newer than 35 minutes reached Prometheus from
-            ${host}, so no new dotfiles tag is being verified. Read `systemctl status
-            homelab-claude-dotfiles-mirror.timer` and `journalctl -t claude-dotfiles-mirror`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
       # The dotfiles user timers: chezmoi installs them, and each unit's ExecStopPost writes the
       # verdict as check `<unit>@<user>`, one file per user. The `@.+` regex covers a user that
       # appears later, such as the agent user `claude`, and the firing series keeps its `check`
       # label, so the alert names the user.
-      # DECIDED: these checks get no NotReporting pair, and HostCheckOverdue alone pages a stale
-      # verdict. Their deadline lives in the dotfiles units, so no file here renders a literal
-      # that _deadline_rows.py could pin. An absent arm would page on every host before
+      # DECIDED: no host package lists these checks, and HostCheckOverdue alone pages a stale
+      # verdict. A listed check pages once its file is gone, which would page on every host before
       # `chezmoi apply` installs a unit, and on every deliberate disable, because
       # `unit-verdict --clear` deletes the file. A missing file therefore pages nobody.
       # unit-verdict writes homelab_check_exit_status beside the verdict. Exit 1 is a found
@@ -315,87 +97,6 @@ groups:
             {{ $labels.check }} on ${host} wrote verdict 0, so the day's rollup row is missing.
             As the user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
-      # 608400s is a week plus an hour: the timer runs every Monday and 10 minutes after each
-      # activation.
-      - alert: ClaudeWeeklySummaryFailed
-        hosts: [daniel-box]
-        expr: homelab_check_success{check="claude-weekly-summary",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly Claude runs summary did not post, or read a source.'
-          description: >-
-            claude-weekly-summary on ${host} ended with status=down: the Discord post
-            failed, or a source of run records could not be read. A failed post is retried by
-            the next run. Run `journalctl -t claude-weekly-summary` on ${host}.
-      - alert: ClaudeWeeklySummaryNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-weekly-summary",origin="${host}"} > 608400
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-weekly-summary",origin="${host}"}[608400s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly Claude runs summary has stopped reporting.'
-          description: >-
-            No claude-weekly-summary verdict newer than 169 hours from ${host}, so last week's
-            unattended runs were not summarised. Read `systemctl status
-            homelab-claude-weekly-summary.timer` and `journalctl -t claude-weekly-summary`. If
-            you disabled the timer on purpose, delete this rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeweeklysummarynotreporting
-      # 612000s is a week plus two hours. The absent arm carries the 28-day history guard, because no
-      # file exists until the first Sunday after a host's package installs the timer.
-      - alert: ClaudeUpdateFailed
-        hosts: [daniel-box, daniel-server]
-        expr: homelab_check_success{check="claude-update",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly Claude Code update failed.'
-          description: >-
-            claude-update on ${host} ended with status=down: `claude update` failed, ran past its
-            limit, or left a version that does not start. On daniel-server it can also mean
-            no good daniel-box run. Batches keep the version from before the run. Read
-            `journalctl -t claude-update` on ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatefailed
-      - alert: ClaudeUpdateNotReporting
-        hosts: [daniel-box, daniel-server]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"} > 612000
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"}[612000s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="claude-update",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly Claude Code update has stopped reporting.'
-          description: >-
-            No claude-update verdict newer than 170 hours from ${host}, so nothing confirms that
-            its Claude Code is still updated. Read `systemctl status homelab-claude-update.timer`
-            and `journalctl -t claude-update`. If you disabled the timer on purpose, delete this
-            rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeupdatenotreporting
-      # These rules are the pager for the two k3s crons. Each check has the DiskHealth pair:
-      # `Failed` reads the verdict, and `NotReporting` reads the file's age. The deadline
-      # literal in a NotReporting rule equals the DEADLINE_S its producer renders, and
-      # hosts/tests/host_checks/test_rule_deadline_literals.py pins the two together. A daily check
-      # gets a day plus an hour (k3s_daily_check_deadline_s).
-      # The `unless` clause leaves a dead exporter to the bridge's `targets` check.
-      #
       # LonghornBackupHealthFailed fires once per problem class: the producer writes one
       # homelab_check_detail series per class, so a second problem while the check is red opens
       # a second alert. The second arm pages a red verdict that named no class, such as a reader
@@ -422,68 +123,9 @@ groups:
             that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
             docs/recovery/longhorn-disaster-recovery.md after it.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
-      - alert: LonghornBackupHealthNotReporting
-        hosts: {component: k3s-host-checks}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health",origin="${host}"} > 1500
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health",origin="${host}"}[1500s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: critical
-          service: ${host}
-        annotations:
-          summary: '${host}: the longhorn-backup-health check has stopped reporting.'
-          description: >-
-            Read the `longhorn-backup-health` syslog tag on ${host}, then
-            /var/lib/node-exporter-textfile/longhorn-backup-health.prom. No verdict newer than 25
-            minutes reached Prometheus, so nothing watches the Longhorn backup plane.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthnotreporting
-      - alert: EtcdSnapshotOffboxFailed
-        hosts: {component: k3s-host-checks}
-        expr: homelab_check_success{check="etcd-snapshot-offbox",origin="${host}"} == 0
-        labels:
-          severity: critical
-          service: ${host}
-        annotations:
-          summary: '${host}: the cluster-token drift check is red.'
-          description: >-
-            etcd-token-drift.sh on ${host} found the cluster token changed since the off-box copy
-            was stamped, or could not compare the two. `journalctl -t etcd-snapshot-offbox` names
-            which. Read docs/recovery/k3s-etcd-restore.md after it.
-          runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
-      - alert: EtcdSnapshotOffboxNotReporting
-        hosts: {component: k3s-host-checks}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="etcd-snapshot-offbox",origin="${host}"} > 90000
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="etcd-snapshot-offbox",origin="${host}"}[90000s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: critical
-          service: ${host}
-        annotations:
-          summary: '${host}: the etcd-snapshot-offbox check has stopped reporting.'
-          description: >-
-            Read the `etcd-snapshot-offbox` syslog tag on ${host}, then
-            /var/lib/node-exporter-textfile/etcd-snapshot-offbox.prom. No verdict newer than 25
-            hours reached Prometheus, so nothing compares the cluster token with its off-box stamp.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdsnapshotoffboxnotreporting
-      # The weekly AIDE and rkhunter scans run on every host and write a textfile. Each host
-      # gets a Failed and a NotReporting rule for each scan it schedules; daniel-pi schedules no
-      # AIDE scan (integrity_scans_aide_unscheduled_hosts in
-      # hosts/components/integrity-scans/component.yml). A NotReporting rule's two literals
-      # equal the DEADLINE_S its script renders:
-      # hosts/tests/host_checks/test_rule_deadline_literals.py pins them. daniel-pi's rules read
-      # the `node-pi` job. The rules are `warning`, so Discord alone. Each NotReporting rule
-      # fires from its deploy until the scan's first run writes the file, up to a week.
-      # DECIDED: a failed scan holds until someone reviews it by hand, so each Failed rule carries
-      # escalate: "false" and Alertmanager repeats it daily. A NotReporting rule still escalates,
-      # because a scan that stops running holds by no design.
+      # DECIDED: a failed scan holds until someone reviews it by hand, so each of these two rules
+      # carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds
+      # by no design, so CheckNotReporting still escalates.
       - alert: AideCheckFailed
         hosts: {component: aide-scan}
         expr: homelab_check_success{check="aide-check",origin="${host}"} == 0
@@ -499,25 +141,6 @@ groups:
             reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then `sudo systemctl
             start homelab-aide-check.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
-      - alert: AideCheckNotReporting
-        hosts: {component: aide-scan}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="aide-check",origin="${host}"} > 626400
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="aide-check",origin="${host}"}[626400s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly AIDE check has stopped reporting.'
-          description: >-
-            No aide-check verdict newer than 626400s reached Prometheus from ${host}, so
-            nothing confirms the file-integrity scan still runs. Read the `Weekly AIDE file
-            integrity check` cron and `journalctl -t aide-check`, then
-            /var/lib/node-exporter-textfile/aide-check.prom on the host.
       - alert: RkhunterScanFailed
         hosts: {component: integrity-scans}
         expr: homelab_check_success{check="rkhunter-check",origin="${host}"} == 0
@@ -533,154 +156,13 @@ groups:
             /var/log/rkhunter.log and `journalctl -t rkhunter-check` on ${host}, then run `sudo
             systemctl start homelab-rkhunter-check.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
-      - alert: RkhunterScanNotReporting
-        hosts: {component: integrity-scans}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="rkhunter-check",origin="${host}"} > 612000
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="rkhunter-check",origin="${host}"}[612000s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly rkhunter scan has stopped reporting.'
-          description: >-
-            No rkhunter-check verdict newer than 612000s reached Prometheus from ${host}, so
-            nothing confirms the malware scan still runs. Read the `Weekly rkhunter malware
-            scan` cron and `journalctl -t rkhunter-check`, then
-            /var/lib/node-exporter-textfile/rkhunter-check.prom on the host.
-      # The weekly host-maintenance crons: apt autoremove and the dpkg purge on every
-      # host, the firmware update on daniel-box, the one host with fwupd. Each runs through
-      # initial_setup's files/host-maintenance.sh, which writes the check's textfile with
-      # success 0 when the job's command failed. No Healthchecks.io check watches these crons,
-      # so every rule here pages, and none is shadow: a shadow NotReporting source
-      # would still inhibit HostCheckOverdue and leave a stopped cron paging nobody.
-      #
-      # The absent arm differs from DiskHealthNotReporting's. A bare absent_over_time fires for a
-      # series that never existed, and no file exists until each cron's first Sunday run, so it
-      # would page from the Flux apply for up to a week with nothing wrong. The arm therefore
-      # also requires the series within the last 2419200s (28 days, inside Prometheus's 30-day
-      # retention). A file that vanishes after a run pages from its deadline until 28 days after
-      # its last sample; a cron that stops but leaves its file pages through the stale arm for as
-      # long as it stays stopped. Both literals of each NotReporting rule
-      # equal the script's DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins
-      # them to it and the rule set to the hosts that run each cron.
-      - alert: AptAutoremoveFailed
-        hosts: {component: host-maintenance}
-        expr: homelab_check_success{check="apt-autoremove",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly apt autoremove failed.'
-          description: >-
-            host-maintenance.sh apt-autoremove on ${host} wrote success 0: apt-get autoremove exited non-zero. Read
-            `journalctl -t apt-autoremove` on ${host} for the command's output.
-      - alert: AptAutoremoveNotReporting
-        hosts: {component: host-maintenance}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="apt-autoremove",origin="${host}"} > 612000
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="apt-autoremove",origin="${host}"}[612000s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="apt-autoremove",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly apt autoremove has stopped reporting.'
-          description: >-
-            No apt-autoremove verdict newer than 612000s reached Prometheus from ${host}, so
-            nothing confirms the weekly apt autoremove still runs. Read the `Weekly apt
-            autoremove` cron and `journalctl -t apt-autoremove`, then
-            /var/lib/node-exporter-textfile/apt-autoremove.prom on the host.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aptautoremovenotreporting
-      - alert: DpkgPurgeFailed
-        hosts: {component: host-maintenance}
-        expr: homelab_check_success{check="dpkg-purge",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly dpkg purge of orphaned configs failed.'
-          description: >-
-            host-maintenance.sh dpkg-purge on ${host} wrote success 0: the dpkg purge of removed packages' configs exited non-zero. Read
-            `journalctl -t dpkg-purge` on ${host} for the command's output.
-      - alert: DpkgPurgeNotReporting
-        hosts: {component: host-maintenance}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="dpkg-purge",origin="${host}"} > 612000
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="dpkg-purge",origin="${host}"}[612000s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="dpkg-purge",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly dpkg purge of orphaned configs has stopped reporting.'
-          description: >-
-            No dpkg-purge verdict newer than 612000s reached Prometheus from ${host}, so
-            nothing confirms the weekly dpkg purge still runs. Read the `Weekly dpkg purge
-            orphaned configs` cron in root's crontab and `journalctl -t dpkg-purge`, then
-            /var/lib/node-exporter-textfile/dpkg-purge.prom on the host.
-      - alert: FirmwareUpdateFailed
-        hosts: [daniel-box]
-        expr: homelab_check_success{check="firmware-update",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly firmware update failed.'
-          description: >-
-            host-maintenance.sh firmware-update on ${host} wrote success 0: fwupdmgr update exited with an error rather than 0 or 2 (nothing to update). Read
-            `journalctl -t fwupd-auto` on ${host} for the command's output.
-      - alert: FirmwareUpdateNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="firmware-update",origin="${host}"} > 612000
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="firmware-update",origin="${host}"}[612000s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="firmware-update",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the weekly firmware update has stopped reporting.'
-          description: >-
-            No firmware-update verdict newer than 612000s reached Prometheus from ${host}, so
-            nothing confirms the weekly firmware update still runs. Read the `Weekly firmware
-            update` cron in root's crontab and `journalctl -t fwupd-auto`, then
-            /var/lib/node-exporter-textfile/firmware-update.prom on the host.
       # The failed-unit check: systemd-units-check.sh in the host-maintenance component
       # counts the failed system units every 5 minutes on every host. node-exporter runs without
       # --collector.systemd, so this is the one rule that sees a unit with no OnFailure= hook and
       # no verdict of its own. The 10m `for` spans two runs, so a unit that fails and is restarted
       # or reset between them stays quiet. SystemdUnitsFailed fires once per failed unit, so an
       # Alertmanager inhibit can let a unit's own alert, such as AideCheckFailed, hold it. Its
-      # second arm covers a failed check that named no unit. The NotReporting absent arm carries
-      # the same 28-day history guard as the weekly jobs above, because no file exists until a
-      # host's package installs the timer, and the Pi updates once a day. Both 900s literals equal the script's
-      # DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins them to it.
+      # second arm covers a failed check that named no unit.
       - alert: SystemdUnitsFailed
         hosts: {component: host-maintenance}
         expr: |
@@ -705,74 +187,7 @@ groups:
             summary that names no unit means the check named none, so run `systemctl --failed` on
             ${host}.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
-      - alert: SystemdUnitsNotReporting
-        hosts: {component: host-maintenance}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="systemd-units",origin="${host}"} > 900
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="systemd-units",origin="${host}"}[900s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="systemd-units",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the failed-unit check has stopped reporting.'
-          description: >-
-            No systemd-units verdict newer than 900s reached Prometheus from ${host}, so
-            nothing is counting its failed units. Read `systemctl status
-            homelab-systemd-units.timer` and `journalctl -t systemd-units` on ${host}, then
-            /var/lib/node-exporter-textfile/systemd-units.prom.
-      # The pending-config check: ucf-dist-check.sh in the host-maintenance component counts the
-      # *.ucf-dist and *.dpkg-dist copies under /etc every hour, and writes success 0 once one is
-      # older than a day. The day's grace lives in the script, so the rule needs no `for`. The
-      # NotReporting absent arm carries the same 28-day history guard as the weekly jobs above. Both 10800s
-      # literals equal the script's DEADLINE_S, and hosts/tests/host_checks/test_rule_deadline_literals.py pins
-      # them to it.
-      - alert: UcfDistPending
-        hosts: {component: host-maintenance}
-        expr: |
-          homelab_check_success{check="ucf-dist",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: a new package config copy (*-dist) has waited more than a day.'
-          description: >-
-            An upgrade kept a locally edited config file and left the package's new version
-            beside it. Run `journalctl -t ucf-dist` on ${host} for the paths, then merge or
-            replace each file and delete its dist copy; the runbook has the steps.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ucfdistpending
-      - alert: UcfDistNotReporting
-        hosts: {component: host-maintenance}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="ucf-dist",origin="${host}"} > 10800
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="ucf-dist",origin="${host}"}[10800s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="ucf-dist",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the pending-config check has stopped reporting.'
-          description: >-
-            No ucf-dist verdict newer than 10800s reached Prometheus from ${host}, so nothing
-            is counting its pending *.ucf-dist and *.dpkg-dist copies. Read `systemctl status
-            homelab-ucf-dist.timer` and `journalctl -t ucf-dist` on ${host}, then
-            /var/lib/node-exporter-textfile/ucf-dist.prom.
-      # The 15m `for` covers a k3s restart, which drops the lock until kubelet starts; the 900s
-      # literals equal the script's DEADLINE_S (test_rule_deadline_literals.py).
+      # The 15m `for` covers a k3s restart, which drops the lock until kubelet starts.
       - alert: KubeletShutdownLockMissing
         hosts: {job: node}
         expr: |
@@ -791,51 +206,24 @@ groups:
             manager" and the logind value it names, then restart the node's k3s unit
             (k3s or k3s-agent).
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlockmissing
-      - alert: KubeletShutdownLockNotReporting
-        hosts: {job: node}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock",origin="${host}"} > 900
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock",origin="${host}"}[900s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the kubelet shutdown-lock check has stopped reporting.'
-          description: >-
-            No kubelet-shutdown-lock verdict newer than 900s reached Prometheus from ${host},
-            so nothing reads kubelet's shutdown lock. Read `systemctl status
-            homelab-kubelet-shutdown-lock.timer` and `journalctl -t kubelet-shutdown-lock` on
-            ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlocknotreporting
       # The catch-all deadman, one rule per host so `service` stays a literal. It reads
-      # each check's own homelab_check_deadline_seconds, so a producer that writes the textfile
-      # is covered the day it ships, before anyone writes its NotReporting pair. It is the
-      # backstop, never the rule a check relies on, for two reasons the per-check literals keep:
-      # it cannot carry an absent_over_time arm, because only a check's name says which series
-      # should exist, and a file that loses its deadline series silently drops out of it, which
-      # is why each pair carries the deadline as a literal. Both sides
+      # each check's own homelab_check_deadline_seconds, so it covers a producer that no host
+      # package lists, such as a dotfiles user timer. It is the backstop, never the rule a check
+      # relies on: only the list says which series should exist, so this rule cannot see a file
+      # that is gone, and a file that loses its deadline series silently drops out of it. Both sides
       # are restricted to the node jobs, because the pod exporters' rules in pods.yaml and
-      # pod-producers.yaml already compare against the deadline. It fires beside every per-check
-      # NotReporting rule's stale arm, at the same threshold, so an Alertmanager inhibit keyed on
-      # `check` and `origin` (templates/config/alertmanager.yml.j2) mutes it wherever a pair exists. It
-      # pages alone only for a producer with no pair, and so it carries no `shadow`.
-      # The `for: 2m` lets the pair fire first. Most pairs sit in another group, which Prometheus
-      # evaluates at its own offset inside the evaluation interval, so a pair can start up to
+      # pod-producers.yaml already compare against the deadline. It fires beside a
+      # `*NotReporting` rule at the same threshold, so an Alertmanager inhibit keyed on
+      # `check` and `origin` (templates/config/alertmanager.yml.j2) mutes it there.
+      # The `for: 2m` lets the other rule fire first. It can sit in another group, which Prometheus
+      # evaluates at its own offset inside the evaluation interval, so it can start up to
       # one interval after this rule crosses. Without the hold, this rule's page would flush after
-      # group_wait, before the inhibit's source exists. A pair with a `for:` longer than this
+      # group_wait, before the inhibit's source exists. A rule with a `for:` longer than this
       # hold is still pending then, and Prometheus sends no pending alert, so this rule skips a
-      # check whose pair is pending and fires 2m after the pair does, by when the pair holds it.
+      # check whose other rule is pending and fires 2m after it does, by when that rule holds it.
       # A producer switched off on purpose writes homelab_check_disarmed{check="<name>"} 1 (the
-      # renovate_agent role does), and this rule skips that check, because its pair goes quiet
-      # on the same marker and so leaves no inhibit source.
+      # renovate-agent component does), and this rule skips that check, because the package then
+      # stops listing it and so leaves no inhibit source.
       - alert: HostCheckOverdue
         hosts: all
         expr: |
@@ -920,111 +308,6 @@ groups:
             No iscsi-sessions verdict newer than 5 minutes reached Prometheus from ${host}'s
             textfile collector, so nothing is watching the node's iSCSI sessions. Read the
             log of the node-exporter pod's `iscsi-sessions` container on ${host}.
-      # The file only says success 1 (ExecStartPost= runs after a clean ExecStart=), so no Failed
-      # twin:
-      # OnFailure= pages a crash, NotReporting a stopped timer.
-      # Selectors name the hosts whose inventory arms the timer
-      # (test_rule_deadline_literals.py);
-      # disabling a timer fires its rule, so narrow the selector in the same PR.
-      - alert: ClaudeCloneSyncNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-clone-sync",origin="${host}"} > 2100
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-clone-sync",origin="${host}"}[2100s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the agent clone sync has stopped reporting.'
-          description: >-
-            No claude-clone-sync verdict newer than 2100s from ${host}, so the agent's clone
-            fast-forward has not completed a clean run. Read `systemctl status
-            claude-clone-sync.timer` and `journalctl -u claude-clone-sync`. If you disabled the
-            timer on purpose, delete this rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeclonesyncnotreporting
-      - alert: ClaudeWorktreeSweepNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-worktree-sweep",origin="${host}"} > 1213500
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-worktree-sweep",origin="${host}"}[1213500s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the agent worktree sweep has stopped reporting.'
-          description: >-
-            No claude-worktree-sweep verdict newer than 1213500s from ${host}, so the agent's
-            weekly worktree sweep has not completed a clean run. Read `journalctl -u
-            homelab-claude-worktree-sweep`. If you disabled the timer on purpose, delete this
-            rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeworktreesweepnotreporting
-      - alert: ClaudeDotfilesSyncNotReporting
-        hosts: {component: claude-code}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-sync",origin="${host}"} > 2100
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-dotfiles-sync",origin="${host}"}[2100s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the agent dotfiles sync has stopped reporting.'
-          description: >-
-            No claude-dotfiles-sync verdict newer than 2100s from ${host}, so the agent's
-            dotfiles apply has not completed a clean run. Read `systemctl status
-            claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`. If you
-            disabled the timer on purpose, delete this rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilessyncnotreporting
-      - alert: ClaudeMemorySyncNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-memory-sync",origin="${host}"} > 2100
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-memory-sync",origin="${host}"}[2100s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the Claude memory sync has stopped reporting.'
-          description: >-
-            No claude-memory-sync verdict newer than 2100s from ${host}, so the memory store
-            copy to daniel-server has not completed a clean run. Read `systemctl status
-            homelab-claude-memory-sync.timer` and `journalctl -u homelab-claude-memory-sync`. An
-            empty MEMORY.md also skips the run.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudememorysyncnotreporting
-      - alert: ClaudeConfigRenderNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-config-render",origin="${host}"} > 2700
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-config-render",origin="${host}"}[2700s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the unattended sessions'' config render has stopped reporting.'
-          description: >-
-            No claude-config-render verdict newer than 2700s from ${host}, so the triage and
-            Renovate sessions keep reading the last published settings. Read `systemctl status
-            homelab-claude-config-render.timer` and `journalctl -t claude-config-render`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeconfigrendernotreporting
       # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
       # its SystemdUnitsFailed, carrying paged_by="homelab-alert", inhibits this rule on the same
       # origin (templates/config/alertmanager.yml.j2). The `for: 7m` lets that source fire first at every
@@ -1072,27 +355,6 @@ groups:
             its state and why it stopped, such as a spent Claude limit, a failed login or the
             daily cap. Fix that, then start a drill: a run that ends in a diagnosis clears this.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagenotdiagnosing
-      - alert: ClaudeFanoutLanderNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-fanout-server-lander",origin="${host}"} > 3300
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-fanout-server-lander",origin="${host}"}[3300s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the fan-out server lander has stopped reporting.'
-          description: >-
-            No claude-fanout-server-lander verdict newer than 3300s from ${host}, so the lander
-            has not completed a clean run. Read `systemctl status
-            homelab-claude-fanout-server-lander.timer` and `journalctl -u
-            homelab-claude-fanout-server-lander`. If you disabled the timer on purpose, delete
-            this rule.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudefanoutlandernotreporting
       # `notify.py` starts no page for a needs-input batch this gauge counts, so this rule is that
       # batch's only page (scripts/dev/fanout_lib/notify.py:gauge_counts). The age runs from the
       # save time of the batch's review record, and a lander pass refreshes it every 10 minutes.
@@ -1110,27 +372,6 @@ groups:
             ~/.local/state/fanout-server-lander/operator-waits.json with reason needs-input and no
             until name the PRs. Finish or close each one.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#fanoutbatchneedsinput
-      - alert: ClaudePipelineTimelineNotReporting
-        hosts: [daniel-box]
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="claude-pipeline-timeline",origin="${host}"} > 174900
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="claude-pipeline-timeline",origin="${host}"}[174900s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the pipeline timeline snapshot has stopped reporting.'
-          description: >-
-            No claude-pipeline-timeline verdict newer than 174900s from ${host}, so the PR
-            timeline snapshot is not running, and the journal inputs it saves rotate after
-            about ten days. Read `systemctl status
-            homelab-claude-pipeline-timeline.timer` and `journalctl -u
-            homelab-claude-pipeline-timeline`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudepipelinetimelinenotreporting
       # Each such node falls back to WiFi when the link drops, so nothing else reports it; the
       # carrier arm catches a pulled cable, the `up` arm an administratively-down link.
       # Critical: the node still serves Longhorn replicas, and the other node's engines time out on
@@ -1156,8 +397,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredlinkdown
       # Catches the blackhole WiredLinkDown cannot see: carrier stays up while the gateway gets no
       # frame. The `unless` leaves a down link to WiredLinkDown.
-      # The 3m hold is short because the verdict arrives only while scrapes work; the 180s literals
-      # equal DEADLINE_S (test_rule_deadline_literals.py).
+      # The 3m hold is short because the verdict arrives only while scrapes work.
       - alert: WiredGatewayUnreachable
         hosts: {host_var: k3s_node_static_link}
         expr: |
@@ -1181,66 +421,6 @@ groups:
             while the link keeps carrier, and the wired route still wins, so ${host} is
             offline. Read `journalctl -k -g ${k3s_node_static_link}` on ${host}.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
-      - alert: WiredGatewayCheckNotReporting
-        hosts: {host_var: k3s_node_static_link}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="wired-gateway",origin="${host}"} > 180
-            or
-              (
-                  absent_over_time(homelab_check_last_run_timestamp_seconds{check="wired-gateway",origin="${host}"}[180s])
-                and on ()
-                  present_over_time(homelab_check_last_run_timestamp_seconds{check="wired-gateway",origin="${host}"}[2419200s])
-              )
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the wired gateway check has stopped reporting.'
-          description: >-
-            No wired-gateway verdict newer than 180s reached Prometheus from ${host}, so
-            nothing reads whether the gateway answers over ${k3s_node_static_link}. Read
-            `systemctl status homelab-wired-gateway.timer` and `journalctl -t wired-gateway`
-            on ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewaychecknotreporting
-      # checkout-sync fast-forwards the primary checkout of each host whose package lists the
-      # component. The deadline literals equal hosts/lib/checkout_sync.py:DEADLINE_S, which
-      # hosts/tests/host_checks/test_rule_deadline_literals.py pins.
-      - alert: CheckoutSyncFailed
-        hosts: {component: checkout-sync}
-        expr: homelab_check_success{check="checkout-sync",origin="${host}"} == 0
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the primary checkout sync is refusing to fast-forward.'
-          description: >-
-            homelab-checkout-sync on ${host} refused its last run, so the primary checkout is
-            not following master. The homelab_checkout_sync_refused metric names the reason; a
-            dirty tree, an untracked file included, is the usual one. Read
-            `journalctl -t homelab-checkout-sync` on ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncfailed
-      - alert: CheckoutSyncNotReporting
-        hosts: {component: checkout-sync}
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="checkout-sync",origin="${host}"} > 7200
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="checkout-sync",origin="${host}"}[7200s])
-          )
-          unless on (origin) (up{job="${job}"} == 0)
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the primary checkout sync has stopped reporting.'
-          description: >-
-            No checkout-sync verdict newer than 2 hours reached Prometheus from ${host}, so
-            nothing confirms the primary checkout follows master. A fetch that keeps failing writes
-            no verdict. Read `journalctl -t homelab-checkout-sync` on ${host}.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
       # One copy per host so `service` stays a literal. Reconcile writes 0 on every run while the
       # host holds, so this pages a hold standing 15 minutes, not one failed run.
       - alert: HostReconcileFailed
@@ -1305,3 +485,159 @@ groups:
             ${host}. No homelab-updater run there has succeeded in ${limit}, or its exporter is up
             and serves no success timestamp. The runbook lists what leaves it stale.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+      # The daniel-pi verdicts that need a hold, each the `own_rule` of its check.
+      # `for` outlasts the stop an initial_setup apply holds on purpose; wd_keepalive keeps the
+      # watchdog meanwhile.
+      - alert: PiWatchdogFailed
+        hosts: [daniel-pi]
+        expr: homelab_check_success{check="pi-watchdog-health",origin="daniel-pi"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: watchdog.service is not active.'
+          description: >-
+            watchdog.service on daniel-pi has not been active for 30 minutes, so only
+            wd_keepalive can feed the hardware watchdog, and its start can fail.
+            Run `sudo systemctl start watchdog` on daniel-pi.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
+      # A suspended auditd keeps its unit active, so the producer reads audit.log's age. `for`
+      # outlasts a boot:
+      # log2ram restores the log with its old mtime and the Pi has no clock until NTP answers.
+      - alert: PiAuditFailed
+        hosts: [daniel-pi]
+        expr: homelab_check_success{check="pi-audit-health",origin="daniel-pi"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: auditd is not writing its log.'
+          description: >-
+            pi-audit-health on daniel-pi has read status=down for 30 minutes: auditd.service is not
+            active, or /var/log/audit/audit.log has had no write for an hour. Read
+            `df -m /var/log` on daniel-pi, then run `sudo systemctl restart auditd`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
+      # `for` spans two runs of the check, so a restart of the VPN between them pages nobody.
+      - alert: PiWireguardFailed
+        hosts: [daniel-pi]
+        expr: homelab_check_success{check="pi-wireguard",origin="daniel-pi"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: the backup VPN is not running, or not on its own config.'
+          description: >-
+            wg0 on daniel-pi is missing, or its key, port or device list differs from the config,
+            so nobody can reach the LAN when the cluster's VPN is down. Run
+            `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
+            homelab-wireguard.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwireguardfailed
+      # `for` outlasts an address that is not in the Pi's neighbour table yet after an install.
+      - alert: PiPowerWakeFailed
+        hosts: [daniel-pi]
+        expr: homelab_check_success{check="pi-power-wake",origin="daniel-pi"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: a server stays off after a power cut until someone turns it on.'
+          description: >-
+            pi-power-wake on daniel-pi cannot do its job, or did it and a server is still off. It holds
+            no hardware address, sent wakes that failed, or the device that shows mains is silent for
+            a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
+      - alert: PiPowerWakeHeld
+        hosts: [daniel-pi]
+        expr: time() - (homelab_power_wake_held_since_timestamp_seconds{origin="daniel-pi"} > 0) > 86400
+        labels:
+          severity: warning
+          service: daniel-pi
+        annotations:
+          summary: 'daniel-pi: waking the servers has been on hold for a day.'
+          description: >-
+            /var/lib/pi-power-wake/do-not-wake was set more than a day ago, so the servers stay off
+            after a power cut. Once the planned work is over, run
+            `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakeheld
+      # A session a day, so 14 is two weeks. A skipped tick counts for nothing. A disarmed agent runs
+      # no session, so the gauge it left behind is quiet.
+      - alert: RenovateAgentLandsNothing
+        hosts: [daniel-box]
+        expr: |
+          homelab_renovate_agent_unlanded_sessions{origin="daniel-box"} >= 14
+          unless on (origin) (homelab_check_disarmed{check="renovate-agent",origin="daniel-box"} == 1)
+        labels:
+          severity: warning
+          service: daniel-box
+          escalate: 'false'
+        annotations:
+          summary: 'daniel-box: the renovate agent keeps running and lands no PR.'
+          description: >-
+            The newest {{ $value }} renovate agent sessions in a row landed no PR. Each run's Discord
+            digest says why every nomination failed. Fix that cause; the next PR the agent lands clears
+            this.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovateagentlandsnothing
+      # DECIDED: `service` names the thing checked, not the host that runs the check (operator,
+      # 2026-10-23; the same ruling as bridge-exporter.yaml's). The GitHub verdicts below are
+      # about the repository's settings and the Renovate ones about an app on it, so all carry
+      # `service: github`. A check that stops reporting
+      # is a fault of daniel-box's timer, so CheckNotReporting names the host.
+      - alert: GitHubRulesetDrift
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="github-ruleset-drift",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: 'github: the live rulesets no longer match the values the repo declares.'
+          description: >-
+            github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not public,
+            a ruleset differs from the github-checks defaults, or GitHub could not be read. The
+            `github-ruleset-drift` syslog tag names the ruleset and the property. Revert an
+            accidental change, otherwise update the defaults.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
+      - alert: GitHubInteractionLimitNotArmed
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="github-interaction-limit",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: "github: the repo's interaction limit was not re-armed."
+          description: >-
+            github-interaction-limit.sh on daniel-box ended with status=down: gh is not logged in
+            for the deploy user, the PUT failed, or the readback did not match the declared
+            limit. Run `gh auth status` as the deploy user, then check the limit in the repo
+            settings.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubinteractionlimitnotarmed
+      - alert: RenovateStopped
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="renovate-running",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: "github: Renovate has stopped, so no dependency update is proposed."
+          description: >-
+            Renovate's Dependency Dashboard issue is missing, or nothing has updated it for more
+            than 8 days. Renovate rewrites it on every run, so updates, security fixes included,
+            have stopped with no other sign. Read `journalctl -u homelab-renovate-dashboard` on
+            daniel-box, then Renovate's own log.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatestopped
+      - alert: RenovateLookupsFailing
+        hosts: [daniel-box]
+        expr: homelab_check_success{check="renovate-lookups",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: github
+        annotations:
+          summary: "github: Renovate has been unable to look up a dependency for 48 hours."
+          description: >-
+            The dependency gets no update and no PR until the lookup works. The check is also down
+            when the Dependency Dashboard has a layout it cannot read. Read
+            `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing

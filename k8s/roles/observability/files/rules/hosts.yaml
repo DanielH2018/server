@@ -273,7 +273,7 @@ groups:
         crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
-      node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*"}
+      node_hwmon_temp_celsius{origin="daniel-server", chip!~".*nvme_.*|thermal_thermal_zone0"}
       >=
         (
             (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-server"} > 20) <= 150))

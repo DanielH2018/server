@@ -22,7 +22,7 @@ SupplementaryGroups=adm
 # Not `test -r`: uutils' test ignores the journal's ACL.
 ExecStartPre=/usr/bin/head -c0 /var/log/journal/%m/system.journal
 ExecStart=/usr/bin/journalctl -b -p warning -q --no-pager -o short-iso --cursor-file=/run/pi-journal-warnings/cursor
-# Writes the heartbeat PiJournalWarningsNotReporting reads, so a stopped timer pages. It prints
+# Writes the heartbeat CheckNotReporting reads, so a stopped timer pages. It prints
 # nothing to stdout, which StandardOutput= would append to journal.log.
 ExecStartPost=/usr/lib/homelab/pi-journal-warnings-health
 StandardOutput=append:/var/log/pi-health/journal.log

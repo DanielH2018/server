@@ -3,14 +3,20 @@
 A `component.yml` names each check its timers run::
 
     checks:
-      apt-autoremove: {timer: homelab-apt-autoremove.timer}
-      disk-health: {timer: homelab-disk-health.timer, severity: critical}
-      systemd-units: {timer: homelab-systemd-units.timer, own_rule: SystemdUnitsFailed}
+      disk-health:
+        timer: homelab-disk-health.timer
+        severity: critical
+        about: Watches the root disk. Down means its use is over the threshold or df failed.
+      systemd-units:
+        timer: homelab-systemd-units.timer
+        own_rule: SystemdUnitsFailed
+        about: Counts the host's failed systemd units.
 
 `timer` is a key of the component's own `enable:` map. A check is expected on a host exactly when
 the host's package enables that timer, so an entry carries no `when:`. `severity` is `warning`
 unless it says `critical`. `own_rule` names the alert that judges the check's verdict in place of
-`CheckFailed`; `CheckNotReporting` still covers the check.
+`CheckFailed`; `CheckNotReporting` still covers the check. `about` is one line of at most
+`ABOUT_CAP` characters that both alerts print: what the check does, and what a down verdict means.
 
 An entry may also own what its timer and script need, `on_calendar` and `deadline_s`. The
 component's templates read them as `checks["<check>"].on_calendar` and `.deadline_s`.
@@ -20,7 +26,8 @@ names. The render fails when they do not name the check, do not hold exactly one
 not carry the `on_calendar` or `deadline_s` the entry gives.
 
 The list ships as a static textfile. It never comes from the result files, because a missing
-result file would then remove its own expectation.
+result file would then remove its own expectation. `about` and the timer's unit travel on a
+second series, because a label of the first becomes a label of the alert.
 """
 
 import dataclasses
@@ -33,11 +40,15 @@ from renderer.renderer_lib.host_package import Check, Package
 
 CHECK_LIST = "/var/lib/node-exporter-textfile/homelab-expected-checks.prom"
 SERIES = "homelab_check_expected_deadline_seconds"
+INFO = "homelab_check_info"
 SEVERITIES = ("warning", "critical")
+# What the two alerts' descriptions leave for it under their own cap.
+ABOUT_CAP = 150
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _ALERT = re.compile(r"[A-Z][A-Za-z0-9]*")
 _PATH = re.compile(r"/[\w./@-]+")
+_ABOUT = re.compile(rf'[^"\\\n]{{1,{ABOUT_CAP}}}')
 _DEADLINES = (
     r"^\s*(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
     r'"deadline_s":\s*(\d+)',
@@ -60,7 +71,8 @@ def add_checks(package: Package, directory: Path, spec: dict) -> None:
         if check is None:
             raise RenderRefused(
                 f"{directory}: checks entry {name!r}: {entry!r} is not a check name mapped "
-                f"to {{timer, severity: {' | '.join(SEVERITIES)}, own_rule: <alert>, "
+                f"to {{timer, about: <up to {ABOUT_CAP} characters>, "
+                f"severity: {' | '.join(SEVERITIES)}, own_rule: <alert>, "
                 "on_calendar: <text>, deadline_s: <seconds>}"
             )
         if check.timer not in (spec.get("enable") or {}):
@@ -77,13 +89,15 @@ def add_checks(package: Package, directory: Path, spec: dict) -> None:
 
 def _parse(entry: object) -> Check | None:
     """`entry` as a `Check`, or None when a key or a value is not one the map takes."""
-    if not isinstance(entry, dict) or "timer" not in entry:
+    if not isinstance(entry, dict) or not {"timer", "about"} <= set(entry):
         return None
     if set(entry) - {field.name for field in dataclasses.fields(Check)}:
         return None
     check = Check(**entry)
     valid = (
         isinstance(check.timer, str)
+        and isinstance(check.about, str)
+        and _ABOUT.fullmatch(check.about) is not None
         and check.severity in SEVERITIES
         and (check.own_rule is None or _ALERT.fullmatch(str(check.own_rule)))
         and (check.on_calendar is None or isinstance(check.on_calendar, str))
@@ -157,11 +171,22 @@ def add_check_list(package: Package) -> None:
         f"# HELP {SERIES} Deadline of a check the host package expects to report.",
         f"# TYPE {SERIES} gauge",
     ]
+    info = [
+        f"# HELP {INFO} The unit that runs a check, and what the check is about.",
+        f"# TYPE {INFO} gauge",
+    ]
     for check, entry in sorted(package.checks.items()):
         labels = {"check": check, "severity": entry.severity}
         if entry.own_rule:
             labels["own_rule"] = entry.own_rule
-        rendered = ",".join(f'{name}="{value}"' for name, value in labels.items())
-        seconds = deadline(package, check, entry)
-        lines.append(f"{SERIES}{{{rendered}}} {seconds}")
-    package.files[CHECK_LIST] = (("\n".join(lines) + "\n").encode(), 0o644)
+        lines.append(_sample(SERIES, labels, deadline(package, check, entry)))
+        unit = entry.timer.removesuffix(".timer")
+        info.append(
+            _sample(INFO, {"check": check, "unit": unit, "about": entry.about}, 1)
+        )
+    package.files[CHECK_LIST] = (("\n".join(lines + info) + "\n").encode(), 0o644)
+
+
+def _sample(series: str, labels: dict[str, str], value: int) -> str:
+    rendered = ",".join(f'{name}="{text}"' for name, text in labels.items())
+    return f"{series}{{{rendered}}} {value}"

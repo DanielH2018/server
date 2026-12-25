@@ -45,7 +45,7 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
   version to pin. A bare floating tag with no digest is a real finding.
 - **Secret rotation:** `scripts/secrets_mgmt/secret_rotation.py` (sync/audit/record/consumers) + `secrets/secret_rotation.yml`
   (plaintext registry: names/tiers/dates, no values) + a daily audit timer
-  (`hosts/components/secret-rotation/`) whose textfile verdict `SecretRotationAuditFailed` pages.
+  (`hosts/components/secret-rotation/`) whose textfile verdict `CheckFailed` pages.
 
 ## Tools (read-only)
 - `Read`/`Grep` the workflow, `prek.toml`, `renovate.json`, `scripts/deploy_tools/promote.py` and `land.sh` + CLAUDE.md.

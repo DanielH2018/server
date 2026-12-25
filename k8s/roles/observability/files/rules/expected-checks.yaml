@@ -21,13 +21,12 @@ groups:
     labels:
       severity: critical
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: 'daniel-box: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-box is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-box.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
@@ -38,13 +37,12 @@ groups:
     labels:
       severity: warning
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: 'daniel-box: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-box is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-box.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
@@ -55,13 +53,12 @@ groups:
     labels:
       severity: critical
       service: daniel-pi
-      shadow: 'true'
     annotations:
       summary: 'daniel-pi: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-pi is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-pi.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
@@ -72,13 +69,12 @@ groups:
     labels:
       severity: warning
       service: daniel-pi
-      shadow: 'true'
     annotations:
       summary: 'daniel-pi: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-pi is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-pi.{{ end
+        }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
@@ -89,13 +85,13 @@ groups:
     labels:
       severity: critical
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: 'daniel-server: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-server is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-server.{{
+        end }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end
+        }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckFailed
@@ -106,13 +102,13 @@ groups:
     labels:
       severity: warning
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: 'daniel-server: the {{ $labels.check }} check failed.'
       description: >-
-        The last verdict of {{ $labels.check }} on daniel-server is down. Its result file is /var/lib/node-exporter-textfile/{{
-        $labels.check }}.prom, and the journal of the timer that hosts/components names for it under `checks:`
-        holds the run.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on daniel-server.{{
+        end }}{{ else }}Its last verdict is down. `checks:` in hosts/components names its timer.{{ end
+        }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -145,13 +141,13 @@ groups:
     labels:
       severity: critical
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: 'daniel-box: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-box has written no verdict within its deadline, or its result file
-        lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -184,13 +180,13 @@ groups:
     labels:
       severity: warning
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: 'daniel-box: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-box has written no verdict within its deadline, or its result file
-        lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-box'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -223,13 +219,13 @@ groups:
     labels:
       severity: critical
       service: daniel-pi
-      shadow: 'true'
     annotations:
       summary: 'daniel-pi: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-pi has written no verdict within its deadline, or its result file
-        lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -262,13 +258,13 @@ groups:
     labels:
       severity: warning
       service: daniel-pi
-      shadow: 'true'
     annotations:
       summary: 'daniel-pi: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-pi has written no verdict within its deadline, or its result file
-        lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-pi'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -301,13 +297,13 @@ groups:
     labels:
       severity: critical
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: 'daniel-server: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-server has written no verdict within its deadline, or its result
-        file lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
   - alert: CheckNotReporting
@@ -340,12 +336,12 @@ groups:
     labels:
       severity: warning
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: 'daniel-server: the {{ $labels.check }} check is not reporting.'
       description: >-
-        {{ $labels.check }} on daniel-server has written no verdict within its deadline, or its result
-        file lost its verdict or its deadline. Read `systemctl status` of the timer `checks:` in hosts/components
-        names for it. `expected-checks` means the host's list itself is gone.
+        {{ with printf "homelab_check_info{check='%s',origin='daniel-server'}" $labels.check | query }}{{
+        with first . }}{{ .Labels.about }} No current verdict: read `systemctl status {{ .Labels.unit
+        }}.timer`.{{ end }}{{ else }}No current verdict. `expected-checks` means the check list is gone.{{
+        end }}
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

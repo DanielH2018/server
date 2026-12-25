@@ -1,7 +1,7 @@
 """A crashed run must report itself, rather than leave the NotReporting rule to expire.
 
 The unit's textfile write is its `ExecStartPost`, which systemd runs only when the process
-exited 0. A crash writes nothing, so `RenovateAgentNotReporting` would fire hours later with no
+exited 0. A crash writes nothing, so `CheckNotReporting` would fire hours later with no
 reason attached, and look like a host that is simply off. The reason reaches the runs file and
 Discord.
 

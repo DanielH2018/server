@@ -11,7 +11,7 @@
 # The copier runs every minute, and the textfile directory sits on the SD card. Writing on every
 # fifth minute keeps the card's writes at the other heartbeats' rate, and keeps their deadline.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiJournalWarningsNotReporting fires when the
+# Prometheus reads the textfile. CheckNotReporting fires when the
 # timer stops firing. A failed copy fails the unit, which SystemdUnitsFailed pages.
 set -uo pipefail
 

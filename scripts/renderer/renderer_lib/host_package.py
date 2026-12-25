@@ -31,6 +31,7 @@ class Check:
     """One entry of a component's `checks:` map (`host_checks.py` has each key's meaning)."""
 
     timer: str
+    about: str
     severity: str = "warning"
     own_rule: str | None = None
     on_calendar: str | None = None

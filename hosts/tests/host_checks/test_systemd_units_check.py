@@ -10,9 +10,6 @@ lists itself beside the unit it found.
 
 EVERY HOST SHIPS AND ARMS THE TIMER, at a period that fits three runs inside the deadline.
 
-`test_rule_deadline_literals.py` holds the rules to one Failed and NotReporting pair per host, at
-the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_systemd_units_check.py
 """
 

@@ -14,7 +14,7 @@
 # no drift; exit 1 = drift or an unverifiable read. Each verdict goes to the journal under the
 # github-ruleset-drift tag and to $TEXTFILE_DIR/github-ruleset-drift.prom for node_exporter's
 # textfile collector (default /var/lib/node-exporter-textfile; a test points it elsewhere).
-# Prometheus's GitHubRulesetDrift and GitHubRulesetDriftNotReporting rules page from that file.
+# Prometheus's GitHubRulesetDrift and CheckNotReporting rules page from that file.
 #
 # The ruleset is what stops an un-CI'd commit reaching master, and `promote` and checkout-sync
 # trust that: each reads the check runs for a master SHA and acts on a green verdict. An edit in
@@ -70,8 +70,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 }
 
 # The longest legitimate gap between two textfile writes: the timer fires daily (86400s), and the
-# extra hour is the margin the NotReporting rules keep.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
+# extra hour is the margin each daily check keeps.
 DEADLINE_S=90000
 
 push() { # up|down msg

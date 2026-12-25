@@ -415,22 +415,20 @@ def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
 def test_roundtrip_drops_one_document_per_sops_manifest_entry_is_clean(
     flux_on_path, tmp_path, capsys
 ):
-    # home-assistant's render_sops_manifests names google-sa-secret.yaml, pi-peer-backup's
-    # names ssh-key-secret.yaml, qbittorrent's names mullvad-account-secret.yaml and
-    # authelia's names oidc-jwk-secret.yaml. Placeholder mode emits none of them, so the stub
-    # side drops all four too and counts one Secret for each. Nothing else is left out:
+    # home-assistant's render_sops_manifests names google-sa-secret.yaml, qbittorrent's names
+    # mullvad-account-secret.yaml and authelia's names oidc-jwk-secret.yaml. Placeholder mode
+    # emits none of them, so the stub side drops all three too and counts one Secret for each. Nothing else is left out:
     # authelia-config is compared like any other.
     out = tmp_path / "rt"
     entries = {
         "authelia": "oidc-jwk-secret.yaml",
         "home-assistant": "google-sa-secret.yaml",
-        "pi-peer-backup": "ssh-key-secret.yaml",
         "qbittorrent": "mullvad-account-secret.yaml",
     }
     roles = [arg for role in entries for arg in ("--role", role)]
     assert _main("roundtrip", "--out", str(out), *roles) == 0
     printed = capsys.readouterr().out
-    summary = " objects, 0 differences, 4 documents in render_sops_manifests, "
+    summary = " objects, 0 differences, 3 documents in render_sops_manifests, "
     assert printed.count(summary) == 2
     stub = out / "stub" / "cluster"
     for role, entry in entries.items():

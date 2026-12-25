@@ -1,7 +1,6 @@
 """claude-otel-health records its OTLP-door verdict as a journal line and a textfile, and pushes nothing.
 
-M6 batch B6a replaced the `k3s Telemetry OTLP Door` Kuma tile with `OtlpDoorClosed` and
-`OtlpDoorNotReporting` (observability's host-checks.yaml), and its Cutover-2 dropped the Kuma push.
+`CheckFailed` and `CheckNotReporting` read the textfile.
 `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds that the script pushes nothing.
 
 The rendered script runs under bash with the real check library sourced from the tree, and

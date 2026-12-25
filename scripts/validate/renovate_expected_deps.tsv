@@ -15,7 +15,6 @@ dockerfile	k8s/roles/lidarr/templates/Dockerfile.j2	lscr.io/linuxserver/lidarr	d
 dockerfile	k8s/roles/n8n/templates/Dockerfile-runners.j2	n8nio/runners	docker	digest	-
 dockerfile	k8s/roles/n8n/templates/Dockerfile.j2	n8nio/n8n	docker	digest	-
 dockerfile	k8s/roles/nut/templates/Dockerfile.j2	debian	docker	digest	-
-dockerfile	k8s/roles/pi-peer-backup/templates/Dockerfile.j2	alpine	docker	digest	-
 dockerfile	k8s/roles/qbittorrent/templates/Dockerfile.j2	lscr.io/linuxserver/qbittorrent	docker	digest	-
 dockerfile	k8s/roles/radarr/templates/Dockerfile.j2	lscr.io/linuxserver/radarr	docker	digest	-
 dockerfile	k8s/roles/sonarr/templates/Dockerfile.j2	lscr.io/linuxserver/sonarr	docker	digest	-

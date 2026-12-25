@@ -1157,8 +1157,11 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     - run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it rewrites,
       which carry the host's `HostUpdateStale` rule.
 
-    A new cluster node instead needs a k3s mode in `hosts/bootstrap-host.sh` and an entry in `NODES`
-    in `hosts/lib/k3s_gates.py`. It still needs the last two steps, with job `node`: every host
+    A new cluster node instead needs a k3s mode in `hosts/bootstrap-host.sh`. Leave it out of
+    `NODES` in `hosts/lib/k3s_gates.py` unless it holds Longhorn replicas or runs the control
+    plane, because a listed node that is down holds back every k3s upgrade and restart.
+    `K8sOtherNodeNotReady` reports the node instead. It still needs the last two steps, with job
+    `node`: every host
     whose package enables `homelab-updater.timer` needs an `observability_expected_hosts` entry,
     and `scripts/dev/gen_host_rules.py --check` fails a host that has none.
 1. **Operator-only**, after the merge: once the builder has published `homelab-<host>` and

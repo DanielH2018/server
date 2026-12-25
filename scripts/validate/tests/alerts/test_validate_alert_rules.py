@@ -241,6 +241,8 @@ def test_go_templates_that_survive_the_render_are_clean():
         "homelab.title",
         "homelab.message",
         "homelab.email",
+        "homelab.check",
+        "homelab.karma",
     }
     assert alert_rules.go_template_problems(source, rendered, templates) == []
 
@@ -373,10 +375,6 @@ def test_the_tree_rules_meet_every_convention_is_clean():
         "ingress-probes",
         "host-checks",
         "expected-checks",
-        "initial-setup-checks",
-        "gitops-checks",
-        "pi-checks",
-        "other-setup-checks",
         "deploy-pipeline",
         "gate-jobs",
         "registry",
@@ -404,10 +402,6 @@ def test_the_tree_rules_meet_every_convention_is_clean():
         "ingress-probes.yaml",
         "host-checks.yaml",
         "expected-checks.yaml",
-        "initial-setup-checks.yaml",
-        "gitops-checks.yaml",
-        "pi-checks.yaml",
-        "other-setup-checks.yaml",
         "deploy-pipeline.yaml",
         "gate-jobs.yaml",
         "registry.yaml",

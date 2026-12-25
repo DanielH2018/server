@@ -33,18 +33,19 @@ def _render(
     return host_mode.render_host("daniel-pi", root)
 
 
-BEAT = {"beat": {"timer": "homelab-beat.timer"}}
+ENTRY = {"timer": "homelab-beat.timer", "about": "Beats. Down means it `stopped`."}
+BEAT = {"beat": ENTRY}
 
 
-def _series(package) -> list[str]:
+def _series(package, name="homelab_check_expected_deadline_seconds") -> list[str]:
     text = package.files[CHECK_LIST][0].decode()
-    return [line for line in text.splitlines() if not line.startswith("#")]
+    return [line for line in text.splitlines() if line.startswith(f"{name}{{")]
 
 
 def test_the_list_carries_each_check_with_its_severity_own_rule_and_deadline(hosts):
     checks = {
-        "beat": {"timer": "homelab-beat.timer", "severity": "critical"},
-        "bea": {"timer": "homelab-beat.timer", "own_rule": "BeatFailed"},
+        "beat": ENTRY | {"severity": "critical"},
+        "bea": ENTRY | {"own_rule": "BeatFailed"},
     }
     assert _series(_render(hosts, checks)) == [
         'homelab_check_expected_deadline_seconds{check="bea",severity="warning",'
@@ -72,13 +73,14 @@ def test_the_deadline_is_read_wherever_a_producer_holds_it(hosts, sources):
     ]
 
 
-OWNED = {
-    "beat": {
-        "timer": "homelab-beat.timer",
-        "on_calendar": "*:0/5",
-        "deadline_s": 900,
-    }
-}
+def test_the_list_carries_each_checks_unit_and_what_it_is_about(hosts):
+    assert _series(_render(hosts, BEAT), "homelab_check_info") == [
+        'homelab_check_info{check="beat",unit="homelab-beat",'
+        'about="Beats. Down means it `stopped`."} 1'
+    ]
+
+
+OWNED = {"beat": ENTRY | {"on_calendar": "*:0/5", "deadline_s": 900}}
 TIMER = 'OnCalendar={{ checks["beat"].on_calendar }}\n'
 
 
@@ -96,14 +98,17 @@ def test_a_check_whose_timer_the_host_does_not_enable_is_not_expected(hosts):
 @pytest.mark.parametrize(
     ("checks", "sources", "message"),
     [
-        ({"beat": {"timer": "homelab-typo.timer"}}, {}, "enable map does not hold"),
-        ({"beat": "homelab-beat.timer"}, {}, "is not a check name mapped"),
         (
-            {"beat": {"timer": "homelab-beat.timer", "severity": "info"}},
+            {"beat": ENTRY | {"timer": "homelab-typo.timer"}},
             {},
-            "is not a check name mapped",
+            "enable map does not hold",
         ),
-        ({"pulse": {"timer": "homelab-beat.timer"}}, {}, "names check 'pulse'"),
+        ({"beat": "homelab-beat.timer"}, {}, "is not a check name mapped"),
+        ({"beat": ENTRY | {"severity": "info"}}, {}, "is not a check name mapped"),
+        ({"beat": {"timer": ENTRY["timer"]}}, {}, "is not a check name mapped"),
+        ({"beat": ENTRY | {"about": 'a "b"'}}, {}, "is not a check name mapped"),
+        ({"beat": ENTRY | {"about": "a" * 151}}, {}, "is not a check name mapped"),
+        ({"pulse": ENTRY}, {}, "names check 'pulse'"),
         (BEAT, {"script": "beat\n"}, r"deadlines \[\], not exactly one"),
         (
             BEAT,

@@ -132,7 +132,6 @@ class DeadmanInputs:
 
     Attributes:
         k3s: the `k3s-host-checks` component's defaults.
-        pi_peer: the `pi-peer-backup` role's defaults.
         group_vars: the estate-wide group variables.
         worktree_sweep: the `worktree-sweep` component's defaults.
         hosts: each host the weekly reboot pings a slug for.
@@ -142,7 +141,6 @@ class DeadmanInputs:
     """
 
     k3s: dict
-    pi_peer: dict
     group_vars: dict
     worktree_sweep: dict
     hosts: list[str]
@@ -165,7 +163,7 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
-    k3s, pi_peer = inputs.k3s, inputs.pi_peer
+    k3s = inputs.k3s
     group_vars, sweep_vars = inputs.group_vars, inputs.worktree_sweep
     observability = inputs.observability
     every_10 = f"{k3s['k3s_longhorn_backup_health_cron_minute']} * * * *"
@@ -184,11 +182,6 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
             "etcd-snapshot-offbox",
             f"{k3s['k3s_etcd_s3_cron_minute']} {k3s['k3s_etcd_s3_cron_hour']} * * *",
             "`k3s_etcd_s3_cron_hour` / `_minute`",
-        ),
-        (
-            "pi-peer-backup",
-            str(pi_peer["pi_peer_backup_k8s_schedule"]),
-            "`pi_peer_backup_k8s_schedule` (a k8s CronJob, not a host cron)",
         ),
         (
             "alertmanager-watchdog",

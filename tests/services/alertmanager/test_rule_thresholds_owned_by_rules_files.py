@@ -59,12 +59,8 @@ PINNED = {
 BATCH_RULE_FILES = [
     "bridge-exporter.yaml",
     "extra-probes.yaml",
-    "gitops-checks.yaml",
     "host-checks.yaml",
     "hosts.yaml",
-    "initial-setup-checks.yaml",
-    "other-setup-checks.yaml",
-    "pi-checks.yaml",
     "pod-producers.yaml",
     "pods.yaml",
     "registry.yaml",

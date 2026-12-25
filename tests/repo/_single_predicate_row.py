@@ -289,10 +289,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of storage.yaml against the Longhorn robustness allow-list, the "
             "roles' snapshot caps and transients, and the host checks' disk floor"
         ),
-        "tests/services/pi_peer_backup/test_pi_peer_backup_schedule_clears_the_longhorn_slots.py": (
-            "a join of pi-peer-backup's schedule against two other roles' Longhorn "
-            "slots and the group vars' time zone"
-        ),
         "tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py": (
             "a join of the roles' channel-tag digest pins against the auto-deploy denylist"
         ),

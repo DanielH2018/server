@@ -67,9 +67,9 @@ files:
   - {src: "templates/renovate-agent-land@.service.j2", dst: "/usr/lib/systemd/system/renovate-agent-land@.service"}
   - {src: templates/50-renovate-agent-land.rules.j2, dst: /usr/share/polkit-1/rules.d/50-renovate-agent-land.rules}
   - {src: templates/50-renovate-agent-session.rules.j2, dst: /usr/share/polkit-1/rules.d/50-renovate-agent-session.rules}
-  # RenovateAgentNotReporting and HostCheckOverdue are plain YAML and cannot read
-  # renovate_agent_enabled, so a disarmed agent says so here and both stay quiet on its check. Arming
-  # drops the file from the next package version, which removes it.
+  # HostCheckOverdue is plain YAML and cannot read renovate_agent_enabled, so a disarmed agent says
+  # so here and the rule stays quiet on its check. Arming drops the file from the next package
+  # version, which removes it.
   - {src: templates/renovate-agent-disarmed.prom, dst: /var/lib/node-exporter-textfile/renovate-agent-disarmed.prom, when: "not renovate_agent_enabled"}
 # renovate_agent_enabled alone decides whether the timer runs. Setting it false in the host's vars.yml drops
 # this link from the next package version, and reconcile stops the timer on that install.
@@ -78,4 +78,6 @@ enable:
   # Armed or not, so the session's toolchain and clone exist before the first session.
   homelab-renovate-agent-setup.service: multi-user.target
 checks:
-  renovate-agent: {timer: homelab-renovate-agent.timer}
+  renovate-agent:
+    timer: homelab-renovate-agent.timer
+    about: The daily Renovate agent. Only a clean run reports, and a blocked worktree skips the run.
