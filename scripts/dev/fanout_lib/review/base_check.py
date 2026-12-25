@@ -8,12 +8,14 @@ HOW. In a clean clone of HEAD (`hardened_runs.clone_at`), every file the PR chan
 tests goes back to the merge base, and a file the PR added is deleted. The tests stay at HEAD.
 The modules holding the PR's new test nodes then run, and the new nodes that pass are
 reported. A node whose module no longer imports errors rather than passes, and
-`--continue-on-collection-errors` keeps that from stopping the rest.
+`--continue-on-collection-errors` keeps that from stopping the rest. A test the PR only moved to
+another file or class is not new.
 
 It reports and never refuses. A regression guard for behaviour the fix keeps passes on the
 base legitimately, so the reviewer gets the list as data and judges each test.
 """
 
+import ast
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -76,7 +78,8 @@ def unproven_tests(run: Runner, worktree: Path, start: str, head: str) -> BaseCh
         present = [f for f in modules if f.endswith(".py") and (tree / f).is_file()]
         before = _nodes_at(run, tree, start, head, present)
         after, _ = collect(run, tree, present)
-        new = sorted(after - before)
+        added = after - before
+        new = sorted(added - _moved(run, tree, start, modules, added))
         if not new:
             return BaseCheck()
         code = [f for f in changed if not is_test_side(f)]
@@ -104,6 +107,52 @@ def _existing(run: Runner, tree: Path, rev: str, paths: list[str]) -> list[str]:
         return []
     listed = bare_git(run, tree, "ls-tree", "-r", "--name-only", rev, "--", *paths)
     return [f for f in listed.stdout.splitlines() if f]
+
+
+def _moved(
+    run: Runner, tree: Path, start: str, modules: list[str], added: set[str]
+) -> set[str]:
+    """The `added` nodes whose test left its place in `modules` at `start`, unchanged."""
+    at_head = {
+        f: _definitions((tree / f).read_text()) for f in modules if (tree / f).is_file()
+    }
+    left = {
+        (place.rpartition("::")[2], body)
+        for f in _existing(run, tree, start, modules)
+        for place, body in _definitions(
+            bare_git(run, tree, "show", f"{start}:{f}").stdout
+        ).items()
+        if place not in at_head.get(f, {})
+    }
+    moved = set()
+    for node in added:
+        file, _, rest = node.partition("::")
+        place = rest.partition("[")[0]
+        body = at_head.get(file, {}).get(place)
+        if (place.rpartition("::")[2], body) in left:
+            moved.add(node)
+    return moved
+
+
+def _definitions(source: str) -> dict[str, str]:
+    """Each function of a test module by its place, `Class::name`, with its syntax tree.
+
+    The tree holds the decorators, so a test that gained a case reads as changed.
+    """
+    found: dict[str, str] = {}
+
+    def walk(body: list[ast.stmt], prefix: str) -> None:
+        for item in body:
+            if isinstance(item, ast.ClassDef):
+                walk(item.body, f"{prefix}{item.name}::")
+            elif isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+                found[prefix + item.name] = ast.dump(item)
+
+    try:
+        walk(ast.parse(source).body, "")
+    except SyntaxError:
+        return {}
+    return found
 
 
 def _nodes_at(
