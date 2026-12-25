@@ -197,7 +197,7 @@ provision() {
 }
 
 # Renovate's cloudflare/pint manager rewrites this line; keep it a literal.
-pint_version="0.90.0"
+pint_version="0.91.0"
 prometheus_version="$(image_version "$defaults" observability_k8s_prometheus_image)"
 alertmanager_version="$(image_version "$defaults" observability_k8s_alertmanager_image)"
 loki_version="$(image_version "$repo/k8s/vars.yml" k8s_loki_image)"
