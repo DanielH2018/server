@@ -174,3 +174,13 @@ def test_the_plugin_advertises_the_name_the_consumers_request():
         f"{consumer_name!r} the GPU workloads request. It is what makes the resource exist; if "
         f"it advertises something else, every consumer stays Pending."
     )
+
+
+def test_the_plugin_runs_on_amd64_nodes_only():
+    # fact: k8s/roles/dri-device-plugin/CLAUDE.md#dri-device-plugin — advertises the AMD render node as a schedulable resource
+    selectors = [
+        pod_spec(doc).get("nodeSelector")
+        for _role, _tpl, doc in rendered_role_docs(_PLUGIN_ROLE)
+        if doc.get("kind") == "DaemonSet"
+    ]
+    assert selectors == [{"kubernetes.io/arch": "amd64"}]

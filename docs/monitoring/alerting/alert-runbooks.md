@@ -1191,6 +1191,18 @@ The rule cannot report every loss:
 - It works poorly after a sudden power loss to the house. Both nodes go off together, and
   Prometheus needs minutes to recover its storage once power is back.
 
+### `K8sOtherNodeNotReady`
+
+Kubernetes has not read a node other than daniel-box and daniel-server as Ready for 5 minutes. The
+alert names the node. Only the pods pinned to it are affected: such a node holds no Longhorn
+replica, and its state holds back no k3s upgrade and no restart (`hosts/lib/k3s_gates.py:NODES`).
+
+- Check the node's power, network cable and console first.
+- On daniel-box, `kubectl describe node <node>` gives the time and reason of the last change under
+  *Conditions*. `Unknown` means the kubelet stopped reporting.
+- A k3s agent that restarts while daniel-box is down starts no pod until daniel-box answers, so
+  bring daniel-box back first.
+
 ### `K8sNodesUnbalanced`
 
 For an hour, both nodes have been Ready while pods reserved a much larger share of daniel-box's
