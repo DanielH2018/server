@@ -17,4 +17,3 @@ render_secrets:
       LIDARR_API_KEY: lidarr_api_key
       # qBittorrent's WebUI API key, which the Lidarr actuator reads torrents with.
       QBT_API_KEY: qbittorrent_api_key
-      ARR_DISCORD_WEBHOOK_URL: arr_discord_webhook_url

@@ -87,3 +87,25 @@ def test_the_media_board_names_a_repaired_file_without_its_directory():
     line = "daniel-box mkv-attachment-repair[12]: /srv/media/tv/Show (2025)/Season 01/Ep.mkv"
     match = pattern.search(line)
     assert match and match["what"] == "Ep.mkv"
+
+
+@pytest.mark.parametrize(
+    ("line", "what"),
+    [
+        (
+            "[Info] DownloadService: Report sent to qBittorrent. Indexer X. A.Release",
+            "Report sent to qBittorrent. Indexer X. A.Release",
+        ),
+        (
+            "[Info] DownloadService: Report for A Film (2020) sent to qBittorrent from indexer X",
+            "Report for A Film (2020) sent to qBittorrent from indexer X",
+        ),
+    ],
+    ids=["sonarr and lidarr", "radarr"],
+)
+def test_the_media_board_shows_each_apps_grab_line(line, what):
+    expr = _expr("media-downloads.json", "What happened", "B")
+    shown = re.search(r'\|~ "([^"]+)"', expr)
+    assert shown and re.search(shown[1].replace("\\\\", "\\"), line)
+    match = _regexp(expr).search(line)
+    assert match and match["what"] == what

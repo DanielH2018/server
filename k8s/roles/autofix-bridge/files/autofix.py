@@ -9,7 +9,7 @@ caps the per-cycle blast radius, then — unless DRY_RUN — DELETEs the item wi
 grabs a clean replacement. The Lidarr actuator (`lidarr_stalls.py`) does the same for a music
 torrent qBittorrent reports dead, on its own streaks (`run_lidarr`), and
 `lidarr_imports.py` imports or blocklists Lidarr's failed imports (`run_imports`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
-action -> the *arr Discord webhook. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
+action -> the container log, which Grafana's Media downloads board shows. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
 
 Design: docs/monitoring/alerting/autofix-bridge-actuators.md (the disk-autoprune actuator).
 
@@ -29,7 +29,6 @@ Environment (all optional; builder.py:deployment sets them, the credentials from
     SONARR_URL, SONARR_API_KEY, RADARR_URL, RADARR_API_KEY   the *arr endpoints
     LIDARR_URL, LIDARR_API_KEY, QBT_URL, QBT_API_KEY         the Lidarr actuators' endpoints;
                               an empty key turns the actuators that use it off
-    ARR_DISCORD_WEBHOOK_URL    Discord webhook for each action
     HEARTBEAT_FILE            file touched after every cycle (default /tmp/heartbeat)
     CHECK_EXPORTER_PORT       port that serves the cycle's verdict as `homelab_check_*` gauges
                               on /metrics (default 0: none; `--once` never serves)
@@ -49,7 +48,7 @@ import bridge.common
 import lidarr_imports
 import lidarr_stalls
 from lib import check_exporter
-from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, only_title_holds, sanitize
+from bridge.common import HTTP_TIMEOUT, _env, only_title_holds, sanitize
 
 INTERVAL = int(_env("INTERVAL", "300"))
 HEARTBEAT_FILE = _env("HEARTBEAT_FILE", "/tmp/heartbeat")
@@ -72,7 +71,6 @@ def _dry_run_enabled(val: object) -> bool:
     return str(val).strip().lower() not in ("0", "false", "no")
 
 
-DISCORD_WEBHOOK_URL = _env("ARR_DISCORD_WEBHOOK_URL", "")
 DRY_RUN = _dry_run_enabled(_env("DRY_RUN", "true"))
 GRACE_CYCLES = int(_env("GRACE_CYCLES", "3"))
 MAX_ACTIONS_PER_CYCLE = int(_env("MAX_ACTIONS_PER_CYCLE", "5"))
@@ -281,7 +279,7 @@ def search_command(app_name: str, item: QueueItem) -> dict[str, object] | None:
 def format_action(
     dry_run: bool, app_name: str, title: str, reason: str, streak: int, grace: int
 ) -> str:
-    """Formats one action-log / Discord line for an autoblock decision.
+    """Formats one action-log line for an autoblock decision.
 
     Args:
         dry_run: Whether the action was simulated rather than applied.
@@ -338,8 +336,6 @@ class CycleState:
     Attributes:
         streaks: item_key -> consecutive cycles the item has been a candidate.
         lidarr_streaks: the same for the Lidarr actuator, which no Sonarr or Radarr hold stops.
-        posted_hold: the held item keys the last hold alert named. A cycle that holds nothing
-          empties it, so a hold that recurs alerts again.
         import_streaks: the same as `streaks`, for Lidarr's failed imports.
         import_turns: item_key -> its place in the order of Lidarr's errors on failed imports,
           higher for a later error and 0 when the last attempt met none.
@@ -348,16 +344,8 @@ class CycleState:
     def __init__(self, streaks: dict[str, int] | None = None) -> None:
         self.streaks = {} if streaks is None else streaks
         self.lidarr_streaks: dict[str, int] = {}
-        self.posted_hold: frozenset[str] = frozenset()
         self.import_streaks: dict[str, int] = {}
         self.import_turns: dict[str, int] = {}
-
-    def hold_changed(self, held: Iterable[str]) -> bool:
-        """Records `held` as this cycle's held keys; True when they differ from the last cycle's."""
-        held_keys = frozenset(held)
-        changed = held_keys != self.posted_hold
-        self.posted_hold = held_keys
-        return changed
 
 
 # I/O
@@ -368,7 +356,7 @@ def _request(
     data: dict | None = None,
     timeout: float = HTTP_TIMEOUT,
 ) -> object:
-    """One HTTP call. Always sends a User-Agent (Discord Cloudflare 1010-403s without one)."""
+    """One HTTP call; returns the parsed JSON body, or None when the response has none."""
     hdrs = {"User-Agent": "autofix-bridge"}
     if headers:
         hdrs.update(headers)
@@ -382,22 +370,6 @@ def _request(
         return json.loads(raw) if raw else None
 
 
-def post_discord(msg: str) -> bool:
-    """Posts `msg` to the *arr Discord webhook; True when it was delivered. Never raises."""
-    if not DISCORD_WEBHOOK_URL:
-        bridge.common.log("WARN: no Discord webhook set; skipping report:", msg)
-        return False
-    try:
-        # Discord rejects a message over 2000 characters, which would lose the whole report.
-        _request(
-            DISCORD_WEBHOOK_URL, method="POST", data={"content": clamp_discord(msg)}
-        )
-    except Exception as e:  # best-effort report; never crash the loop
-        bridge.common.log("discord post failed (%s):" % msg, e)
-        return False
-    return True
-
-
 @dataclass(frozen=True)
 class LidarrActuator:
     """Where the Lidarr actuator reads and writes, and where its reports go.
@@ -406,13 +378,13 @@ class LidarrActuator:
         lidarr: Lidarr's (base URL, API key).
         qbt: qBittorrent's (base URL, WebUI API key).
         dry_run: report what it would remove and remove nothing.
-        post: delivers one report; a test passes a recorder.
+        report: records one action; a test passes a recorder.
     """
 
     lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
     qbt: tuple[str, str] = (QBT_URL, QBT_API_KEY)
     dry_run: bool = DRY_RUN
-    post: Callable[[str], object] = post_discord
+    report: Callable[[str], object] = bridge.common.log
 
     @property
     def enabled(self) -> bool:
@@ -427,13 +399,13 @@ class ImportsActuator:
     Attributes:
         lidarr: Lidarr's (base URL, API key).
         dry_run: report what it would import or blocklist and change nothing.
-        post: delivers one report; a test passes a recorder.
+        report: records one action; a test passes a recorder.
         request: makes one HTTP call to Lidarr; a test passes one that fails.
     """
 
     lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
     dry_run: bool = DRY_RUN
-    post: Callable[[str], object] = post_discord
+    report: Callable[[str], object] = bridge.common.log
     request: lidarr_imports.Request = _request
 
     @property
@@ -491,7 +463,7 @@ def run_imports(state: CycleState, actuator: ImportsActuator) -> tuple[bool, str
         try:
             decision = lidarr_imports.plan(actuator.request, actuator.lidarr, item)
             streak = state.import_streaks[item.key]
-            report = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
+            line = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
             if not actuator.dry_run:
                 lidarr_imports.carry_out(actuator.request, actuator.lidarr, decision)
         except (urllib.error.HTTPError, TimeoutError) as e:
@@ -506,8 +478,7 @@ def run_imports(state: CycleState, actuator: ImportsActuator) -> tuple[bool, str
             # shows as failed then, Lidarr's history decides between dismiss and blocklist.
             del state.import_streaks[item.key]
         done[decision.action] += 1
-        bridge.common.log(report)
-        actuator.post(report)
+        actuator.report(line)
     summary = "imports %d failed, %s" % (
         len(failed),
         ", ".join("%d %s" % (n, action) for action, n in done.items()),
@@ -533,24 +504,22 @@ def run_lidarr(state: CycleState, now: float, actuator: LidarrActuator) -> str:
     for record in due:
         if not actuator.dry_run:
             lidarr_stalls.remove(_request, actuator.lidarr, record.queue_id)
-        report = format_action(
-            actuator.dry_run,
-            lidarr_stalls.APP,
-            record.torrent.name,
-            record.reason(now),
-            state.lidarr_streaks[record.key],
-            GRACE_CYCLES,
+        actuator.report(
+            format_action(
+                actuator.dry_run,
+                lidarr_stalls.APP,
+                record.torrent.name,
+                record.reason(now),
+                state.lidarr_streaks[record.key],
+                GRACE_CYCLES,
+            )
         )
-        bridge.common.log(report)
-        actuator.post(report)
     verb = "would remove" if actuator.dry_run else "removed"
     return "%s, %s %d" % (found.summary(), verb, len(due))
 
 
 def run_arr_queues(state: CycleState) -> tuple[bool, str]:
     """One Sonarr and Radarr poll+decide+act cycle over `state`.
-
-    A held set posts to Discord once delivered, and again only when its membership changes.
 
     Returns (ok, msg) for the cycle's verdict. Raises on an unreachable *arr / failed mutation, which
     cycle_verdict() converts to a descriptive `down`.
@@ -593,10 +562,7 @@ def run_arr_queues(state: CycleState) -> tuple[bool, str]:
             [(candidates[k][0], candidates[k][3].title) for k in held],
             MAX_ACTIONS_PER_CYCLE,
         )
-        if state.hold_changed(held) and not post_discord(msg):
-            state.hold_changed(())
         return False, msg
-    state.hold_changed(())
 
     acted = 0
     for k in to_act:
@@ -604,7 +570,7 @@ def run_arr_queues(state: CycleState) -> tuple[bool, str]:
         streak = state.streaks.get(k, GRACE_CYCLES)
         if not DRY_RUN:
             # Mutate FIRST: a raising DELETE/search must propagate (cycle_verdict records `down`)
-            # before a false "Blocklisted" report reaches Discord.
+            # before a false "Blocklisted" report reaches the log.
             _request(
                 "%s/api/v3/queue/%s?removeFromClient=true&blocklist=true"
                 % (base, item.id),
@@ -628,7 +594,6 @@ def run_arr_queues(state: CycleState) -> tuple[bool, str]:
             GRACE_CYCLES,
         )
         bridge.common.log(report)
-        post_discord(report)
         acted += 1
 
     if acted:

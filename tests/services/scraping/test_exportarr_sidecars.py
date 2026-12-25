@@ -279,9 +279,8 @@ def test_a_job_list_without_the_exportarr_entry_is_flagged():
     assert port_keep_rule([{"job_name": "speedtest"}]) is None
 
 
-def test_every_arr_pages_on_its_failing_notifications():
-    """Each app's own health notifications post through its Connect rows, so each app needs the
-    rule that pages when those rows fail. The rule is per app because exportarr's targets carry
+def test_every_arr_pages_on_its_own_health_errors():
+    """No app posts its health anywhere, so each app needs the rule that pages it. The rule is per app because exportarr's targets carry
     no `service`, so a new sidecar without its rule would fail silently. The job is asserted
     here because the rule-shape check numbers job values, so it passes a mistyped one."""
     rules = REPO / "k8s/roles/observability/files/rules/arr-apps.yaml"
@@ -290,10 +289,11 @@ def test_every_arr_pages_on_its_failing_notifications():
     paged = {
         rule["labels"]["service"]: rule["expr"]
         for rule in group["rules"]
-        if rule.get("alert") == "ArrNotificationsFailing"
+        if rule.get("alert") == "ArrHealthFailing"
     }
     assert set(paged) == set(ARRS)
     for app, expr in paged.items():
         assert f"{app}_system_health_issues{{" in expr, (app, expr)
+        assert 'type="error"' in expr, (app, expr)
         assert 'source="NotificationStatusCheck"' in expr, (app, expr)
         assert 'job="exportarr"' in expr, (app, expr)
