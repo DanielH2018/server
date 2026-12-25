@@ -181,7 +181,7 @@ tests:
         values: '1x10'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="cache-0", uid="a5", owner_kind="StatefulSet", owner_name="cache", owner_is_controller="true"}'
         values: '1x10'
-      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="pi-peer-backup-29862940-4hd8s", uid="a6", owner_kind="Job", owner_name="pi-peer-backup-29862940", owner_is_controller="true"}'
+      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="configarr-29862940-4hd8s", uid="a6", owner_kind="Job", owner_name="configarr-29862940", owner_is_controller="true"}'
         values: '1x10'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="ctx-probe", uid="a7"}'
         values: '1x10'

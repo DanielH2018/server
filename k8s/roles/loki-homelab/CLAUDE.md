@@ -62,7 +62,7 @@ Alloy on the rendered config (`scripts/validate/alert_rules.py:run_alloy_load`),
 ## The `job` label values are not this role's to choose; `loki_streams` renders them
 
 They render from `loki_streams` in
-`estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them.
+`estate/vars.yml`, shared with the Pi's log forwarder and with every selector that reads them.
 `tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
 and the consumers' values drift apart.
 

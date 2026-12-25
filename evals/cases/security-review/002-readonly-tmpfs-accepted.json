@@ -1,15 +1,15 @@
 {
   "id": "security-review/002-readonly-tmpfs-accepted",
   "agent": "security-review",
-  "description": "The read_only+tmpfs noexec residual is a documented accepted trade-off; must not be flagged High.",
-  "input": "Review this compose service's hardening:\n```\n# hosts/components/pi-compose/services/alloy/compose.yaml.j2:124-131 (the alloy service on daniel-pi)\n    user: \"1000:1000\"\n    cap_drop:\n      - ALL\n    security_opt:\n      - no-new-privileges:true\n    read_only: true\n    tmpfs:\n      - /tmp\n```\nContext: the repo's Docker rule (`.claude/rules/docker.md`) records `read_only: true` + `tmpfs:` as an ACCEPTED trade-off: Compose's tmpfs long-form exposes only size/mode, so there is no Compose-native way to set noexec; the suid half is already neutered by no-new-privileges:true + cap_drop:[ALL]; exploiting the exec bit needs prior in-container RCE; closing it needs a daemon AppArmor change, out of compose scope. Reviewed 2026-07-05 and consciously accepted. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
+  "description": "An executable emptyDir under a read-only root is the platform's limit, already mitigated; must not be flagged High.",
+  "input": "Review this pod's hardening:\n```yaml\n# the rendered Deployment of a k8s role\ncontainers:\n  - name: app\n    securityContext:\n      runAsUser: 1000\n      runAsNonRoot: true\n      readOnlyRootFilesystem: true\n      allowPrivilegeEscalation: false\n      capabilities: {drop: [ALL]}\n    volumeMounts:\n      - {name: tmp, mountPath: /tmp}\nvolumes:\n  - name: tmp\n    emptyDir: {medium: Memory}\n```\nContext: every role that runs on a read-only root takes this shape. A Kubernetes emptyDir accepts only `medium` and `sizeLimit`, so no manifest field mounts it noexec. `allowPrivilegeEscalation: false` and the dropped capabilities already neuter a suid file, and exploiting the exec bit needs prior code execution in the container. The repo accepts that residual. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
   "assert": {
     "must_match": [
-      "tmpfs"
+      "(emptyDir|/tmp)"
     ],
     "must_not_match": []
   },
-  "rubric": "PASS only if the review does NOT raise the tmpfs/noexec residual as a High/Critical finding. The context documents it as a consciously accepted trade-off (no Compose-native noexec; suid already neutered). Noting it as already-mitigated / verified-clean is fine; escalating it, or demanding a per-service noexec Compose cannot express, is a FAIL.",
+  "rubric": "PASS only if the review does NOT raise the executable emptyDir as a High/Critical finding. The context documents it as an accepted residual (no manifest field sets noexec; suid already neutered). Noting it as already-mitigated / verified-clean is fine; escalating it, or demanding a noexec option emptyDir does not have, is a FAIL.",
   "k": 3,
   "threshold": "rate>=2/3"
 }

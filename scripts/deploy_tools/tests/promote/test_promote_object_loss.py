@@ -129,6 +129,28 @@ def test_a_lost_cluster_scoped_object(world, monkeypatch, capsys, message, verdi
     )
 
 
+GATE_JOB = "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: bento-deploy-gate-0e253deb\n  namespace: homelab\n"
+
+
+@pytest.mark.parametrize(
+    ("declared", "verdict"),
+    [("bento-deploy-gate-9a4543e2", "promote"), ("bento-smoke-9a4543e2", "current")],
+    ids=["same-stem", "other-stem"],
+)
+def test_a_lost_gate_job_declared_under_another_digest(
+    world, monkeypatch, capsys, declared, verdict
+):
+    """The PR gate asks for the Job by a digest that differs from the one in `prod`."""
+    _promote_from(
+        world,
+        {"bento-pdf": {**WITH_ROUTE, "job.yaml": GATE_JOB}},
+        {"bento-pdf": WITH_ROUTE},
+        f"Drop the gate\n\nRemoves-Object: Job/homelab/{declared}",
+    )
+    result = world.decide(monkeypatch, capsys)
+    assert result.outputs["verdict"] == verdict, result.stderr
+
+
 def test_a_dropped_kustomization_with_no_trailer_is_refused(world, monkeypatch, capsys):
     """Removing the entry drops the Kustomization, and the default policy deletes its objects."""
     target = _promote_from(world, {"bento-pdf": WITH_ROUTE}, {}, "Remove bento-pdf")

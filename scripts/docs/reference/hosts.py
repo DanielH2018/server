@@ -34,7 +34,8 @@ ROLES = {
     "landings and most workloads run here.",
     "daniel-server": "k3s agent node. Intel iGPU for transcoding, LVM storage, and the "
     "UPS hardware behind the NUT shutdown chain.",
-    "daniel-pi": "Raspberry Pi, and the only remaining Docker host. LAN-only utilities.",
+    "daniel-pi": "Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake "
+    "timer and the edge probe are host services.",
 }
 
 
@@ -57,20 +58,12 @@ def _package(name: str, components: list[str] | None) -> str:
     return f"`homelab-{name}` ({len(components)} components)"
 
 
-def _docker(name: str, components: list[str] | None) -> str:
-    """Whether the host's package ships the Docker engine, the `pi-docker` component."""
-    if components is None:
-        return f"{UNKNOWN} (no hosts/{name}/package.yml)"
-    return "yes" if "pi-docker" in components else "no"
-
-
 def build_rows(
     inventory: Inventory = REPO_INVENTORY, hosts_root: Path = HOSTS
 ) -> list[dict[str, str]]:
     """Collect every host in `inventory` into one row of inventory facts each.
 
-    A host's services are the k8s services on the k8s host and its `compose_services` on any
-    other.
+    Every service is a k8s service, counted on the k8s host.
 
     Args:
         inventory: The inventory: each host's `host_vars` file and the k8s service list.
@@ -84,9 +77,7 @@ def build_rows(
     for name in estate.hosts():
         data = estate.own_vars(name)
         components = _components(name, hosts_root)
-        declared = (
-            estate.services if name == K8S_HOST else data.get("compose_services") or []
-        )
+        declared = estate.services if name == K8S_HOST else ()
         rows.append(
             {
                 "name": name,
@@ -94,7 +85,6 @@ def build_rows(
                 "ip": str(data.get("server_ip", f"{UNKNOWN} (server_ip not declared)")),
                 "package": _package(name, components),
                 "services": str(len(declared)),
-                "docker": _docker(name, components),
             }
         )
     return rows
@@ -123,7 +113,6 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         parts.append(f"| LAN address | `{row['ip']}` |")
         parts.append(f"| Host package | {row['package']} |")
         parts.append(f"| Services declared | {row['services']} |")
-        parts.append(f"| Has Docker | {row['docker']} |")
 
     return "\n".join(parts).rstrip("\n") + "\n"
 

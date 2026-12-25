@@ -225,8 +225,8 @@ def health(ln: Landing) -> NoReturn:
     outside = {*gated} - {*ln.moved_tags, *ln.named_k8s_tags}
 
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
-    # because it grades warning-tier ingress probes, a fresh probe_success sample, the Pi's
-    # Compose services and CronJob runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
+    # because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob
+    # runs, none of which the soak reads (docs/deploy/landing/landing.md, *What the gate catches that promote's
     # verdict and the soak do not*).
     result, grade = _graded_once_readable(ln, set() if ln.widened else outside)
     for line in result.lines:

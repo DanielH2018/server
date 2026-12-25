@@ -62,7 +62,6 @@ def _hosts(triage: bool) -> dict:
     return {
         "hosts": {
             "daniel-box": {"claude_code_triage_enabled": triage},
-            "daniel-pi": {"compose_services": []},
         }
     }
 

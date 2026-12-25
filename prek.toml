@@ -97,7 +97,7 @@ priority = 100
 stages = ["pre-commit"]
 
 # Render every non-k8s template family with stubbed vars and check the output with the tool that
-# reads it: the Pi's compose files as YAML plus their hardening rules, every *.sh.j2 with bash -n
+# reads it: every *.sh.j2 with bash -n
 # and shellcheck, every systemd unit (templates and the host packages' units) with
 # systemd-analyze verify and the polkit rules with node --check, and every other host component
 # template for a variable nothing defines. check-yaml, shellcheck and bash-syntax-check never see
@@ -110,14 +110,14 @@ repo = "local"
 [[repos.hooks]]
 id = "validate-render-templates"
 priority = 100
-name = "Validate rendered compose, shell, unit, host component and k8s manifest templates"
+name = "Validate rendered shell, unit, host component and k8s manifest templates"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
 # The `scripts/lib/k8s_*.py` modules are named one by one: a rename makes an alternation fail loudly
 # and a pattern match nothing.
-files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -390,7 +390,6 @@ files = '''(?x)^(
   | k8s/roles/nut-exporter/CLAUDE\.md
   | k8s/roles/peanut/CLAUDE\.md
   | k8s/roles/peanut/builder\.py
-  | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
   | k8s/roles/pihole/builder\.py

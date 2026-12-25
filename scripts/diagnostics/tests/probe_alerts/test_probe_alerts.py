@@ -249,8 +249,8 @@ def test_check_matches_the_service_as_well_as_the_alert_name():
 
 
 def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
-    jobs = {"node-pi", "dockerd-pi"}
-    assert alerts.keep_series({"job": "dockerd-pi", "service": "x"}, None, jobs)
+    jobs = {"node-pi", "other-pi"}
+    assert alerts.keep_series({"job": "other-pi", "service": "x"}, None, jobs)
     assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
 

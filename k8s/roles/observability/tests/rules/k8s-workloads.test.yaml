@@ -575,10 +575,38 @@ tests:
               description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
-  # K8sNodesUnbalanced, with the shares a real outage left: 99% against 10%. daniel-server
-  # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
+  # K8sOtherNodeNotReady names a third node that goes down at minute 3, and never the two nodes
+  # that have their own reports. A 4-minute restart stays quiet.
   - interval: 1m
     input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="third-node", status="true"}'
+        values: '1x2 0x20'
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="restarted-node", status="true"}'
+        values: '1x2 0x3 1x20'
+    alert_rule_test:
+      - alertname: K8sOtherNodeNotReady
+        eval_time: 7m
+        exp_alerts: []
+      - alertname: K8sOtherNodeNotReady
+        eval_time: 8m
+        exp_alerts:
+          - exp_labels: {node: third-node, service: observability, severity: warning}
+            exp_annotations:
+              summary: 'third-node: the node is down or cut off from the cluster.'
+              description: "Kubernetes has not read third-node as Ready for 5 minutes. The pods pinned to it are down or out of the cluster's reach. Check the host's power and console first."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sothernodenotready
+
+  # K8sNodesUnbalanced, with the shares a real outage left: 99% against 10%. daniel-server
+  # is not Ready until minute 30, so the hold starts there and the alert fires an hour later.
+  # A third node that is down throughout does not hold it back.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="third-node", status="true"}'
+        values: '0x100'
       - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-box", status="true"}'
         values: '1x100'
       - series: 'kube_node_status_condition{job="kube-state-metrics", instance="kube-state-metrics:8080", condition="Ready", node="daniel-server", status="true"}'

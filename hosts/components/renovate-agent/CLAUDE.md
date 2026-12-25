@@ -167,6 +167,9 @@ the caps or the schedule cannot quietly widen it.
   after the session, the lander's verdict files, CI's own verdict through `land.sh`, and the
   health gate `land.sh` runs.
   Never the session's closing paragraph — it reads confident whatever happened.
+- **When it runs:** once a day, at `renovate_agent_oncalendar` in `defaults/main.yml`: after
+  Renovate's nightly window, and on Sunday after the weekly reboot's no-promotion window closes
+  (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_daily_run_starts_after_renovates_window_and_the_reboots`).
 - **Abort valves:** `renovate_agent_max_prs`, `renovate_agent_run_timeout_s`, the systemd
   `renovate_agent_unit_timeout` backstop, and `renovate_agent_budget_usd` as a runaway catch.
   The templates read each cap, and the permission mode, from the literals in

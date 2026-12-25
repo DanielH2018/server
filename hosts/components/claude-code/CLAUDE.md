@@ -4,7 +4,7 @@
 
 - Never name a fleet unit's or user manager's drop-in `50-homelab.conf`: its change restarts the manager and ends sessions (*The fleet bound*).
 - Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
-- Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
+- Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set `MemoryMax` on `user.slice` alone, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
 - Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
 - Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them (*Monitoring*).
@@ -122,17 +122,13 @@ updates it.
 - **Triage's token is a `LoadCredential=` file, `/etc/claude-triage/oauth-token`,** which only
   the session unit loads. The session script joins the whole file without whitespace, so a token
   pasted across `setup-token`'s line wrap still reaches the session whole.
-- **`/tmp` is a tmpfs on daniel-box, so a file under it holds RAM there.** daniel-server
-  keeps `/tmp` on disk (`hosts/components/tmp-on-disk/`). On both hosts Claude's
-  scratchpads and task output are on disk, under `/var/tmp/claude-scratch-<uid>`:
+- **Claude's scratchpads and task output are under `/var/tmp/claude-scratch-<uid>`.**
   `CLAUDE_CODE_TMPDIR` in the dotfiles repo's `settings.base.json` names that directory, and
   `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates it with mode
   0700. That file ages a scratchpad's contents at three days. It ages pytest trees and tool
   directories under `/tmp` at one day, against Ubuntu's 10 days for the rest of `/tmp`.
   `systemd-tmpfiles-clean.timer` runs the cleanup daily.
-  ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`. A git worktree there costs about
-  0.65 GiB with its `.venv`, so `block-footguns` refuses a `git worktree add` onto a tmpfs.
-  ENFORCED: `.claude/hooks/tests/bash_guards/test_block_footguns_tmpfs_worktree.py`.
+  ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`.
 - ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
   `hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py`,
   `hosts/lib/tests/host_baselines/test_claude_agent_browser.py`.
@@ -188,7 +184,7 @@ directory.
   (DanielH2018/dotfiles#1554). A unit dropped from the list also leaves its file behind.
   ENFORCED: `hosts/tests/claude_code/test_claude_agent_check_files.py`.
 
-## Unit traps: pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never swap max 0
+## Unit traps: pass `--spawn=`, name `/usr/local/bin` in `PATH`, keep `OOMPolicy=continue`, never swap max 0
 
 `hosts/tests/claude_code/test_claude_rc_unit.py` enforces every unit-shape rule here;
 `hosts/tests/claude_code/test_claude_login_slice_caps.py` and
@@ -200,8 +196,8 @@ directory.
   and `uv` and reports an **empty cluster** rather than failing. The operator's unit also names
   fnm's default alias, because `~/.zshrc` returns before fnm in the non-interactive shell a
   session snapshots, so a session has no `node` without it.
-- **No `MemoryMax`**: systemd applies it to the whole cgroup, so one runaway session takes the
-  OOM kill for every session.
+- **`OOMPolicy=continue`**: with the default, `stop`, systemd ends the unit when the kernel kills
+  any one process in it, so one runaway test ends every phone session.
 - **`claude_code_rc_capacity` bounds session count, not memory**, and `MemoryHigh` throttles rather
   than caps. `claude_code_rc_memory_swap_max` is the ceiling, and **0 is wrong**.
 - **`claude_code_rc_pytest_workers` caps one pytest run's fan-out, not the number of runs**, via
@@ -235,7 +231,8 @@ directory.
 ## The fleet bound lives on `user.slice`; a drop-in named `50-homelab.conf` ends sessions
 
 `claude_code_fleet_memory_high` / `claude_code_fleet_swap_max` bound both Claude cgroups on
-`user.slice`, their shared parent.
+`user.slice`, their shared parent. On daniel-box `claude_code_fleet_memory_max` is a hard limit there
+too: the kernel kills the fleet's largest process at 14 GiB. Files on a tmpfs count toward it.
 The same drop-in sets
 `hosts/components/claude-code/defaults/main.yml:claude_code_fleet_cpu_weight`, which ranks the
 fleet below `system.slice`, where k3s runs, while the CPU is contended. A weight on

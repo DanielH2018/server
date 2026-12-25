@@ -115,8 +115,7 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing runs, only that landing writes the PR's verdict, state record and annotation, because
   the landing that started it cannot tell whether the PR merged. A stopped landing
   records the exit code 128 plus the signal's number and a `land: stopped by` line
-  (`detach.until_stopped`). The worktree is not under `/tmp`, because on daniel-box `/tmp` is a tmpfs
-  and each 353 MB checkout held RAM. A landing killed outright leaves its worktree behind,
+  (`detach.until_stopped`). A landing killed outright leaves its worktree behind,
   and the next fresh landing removes every worktree whose `flock` no process holds. The
   re-run before the merge, the hand-off after it
   and a handed-over turn all use these mechanics (`land_lib/fresh.py`). The flag skips the
@@ -1252,11 +1251,10 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 ### What the gate catches that promote's verdict and the soak do not
 
-The gate stays a separate step after `promote.py land-wait`, because it reads three things the
+The gate stays a separate step after `promote.py land-wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
-A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate's
-`--docker` path grades the Pi's Compose services, which Flux does not deploy. The gate also
+A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
 

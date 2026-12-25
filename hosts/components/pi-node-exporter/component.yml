@@ -1,6 +1,5 @@
 # node_exporter as a host unit on daniel-pi. It carries the system user, the textfile directory,
-# the unit and its enable. A host unit saves a containerd shim on a host that keeps 10-25 MB
-# free, and loses nothing, because node_exporter reads /proc and /sys and needs no Docker API.
+# the unit and its enable.
 #
 # - The binary is homelab-tools' `node-exporter`, at /usr/lib/homelab/bin/node-exporter. The
 #   version is the cluster DaemonSet's, held equal by

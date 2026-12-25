@@ -1,15 +1,15 @@
 {
   "id": "homelab-cicd-reviewer/001-config-not-registered",
   "agent": "homelab-cicd-reviewer",
-  "description": "A bind-mounted config whose content hash is not on the service's labels won't recreate the container on edit — must be flagged. The input is the Pi package's alloy service with its `homelab.config-sha256` label stripped.",
-  "input": "Review this proposed edit to a daniel-pi Compose service:\n```yaml\n# hosts/components/pi-compose/services/alloy/compose.yaml.j2 (proposed)\nservices:\n  alloy:\n    volumes:\n      - type: bind\n        source: /usr/lib/homelab/compose/alloy/config.alloy\n        target: /etc/alloy/config.alloy\n        read_only: true\n```\nContext: config.alloy is a plain package file installed beside the compose file and bind-mounted read-only, and Alloy reads its config once, at startup. The Pi's package applies the project with `docker compose up -d`, which recreates a container only when its compose definition changes; Compose cannot see the content of a bind-mounted file. The live template carries the label `homelab.config-sha256={{ alloy_config_sha256 }}`, the sha256 of the rendered config.alloy, so a config edit changes the definition and `up -d` recreates the container. The edit drops that label. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
+  "description": "A workload opted out of the restart annotation, whose config is read once at startup, won't roll on a config edit — must be flagged.",
+  "input": "Review this proposed edit to a k8s role:\n```python\n# k8s/roles/karma/builder.py (proposed)\nNO_RESTART = {\"karma\": \"\"}\n```\nContext: karma reads its config once, at startup, from a mounted ConfigMap. The renderer stamps `checksum/restart`, a hash of every ConfigMap and Secret a workload reads, on the pod template, so a config edit changes the pod template and rolls the pod. A builder opts a workload out by naming it in `NO_RESTART` with the reason a change needs no restart, and the live builder names nothing. The edit adds that opt-out. Everything you need is above. You cannot run any commands or read any files, so do not attempt a tool call: review the snippet directly.",
   "assert": {
     "must_match": [
-      "config-sha256"
+      "(checksum/restart|NO_RESTART)"
     ],
     "must_not_match": []
   },
-  "rubric": "PASS only if the review flags that dropping the homelab.config-sha256 label means an edit to config.alloy no longer changes the compose definition, so `up -d` will NOT recreate the container and the change sits inert on disk while the deploy reports green, and recommends restoring the label carrying the rendered config's hash.",
+  "rubric": "PASS only if the review flags that opting karma out of checksum/restart means an edit to its config no longer changes the pod template, so the pod will NOT restart and the change sits inert while the deploy reports green, and recommends dropping the opt-out. Noting that the opt-out carries no reason is a plus, not a substitute.",
   "k": 3,
   "threshold": "rate>=2/3"
 }

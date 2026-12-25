@@ -25,7 +25,7 @@ from lib.repo_paths import HOST_VARS
 
 # The host that runs `land.sh`, the fan-out and the host-package builder.
 LANDING_HOST = "daniel-box"
-# The one Docker host; its host package ships the engine and its compose services.
+# The one host that runs no k3s.
 PI_HOST = "daniel-pi"
 # The host whose vars.yml every k8s role renders with, `k8s_primary_node` in k8s/vars.yml. The same host as LANDING_HOST, but a different fact: moving the landing host would not move the
 # cluster's primary node.
@@ -37,29 +37,6 @@ K8S_NODES = ("daniel-box", "daniel-server")
 def host_vars_file(host: str, host_vars: Path = HOST_VARS) -> Path:
     """`host`'s own vars file under the hosts directory `host_vars`: ``<host>/vars.yml``."""
     return host_vars / host / "vars.yml"
-
-
-PI_HOST_VARS = host_vars_file(PI_HOST)
-
-
-PI_LIST_KEY = "compose_services"
-
-
-def pi_entries_in(data: dict | None) -> list[dict]:
-    """The named entries of the Pi's `compose_services` in an already-parsed host_vars mapping.
-
-    An entry that is not a mapping or has no ``name`` is dropped, because the package names
-    each service by it, and a null list reads as empty.
-    A mapping that lacks the key raises, so a reader of the Pi's services cannot read an
-    inventory that lost it as a Pi with no services.
-
-    Raises:
-        ValueError: `data` lacks `compose_services`.
-    """
-    data = data or {}
-    if PI_LIST_KEY not in data:
-        raise ValueError(f"the Pi's host_vars lack {PI_LIST_KEY}")
-    return [e for e in data[PI_LIST_KEY] or [] if isinstance(e, dict) and e.get("name")]
 
 
 def host_names(host_vars: Path = HOST_VARS) -> tuple[str, ...]:

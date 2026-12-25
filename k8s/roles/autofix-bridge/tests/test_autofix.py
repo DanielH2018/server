@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import pathlib
 import urllib.parse
 import urllib.request
@@ -276,7 +275,7 @@ def test_format_action_live_says_blocklisted():
     assert s.startswith("Blocklisted + re-searched [Radarr]")
 
 
-def test_sanitize_defuses_discord_mentions_and_backticks():
+def test_sanitize_defuses_mentions_and_backticks():
     assert "@" not in autofix.sanitize("@everyone `rm`")
 
 
@@ -301,19 +300,11 @@ def test_dry_run_enabled_false_for_explicit_disable_values():
     assert autofix._dry_run_enabled("FALSE") is False
 
 
-def _configure_sonarr_only(monkeypatch, request, delivered=True):
-    """Points the cycle at Sonarr alone, answered by `request`; returns its Discord posts."""
-    posts = []
-
-    def post(msg):
-        posts.append(msg)
-        return delivered
-
+def _configure_sonarr_only(monkeypatch, request):
+    """Points the cycle at Sonarr alone, answered by `request`."""
     monkeypatch.setattr(autofix, "_request", request)
-    monkeypatch.setattr(autofix, "post_discord", post)
     monkeypatch.setattr(autofix, "SONARR_API_KEY", "sonarr-key")
     monkeypatch.setattr(autofix, "RADARR_API_KEY", "")
-    return posts
 
 
 def _fake_request(records, calls):
@@ -367,8 +358,7 @@ def test_run_once_live_deletes_then_searches_in_order(monkeypatch):
     assert data == {"name": "SeriesSearch", "seriesId": 42}
 
 
-@pytest.mark.parametrize("delivered", [True, False])
-def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch, delivered):
+def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch):
     # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     n = autofix.MAX_ACTIONS_PER_CYCLE + 1
     records = [
@@ -377,21 +367,15 @@ def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch, delivered):
     ]
     items = [autofix.QueueItem.from_record(r) for r in records]
     calls = []
-    posts = _configure_sonarr_only(
-        monkeypatch, _fake_request(records, calls), delivered
-    )
+    _configure_sonarr_only(monkeypatch, _fake_request(records, calls))
     monkeypatch.setattr(autofix, "DRY_RUN", False)
 
     streaks = {autofix.item_key("Sonarr", it): autofix.GRACE_CYCLES - 1 for it in items}
-    state = autofix.CycleState(streaks)
-    ok, msg = autofix.run_once(state)
-    autofix.run_once(state)
+    ok, msg = autofix.run_once(autofix.CycleState(streaks))
 
     assert calls == []
     assert ok is False
     assert msg.startswith("Holding")
-    # A delivered hold alert stays quiet the next cycle; an undelivered one is retried.
-    assert posts == ([msg] if delivered else [msg, msg])
 
 
 def test_a_queue_poll_with_no_body_fails_the_cycle_naming_the_app(monkeypatch):
@@ -447,7 +431,7 @@ def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
 
     _configure_sonarr_only(monkeypatch, request)
     lidarr = autofix.LidarrActuator(
-        lidarr=("http://lidarr", "k"), qbt=("http://qbt", "k"), dry_run=True, post=print
+        lidarr=("http://lidarr", "k"), qbt=("http://qbt", "k"), dry_run=True
     )
 
     ok, msg = autofix.run_once(autofix.CycleState(), lidarr)
@@ -455,25 +439,6 @@ def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
     assert ok is False
     assert msg.startswith("autofix-bridge error: connection refused: http://sonarr")
     assert msg.endswith("; lidarr 1 dead, 0 untracked, 1 checked, would remove 0")
-
-
-def test_an_unchanged_held_set_is_not_a_change():
-    state = autofix.CycleState()
-    assert state.hold_changed(["a", "b"]) is True
-    assert state.hold_changed(["b", "a"]) is False
-
-
-def test_a_changed_held_set_is_a_change():
-    state = autofix.CycleState()
-    state.hold_changed(["a", "b"])
-    assert state.hold_changed(["a"]) is True
-
-
-def test_a_hold_that_clears_and_recurs_is_a_change():
-    state = autofix.CycleState()
-    state.hold_changed(["a"])
-    state.hold_changed([])
-    assert state.hold_changed(["a"]) is True
 
 
 def test_the_hold_alert_names_the_apps_and_the_first_titles():
@@ -499,41 +464,6 @@ def test_run_once_no_api_keys_is_disabled_with_no_requests(monkeypatch):
     ok, msg = autofix.run_once(autofix.CycleState())
 
     assert (ok, msg) == (True, "arr auto-block disabled (no API keys)")
-
-
-class _NoBody:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self):
-        return b""
-
-
-def _wired_autofix(monkeypatch):
-    """A fresh autofix module whose Discord webhook is set, plus what it sends."""
-    monkeypatch.setenv("ARR_DISCORD_WEBHOOK_URL", "https://discord.example/webhook")
-    assert _SPEC and _SPEC.loader
-    module = importlib.util.module_from_spec(_SPEC)
-    _SPEC.loader.exec_module(module)
-    sent = []
-
-    def fake_urlopen(req, timeout=None):
-        sent.append(req)
-        return _NoBody()
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    return module, sent
-
-
-def test_post_discord_caps_an_over_long_report(monkeypatch):
-    module, sent = _wired_autofix(monkeypatch)
-    module.post_discord("r" * 5000)
-    content = json.loads(sent[0].data)["content"]
-    assert len(content) <= 2000
-    assert content.endswith("…(truncated)")
 
 
 def test_an_unknown_flag_exits_non_zero_without_starting_the_loop():

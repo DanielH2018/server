@@ -108,11 +108,11 @@ def _package(name, directory, files):
 def test_a_host_package_whose_unit_waits_on_reconcile_is_flagged_by_the_census():
     files = {
         f"{UNIT_DIR}/{RECONCILE}": "[Unit]\n",
-        f"{UNIT_DIR}/homelab-compose.service": f"[Unit]\nAfter={RECONCILE}\n",
+        f"{UNIT_DIR}/homelab-wireguard.service": f"[Unit]\nAfter={RECONCILE}\n",
     }
     packages = _package("homelab-x", "hosts/x", files)
     assert census(packages) == [
-        f"homelab-x: homelab-compose.service:2: After={RECONCILE}"
+        f"homelab-x: homelab-wireguard.service:2: After={RECONCILE}"
     ]
 
 
@@ -145,14 +145,14 @@ def test_the_secrets_unit_the_component_ships_names_reconcile_nowhere():
 
 def test_a_unit_ordered_after_reconcile_is_flagged():
     text = f"[Unit]\nAfter=network.target {RECONCILE}\n"
-    assert waits_on_reconcile("homelab-compose.service", text) == [
-        f"homelab-compose.service:2: After=network.target {RECONCILE}"
+    assert waits_on_reconcile("homelab-wireguard.service", text) == [
+        f"homelab-wireguard.service:2: After=network.target {RECONCILE}"
     ]
 
 
 def test_a_unit_ordered_before_reconcile_or_after_another_unit_is_clean():
     text = f"[Unit]\nBefore={RECONCILE}\nAfter=network.target {SECRETS}\n"
-    assert waits_on_reconcile("homelab-compose.service", text) == []
+    assert waits_on_reconcile("homelab-wireguard.service", text) == []
 
 
 @pytest.mark.parametrize(

@@ -80,7 +80,7 @@ ROUTED = [
     ("flux.yaml", 5, {"FluxControllerDown"}),
     (
         "host-checks.yaml",
-        55,
+        52,
         {
             "ClaudeTranscriptScanFailed",
             "HostReconcileFailed",
@@ -112,7 +112,7 @@ ROUTED = [
             "CrowdSecJobsExporterAbsent",
         },
     ),
-    ("pods.yaml", 10, {"AutofixBridgeDown", "AutofixBridgeStale"}),
+    ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
     ("scrape-targets.yaml", 49, set()),
     (
@@ -468,10 +468,9 @@ def test_rule_sets_names_every_host_check_rule():
     """Non-vacuity for `rule_sets` over host-checks.yaml: every shadow rule of the group, per host for the rules each
     host carries, and the paging host-plane rules, the AIDE and rkhunter scans' among them."""
     hosts = ("daniel-box", "daniel-server", "daniel-pi")
-    assert set(rule_sets("host-checks.yaml", shadow=True)) == (
-        {f"TextfileCollectorError/{host}" for host in hosts}
-        | {"ComposeUpFailed/daniel-pi"}
-    )
+    assert set(rule_sets("host-checks.yaml", shadow=True)) == {
+        f"TextfileCollectorError/{host}" for host in hosts
+    }
     # A `warning` posts to Discord alone, the channel the six Kuma tiles notified.
     # daniel-pi schedules no AIDE scan.
     scans = {
@@ -562,8 +561,8 @@ def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, 10, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
-        "9 paging rules, not 10",
+    assert row_problems(rules, 8, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
+        "7 paging rules, not 8",
         "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
     ]
 

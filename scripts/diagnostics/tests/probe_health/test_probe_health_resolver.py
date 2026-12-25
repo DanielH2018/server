@@ -32,7 +32,6 @@ _ROLES_WITH_NO_WORKLOAD = {
     "longhorn-ui": "an IngressRoute, Middleware and TLSOption onto longhorn-system's own UI",
     "media-volume": "a StorageClass, PV, PVC and a one-shot Job — storage, not a workload",
     "netpol-baseline": "NetworkPolicies plus the Job that probes them",
-    "pi-peer-backup": "a CronJob, its PVC and its Secret",
     "tft-dev": "a selector-less Service, its EndpointSlice and an IngressRoute onto homelab-tft-dev.service on daniel-box",
     "traefik-crds": "upstream Traefik's CustomResourceDefinitions, vendored; no workload",
 }
@@ -131,13 +130,9 @@ def test_workloads_without_an_explicit_namespace_take_the_default():
 
 
 def test_resolver_returns_none_for_a_tag_that_is_not_a_k8s_role():
-    """`config` is a block tag; glances and autoheal run only on daniel-pi.
-
-    None sends run_health down the guess-the-name path, which is what lets --docker reach the Pi.
-    """
+    """`config` is a block tag; None sends run_health down the guess-the-name path."""
     assert health.role_workload_targets("config", _DEFAULT_NS) is None
-    assert health.role_workload_targets("glances", _DEFAULT_NS) is None
-    assert health.role_workload_targets("autoheal", _DEFAULT_NS) is None
+    assert health.role_workload_targets("no-such-role", _DEFAULT_NS) is None
 
 
 def test_resolver_respects_the_validators_skip_roles():
@@ -333,7 +328,6 @@ _CRONJOB_ONLY_ROLES = frozenset(
         "failed-pod-reaper",
         "longhorn-reconcile",
         "longhorn-seed",
-        "pi-peer-backup",
         "longhorn-restore-drill",
     }
 )
@@ -359,7 +353,7 @@ def test_the_no_rollout_checkable_workload_set_still_matches_outside_the_cronjob
     """The other roles in `_ROLES_WITH_NO_WORKLOAD` (deploy-ui,
     longhorn-ui, media-volume, netpol-baseline) still reach the unchanged skip message
     run_health prints --
-    only configarr, longhorn-reconcile, longhorn-seed, longhorn-restore-drill and pi-peer-backup were pulled onto the new CronJob path."""
+    only the roles in `_CRONJOB_ONLY_ROLES` take the CronJob path."""
     resolved = _resolved()
     no_workload = {role for role in resolved if not resolved[role]}
     assert (

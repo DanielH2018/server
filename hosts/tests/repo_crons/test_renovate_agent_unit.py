@@ -27,6 +27,8 @@ import land_renovate_pr
 import pytest
 import renovate_agent
 import renovate_identity
+from deploy_tools import promotion_window
+from deploy_tools.promote_lib import reboot_window
 from lib import yaml_fast
 from _helpers import REPO, K8S_ROLES
 from _setup_render import COMPONENTS, render_component_text, role_context
@@ -351,6 +353,26 @@ def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     ), (
         "the deadline above assumes a once-daily OnCalendar — re-derive it if the cadence moves"
     )
+
+
+def test_the_daily_run_starts_after_renovates_window_and_the_reboots(
+    defaults: dict,
+) -> None:
+    """An earlier start misses PRs still in CI, and on Sunday its landings cannot promote."""
+    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
+    found = re.fullmatch(
+        r"\*-\*-\* (\d\d):(\d\d):00 UTC", defaults["renovate_agent_oncalendar"]
+    )
+    assert found, "both windows are in UTC, so the run is too"
+    start = int(found[1]) * 60 + int(found[2])
+    renovate: dict = as_object(json.loads(RENOVATE.read_text()), "renovate.json")
+    [closes] = re.findall(r"^before (\d+)am$", "\n".join(renovate["schedule"]), re.M)
+    assert "timezone" not in renovate
+    assert start > int(closes) * 60
+    minute, hour, *_ = promotion_window.end_cron(
+        reboot_window.read_schedule(REPO)
+    ).split()
+    assert start >= int(hour) * 60 + int(minute)
 
 
 # The denylist exclusion: the prompt must leave a `k8s_autodeploy: false` PR to a person

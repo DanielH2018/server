@@ -128,9 +128,6 @@ kubectl -n <namespace> logs <pod> --tail=50
   `checksum/restart` on the pod template of each workload that reads one
   (`scripts/renderer/renderer_lib/restart.py`), so check that the annotation moved. For a stale
   Secret key, see `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*.
-- **A Pi container:** run `uv run python scripts/diagnostics/probe.py health <service> --docker`
-  from daniel-box. It reaches the Pi's Docker daemon over ssh. daniel-box and daniel-server have
-  no Docker.
 
 ## Working alongside other sessions
 

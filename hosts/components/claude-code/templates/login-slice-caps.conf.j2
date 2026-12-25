@@ -23,9 +23,7 @@
 # {{ claude_code_fleet_slice }}, the parent of this slice and of claude-rc.service as well:
 # templates/fleet-slice-caps.conf.j2.
 #
-# No MemoryMax here either, for the same reason the unit has none: systemd applies it to the
-# whole slice, so it would take out every process in every login session at once, including
-# the SSH connection running the deploy. MemoryHigh throttles allocation instead of killing.
+# No MemoryMax here: the fleet's one hard limit is on the parent slice.
 [Slice]
 MemoryHigh={{ claude_code_rc_memory_high }}
 MemorySwapMax={{ claude_code_rc_memory_swap_max }}

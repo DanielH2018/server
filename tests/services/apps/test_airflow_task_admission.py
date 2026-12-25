@@ -131,6 +131,16 @@ def test_every_pod_a_dag_asks_for_is_admitted(overrides: dict[str, list[dict]]) 
                 assert _refused(operation, new, old) == [], (dag, operation)
 
 
+def test_the_binding_refuses_what_the_policy_names() -> None:
+    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
+    binding = _doc("ValidatingAdmissionPolicyBinding", "airflow-task-pods")
+
+    assert binding["spec"] == {
+        "policyName": "airflow-task-pods",
+        "validationActions": ["Deny"],
+    }
+
+
 def test_only_the_home_assistant_load_reads_its_token(
     overrides: dict[str, list[dict]],
 ) -> None:

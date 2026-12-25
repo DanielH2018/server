@@ -11,10 +11,10 @@ packages that configure each host.
 
 ## Repository Structure
 - **Host bring-up**: `hosts/bootstrap-host.sh` brings a host up, and the host packages under `hosts/` carry its setup plane.
-- **Roles**: Located in `k8s/roles/`. New services are k3s workloads under `k8s/roles/`; the Pi's Docker services live in `hosts/components/pi-compose/services/`.
+- **Roles**: Located in `k8s/roles/`. New services are k3s workloads under `k8s/roles/`.
 - **Inventory**: Host-specific variables are in `hosts/<host>/vars.yml`. Shared variables are in `estate/vars.yml`, `k8s/vars.yml` and `hosts/vars.yml`.
 - **Secrets**: Each secret has a SOPS-encrypted file of its own under `secrets/values/`.
-- **Rendered output**: the Pi's Compose project is rendered into its host package from `hosts/components/pi-compose/` — never edit it on the host.
+- **Rendered output**: a host package renders its files from `hosts/components/` — never edit an installed copy on the host.
 
 ## Development Guidelines
 
@@ -25,10 +25,8 @@ packages that configure each host.
 ### Container Management
 - When adding a new service, default to k3s: follow the `new-k8s-service` skill
   (`.claude/skills/new-k8s-service/SKILL.md`).
-- A Docker service on `daniel-pi` follows the `new-container` skill
-  (`.claude/skills/new-container/SKILL.md`): a `compose_services` entry in
-  `hosts/daniel-pi/vars.yml` and a
-  `hosts/components/pi-compose/services/<name>/compose.yaml.j2`.
+- A service that must run on `daniel-pi` is a component under `hosts/components/`, listed in
+  `hosts/daniel-pi/package.yml`. No host runs Docker.
 - Set any secret with `uv run python scripts/secrets_mgmt/secret.py set <name>` and reference it
   as `{{ name }}` in templates.
 

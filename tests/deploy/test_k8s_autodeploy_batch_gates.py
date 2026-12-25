@@ -97,7 +97,7 @@ def test_a_role_is_credited_with_the_cronjobs_it_names_for_flux(widget_role) -> 
     assert flux_gated_names(role) == {"widget-sync"}
 
 
-def test_pi_peer_backup_is_gated_by_its_flux_gate_alone() -> None:
-    """The named member: its CronJob is credited through `flux_cronjob_gates` (#5652)."""
-    role = _K8S_ROLES / "pi-peer-backup"
-    assert flux_gated_names(role) == {"pi-peer-backup"}
+def test_n8n_export_is_gated_by_its_flux_gate() -> None:
+    """The named member: its CronJob is credited through `flux_cronjob_gates`."""
+    role = _K8S_ROLES / "n8n"
+    assert flux_gated_names(role) == {"n8n-export"}

@@ -2,7 +2,7 @@
 
 `probe.py health` reads which tags Flux applies from the checkout it runs in, and only a tree carrying the flip knows Flux applies the tag. Run from a tree before the
 flip, it grades `traefik` against Ansible's frozen release record (NOT ROLLED) and looks
-`traefik-crds` up by name, which neither the cluster nor the Pi holds, so it is not applicable.
+`traefik-crds` up by name, which the cluster does not hold, so it is not applicable.
 
 Every boundary is a `_land_fakes.py` fake but the gate. The gate here is the real
 `health_gate.gate`, over a probe subprocess that answers as the real probe does from each
@@ -75,13 +75,7 @@ def _probe(f: Fakes, healthy_everywhere: frozenset[str] = frozenset()):
             )
         return subprocess.CompletedProcess(argv, rc, out + "\n", "")
 
-    def tag_platforms(tag, host_vars):
-        flipped = _carries_the_flip(Path(host_vars), f) or tag in healthy_everywhere
-        if tag == "traefik-crds" and not flipped:
-            return set()
-        return {"k8s"}
-
-    return GateTools(run=run, tag_platforms=tag_platforms)
+    return GateTools(run=run)
 
 
 def _land(

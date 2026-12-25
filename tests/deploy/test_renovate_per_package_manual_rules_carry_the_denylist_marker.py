@@ -397,7 +397,7 @@ def _wg_easy_problems(rule_extra: dict) -> list[str]:
 
 
 def test_a_rule_scoped_to_a_file_outside_the_roles_tree_is_clean() -> None:
-    scope = ["hosts/components/pi-compose/services/wg-easy/compose.yaml.j2"]
+    scope = ["hosts/components/wg-easy/component.yml"]
     assert _wg_easy_problems({"matchFileNames": scope}) == []
 
 

@@ -1,7 +1,7 @@
 # Shipped by homelab-daniel-pi with its enable link. hosts/components/pi-log-forwarder/component.yml
 # has the design.
 [Unit]
-Description=Push the Pi's container and host-plane logs to loki-homelab
+Description=Push the Pi's host-plane logs to loki-homelab
 After=network-online.target
 Wants=network-online.target
 # A crash loop ends in `failed` within a few minutes, which SystemdUnitsFailed reads.
@@ -12,10 +12,8 @@ StartLimitBurst=5
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 DynamicUser=yes
-# /var/lib/docker is root's, mode 0710, and each container's log is root's, mode 0640.
-AmbientCapabilities=CAP_DAC_READ_SEARCH
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-# The capability reads past every file mode, so this profile lists the files the unit may open.
+CapabilityBoundingSet=
+# Lists the files the unit may open.
 AppArmorProfile=homelab-log-forwarder
 # Reconcile starts a unit before it runs an `activate:` action, so the unit loads its own profile.
 ExecStartPre=+/usr/sbin/apparmor_parser --replace --skip-cache /etc/apparmor.d/homelab-log-forwarder

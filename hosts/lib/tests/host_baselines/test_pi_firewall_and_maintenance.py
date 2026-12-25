@@ -108,8 +108,6 @@ def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_a
             [LAN.format(lan=lan), ""],
             ["limit 22/tcp", ""],
             [metrics.format(9100), "optimize_pi: node_exporter"],
-            [metrics.format(9323), "docker_install: dockerd metrics"],
-            [metrics.format(1338), "docker_install: containerd metrics"],
             ["allow 51820/udp", ""],
             ["allow 51822/udp", ""],
         ],
@@ -123,13 +121,11 @@ def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_a
         (LAN.format(lan=lan), "homelab:keep:lan-ssh"),
         ("limit 22/tcp", "homelab:keep:ssh-limit"),
         (metrics.format(9100), "homelab:node-exporter"),
-        (metrics.format(9323), "homelab:dockerd-metrics"),
-        (metrics.format(1338), "homelab:containerd-metrics"),
         ("allow 51822/udp", "homelab:wireguard"),
     ]
     assert not [c for c in node.calls("ufw") if c["argv"][1:2] == ["--force"]]
     # A job's service is neither enabled nor active, so installing it never runs it: the reboot
     # waits for its timer.
     calls = [c["argv"] for c in node.calls("systemctl")]
-    for job in ("homelab-reboot", "homelab-aide-check", "homelab-docker-prune"):
+    for job in ("homelab-reboot", "homelab-aide-check"):
         assert not [c for c in calls if f"{job}.service" in c and "start" in c[1]], job

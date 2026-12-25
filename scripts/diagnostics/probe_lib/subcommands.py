@@ -60,7 +60,6 @@ SUBCOMMANDS = (
     uptime_robot.UPTIME_ROBOT,
     flux.FLUX,
     stray_claims.STRAY_CLAIMS,
-    pi_plane.PI,
     curl_pipeline.CERT,
     health.HEALTH,
     arr.ARR,

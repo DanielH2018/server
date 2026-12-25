@@ -8,7 +8,7 @@ HELP text:
 - `homelab_check_deadline_seconds` is how old that timestamp may grow before the check is stale.
   A periodic check sets it to `DEADLINE_PERIODS` of its period.
 
-Four transports carry the series, and each stays:
+Three transports carry the series, and each stays:
 
 1. `Exposition` below, an HTTP `/metrics` listener for a pod that runs periodic jobs. The
    listener is `MetricsEndpoint.serve`, which every exporter in a pod that mounts this file
@@ -18,10 +18,7 @@ Four transports carry the series, and each stays:
    `lib/check_exporter.py`.
 2. monitor-bridge's `k8s/roles/monitor-bridge/files/verdict_export.py`, which serves one row per
    check-table entry on its own `MetricsEndpoint` listener and imports the series from here.
-3. Annotations on a ConfigMap, which kube-state-metrics exports as `kube_configmap_annotations`.
-   pi-peer-backup's `pull-pi-peers.sh` writes `homelab/check-verdict` that way, and the `pods`
-   rule group reads the label rather than these series.
-4. Host textfiles, which node-exporter's textfile collector reads. `hosts/lib/host_lib.py:
+3. Host textfiles, which node-exporter's textfile collector reads. `hosts/lib/host_lib.py:
    write_check_textfile` and `hosts/components/check-lib/files/homelab-check-lib.sh` write
    them. Those ship to hosts that do not carry this module, so they restate the names and the
    HELP text, and `k8s/roles/node-exporter/tests/test_iscsi_sessions.py` holds every textfile
