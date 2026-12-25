@@ -406,9 +406,6 @@ def _test_proof_step(target: Target) -> str:
     and the reviewer then use the same terms. `test/vacuous` and `test/missing-coverage`
     drove 71 of the actionable findings in the three days measured, so every batch gets this
     step.
-
-    DECIDED: the step runs through `redproof` and names no `rm`. `rm` is on the settings' ask
-    list, and nobody can approve a prompt in a headless batch (`launch.PROMPTS_OFF`).
     """
     command = _SERVER_TEST_COMMAND if target.is_server else _DOTFILES_TEST_COMMAND
     return f"""## Prove each new test can fail

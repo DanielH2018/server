@@ -661,8 +661,8 @@ Each agent starts with none of this conversation's context, so its brief must ca
 - **What a headless batch may run without asking.** A `claude -p` batch opens no permission
   dialog. Every launch, and every review-pipeline phase, passes `--permission-prompts none`
   (`scripts/dev/fanout_lib/launch.py:PROMPTS_OFF`). The auto-mode classifier still judges each
-  command. A command on the settings' ask list, such as `rm` or `git restore`, is refused, and so
-  is a claude-guard ask. The fix is to reshape the command, or report it, never to look for a
+  command, `rm` included. A command on the settings' ask list, such as `git restore`, is refused,
+  and so is a claude-guard ask. The fix is to reshape the command, or report it, never to look for a
   bypass.
 - That it closes a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`, and may
   **not** use `--refuted` or `--accepted` — those are terminal and operator-only; an agent
