@@ -32,6 +32,8 @@ enable:
   homelab-github-interaction-limit-boot.service: multi-user.target
   homelab-renovate-dashboard.timer: timers.target
 checks:
+  # DECIDED: no check reports an update stuck in Pending Status Checks, or a PR Renovate closed
+  # unmerged while its dashboard still lists the update (operator ruling 2026-12-25).
   github-ruleset-drift: {timer: homelab-github-ruleset-drift.timer}
   github-interaction-limit: {timer: homelab-github-interaction-limit.timer}
   renovate-running: {timer: homelab-renovate-dashboard.timer}

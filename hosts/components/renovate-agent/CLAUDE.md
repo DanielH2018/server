@@ -4,7 +4,9 @@ A daily systemd timer that spends one headless Claude Code session
 (`claude -p "/renovate-prs"`) on the repo's open Renovate PRs, then posts a Discord digest.
 Its digest is the only report of what is open and what needs manual work.
 `hosts/components/github-checks/` pages when Renovate itself stops or cannot look up a
-dependency.
+dependency. No job reports an update stuck in the dashboard's pending section, or a PR Renovate
+closed unmerged while the dashboard still lists its update
+(`hosts/components/github-checks/component.yml:DECIDED: no check reports an update stuck`).
 
 `homelab-daniel-box` ships it.
 
