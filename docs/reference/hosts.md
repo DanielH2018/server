@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-25 06:17 UTC
-generated_sha: 73705e239
+generated_at: 2026-12-25 18:17 UTC
+generated_sha: 61391a863
 ---
 
 !!! warning "Generated file — do not edit"
@@ -23,19 +23,17 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 |---|---|
 | LAN address | `10.0.0.215` |
 | Host package | `homelab-daniel-box` (52 components) |
-| Services declared | 78 |
-| Has Docker | no |
+| Services declared | 76 |
 
 ## daniel-pi
 
-Raspberry Pi, and the only remaining Docker host. LAN-only utilities.
+Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake timer and the edge probe are host services.
 
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.139` |
-| Host package | `homelab-daniel-pi` (25 components) |
-| Services declared | 1 |
-| Has Docker | yes |
+| Host package | `homelab-daniel-pi` (21 components) |
+| Services declared | 0 |
 
 ## daniel-server
 
@@ -46,4 +44,3 @@ k3s agent node. Intel iGPU for transcoding, LVM storage, and the UPS hardware be
 | LAN address | `10.0.0.161` |
 | Host package | `homelab-daniel-server` (37 components) |
 | Services declared | 0 |
-| Has Docker | no |

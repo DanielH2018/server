@@ -42,7 +42,6 @@ PINNED = {
         "HostTemperatureCoverageShortfall",
         "UPSBatteryLow",
         "UPSRuntimeLow",
-        "PiLoadHigh",
         "PiMemoryLow",
         "PiDiskFull",
     ],

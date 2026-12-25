@@ -29,6 +29,11 @@ def test_the_default_service_refuses_a_host_backed_entry():
         edge.default_service(_HOST_BACKED)
 
 
+def test_a_caller_fence_with_no_caller_is_refused():
+    with pytest.raises(ValueError, match="the widget fence names no caller"):
+        edge.networkpolicy(_HOST_BACKED, "widget", 8080, [])
+
+
 def test_a_host_backed_service_has_no_selector():
     service, endpoints = edge.host_service(_HOST_BACKED)
     assert "selector" not in service["spec"]
