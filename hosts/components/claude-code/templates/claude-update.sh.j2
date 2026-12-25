@@ -75,9 +75,9 @@ if first_host_is_good; then
   RC=$?
   echo "$OUT"
 
-  # Exit 0 alone does not say the version is current, so one of the command's two documented result
-  # lines has to be there too.
-  if ((RC == 0)) && grep -qE 'to version [0-9]|is up to date' <<<"$OUT" \
+  # Exit 0 alone does not say the version is current, so one of the command's result lines has to be
+  # there too. The last is a stable channel that is still behind `minimumVersion`.
+  if ((RC == 0)) && grep -qE 'to version [0-9]|is up to date|below your minimumVersion setting' <<<"$OUT" \
     && AFTER=$(timeout -k 5 "$VERSION_LIMIT_S" "$LAUNCHER" --version </dev/null 2>&1 9>&-); then
     STATUS=up SUCCESS=1
     MSG="was ${BEFORE}, is ${AFTER}"
