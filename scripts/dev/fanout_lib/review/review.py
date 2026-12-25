@@ -46,7 +46,8 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    landed again. A landing that ends `merge-conflict` resumes it once as the `conflict`
    phase, a fresh reviewer reads the resolution, and the PR is landed again
    (`conflict_resume`). `run_resume` runs one of those two steps alone, for a landing run
-   after the batch had ended; there a fresh reviewer reads a CI fix too (`ci_resume`). The implementer is resumed as the `apply` phase only for a
+   after the batch had ended; there a fresh reviewer reads a CI fix too, and any other
+   commit the last review did not (`ci_resume`). The implementer is resumed as the `apply` phase only for a
    verdict that needs a decision. Before the landing, and on every other host instead of it, the
    pipeline files what is left with `findings.py open` (`leftovers`), with no session.
 5b. CI wait — on a host that does not land, for this repo's batch only, `review_ci`
@@ -322,9 +323,9 @@ class Pipeline(BatchRun):
         `pr-ci-red` line runs `ci_resume.repair`, and any other line, a `merge-conflict` one
         included, runs `conflict_resume.resolve`. Nothing runs before it: the implementer's
         session is the one the first run left in `.fanout/implement.json`, and the reviewed
-        head is the one the batch's newest record names, or the worktree's head when it
-        names none. That record's `operator_ask` carries over, so the landing still holds
-        for it.
+        head is the one the batch's newest record names. When no record names one, or git
+        cannot read it, the PR is left to a person and nothing runs or is saved. That
+        record's `operator_ask` carries over, so the landing still holds for it.
 
         A PR that record's review held is not resumed until a landing newer than the record
         has run, because only a person starts one. Until then this returns the record's
@@ -362,9 +363,25 @@ class Pipeline(BatchRun):
         self.session = (
             str(first.get("session_id") or "") if isinstance(first, dict) else ""
         )
-        record.head = reviewed.head or self._git("rev-parse", "HEAD")
+        record.head = reviewed.head
         record.operator_ask = reviewed.operator_ask
-        self.range_base = self._git("merge-base", record.head, self.target.base)
+        self.range_base = (
+            self._git("merge-base", record.head, self.target.base)
+            if record.head
+            else ""
+        )
+        if not self.range_base:
+            unread = (
+                f"git has no merge base for it ({record.head[:8]})"
+                if record.head
+                else f"no record of batch {self.batch} names one"
+            )
+            why = (
+                "the head the last review read could not be read, because "
+                f"{unread}, so the resume ran nothing"
+            )
+            report = left_to_a_person(self, why, "A person must review the PR's diff")
+            return {**report, RAN_NOTHING: True}
         verdict = last_verdict(line)[0]
         if verdict == PR_CI_RED:
             ended = repair(self, Landing(1, PR_CI_RED, line))

@@ -12,7 +12,15 @@ import subprocess
 
 import pytest
 
-from _review_fakes import PR, Killed, _finding, _pipeline, _report, kill_in
+from _review_fakes import (
+    PR,
+    Killed,
+    _finding,
+    _pipeline,
+    _report,
+    kill_in,
+    saved_review,
+)
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
 
@@ -22,8 +30,12 @@ CLEAN = _report(structured={"summary": "", "findings": []})
 
 
 def _ended(tmp_path, reports, red=True, landed="20261204-000000", **kwargs):
-    """A batch whose unit has ended, its first session on disk, and a red landing named."""
+    """A batch whose unit has ended, its first session on disk, and a red landing named.
+
+    Its last review read `bbb`, the PR's head, unless a test saves another record.
+    """
     pipeline, run = _pipeline(tmp_path, reports, heads=("bbb",), **kwargs)
+    saved_review(tmp_path, "bbb")
     first = _report(f"Opened {PR}", session="sid-9")
     (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
     request = {"pr": PR, "line": RED, "landed": landed}
@@ -61,7 +73,6 @@ def test_a_red_landing_resumes_the_first_session_reviews_the_fix_and_lands(tmp_p
 def test_a_commit_pushed_after_the_last_review_is_in_the_ci_fixs_review(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
     state = tmp_path / "state"
-    state.mkdir()
     # The PR's head reads `bbb` before the fix.
     (state / "1345-20261204T000000Z.json").write_text(json.dumps({"head": "aaa"}))
     review_unit.run(pipeline, [RESUME_FLAG])
@@ -118,7 +129,7 @@ def test_a_pr_head_unread_after_the_ci_fix_is_recorded_as_an_unread_fix(tmp_path
     )
     assert "A person must review the PR's commits after bbb" in final["result"]
     assert not _landings(run)
-    (record,) = (tmp_path / "state").glob("1345-*.json")
+    record = max((tmp_path / "state").glob("1345-*.json"))
     assert json.loads(record.read_text())["review_error"].startswith("CI fix review: ")
 
 
@@ -128,7 +139,6 @@ def _held_ci_fix(tmp_path, red, landed):
         tmp_path, [_report(f"Fixed again. {PR}"), CLEAN], red=red, landed=landed
     )
     state = tmp_path / "state"
-    state.mkdir()
     saved = {
         "head": "aaa",
         "review_error": "CI fix review: the review session failed (error)",
@@ -199,7 +209,6 @@ def test_a_head_ci_no_longer_reads_as_red_is_landed_with_no_resume(tmp_path):
 def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
     state = tmp_path / "state"
-    state.mkdir()
     saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
     (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
     final = review_unit.run(pipeline, [RESUME_FLAG])
@@ -218,10 +227,77 @@ def test_a_ci_fix_on_a_pr_with_an_open_question_names_the_operator_step(tmp_path
         "files": [{"path": "scripts/deploy_tools/land.sh"}],
     }
     state = tmp_path / "state"
-    state.mkdir()
     saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
     (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: pass its operator step to the operator")
     assert "Rule on the grant." in result
     assert "land.sh --pr" not in result and not _landings(run)
+
+
+def test_a_commit_no_review_read_is_reviewed_before_a_green_pr_lands(tmp_path):
+    pipeline, run = _ended(tmp_path, [CLEAN], red=False)
+    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
+    assert _phases(run) == ["review"] and len(_landings(run)) == 1
+    prompt = run.claude[0][1]
+    assert "aaa..bbb --not base0`" in prompt and "checks that failed" not in prompt
+
+
+def test_a_head_that_only_gained_a_merge_of_master_lands_with_no_review(tmp_path):
+    pipeline, run = _ended(tmp_path, [], red=False)
+    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    run.unread = ""
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
+    assert _phases(run) == [] and pipeline.record.head == "bbb"
+    asked = ["log", "--format=", "--no-textconv", "-p", "--remerge-diff"]
+    asked += ["aaa..bbb", "--not", "base0"]
+    assert asked in run.git
+
+
+def test_a_head_that_dropped_a_reviewed_commit_holds_the_pr(tmp_path):
+    pipeline, run = _ended(tmp_path, [], red=False)
+    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    run.unread = ""
+    inner = pipeline.run
+
+    def not_an_ancestor(argv, stdin):
+        if "--is-ancestor" in argv:
+            return subprocess.CompletedProcess(argv, 1, "", "")
+        return inner(argv, stdin)
+
+    pipeline.run = not_an_ancestor
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith(
+        "needs input: the PR's head bbb no longer holds the reviewed head aaa"
+    )
+    assert not _landings(run)
+
+
+def test_a_green_pr_whose_head_cannot_be_read_is_held(tmp_path):
+    pipeline, run = _ended(tmp_path, [], red=False)
+    inner = pipeline.run
+
+    def unanswered(argv, stdin):
+        if argv[-2:] == ["--json", "headRefOid"]:
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        return inner(argv, stdin)
+
+    pipeline.run = unanswered
+    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
+    assert result.startswith("needs input: the PR's head could not be read, so no ")
+    assert not _landings(run)
+
+
+def test_a_batch_with_no_reviewed_head_on_record_is_held(tmp_path):
+    pipeline, run = _ended(tmp_path, [], red=False)
+    (tmp_path / "state" / "1345-20261204T000000Z.json").unlink()
+    report = review_unit.run(pipeline, [RESUME_FLAG])
+    assert report["result"].startswith(
+        "needs input: the head the last review read could not be read, because no "
+        "record of batch 1345 names one"
+    )
+    assert report["ran_nothing"]
+    assert _phases(run) == [] and not _landings(run)
