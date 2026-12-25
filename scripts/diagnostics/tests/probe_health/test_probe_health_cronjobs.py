@@ -1,10 +1,8 @@
 """`probe.py health <tag>` for a CronJob-only role: the Job-based verdict.
 
-configarr and pi-peer-backup declare no Deployment/DaemonSet/StatefulSet, only a CronJob. Until
-this path existed, `probe.py health` reported "declares no rollout-checkable workload" for
-both, which deploy_lib/detach_notify.py turns into a `skipped` verdict rather than a checked
-one. Neither role's post-deploy state was ever actually read outside the
-deploy-time k8s/cronjob-gate run.
+A role such as configarr declares no Deployment/DaemonSet/StatefulSet, only a CronJob. Without
+this path, `probe.py health` would report "declares no rollout-checkable workload" for it, which
+deploy_lib/detach_notify.py turns into a `skipped` verdict rather than a checked one.
 
 The census that pins which roles are on this path is in `test_probe_health_resolver.py`, beside
 the full-tree render it reads.

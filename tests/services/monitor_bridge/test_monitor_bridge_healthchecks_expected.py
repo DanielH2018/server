@@ -1,7 +1,7 @@
 """monitor-bridge's Healthchecks.io expectations agree with the crons that ping each slug.
 
 `monitor_bridge_healthchecks_expected` is what checks/healthchecks.py holds the live console to.
-It is a literal because the cron variables live in three other roles' defaults, which
+It is a literal because the cron variables live in other roles' and components' defaults, which
 the deploy play cannot read from monitor-bridge's templates. This guard is what stops the
 literal drifting from its sources: each slug's period or cron expression must equal what the
 deadman-cadences fragment assembles from the cron variables. The deadman-graces fragment of
@@ -29,7 +29,6 @@ WIRED_SLUGS = frozenset(
         "daniel-box-disk-health",
         "alertmanager-watchdog",
         "etcd-snapshot-offbox",
-        "pi-peer-backup",
         "weekly-reboot-daniel-box",
         "weekly-reboot-daniel-server",
         "weekly-reboot-daniel-pi",
@@ -110,19 +109,17 @@ def test_a_send_every_n_seconds_at_the_period_is_flagged():
 
 
 def test_a_cron_moved_without_the_expectation_is_flagged():
-    # The repo side of a drift: the CronJob moved to `0 23`, the expectation did not.
     expected = _expected()
-    expected["pi-peer-backup"] = dict(
-        expected["pi-peer-backup"], schedule="30 23 * * *"
+    expected["etcd-snapshot-offbox"] = dict(
+        expected["etcd-snapshot-offbox"], schedule="15 3 * * *"
     )
     assert cron_mismatches(expected, _crons()) == [
-        "pi-peer-backup: Cron '30 23 * * *' against cron '0 23 * * *'"
+        "etcd-snapshot-offbox: Cron '15 3 * * *' against cron '45 2 * * *'"
     ]
 
 
-def test_only_pi_peer_backup_runs_in_the_containers_timezone():
-    # pi-peer-backup is a k8s CronJob scheduled in `tz`; every other slug is a UTC host cron.
-    expected = cron_zone = None
+def test_every_cron_slug_is_expected_in_utc():
+    expected = None
     for _role, _tpl, doc in rendered_role_docs("monitor-bridge"):
         if doc.get("kind") == "Deployment":
             env = doc["spec"]["template"]["spec"]["containers"][0].get("env", [])
@@ -130,12 +127,6 @@ def test_only_pi_peer_backup_runs_in_the_containers_timezone():
                 (e["value"] for e in env if e["name"] == "HEALTHCHECKS_EXPECTED"), None
             )
             expected = json.loads(raw) if raw else expected
-    for _role, _tpl, doc in rendered_role_docs("pi-peer-backup"):
-        if doc.get("kind") == "CronJob":
-            cron_zone = doc["spec"]["timeZone"]
-    assert expected and cron_zone, (
-        "the render carried no HEALTHCHECKS_EXPECTED or CronJob"
-    )
+    assert expected, "the render carried no HEALTHCHECKS_EXPECTED"
     tzs = {r["slug"]: r.get("tz") for r in expected if r["kind"] == "cron"}
-    assert tzs.pop("pi-peer-backup") == cron_zone
     assert set(tzs.values()) == {"UTC"}

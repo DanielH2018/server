@@ -211,7 +211,6 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     out = renderers.render_deadman_cadences(
         renderers.DeadmanInputs(
             k3s=k3s,
-            pi_peer={"pi_peer_backup_k8s_schedule": "30 23 * * *"},
             group_vars=group_vars,
             worktree_sweep=worktree_sweep,
             hosts=["box", "pi"],
@@ -236,7 +235,6 @@ def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
         renderers.render_deadman_cadences(
             renderers.DeadmanInputs(
                 k3s={},
-                pi_peer={"pi_peer_backup_k8s_schedule": "x"},
                 group_vars={},
                 worktree_sweep={},
                 hosts=[],

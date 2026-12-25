@@ -104,7 +104,6 @@ SHIMMED_PATHS = Census(
             "hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2",
             "hosts/components/claude-code/files/homelab_rootq.py",
             "hosts/lib/homelab-secrets",
-            "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh",
         }
     ),
     allow={

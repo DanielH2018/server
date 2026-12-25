@@ -645,9 +645,6 @@ Check these before you start:
 - daniel-box's host-package repository answers. Script step 5 installs from it and exits 1 when
   it cannot. A rerun continues, because each script step is idempotent.
 
-While the Pi is down, `pi-peer-backup`'s nightly run reports down, and a promotion that changes
-that role fails its `pi-peer-backup-verify` gate.
-
 1. To name the host, flash stock Ubuntu 26.04 for Raspberry Pi and edit `user-data` on the card's
     boot partition before first boot. The script refuses the image's default hostname, `ubuntu`.
     The script's step 5 also turns off SSH passwords, so add the operator's key here.
@@ -681,7 +678,7 @@ that role fails its `pi-peer-backup-verify` gate.
     Script step 3 installs `age`. Its `apt-get update` can take up to an hour on this board,
     because `appstream`'s apt hook runs until script step 4 purges the package. Script step 4
     also creates the `ssh-users` group and adds `ubuntu`, because the package's
-    `AllowGroups ssh-users` otherwise locks out `ubuntu` and `pi-peer-backup`.
+    `AllowGroups ssh-users` otherwise locks out `ubuntu`.
 
 5. To let the first package decrypt its secrets, add the new key to the `daniel-pi` line of
     `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** The
@@ -737,9 +734,8 @@ that role fails its `pi-peer-backup-verify` gate.
     `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi cat /etc/ssh/ssh_host_ed25519_key.pub` to
     `ssh_host_ed25519_key` in `hosts/daniel-pi/vars.yml`, with the fingerprint in the
     comment above it. That value is the repo's one copy of the key. Merge it through a PR.
-    `promote` applies the new `pi-peer-backup-ssh` Secret, and the next host package update on daniel-box and
-    daniel-server ships the new `/etc/ssh/ssh_known_hosts`. Each other account that has the
-    old key in its `known_hosts`, such as the agent user, needs the same `ssh-keygen -R`.
+    The next host package update on daniel-box and daniel-server ships the new
+    `/etc/ssh/ssh_known_hosts`. Each other account that has the old key in its `known_hosts`, such as the agent user, needs the same `ssh-keygen -R`.
 9. To make the Pi report the applied version, start the updater on the Pi. Only the updater
     writes `homelab_host_applied_info`, and its poll starts it only for a newer publish.
 
@@ -763,9 +759,8 @@ that role fails its `pi-peer-backup-verify` gate.
 
     Then prove the backup VPN, which is **operator-only**. Follow *Prove the path from outside the
     LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
-    rebuild. `PiPeerBackupFailed` fires after a rebuild, because the folder that job copies is
-    gone. The encrypted secrets hold the same keys, and
-    [ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) retires the job.
+    rebuild. The encrypted secrets hold the keys, so nothing is restored by hand
+    ([ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.

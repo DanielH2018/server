@@ -58,9 +58,6 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
                 "rsyslogd's omprog action runs it, reads its stdout as protocol and discards "
                 "its stderr"
             ),
-            "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh": (
-                "an ssh forced command: its stderr goes to the remote client, not a journal"
-            ),
         }
     ),
 )

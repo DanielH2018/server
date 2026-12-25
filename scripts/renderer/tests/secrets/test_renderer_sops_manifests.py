@@ -36,7 +36,6 @@ GA = "google_assistant_service_account"
 # Each role's one entry, and a secret its Secret holds.
 ENTRIES = {
     HA: (ENTRY, GA),
-    "pi-peer-backup": ("ssh-key-secret.yaml", "pi_peer_backup_ssh_key"),
     "qbittorrent": ("mullvad-account-secret.yaml", "mullvad_account"),
     "authelia": ("oidc-jwk-secret.yaml", "authelia_oidc_rsa_key_content"),
     "flux": ("github-status-secret.yaml", "flux_github_app_private_key"),
