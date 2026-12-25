@@ -34,7 +34,9 @@ It reads the filesystem, reports, and advances its own baseline.
   on a copy of any kept version explains the file, because under `--force-confold` dpkg keeps an
   edited conffile built on the old version's copy across an upgrade
   (`hosts/components/aide-scan/files/aide_originals.py:DECIDED: a kept copy of any version`).
-  The script's header has why the exit code alone cannot say.
+  The script's header has why the exit code alone cannot say. An account or `authorized_keys`
+  change is judged from the host package's manifest and the root-only copies the last accepted
+  run kept, never from a file a user can write.
 - **Abort valves:** a DOWN advances no baseline, and a missing `aide.db` stays missing.
 - **Required evidence, every run:** an `aide-check` line in the journal and the textfile the
   `host-checks` rule group reads.
