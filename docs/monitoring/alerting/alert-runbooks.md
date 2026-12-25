@@ -1458,3 +1458,44 @@ The repo is open to non-collaborators until the limit is set again.
   user, the PUT failed, or the limit read back did not match the declared one.
 - Run `gh auth status` as the deploy user to check the login.
 - Check the limit in the repo settings, and set it by hand if the script cannot.
+
+### `RenovateStopped`
+
+The `renovate-running` check found no Dependency Dashboard issue by Renovate, or one that nothing
+has updated for more than 8 days. Renovate rewrites that issue on every run, so it no longer runs on
+this repo. It opens no PR while it is stopped, and security updates wait too.
+
+- `journalctl -u homelab-renovate-dashboard` on daniel-box says whether the issue is missing or how
+  old it is.
+- Look for an open issue by Renovate about its configuration. An invalid `renovate.json` stops every
+  run until it is fixed.
+- Read the last job's log on developer.mend.io, then check that the Renovate app is still installed
+  on the repo.
+- The alert clears within an hour of Renovate's next run.
+
+### `RenovateLookupsFailing`
+
+Renovate's Dependency Dashboard has named the same dependency as a failed lookup for 48 hours. The
+dependency gets no update and no PR, and nothing else reports it.
+
+- `journalctl -u homelab-renovate-dashboard` on daniel-box names each dependency.
+- Check that the package or image still exists under that name in its registry. A project that moved
+  needs its new name in the pin.
+- A registry that asks for a login needs a rule in `renovate.json`.
+- A log line that says the dashboard has no `## Detected Dependencies` means Renovate changed the
+  issue's layout. Update `hosts/components/github-checks/files/renovate_dashboard.py` to match.
+- A failure shorter than 48 hours raises no alert, because most are a registry's bad hour.
+
+### `RenovateRunningNotReporting`
+
+No `renovate-running` verdict newer than 4 hours reached Prometheus from daniel-box. The hourly
+check did not run, or it could not read GitHub. The alert says nothing about Renovate itself.
+
+- Read `systemctl status homelab-renovate-dashboard.timer` and `journalctl -u
+  homelab-renovate-dashboard` on daniel-box. A failed read logs `no verdict` with the error.
+- Run `gh auth status` as the deploy user to check the login.
+
+### `RenovateLookupsNotReporting`
+
+No `renovate-lookups` verdict newer than 4 hours reached Prometheus from daniel-box. The same run
+writes both Renovate verdicts, so follow the steps for `RenovateRunningNotReporting`.
