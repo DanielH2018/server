@@ -130,9 +130,13 @@ uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
 ## Why the prefs plane is shaped the way it is
 
 Flux applies `DESIRED` on every revision that rolls the pod, and nothing reports a preference
-changed by hand between rolls. A daily `qbittorrent-prefs-check` CronJob compared the two until
-2026-12-25. It logged its verdict and paged nobody, and it found no drift in its last 14 days, so
-the operator chose to remove it. Three decisions outlive it:
+changed by hand between rolls.
+
+**HISTORY —** a daily CronJob, `qbittorrent-prefs-check`, compared the two until 2026-12-25. It
+logged its verdict and paged nobody. It found no drift in its last 14 days, so the operator chose to
+remove it.
+
+Three decisions hold:
 
 - **No SOPS key of its own.** The two Jobs reuse the `qbittorrent_username` and
   `qbittorrent_password` keys that `homepage`'s widget renders. They reach the pods from the
