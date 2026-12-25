@@ -152,7 +152,8 @@ the per-volume map and each exclusion's rationale:
 - **The media library has no backup.** `media-data` is not a Longhorn volume, so the tier
   table above does not list it. The `media-volume` role declares it as a local
   PersistentVolume at `/srv/media` on daniel-box's root disk, and no job copies that directory
-  off the host. Losing the disk loses the library, and the *arr apps re-fetch it.
+  off the host. Losing the disk loses the library. The *arr apps fetch films, shows and full
+  albums again, but not the single songs picked by hand.
 - Restores are **crash-consistent** block snapshots: SQLite DBs recover as-of-last-
   checkpoint via their own journal.
 

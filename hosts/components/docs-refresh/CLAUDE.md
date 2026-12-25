@@ -2,8 +2,9 @@
 
 ## Autonomous-role contract (the refresh publishes generated docs with no human in the loop)
 
-Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the reference pages,
-rebuilds the site, and publishes the diff through a PR that a detached landing merges.
+Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the reference pages and
+rebuilds the site. Once a week it also saves the pages to the repo, through a PR that a detached
+landing merges (`hosts/components/docs-refresh/templates/docs-refresh.sh.j2:save_due`).
 
 - **Scope:** two derived paths and nothing else — `docs/reference/` and
   `docs/assets/generated/`; a write outside them degrades the run. Every step runs in the

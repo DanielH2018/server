@@ -16,7 +16,8 @@ gets LAN links, a reader on the public name gets public ones -- which a baked FQ
 do. Without JavaScript the span still reads as the placeholder text it always did.
 
 A role with a builder gets its facts from the IngressRoutes its stub-mode render writes
-(`_built_pages`). A role with no builder has no route.
+(`_built_pages`). Traefik's file provider routes a few services whose own role writes no
+IngressRoute (`file_routes`). A role with neither has no route.
 """
 
 import functools
@@ -24,29 +25,47 @@ from collections import defaultdict
 import html
 import re
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
+from lib.k8s_roles import resolved_manifest_files
 from lib.repo_paths import has_builder
 
 # A rendered rule that is a Host and nothing else, which is what serves a page at `/`.
 _BARE_HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
+_SERVICE_URL_RE = re.compile(r"https?://([^./:]+)")
 
 LAN = "lan"
 PUBLIC = "public"
 NO_PAGE = "no browser page"
+NO_ROUTE = "no route (infra role)"
+
+
+def has_route(role_dir: Path, entry: dict) -> bool:
+    """Whether the edge routes the service, by its role's IngressRoute or the file provider."""
+    return "ingressroute.yaml" in resolved_manifest_files(
+        role_dir.name, role_dir.parent, entry
+    ) or role_dir.name in file_routes(role_dir.parent)
+
+
+def route_label(role_dir: Path, entry: dict) -> str:
+    """The hostname label the service answers on, such as `sonarr` or `mcp`."""
+    hosts = file_routes(role_dir.parent).get(role_dir.name)
+    if hosts:
+        return hosts[0].partition(".")[0]
+    return str(entry.get("hostname") or role_dir.name)
 
 
 def reachability(role_dir: Path, entry: dict | None = None) -> str:
     """PUBLIC or LAN for a role that has a route. Callers check for a route first.
 
-    A role is LAN when its `entry` carries `public_route: false`, when it has no builder, or
-    when its render serves no page on a name outside `.local.`.
+    A role is LAN when its `entry` carries `public_route: false`, or when neither its render nor
+    the file provider serves a name outside `.local.`.
     """
     if entry is not None and entry.get("public_route") is False:
         return LAN
-    if not has_builder(role_dir):
-        return LAN
-    hosts = _built_page_hosts(role_dir)
+    hosts = file_routes(role_dir.parent).get(role_dir.name, ())
+    if has_builder(role_dir):
+        hosts += _built_page_hosts(role_dir)
     return PUBLIC if any(".local." not in host for host in hosts) else LAN
 
 
@@ -125,6 +144,36 @@ def _built_pages(role_dir: Path) -> tuple[_Page, ...]:
     )
 
 
+@functools.cache
+def file_routes(k8s_roles: Path) -> dict[str, tuple[str, ...]]:
+    """The hostnames traefik's file provider routes to each Service, by Service name.
+
+    The routers sit in a Secret of the traefik role, because their rules hold a token. No rule
+    is a bare Host, so none of them serves a browser page.
+    """
+    from lib.yaml_fast import safe_load
+    from renderer.renderer_lib.documents import parse_documents
+
+    traefik = k8s_roles / "traefik"
+    if not has_builder(traefik):
+        return {}
+    found: dict[str, list[str]] = {}
+    for obj, doc in parse_documents(built_manifest_texts(traefik)):
+        if obj.kind != "Secret":
+            continue
+        for text in (doc.get("stringData") or {}).values():
+            config: Any = safe_load(text) if "routers:" in text else {}
+            http = config.get("http") or {}
+            for router in (http.get("routers") or {}).values():
+                servers = http["services"][router["service"]]["loadBalancer"]["servers"]
+                service = _SERVICE_URL_RE.match(servers[0]["url"])
+                assert service, servers
+                found.setdefault(service[1], []).extend(
+                    _BARE_HOST_RE.findall(router["rule"])
+                )
+    return {name: tuple(dict.fromkeys(hosts)) for name, hosts in found.items()}
+
+
 def route_cell(label: str, reach: str, *, page: bool) -> str:
     """The route column's contents for one service, as plain text.
 
@@ -133,7 +182,7 @@ def route_cell(label: str, reach: str, *, page: bool) -> str:
     (`has_page`) names no hostname, so `linkify_fqdns` finds nothing to link.
     """
     if not page:
-        return NO_PAGE + (" (LAN only)" if reach == LAN else "")
+        return NO_PAGE + (" (LAN only)" if reach == LAN else " (public)")
     if reach == PUBLIC:
         return f"{label}.<domain> · {label}.local.<domain>"
     return f"{label}.local.<domain> (LAN only)"
