@@ -71,7 +71,7 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
         "stops being classified as a host package, `secret.py set` stops encrypting the file for "
         "daniel-box"
     )
-    assert consumers["autofix-bridge"] == "k8s"
+    assert consumers["monitor-bridge"] == "k8s"
 
 
 def test_a_role_directory_outside_the_k8s_plane_is_not_a_consumer(tmp_path):

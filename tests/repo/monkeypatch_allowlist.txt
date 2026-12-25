@@ -24,7 +24,7 @@
 .claude/hooks/tests/bash_guards/test_block_footguns.py 2
 hosts/components/deploy-ui/tests/test_deploy_ui_app.py 1
 hosts/components/renovate-notify/tests/test_pending_soak_wiring.py 5
-k8s/roles/autofix-bridge/tests/test_autofix.py 10
+k8s/roles/autofix-bridge/tests/test_autofix.py 9
 scripts/backup/tests/test_longhorn_reap_delete_transport.py 5
 scripts/deploy_tools/tests/conftest.py 1
 scripts/deploy_tools/tests/land/test_land_pipeline.py 3
