@@ -33,12 +33,7 @@ EPISODE_BUDGET = {"critical": 2, "warning": 5}
 # (alertname, service), with the reason. One check of a general rule is `CheckFailed/<check>`. Each
 # alertname must be one a tracked rule file declares (`unknown_overrides`). Closing an alert's finding as accepted silences it instead; an entry
 # here raises its threshold.
-BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {
-    ("HostMemoryAvailableLow", "daniel-box"): (
-        8,
-        "the operator accepts a breach of the 8 GiB floor on any day (ruling of 2026-12-05)",
-    ),
-}
+BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {}
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
