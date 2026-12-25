@@ -30,9 +30,7 @@ SWEEP_EXAMPLES = 3 * CI_EXAMPLES
 FOUND_A_BUG_EXAMPLES = 10 * CI_EXAMPLES
 
 # DECIDED: the sweep draws 3 times the `ci` count, and only a module the sweep found a bug in
-# keeps 10 times. The operator ruled this on 2026-12-17 (#12168): 10 times everywhere added
-# about 15 minutes a night. test_land_outcome_properties found #11638, a lone surrogate that
-# crashed the verdict-file write.
+# keeps 10 times, because 10 times everywhere adds about 15 minutes a night.
 FOUND_A_BUG_UNDER_SWEEP = frozenset(
     {"scripts/deploy_tools/tests/land/test_land_outcome_properties.py"}
 )

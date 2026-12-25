@@ -22,11 +22,10 @@ renders one short line. A summary with no template, or one no test renders, is m
 its source.
 
 DECIDED: runbook_url is a public URL (`docs.<domain>`, never `docs.local.<domain>`, which does not
-resolve off the LAN) and a literal one in each rule, not a page slug that the Alertmanager
-template expands. The rule files are plain YAML that Jinja never renders, so the domain is a
-literal there, and this module pins it to `domain` in `estate/vars.yml`. A slug would need
-a second Jinja-rendered template in the alertmanager-config Secret, and the same define in
-amtool's offline render, for a domain the public repo already names in many files.
+resolve off the LAN) and a literal one in each rule, because the rule files are plain YAML that
+Jinja never renders.
+
+This module pins the literal to `domain` in `estate/vars.yml`.
 
 Run: uv run pytest tests/services/alert_rules/test_alert_runbook_urls.py
 """

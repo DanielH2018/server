@@ -191,8 +191,7 @@ def test_resolve_vars_reads_a_default_through_the_search_test():
 # resolve_vars: one compile per distinct string
 #
 # A render resolves every inventory value once per role and pass, through a per-key fallback,
-# so the same strings reach `resolve_vars` thousands of times. Compiling each one afresh was
-# about a third of a full k8s render.
+# so the same strings reach `resolve_vars` thousands of times.
 
 
 def test_resolve_vars_compiles_a_repeated_value_once(monkeypatch):

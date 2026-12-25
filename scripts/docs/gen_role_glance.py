@@ -11,10 +11,9 @@ directly under the heading; everything after the closing marker is hand-written 
 It carries only facts with one source each. A judgement — why a claim is on the tier it is
 on, what a route bypasses, why a pin is held back — stays in the prose below the block.
 
-DECIDED: the blocks stay, rather than moving these facts into `docs/reference/services.md`.
-Re-examined 2026-09-28. Both renders share one derivation, so moving them gains no
-single source of truth, and it loses locality: inject-nested-docs puts a role doc's head, this
-block first, in front of a session that touches the role, and nothing injects `services.md`.
+DECIDED: the blocks stay, rather than moving these facts into `docs/reference/services.md`,
+because inject-nested-docs puts a role doc's head, this block first, in front of a session that
+touches the role, and nothing injects `services.md`.
 
 ONE FIELD SET. Every role is a k8s service role (`k8s/roles/<name>/`, every entry of
 `k8s/services.yml`), and its block carries:
@@ -51,10 +50,8 @@ under `k8s/roles/` would leave the primary checkout dirty, which parks
 commit that skipped prek.
 
 DECIDED: the hook regenerates at commit time rather than `inject-nested-docs` generating
-the block when a doc is read. The harness loads a role doc natively on Read, Edit
-and Write, and the hook skips any doc the harness already loaded, so a block that exists
-only at injection time is absent from most sessions. It would also be absent on GitHub, in
-an editor, on the MkDocs site and in a PR diff, where a reviewer sees a route or claim move.
+the block when a doc is read, because `inject-nested-docs` skips any doc the harness already
+loaded, so the block would be absent from most sessions.
 
 STATIC PARSING ONLY, like every generator here: role defaults through `yaml.safe_load`,
 templates through regexes, nothing imported to evaluate. The one renderer module it

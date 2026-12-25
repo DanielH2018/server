@@ -173,11 +173,8 @@ def under_testpaths(rel: str, paths: Iterable[str]) -> bool:
 def tracked_test_files(repo: Path = REPO) -> list[str]:
     """Every tracked file named like a pytest module, inside `testpaths` or not, sorted.
 
-    DECIDED: `git ls-files`, not `rglob`. This repo grows a full working tree per live session
-    under `.claude/worktrees/<name>/`, so an rglob would take other sessions' copies of these
-    same files alongside this commit's. The cost is that a test file you have written but not
-    yet `git add`ed is missing; CI only ever sees committed files, so this bites in a local
-    `--summary` and never on the runner.
+    DECIDED: `git ls-files`, not `rglob`, which would also take the copies under
+    `.claude/worktrees/`. A test file not yet `git add`ed is therefore missing.
 
     The pathspecs keep the affected-test table's row for each caller to test-file names, so an
     added file of any other name selects none of them (`dev/affected_lib/pathspec.py`).

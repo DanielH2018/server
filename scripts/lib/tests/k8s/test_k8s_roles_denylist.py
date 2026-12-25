@@ -233,10 +233,8 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
             f"{role} defaults/main.yml",
         )
         assert data["k8s_autodeploy"] is False
-    # The named-role assertions above move WITH a bulk flip: they stop being asserted, not
-    # caught. This count catches that: it is derived independently by walking k8s/roles/ rather
-    # than trusting the filter's own count, so a bulk flip shrinks it and fails even though every
-    # assertion above still passes. Do not loosen this floor: it can't move with what it checks.
+    # Counted by walking k8s/roles/ rather than trusting the filter, so a bulk flip fails here.
+    # Do not loosen this floor: it can't move with what it checks.
     k8s_roles_dir = K8S_ROLES
     actually_false = [
         role_dir.name

@@ -78,12 +78,10 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
-    # DECIDED: z2m starts only once mosquitto answers an MQTT CONNECT (#8586). A TCP wait
-    # passes a broker that accepts the port but sends no CONNACK yet, and z2m exits on
-    # that too. The CONNECT is anonymous: mosquitto refuses it with CONNACK code 5, and
-    # any CONNACK (first byte 0x20) proves the broker is serving, so no credential sits in
-    # the pod spec. After 180 s the init container fails into kubelet's backoff, where the
-    # pod shows Init:CrashLoopBackOff instead of hanging unseen.
+    # After 180 s the init container fails into kubelet's backoff, so the wait is visible.
+    # DECIDED: z2m starts only once mosquitto answers an MQTT CONNECT, because z2m exits on a
+    # broker that accepts the port but sends no CONNACK. The CONNECT is anonymous: a refusal is a
+    # CONNACK too, so no credential sits in the pod spec.
     broker_wait = {
         "name": "mqtt-broker-wait",
         "image": init_image,
@@ -107,16 +105,10 @@ def deployment(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(non_root=True),
         "env": [
             {"name": "TZ", "value": ctx["tz"]},
-            # DECIDED: Z2M's in-process watchdog absorbs a coordinator socket reset (#8322).
-            # The SLZB drops the TCP link with `read ECONNRESET` and accepts a reconnect 2 s
-            # later, so a 3 s in-process restart replaces a container restart. The delays
-            # (minutes) sum to 48 s, inside the liveness window (3 x 30 s): the frontend is
-            # down while the watchdog waits, so a longer list would only end in a kubelet
-            # kill. A coordinator gone for minutes exhausts the list, and the container
-            # exits into kubelet's backoff and the crash-loop alert. Liveness stays because
-            # it is the only hang detection this pod has. The watchdog arms only after the
-            # first successful start; the mqtt-broker-wait init container covers a broker
-            # not ready at boot.
+            # The delays are minutes.
+            # DECIDED: Z2M's in-process watchdog absorbs a coordinator socket reset, because the
+            # SLZB accepts a reconnect seconds after it drops the link. A coordinator gone for
+            # minutes exhausts the list, and the container exits into kubelet's backoff.
             {"name": "Z2M_WATCHDOG", "value": "0.05,0.25,0.5"},
         ],
         "volumeMounts": [

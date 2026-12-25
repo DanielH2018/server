@@ -304,16 +304,9 @@ _FIXTURE_FILTER = '| pr !~ "^(939|999|999999|unknown)$"'
 def _exprs_without_the_fixture_filter(exprs: list[str]) -> list[str]:
     """The board exprs that do not drop the land.sh suite's syslog fixtures.
 
-    DECIDED: the discriminator is the PR id, never an empty `sha`. Until `_no_syslog` landed
-    on 2026-09-03 every test that ran the real `land.sh` wrote its annotation to the host's
-    syslog, carrying `pr=939`, `pr=999`, `pr=999999`, or `pr=unknown`. The last was an
-    argparse failure, which reached the EXIT trap before the ledger had a PR, so those rows
-    carry no sha and no phase timing. The emitter no longer writes those, so the
-    `unknown` rows are historic and the filter keeps dropping them for the rest of the 744h
-    window.
-
-    Dropping `sha=""` rows instead is wrong: a real landing that aborts before the merge
-    leaves `sha` empty too, so the board would lose most of its genuine `aborted` rows.
+    DECIDED: the discriminator is the PR id, never an empty `sha`, because a real landing that
+    aborts before the merge leaves `sha` empty too, so the board would lose most of its genuine
+    `aborted` rows.
 
     The regex is anchored because LogQL's `!~` is not. Unanchored, `999` also matches
     `pr=999999` — which is how the two extra fixture rows were found — and would match a

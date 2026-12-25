@@ -18,9 +18,7 @@ CONFIG_FILES = [
 
 
 # DECIDED: nut renders no `homelab/role` label (#3388, operator decision 2026-10-05). Arming it
-# adds the label to this Deployment and restarts the UPS monitor once, which leaves about a
-# minute without power-cut shutdown coverage. Flux's own prune tracks nut's objects by its
-# inventory, not by that label.
+# restarts the UPS monitor once, which leaves about a minute without power-cut shutdown coverage.
 PRUNE_LABEL = False
 
 
@@ -130,9 +128,8 @@ def service(ctx: Context) -> Manifest:
     """
     upsd = edge.service(ctx, "nut", PORT)
     # DECIDED: the ClusterIP is pinned, because daniel-box's host package renders it literally
-    # into upsmon.conf (H7.33). An auto-assigned address would change on a Service recreate and
-    # strand the shutdown chain on a value nothing re-resolves. The pin equals the address the
-    # Service already held, so applying it changes nothing live.
+    # into upsmon.conf. An auto-assigned address would change on a Service recreate and strand
+    # the shutdown chain on a value nothing re-resolves.
     upsd["spec"] = {"clusterIP": ctx["nut_k8s_cluster_ip"], **upsd["spec"]}
     return upsd
 

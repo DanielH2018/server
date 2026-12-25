@@ -30,15 +30,12 @@ __all__ = [
     "resolve_vars",
 ]
 
-# The heavy-tier filters a role's DEFAULTS call, which `resolve_vars` must evaluate. The three
-# Longhorn tier lists: `longhorn-reconcile`'s defaults derive them from `containers_list`
-# (H1.7a). `basename` and `dirname`: k3s's `k3s_host_coredns_tarball` is a
-# `dirname`, and it rendered as STUB, with a warning, on every `probe.py applied k3s`.
+# The heavy-tier filters a role's DEFAULTS call, which `resolve_vars` must evaluate. A value that
+# calls one missing from this list renders as STUB.
 #
-# DECIDED: lazy, not registered with `register_ansible_filters` at the top of this module. The
-# heavy tier imports every template filter, and this module stays light for `probe.py monitors`.
-# A wrapper here costs nothing until a default calls the filter, and then the call builds the
-# heavy environment once.
+# DECIDED: lazy, not registered with `register_ansible_filters` at the top of this module, because
+# the heavy tier imports every template filter, and this module stays light for
+# `probe.py monitors`.
 _DEFAULTS_PLUGIN_FILTERS = (
     "longhorn_r2_claims",
     "longhorn_weekly_claims",

@@ -20,8 +20,6 @@ headlamp_k8s_gid: 101
 headlamp_k8s_session_ttl: 86400
 # Only Flux's six groups aggregate into `view`, so any other group missing here leaves an empty
 # resource list that reads as "none exist".
-# Mirrors k3s_readonly_crd_api_groups plus two k3s-internal groups; that var is another role's
-# default, out of scope for the k8s deploy play.
 headlamp_k8s_crd_api_groups:
   - traefik.io
   - metallb.io
@@ -70,21 +68,14 @@ headlamp_k8s_oidc_group: "{{ k3s_oidc_groups_prefix }}admins"
 # every call.
 # The Authelia client and credential render either way; an unused client authorises nobody.
 headlamp_k8s_oidc_enabled: true
-# THE PUBLIC name, and pinning it is forced by Headlamp's code rather than chosen. Headlamp
-# reads `-oidc-idp-issuer-url` ONCE, at server start, and builds one `oidc.Provider` from it
-# for every request (`oidcAuthConfig.IdpIssuerURL` in backend/cmd/headlamp.go at v0.45.0) —
-# there is no per-request issuer and no way to serve two. So this one value decides where
-# EVERY login goes, on both hostnames, and the LAN name would send public-route logins to
-# `auth.local.<domain>`, which a browser off the LAN cannot resolve.
+# The public name. Headlamp reads `-oidc-idp-issuer-url` once, at server start, and builds one
+# `oidc.Provider` from it for every request, so this one value decides where every login goes, on
+# both hostnames. A browser off the LAN cannot resolve `auth.local.<domain>`, and a LAN browser
+# reaches `auth.<domain>` through Cloudflare. The cost is that a LAN login depends on external DNS
+# and the Cloudflare edge, and Headlamp has no break-glass login form.
 #
-# The public name is the one that works from both sides: a LAN browser reaches
-# `auth.<domain>` through Cloudflare, where an off-LAN browser reaches `auth.local.<domain>`
-# not at all. THE COST IS REAL AND WORTH NAMING — a LAN Headlamp login depends on
-# external DNS and the Cloudflare edge, so an edge outage takes it out even though both
-# endpoints are three metres apart. Headlamp has no break-glass login form.
-#
-# The API server trusts BOTH issuers regardless (`k3s_oidc_issuer_urls`), so this choice is
-# not a lockout: it decides which name a login goes through, not which token is accepted.
+# The API server trusts both issuers (`k3s_oidc_issuer_urls`), so this decides which name a login
+# goes through, not which token is accepted.
 headlamp_k8s_oidc_issuer_url: "https://auth.{{ domain }}"
 # EMPTY on purpose: Headlamp builds the callback from the incoming request, so one instance serves
 # both hostnames; setting it pins every login to one.

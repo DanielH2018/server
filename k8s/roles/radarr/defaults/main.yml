@@ -6,16 +6,10 @@ image_builder_builds:
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state — strategy is Recreate and the config volume comes from
-# k8s_claims below (hardcoded ReadWriteOnce), so a bad image swap can migrate the library
-# database + root-folder paths before the gate observes a fault, then fail the rollback
-# redeploy against data it can no longer read. The linuxserver -lsNN scheme hides a breaking
-# bump as a routine patch bump.
-# Flux's radarr-snapshot Job snapshots the claim below before each revision applies. A failed
-# revision that changes radarr writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
-# reverted instead of leaving the library database and root-folder paths unreadable by the old
-# image.
+# Migrating state: Recreate plus a ReadWriteOnce config volume, so a bad image can migrate the
+# library database before the gate observes a fault. The radarr-snapshot Job snapshots the claim
+# before each revision applies, so the operator can revert it. The linuxserver -lsNN scheme hides
+# a breaking bump as a routine patch bump.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the radarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: radarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan"
 k8s_autodeploy_snapshot_pvcs: [radarr-config]

@@ -58,10 +58,10 @@ place changes it for every later test in that worker. After the last test of eac
 no reader was handed. A difference fails that test, naming its module, and drops the render so
 the next module reads an unchanged copy.
 
-DECIDED: the check runs once per module, not once per test. The comparison takes about 3 ms,
-and after the prebuild every worker holds the render, so a per-test check would add about 60
-CPU-seconds over the suite's 20,000 tests to name one test instead of its module. A module
-runs whole on one worker, under `--dist loadscope` and under pytest-randomly's shuffle.
+DECIDED: the check runs once per module, not once per test, because a per-test comparison would
+add about a minute of CPU time to the suite only to name one test instead of its module.
+
+A module runs whole on one worker, under `--dist loadscope` and under pytest-randomly's shuffle.
 
 ## Who builds the renders
 
@@ -77,18 +77,15 @@ a worker with no render to take judges a share of the census meanwhile. `spread`
 
 ## Who pays for the render
 
-DECIDED: the census pass leaves `--durations` too. The `test_census_rows_test_*.py` files share
-one pass over about 2800 modules, and the first to run paid 8-11s of it while its sibling paid
-0.05s. The serial `pytest_shard.py --record` charged it to one file and CI measured it on the
-other, which failed the shard-weight gate. `pytest_shard.py` packs it per shard.
+No module's weight carries a shared render or the census pass; `pytest_shard.py` packs both per
+shard.
+
+DECIDED: the census pass leaves `--durations` too, because the `test_census_rows_test_*.py`
+files share it, and charging it to the first one to run gives each file a weight that varies.
 
 DECIDED: every shared render leaves `--durations`, on purpose. Charged to a test instead, a render
-landed on whichever module asked first, which varied by shard and by run, while the serial
-`pytest_shard.py --record` run charged every module alone. The shard weight gate then failed
-CI on every module that did not pay: eleven modules recorded near 0s measured 5-7.7s in CI
-(#4873), and one recorded 11.58s against a measured 0.03s (#5734). Charging every reader
-instead would add the render to each of the 70-odd modules that read it. No module's weight
-carries a render; `pytest_shard.py` packs them per shard.
+lands on whichever module asked first, which varies by shard and by run, so the shard weight
+gate would report modules whose own cost did not change.
 
 Run: uv run pytest tests/repo/suite/test_render_share.py
 """

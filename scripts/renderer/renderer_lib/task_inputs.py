@@ -159,9 +159,7 @@ def site_variables(site: BuildSite, ctx: dict) -> dict:
     """
     # DECIDED: the secrets leave `ctx` here, at the one place the parent evaluates a build's
     # values, because the runtime check of `builders/isolation.py` reads only what a builder
-    # ships and never a build's context. The operator ruled on 2026-12-17 (#11188) that rule
-    # 5's scan of the templates goes, and this guard replaces what it kept from them.
-    # (ADR-0046)
+    # ships and never a build's context (ADR-0046).
     secrets = frozenset(secret_store.names())
     defaults = cast(dict, _parsed(IMAGE_BUILDER / "defaults" / "main.yml"))
     variables = {**defaults, **{k: v for k, v in ctx.items() if k not in secrets}}

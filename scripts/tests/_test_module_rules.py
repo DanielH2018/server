@@ -126,33 +126,9 @@ def raw_git_calls(source: str) -> list[str]:
 # `wait`/`communicate`.
 _BOUNDABLE_LAUNCHES = frozenset({"run", "check_output", "check_call", "call"})
 
-# DECIDED: no fourth rule for Popen. #3073 proposed one — a `Popen` whose enclosing function
-# reaches `wait`/`communicate` with no `timeout=` and no preceding `kill()`. The 2026-10-01
-# census found seven `Popen` call sites in test modules, and that shape sorts them badly.
-#
-# It MISSES both sites that are genuinely unboundable. `scripts/diagnostics/tests/
-# test_ui_smoke.py`'s `McpClient.__init__` launches a long-lived stdio child whose reads are a
-# `readline` loop in another method, and `test_ui_smoke_helpers.py`'s
-# `test_close_closes_every_pipe_and_reaps_the_process` hands its child to `close()`. Neither
-# function contains a `wait`/`communicate` at all, so a function-scoped AST rule cannot see
-# either one — and following the call would mean whole-program analysis.
-#
-# It HITS almost nothing else. Two of the three sites in `tests/repo/
-# test_process_waits.py` would need an exemption, because that module's subject IS an
-# unbounded wait. The third, and `scripts/deploy_tools/tests/land_merge/test_land_detach.py`, already
-# clear on the preceding `kill()`. That leaves a rule whose hit set is mostly its own
-# exemption list.
-#
-# And the spelling it would demand is not safe by itself. `communicate(timeout=...)` raises
-# `TimeoutExpired` and leaves the child RUNNING, so a rule satisfied by adding the keyword
-# would bless a site that still leaks a process into `filterwarnings = ["error"]`. The one
-# real hazard the census found — `scripts/validate/tests/repo_checks/test_vale_sync_guard.py`'s
-# `run_concurrently` — needed the deadline AND a `finally` that reaps the batch, and only the
-# second half is what actually keeps a wedged guard from parking CI.
-#
-# What holds the line instead: `lib.proc_testing.run` is the default launch, so reaching for
-# `Popen` in a test is already the deliberate act. Contradict this with a measured `Popen`
-# site that rule 4 would have caught and `kill()` would not have cleared.
+# DECIDED: no fourth rule for Popen. A function-scoped AST rule misses a child that another method
+# waits on, and a `timeout=` alone leaves the child running. `lib.proc_testing.run` is the default
+# launch, so `Popen` in a test is already the deliberate act.
 
 # `sp` is the one alias this tree uses; a hit needs the call to reach the stdlib module.
 _SUBPROCESS_NAMES = frozenset({"subprocess", "sp"})

@@ -111,14 +111,9 @@ def raised_entries(
     for path, limit in sorted(new.items()):
         widened = guard_changed and path not in edited
         if path in old:
-            # DECIDED: a changed guard may RAISE an entry, not only add one. A widening finds
-            # patches that were always there in files that already have a line, which is what
-            # the string-target fix hit: test_session_health.py went 33 -> 36 and no exemption
-            # covered it. The cost is that `raised_entries` serves both ratchets, so a branch
-            # editing _ratchet.py for one list may raise an entry in the other; the bound is that the
-            # trigger is narrow (this file, its test module, or _helpers.is_test_file), the
-            # guard diff is in the same PR a reviewer reads, and a file the branch edited gets
-            # no exemption at all.
+            # DECIDED: a changed guard may RAISE an entry, not only add one, because a widening
+            # finds patches that were always there in files that already have a line. A file the
+            # branch edited gets no exemption.
             if limit > old[path] and not widened:
                 found.append(
                     f"{path}: {name} says {limit}, up from {old[path]} on the merge base "

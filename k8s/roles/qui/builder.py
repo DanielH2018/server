@@ -50,11 +50,9 @@ def deployment(ctx: Context) -> Manifest:
             # The default 127.0.0.1 is unreachable from Prometheus.
             {"name": "QUI__METRICS_HOST", "value": "0.0.0.0"},
             {"name": "QUI__METRICS_PORT", "value": str(metrics)},
-            # DECIDED: qui keeps its own login behind Authelia. Auth-disabled mode would
-            # admit any address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing
-            # pod address means the whole pod CIDR. Disabling it is the operator's call
-            # (CLAUDE.md). The password form stays on beside OIDC: it is the way in off the
-            # LAN and during an Authelia outage.
+            # DECIDED: qui keeps its own login behind Authelia. Auth-disabled mode would admit any
+            # address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address
+            # means the whole pod CIDR. The password form is the way in off the LAN.
             {"name": "QUI__OIDC_ENABLED", "value": "true"},
             # Authelia derives its issuer from the request host, and the `qui` client
             # registers only the LAN callback, so the issuer and the redirect both use LAN

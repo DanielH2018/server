@@ -17,9 +17,8 @@ n8n_k8s_mem_request: 448Mi
 n8n_k8s_runners_mem_request: 128Mi
 
 # Holds workflows, execution history, the encrypted credentials in
-# database.sqlite AND the key that decrypts them in `config`. On `longhorn` (backed up to B2),
-# matching the Docker side, where the bind mount under containers/ is deliberately in Kopia's
-# scope for exactly this reason.
+# database.sqlite AND the key that decrypts them in `config`. `longhorn` is the class the claim's
+# weekly B2 shard in k8s/services.yml needs.
 #
 # Losing this claim loses the credentials AND the key together — they are co-located by design
 # (see the role's CLAUDE.md on why the key is deliberately NOT also in SOPS).
@@ -72,12 +71,9 @@ n8n_k8s_broker_port: 5679
 # their node before the n8n Kustomization applies (scripts/renderer/renderer_lib/prepull.py).
 # `n8n` is `Recreate`, so without it the old pod stops before the new pod's pull starts and n8n
 # is down for the whole pull. With it, the old pod keeps serving while the images arrive.
-# A Renovate base bump re-pulls nearly both images from GHCR,
-# n8n's 273.4 MB and n8n-runners' 191.4 MB, 464.8 MB in all; the kubelet pulls them one after
-# the other. GHCR served 0.145-0.359 MB/s across both nodes, so the
-# full re-pull takes about 1300s at the fastest and 3205s at the slowest. 3600s covers it
-# down to 0.129 MB/s. The Job has no deadline, so a pull slower still costs that revision its
-# verdict, the Job keeps pulling, and Flux applies n8n on a later retry.
+# The budget covers both images pulled one after the other from a slow GHCR. The Job has no
+# deadline, so a slower pull costs that revision its verdict, the Job keeps pulling, and Flux
+# applies n8n on a later retry.
 flux_prepull_timeout: 3600s
 
 # No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM

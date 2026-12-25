@@ -62,10 +62,9 @@ DOCS = discover_docs()
 # DECIDED: a fixed list, not one derived from `git ls-files`. Deriving it reads the whole
 # index, so the affected-test table selected this module for every added file. A language
 # adopted later needs an entry here before its citations are checked.
-# DECIDED: no `go` -- the only
-# Go here is the source of the traefik role's plugins, while the docs cite
-# UPSTREAM Go by basename (`docs/adr/background/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`,
-# `s3.go:88`), which counting the plugins would turn into missing-file failures.
+# DECIDED: no `go` -- the only Go here is the source of the traefik role's plugins, while the
+# docs cite UPSTREAM Go by basename, which counting the plugins would turn into missing-file
+# failures.
 _REPO_EXTENSIONS = frozenset(
     {
         "2", "alloy", "asc", "conf", "crt", "css", "ds", "env", "gpg", "hcl", "html",
@@ -248,18 +247,9 @@ def _runtime_modules() -> list[Path]:
     ]
 
 
-# DECIDED: docs/reference/decisions.md is excluded here, not from DOCS itself -- its own
-# `path:line` citations (the "Decided" column) stay checked by the walk above, and only the
-# node-citation check below is skipped. That page mirrors verbatim `# DECIDED:` comment prose
-# from across the tree rather than being authored here, so a node citation appearing in it is
-# always a second copy of one the source file carries -- and the source is never itself in
-# this corpus, since a role's `.yml`/`.j2` task file is neither a doc nor a runtime module.
-# Checking the copy caught a citation the source has carried, unchecked, since before this
-# page existed (a role's task file cited a test that moved to
-# `test_k8s_autodeploy_batch_gates.py`), and separately turned an identifier that wraps across
-# two comment lines in the source into two words once the generator joins them with a space,
-# which the citation pattern below then reads as a shorter, nonexistent name. Neither is a bug
-# in the mirror; both are properties of the source the generator is not in a position to fix.
+# DECIDED: docs/reference/decisions.md is excluded here, not from DOCS itself -- it mirrors
+# `# DECIDED:` comments verbatim, so a node citation in it is a second copy, and a name that
+# wraps across two comment lines reads there as a shorter, nonexistent one.
 _NODE_CORPUS_EXCLUDED = frozenset({"docs/reference/decisions.md"})
 NODE_CORPUS = sorted(
     {p for p in DOCS if p.relative_to(REPO).as_posix() not in _NODE_CORPUS_EXCLUDED}

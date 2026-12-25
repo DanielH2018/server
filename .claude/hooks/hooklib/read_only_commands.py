@@ -6,11 +6,11 @@ command it does not name is denied. A denylist of writers missed every command n
 listed (`sort -o`, `gzip`, `prek run`, `./scripts/deploy_tools/land.sh`), and a wrapper or a nested shell
 (`timeout 5 rm`, `uv run git push`, `bash -c '…'`) carried any listed writer past it.
 
+The program text of `sed` and `awk` is read with a pattern that errs toward a deny. `less` and
+`more` are allowed because an agent's Bash has no terminal for their `!command` escape.
+
 DECIDED: allowlist, not denylist. A read the list lacks costs a read-only agent one rephrased
-command, which the deny reason says how to do. A write a denylist lacks is the injected action
-the arm exists to stop. The program text of `sed` and `awk` is read with a pattern that errs
-toward a deny. `less` and `more` are allowed because an agent's Bash has no terminal for their
-`!command` escape.
+command, while a write a denylist lacks is the injected action the arm exists to stop.
 
 Every `check` function takes the argv after the command name and returns why it writes, or
 None for a read.

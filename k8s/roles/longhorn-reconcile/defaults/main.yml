@@ -3,17 +3,13 @@
 # the role pins no image: a bump of the shared `k8s_python_image` waits for a person.
 # DECIDED: `true`, as configarr's CronJob does. The image carries a stdlib script and no
 # state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`,
-# which fails the revision on a read or a write that errors. The role writes Volume labels, but
-# a bump changes the interpreter and not the script, and a wrong label is one merge patch to
-# undo. Contradict this with a measured interpreter break.
+# which fails the revision on a read or a write that errors.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in longhorn-reconcile-verify, which proves the new image RUNS the reconcile and fails the revision on a read or a write that errors; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but a patch to a label or a target already set is a no-op, so running the same plan twice is harmless"
 
-# DECIDED: hourly, at minute 17. The Ansible tasks this job replaces ran once per `k3s-bringup.yml`
-# apply. Hourly bounds how long a PVC recreated from the `longhorn` class sits in the daily
-# group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and
-# :30 marks that Longhorn's own cluster-wide jobs and the */10 health readers share. The job
-# writes nothing on a converged cluster, so the schedule costs two list calls an hour.
+# DECIDED: hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn`
+# sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear
+# of the :00 and :30 marks other jobs share.
 longhorn_reconcile_k8s_schedule: "17 * * * *"
 
 # Below the `longhorn-reconcile-verify` Kustomization's 600s timeout, so a hung gate run fails on

@@ -299,12 +299,11 @@ def test_a_script_run_through_uv_is_clean():
 
 
 # A bare `python3` word, wherever it sits: PATH picks it, and under cron's PATH that is the system
-# python3, not the pin. The two needles above are absolute paths, so `python3 -c …` slipped past
-# them.
-# DECIDED: match the word, not a command position. `_COMMAND_POSITION` misses `if`/`then`/`!`,
-# an env assignment, `sudo`, `env`, a cron user field and Ansible's `shell:`/`cmd:`, and a list
-# of shell grammar stays one shape short. A path (`/usr/bin/python3`) and a package or flag
-# name (`python3-venv`, `--python 3.14.6`) do not match.
+# python3, not the pin. A path (`/usr/bin/python3`) and a package or flag name (`python3-venv`,
+# `--python 3.14.6`) do not match.
+# DECIDED: match the word, not a command position, because `_COMMAND_POSITION` misses shell
+# keywords, an env assignment, `sudo` and a cron user field, and a list of shell grammar stays
+# one shape short.
 _BARE_PYTHON3 = re.compile(r"(?<![\w./@-])python3(?:\.\d+)?(?![\w./:@-])")
 _HOST_SCRIPT = _REPO / "hosts/components/aide-scan/templates/aide-check.sh.j2"
 _K8S = K8S_ROLES

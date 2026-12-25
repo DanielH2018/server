@@ -66,9 +66,9 @@ from deploy_tools.land_lib.core.queue_state import (
 # GraphQL calls. Lower it from data.
 SLOTS = 6
 # How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
-# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/archive/landing-speed.md): every batch
-# in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
-# often, and a red batch splits; lower it from the red-batch rate.
+# DECIDED: 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more
+# PRs stood in line. A larger batch is red more often, and a red batch splits; lower it from the
+# red-batch rate.
 MAX_STACKED = 6
 # DECIDED: 20, the concurrent jobs GitHub's free plan runs. The operator ruled out a paid plan
 # and self-hosted runners on 2026-11-20, so a run under the `next` grant starts only while it
@@ -86,10 +86,8 @@ RUN_FANOUT_S = 150
 START_TRIES = 2
 
 # DECIDED: one hour, the most a bulk landing yields to single-task landings that asked after
-# it, which bounds its wait however many of them arrive. A turn merges a PR every 220 to
-# 250 s (docs/deploy/landing/landing-architecture.md, *What a turn costs*), so a single-task
-# landing passes up to about 15 PRs of a fan-out's line. Raise it if single-task sessions
-# still wait on bulk ones; lower it if bulk landings are kept waiting.
+# it, which bounds its wait however many of them arrive. Raise it if single-task sessions still
+# wait on bulk ones; lower it if bulk landings are kept waiting.
 BULK_BEHIND_NS = 3600 * 10**9
 
 

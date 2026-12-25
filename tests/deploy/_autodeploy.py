@@ -26,10 +26,8 @@ from _k8s_render import rendered_texts
 
 _REPO = REPO
 _K8S_ROLES = _REPO / "k8s/roles"
-# Not a workload role — the shared include every other role calls. The invariant: no role in
-# _SHARED may pin an `_image:` var, because that's what makes a role Renovate-visible and
-# therefore auto-deployable in the first place. Both here have no defaults/main.yml at all, so
-# neither pins one — that's the supporting fact, not the rule.
+# The role names `_roles` skips. The invariant: no role in _SHARED may pin an `_image:` var,
+# because that makes a role Renovate-visible and therefore auto-deployable.
 _SHARED = {"manifests"}
 
 # Membership exempts nobody from the batch guard below.

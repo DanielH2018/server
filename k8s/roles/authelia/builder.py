@@ -28,10 +28,9 @@ REDIS_AUTH = {
 }
 
 
-# DECIDED: Flux deleting what a lever here drops is accepted (#13505, operator decision
-# 2026-12-25). The redis claim stays, and turning the lever back on renders the objects again.
-# authelia renders no `homelab/role` label (#3388, operator decision 2026-10-05), and the label
-# does not guard against that delete.
+# authelia renders no `homelab/role` label.
+# DECIDED: Flux deleting what a lever here drops is accepted. The redis claim stays, and turning
+# the lever back on renders the objects again.
 PRUNE_LABEL = False
 
 
@@ -256,11 +255,7 @@ def seed_claude_totp(
     # stated because scripts/diagnostics/ui_login.py derives its codes from the same three.
     #
     # DECIDED: the seed fails open. A failure logs to stderr and exits 0, so the portal still
-    # starts. Under Recreate a failing init container is an SSO outage for the fleet, which
-    # is the trade `disable_startup_check: true` in configuration.yml.j2 refuses for SMTP
-    # too, and the row this writes serves only claude-ui. A missing row shows as the UI
-    # tier's two_factor login failing (`uv run pytest -m ui`), and this container's log
-    # names the step that failed.
+    # starts, because under Recreate a failing init container is an SSO outage for the fleet.
     script = (
         "if ! authelia storage migrate up --config /secrets/configuration.yml "
         ">/tmp/seed-claude-totp.log 2>&1 "
@@ -524,20 +519,14 @@ def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
             "spec": spec,
         }
 
+    # Traefik fills X-Forwarded-Host/-Uri/-Method on the auth request only when the incoming request
+    # lacks them, and Authelia authorizes the object they name. An empty value in
+    # `customRequestHeaders` deletes the header, so forwardAuth rebuilds it from the request itself.
+    # X-Forwarded-For and X-Forwarded-Proto are not cleared: the first carries the client address,
+    # and `default-headers` sets the second before any router middleware runs.
     # DECIDED: forwardAuth keeps `trustForwardHeader: true`, and the request-target headers are
-    # cleared ahead of it instead. Traefik fills X-Forwarded-Host/-Uri/-Method on the auth request
-    # only when the incoming request lacks them, and Authelia authorizes the object those three
-    # headers name. An empty value in `customRequestHeaders` deletes the header (Traefik
-    # pkg/middlewares/headers), so forwardAuth always rebuilds them from the request itself.
-    # X-Forwarded-For and X-Forwarded-Proto are deliberately NOT cleared:
-    #   - X-Forwarded-For carries the client address past Cloudflare, which Authelia's
-    #     regulation and network rules key on. An empty value would also leave the key present
-    #     and break forwardAuth's append to it.
-    #   - X-Forwarded-Proto is set by `default-headers` on the https entrypoint before any router
-    #     middleware runs; clearing it here would make Authelia see `http`.
-    # Turning trustForwardHeader off instead would collapse every public client to its Cloudflare
-    # edge address for Authelia. The backend also stops receiving X-Forwarded-Host; apps fall
-    # back to the Host header, which carries the same value.
+    # cleared ahead of it instead, because without it Authelia sees every public client as its
+    # Cloudflare edge address.
     return [
         middleware(
             "authelia-strip-forwarded-target",

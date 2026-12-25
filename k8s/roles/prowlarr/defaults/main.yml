@@ -2,15 +2,9 @@
 prowlarr_k8s_image: lscr.io/linuxserver/prowlarr:3.2.1.5871-ls174@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state — strategy is Recreate and the config volume (indexer definitions + API keys)
-# comes from k8s_claims below (hardcoded ReadWriteOnce). This role renders TWO
-# Deployments (prowlarr + flaresolverr) and Flux gates both through the Kustomization's wait,
-# so gatedness is not the issue; the PVC/Recreate shape is. The linuxserver -lsNN scheme also
-# hides a breaking bump as a routine patch bump.
-# Flux's prowlarr-snapshot Job snapshots the claim below before each revision applies. A failed
-# revision that changes prowlarr writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
-# reverted instead of leaving the indexer definitions and API keys unreadable by the old image.
+# Migrating state: Recreate plus a ReadWriteOnce config volume (indexer definitions and API keys).
+# The prowlarr-snapshot Job snapshots that claim before each revision applies, so the operator can
+# revert a bad swap. The linuxserver -lsNN scheme hides a breaking bump as a routine patch bump.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the prowlarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. NOT about gatedness: both rendered Deployments (prowlarr + flaresolverr) gate correctly. WEIGHED: prowlarr pushes indexer config to the *arr apps, which store Prowlarr-assigned indexer IDs back; a revert desyncs those IDs until the next reconciliation or a manual re-sync. UNATTENDED RECOVERY DOES NOT APPLY HERE: sonarr, radarr, bazarr and jellyfin all self-heal a revert (rescan / re-download / existence check), so an operator reading the rollback alert for prowlarr should expect to re-sync indexers by hand"
 # Only the config claim; flaresolverr uses an emptyDir. The snapshot is auto-deploy's recovery
@@ -44,15 +38,8 @@ flux_cronjob_gates:
     rerun_safe: k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py::test_a_second_run_writes_nothing
 
 # FlareSolverr
-# Solves Cloudflare challenges for the indexers, which means it RENDERS ATTACKER-SUPPLIED PAGES
-# in a headless browser. It is reachable by prowlarr and nothing else — a deliberate
-# isolation, not an accident of layout.
-#
-# One flat namespace would silently WIDEN that to every workload in {{ k8s_namespace }}, so
-# k8s/roles/prowlarr/builder.py:flaresolverr_fence holds it narrow: ingress on 8191 from pods labelled
-# app=prowlarr only. INGRESS is the enforced direction on this cluster — n8n-broker proves it,
-# and B3 proved egress policies here do nothing — so this is a control that actually holds, and
-# the prowlarr-verify Job (k8s/roles/prowlarr/builder.py:verify) says so rather than assuming.
+# Solves Cloudflare challenges for the indexers, so it renders attacker-supplied pages in a
+# headless browser. k8s/roles/prowlarr/builder.py:flaresolverr_fence admits prowlarr alone.
 #
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.

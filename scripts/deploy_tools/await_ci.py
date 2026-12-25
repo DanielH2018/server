@@ -60,15 +60,9 @@ CI_REPO = "DanielH2018/server"
 # .github/workflows/ci.yml exactly, since a name matching nothing silently drops a required
 # check.
 #
-# This must equal the gate every deploy path grades by, which is `ci_required_contexts` in
-# estate/vars.yml (checkout-sync and the builder render it to CI_CONTEXTS in their
-# units and settings on daniel-box). Equal in BOTH directions: a name here that
-# `ci_required_contexts` lacks blocks a landing that checkout-sync's gate would pass. `renovate
-# config validator` is the live instance. It is a PR check: the ci.yml job skips push, so a master
-# commit carries no check-run of that name, and the daily renovate-config-canary.yml schedule
-# validates master instead. `ci_required_contexts` deliberately excludes it because a red
-# renovate.json changes nothing a deploy renders. Requiring it here would park every landing waiting
-# on a check-run that master never gets. tests/repo/ci_workflows/test_ci_contexts_match_workflows.py pins both
+# This must equal `ci_required_contexts` in estate/vars.yml, which every deploy path grades by, in
+# both directions; tests/repo/ci_workflows/test_ci_contexts_match_workflows.py pins it.
+# `renovate config validator` is in neither: its job skips push, so no master commit carries it.
 # directions.
 REQUIRED_CONTEXTS = frozenset({"prek (lint + validate + tests + secrets)"})
 
@@ -372,18 +366,14 @@ def descendant_verdict(
     commits, nearest first, skips the ones still pending, and stops at the first `pass` or
     `fail`. ("", "pending") when none has finished yet.
     """
-    # DECIDED: the nearest finished descendant's verdict stands in for a merge commit GitHub
-    # never ran CI for. That descendant's run tested a tree that contains every change in the
-    # merge commit, which is the rule `homelab-checkout-sync` already follows (it
-    # fast-forwards to the newest green ancestor of the tip). What it does not prove is the merge commit's own
-    # tree, the one the landing gates. Nothing can prove that once the
-    # push event is gone, and the alternative is a landing no re-run converges.
     # A RED one ends the walk rather than being stepped over: a later green commit may hold
     # the fix the merge commit lacks, so its green says nothing about the tree deployed.
     # Neither verdict changes once both exist, so `wait` ends that case on CI_UNPROVEN, not
     # on CI_RED: CI_RED's resume is a re-run, and every re-run reads the same red.
-    # `green_after` finds the later green, and the CI_UNPROVEN line says to promote the tip.
     # While a later one has no verdict yet, `wait` keeps polling rather than ending red.
+    # DECIDED: the nearest finished descendant's verdict stands in for a merge commit GitHub
+    # never ran CI for, because its run tested a tree that contains every change in the merge
+    # commit, and the alternative is a landing no re-run converges.
     required = required_contexts()
     for candidate in descendants(sha)[:DESCENDANT_LIMIT]:
         verdict = verdict_for(candidate, fetch=fetch, required=required)

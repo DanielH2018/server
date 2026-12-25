@@ -3,8 +3,7 @@
 # the role pins no image: a bump of the shared `k8s_python_image` waits for a person.
 # DECIDED: `true`, as longhorn-reconcile's CronJob does. The image carries a stdlib script and
 # no state, and every bump runs the seed once as a gate Job in `longhorn-seed-verify`, which
-# fails the revision on a read or a create that errors. On a cluster where every weekly-shard
-# volume has a backup, the gate run creates nothing.
+# fails the revision on a read or a create that errors.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in longhorn-seed-verify, which proves the new image RUNS the seed and fails the revision on a read or a create that errors; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but an overlapping run picks the same seed name and takes the 409 on its creates as created"
 

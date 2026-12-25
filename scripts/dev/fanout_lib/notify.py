@@ -72,14 +72,10 @@ RECORD_FRESH_S = 600
 NOTIFY_SCRIPT = "scripts/dev/fanout_lib/notify.py"
 
 
+# Its output goes to `.fanout/notify.log`, because systemd opens the unit's `file:` outputs without
+# truncating them: a line on stdout would overwrite the head of `report.json`.
 # DECIDED: the notifier runs from the batch's own worktree, and does not run when that tree
-# is gone. A batch whose tree vanished before its unit stopped was removed by the agent's own
-# tidy-up or by `clean` after its PR landed, which `status` reads as `no-report` and almost
-# always reconciles to `landed`. The `-` prefix makes the failed chdir harmless, and running
-# the host's primary checkout instead would run a copy that can lag `origin/master`.
-# Its output goes to `.fanout/notify.log`, because systemd opens the unit's `file:` outputs
-# without truncating them: a line on stdout would overwrite the head of `report.json`.
-# Both behaviours were measured with transient user units on systemd 255.
+# is gone (the `-` prefix), because a host's primary checkout can lag `origin/master`.
 def stop_post(batch: str, target: Target) -> str:
     """The quoted `ExecStopPost=` property `launch.systemd_run_command` gives a batch's unit.
 

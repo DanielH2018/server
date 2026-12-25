@@ -144,15 +144,11 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
+    # tcpSocket also escapes the ban but does not prove HTTP works. An exec probe's timeoutSeconds
+    # defaults to 1s; `curl -m 4` keeps curl's deadline inside the one set here.
     # DECIDED: exec-curl to 127.0.0.1, not httpGet — HA's ip_ban middleware runs on EVERY
-    # request, and it keys on the peer address. A kubelet httpGet arrives from the node's
-    # pod-network gateway (10.42.0.1), so once anything gets that IP banned HA answers 403
-    # and kubelet kills the container it just banned — a self-inflicted crash loop. From
-    # inside the container the peer is 127.0.0.1, which no ban can reach. Readiness moves
-    # too: fixing liveness alone just relocates the outage to a yanked Service endpoint.
-    # curl over tcpSocket: tcpSocket also escapes the ban but stops proving HTTP works, so a
-    # wedged HA still holding the listener would pass. curl is present in this image.
-    # timeoutSeconds: exec probes default to 1s; curl -m 4 keeps curl's deadline inside it.
+    # request and keys on the peer address, so a ban on the pod-network gateway would fail a kubelet
+    # httpGet and restart HA. No ban reaches 127.0.0.1.
     probe = {
         "command": ["sh", "-c", f"curl -fsm 4 http://127.0.0.1:{port}/ >/dev/null"]
     }
@@ -219,14 +215,9 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "home-assistant", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # DECIDED: every Deployment of a home-critical entry is pinned to k8s_primary_node (#3452).
-                    # Traefik, pihole and mosquitto must run on the node that announces their MetalLB VIPs, so
-                    # the house already stops working when that node goes down. HA, authelia and its redis,
-                    # the crowdsec engine and zigbee2mqtt, left free to land on daniel-server, would make it
-                    # a second node whose loss breaks SSO and home automation. Pinning them costs no
-                    # availability the VIP pins had not already spent, and the pin moves with
-                    # k8s_primary_node. The `home-critical-workloads-pinned-to-the-vip-node`
-                    # row in tests/k8s/rendered_properties/_edge_property_rows.py derives the set from `tier`.
+                    # DECIDED: every Deployment of a home-critical entry is pinned to
+                    # k8s_primary_node, because Traefik, pihole and mosquitto run there for their
+                    # MetalLB VIPs, so the house already stops working when that node goes down.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell(
                         tier_priority_class(ctx["services"], "home-assistant")

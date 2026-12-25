@@ -143,11 +143,7 @@ def _bouncer(ctx: Context) -> Manifest:
                     # apply. Not -1: a dead LAPI must fail closed.
                     "updateMaxFailure": 5,
                     # DECIDED: no usage-metrics ticker. Nothing here reads the bouncer's usage
-                    # metrics, which only fill the dropped-request counts in `cscli metrics`. 0
-                    # passes the plugin's validation and New() starts no metrics ticker.
-                    # Restoring the default 600 restarts Traefik, because the ticker is a package
-                    # global, and needs a two-hour watch of the LAPI's decisions/stream log for
-                    # 600s or 1200s gaps.
+                    # metrics, and 0 is the value that starts no ticker.
                     "metricsUpdateIntervalSeconds": 0,
                     # AppSec: inline WAF that blocks a first-hit payload, unlike the reactive
                     # stream ban-list. UnreachableBlock false fails open so an appsec outage

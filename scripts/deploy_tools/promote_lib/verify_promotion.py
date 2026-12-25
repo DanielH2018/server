@@ -131,30 +131,16 @@ MOVED_AT_SKEW_S = 60
 POLL_S = 30
 
 
-# DECIDED: a verification in flight is guarded by two checks rather than by joining `verify`
-# and `settle` to the `promote` concurrency group. GitHub keeps one pending job per group and
-# a newer one cancels it, so a pending `settle` could be evicted with its hold unwritten.
-# Unguarded, a second run could move `prod` past a T that `verify` still waits on, Flux would
-# never post T's statuses, and the timeout would write a false hold and reset `prod` under the
-# second run's verified commit. So `decide` waits while `prod` differs from `last-good` (unless
-# `promote_lib/supersede.py` lets T supersede the run, D7), which
-# it does only between a run's `tag` and its `settle`, at two HEADs a poll. And `tag` moves
-# `prod` only while it still names the digest `decide` read, which closes the gap between one
-# run's `decide` and an earlier run's `tag` (promote.yml, the `Move prod` step). A run that
-# never settles stalls promotion as `current`, which D2.6d's `PromotionStalled` alert pages.
-# When no other promote run past its decide is in progress for LOST_SETTLE_S, the run that
-# moved `prod` finished without a `settle`: the wait ends `current` at once and names
-# `prod`'s commit and digest (`Settled.lost_settle`). `decide` never moves `last-good` itself:
-# its job holds no write to the registry. promote.yml's `reconcile` job, which runs no
-# repository code, reads that run's `homelab/promote-verdict` status and moves `last-good` or
-# writes the hold. The long form is docs/deploy/flux-deploy-plane.md, *Verification*.
-#
-# Longer than the `verify` job's timeout-minutes plus `settle`'s, with ten minutes for runner
-# queueing, so the wait outlasts any run still verifying
+# `decide` waits while `prod` differs from `last-good`, and `tag` moves `prod` only while it still
+# names the digest `decide` read. This wait is longer than the `verify` job's timeout-minutes plus
+# `settle`'s, with ten minutes for runner queueing, so it outlasts any run still verifying
 # (the `promote-verify-and-settle-fit-inside-decides-wait` row of
-# tests/repo/census_rows/test_census_rows_workflows.py). `verify`'s limit sits just above
-# `promotion_window.VERIFY_CAP_S`, so this is 335 + 5 + 10 minutes, and the `promote` job that holds it fits
-# inside GitHub's 6-hour job limit with 10 minutes to spare.
+# tests/repo/census_rows/test_census_rows_workflows.py). The `promote` job that holds it fits
+# inside GitHub's 6-hour job limit.
+#
+# DECIDED: a verification in flight is guarded by two checks rather than by joining `verify`
+# and `settle` to the `promote` concurrency group, because GitHub keeps one pending job per group
+# and a newer one would cancel a `settle` with its hold unwritten.
 IN_FLIGHT_WAIT_S = 350 * 60
 IN_FLIGHT_POLL_S = 30
 
@@ -674,11 +660,8 @@ def _read_tags(
 
 
 # DECIDED: a hold without a reset (H1.1b) leaves `prod` on the failed T while `last-good` stays
-# behind, and that difference outlives the operator's clear of DEPLOY_HOLD. So `settle` tags
-# T's digest `held` when it leaves `prod` there, and a `prod` that names the `held` digest is
-# settled, not in flight. `prod` never returns to that digest once it moves on: it moves only
-# forward, or back to `last-good`, which T never became. Without the tag, every run after the
-# clear would wait IN_FLIGHT_WAIT_S and end `current`.
+# behind, so `settle` tags T's digest `held`, and a `prod` that names it is settled, not in flight.
+# Without the tag, every run after the clear would wait IN_FLIGHT_WAIT_S and end `current`.
 def wait_settled(
     hold: Callable[[], str | None],
     digest: Callable[[str], str | None],

@@ -46,25 +46,15 @@ lidarr_k8s_uid: 1000
 # The quality profiles the seed Job that k8s/roles/lidarr/builder.py:verify declares, named
 # by Lidarr's own quality names. The seed adopts a live profile of the same name and never
 # deletes one. `Standard` and `Lossless` are profiles Lidarr ships, so they are updated in place.
+# The seed ranks a `fallback` quality below every allowed one.
 #
 # DECIDED: the operator's ruling on #8190 (2026-11-12). The lossy profile allows MP3 320, MP3 VBR
-# V0, AAC 256 and above, and Opus 192 and above, with cutoff MP3 320. Lidarr 3.1.6.5079 has no
-# Opus quality, so the profile drops the Opus tier rather than stand in OGG Vorbis for it, and
-# no Vorbis tier is allowed. AAC-VBR is the AAC tier above AAC-256. The
-# lossless profile allows 16-bit FLAC only, so `FLAC 24bit`, ALAC and the rest stay unallowed.
-# `Lossless` sets upgradeAllowed false, because it allows one quality. `Standard` sets it false
-# too, under the 2026-12-09 ruling below.
-#
-# DECIDED: `Standard` takes 16-bit FLAC as a fallback (operator, 2026-12-05). The seed ranks a
-# `fallback` quality below every allowed one, so Lidarr grabs FLAC only when no lossy release
-# qualifies. RuTracker carries Beatles for Sale in 31 lossless releases and one MP3 release, so
-# a lossy-only profile left it unfetchable.
-#
-# DECIDED: `Standard`'s cutoff is FLAC, the lowest rank, with upgrades off (operator,
-# 2026-12-09). Every file then meets the cutoff, so a FLAC album no longer counts as
-# cutoff-unmet. With an MP3-320 cutoff, 142 complete FLAC albums sat on the cutoff list, and
-# Soularr re-fetched them as FLAC: 7,332 upgrade deletions in 37 albums in the week to
-# 2026-12-09 (#11619). A lossy file below MP3-320 no longer upgrades either.
+# V0 and AAC 256 and above, and the lossless one 16-bit FLAC only. Lidarr has no Opus quality, and
+# no Vorbis tier stands in for it.
+# DECIDED: `Standard` takes 16-bit FLAC as a fallback, because some albums have almost no lossy
+# release to fetch.
+# DECIDED: `Standard`'s cutoff is FLAC, the lowest rank, with upgrades off. Every file then meets
+# the cutoff, so Soularr does not fetch a complete FLAC album again.
 lidarr_quality_profiles:
   - name: Standard
     upgrade_allowed: false
@@ -86,12 +76,12 @@ lidarr_quality_profiles:
 # The terms the seed Job's release profile ignores, for every artist and indexer. Lidarr's
 # parser reads a Dolby Atmos E-AC3 release ("[WEB] [E AC3 Atmos 48kHz]") as MP3-320, which
 # `Standard` allows, and navidrome's clients play multichannel E-AC3 poorly or not at all.
+# `\b` counts `_` as a word character and misses `Album_Atmos_WEB`, so no term uses it. The second
+# term covers `E AC3`, `EAC3`, `E-AC3`, `E.AC3`, `E_AC3` and `E-AC-3`.
 #
 # DECIDED: each term is a `/pattern/i` regex that needs no letter or digit on either side, not
 # a plain term. Lidarr matches a plain term as a case-insensitive substring, so a plain `Atmos`
-# would also refuse every release by the band Atmosphere. `\b` is not used because it counts
-# `_` as a word character and misses `Album_Atmos_WEB`. The second term covers `E AC3`,
-# `EAC3`, `E-AC3`, `E.AC3`, `E_AC3` and `E-AC-3`.
+# would also refuse every release by the band Atmosphere.
 lidarr_release_ignored_terms:
   - '/(?<![a-z0-9])atmos(?![a-z0-9])/i'
   - '/(?<![a-z0-9])e[-. _]?ac-?3(?![a-z0-9])/i'
@@ -104,11 +94,12 @@ lidarr_release_ignored_terms:
 # album missing until every track of its tracked release has a file, so an album tracked as a
 # deluxe or box-set edition stays wanted after the album itself is in the library, and Soularr
 # matches only a folder with exactly that release's track count. `title` is for the reader and
-# the Job's log; an album no longer in the library is skipped.
+# the Job's log; an album no longer in the library is skipped. The switch drops the edition's
+# bonus tracks.
 #
 # DECIDED: each release is the one with the track count most of the album's releases share,
 # then official, then from Japan for a Japanese artist (the US, the UK or worldwide otherwise),
-# then CD or digital (operator, 2026-12-05). The switch drops the edition's bonus tracks.
+# then CD or digital.
 lidarr_album_releases:
   - title: "島田歌穂 — 歌謡曲番外地 歌穂・めぐみ・智美 トリオレコード三人娘シングル・コレクション"
     album: a88a62ae-eb99-4a0b-bc83-fb6a1e216b26

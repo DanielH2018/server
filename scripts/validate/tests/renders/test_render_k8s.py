@@ -76,9 +76,7 @@ def real_tree(shared_render):
     function of the repo tree, so one capture of both streams serves all of them.
 
     # DECIDED: redirect_stderr/redirect_stdout, not capsys. capsys is function-scoped and
-    # pytest refuses to inject it into a module-scoped fixture; run() writes with
-    # print(file=sys.stderr), which redirect_stderr captures because it rebinds sys.stderr at
-    # call time.
+    # pytest refuses to inject it into a module-scoped fixture.
     """
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

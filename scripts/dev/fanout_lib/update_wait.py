@@ -5,10 +5,8 @@ back when the version it installed does not start. It holds an exclusive `flock`
 `UPDATE_LOCK` from before the move until the launcher is final. A session started in between
 could run a version the update is about to take back.
 
-DECIDED: the start waits for the lock and does not hold it. The session replaces the waiting
-process or blocks it for hours, so a held lock would last as long as the session. An update that
-begins just after the wait runs the found version once and then `claude update` before the
-launcher moves, which takes longer than the start needs.
+DECIDED: the start waits for the lock and does not hold it, because the lock would last as long
+as the session. An update that begins just after the wait still gives the start time to finish.
 """
 
 import sys

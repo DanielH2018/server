@@ -48,20 +48,8 @@ def acl(ctx: Context) -> str:
 
 def config_secret(ctx: Context) -> Manifest:
     # DECIDED: two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home
-    # Assistant with every topic, because HA's `switch.zigbee2mqtt_bridge_permit_join` writes
-    # `zigbee2mqtt/bridge/request/permit_join` and zigbee2mqtt owns the whole tree; an HA ACL
-    # would cost an operator UI re-configuration, and a wrong one silently drops every Zigbee
-    # entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh: it may publish only
-    # a device `/set` or a bridge request, and read only device state and bridge responses.
-    # Its password reaches Claude sessions as a host-package output
-    # (hosts/components/claude-code/component.yml), so no session decrypts the shared one
-    # (operator ruling on #12602, 2026-12-18).
-    # The exposure bound is the fence in netpol-baseline's builder.py:mosquitto:
-    # the zigbee2mqtt, home-assistant and blackbox-exporter pods, plus anything from a node's
-    # cni0 gateway (any host process or hostNetwork pod). With `netpol_baseline_enforced`
-    # false the fence is allow-all, and the mosquitto-lan VIP exposes 1883 to the LAN.
-    # Reopen on another MQTT client, a listener the fence does not cover, or the fence
-    # running unenforced past a rollback.
+    # Assistant with every topic, because a wrong ACL silently drops every Zigbee entity.
+    # `mqtt_agent_username` serves scripts/z2m/set_device_option.sh with only the topics it needs.
     return {
         "apiVersion": "v1",
         "kind": "Secret",
@@ -182,13 +170,9 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "mosquitto", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # Pinned to the VIP-announcing node while the MetalLB L2Advertisement is
-                    # pinned to daniel-box: with externalTrafficPolicy Local, a VIP-backed
-                    # pod on the other node makes the announcer DROP all forwarded LAN
-                    # traffic (the post-boot DNS blackout). DECIDED: permanent posture
-                    # (operator 2026-08-14). With ETP Local load-bearing for client IPs,
-                    # announcement and placement stay on one node as a unit; this pin only
-                    # ever moves together with the L2Advertisement nodeSelector.
+                    # DECIDED: permanent posture
+                    # (operator 2026-08-14). With ETP Local, a pod off the announcing node gets no
+                    # LAN traffic, so this pin moves only with the L2Advertisement nodeSelector.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell(
                         tier_priority_class(ctx["services"], "mosquitto"),

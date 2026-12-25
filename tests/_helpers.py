@@ -169,11 +169,9 @@ _DOC_EXCLUDED_DIRS = (REPO / "docs" / "archive",)
 def discover_docs() -> list[Path]:
     """Every operator doc in THIS checkout: repo CLAUDE.md files, `.claude/`, and `docs/`.
 
-    DECIDED: `git ls-files`, not `rglob`. An rglob walks whatever is on disk, and this repo
-    grows other checkouts during ordinary work — `.claude/worktrees/<name>/` is a full working
-    tree per live session. Those hold OLDER copies of these same docs, so a guard that walks
-    them judges this commit against other sessions' history and fails on paths that moved
-    perfectly legitimately.
+    DECIDED: `git ls-files`, not `rglob`. An rglob also walks the working tree of every live
+    session under `.claude/worktrees/`, so a guard would judge this commit against their older
+    copies of these docs.
 
     The `docs-refresh` cron hits this: its commit runs the prek hooks, and a guard that counts
     citations inside sibling worktrees makes the script take its failure path and stop
