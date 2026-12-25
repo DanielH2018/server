@@ -52,7 +52,6 @@ def test_package_entry_points_finds_run_and_main_modules():
         "alerts",
         "arr",
         "builder",
-        "check_trial",
         "claude_spend",
         "flux",
         "ha",

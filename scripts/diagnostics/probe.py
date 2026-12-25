@@ -42,7 +42,6 @@ Subcommands:
                              selector routes there on its own, and is refused at an
                              explicit --loki homelab rather than answered empty)
     alerts                   ALERTS firing history as episodes [--days N --check X --pi --json]
-    check-trial              where the two general check rules and the per-check rules fired
                              differently [--days N --all --json]
     scrutiny                 Disk SMART summary              (cluster scrutiny, both nodes)
     pi containers            every Pi container: state, health, networks (one ssh)

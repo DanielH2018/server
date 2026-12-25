@@ -31,4 +31,6 @@ enable:
   homelab-mkv-attachment-repair.timer: timers.target
   homelab-mkv-attachment-repair-health.timer: timers.target
 checks:
-  mkv-attachment-repair: {timer: homelab-mkv-attachment-repair-health.timer}
+  mkv-attachment-repair:
+    timer: homelab-mkv-attachment-repair-health.timer
+    about: Reads the repair sweep's state in /var/lib/autofix-fake-remux. Down means a failed repair, or a run older than 1.2 hours.

@@ -2,8 +2,8 @@
 """The Pi's verdict heartbeats write a homelab_check_* textfile and push nothing (M6 B5).
 
 ADR-0026 records the decision. Pi-sd-health and
-pi-recovery-health each write `<check>.prom` through homelab-check-lib.sh, so the rules in
-`pi-checks.yaml` page for the "Daniel Pi SD Health" and "Daniel Pi Recovery" tiles that Cutover-1a
+pi-recovery-health each write `<check>.prom` through homelab-check-lib.sh, so
+`CheckFailed` and `CheckNotReporting` page for the "Daniel Pi SD Health" and "Daniel Pi Recovery" tiles that Cutover-1a
 deleted. Cutover-2 dropped the Kuma pushes. pi-watchdog-health and pi-audit-health follow the same
 contract, and test_pi_watchdog_alert.py and test_pi_audit_health.py run them. Each case here runs the rendered script through
 `_pi_health` against stubs, with the role's check library and `TEXTFILE_DIR` pointed at a temp
@@ -14,9 +14,6 @@ Two properties:
 - the file carries success 1 for an up verdict and 0 for a down one, so a cycle that restarted a
   container reads 0;
 - the rendered script holds no Kuma push, token read or push-library source.
-
-`hosts/tests/host_checks/test_rule_deadline_literals.py` holds the rules' deadline literals to
-the DEADLINE_S each script renders.
 
 Run: uv run pytest hosts/tests/pi/test_pi_heartbeat_textfiles.py
 """

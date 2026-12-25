@@ -25,5 +25,11 @@ enable:
   homelab-github-interaction-limit.timer: timers.target
   homelab-github-interaction-limit-boot.service: multi-user.target
 checks:
-  github-ruleset-drift: {timer: homelab-github-ruleset-drift.timer}
-  github-interaction-limit: {timer: homelab-github-interaction-limit.timer}
+  github-ruleset-drift:
+    timer: homelab-github-ruleset-drift.timer
+    own_rule: GitHubRulesetDrift
+    about: Compares the live GitHub rulesets with the declared ones.
+  github-interaction-limit:
+    timer: homelab-github-interaction-limit.timer
+    own_rule: GitHubInteractionLimitNotArmed
+    about: Re-arms the GitHub interaction limit before it lapses.

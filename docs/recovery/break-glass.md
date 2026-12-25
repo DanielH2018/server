@@ -163,7 +163,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
    them. Keep Claude's memory notes there too, as `homelab-memory-<date>.tar.gz`, because they
    exist only on the lab's hosts.
    Each refresh ends with `scripts/secrets_mgmt/recovery_kit.py record`. The daily
-   secret-rotation audit reads that stamp, and `RecoveryKitStale` fires once the kit is older
+   secret-rotation audit reads that stamp, and `CheckFailed` for `recovery-kit` fires once the kit is older
    than its limit.
    The bundle is also the render source for break-glass promotion (*Scenario: GitHub, GHCR or
    Sigstore is unreachable*), so a refresh covers that use too. Beside it the kit holds the

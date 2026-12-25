@@ -74,7 +74,7 @@ def test_a_new_host_gains_the_copies_its_selectors_take_with_no_table_edit(facts
         "host_vars": {"k3s_node_static_link": "eth9"},
     }
     copies = _copies(g.render("host-checks", facts={**facts, NEW_HOST: new}))
-    for alert in ("HostReconcileFailed", "AptAutoremoveFailed", "IscsiSessionStale"):
+    for alert in ("HostReconcileFailed", "SystemdUnitsFailed", "IscsiSessionStale"):
         assert NEW_HOST in _services(copies, alert), alert
     assert NEW_HOST not in _services(copies, "AideCheckFailed")
     [stale] = [

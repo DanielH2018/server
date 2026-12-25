@@ -28,11 +28,7 @@ TIMER = (
 
 
 def _deadline_seconds() -> int:
-    """The `DEADLINE_S` the script renders, which `DocsRefreshNotReporting` carries as a literal.
-
-    M6 batch B2's Cutover-1a deleted the Docs Refresh Kuma tile this deadline once shared its
-    value with, so the script is the one place the number lives.
-    """
+    """The `DEADLINE_S` the script renders."""
     [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(deadline)
 

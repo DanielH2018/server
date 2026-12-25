@@ -11,9 +11,6 @@ and the unit still exits 0 because the verdict is the report.
 EXACTLY THE HOSTS whose host_vars set k3s_node_static_link ARM THE TIMER, at a period that fits
 three runs inside the deadline, and its unit pings that host's own link.
 
-`test_rule_deadline_literals.py` holds the rules to one Unreachable and NotReporting pair per
-host that ships the timer, at the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 """
 

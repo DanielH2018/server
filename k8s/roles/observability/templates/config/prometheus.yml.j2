@@ -341,7 +341,7 @@ scrape_configs:
   # `origin` is set by hand here. The pod-discovery jobs derive it from the node name via
   # relabel; a static target has no such metadata. Without the label the Pi's series would
   # be indistinguishable from the origin-less ones. The rules select the Pi by `origin`: the
-  # `Pi*` rules in files/rules/hosts.yaml and pi-checks.yaml match `origin="daniel-pi"`, and
+  # `Pi*` rules in files/rules/hosts.yaml and host-checks.yaml match `origin="daniel-pi"`, and
   # HostCoverageShortfall excludes it with `origin!~"daniel-pi"`.
   #
   # Reached at the LAN IP, not a bridge address: Docker's published-port NAT bypasses the

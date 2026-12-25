@@ -9,9 +9,9 @@ seconds end to end.
 A weekly `--list-only` drill on daniel-box (`k3s_etcd_restore_drill_cron`, armed by
 `k3s_etcd_restore_drill_armed`) proves the listing leg. Its unit writes the
 `etcd-restore-drill-list-only` textfile verdict after every run.
-`EtcdRestoreDrillListOnlyFailed` pages on a failed run, and
-`EtcdRestoreDrillListOnlyNotReporting` pages when no run has reported for 8 days.
-The monthly drill reports through `EtcdRestoreDrillFailed` and `EtcdRestoreDrillNotReporting`.
+`CheckFailed` pages on a failed run, and `CheckNotReporting` pages when no run has reported for 8
+days. The two alerts name the weekly check `etcd-restore-drill-list-only` and the monthly drill
+`etcd-restore-drill-vm`.
 
 The monthly drill also exercises the agent handshake against a restored server. A second
 throwaway guest joins the restored scratch server as a k3s agent, under a node name the snapshot
@@ -62,8 +62,8 @@ and `homelab-etcd-restore-drill.timer` runs it as root on `etcd_drill_full_cron`
    then destroys both guests and deletes their disks — pass or fail, so no restored etcd
    database, token copy or credential outlives a run;
 6. stamps `/var/lib/etcd-restore-drill/last-success-full` on daniel-server and writes the verdict
-   to the `etcd-restore-drill-vm` textfile. `EtcdRestoreDrillFailed` (critical) reads the verdict,
-   and `EtcdRestoreDrillNotReporting` reads the file against a deadline
+   to the `etcd-restore-drill-vm` textfile. `CheckFailed` (critical for this check) reads the verdict,
+   and `CheckNotReporting` reads the file against a deadline
    (`etcd_drill_full_deadline_s`, 35 days) that derives from the timer's period.
 
 To run it by hand on daniel-server: `sudo systemctl start homelab-etcd-restore-drill.service`, and
@@ -215,7 +215,7 @@ Check 12 of `longhorn-backup-health` watches the upload. It reports DOWN when th
 snapshot is older than the schedule's period plus two hours (14 hours), when none exists, or
 when the drop-in's `etcd-s3` is false, missing or unreadable.
 
-The `EtcdSnapshotOffboxFailed` and `EtcdSnapshotOffboxNotReporting` alert rules (read from the
+The `CheckFailed` and `CheckNotReporting` alerts for `etcd-snapshot-offbox` (read from the
 node_exporter textfile verdict of `etcd-token-drift.sh`, the daily token comparison) plus the
 `etcd-snapshot-offbox` Healthchecks.io check cover that comparison. They keep the name of the
 upload cron that H2.8b retired, so no rule or dead-man changed name.
@@ -306,7 +306,7 @@ gate 3 needs the API server up.
 2. **The cluster token has an off-box baseline.** `/var/lib/homelab/etcd-token.sha256` must
    exist — see *Baseline the drift stamp when you take the copy* above. The stamp is root-only,
    so the gate checks that it exists; whether the live token still matches it is the daily
-   cron's verdict, in `EtcdSnapshotOffboxFailed`. A missing stamp means no baseline was
+   cron's verdict, in `CheckFailed` for `etcd-snapshot-offbox`. A missing stamp means no baseline was
    ever taken, and every snapshot since 2026-08-20 is undecryptable without that copy.
 3. **The snapshot you named exists and the cluster calls it restorable.** k3s records every
    local and S3 snapshot as an `ETCDSnapshotFile`; the gate matches `spec.snapshotName` against
@@ -322,7 +322,7 @@ gate 3 needs the API server up.
    drill on daniel-box runs `runbook_gates.py etcd-restore --gate 3` against the snapshot it just
    listed, and treats any non-zero exit — 69 included — as a drill failure (#2420). So a k3s
    change to the `ETCDSnapshotFile` CR, or a loss of the read-only ServiceAccount's access to
-   it, fires `EtcdRestoreDrillListOnlyFailed` within about a week rather than waiting for the day you
+   it, fires `CheckFailed` within about a week rather than waiting for the day you
    read this page. The drill cannot run gates 1 and 2: gate 1 reads the stamp that drill
    writes, and gate 2's stamp is taken by hand.
 

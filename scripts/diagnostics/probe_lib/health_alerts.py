@@ -29,7 +29,7 @@ the one muting a gated alert, and its failure prints a note rather than changing
 """
 
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
@@ -266,6 +266,17 @@ def _key(series: JsonObject) -> SeriesKey:
 def _name(series: JsonObject) -> str:
     labels = _labels(series)
     return f"{labels.get('alertname', '?')}{{severity={labels.get('severity', '?')}}}"
+
+
+# The rules that cover every listed host check, so their name alone does not say what failed.
+CHECK_RULES = frozenset({"CheckFailed", "CheckNotReporting"})
+
+
+def alert_subject(labels: Mapping[str, object]) -> str:
+    """The alert's name, as `<name>/<check>` for a rule that covers every host check. Pure."""
+    name = str(labels.get("alertname", "?"))
+    check = labels.get("check")
+    return f"{name}/{check}" if name in CHECK_RULES and check else name
 
 
 def _when(ts: float) -> str:

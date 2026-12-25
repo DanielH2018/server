@@ -15,8 +15,8 @@
 # This heartbeat watches EVERY container the host deploys (every compose_services entry,
 # plus docker-proxy-lifecycle, a service inside autoheal's compose file rather than a list entry)
 # and writes a passing verdict only while all of them run, every 5 min.
-# Prometheus reads the textfile (pi-checks.yaml, M6 batch B5). PiRecoveryFailed names the dead
-# container fast, and PiRecoveryNotReporting fires when the verdict goes stale, which is how a
+# Prometheus reads the textfile. CheckFailed reports the dead
+# container fast, and CheckNotReporting fires when the verdict goes stale, which is how a
 # dead timer or host shows.
 set -uo pipefail
 

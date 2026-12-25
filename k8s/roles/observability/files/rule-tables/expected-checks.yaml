@@ -1,8 +1,11 @@
-# Two rules over every check a host package lists, on trial beside the per-check rules in
-# host-checks.yaml and its siblings. They are SHADOW, so they page nobody. The list is
+# Two rules over every check a host package lists. They are the pager for each of those checks,
+# apart from the verdict of a check whose entry names an `own_rule`. The list is
 # homelab_check_expected_deadline_seconds, which scripts/renderer/renderer_lib/host_checks.py
 # renders from each component's `checks:`. docs/monitoring/alerting/alert-plane-rules.md, *The
-# installed check list*, says which checks it leaves out and how the trial is read.
+# installed check list*, says which checks it leaves out.
+#
+# homelab_check_info carries each check's `about:` line and unit to the descriptions. A host package
+# and this file ship apart, so each description reads whole when that series is missing.
 groups:
   - name: expected-checks
     rules:
@@ -30,13 +33,13 @@ groups:
         labels:
           severity: ${severity}
           service: ${host}
-          shadow: 'true'
         annotations:
           summary: '${host}: the {{ $labels.check }} check failed.'
           description: >-
-            The last verdict of {{ $labels.check }} on ${host} is down. Its result file is
-            /var/lib/node-exporter-textfile/{{ $labels.check }}.prom, and the journal of the
-            timer that hosts/components names for it under `checks:` holds the run.
+            {{ with printf "homelab_check_info{check='%s',origin='${host}'}" $labels.check | query
+            }}{{ with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}` on
+            ${host}.{{ end }}{{ else }}Its last verdict is down. `checks:` in hosts/components names
+            its timer.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       # An expected check is healthy when its last run is inside the listed deadline and its result
       # file, if it has one, holds a verdict and a deadline. The rule fires on every expected check
@@ -77,12 +80,11 @@ groups:
         labels:
           severity: ${severity}
           service: ${host}
-          shadow: 'true'
         annotations:
           summary: '${host}: the {{ $labels.check }} check is not reporting.'
           description: >-
-            {{ $labels.check }} on ${host} has written no verdict within its deadline, or its
-            result file lost its verdict or its deadline. Read `systemctl status` of the timer
-            `checks:` in hosts/components names for it. `expected-checks` means the host's list
-            itself is gone.
+            {{ with printf "homelab_check_info{check='%s',origin='${host}'}" $labels.check | query
+            }}{{ with first . }}{{ .Labels.about }} It gives no current verdict: read `systemctl
+            status {{ .Labels.unit }}.timer` on ${host}.{{ end }}{{ else }}It gives no current
+            verdict. `expected-checks` means the host's check list is gone.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

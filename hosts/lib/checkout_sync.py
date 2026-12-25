@@ -29,7 +29,7 @@ It writes `checkout_sync.prom` in the node-exporter textfile directory: the
 `homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`.
 `homelab_checkout_head_info{sha}` names the commit the checkout is on once the run is over, after a
 refusal too. The Renovate agent's runner waits on it, because it cannot read the checkout.
-A refusal exits 0 with `homelab_check_success` 0, which CheckoutSyncFailed pages on for as long
+A refusal exits 0 with `homelab_check_success` 0, which CheckFailed pages on for as long
 as it lasts. A run that crashes exits 1, and the unit's `OnFailure=homelab-alert@%n.service`
 pages that.
 

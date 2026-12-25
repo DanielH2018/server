@@ -46,7 +46,7 @@
 # Non-zero = it could not be written. A rehearsal writes no verdict, so it exits non-zero when it
 # fails. Each verdict is written to
 # $TEXTFILE_DIR/<etcd-restore-drill-vm|etcd-restore-drill-egress-fence>.prom for node_exporter's
-# textfile collector, which the EtcdRestoreDrill* rules in other-setup-checks.yaml read.
+# textfile collector, which CheckFailed and CheckNotReporting read.
 #
 # --rehearse-suc is the operator's rehearsal of the system-upgrade Plan, never scheduled.
 # It builds the same guest behind the same fence, installs k3s at --guest-version (default: the

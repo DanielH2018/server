@@ -23,7 +23,6 @@ EXPECTED_MODULES = frozenset(
         "alerts",
         "arr",
         "builder",
-        "check_trial",
         "claude_spend",
         "flux",
         "ha",

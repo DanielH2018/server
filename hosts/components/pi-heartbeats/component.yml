@@ -4,7 +4,7 @@
 #
 # - homelab-pi-sd-health, every 5 minutes: the root filesystem's ext4 errors_count, the
 #   rotated-log integrity verdict and the log2ram mount, written to pi-sd-health.prom in
-#   node_exporter's textfile directory, where PiSdHealthFailed reads it.
+#   node_exporter's textfile directory, where CheckFailed reads it.
 # - homelab-pi-gz-integrity, daily at 01:40: `gzip -t` over every rotated log, written as the
 #   verdict the SD-health heartbeat reads. It alerts nothing itself.
 # - homelab-pi-recovery, every 5 minutes: the contract below.
@@ -19,7 +19,7 @@
 # new warning-and-above lines to /var/log/pi-health/journal.log, which homelab-log-forwarder
 # ships to Loki. The journal sits on log2ram's tmpfs, so a hard reboot erases it and Loki keeps the copy.
 # The copier's ExecStartPost= runs pi-journal-warnings-health, which writes
-# pi-journal-warnings-health.prom every 5 minutes, where PiJournalWarningsNotReporting reads it.
+# pi-journal-warnings-health.prom every 5 minutes, where CheckNotReporting reads it.
 defaults:
   # Both roots: log2ram sync corruption shows in /var/hdd.log (SD copy), not /var/log (RAM tmpfs).
   optimize_pi_gz_integrity_roots:
@@ -32,7 +32,7 @@ defaults:
   # Longer than the daily period (tolerates one missed run), shorter than two.
   optimize_pi_gz_integrity_max_age_h: 26
   # Ships true: restart: unless-stopped does not restart a container whose create failed. Disarming
-  # ends the heartbeat too: the verdict goes stale and PiRecoveryNotReporting fires.
+  # ends the heartbeat too: the verdict goes stale and HostCheckOverdue fires.
   optimize_pi_recovery_restart_enabled: true
 files:
   - {src: templates/pi-sd-health.sh.j2, dst: /usr/lib/homelab/pi-sd-health, mode: "0755"}
@@ -64,8 +64,21 @@ enable:
   homelab-pi-audit-health.timer: timers.target
   homelab-pi-journal-warnings.timer: timers.target
 checks:
-  pi-sd-health: {timer: homelab-pi-sd-health.timer, severity: critical}
-  pi-recovery-health: {timer: homelab-pi-recovery.timer}
-  pi-watchdog-health: {timer: homelab-pi-watchdog-health.timer, own_rule: PiWatchdogFailed}
-  pi-audit-health: {timer: homelab-pi-audit-health.timer, own_rule: PiAuditFailed}
-  pi-journal-warnings-health: {timer: homelab-pi-journal-warnings.timer}
+  pi-sd-health:
+    timer: homelab-pi-sd-health.timer
+    severity: critical
+    about: Watches the SD card. Down means ext4 errors, a bad log rotation or /var/log off its tmpfs. /var/log/pi-health/health.log names which.
+  pi-recovery-health:
+    timer: homelab-pi-recovery.timer
+    about: Restarts stopped containers. Down means one was not running, restarted or not. /var/log/pi-health/health.log names it.
+  pi-watchdog-health:
+    timer: homelab-pi-watchdog-health.timer
+    own_rule: PiWatchdogFailed
+    about: Watches the watchdog daemon.
+  pi-audit-health:
+    timer: homelab-pi-audit-health.timer
+    own_rule: PiAuditFailed
+    about: Watches auditd and its log.
+  pi-journal-warnings-health:
+    timer: homelab-pi-journal-warnings.timer
+    about: Copies the journal's warnings to Loki, where a hard reboot cannot erase them.

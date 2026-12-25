@@ -152,7 +152,7 @@ One prerequisite the host package cannot check, the trust dialog, is in `docs/cl
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
 
-## Monitoring: keep timer periods at `<N>min`, and delete a timer's rule in the PR that disarms it
+## Monitoring: keep timer periods at `<N>min`, and remove a timer's check file in the PR that disarms it
 
 `OnFailure=homelab-claude-rc-alert.service` pages Discord when the host **crashes**, reusing the shared
 `discord_alert_webhook`.
@@ -168,12 +168,11 @@ directory.
 - **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
   run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
   poller, the fan-out server lander and the config render write `<unit>.prom` from the `ExecStartPost=` in `templates/timer-textfile.j2`.
-  Observability's `host-checks.yaml` pages a stale file as `Claude<Check>NotReporting` on each
-  host that arms the timer. The deadline derives from the timer's period, which must stay
-  `<N>min`. The config render's period is the dotfiles mirror's `*/N` minute, because its
-  timer fires four minutes after each mirror run.
-  ENFORCED: `hosts/tests/host_checks/test_rule_deadline_literals.py`. A timer's flag
-  set false makes its rule fire, so the PR that disarms a timer deletes its rule.
+  `CheckNotReporting` pages a stale file on each host that arms the timer. The deadline derives
+  from the timer's period, which must stay `<N>min`. The config render's period is the dotfiles
+  mirror's `*/N` minute, because its timer fires four minutes after each mirror run.
+  A timer's flag set false takes its check off the host's list, and `HostCheckOverdue` then fires
+  on the file it leaves, so the PR that disarms a timer adds a `legacy:` entry that removes the file.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   update would page from the install until its first run. `claude-cgroup-metrics` writes
   none either, because a stopped sampler shows as a flat line on the dashboards.
@@ -312,10 +311,9 @@ template carries why it is a host timer at all.
   `ExecStartPre=+` runs `systemd-tmpfiles --create` on it.
 - **Each run writes a check file, and neither unit loads a credential.** Each run logs a `status=<up|down>` line under its own syslog tag and writes a check
   file to `/var/lib/node-exporter-textfile/`, `sync-artifacts.prom` or `claude-otel-health.prom`,
-  through `write_check_textfile` in `homelab-check-lib.sh`. The `ArtifactsSync*` and `OtlpDoor*`
-  rules in observability's `host-checks.yaml` page from those files. Each script renders its
-  deadline from its own minute default, so that default must stay `*/N`, and
-  `hosts/tests/host_checks/test_rule_deadline_literals.py` pins the rules to it.
+  through `write_check_textfile` in `homelab-check-lib.sh`. `CheckFailed` and `CheckNotReporting`
+  page from those files. Each script renders its deadline from its own minute default, so that
+  default must stay `*/N`.
 
 ## Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
 
@@ -338,13 +336,13 @@ template carries why it is a host timer at all.
   nothing. It removes a watch only under its own two keys, and only one the lists do not
   name.
 - **Evidence:** a `status=` line under `journalctl -t claude-guardrail-audit`, and
-  `claude-guardrail-audit.prom`. `ClaudeGuardrailAuditFailed` pages a stopped auditd
+  `claude-guardrail-audit.prom`. `CheckFailed` pages a stopped auditd
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_a_stopped_auditd_is_flagged`), kernel
   auditing switched off
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_kernel_auditing_off_is_flagged`), or a
   present path with no watch
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_a_watch_that_will_not_load_is_flagged_by_path`).
-  `ClaudeGuardrailAuditNotReporting` pages a timer that stopped. Each watched write lands in
+  `CheckNotReporting` pages a timer that stopped. Each watched write lands in
   `/var/log/audit/audit.log`, which loki-homelab's Alloy ships as `{job="audit"}`
   (`tests/k8s/alloy/test_alloy_ships_audit_log.py::test_the_source_tails_auditds_log_into_this_block`). Its SYSCALL line carries the key and the
   writing process, so a Bash write shows apart from the Write tool's.
@@ -397,8 +395,8 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   each
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_post_cut_at_discords_limit_still_names_every_file`).
   The same tag holds a `status=` line for each run, and
-  `claude-guardrail-ack.prom`, which `ClaudeGuardrailAckFailed` and
-  `ClaudeGuardrailAckNotReporting` read. The auditd record of the same change names the
+  `claude-guardrail-ack.prom`, which `CheckFailed` and
+  `CheckNotReporting` read. The auditd record of the same change names the
   writing process.
 - **Next-run review:** a post with an obvious source, such as a tool that rewrites
   settings.json, is a candidate for a new explanation rather than a mute.
@@ -430,8 +428,8 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   A run that finds no tag records nothing and reports up
   (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_a_repo_with_no_tag_is_up_and_records_nothing`).
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
-  `claude-dotfiles-mirror.prom`, which `ClaudeDotfilesMirrorFailed` and
-  `ClaudeDotfilesMirrorNotReporting` read.
+  `claude-dotfiles-mirror.prom`, which `CheckFailed` and
+  `CheckNotReporting` read.
 - **Next-run review:** after a refused tag, read the journal's `status=` line for the reason
   before pushing another tag. A tag the operator did not sign is a finding to report, never a
   signer to add.
@@ -479,7 +477,7 @@ two steps of one unit.
 - **Evidence:** a `status=` line for each step under `journalctl -t claude-config-render`.
   `/var/lib/homelab-claude-config/current/source.json` names the published commit. A failed
   run pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
-  stopped (`ClaudeConfigRenderNotReporting`). A deferred publish exits 0 and still writes the
+  stopped (`CheckNotReporting`). A deferred publish exits 0 and still writes the
   file, so the file says the timer runs, not that the newest tag is published.
 - **Next-run review:** after a refused or long-deferred publish, compare `source.json` with
   the mirror's `verified.json`. A gap that outlasts a few runs means a session holds the lock
@@ -520,8 +518,7 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
 - **Mode:** `claude_code_weekly_summary_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer, its units and the config from the next package version, and the toggle-gated
-  `legacy:` entry removes the check file. `ClaudeWeeklySummaryNotReporting` then fires on the
-  absent series until its rule is deleted.
+  `legacy:` entry removes the check file.
 - **Authoritative sources:** the run records themselves, triage's `runs/<episode>.json` and the
   Renovate agent's `runs.jsonl`, and the run's own `posted.json` for the weeks already posted.
 - **Abort valves:** a week already posted posts nothing, so the activation run and a hand
@@ -533,10 +530,8 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   unreadable
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_an_unparseable_record_is_counted_and_the_run_stays_up`).
 - **Evidence:** the post itself, a `status=` line under `journalctl -t claude-weekly-summary`,
-  and `claude-weekly-summary.prom`, which `ClaudeWeeklySummaryFailed` and
-  `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds,
-  and the rule's `ClaudeWeeklySummaryNotReporting` row holds it to the config's render
-  (`hosts/tests/host_checks/test_rule_deadline_literals.py::test_row_problems_is_clean_on_the_shipped_rules`).
+  and `claude-weekly-summary.prom`, which `CheckFailed` and
+  `CheckNotReporting` read. The deadline is a week plus an hour, 608400 seconds.
 - **Next-run review:** read each week's post for an unreadable count or a harness problem.
   Either one names a source or a session to fix before the next week's post repeats it.
 
@@ -585,7 +580,7 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   phases, so a batch in flight can change version between two phases, never within one. The
   phone host changes version at `homelab-claude-rc-restart.timer`, early on Monday.
 - **Evidence:** a `status=` line with both versions under `journalctl -t claude-update`, and
-  `claude-update.prom`, which `ClaudeUpdateFailed` and `ClaudeUpdateNotReporting` read. A failed
+  `claude-update.prom`, which `CheckFailed` and `CheckNotReporting` read. A failed
   update stays red until a clean run: `sudo systemctl start homelab-claude-update.service`. On
   daniel-server, start it on daniel-box first when that host's last run is over a day old.
 - **Next-run review:** when batches fail in a new way early in the week, compare the two
@@ -633,8 +628,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Evidence:** `journalctl -t sync-artifacts`, whose `status=down` line starts at
   `claude_code_artifacts_sync_alert_after_failures` consecutive failures
   (`hosts/tests/repo_crons/test_artifacts_sync_alerts_once_per_outage.py::test_the_verdict_goes_down_at_the_threshold_and_stays_down_past_it`), and
-  `sync-artifacts.prom`, which carries the same verdict for the `ArtifactsSyncFailed` and
-  `ArtifactsSyncNotReporting` rules.
+  `sync-artifacts.prom`, which carries the same verdict for `CheckFailed` and
+  `CheckNotReporting`.
 - **Next-run review:** before adding a peer source, check that its `path` holds only
   artifacts, because `--delete` makes daniel-box's copy match whatever the peer holds.
 
@@ -858,7 +853,7 @@ worktree-sweep component's script, as the agent user in its clone an hour after 
   an agent tree keeps that tree. The run reaps no claim
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap`).
 - **Mode:** `claude_code_agent_user_enabled`; false drops the unit and the timer from the next
-  package version, and `ClaudeWorktreeSweepNotReporting` then needs deleting.
+  package version. `HostCheckOverdue` then fires until the check file is deleted.
 - **Authoritative sources:** `git worktree list` in the agent's clone and origin/master as the
   pruner reads them, and the holders socket for the processes inside a tree.
 - **Abort valves:** the pruner's own, as for the operator's sweep.
@@ -946,8 +941,7 @@ and only a `land.sh` run as `claude` on daniel-box lands it.
   and the delay in `scripts/dev/fanout_lib/notify.py:gauge_counts`.
   Each clean run also writes `claude-fanout-server-lander.prom`, which pages a timer that
   stopped. Disarming adds both files to the component's toggle-gated `legacy:` entries, so the
-  reconcile that drops the timer also removes them. The NotReporting rule still fires on the
-  absent series until it is deleted.
+  reconcile that drops the timer also removes them.
 - **Next-run review:** before raising the pace cap or widening the rule, read a week of
   `ineligible` reasons and the verdicts of the landings it started.
 
@@ -975,8 +969,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
   no repository, cluster or GitHub state.
 - **Mode:** `claude_code_pipeline_timeline_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer and its units from the next package version, and keeps the snapshots. The
-  same version's toggle-gated `legacy:` entry removes the heartbeat file, and
-  `ClaudePipelineTimelineNotReporting` fires on the absent series until it is deleted.
+  same version's toggle-gated `legacy:` entry removes the heartbeat file.
   `--days` is `claude_code_pipeline_timeline_days`; a window of N days survives N-1 missed runs,
   because a later snapshot's rows supersede an earlier one's for the same PR.
 - **Authoritative sources:** GitHub through `gh` for the issues, PRs and CI runs, the fan-out
@@ -987,7 +980,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
   read fails the unit and pages.
 - **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a failure
   pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
-  timer that stopped (`ClaudePipelineTimelineNotReporting`, a 174900-second deadline).
+  timer that stopped (`CheckNotReporting`, a 174900-second deadline).
 - **Next-run review:** after a failed run, read the journal summary before the window runs
   out. A run must succeed within `claude_code_pipeline_timeline_days` minus one days, or the
   rows of the days between are lost.

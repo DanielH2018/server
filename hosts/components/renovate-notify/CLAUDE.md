@@ -67,7 +67,7 @@ failed Discord post retries next run (`hosts/components/renovate-notify/files/re
 
 `ExecStartPost` writes the `renovate-notify` textfile to node_exporter's textfile directory
 and runs only when `ExecStart` succeeded, so a crash pages twice:
-`OnFailure=homelab-alert@%n.service`, and `RenovateNotifyNotReporting` once the file is
+`OnFailure=homelab-alert@%n.service`, and `CheckNotReporting` once the file is
 older than its 36h deadline. **That verdict watches the notifier, not Renovate**, and greens
 whatever Discord did. The `+` prefix runs that one line outside the sandbox, because
 `ProtectSystem=strict` leaves the directory read-only.
@@ -126,7 +126,7 @@ An empty `last_notified` means nothing needs a human — not that the notifier i
 - **Abort valves:** the fingerprint gate, which keeps a standing problem to one page, and the updater's
   hold (docs/deploy/host-packages.md).
 - **Required evidence, every run:** renovate-notify.prom in node_exporter's textfile directory, which
-  RenovateNotifyNotReporting reads, and a page from homelab-alert@ on a crash.
+  `CheckNotReporting` reads, and a page from homelab-alert@ on a crash.
 - **Next-run review:** `journalctl -u homelab-renovate-notify` before you change a threshold.
 
 ENFORCED: this component's tests/ and hosts/lib/tests/host_baselines/test_h737_box_components.py.

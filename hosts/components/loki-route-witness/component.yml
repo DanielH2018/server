@@ -19,6 +19,7 @@ enable:
 checks:
   # Two slots: a run the boot grace skips may take one.
   loki-read-route-health:
+    about: Reads Loki through the loki-homelab route. Down means an error or a 404, usually the ClientIP guard rejecting this host.
     timer: homelab-loki-route-witness.timer
     on_calendar: "*-*-* *:23:00"
     deadline_s: 7200

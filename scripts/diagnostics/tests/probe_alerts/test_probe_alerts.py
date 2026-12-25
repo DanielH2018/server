@@ -232,6 +232,16 @@ def test_series_differing_only_in_unshown_labels_are_one_episode():
     assert episode["samples"] == 2
 
 
+def test_each_check_of_a_general_rule_has_episodes_of_its_own():
+    failed = [
+        _series("CheckFailed", "daniel-box", [NOW], check=check)
+        for check in ("docs-refresh", "ucf-dist")
+    ]
+    names = {e["alertname"] for e in alerts.alert_episodes(failed, 60)}
+    assert names == {"CheckFailed/docs-refresh", "CheckFailed/ucf-dist"}
+    assert alerts.keep_series(failed[1]["metric"], "ucf-dist", None)
+
+
 def test_check_matches_the_service_as_well_as_the_alert_name():
     labels = {"alertname": "IngressProbeFailed", "service": "jellyfin"}
     assert alerts.keep_series(labels, "jelly", None)
@@ -254,12 +264,12 @@ def test_no_episode_renders_an_all_clear_naming_the_window():
 
 def test_a_shadow_episode_is_marked():
     series = _series(
-        "SecretRotationAuditFailed", "daniel-box", [NOW], "warning", shadow="true"
+        "TextfileCollectorError", "daniel-box", [NOW], "warning", shadow="true"
     )
     episodes = alerts.alert_episodes([series], 60)
     text = alerts.format_alert_episodes(episodes, 1, 60, NOW, show_all=True)
     assert text.splitlines()[-1].endswith(
-        "daniel-box/SecretRotationAuditFailed  warning shadow"
+        "daniel-box/TextfileCollectorError  warning shadow"
     )
 
 

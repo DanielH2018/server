@@ -317,11 +317,11 @@ claude_code_triage_poll_routes:
   ScrapeTargetDown: triage
   SystemdUnitsFailed: none
   ClaudeTriageNotDiagnosing: none
+  CheckFailed: none
+  CheckNotReporting: none
   "ScrapeTargetDown:daniel-pi": none
   "ScrapeTargetFlapping:daniel-pi": none
   "HostCheckOverdue:daniel-pi": none
-  "PiRecoveryNotReporting:daniel-pi": none
-  "UcfDistNotReporting:daniel-pi": none
 claude_code_triage_poll_interval: 2min
 # Loopback first, as Prometheus publishes loopback only on its node; the ClusterIP matches the k8s
 # key.
@@ -375,7 +375,7 @@ claude_code_artifacts_sync_minute: "*/5"
 claude_code_artifacts_sync_alert_after_failures: 12
 
 # A `*/N` minute; the script derives its textfile deadline from it, so a dead timer trips
-# OtlpDoorNotReporting.
+# CheckNotReporting.
 claude_code_telemetry_health_minute: "*/10"
 
 # The operator's account, where fan-out batches and sessions run; not the agent user, whose

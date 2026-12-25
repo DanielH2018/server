@@ -7,7 +7,7 @@
 # on a packaged host, runs it as root, Wednesday 02:00. It runs `rkhunter --check` at idle CPU and
 # IO priority, writes the warnings to the journal under the `rkhunter` tag, writes the verdict to
 # the node_exporter textfile as check `rkhunter-check`, where RkhunterScanFailed and
-# RkhunterScanNotReporting read it. Running it by hand is safe; a scan takes two to three minutes,
+# CheckNotReporting read it. Running it by hand is safe; a scan takes two to three minutes,
 # and it rewrites the textfile.
 #
 # WHY A SCRIPT. A cron that pipes `rkhunter --check` into `logger -t rkhunter` reports logger's

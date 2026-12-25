@@ -15,8 +15,8 @@
 # reliable "replace this card" signal (it persists across reboots until fsck clears
 # the superblock error state).
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiSdHealthFailed names a `down`
-# verdict fast, and PiSdHealthNotReporting fires when the verdict goes stale, which is how a
+# Prometheus reads the textfile. CheckFailed reports a `down`
+# verdict fast, and CheckNotReporting fires when the verdict goes stale, which is how a
 # dead timer or host shows.
 set -uo pipefail
 

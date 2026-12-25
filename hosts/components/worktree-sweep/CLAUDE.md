@@ -42,8 +42,8 @@
 - **A checkout with no policy file fails the run.** Without `.claude/prune-worktrees.json` the
   pruner keeps every fan-out tree and exits 0, so the script skips the pruner and exits 66
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_checkout_with_no_policy_file_fails_the_run_and_pings_the_failure`).
-  The cause is a stale primary checkout, which `CheckoutSyncFailed` or
-  `CheckoutSyncNotReporting` pages first on a host that lists `checkout-sync`. Clear what
+  The cause is a stale primary checkout, which `CheckFailed` or
+  `CheckNotReporting` pages first for check `checkout-sync` on a host that lists it. Clear what
   parks the sync, or run `git pull --ff-only` in `/home/<sys_user>/server`.
 - **Mode (explicit and reversible):** the timer's enable link in this package arms it. Dropping the
   link from a package version, or reverting this component, stops the timer on the install that

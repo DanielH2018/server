@@ -12,8 +12,8 @@
 # hands the device to it can fail. Nothing looks wrong from outside, and only the unit's state
 # shows it.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiWatchdogFailed names a daemon that stays
-# stopped, and PiWatchdogNotReporting fires when the verdict goes stale.
+# Prometheus reads the textfile. CheckFailed reports a daemon that stays
+# stopped, and CheckNotReporting fires when the verdict goes stale.
 set -uo pipefail
 
 for arg in "$@"; do

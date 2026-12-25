@@ -80,7 +80,7 @@ repo-root `CLAUDE.md` for shared conventions.
 - **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
   daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both rules
   test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
-  *Remaining disk space (%)*, which neither rule uses. `DiskHealthFailed` at 75% used
+  *Remaining disk space (%)*, which neither rule uses. `CheckFailed` for `disk-health`, at 75% used,
   (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
   way.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr

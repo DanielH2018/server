@@ -48,7 +48,7 @@ NODES, EVERY = BOX + SERVER, HOSTS
 # One check per line rather than ruff's one argument per line, which keeps the table short.
 # fmt: off
 LISTED = {
-    "aide-check": Listed(NODES, 626400),
+    "aide-check": Listed(NODES, 626400, own_rule="AideCheckFailed"),
     "apt-autoremove": Listed(EVERY, 612000),
     "checkout-sync": Listed(NODES, 7200),
     "claude-clone-sync": Listed(NODES, 2100),
@@ -72,8 +72,8 @@ LISTED = {
     "etcd-restore-drill-vm": Listed(SERVER, 3024000, "critical"),
     "etcd-snapshot-offbox": Listed(BOX, 90000, "critical"),
     "firmware-update": Listed(BOX, 612000),
-    "github-interaction-limit": Listed(BOX, 90000),
-    "github-ruleset-drift": Listed(BOX, 90000),
+    "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
+    "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
     "kubelet-shutdown-lock": Listed(NODES, 900, own_rule="KubeletShutdownLockMissing"),
     "loki-read-route-health": Listed(NODES, 7200),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
@@ -88,7 +88,7 @@ LISTED = {
     "recovery-kit": Listed(BOX, 90000),
     "renovate-agent": Listed(BOX, 100800),
     "renovate-notify": Listed(BOX, 129600),
-    "rkhunter-check": Listed(EVERY, 612000),
+    "rkhunter-check": Listed(EVERY, 612000, own_rule="RkhunterScanFailed"),
     "secret-rotation-audit": Listed(BOX, 90000),
     "sync-artifacts": Listed(BOX, 900),
     "systemd-units": Listed(EVERY, 900, own_rule="SystemdUnitsFailed"),
@@ -119,30 +119,28 @@ def test_the_list_holds_each_check_with_its_severity_own_rule_and_deadline(host)
 
 
 def alerts_reading(check: str, origin: str) -> set[str]:
-    """The alerts whose rule reads the verdict of `check` on `origin` by name."""
-    selector = f'homelab_check_success{{check="{check}",origin="{origin}"}}'
+    """The alerts whose rule reads the verdict or the last run of `check` on `origin` by name."""
+    selector = re.compile(
+        r"homelab_check_(success|last_run_timestamp_seconds)"
+        rf'\{{check="{check}",origin="{origin}"\}}'
+    )
     found = set()
     for path in RULES.glob("*.yaml"):
         doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
         for rule in doc["groups"][0]["rules"]:
-            if "alert" in rule and selector in rule["expr"]:
+            if "alert" in rule and selector.search(rule["expr"]):
                 found.add(rule["alert"])
     return found
 
 
-OWN_RULES = [
-    (host, check, want.own_rule)
-    for check, want in LISTED.items()
-    for host in want.hosts
-    if want.own_rule
-]
+JUDGED = [(host, check) for check, want in LISTED.items() for host in want.hosts]
 
 
-@pytest.mark.parametrize(("host", "check", "own_rule"), OWN_RULES)
-def test_an_own_rule_judges_the_verdict_that_check_failed_leaves_to_it(
-    host, check, own_rule
-):
-    assert own_rule in alerts_reading(check, host)
+@pytest.mark.parametrize(("host", "check"), JUDGED)
+def test_only_a_checks_own_rule_names_it(host, check):
+    # CheckFailed leaves the verdict to `own_rule`, and the two general rules cover the rest.
+    own_rule = LISTED[check].own_rule
+    assert alerts_reading(check, host) == ({own_rule} if own_rule else set())
 
 
 @pytest.mark.parametrize("host", HOSTS)

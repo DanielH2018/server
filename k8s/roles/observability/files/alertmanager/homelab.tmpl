@@ -7,6 +7,8 @@
   share no `service` the title lists each one they carry. daniel-pi's warnings share a group, so
   when the alerts share no name the title lists each name. A WarningUnresolved group is titled
   by the warning it escalates, `escalated_from`, and lists its `escalated_service` values.
+  CheckFailed and CheckNotReporting cover every host check, so homelab.check adds the check a
+  group shares to the title, and homelab.karma adds it to the link.
 
   homelab.message is the Discord body and homelab.email the email body. Both list the firing
   alerts first, each with its severity, summary, start time and runbook. A notification can
@@ -25,18 +27,26 @@
 
   Discord renders <t:UNIX:R> as a relative time in the reader's own timezone. Email cannot,
   so homelab.email prints UTC. k8s/roles/observability/tests/alertmanager/ holds the
-  rendered output for seven groups, which scripts/validate/alert_rules.py compares against
+  rendered output for eight groups, which scripts/validate/alert_rules.py compares against
   amtool's render of this file.
 */}}
 {{ define "homelab.mention" -}}
 {{ $critical := false }}{{ range .Alerts.Firing }}{{ if eq .Labels.severity "critical" }}{{ $critical = true }}{{ end }}{{ end }}{{ if $critical }}@everyone{{ end }}
 {{- end }}
 
+{{ define "homelab.check" -}}
+{{ if match "^Check(Failed|NotReporting)$" (or .CommonLabels.escalated_from .CommonLabels.alertname) }}{{ with .CommonLabels.check }} {{ . }}{{ end }}{{ end }}
+{{- end }}
+
+{{ define "homelab.karma" -}}
+{{ $name := or .CommonLabels.escalated_from .CommonLabels.alertname }}Karma: https://karma.daniel-hunter.com/?{{ with $name }}q=alertname%3D{{ . }}{{ end }}{{ with index .CommonLabels (or (and .CommonLabels.escalated_from "escalated_service") "service") }}{{ if $name }}&{{ end }}q=service%3D{{ . }}{{ end }}{{ if match "^Check(Failed|NotReporting)$" $name }}{{ with .CommonLabels.check }}&q=check%3D{{ . }}{{ end }}{{ end }}
+{{- end }}
+
 {{ define "homelab.title" -}}
 [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}]
 {{- $key := "service" }}
-{{- if .CommonLabels.escalated_from }} {{ .CommonLabels.escalated_from }} unresolved for 48h{{ $key = "escalated_service" }}
-{{- else if .CommonLabels.alertname }} {{ .CommonLabels.alertname }}
+{{- if .CommonLabels.escalated_from }} {{ .CommonLabels.escalated_from }}{{ template "homelab.check" . }} unresolved for 48h{{ $key = "escalated_service" }}
+{{- else if .CommonLabels.alertname }} {{ .CommonLabels.alertname }}{{ template "homelab.check" . }}
 {{- else }}
 {{- $names := "" }}
 {{- range .Alerts }}
@@ -76,7 +86,7 @@ Started <t:{{ .StartsAt.Unix }}:R>
 {{ if and .Alerts.Firing $shared }}{{ $shared }}
 
 {{ end -}}
-{{ if .Alerts.Firing }}{{ $name := or .CommonLabels.escalated_from .CommonLabels.alertname }}Karma: https://karma.daniel-hunter.com/?{{ with $name }}q=alertname%3D{{ . }}{{ end }}{{ with index .CommonLabels (or (and .CommonLabels.escalated_from "escalated_service") "service") }}{{ if $name }}&{{ end }}q=service%3D{{ . }}{{ end }}
+{{ if .Alerts.Firing }}{{ template "homelab.karma" . }}
 
 {{ end -}}
 {{ if .Alerts.Resolved }}{{ if $mixed }}**Resolved ({{ len .Alerts.Resolved }})**
@@ -107,7 +117,7 @@ Started {{ .StartsAt.UTC.Format "2006-01-02 15:04 MST" }}
 {{ if and .Alerts.Firing $shared }}{{ $shared }}
 
 {{ end -}}
-{{ if .Alerts.Firing }}{{ $name := or .CommonLabels.escalated_from .CommonLabels.alertname }}Karma: https://karma.daniel-hunter.com/?{{ with $name }}q=alertname%3D{{ . }}{{ end }}{{ with index .CommonLabels (or (and .CommonLabels.escalated_from "escalated_service") "service") }}{{ if $name }}&{{ end }}q=service%3D{{ . }}{{ end }}
+{{ if .Alerts.Firing }}{{ template "homelab.karma" . }}
 
 {{ end -}}
 {{ if .Alerts.Resolved }}{{ if $mixed }}RESOLVED ({{ len .Alerts.Resolved }})

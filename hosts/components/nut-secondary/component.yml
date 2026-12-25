@@ -21,7 +21,7 @@
 # - Mode (explicit and reversible): nut_host_watchdog_armed arms the timer and ships true. Setting
 #   it false in inventory drops the timer's enable link from the next package version, and
 #   reconcile stops the timer on the install that drops it. The host's verdict then goes stale
-#   and UpsSecondaryNotReporting fires once its 1500 s deadline passes, which is the intended
+#   and HostCheckOverdue fires once its 1500 s deadline passes, which is the intended
 #   signal.
 # - The unit loads no credential. It keeps its homelab-secrets.service ordering, because it
 #   reads the upsmon.conf output that unit renders.
@@ -51,4 +51,7 @@ files:
 enable:
   homelab-ups-watchdog.timer: {target: timers.target, when: nut_host_watchdog_armed}
 checks:
-  ups-secondary-health: {timer: homelab-ups-watchdog.timer, severity: critical}
+  ups-secondary-health:
+    timer: homelab-ups-watchdog.timer
+    severity: critical
+    about: Checks that upsmon hears the UPS server. Down means this host would not power off on FSD. Check `systemctl is-active nut-monitor`.

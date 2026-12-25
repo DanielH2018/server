@@ -4,8 +4,8 @@ Each secret has a file of its own under `secrets/values/`. A plaintext registry
 (`secrets/secret_rotation.yml`) and the tool `scripts/secrets_mgmt/secret_rotation.py` track their
 rotation. A daily server timer (`homelab-secret-rotation-audit.timer`, the `secret-rotation`
 component of the `homelab-daniel-box` package) writes the `secret-rotation-audit` textfile verdict.
-`SecretRotationAuditFailed` pages when any secret is past its per-tier window, or when a
-secret has a file but no registry row. `SecretRotationAuditNotReporting` pages when
+`CheckFailed` for check `secret-rotation-audit` pages when any secret is past its per-tier window, or when a
+secret has a file but no registry row. `CheckNotReporting` pages when
 no verdict has arrived for 25 hours.
 
 Due dates are **staggered** by a deterministic per-name offset, so the registered secrets
@@ -568,7 +568,7 @@ before you destroy the old one):
    instant it succeeds the old key opens nothing and the step-1 backup is the only way back.
    Assume in-place unless the tool documents otherwise.
 4. **Only then** `secret.py set` the new value and redeploy the consumer.
-5. **Verify live** (audit resets green, `SecretRotationAuditFailed` resolved, a real restore/login works) — and only
+5. **Verify live** (audit resets green, the audit's `CheckFailed` resolved, a real restore/login works) — and only
    after that delete the pre-rotation backup. If any step fails, restore the step-1 backup;
    see step 3 for why the old value itself may no longer be a fallback.
 
@@ -639,4 +639,4 @@ instance of this discipline, and the history entry shows the retirement variant:
   device at hand.
 
 After any rotation, run `audit` to confirm the secret's window resets (green), and watch
-`SecretRotationAuditFailed`, which reads the daily audit's verdict.
+`CheckFailed`, which reads the daily audit's verdict.

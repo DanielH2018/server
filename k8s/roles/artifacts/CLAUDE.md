@@ -135,7 +135,7 @@ Consequences worth knowing before debugging a missing artifact:
   connection, so a `LocalForward` on the peer's host entry applies to this one too, and a bind
   collision on its local port fails the whole connection. rsync needs no forward, so the sync
   declines all of them.
-- **The `ArtifactsSyncFailed` and `ArtifactsSyncNotReporting` rules are the monitor.**
+- **`CheckFailed` and `CheckNotReporting` for check `sync-artifacts` are the monitor.**
   Every run records one verdict for all peers, after the loop, as a `status=` journal line and
   a textfile. A peer at `claude_code_artifacts_sync_alert_after_failures` consecutive failures
   or more makes it `down`, and it stays `down` on every later run until the peer recovers.

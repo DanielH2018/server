@@ -7,9 +7,7 @@ THE VERDICT IS THE JOB'S OWN EXIT CODE. fwupdmgr exits 2 when there is nothing t
 normal weekly case, so 2 is a success there and nowhere else. A failed purge inside the dpkg
 pipeline reaches the verdict through pipefail.
 
-EACH CRON NAMES THE CHECK ITS RULES READ, on exactly the hosts that run it.
-
-`test_rule_deadline_literals.py` holds each rule's literals to the script's DEADLINE_S.
+EACH CRON NAMES THE CHECK ITS COMPONENT LISTS, on exactly the hosts that run it.
 
 Run: uv run pytest hosts/tests/host_checks/test_host_maintenance.py
 """

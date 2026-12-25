@@ -14,7 +14,7 @@
   nothing written. The updater's hold stops every package install after a failed reconcile until `--clear-hold`.
 - **Required evidence, every run:** a `status=<up|down>` line tagged github-ruleset-drift or
   github-interaction-limit in the journal, and each check's .prom in node_exporter's textfile
-  directory, which the GitHub rules in observability's gitops-checks.yaml read.
+  directory, which the GitHub rules in observability's `rule-tables/host-checks.yaml` and `CheckNotReporting` read.
 - **Next-run review:** a `down` that survives one rerun means the setting moved. Read the status line
   before you change defaults/main.yml: the declaration is reconciled only when the change on
   GitHub was deliberate.

@@ -19,4 +19,7 @@ files:
 enable:
   homelab-pi-power-wake.timer: timers.target
 checks:
-  pi-power-wake: {timer: homelab-pi-power-wake.timer, own_rule: PiPowerWakeFailed}
+  pi-power-wake:
+    timer: homelab-pi-power-wake.timer
+    own_rule: PiPowerWakeFailed
+    about: Powers the servers on after a power cut.

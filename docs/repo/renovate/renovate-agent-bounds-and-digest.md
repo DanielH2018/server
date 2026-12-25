@@ -494,7 +494,7 @@ is disarmed. A skipped tick neither counts nor ends the row.
 ## The alive verdict
 
 The unit's `ExecStartPost` writes the `renovate-agent` textfile verdict that
-`RenovateAgentNotReporting` reads (`other-setup-checks.yaml`). It runs only when the wrapper
+`CheckNotReporting` reads. It runs only when the wrapper
 exited 0, so the rule reports silence and the `OnFailure` alert reports failure. M6 batch B4's
 Cutover-1a deleted the `Renovate Agent — Alive` Kuma tile and the unit's beat to it, and B4's
 token PR retired its push token a week later.
@@ -518,8 +518,7 @@ traceback that says what broke. ENFORCED:
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
 at the end of the run: a fast run followed by one that draws the full jitter and runs to the
 100-minute unit timeout spaces two verdicts 25h50m apart. `test_renovate_agent_unit.py` pins the
-deadline between that gap and two periods, and `test_rule_deadline_literals.py` pins the rule's literal
-to it.
+deadline between that gap and two periods.
 
 ## The denylist marker's own history
 
