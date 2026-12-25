@@ -34,7 +34,7 @@ def test_a_role_only_on_origin_is_unreadable_not_a_failure(tmp_path, capsys):
 
 
 def test_a_tag_absent_from_origin_too_keeps_the_guess_path(tmp_path):
-    """A regression guard: a Pi tag such as `glances` must still reach `--docker`'s fallback."""
+    """A tag no role on origin names is graded by its own name, never called stale."""
     assert (
         health_checkout.stale_checkout_reason("glances", tmp_path, lambda _r: False)
         is None

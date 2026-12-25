@@ -136,12 +136,12 @@ def test_the_boot_metrics_run_reads_zero_once_the_boot_cleared_the_flag_and_acts
     """`homelab-reconcile-metrics.service` runs `--metrics` at boot, so the 1 does not outlive
     the reboot that applied it."""
     ship(node, "/etc/modprobe.d/50-homelab.conf", "options x y=1\n", "reboot")
-    live_unit(node, "docker.service")
-    ship(node, "/etc/docker/daemon.json", "{}\n", "manual:docker.service")
+    live_unit(node, "app.service")
+    ship(node, "/etc/app/app.json", "{}\n", "manual:app.service")
     settled(node)
     record = node.applied_path.read_text()
     (node.root / "run/homelab/reboot-pending").unlink()  # /run is a tmpfs
-    node.state["units"]["docker.service"]["invocation"] = (
+    node.state["units"]["app.service"]["invocation"] = (
         "inv1"  # the boot started it anew
     )
 
@@ -161,19 +161,19 @@ def test_a_host_with_nothing_pending_reads_reboot_pending_zero_not_absent(node):
 
 
 def test_a_manual_action_marks_the_unit_pending_until_it_restarts(node):
-    live_unit(node, "docker.service")
-    ship(node, "/etc/docker/daemon.json", "{}\n", "manual:docker.service")
+    live_unit(node, "app.service")
+    ship(node, "/etc/app/app.json", "{}\n", "manual:app.service")
 
     settled(node)
 
     assert verbs(node) == []
-    assert node.applied()["pending"] == {"docker.service": "inv0"}
+    assert node.applied()["pending"] == {"app.service": "inv0"}
     assert (
-        'homelab_host_activation_pending{host="daniel-pi",unit="docker.service"} 1'
+        'homelab_host_activation_pending{host="daniel-pi",unit="app.service"} 1'
         in metrics(node)
     )
 
-    node.state["units"]["docker.service"]["invocation"] = (
+    node.state["units"]["app.service"]["invocation"] = (
         "inv1"  # the operator restarts it
     )
     settled(node)

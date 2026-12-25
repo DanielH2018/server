@@ -1,6 +1,5 @@
 ---
-# Rollback lever: set false and redeploy. Deleting the template leaves the live policy enforcing,
-# since kubectl apply does not prune.
+# Turn enforcement off with this variable: Flux deletes a policy dropped from the render.
 netpol_baseline_enforced: true
 
 # `namespace` selects every pod except `netpol-baseline-exempt`, not a bare `podSelector: {}`.

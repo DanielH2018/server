@@ -96,7 +96,7 @@ conventions.
   so a caller by IP sends one of those names as Host. The probes send
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
   ClusterIP under the Service's cluster name through a `--resolve` pin
-  (`scripts/diagnostics/probe_lib/health_docker.py:service_name_pin`).
+  (`scripts/diagnostics/probe_lib/cluster_ip.py:service_name_pin`).
 - **The air-date Release Profile rejects fakes that race the real release.**
   `builder.py:release_profile_job` is a seed Job in `sonarr-verify` that declares a
   Sonarr Release Profile with the air-date restriction on. Sonarr then rejects a release whose

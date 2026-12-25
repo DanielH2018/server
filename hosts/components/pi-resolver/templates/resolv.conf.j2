@@ -34,7 +34,7 @@
 # wire. That is the trade against running a health-checking forwarder here.
 #
 # daniel-server runs exactly this file, which is the in-fleet evidence that the end state is
-# stable, on a k3s node and with Docker containers forwarding to it.
+# stable.
 {% for server in common_resolver_nameservers %}
 nameserver {{ server }}
 {% endfor %}

@@ -24,7 +24,6 @@ LOGS_DIRECTORY_UNITS = frozenset(
     for name in (
         "pi-sd-health",
         "pi-gz-integrity",
-        "pi-recovery",
         "pi-watchdog-health",
         "pi-audit-health",
         "pi-journal-warnings",

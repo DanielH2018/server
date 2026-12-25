@@ -186,20 +186,6 @@ def test_planes_are_grouped_by_path_prefix(tmp_path):
     assert rows["README.md"] == "other"
 
 
-def test_a_pi_compose_service_is_in_the_pi_compose_plane(tmp_path):
-    """The Pi package's services (H5) form one plane, and the page renders it once."""
-    alloy = "hosts/components/pi-compose/services/alloy/compose.yaml.j2"
-    autoheal = "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
-    _write(tmp_path, alloy, "# DECIDED: one.\n")
-    _write(tmp_path, autoheal, "# DECIDED: two.\n")
-    rows = _rows(tmp_path)
-    assert {r["path"]: r["plane"] for r in rows} == {
-        alloy: "pi-compose",
-        autoheal: "pi-compose",
-    }
-    assert g.render_markdown(rows, tmp_path).count("## pi-compose\n") == 1
-
-
 def test_the_generators_own_source_and_test_file_are_excluded(tmp_path):
     """The generator's own docstring and this test's fixture strings both contain the
     literal marker text -- scanning them would render garbled rows and make the page
@@ -337,16 +323,6 @@ def test_live_tree_includes_the_gitops_deploy_lock_order_marker():
         and "name the changed keys by comparing ciphertext" in r["text"]
     ]
     assert matches, "expected the secrets-rotation marker in land_tags.py"
-
-
-def test_live_tree_includes_the_autoheal_marker_in_the_pi_compose_plane():
-    """A named member for the Pi's compose templates, which sit in the package component."""
-    matches = [
-        r
-        for r in _live_rows()
-        if r["text"].startswith("autoheal runs with NO healthcheck")
-    ]
-    assert [r["plane"] for r in matches] == ["pi-compose"]
 
 
 def test_live_tree_excludes_its_own_generator_and_test_file():

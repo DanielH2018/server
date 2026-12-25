@@ -135,19 +135,14 @@ def pinned_keys(repo: Path, rel: str) -> frozenset[str]:
 _VAR_FILES = re.compile(
     r"^(?:k8s/roles/[^/]+/defaults/[^/]+|(?:estate|k8s|hosts|hosts/[^/]+)/vars)\.ya?ml$"
 )
-_COMPOSE_FILES = re.compile(
-    r"^hosts/components/pi-compose/services/[^/]+/compose\.ya?ml\.j2$"
-)
-# Git's `*` crosses `/`, so these list a superset of the two patterns above.
+# Git's `*` crosses `/`, so these list a superset of the pattern above.
 _PIN_FILE_GLOBS = (
     "k8s/roles/*/defaults/*",
     "estate/vars.*",
     "k8s/vars.*",
     "hosts/*vars.*",
-    "hosts/components/pi-compose/services/*/compose.*",
 )
 _IMAGE_VAR = re.compile(r"^(?P<var>[a-z0-9_]+_image):\s*['\"]?(?P<ref>[^\s'\"]+)", re.M)
-_COMPOSE_IMAGE = re.compile(r"^\s*image:\s*['\"]?(?P<ref>[^\s'\"]+)", re.M)
 
 
 def split_image_ref(ref: str) -> tuple[str, str] | None:
@@ -164,22 +159,14 @@ def split_image_ref(ref: str) -> tuple[str, str] | None:
 
 
 def image_pins(repo: Path) -> dict[str, tuple[tuple[str, str, str], ...]]:
-    """Image name -> every tracked ``(tag, variable, file)`` that pins it, in file then line order.
-
-    A compose pin has no variable, so its second field reads ``image:``.
-    """
+    """Image name -> every tracked ``(tag, variable, file)`` that pins it, in file then line order."""
     found: dict[str, list[tuple[str, str, str]]] = {}
     for rel in sorted(tracked_files(repo, _PIN_FILE_GLOBS)):
-        if _VAR_FILES.match(rel):
-            rx = _IMAGE_VAR
-        elif _COMPOSE_FILES.match(rel):
-            rx = _COMPOSE_IMAGE
-        else:
+        if not _VAR_FILES.match(rel):
             continue
-        for m in rx.finditer((repo / rel).read_text(encoding="utf-8")):
+        for m in _IMAGE_VAR.finditer((repo / rel).read_text(encoding="utf-8")):
             ref = m.group("ref")
             parts = None if "{{" in ref else split_image_ref(ref)
             if parts:
-                var = m.groupdict().get("var") or "image:"
-                found.setdefault(parts[0], []).append((parts[1], var, rel))
+                found.setdefault(parts[0], []).append((parts[1], m.group("var"), rel))
     return {name: tuple(pins) for name, pins in found.items()}

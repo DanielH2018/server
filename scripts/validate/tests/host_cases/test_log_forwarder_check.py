@@ -20,7 +20,7 @@ def test_a_confined_forwarder_that_pushed_its_line_is_clean():
 @pytest.mark.parametrize(
     ("pushed", "label", "opened", "problem"),
     [
-        ("", check.PROFILE, HELD, "pushed no container line"),
+        ("", check.PROFILE, HELD, "pushed no line of"),
         (check.LINE, "unconfined\n", HELD, "runs as 'unconfined'"),
         (check.LINE, check.PROFILE, HELD | {check.LOG: False}, "refuses"),
         (check.LINE, check.PROFILE, HELD | {CONFIG: True}, "admits"),

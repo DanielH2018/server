@@ -219,7 +219,7 @@ def test_the_heartbeat_pushes_down_on_a_down_verdict(tmp_path):
         tmp_path, "down", "2 of 107 rotated .gz fail gzip -t: /var/hdd.log/x.gz"
     )
 
-    status, msg, _, _ = _heartbeat(tmp_path, state)
+    status, msg, _ = _heartbeat(tmp_path, state)
 
     assert status == "down", msg
     assert "fail gzip -t" in msg, msg
@@ -232,7 +232,7 @@ def test_the_heartbeat_stays_up_on_an_up_verdict(tmp_path):
     the mount probe below."""
     state = _verdict_file(tmp_path, "up", "107 rotated .gz pass gzip -t")
 
-    status, msg, _, _ = _heartbeat(tmp_path, state)
+    status, msg, _ = _heartbeat(tmp_path, state)
 
     assert status == "up", msg
     assert "pass gzip -t" in msg, msg
@@ -240,7 +240,7 @@ def test_the_heartbeat_stays_up_on_an_up_verdict(tmp_path):
 
 def test_a_missing_verdict_reads_down(tmp_path):
     """A sweep that never ran leaves no file, and an absent verdict is not a passing one."""
-    status, msg, _, _ = _heartbeat(tmp_path, tmp_path / "never-written.state")
+    status, msg, _ = _heartbeat(tmp_path, tmp_path / "never-written.state")
 
     assert status == "down", msg
     assert "the daily sweep is not running" in msg, msg
@@ -253,7 +253,7 @@ def test_a_stale_verdict_reads_down(tmp_path):
     stale = state.stat().st_mtime - age_h * 3600
     os.utime(state, (stale, stale))
 
-    status, msg, _, _ = _heartbeat(tmp_path, state)
+    status, msg, _ = _heartbeat(tmp_path, state)
 
     assert status == "down", msg
     assert "older than" in msg, msg
@@ -266,7 +266,7 @@ def test_a_var_log_that_is_not_log2rams_tmpfs_reads_down(tmp_path, fstype):
     all; `ext4` is a mount, but not log2ram's tmpfs."""
     state = _verdict_file(tmp_path, "up", "107 rotated .gz pass gzip -t")
 
-    status, msg, _, _ = run(
+    status, msg, _ = run(
         "pi-sd-health",
         tmp_path,
         counter="0",

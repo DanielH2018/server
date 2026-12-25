@@ -368,7 +368,7 @@ def test_earlyoom_keeps_a_non_binding_swap_guard_and_protects_the_processes_that
     found = re.search(r"--avoid '([^']*)'", args)
     assert found
     avoid = found.group(1)
-    for name in ("dbus-daemon", "dockerd", "containerd", "sshd", "watchdog", "systemd"):
+    for name in ("dbus-daemon", "sshd", "watchdog", "systemd"):
         assert name in avoid, name
 
 

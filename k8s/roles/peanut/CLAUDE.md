@@ -13,8 +13,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Pinned `tag@sha256`** — same tag the Docker-era role ran, kept in lockstep so a behavior
-  difference between the two is never the image.
+- **Pinned `tag@sha256`**.
 - **Port:** 8080
 - **No PVC** — `/config` and `/app/config` are `emptyDir`, seeded at boot.
 - **Secrets:** `peanut_username`, `peanut_password` (web UI login), `nut_ha_password`

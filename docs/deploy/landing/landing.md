@@ -1251,11 +1251,10 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 ### What the gate catches that promote's verdict and the soak do not
 
-The gate stays a separate step after `promote.py land-wait`, because it reads three things the
+The gate stays a separate step after `promote.py land-wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
-A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate's
-`--docker` path grades the Pi's Compose services, which Flux does not deploy. The gate also
+A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
 

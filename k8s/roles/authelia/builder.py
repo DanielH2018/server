@@ -2,8 +2,8 @@
 
 Three levers choose the files. `authelia_k8s_redis_sessions` adds the four redis files,
 `authelia_k8s_manage_oidc` the signing-key Secret and `authelia_k8s_manage_crowdsec` the
-agent's Secret. A lever turned off stops rendering its files and deletes nothing live,
-because `PRUNE_LABEL` is off.
+agent's Secret. A lever turned off stops rendering its files, and Flux deletes their live
+objects. The redis claim is not one of the four files, so it stays.
 """
 
 from lib.guard_jinja_env import ansible_bool
@@ -28,9 +28,10 @@ REDIS_AUTH = {
 }
 
 
-# DECIDED: authelia renders no `homelab/role` label (#3388, operator decision 2026-10-05). An
-# armed prune deletes what a lever here drops, so turning `authelia_k8s_redis_sessions` off
-# would delete the live redis Deployment, Service and NetworkPolicy the lever exists to keep.
+# DECIDED: Flux deleting what a lever here drops is accepted (#13505, operator decision
+# 2026-12-25). The redis claim stays, and turning the lever back on renders the objects again.
+# authelia renders no `homelab/role` label (#3388, operator decision 2026-10-05), and the label
+# does not guard against that delete.
 PRUNE_LABEL = False
 
 

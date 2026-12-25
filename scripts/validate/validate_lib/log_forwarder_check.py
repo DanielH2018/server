@@ -1,14 +1,12 @@
 """The by-hand case's check that the Pi's log forwarder ships a log under its real sandbox.
 
-homelab-log-forwarder.service runs as a dynamic user with one capability and its own AppArmor
-profile. If the capability does not reach rsyslogd, or the profile lacks a rule, the unit stays
-active and ships nothing. The unit tests run rsyslogd with neither, so this check runs the
-installed unit: a container log with Docker's modes, and an HTTPS server under the push URL's name
-that stands in for Loki.
+homelab-log-forwarder.service runs as a dynamic user with no capability and its own AppArmor
+profile. If a log is not world-readable, or the profile lacks a rule, the unit stays active and
+ships nothing. The unit tests run rsyslogd without the sandbox, so this check runs the installed
+unit: a host log, and an HTTPS server under the push URL's name that stands in for Loki.
 """
 
 import base64
-import json
 import shlex
 import sys
 import time
@@ -20,10 +18,10 @@ from validate.validate_lib.host_container import Container, expect
 UNIT = "homelab-log-forwarder.service"
 PROFILE = "homelab-log-forwarder"
 CONFIG = "/usr/lib/homelab/homelab-log-forwarder.conf"
-CONTAINER_DIR = "/var/lib/docker/containers/abc"
-LOG = f"{CONTAINER_DIR}/abc-json.log"
+LOG_DIR = "/var/log/pi-health"
+LOG = f"{LOG_DIR}/sandbox-probe.log"
 # A file beside the log, and one elsewhere on the host, that the unit has no use for.
-OFF_LIMITS = (f"{CONTAINER_DIR}/config.v2.json", "/etc/shadow")
+OFF_LIMITS = (f"{LOG_DIR}/sandbox-probe.status", "/etc/shadow")
 LINE = "a line under the sandbox"
 PUSHED = "/run/loki-stub.pushed"
 STUB = f"""import http.server, ssl
@@ -51,7 +49,7 @@ def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
     """
     found = []
     if LINE not in pushed:
-        found.append(f"{UNIT} pushed no container line")
+        found.append(f"{UNIT} pushed no line of {LOG}")
     if not label.startswith(PROFILE):
         found.append(f"{UNIT} runs as {label.strip()!r}, not under {PROFILE}")
     if not opened[LOG]:
@@ -92,25 +90,17 @@ def _confined(c: Container, command: str) -> bool:
 
 
 def expect_forwarder_ships(c: Container) -> None:
-    """The installed forwarder pushes a container's log line, and its profile holds.
+    """The installed forwarder pushes a host log's line, and its profile holds.
 
     Raises:
         CaseFailed: No line arrived within 60 seconds, or the profile admits or refuses the
             wrong file.
     """
     _start_loki(c)
-    entry = {
-        "log": f"{LINE}\n",
-        "stream": "stdout",
-        "attrs": {"tag": "abc"},
-        "time": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
-    }
-    config = OFF_LIMITS[0]
+    entry = f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} probe: {LINE}\n"
     c.ok(
-        f"install -d -m 0710 /var/lib/docker /var/lib/docker/containers {CONTAINER_DIR}"
-        f" && {_write(LOG, json.dumps(entry, separators=(',', ':')) + chr(10))}"
-        f" && chmod 0640 {LOG} && echo '{{}}' > {config} && chmod 0600 {config}"
-        f" && systemctl restart {UNIT}"
+        f"install -d {LOG_DIR} && {_write(LOG, entry)} && chmod 0644 {LOG}"
+        f" && echo ok > {OFF_LIMITS[0]} && systemctl restart {UNIT}"
     )
     deadline = time.monotonic() + 60
     while LINE not in (pushed := c.read(PUSHED)) and time.monotonic() < deadline:

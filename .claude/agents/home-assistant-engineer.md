@@ -64,7 +64,6 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
   `expected_override_writers.yml` (override-boolean tripwire) are hand-maintained: adding a
   service call that writes an actuator or an override boolean fails validation until you
   regenerate and consciously declare the new writer.
-- **The Pi's Compose tree (`hosts/components/pi-compose/`) has nothing to do with HA;** never edit it.
 - **Tunable math goes in a tested macro.** Curve/threshold/ramp math lives in
   `files/custom_templates/*.jinja` macros (plain numbers in → number/bool out; entity/time reads
   like `states()`/`now()` stay in the YAML caller), imported by the caller, with a test in

@@ -73,9 +73,6 @@ touching SOPS:
    new host can set with its default and why it matters. At minimum:
    - `server_ip` — the host's LAN IP (no default exists; every role that publishes a
      LAN-bound port or firewalls by IP needs it).
-   - `compose_services: []` on a Docker host only, which its host package deploys. A k3s
-     node drops the key, because the k3s services live in `k8s/services.yml` (see the
-     repo-root `CLAUDE.md` → "Project Overview").
    - Any hardware capability flags the host's package reads — for example `has_igpu: true`
      only if the host has an Intel iGPU (§7; defaults to `false` in `hosts/vars.yml`).
 
@@ -144,17 +141,15 @@ ship in its host package.
 the k3s cluster (`k8s/roles/crowdsec/`) and registers its one bouncer declaratively from the
 `BOUNCER_KEY_*` env — `k8straefik`, the cluster edge's (the Docker edge and its
 `dockertraefik` key retired at E7, 2026-08-13). Verify with
-`kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list` on daniel-box (the
-Docker container is an agent now and has no LAPI to ask). Rotation is `docs/deploy/secret-rotation.md`,
+`kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list` on daniel-box.
+Rotation is `docs/deploy/secret-rotation.md`,
 not a hand-run `cscli bouncers add`.
 
 > **Adding a new service**, **secrets**, and **deploy flow** are documented once in the
 > repo-root `CLAUDE.md` and `README.md` and the
-> `new-container` skill — not duplicated here. **Backups** are Longhorn's since the
+> `new-k8s-service` skill — not duplicated here. **Backups** are Longhorn's since the
 > 2026-08-10 consolidation (nightly PVC backups to B2 —
-> `docs/archive/k3s-migration/backup-consolidation-longhorn.md`); kopia is retired and Docker-tier
-> bind mounts are no longer backed up (the remaining Docker services hold regenerable or
-> migrating state only).
+> `docs/archive/k3s-migration/backup-consolidation-longhorn.md`).
 
 Router port-forwarding, Cloudflare DNS and the other off-box prerequisites are in §9.
 

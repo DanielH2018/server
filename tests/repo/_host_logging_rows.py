@@ -37,12 +37,11 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
         ),
         Subject("a.sh", "journal_logger_tag=x"),
     ),
-    min_matches=480,
+    min_matches=477,
     must_find=frozenset(
         {
             "hosts/components/check-lib/files/homelab-check-lib.sh",
             "hosts/components/k3s-host-checks/templates/disk-health.sh.j2",
-            "hosts/components/pi-compose/compose-adopt",
         }
     ),
     allow=MappingProxyType(
