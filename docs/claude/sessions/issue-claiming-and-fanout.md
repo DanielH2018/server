@@ -780,8 +780,9 @@ so the two share one prompt and one review.
 The same command resumes a batch whose landing ended `pr-ci-red` after the unit stopped.
 The unit runs the `ci-fix` phase with each failed check's name and log tail, a fresh
 reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the PR again
-(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). A second red landing ends
-`needs input:` with the failed checks named.
+(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). That review starts at the
+head the last review read, so it covers every commit pushed since, and it leaves out master's
+own. A second red landing ends `needs input:` with the failed checks named.
 
 - **What it resumes.** A batch of this repo whose unit has stopped, whose worktree still
   stands, whose PR is open, and whose newest landing ended `merge-conflict` or
@@ -807,8 +808,9 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
   landing log directory (*A batch's landing log*), the logs in the directory this session's
   `land.sh --detach` writes to (the one `cc-wait land` reads), and the logs of the server
-  lander. So run it from the session whose `land.sh` found the conflict. `--log <path>` names a log anywhere else. The verdict is the
-  `LAND-RESULT:` line's `verdict` field
+  lander. So run it from the session whose `land.sh` found the conflict. `--log
+  <path>` names a log anywhere else. When that log has another name, its time is that of the
+  first timed line the landing printed. The verdict is the `LAND-RESULT:` line's `verdict` field
   (`scripts/dev/fanout_lib/resume.py:LandingLog`).
 - **How the unit starts.** On the batch's own host, under the launch lock from the first
   manifest read to the manifest save, and through the placement gates a launch passes: the

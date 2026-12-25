@@ -54,8 +54,36 @@ def test_a_red_landing_resumes_the_first_session_reviews_the_fix_and_lands(tmp_p
     assert argv[-2:] == ["--resume", "sid-9"]
     assert RED in prompt and "assert 1 == 2" in prompt
     review = run.claude[1][1]
-    assert "git diff bbb..ccc" in review and "- `pytest`" in review
+    assert "bbb..ccc --not base0`" in review and "- `pytest`" in review
     assert len(_landings(run)) == 1 and pipeline.record.resumed
+
+
+def test_a_commit_pushed_after_the_last_review_is_in_the_ci_fixs_review(tmp_path):
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    state = tmp_path / "state"
+    state.mkdir()
+    # The PR's head reads `bbb` before the fix.
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps({"head": "aaa"}))
+    review_unit.run(pipeline, [RESUME_FLAG])
+    assert _phases(run) == ["ci-fix", "review"]
+    assert "aaa..ccc --not base0`" in run.claude[1][1]
+
+
+def test_a_head_that_cannot_be_fetched_after_the_ci_fix_holds_the_pr(tmp_path):
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    inner = pipeline.run
+
+    def unfetched(argv, stdin):
+        if "refs/pull/4000/head" in argv:
+            return subprocess.CompletedProcess(argv, 128, "", "fatal: no such ref")
+        return inner(argv, stdin)
+
+    pipeline.run = unfetched
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"].startswith(
+        "needs input: the PR's head could not be fetched after the CI fix"
+    )
+    assert _phases(run) == ["ci-fix"] and not _landings(run)
 
 
 def test_a_confident_finding_on_the_fix_holds_the_pr(tmp_path):
@@ -69,33 +97,21 @@ def test_a_confident_finding_on_the_fix_holds_the_pr(tmp_path):
     assert not _landings(run)
 
 
-def _unreadable_head(pipeline, run, fixed):
-    """Fail each read of the PR's head made after the `ci-fix` phase, or before it."""
+def _unreadable_head(pipeline, run):
+    """Fail each read of the PR's head made after the `ci-fix` phase."""
     inner = pipeline.run
 
     def unanswered(argv, stdin):
-        if argv[-2:] == ["--json", "headRefOid"] and fixed == (
-            "ci-fix" in _phases(run)
-        ):
+        if argv[-2:] == ["--json", "headRefOid"] and "ci-fix" in _phases(run):
             return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
         return inner(argv, stdin)
 
     pipeline.run = unanswered
 
 
-def test_a_pr_head_unread_before_the_ci_fix_resumes_nobody(tmp_path):
-    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
-    _unreadable_head(pipeline, run, fixed=False)
-    final = review_unit.run(pipeline, [RESUME_FLAG])
-    assert final["result"].startswith(
-        "needs input: the PR's head could not be read before the CI fix"
-    )
-    assert _phases(run) == [] and not _landings(run)
-
-
 def test_a_pr_head_unread_after_the_ci_fix_is_recorded_as_an_unread_fix(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
-    _unreadable_head(pipeline, run, fixed=True)
+    _unreadable_head(pipeline, run)
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"].startswith(
         "needs input: the PR's head could not be read after the CI fix"
@@ -152,7 +168,7 @@ def test_a_request_that_names_no_landing_time_leaves_the_pr_held(tmp_path):
     pipeline, run = _held_ci_fix(tmp_path, red=False, landed="")
     (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))
     report = review_unit.run(pipeline, [RESUME_FLAG])
-    assert report["result"].startswith("needs input: ") and report["ran_nothing"]
+    assert "no landing's time was found" in report["result"] and report["ran_nothing"]
     assert not _landings(run)
 
 

@@ -28,7 +28,9 @@ stamp sorts by time. The newest of these is the PR's last landing:
   command finds a landing its caller started;
 - the server lander's, under `autoland.STATE_DIR`.
 
-`--log` names a log anywhere else, and then no other is read. The verdict is the
+`--log` names a log anywhere else, and then no other is read. A log with another name has the
+time of the first timed line the landing printed (`outcome.say`). A file's own times are never
+read, because a copy of an old log would look newer than a hold. The verdict is the
 `LAND-RESULT:` line's `verdict` field, or the last `VERDICT:` line of a log with none.
 
 THE BOUND. `MAX_RESUMES` per batch of either kind, counted in the manifest as
@@ -72,7 +74,9 @@ READ_TIMEOUT_S = 60.0
 # site-packages.
 LANDER_LOGS = Path.home() / ".local" / "state" / "fanout-server-lander" / "logs"
 LOCK_TIMEOUT_S = 30.0
-_STAMP = re.compile(r"land\d+-(.+)\.log$")
+_STAMP = re.compile(r"land\d+-(\d{8}-\d{6})\.log$")
+# The time that opens a line `land_lib.outcome.say` prints with `at`.
+_TIMED_LINE = re.compile(r"(?m)^  (\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z ")
 _ACTIVE = re.compile(r"(?m)^ActiveState=(\S+)")
 _SECTION = re.compile(r"(?m)^--- (tree|idle|landing|conflicts)\n")
 _LIVE = frozenset({"active", "activating", "deactivating"})
@@ -104,9 +108,17 @@ class LandingLog:
 
     @property
     def stamp(self) -> str:
-        """The time in the log's name, which sorts the PR's landings oldest first."""
+        """The landing's UTC time as `YYYYMMDD-HHMMSS`, "" for a log that holds none.
+
+        It is the start time in the log's name, else the time of the log's first timed line.
+        """
         named = _STAMP.search(self.where)
-        return named.group(1) if named else ""
+        if named:
+            return named.group(1)
+        timed = _TIMED_LINE.search(self.text)
+        if not timed:
+            return ""
+        return f"{''.join(timed.groups()[:3])}-{''.join(timed.groups()[3:])}"
 
     @property
     def verdict(self) -> str:
@@ -129,7 +141,8 @@ class Resumable:
         pr: its open PR's URL.
         line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
             `unlanded_conflict` builds for a PR that conflicts before any landing.
-        landed: that landing's `LandingLog.stamp`, "" when no landing has run.
+        landed: that landing's `LandingLog.stamp`, "" when no landing has run or its log holds
+            no time.
     """
 
     batch: Batch
