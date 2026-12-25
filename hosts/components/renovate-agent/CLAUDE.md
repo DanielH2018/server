@@ -1,7 +1,8 @@
 # `hosts/components/renovate-agent` — the unattended Renovate agent
 
-A daily systemd timer that spends one headless Claude Code session
-(`claude -p "/renovate-prs"`) on the repo's open Renovate PRs, then posts a Discord digest.
+A systemd service that spends one headless Claude Code session
+(`claude -p "/renovate-prs"`) on the repo's open Renovate PRs, then posts a Discord digest. One
+timer starts it daily, and an hourly one starts it only when a PR became ready to land.
 It is the acting half of the pair whose reporting half is
 `hosts/components/renovate-notify/`: that component says what is open and what needs manual
 work, this one does it.
@@ -16,8 +17,8 @@ modules `files/` ships, the lander, and the denylist marker's own history are in
 ## Arming it
 
 The package ships the scripts, config, prompt and units whatever the flag says.
-`renovate_agent_enabled` alone decides whether the timer's enable link ships, and setting
-it back to `false` makes reconcile stop **and** disable the timer. That is the rollback, and
+`renovate_agent_enabled` alone decides whether the two timers' enable links ship, and setting
+it back to `false` makes reconcile stop **and** disable both timers. That is the rollback, and
 `hosts/tests/repo_crons/test_renovate_agent_unit.py` pins that both directions stay wired.
 
 **A disarmed agent tells Prometheus so.** The package ships `renovate-agent-disarmed.prom` in
@@ -167,6 +168,16 @@ the caps or the schedule cannot quietly widen it.
   after the session, the lander's verdict files, CI's own verdict through `land.sh`, and the
   health gate `land.sh` runs.
   Never the session's closing paragraph — it reads confident whatever happened.
+- **When it runs:** daily at 06:00 Central, and at 40 minutes past an hour when
+  `files/ready_gate.py` agrees. That check runs as the service's `ExecCondition=`, for the hourly
+  timer alone (ENFORCED:
+  `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_only_the_hourly_timer_is_asked_whether_a_pr_is_ready`),
+  and spends no Claude session. It starts a run when a PR the lander would take without a person
+  became landable since the last run started, and no other did in the last 60 minutes. **Never**
+  while promotion is held, inside the weekly reboot's no-promotion window, or when it cannot read
+  Prometheus or GitHub. **At most** 2 such runs in 24 hours. It decides when a run starts and never
+  what lands (ENFORCED: `hosts/components/renovate-agent/tests/test_ready_gate.py`). To turn off
+  the hourly runs alone, set `ready_daily_cap` to 0 in `templates/renovate-agent-pins.j2`.
 - **Abort valves:** `renovate_agent_max_prs`, `renovate_agent_run_timeout_s`, the systemd
   `renovate_agent_unit_timeout` backstop, and `renovate_agent_budget_usd` as a runaway catch.
   The templates read each cap, and the permission mode, from the literals in

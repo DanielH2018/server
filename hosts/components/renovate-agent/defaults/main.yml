@@ -35,6 +35,7 @@ renovate_agent_unit_timeout: 1131min
 # this figure.
 renovate_agent_session_timeout_s: 2700
 
+# The daily run; homelab-renovate-agent-ready.timer adds runs when a PR becomes ready.
 # 06:00 America/Chicago — after Renovate's own "before 6am" cycle (UTC, so it closes at
 # midnight/1am CT depending on DST) has opened the day's PRs. This runs BEFORE the 13:00
 # UTC renovate-notify digest classifies them.

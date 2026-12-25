@@ -1,14 +1,14 @@
 {% import 'templates/renovate-agent-pins.j2' as pins with context -%}
 /renovate-prs
 
-You are running unattended, from a daily systemd timer on {{ inventory_hostname }}. Nobody
+You are running unattended, from a systemd timer on {{ inventory_hostname }}. Nobody
 is watching this session and nobody can answer a question, so decide and act rather than
 asking. Follow the renovate-prs skill; the notes below govern where it and this run differ.
 
 Scope for this run:
 
 - Nominate at most {{ pins.max_prs }} PRs to land; the runner lands no more than that. The
-  timer runs daily, so the rest wait for tomorrow. Take them in the order the skill's triage
+  rest wait for a later run. Take them in the order the skill's triage
   puts them, but the ones the lander takes without the operator's approval first: `uv.lock` with or
   without a tool's version in `pyproject.toml`, the `python:` base image digest, and plain k8s image
   pins. The lander refuses a change to `.github/`, `hosts/`, `prek.toml` or `renovate.json` unless the
@@ -58,9 +58,14 @@ How a PR lands, which replaces every `land.sh` step in the skill:
 - So nominate only PRs you have checked are ready, and say in the summary which you nominated
   and why. The digest reports how each landing ended.
 
+You cannot reach pypi.org, and need not: the lander reads each package's upload time from
+`uv.lock` and refuses one that is too new. This is no harness problem.
+
 Stop conditions, which are outcomes and not failures:
 
-- Anything `CLAUDE.md` → *When to wait* covers. Report which one and leave the PR open.
+- Anything `CLAUDE.md` → *When to wait* covers. Report which one and leave the PR open. Your token
+  cannot read the `DEPLOY_HOLD` variable, so read the hold with
+  `uv run python scripts/diagnostics/probe.py metric homelab_deploy_hold_active`: 1 is a hold.
 - A `manual — ` work order. Finishing one means pushing a commit, which your token cannot do.
   Read what it asks for and put the hand-off in the summary: the PR, what the work is, and any
   blocker you found in the release notes (an upgrade plan, a DB format migration, a breaking

@@ -22,6 +22,8 @@ Run: uv run pytest hosts/tests/repo_crons/test_renovate_agent_unit.py
 
 import json
 import re
+import shlex
+from pathlib import Path
 
 import land_renovate_pr
 import pytest
@@ -32,12 +34,14 @@ from _helpers import REPO, K8S_ROLES
 from _setup_render import COMPONENTS, render_component_text, role_context
 from lib.guard_jinja_env import template_env
 from lib.json_types import as_object
+from lib.proc_testing import run, write_exec
 
 NAME = "renovate-agent"
 COMPONENT = COMPONENTS / NAME
 UNIT = "homelab-renovate-agent.service.j2"
 TIMER = "homelab-renovate-agent.timer.j2"
 PROMPT = "prompt.txt.j2"
+READY_TIMER = "homelab-renovate-agent-ready.timer"
 SPEC: dict = as_object(
     yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
     "renovate-agent component.yml",
@@ -151,8 +155,9 @@ def test_unit_timeout_sits_above_the_wrapper_timeout(defaults: dict) -> None:
 
 def test_arming_is_wired_in_both_directions() -> None:
     """A switch that only turns on is a one-way door."""
-    link = SPEC["enable"]["homelab-renovate-agent.timer"]
-    assert link == {"target": "timers.target", "when": "renovate_agent_enabled"}
+    for timer in ("homelab-renovate-agent.timer", READY_TIMER):
+        link = SPEC["enable"][timer]
+        assert link == {"target": "timers.target", "when": "renovate_agent_enabled"}
 
 
 def test_the_disarmed_marker_follows_the_arm_flag_both_ways() -> None:
@@ -314,6 +319,28 @@ def test_the_prompt_invokes_the_skill() -> None:
 def test_the_timer_is_persistent() -> None:
     """A host down at the scheduled minute must still run the tick — the backlog only grows."""
     assert "Persistent=true" in render(TIMER)
+
+
+@pytest.mark.parametrize(
+    ("trigger", "checked"),
+    [(READY_TIMER, True), ("homelab-renovate-agent.timer", False), ("", False)],
+)
+def test_only_the_hourly_timer_is_asked_whether_a_pr_is_ready(
+    unit: str, tmp_path: Path, trigger: str, checked: bool
+) -> None:
+    """A check that answered the daily timer too could stop every run, by failing to start."""
+    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
+    [condition] = directive(unit, "ExecCondition")
+    assert condition.endswith("/renovate-agent/ready_gate.py'")
+    uv = write_exec(tmp_path / "uv", "exit 1\n")
+    command = condition.replace("$$", "$").replace("/usr/lib/homelab/bin/uv", str(uv))
+    done = run(shlex.split(command), env={"TRIGGER_UNIT": trigger})
+    assert done.returncode == (1 if checked else 0)
+
+
+def test_the_hourly_timer_starts_the_same_service() -> None:
+    timer = render(f"{READY_TIMER}.j2")
+    assert directive(timer, "Unit") == ["homelab-renovate-agent.service"]
 
 
 # The verdict: the unit makes no Kuma push, and its deadline straddles the daily period

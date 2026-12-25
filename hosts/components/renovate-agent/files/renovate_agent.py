@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unattended Renovate agent — runs once per daily systemd-timer tick.
+"""Unattended Renovate agent — runs once per systemd-timer tick.
 
 Spends one headless Claude Code session (`claude -p "/renovate-prs"`) on the repo's open
 Renovate PRs, then posts a Discord digest keyed on the MEASURED change in the open-PR set.
@@ -16,7 +16,8 @@ Stdlib only.
 
 Usage: renovate_agent.py   (takes no arguments; -h/--help prints this text)
 
-Run by renovate-agent.service from renovate-agent.timer (daily), installed as
+Run by homelab-renovate-agent.service, from its daily timer or, once `ready_gate.py` agrees, from
+its hourly one, installed as
 /usr/lib/homelab/renovate-agent/renovate_agent.py. To start a tick by hand, run
 `sudo systemctl start renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
 REPO, REPO_DIR, EXCHANGE_DIR and SESSION_USER are required in the config file.
@@ -69,6 +70,8 @@ OPEN_PR_LIMIT = 200
 RUNS_FILE = "runs.jsonl"
 # The unit's ExecStopPost copies it to node_exporter for RenovateAgentLandsNothing.
 UNLANDED_FILE = "homelab_renovate_agent_unlanded.prom"
+# When a run last started, by any timer; ready_gate.py counts only what became landable since.
+LAST_START_FILE = "last_start"
 TRANSCRIPTS_DIR = "transcripts"
 TRANSCRIPTS_KEPT = 30
 # The unit the session runs in; polkit lets this process's user start it.
@@ -260,6 +263,7 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     requests_dir = fresh_dir(exchange, REQUESTS_DIR)
     out = fresh_dir(exchange, OUT_DIR)
 
+    atomic_write(os.path.join(state_dir, LAST_START_FILE), str(int(time.time())))
     before = open_prs(cfg["REPO"], tools)
     gate = decide(before)
     if not gate.run:

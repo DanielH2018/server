@@ -1,5 +1,6 @@
 {% import 'templates/renovate-agent-pins.j2' as pins with context -%}
-# Shipped by the renovate-agent component. Started by homelab-renovate-agent.timer.
+# Shipped by the renovate-agent component. Started by homelab-renovate-agent.timer, and by
+# homelab-renovate-agent-ready.timer when its check below passes.
 [Unit]
 Description=Unattended Renovate agent (one headless Claude session over the open Renovate PRs)
 After=network-online.target homelab-secrets.service
@@ -33,6 +34,10 @@ NoNewPrivileges=yes
 ProtectHome=yes
 ProtectProc=invisible
 PrivateTmp=yes
+# The hourly timer's check, before the root setup below. It starts no session and exits 1 to skip the
+# run, which systemd does not count as a failure. The shell asks it for that timer alone, so a
+# missing interpreter, which `uv run` also exits nonzero for, cannot stop the daily run.
+ExecCondition=/bin/sh -c 'test "$$TRIGGER_UNIT" != homelab-renovate-agent-ready.timer || exec /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/renovate-agent/ready_gate.py'
 # `+` runs as root outside the sandbox, because it reads the operator's copies under ProtectHome.
 # `env -i` drops the unit's Environment= and the token.
 ExecStartPre=+/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/lib/homelab/renovate-agent-setup

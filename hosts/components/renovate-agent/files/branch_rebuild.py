@@ -194,6 +194,15 @@ def read_pull(pr: int, repo: str, tools: AgentTools) -> PullState:
     return PullState(state, head, base)
 
 
+def ci_gate_runs(head: str, repo: str, tools: AgentTools) -> list[dict]:
+    """Every REST check-run of the CI gate on `head`. Raises ValueError on an unreadable answer."""
+    query = f"check_name={quote(CI_GATE_NAME)}&per_page=100"
+    runs = gh_json(tools, "api", f"repos/{repo}/commits/{head}/check-runs?{query}")
+    if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list):
+        raise ValueError("the answer lists no check-runs")
+    return runs["check_runs"]
+
+
 def _statuses(answer: object) -> list[CommitStatus]:
     if not isinstance(answer, list):
         raise ValueError("the answer lists no statuses")
@@ -213,11 +222,8 @@ def _read(pr: int, refused_head: str, repo: str, tools: AgentTools) -> PullState
         pull = read_pull(pr, repo, tools)
         if pull.state != "OPEN" or pull.head == refused_head:
             return pull
-        commit = f"commits/{pull.head}"
-        runs = api(f"{commit}/check-runs?check_name={quote(CI_GATE_NAME)}&per_page=100")
-        if not isinstance(runs, dict) or not isinstance(runs.get("check_runs"), list):
-            raise ValueError("the answer lists no check-runs")
-        ci = ci_verdict(parse_check_runs(runs["check_runs"]), {CI_GATE_NAME})
+        runs = ci_gate_runs(pull.head, repo, tools)
+        ci = ci_verdict(parse_check_runs(runs), {CI_GATE_NAME})
         if ci is not CIVerdict.PASS:
             return replace(pull, ci=ci)
         old_soak, new_soak = (

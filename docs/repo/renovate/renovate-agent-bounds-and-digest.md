@@ -17,6 +17,7 @@ session works, what the Discord digest measures, and the exit codes behind the a
   the crash report.
 - `branch_rebuild.py` — the tick of Renovate's rebase box, and the wait for a rebuilt head that the
   lander may try. *A stale base is retried once* below says when the runner uses it.
+- `ready_gate.py` — whether the hourly timer may start a run. *The hourly check* below has its rules.
 - `checkout_wait.py` — the wait for the primary checkout to carry master's landing code. *Stale
   landing code is retried once* below says when the runner uses it.
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
@@ -33,6 +34,37 @@ session works, what the Discord digest measures, and the exit codes behind the a
 module in `files/` and not on the list is one the host never receives.
 ENFORCED:
 `hosts/tests/repo_crons/test_renovate_agent_modules_are_shipped.py::test_every_shipped_module_is_installed`.
+
+## The hourly check
+
+`homelab-renovate-agent-ready.timer` starts the same service as the daily timer, at 40 minutes past
+each hour. The service's `ExecCondition=` then runs `files/ready_gate.py`, before the root setup
+and before any Claude session. Exit 0 lets the run start. Exit 1 skips it, which systemd does not
+count as a failure. Exit 255 is a crash, which fails the unit and pages. The daily timer and a start by hand
+skip the check.
+
+A PR counts as ready when the lander would take it with no further act by a person:
+
+- `land_renovate_pr.refusals` finds nothing, and `approval_reasons` finds nothing or the operator
+  approved the head.
+- The CI gate passed on the head, and the soak status, where there is one, passed.
+- Renovate does not merge it itself, which the PR body says, and its title carries no `(manual`.
+
+The check then starts a run when a PR became ready since the last run started, and none has in the
+last 60 minutes. The quiet hour gathers the PRs one Renovate night opens into one run. It compares
+with the start of the last run, so a PR a run left open does not start the next one: the daily
+run looks at it again. A new head or a fresh approval makes a PR ready again.
+
+`homelab_deploy_hold_active` and `homelab_deploy_reboot_window_active` must both read 0 in
+Prometheus. The cap, 2 starts in 24 hours, is counted in `ready-starts.json` in the controller's
+home, which the check writes before the run starts. A run that dies early is therefore not started
+again an hour later.
+
+A quiet hour costs one `gh pr list`, and one to eight more reads for each open Renovate PR.
+
+*A month replayed.* Over the 32 PRs the agent could have landed between 2026-11-25 and 2026-12-25,
+the daily run alone gave a median wait of 9.8 hours from ready to picked up. With the hourly check it
+was 2.1 hours, for 20 more runs.
 
 ## The lander
 
@@ -323,7 +355,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
 - **The run lock is in the controller's home.** `fs.protected_regular=2` refuses an `O_CREAT`
   open of another user's file in sticky `/run/lock`, and the old lock there belongs to the
   operator.
-- **Deploy holds.** The wrapper reads no hold. `land.sh`, run by the lander as the operator,
+- **Deploy holds.** The wrapper reads no hold. The session's token cannot read the `DEPLOY_HOLD`
+  variable, so its prompt reads `homelab_deploy_hold_active` from Prometheus. `land.sh`, run by the lander as the operator,
   refuses a landing under `DEPLOY_HOLD`.
 
 ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also runs the prompt's
@@ -374,7 +407,7 @@ what it costs:
 Why each bound is the var it is:
 
 - **`renovate_agent_max_prs`:** each landing is a CI wait plus a tick plus a deploy plus a
-  health gate. The cap fits the wall clock, and the rest wait for tomorrow.
+  health gate. The cap fits the wall clock, and the rest wait for a later run.
 - **`renovate_agent_run_timeout_s`:** the wrapper's own kill, which still posts a digest naming
   the timeout.
 - **`renovate_agent_unit_timeout`:** systemd's backstop. It kills the whole cgroup and posts

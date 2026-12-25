@@ -1,0 +1,11 @@
+# Shipped by the renovate-agent component, with an enable link while renovate_agent_enabled.
+[Unit]
+Description=Ask hourly whether a Renovate PR is ready for the unattended agent
+
+[Timer]
+# The service's ExecCondition= skips the run unless a PR became landable since the last one.
+OnCalendar=*-*-* *:40:00
+Unit=homelab-renovate-agent.service
+
+[Install]
+WantedBy=timers.target

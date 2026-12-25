@@ -259,6 +259,7 @@ FLOOR = [
     "hosts/components/renovate-agent/files/run_requests.py",
     "hosts/components/renovate-agent/files/branch_rebuild.py",
     "hosts/components/renovate-agent/files/checkout_wait.py",
+    "hosts/components/renovate-agent/files/ready_gate.py",
     "hosts/components/renovate-agent/files/renovate_agent.py",
     "hosts/components/renovate-agent/files/renovate_session.py",
     "hosts/components/renovate-agent/files/agent_toolbox.py",
@@ -274,6 +275,7 @@ FLOOR = [
     "hosts/components/renovate-agent/templates/prompt.txt.j2",
     "hosts/components/renovate-agent/templates/homelab-renovate-agent.service.j2",
     "hosts/components/renovate-agent/templates/homelab-renovate-agent.timer.j2",
+    "hosts/components/renovate-agent/templates/homelab-renovate-agent-ready.timer.j2",
     # The session's Claude Code settings and what installs them.
     "hosts/components/renovate-agent/files/claude-settings-overlay.json",
     "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2",
