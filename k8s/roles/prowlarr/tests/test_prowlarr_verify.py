@@ -141,12 +141,11 @@ def stubs(tmp_path_factory):
 def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
 
-    The seeds read arr-notification's files and the encrypted secrets, so the copy holds
-    those too, laid out as the repo lays them out.
+    The render reads the encrypted secrets, so the copy holds those too, laid out as the repo
+    lays them out.
     """
     roles = tree / "k8s" / "roles"
-    for role in (TAG, "arr-notification"):
-        shutil.copytree(K8S_ROLES / role, roles / role)
+    shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     copy_digest_inputs(tree)
     if edit_policy:
         builder = roles / TAG / BUILDER_FILE
@@ -156,15 +155,11 @@ def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 
-# The seed Job beside the verify Job, which arr-notification's own tests cover.
-SEED = "notification.yaml"
-
-
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
         as_object(doc, name)
         for name, text in sorted(texts.items())
-        if name not in ("kustomization.yaml", SEED)
+        if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
         if doc
     ]

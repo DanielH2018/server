@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -38,14 +38,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """
     digest = digest8([deployment(ctx)])
     return {
-        "notification.yaml": servarr.notification(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_scripts(
-                ctx, "files/seed_arr_notification.py", role="arr-notification"
-            ),
-            digest,
-        ),
         "quality-profiles.yaml": quality_profiles_job(ctx, digest),
         # No Role: the Jobs read lidarr's API over the pod network and exec into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
@@ -80,8 +72,8 @@ def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest
     value. The script holds no profile, so changing what lidarr allows is an edit to that
     one list, and it renames the Job.
 
-    DECIDED: the API key comes from `lidarr-exportarr`, which lidarr's own render applies, as
-    the Discord seed's does. A Secret in `lidarr-verify` would make that Kustomization
+    DECIDED: the API key comes from `lidarr-exportarr`, which lidarr's own render applies.
+    A Secret in `lidarr-verify` would make that Kustomization
     substitute for a value `lidarr` already applies.
     """
     entry = ctx["container_item"]

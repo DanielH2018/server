@@ -50,7 +50,6 @@ generated_sha: 5811e5dae
 | [claude/fact-status.md](../claude/fact-status.md) | 2026-12-21 | 5 | 4 | `.claude/rules/facts.md` (2026-12-25) |
 | [claude/review/opus-5-6-article-2026-12-21.md](../claude/review/opus-5-6-article-2026-12-21.md) | 2026-12-22 | 8 | 4 | `CLAUDE.md` (2026-12-25) |
 | [services/homelab-mcp-deploy-path.md](../services/homelab-mcp-deploy-path.md) | 2026-12-22 | 4 | 4 | `k8s/roles/homelab-mcp/CLAUDE.md` (2026-12-24) |
-| [services/media/arr-notification-before-state.md](../services/media/arr-notification-before-state.md) | 2026-12-23 | 7 | 4 | `k8s/roles/arr-notification/CLAUDE.md` (2026-12-25) |
 | [adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | 2026-12-24 | 6 | 4 | `scripts/deploy_tools/promote.py` (2026-12-25) |
 | [monitoring/alerting/uptime-robot-monitors.md](../monitoring/alerting/uptime-robot-monitors.md) | 2026-12-24 | 9 | 4 | `scripts/diagnostics/probe.py` (2026-12-25) |
 | [adr/0024-code-scanning-is-off.md](../adr/0024-code-scanning-is-off.md) | 2026-11-26 | 3 | 3 | `.github/workflows/ci.yml` (2026-12-25) |

@@ -67,7 +67,6 @@ def fence_name(entry: dict) -> str:
 VERIFY_CALLERS = frozenset(
     {
         "sonarr-verify",
-        "radarr-verify",
         "lidarr-verify",
         "prowlarr-verify",
         "qbittorrent-reach-probe",

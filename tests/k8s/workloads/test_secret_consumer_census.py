@@ -55,10 +55,10 @@ def test_the_census_credits_a_role_rendering_the_secret_out_of_another_roles_fil
 
 
 def test_the_census_separates_the_host_plane_from_the_k8s_plane():
-    consumers = tree_consumers("arr_discord_webhook_url")
+    consumers = tree_consumers("discord_alert_webhook")
 
     assert consumers["daniel-box"] == "host", (
-        "daniel-box's mkv-attachment-repair is a host-plane consumer, which Flux cannot reach; if it "
+        "daniel-box's renovate-notify is a host-plane consumer, which Flux cannot reach; if it "
         "stops being classified as a host package, `secret.py set` stops encrypting the file for "
         "daniel-box"
     )

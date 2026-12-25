@@ -112,8 +112,8 @@ checks each gate suppresses.
   backoff. It is age-based, not consecutive-cycle, so it survives a bridge redeploy mid-outage.
   Empty `PROWLARR_API_KEY` disables the check (stays up). A null or unparseable `initialFailure`
   is skipped. An unreachable Prowlarr surfaces as `down` through `_evaluate` (the
-  `check_n8n`/`check_bazarr` convention, no grace). It pairs with Prowlarr set to
-  `includeHealthWarnings=false`, which keeps `onHealthIssue` as the instant all-down red backstop.
+  `check_n8n`/`check_bazarr` convention, no grace). The `ArrHealthFailing`
+  rule pages when every indexer is down.
   `PROWLARR_INDEXER_IGNORE` (comma-separated names, case-insensitive) drops chronically flaky
   public trackers from the offender list. It is set to `The Pirate Bay,1337x`, because their
   backends flap for hours and the remaining indexers cover the same searches. Pure
@@ -450,13 +450,11 @@ checks each gate suppresses.
   `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set: the two sets must
   stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
-- **`discord`** (GET-verifies **all three** Discord notification webhooks: Alertmanager's
-  `monitor_discord_webhook_url`; `discord_alert_webhook`, which delivers the
+- **`discord`** (GET-verifies **both** Discord notification webhooks: Alertmanager's
+  `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers the
   `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
-  marker greens even when the POST fails); and `arr_discord_webhook_url`, which
-  Sonarr/Radarr/Prowlarr POST their own onHealthIssue alerts to through in-app Discord Connect (the config lives in the
-  app DBs, and the Arr Queue check covers stuck downloads, not indexer or download-client
-  health). The GitOps/Renovate and *arr webhooks have no Alertmanager backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
+  marker greens even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
+  backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check
   stays green. No other monitor, not even the off-box UptimeRobot host dead-man, exercises this delivery
   hop. A webhook GET returns Discord's metadata (200) when valid and 404 once gone, and posts no

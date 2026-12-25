@@ -83,10 +83,6 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 
-- **`builder.py`'s `verify` writes arr-notification's seed Job.** The renderer emits it into
-  `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
-  (the script picks the version per app). The Job's pod carries `app: lidarr-verify`, which
-  lidarr's `netpol_from` lists. `k8s/roles/arr-notification/CLAUDE.md` has the design.
 - **`k8s/roles/lidarr/builder.py:quality_profiles_job` declares the two quality profiles**, from `lidarr_quality_profiles` in `defaults/main.yml`, through
   `files/seed_lidarr_quality_profiles.py` at `/api/v1/qualityprofile`. It adopts Lidarr's shipped
   `Standard` (the lossy profile) and `Lossless` by name, creates one that is missing, and never
