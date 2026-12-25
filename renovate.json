@@ -469,6 +469,33 @@
       "rebaseWhen": "conflicted"
     },
     {
+      "description": "Every version bump from a source that dates its releases waits 7 days, so Renovate opens its PR only once the wait is over. The rule above covers minor and patch bumps of the custom.regex pins alone; this one adds their majors, the workflow actions and the `FROM` lines. A source with no date stays out, because Renovate would hold its bumps forever: every registry but Docker Hub (the name pattern), `deb` and `git-refs`. `python` stays out, because Docker Hub re-dates `python:X.Y-slim` on each re-push and a held member drops out of the lockstep PR. `vulnerabilityAlerts` overrides this with 1 day. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "matchManagers": [
+        "custom.regex",
+        "dockerfile",
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "docker",
+        "github-release-attachments",
+        "github-releases",
+        "github-tags",
+        "node-version",
+        "npm",
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "!python",
+        "!/^[^/]+\\.[^/]+\\//"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "One PR per k8s service, overriding the shared non-major group above, so each PR is one bump's landing and one bump's revert.",
       "matchManagers": [
         "custom.regex"
@@ -1568,16 +1595,14 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "The Python base image that homelab-mcp and ical-proxy share waits out a 3-day soak on a digest bump, as a k8s image digest does. The Renovate agent lands homelab-mcp's half without approval only on the passed soak status this rule makes Renovate post.",
+      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`. The Renovate agent lands homelab-mcp's `python` digest without approval only on the passed soak status this rule makes Renovate post. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "dockerfile"
       ],
       "matchPackageNames": [
+        "alpine",
+        "crowdsecurity/crowdsec",
         "python"
-      ],
-      "matchFileNames": [
-        "k8s/roles/homelab-mcp/templates/Dockerfile.j2",
-        "k8s/roles/ical-proxy/templates/Dockerfile.j2"
       ],
       "matchUpdateTypes": [
         "digest",
