@@ -36,10 +36,10 @@ allocating into swap past the threshold. A throttled cgroup's anon pages go to s
 unbounded `memory.swap.max` leaves the throttle with no ceiling. `claude_code_rc_memory_swap_max`
 is the ceiling.
 
-**Why the swap cap is not 0.** With no swap outlet nothing reclaims the cgroup's anon pages and,
-with `MemoryMax` deliberately infinity, the terminal state becomes the global OOM killer choosing a
-victim by badness anywhere on the box. The cap converts theft of the whole box's swap into a bounded
-share plus harder reclaim throttling; it does not make the cgroup safe.
+**Why the swap cap is not 0.** With no swap outlet nothing reclaims the cgroup's anon pages, so
+idle sessions hold RAM and the fleet reaches its hard limit sooner. The cap converts theft of the
+whole box's swap into a bounded share plus harder reclaim throttling; it does not make the cgroup
+safe.
 
 ## The login-session scope
 
@@ -88,6 +88,29 @@ pytest fan-out and reclaims cache. The derivation lives in `defaults/main.yml` b
 `claude_code_fleet_memory_high`, and daniel-server's lives in its host_vars. Re-derive it there,
 not from this page.
 
+### The hard limit on daniel-box
+
+`claude_code_fleet_memory_max` sets `MemoryMax=14G` on daniel-box's `user.slice`, by the operator's
+ruling of 2026-12-23 ([#13121](https://github.com/DanielH2018/server/issues/13121)). It reverses two
+earlier choices: no hard limit anywhere in the fleet, and the 20 GiB `MemoryHigh` that #11411 kept.
+The sections below that name a 20 GiB cap record the days when that was the value.
+
+- **The host ran out of memory before the fleet reached its bound.** The kernel killed a process on
+  daniel-box 20 times on 5 days from 2026-11-25 to 2026-12-22, and the fleet stayed under 20 GiB.
+- **The docs refresh was only part of it.** It stopped running the test suite on 2026-12-23. The
+  peak of `system.slice`'s anon fell from between 9 and 12 GiB a day to 2.6 GiB in the 30 hours to
+  2026-12-25 00:30 UTC. The kernel still killed a process at 22:03 UTC on 2026-12-23. It was one
+  `python` of the fleet that held 7.8 GiB. The fleet's anon rose from 2.7 to 9.7 GiB in five
+  minutes, and `/tmp`, then a tmpfs, held another 4 GiB.
+- **A kill takes one process.** `memory.oom.group` is 0, so the kernel picks the largest process and
+  not the slice. Both kills on 2026-12-22 and 2026-12-23 left the other sessions running. Login
+  scopes and `user@1000.service` already run with `OOMPolicy=continue`, and the phone unit sets it.
+- **14 GiB fits only with `/tmp` on disk.** Files on a tmpfs count toward the limit, and a kill does
+  not free them. On 2026-12-25 the slice held 12.3 GiB, of which 4.7 GiB was `/tmp`.
+
+What it does not promise: the victim is usually a test run or a type check, but it can be a session.
+Fleet memory past `MemTotal - homelab - 8 GiB` still breaks the 8 GiB floor.
+
 ### The fleet cap and the 8 GiB `MemAvailable` floor
 
 Neither cap holds the operator's 8 GiB `MemAvailable` floor when the fleet's memory is anon.
@@ -119,8 +142,8 @@ measurement per plane.
   `MemTotal - homelab (anon + kernel) - cap`. The old derivation added the fleet's whole
   `memory.current`, page cache included, as if it were already unavailable. That error
   hid a negative worst case.
-- **The worst-case floor is below zero on both hosts.** daniel-box gives
-  27.7 - 12.6 - 20 = -4.9 GiB, and daniel-server gives 30.5 - 8.3 - 24 = -1.8 GiB. The
+- **The worst-case floor is near zero.** daniel-box's hard limit gives
+  27.7 - 12.6 - 14 = 1.1 GiB, and daniel-server's `MemoryHigh` gives 30.5 - 8.3 - 24 = -1.8 GiB. The
   homelab terms use the 14-day peak of `kubepods.slice`'s anon.
 - **A cap that holds 8 GiB of all-anon fleet memory is about 7 GiB on daniel-box and 14 GiB
   on daniel-server.** Those caps are far below what an ordinary busy day needs. On
@@ -193,7 +216,7 @@ re-read of the issue's Verify-by query is the check on it.
 
 So no `MemoryLow` value meets the ruling's condition that the protected slices keep the
 floor with the fleet at its cap. With all-anon fleet memory at the cap, daniel-box gives
-27.7 - 13 - 20 = -5.3 GiB and daniel-server gives 30.5 - 9.5 - 24 = -3 GiB, and a larger
+27.7 - 13 - 14 = 0.7 GiB and daniel-server gives 30.5 - 9.5 - 24 = -3 GiB, and a larger
 protection only widens the gap. The floor stays a typical-day floor until the operator
 re-rules on it ([#9993](https://github.com/DanielH2018/server/issues/9993)).
 
@@ -628,7 +651,7 @@ that changes it restarts the `claude rc` host and drops the sessions it spawned.
 has moved the processes:
 
 ```bash
-systemctl show -p Slice -p MemoryHigh -p MemorySwapMax claude-rc.service user.slice user-1000.slice
+systemctl show -p Slice -p MemoryHigh -p MemoryMax -p MemorySwapMax -p OOMPolicy homelab-claude-rc.service user.slice user-1000.slice
 cat /sys/fs/cgroup/user.slice/memory.high /sys/fs/cgroup/user.slice/memory.swap.max
 ls -d /sys/fs/cgroup/user.slice/claude-rc.service
 ```
