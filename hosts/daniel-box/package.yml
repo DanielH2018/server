@@ -29,8 +29,8 @@
 # reads `wifi_ssid` and `wifi_password`. `k3s-host-dns` holds the resolver and the host forwarder, and
 # `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`.
 #
-# The Renovate pair, mkv-attachment-repair and the two GitHub checks (their components) read three
-# more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url.
+# The Renovate pair and the two GitHub checks (their components) read two more keys:
+# renovate_agent_gh_token and renovate_agent_claude_oauth_token.
 #
 # The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
 # three ufw allows. It reads no credential. The builder and the repository are

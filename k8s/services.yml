@@ -169,7 +169,6 @@ containers_list:
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
-      - radarr-verify
     homepage_widget: true
   - name: prowlarr
     weekly_backup_claims: {prowlarr-config: 4}  # Thu

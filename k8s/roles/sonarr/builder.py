@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -51,14 +51,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": servarr.notification(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_scripts(
-                ctx, "files/seed_arr_notification.py", role="arr-notification"
-            ),
-            digest,
-        ),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),

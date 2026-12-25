@@ -340,7 +340,6 @@ files = '''(?x)^(
   | docs/claude/claude-tooling\.md
   | docs/deploy/deploying\.md
   | docs/services/media/configarr-anime-profile\.md
-  | docs/services/media/arr-notification-before-state\.md
   | hosts/components/claude-code/CLAUDE\.md
   | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml

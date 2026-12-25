@@ -88,7 +88,6 @@ render_secrets:
       B2_PROBE_KEY_ID: longhorn_b2_key_id
       DISCORD_WEBHOOK_URL: monitor_discord_webhook_url
       DISCORD_GITOPS_WEBHOOK_URL: discord_alert_webhook
-      DISCORD_ARR_WEBHOOK_URL: arr_discord_webhook_url
       SMTP_USER: email
       SMTP_PASSWORD: smtp_notify_app_password
       CF_ACCOUNT_ID: r2_account_id

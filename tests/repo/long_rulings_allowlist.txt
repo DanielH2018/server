@@ -237,7 +237,7 @@ scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py 1
 scripts/lib/script_imports.py 1
 scripts/lib/stdlib_only.py 2
 scripts/renderer/builders/isolation.py 2
-scripts/renderer/builders/servarr.py 5
+scripts/renderer/builders/servarr.py 2
 scripts/renderer/job_files/flux_snapshot.py 1
 scripts/renderer/renderer_lib/bundle.py 1
 scripts/renderer/renderer_lib/cluster.py 1

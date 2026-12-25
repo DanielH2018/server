@@ -19,27 +19,22 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
   file that fails is reported and skipped. A sweep that finds no mkv file at all is a failure,
   because an unmounted media root otherwise reads as a clean library
   (`hosts/components/mkv-attachment-repair/files/mkv_attachment_logic.py:verdict`).
-- **Required evidence:** each repaired file is posted to Discord. A post the host could not
-  deliver waits in `/var/lib/autofix-fake-remux/discord-spool/` and goes out, marked as delayed,
-  at the end of the next run, so within 15 minutes of the network returning.
+- **Required evidence:** the `mkv-attachment-repair` journal tag names each repaired file, and the
+  sweep's closing line has the counts.
   `mkv-attachment-repair-health`, every 10 minutes, writes the
   state file's verdict to node_exporter's textfile directory, and `CheckFailed`
   and `CheckNotReporting` read it. The maximum
   age follows the repair's own schedule (`mkv_attachment_repair_max_age_hours`): a grace shorter
   than the gap flaps, and one much longer hides a stopped repair.
 - **Next-run review:** before widening scope, such as a second library root, read the
-  `mkv-attachment-repair` journal tag and the Discord posts for what the previous runs renamed.
+  `mkv-attachment-repair` journal tag for what the previous runs renamed.
 
 ## Notable
 
-- **The config and state paths keep the name `autofix-fake-remux`.** A renamed state directory
+- **The state directory keeps the name `autofix-fake-remux`.** A renamed state directory
   holds no state file until the next repair, and `CheckFailed` fires on the first
-  such verdict. The directory also holds queued Discord posts, and the ledger and outcomes of the
-  retired fake-remux jobs, which the operator keeps. The config stays beside it under the same
-  name.
-- **The config is a link into `/run/homelab-secrets`.** A host whose package lacks the
-  webhook's secret leaves the link dangling. The unit's `AssertPathExists=` then fails the start, and the heartbeat
-  reports the state file aging.
+  such verdict. The directory also holds the ledger and outcomes of the
+  retired fake-remux jobs, which the operator keeps.
 - **To check files by hand, run the installed script with `--dry-run` and a path:**
   `/usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py --dry-run <file or directory>`.
 - Tests: `uv run pytest hosts/components/mkv-attachment-repair/tests`.
