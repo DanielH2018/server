@@ -17,6 +17,7 @@ from functools import cache
 from pathlib import Path
 
 import checkout_sync
+import renovate_dashboard
 from _helpers import K8S_ROLES, REPO, load_defaults
 from _host_packages import HOSTS, package
 from _setup_render import CLAUDE_CODE, render_component_text
@@ -110,6 +111,12 @@ def config(template: str) -> Source:
 def checkout_sync_deadline(check: str, overrides: dict | None = None) -> int:
     assert checkout_sync.CHECK == check and not overrides
     return checkout_sync.DEADLINE_S
+
+
+def renovate_dashboard_deadline(check: str, overrides: dict | None = None) -> int:
+    assert check in (renovate_dashboard.RUNNING, renovate_dashboard.LOOKUPS)
+    assert not overrides
+    return renovate_dashboard.DEADLINE_S
 
 
 @dataclass(frozen=True)
@@ -272,6 +279,10 @@ ROWS = (
         shell("github-checks", "github-ruleset-drift.sh.j2"), ON_BOX),
     Row(GITOPS, "GitHubInteractionLimitNotReporting", "github-interaction-limit",
         shell("github-checks", "github-interaction-limit.sh.j2"), ON_BOX),
+    Row(GITOPS, "RenovateRunningNotReporting", "renovate-running", renovate_dashboard_deadline, ON_BOX,
+        paired="RenovateStopped", guarded=True),
+    Row(GITOPS, "RenovateLookupsNotReporting", "renovate-lookups", renovate_dashboard_deadline, ON_BOX,
+        paired="RenovateLookupsFailing", guarded=True),
     Row(INITIAL, "DocsRefreshNotReporting", "docs-refresh", shell("docs-refresh", "docs-refresh.sh.j2"), ON_BOX),
     Row(INITIAL, "SecretRotationAuditNotReporting", "secret-rotation-audit",
         shell("secret-rotation", "secret-rotation-audit.sh.j2"), ON_BOX),

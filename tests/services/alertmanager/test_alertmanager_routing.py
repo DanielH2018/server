@@ -78,7 +78,7 @@ ROUTED = [
     ("edge.yaml", 7, {"CertExpiringSoon"}),
     ("extra-probes.yaml", 5, {"ExtraProbeFailedCritical"}),
     ("flux.yaml", 5, {"FluxControllerDown"}),
-    ("gitops-checks.yaml", 4, set()),
+    ("gitops-checks.yaml", 8, set()),
     (
         "host-checks.yaml",
         118,

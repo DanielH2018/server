@@ -105,7 +105,7 @@ def test_a_file_younger_than_the_age_survives_the_cleanup(tmp_path):
     assert all(p.exists() for p in planted)
 
 
-def test_only_a_scratchpad_on_the_tmpfs_is_kept_by_a_read():
+def test_only_a_scratchpad_under_tmp_is_kept_by_a_read():
     by_reads = [
         line[1]
         for line in packaged_lines("daniel-box")

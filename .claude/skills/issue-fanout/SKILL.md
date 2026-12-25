@@ -415,7 +415,9 @@ server lander has not taken #N`. A batch on either host whose CI stayed red afte
 resume, or gave no verdict in its wait, reads `needs-input` with the failing checks named. Read the
 failure, then fix the branch or re-run the CI before landing. When your own `land.sh` on a
 finished batch's PR ends `pr-ci-red`, run `fanout.py place resume <run-id> <batch>`: it
-hands the failed checks to the batch's implementer, reviews the fix and lands the PR again. A batch whose landing
+hands the failed checks to the batch's implementer, reviews every commit the last review did
+not read, the fix included, and lands the PR again. It runs nothing for a batch with no
+reviewed head on record, a `--no-review` batch included. A batch whose landing
 conflicted with master a second time, or with too little run time left for its one resume,
 reads `needs-input` with the conflicting files named. Run
 `fanout.py place resume <run-id> <batch>`, which restarts the batch's implementer to
