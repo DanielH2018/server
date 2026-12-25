@@ -229,44 +229,6 @@
       data:
         reason: "presence"
 
-# Mutually exclusive with presence_on (lux gate inverted); a ~1s blip cannot satisfy its `below:
-# 90 for: 30s`.
-- id: bedroom_presence_blip
-  alias: Bedroom presence blip too bright
-  description: Soft acknowledgement flash when presence is detected on arrival but the lux gate blocks auto-on; never in sleep mode.
-  mode: single
-  trigger:
-    - platform: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      to: "on"
-  condition:
-    # The FP300 loses a still sleeper, and finding them again reads as an arrival.
-    - condition: state
-      entity_id: input_boolean.bedroom_sleep_mode
-      state: "off"
-    # Didn't deliberately kill the lights.
-    - condition: state
-      entity_id: input_boolean.bedroom_manual_off
-      state: "off"
-    # Never blip an empty house on an FP300 radar false-positive.
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-    # Still actually occupied.
-    - condition: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      state: "on"
-    # INVERTED lux gate: auto-on is BLOCKED (too bright) — the whole reason to blip instead of light up.
-    - condition: state
-      entity_id: binary_sensor.bedroom_auto_light_allowed
-      state: "off"
-    # Only "won't turn on" makes sense when the lights are currently off.
-    - condition: state
-      entity_id: light.bedroom_lights
-      state: "off"
-  action:
-    - service: script.bedroom_blip
-
 # Not during the wake ramp: the FP300 drops a motionless sleeper, so a 5-min 'empty' is false.
 # bedroom_wake_ramp turns off the lights of a room left during the ramp, 30 min after it.
 - id: bedroom_absence_off

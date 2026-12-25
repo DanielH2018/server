@@ -91,8 +91,8 @@
 # Auto-light gate: the SINGLE source of truth for "is it dark enough (or the morning wake window) to
 # put the bedroom lights on automatically" — T1 illuminance < 90 OR binary_sensor.bedroom_in_wake_window.
 # Read by script.bedroom_lights_set (the presence reason, i.e. bedroom_presence_on),
-# bedroom_apply_natural_gated, and the two blips that are their complements (bedroom_presence_blip and
-# the Tap Dial button-1 HOLD blip). Tune the 90-lux threshold here, in ONE place.
+# bedroom_apply_natural_gated, and the Tap Dial button-1 HOLD blip that is its complement. Tune the
+# 90-lux threshold here, in ONE place.
 # Reads sensor.aqara_t1_illuminance, NOT the FP300, which the bulbs themselves swing. sun.sun is
 # passed as the dark_fallback because the T1 reports only on change and parks at `unknown` after an
 # HA restart.

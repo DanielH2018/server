@@ -15,7 +15,6 @@ entities:
   - automation.bedroom_manual_light_detect
   - automation.bedroom_morning_reset_and_wake
   - automation.bedroom_notification_action
-  - automation.bedroom_presence_blip_too_bright
   - automation.bedroom_presence_on
   - automation.bedroom_sensor_offline_alert
   - automation.bedroom_sleep_mode_fan_reapply

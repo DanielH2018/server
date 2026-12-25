@@ -390,21 +390,6 @@ KNOWN = (
         ),
     ),
     Known(
-        13067,
-        "on a bright morning the blip flashes over a sleeper",
-        WHEN_FOUND,
-        "nothing_brightens_the_room_of_a_sleeper",
-        day(
-            "2027-06-08 23:00",
-            9.5,
-            ("23:00", "sky", 0.9),
-            ("23:00", "go", "room"),
-            ("23:05", "bedtime_mode", "on"),
-            ("23:10", "sleep"),
-            ("23:10", "alarms", _minutes(9.8)),
-        ),
-    ),
-    Known(
         13140,
         "the 09:00 reset relights a room put dark during a 09:00 alarm's wake light",
         BEFORE_LATE_ALARM_FIX,

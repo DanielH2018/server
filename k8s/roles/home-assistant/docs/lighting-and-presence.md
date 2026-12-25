@@ -97,24 +97,15 @@ and the bedtime/wake routines that drive them.
   restart.
 
 ## Presence, adaptive lighting and the mediator
-- **Too-bright arrival blip (since 2026-06-19).** `automation.bedroom_presence_blip_too_bright` is a
-  sibling of `bedroom_presence_on`: same arrival edge (`binary_sensor.aqara_fp300_presence` -> on),
-  but the lux gate is **inverted** (`binary_sensor.bedroom_auto_light_allowed` == off) plus
-  `manual_off` off, `bedroom_sleep_mode` off, `person home`, and lights off. Sleep mode is there because
-  the FP300 loses a still sleeper, and finding them again reads as an arrival. When you walk in but it's too bright to
-  auto-light, it calls `script.bedroom_blip` (off -> 15% warm 2700K ~1s -> off) so you get an
-  acknowledgement instead of silence. `bedroom_blip` is the inverse of `bedroom_alert_pulse` — it
-  needs NO `scene.create` snapshot because it only runs with the lights already off, so a plain
-  `turn_off` restores the known state. No feedback loop: it fires only at T1 illuminance >= 90 (bright
-  ambient), and a ~1s blip can't satisfy `presence_on`'s `below: 90 for: 30s`. No cooldown initially;
-  add a trigger `for:` debounce if presence flapping makes it chatty.
-  **Tap Dial button-1 HOLD blips too (since 2026-06-20).** The "reset to auto" branch in
-  `bedroom_tap_dial_control` calls the SAME `script.bedroom_blip` when its lux-gated apply
-  (`script.bedroom_apply_natural_gated`) leaves the lights off — i.e. `bedroom_auto_light_allowed` ==
-  off (too bright) AND the sun is up AND the lights were already off before the reset (a `was_off` snapshot
-  taken before the apply, so a reset that turns an already-on light off doesn't double-up the visible
-  feedback with a blip). Same too-bright acknowledgement as the arrival blip, but button-driven (not
-  lux-driven), so there is no feedback-loop concern at all.
+- **A bright room stays off, and only a button gets an answer.** Someone who walks into a room at or
+  above the lux gate gets no light and no flash (operator, 2026-12-25). The Tap Dial button-1 HOLD
+  still flashes. The "reset to auto" branch in `bedroom_tap_dial_control` calls `script.bedroom_blip`
+  (off -> 15% warm 2700K ~1s -> off) when its lux-gated apply (`script.bedroom_apply_natural_gated`)
+  leaves the lights off: `bedroom_auto_light_allowed` == off (too bright), the sun is up, and the
+  lights were already off before the reset. `was_off` is a snapshot taken before the apply, so a reset
+  that turns a lit light off does not flash as well. `bedroom_blip` is the inverse of
+  `bedroom_alert_pulse`: it needs no `scene.create` snapshot, because it only runs with the lights
+  already off, and a plain `turn_off` restores the known state.
   **Sun-aware HOLD reset (since 2026-06-21).** `script.bedroom_apply_natural_gated` now lights when the
   lux gate allows **OR `sun.sun` is `below_horizon`** (no longer lux-only). Root cause it fixes: the FP300
   illuminance LAGS ~100 s after the bulbs switch off (sleepy `light_sampling: low` sensor — see the
@@ -127,11 +118,6 @@ and the bedtime/wake routines that drive them.
   so the reset can't both light and blip. A `light_sampling: high` write to shrink the lag was attempted
   but did NOT land (sleepy-device downlink not accepted — the FP300 kept reporting `low`); the sun term is
   the deterministic, git-managed fix and doesn't depend on it.
-  **`script.bedroom_blip` is the SINGLE source of truth for the blip flash** (off -> 15% warm 2700K ->
-  off). Both the arrival automation AND this Button 1 HOLD branch reference that one script — never
-  re-roll an inline flash — so the acknowledgement is identical by construction and can't drift. Any
-  future "the lights stayed off on purpose, acknowledge it" feedback should call `script.bedroom_blip`
-  too (it requires the lights already off — no snapshot; each caller must enforce that precondition).
   **Verification gotcha:** an automation's `entity_id` derives from its `alias` (slugified) at
   first creation, NOT its `id` — so `bedroom_fan_temperature` (id) is
   `automation.bedroom_fan_temperature_control` (alias) in the state machine / recorder DB. Query by
