@@ -32,6 +32,5 @@ ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_py
 # directory read-only and ReadWritePaths= should not widen for a single file. `env -i
 # PATH=/usr/bin:/bin` pins the command's environment, the same form the agent unit uses. It is
 # /bin/bash, not /bin/sh, since homelab-check-lib.sh is bash-shaped. Both write failures end in a logged
-# line and exit 0, so the unit never fails over its own telemetry. 129600 is the DEADLINE_S: a
-# daily run plus a missed one and slack. `%%s` is systemd's escape for the date format's `%s`.
-ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile renovate-notify 1 "$(date +%%s)" 129600 || echo "renovate-notify: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
+# line and exit 0, so the unit never fails over its own telemetry. `%%s` is systemd's escape for the date format's `%s`.
+ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile renovate-notify 1 "$(date +%%s)" {{ checks["renovate-notify"].deadline_s }} || echo "renovate-notify: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'

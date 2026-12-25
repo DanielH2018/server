@@ -18,6 +18,7 @@ Environment=GITHUB_REPO={{ checkout_sync_github_repo }}
 Environment="CI_CONTEXTS={{ ci_required_contexts | join(',') }}"
 Environment=CI_ANCESTOR_WALK_MAX={{ ci_ancestor_walk_max }}
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DEADLINE_S={{ checks["checkout-sync"].deadline_s }}
 # This host's journald stores notice and above (MaxLevelStore=notice).
 SyslogLevel=notice
 SyslogIdentifier=homelab-checkout-sync

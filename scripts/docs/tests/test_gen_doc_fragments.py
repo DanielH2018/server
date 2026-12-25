@@ -189,13 +189,10 @@ def test_container_udp_port_refuses_an_ambiguous_or_missing_entry():
 
 
 def test_deadman_cadences_assembles_each_cron_from_its_variables():
-    k3s = {
-        "k3s_longhorn_backup_health_cron_minute": "*/10",
-        "k3s_disk_health_cron_minute": "*/5",
-        "k3s_etcd_s3_cron_hour": "2",
-        "k3s_etcd_s3_cron_minute": "45",
-        "k3s_manifest_prune_cron_hour": "5",
-        "k3s_manifest_prune_cron_minute": "15",
+    k3s_checks = {
+        "longhorn-backup-health": {"on_calendar": "*:00/10"},
+        "disk-health": {"on_calendar": "*:00/5"},
+        "etcd-snapshot-offbox": {"on_calendar": "*-*-* 2:45:00"},
     }
     group_vars = {
         "weekly_reboot_minute": 30,
@@ -210,7 +207,7 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     }
     out = renderers.render_deadman_cadences(
         renderers.DeadmanInputs(
-            k3s=k3s,
+            k3s_checks=k3s_checks,
             group_vars=group_vars,
             worktree_sweep=worktree_sweep,
             hosts=["box", "pi"],
@@ -234,7 +231,7 @@ def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
     with pytest.raises(KeyError):
         renderers.render_deadman_cadences(
             renderers.DeadmanInputs(
-                k3s={},
+                k3s_checks={},
                 group_vars={},
                 worktree_sweep={},
                 hosts=[],

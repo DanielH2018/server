@@ -29,8 +29,7 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-# Three 5-minute timer runs; move it with homelab-kubelet-shutdown-lock.timer.
-DEADLINE_S=900
+DEADLINE_S={{ checks["kubelet-shutdown-lock"].deadline_s }}
 
 if ! LOCKS=$(systemd-inhibit --list --no-legend --no-pager 2>&1); then
   echo "systemd-inhibit --list failed: ${LOCKS}"

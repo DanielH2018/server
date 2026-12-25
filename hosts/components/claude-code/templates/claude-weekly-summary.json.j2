@@ -8,5 +8,5 @@ hosts/components/claude-code/tests/test_claude_weekly_summary.py holds the two e
     {'name': 'renovate-agent', 'kind': 'renovate', 'path': '/var/lib/renovate-agent-ctl/runs.jsonl'},
   ],
   'state_dir': '/var/lib/homelab-claude-weekly-summary',
-  'deadline_s': 7 * 86400 + 3600,
+  'deadline_s': checks['claude-weekly-summary'].deadline_s,
 } | to_json }}

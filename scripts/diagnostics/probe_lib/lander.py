@@ -14,10 +14,11 @@ prints:
 
 The verdict is about the lander, not the PRs: a landing's `pr-ci-red` is the PR's verdict. Exit
 1 when the unit is not installed, the newest run failed, no pass ran within two timer periods
-plus `TimeoutStartSec`, or the newest pass could not read daniel-server or GitHub. Both values
-come from the role's defaults and unit template. 75 when daniel-box or the journal could not be
-read. The landing logs sit under the operator's home, which the agent user cannot list; that
-section then says so and the verdict stands on the journal alone.
+plus `TimeoutStartSec`, or the newest pass could not read daniel-server or GitHub. The period
+comes from the lander's entry under `checks:` in component.yml, the timeout from its unit. 75
+when daniel-box or the journal could not be read. The landing logs sit under the operator's
+home, which the agent user cannot list; that section then says so and the verdict stands on the
+journal alone.
 """
 
 import argparse
@@ -58,13 +59,13 @@ _LOG = re.compile(r"^land(\d+)-")
 
 def settings(role: Path = ROLE) -> tuple[int, int, str]:
     """(timer period, run ceiling, landing log directory), read from the role and inventory."""
-    defaults = as_object(
-        yaml_fast.safe_load((role / "defaults" / "main.yml").read_text()),
-        f"{role.name} defaults",
-    )
+    source = role / "component.yml"
+    spec = as_object(yaml_fast.safe_load(source.read_text()), str(source))
+    checks = as_object(spec["checks"], f"{source} checks")
+    check = as_object(checks[NAME], f"{source} check {NAME}")
     unit = (role / "templates" / f"{NAME}.service.j2").read_text()
     user = shared_vars()["sys_user"]
-    period = span_s(str(defaults["claude_code_fanout_server_lander_interval"]))
+    period = span_s(str(check["every"]))
     ceiling = unit_span_s(unit, "TimeoutStartSec")
     return period, ceiling, f"/home/{user}/.local/state/fanout-server-lander/logs"
 

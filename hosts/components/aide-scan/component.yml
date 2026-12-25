@@ -35,13 +35,16 @@ files:
   # Imports reconcile_lib from its own directory, which the reconcile component ships.
   - {src: files/aide_originals.py, dst: /usr/lib/homelab/aide-originals, mode: "0755"}
   - {src: units/homelab-aide-check.service.j2, dst: /usr/lib/systemd/system/homelab-aide-check.service}
-  - {src: units/homelab-aide-check.timer, dst: /usr/lib/systemd/system/homelab-aide-check.timer}
+  - {src: units/homelab-aide-check.timer.j2, dst: /usr/lib/systemd/system/homelab-aide-check.timer}
   # A regular file, not a link: rkhunter skips a symlinked one, and reads only names ending .conf.
   - {src: files/rkhunter-aide-owns-accounts.conf, dst: /etc/rkhunter.d/homelab-aide-owns-accounts.conf}
 enable:
   homelab-aide-check.timer: timers.target
 checks:
+  # A week plus 6h: a scan can take far longer than the last.
   aide-check:
     timer: homelab-aide-check.timer
+    on_calendar: "Mon *-*-* 03:00:00"
+    deadline_s: 626400
     own_rule: AideCheckFailed
     about: The weekly AIDE file-integrity scan. Down means an unexplained file change, an AIDE error or a held lock.

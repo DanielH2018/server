@@ -41,7 +41,7 @@ EXEMPT = {
 # One of each shape: a plain host script, a hook launcher, a host cron template.
 MUST_FIND = frozenset(
     {
-        "hosts/components/pi-power-wake/files/pi-power-wake.sh",
+        "hosts/components/claude-code/files/claude-clone-sync.sh",
         ".claude/hooks/run-hook.sh",
         "components/k3s-host-checks/longhorn-backup-health.sh.j2",
         "components/docs-refresh/docs-refresh.sh.j2",

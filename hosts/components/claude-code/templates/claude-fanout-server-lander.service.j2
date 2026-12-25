@@ -38,4 +38,4 @@ KillMode=process
 TimeoutStartSec=30min
 ExecStart=/usr/bin/uv run --no-python-downloads python scripts/dev/fanout.py land-server --primary {{ claude_code_operator_checkout }}
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-fanout-server-lander', claude_code_fanout_server_lander_interval, 1800) }}
+{{ timer_textfile('claude-fanout-server-lander', checks['claude-fanout-server-lander'].deadline_s) }}

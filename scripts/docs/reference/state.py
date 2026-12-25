@@ -28,9 +28,8 @@ an interval we cannot state" is not a claim this page makes.
 CADENCE comes from a loop's packaged timer (`package_timers.cadence_minutes`), or from
 crons.cadence_minutes() over a schedule this module reads itself, or from a hardcoded value
 read once from the role that defines the timer (renovate-agent, renovate-notify), cited in a
-comment at each constant. The Longhorn and etcd restore drills build their schedule with
-`.split()[N]` off one compound var, so this reads that compound default directly and feeds the
-resolved string to cadence_minutes().
+comment at each constant. The Longhorn restore drill's schedule is one variable of its role's
+defaults, so this reads that and feeds it to cadence_minutes().
 
 Usage::
 
@@ -52,7 +51,7 @@ from lib.json_types import as_object
 from docs.catalog_lib import package_timers
 from docs.reference import crons as crons_mod
 from lib.kubectl import DEFAULT_TOOLS, MissingKubectl, Tools, WrongCluster, kubectl
-from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS, K8S_ROLES
+from lib.repo_paths import K8S_ROLES
 
 # The drill's stamp ConfigMap parser, shared with backup health and the Longhorn upgrade gate.
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
@@ -104,8 +103,8 @@ def renovate_agent_run(
 ) -> LoopRun:
     """The daily Renovate PR triage session.
 
-    Cadence: homelab-renovate-agent.timer's OnCalendar, from renovate_agent_oncalendar
-    (hosts/components/renovate-agent/defaults/main.yml).
+    Cadence: the `renovate-agent` check's `on_calendar`
+    (hosts/components/renovate-agent/component.yml).
     """
     return _epoch_marker(state_dir, "last_run", "session completed")
 
@@ -113,8 +112,8 @@ def renovate_agent_run(
 def renovate_notify_run(state_dir: Path = Path("/var/lib/renovate-notify")) -> LoopRun:
     """The daily Renovate dashboard digest.
 
-    Cadence: homelab-renovate-notify.timer's OnCalendar is fixed at daily 13:00
-    (hosts/components/renovate-notify/units/homelab-renovate-notify.timer).
+    Cadence: the `renovate-notify` check's `on_calendar`
+    (hosts/components/renovate-notify/component.yml).
     """
     base = _epoch_marker(state_dir, "last_run", "checked, nothing new to notify")
     if base.last_run is None:
@@ -196,8 +195,8 @@ def etcd_restore_drill_run(
 ) -> LoopRun:
     """The weekly etcd list-only restore drill.
 
-    Cadence: k3s_etcd_restore_drill_cron (hosts/components/k3s-host-checks/defaults/main.yml, resolved
-    directly -- see the module docstring).
+    Cadence: daniel-box's `homelab-etcd-restore-drill.timer`. daniel-server ships a timer of the
+    same name for its monthly drill.
     """
     if not state_dir.is_dir():
         return LoopRun(None, "state directory not reachable from here", unreadable=True)
@@ -219,10 +218,8 @@ def etcd_restore_drill_run(
 DRILL_DEFAULTS = K8S_ROLES / "longhorn-restore-drill" / "defaults" / "main.yml"
 
 
-def _k3s_default_var(
-    name: str, defaults_path: Path = K3S_HOST_CHECKS_DEFAULTS
-) -> str | None:
-    """A single scalar default from the k3s-host-checks component's defaults, or the path given."""
+def _default_var(name: str, defaults_path: Path) -> str | None:
+    """A single scalar default from a role's defaults file."""
     try:
         data = yaml_fast.safe_load(defaults_path.read_text())
     except OSError, yaml.YAMLError:
@@ -232,26 +229,23 @@ def _k3s_default_var(
 
 
 def _timer_cadence(unit: str) -> float:
-    """The cadence of a timer the host packages ship.
+    """The cadence of a timer daniel-box's package ships.
 
     Raises:
-        ValueError: No package ships `unit`, or its schedule has no shape to size. Either
-            would otherwise print as an unknown cadence, which never reads late.
+        ValueError: The package does not ship `unit`, or its schedule has no shape to size.
+            Either would otherwise print as an unknown cadence, which never reads late.
     """
     for timer in package_timers.package_timers():
-        if timer.unit == unit:
+        if (timer.host, timer.unit) == ("daniel-box", unit):
             cadence = package_timers.cadence_minutes(timer.triggers)
             if cadence is None:
                 raise ValueError(f"{unit} triggers {timer.triggers} have no cadence")
             return cadence
-    raise ValueError(f"no host package ships {unit}")
+    raise ValueError(f"daniel-box's package ships no {unit}")
 
 
 def _loops(tools: Tools = DEFAULT_TOOLS) -> list[tuple[str, LoopRun, float | None]]:
-    longhorn_default = _k3s_default_var(
-        "k3s_longhorn_restore_drill_cron", DRILL_DEFAULTS
-    )
-    etcd_default = _k3s_default_var("k3s_etcd_restore_drill_cron")
+    longhorn_default = _default_var("k3s_longhorn_restore_drill_cron", DRILL_DEFAULTS)
     return [
         ("renovate-agent", renovate_agent_run(), 1440.0),
         ("renovate-notify", renovate_notify_run(), 1440.0),
@@ -268,7 +262,7 @@ def _loops(tools: Tools = DEFAULT_TOOLS) -> list[tuple[str, LoopRun, float | Non
         (
             "etcd-restore-drill",
             etcd_restore_drill_run(),
-            crons_mod.cadence_minutes(etcd_default) if etcd_default else None,
+            _timer_cadence("homelab-etcd-restore-drill.timer"),
         ),
     ]
 

@@ -284,7 +284,7 @@ that reason. Neither file sets `WakeOnLan=`, so systemd leaves the card's own wa
 
 The kernel exposes no ASPM control for the port's PCIe link, so the issue's first candidate,
 `l1_aspm`, cannot be set there. Each node's `homelab-wired-gateway.timer` pings `lan_router_ip`
-bound to its static link every minute (`hosts/components/k3s-server/files/wired-gateway-check.sh`),
+bound to its static link every minute (`hosts/components/k3s-server/templates/wired-gateway-check.sh.j2`),
 and `WiredGatewayUnreachable` pages once three minutes of runs get no reply while the link
 keeps carrier.
 

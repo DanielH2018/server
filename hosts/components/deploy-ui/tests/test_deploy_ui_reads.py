@@ -207,9 +207,6 @@ def test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged(
 
 
 def test_the_lag_grace_outlasts_a_checkout_sync_interval_is_clean():
-    timer = (
-        Path(__file__).resolve().parents[2]
-        / "checkout-sync/units/homelab-checkout-sync.timer"
-    )
-    (minutes,) = re.findall(r"^OnUnitActiveSec=(\d+)min$", timer.read_text(), re.M)
+    component = Path(__file__).resolve().parents[2] / "checkout-sync/component.yml"
+    (minutes,) = re.findall(r"^    every: (\d+)min$", component.read_text(), re.M)
     assert reads.LAG_GRACE_S > int(minutes) * 60

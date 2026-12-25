@@ -34,8 +34,7 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-# Three hourly timer runs; move it with homelab-ucf-dist.timer.
-DEADLINE_S=10800
+DEADLINE_S={{ checks["ucf-dist"].deadline_s }}
 # A copy younger than this is an upgrade still in progress, or one the operator is merging.
 GRACE_S=86400
 

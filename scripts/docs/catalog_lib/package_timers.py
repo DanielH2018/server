@@ -60,6 +60,11 @@ def _component_timers(hosts_root: _Path) -> dict[str, tuple[str, str | None]]:
             if dst.parent == UNIT_DIR and dst.suffix == ".timer":
                 source = f"hosts/components/{spec.parent.name}/{entry['src']}"
                 found[dst.name] = (source, role if isinstance(role, str) else None)
+        checks = as_object(data.get("checks") or {}, f"{spec.parent.name} checks")
+        for name, check in checks.items():
+            timer = str(as_object(check, f"check {name}")["timer"])
+            source = f"hosts/components/{spec.parent.name}/component.yml"
+            found.setdefault(timer, (source, role if isinstance(role, str) else None))
     return found
 
 

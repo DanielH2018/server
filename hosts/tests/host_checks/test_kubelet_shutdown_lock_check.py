@@ -18,10 +18,12 @@ import re
 
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
-from lib.repo_paths import K3S_SERVER
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 
-SCRIPT = K3S_SERVER / "files" / "kubelet-shutdown-lock-check.sh"
+SCRIPT = rendered_shell_text(
+    "components", "k3s-server", "kubelet-shutdown-lock-check.sh.j2"
+)
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 TIMER = "/usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer"
 GRACEFUL_SHUTDOWN = re.compile(r"/kubelet\.conf\.d/[^/]*graceful-shutdown\.conf$")
@@ -42,7 +44,7 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
 
     Returns the exit code and every `homelab_*` series of the check by name.
     """
-    script = write_exec(tmp_path / "check.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "check.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     textfile.mkdir()
     (tmp_path / "listed").write_text(listed)
@@ -69,7 +71,7 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
 
 
 def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
+    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(found)
 
 

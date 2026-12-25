@@ -117,7 +117,7 @@ def load_component(path: Path) -> ComponentSpec:
     return ComponentSpec(
         name=path.parent.name,
         borrows=borrows,
-        defaults=MappingProxyType({**defaults, **check_defaults(raw)}),
+        defaults=MappingProxyType({**defaults, **check_defaults(raw, path.parent)}),
         output_keys=frozenset(
             key
             for output in outputs

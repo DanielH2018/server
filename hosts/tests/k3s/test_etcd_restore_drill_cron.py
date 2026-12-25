@@ -35,6 +35,7 @@ import pytest
 
 from _helpers import REPO
 from _helpers import load_defaults
+from _setup_render import component_check
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS
@@ -116,7 +117,7 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
     assert spec["enable"][TIMER]["when"] == "k3s_etcd_restore_drill_armed"
     assert spec["enable"][SEED]["when"] == "k3s_etcd_restore_drill_armed"
     units = [e for e in spec["files"] if "etcd-restore-drill" in e["dst"]]
-    assert len(units) == 5
+    assert len(units) == 4
     assert {e["when"] for e in units} == {"k3s_etcd_restore_drill_armed"}
     assert load_defaults(K3S_HOST_CHECKS)["k3s_etcd_restore_drill_armed"] is True, (
         "the drill ships armed; a default-off drill is the unproven state this closes"
@@ -125,14 +126,15 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
 
 def test_the_cadence_is_weekly_and_clear_of_every_backup_window() -> None:
     """Contending with a backup window would make the drill the thing that broke the backup."""
-    minute, hour, dom, month, dow = load_defaults(K3S_HOST_CHECKS)[
-        "k3s_etcd_restore_drill_cron"
-    ].split()
-    assert (dom, month) == ("*", "*")
-    assert dow != "*", (
+    entry = component_check("k3s-host-checks", VERDICT_CHECK)
+    weekly = re.fullmatch(
+        r"[A-Z][a-z]{2} \*-\*-\* (\d+):(\d+):00", entry["on_calendar"]
+    )
+    assert weekly, (
         "weekly, not daily: the snapshot is daily and alarmed, so this proves the RESTORE leg, "
         "and a daily download of the full snapshot buys nothing the weekly one does not"
     )
+    hour, minute = weekly.groups()
     busy = {
         2,
         3,

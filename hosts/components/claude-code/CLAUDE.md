@@ -7,7 +7,7 @@
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set `MemoryMax` on `user.slice` alone, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
 - Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
-- Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them (*Monitoring*).
+- Change a timer's schedule or deadline in its entry under `checks:` in `component.yml`, never in the timer or the script (*Monitoring*).
 - Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
 - Keep the comment-only `zprofile` block declared (*The fleet bound*).
 - Each unattended unit's rules are its own *Autonomous-role contract* section below. The main rule of each:
@@ -148,7 +148,7 @@ One prerequisite the host package cannot check, the trust dialog, is in `docs/cl
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
 
-## Monitoring: keep timer periods at `<N>min`, and remove a timer's check file in the PR that disarms it
+## Monitoring: a timer's schedule and deadline are its `checks:` entry, and the PR that disarms it removes its check file
 
 `OnFailure=homelab-claude-rc-alert.service` pages Discord when the host **crashes**, reusing the shared
 `discord_alert_webhook`.
@@ -164,9 +164,9 @@ directory.
 - **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
   run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
   poller, the fan-out server lander and the config render write `<unit>.prom` from the `ExecStartPost=` in `templates/timer-textfile.j2`.
-  `CheckNotReporting` pages a stale file on each host that arms the timer. The deadline derives
-  from the timer's period, which must stay `<N>min`. The config render's period is the dotfiles
-  mirror's `*/N` minute, because its timer fires four minutes after each mirror run.
+  `CheckNotReporting` pages a stale file on each host that arms the timer. The entry in
+  `component.yml` holds the timer's period and the deadline. The triage poll is on no list, so its
+  service derives the deadline from `claude_code_triage_poll_interval`, which must stay `<N>min`.
   A timer's flag set false takes its check off the host's list, and `HostCheckOverdue` then fires
   on the file it leaves, so the PR that disarms a timer adds a `legacy:` entry that removes the file.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
@@ -350,7 +350,7 @@ template carries why it is a host timer at all.
 
 `homelab-claude-guardrail-ack.timer` runs
 `hosts/components/claude-code/files/claude_guardrail_ack.py` as root on both hosts, two minutes
-after each audit run (`hosts/components/claude-code/units/homelab-claude-guardrail-ack.timer.j2`).
+after each audit run.
 
 - **Scope:** every file under `claude_code_guardrail_audit_paths`, never the memory stores.
   A change is explained, and stays quiet, when the file matches the md5 recorded inside the
@@ -534,7 +534,7 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
 
 ## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
 
-`homelab-claude-update.timer` runs `hosts/components/claude-code/files/claude-update.sh` as
+`homelab-claude-update.timer` runs `hosts/components/claude-code/templates/claude-update.sh.j2` as
 `sys_user` every Sunday, at 09:30 UTC on daniel-box and at 11:30 UTC on daniel-server
 (`claude_code_update_schedule`).
 
@@ -839,7 +839,7 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 
 `homelab-claude-worktree-sweep.timer` runs `/usr/lib/homelab/worktree-sweep`, the
 worktree-sweep component's script, as the agent user in its clone an hour after boot and every
-`claude_code_agent_worktree_sweep_interval` (a week). A host that lists this component lists
+week. A host that lists this component lists
 `worktree-sweep` too, or the unit fails on a missing script.
 
 - **Scope:** what `hosts/components/worktree-sweep/CLAUDE.md` lists for the operator's sweep,

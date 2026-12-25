@@ -19,6 +19,7 @@ from _host_logging_rows import (
 )
 from _shimmed_path_row import PREPENDED_PATHS, RESET_PATHS, SHIMMED_PATHS
 from _test_script_bodies_row import TEST_SCRIPT_BODIES
+from _check_schedule_row import A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY
 from _component_contract_row import COMPONENT_TIMERS_CARRY_A_CONTRACT
 from _agent_tools_key_row import AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY
 from _comment_provenance_rows import (
@@ -363,6 +364,7 @@ ROWS += (
     NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA,
     AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY,
     COMPONENT_TIMERS_CARRY_A_CONTRACT,
+    A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY,
     PREK_FILES_PATHS_RESOLVE,
     ROLE_FILES_CITE_REAL_PYTHON_PATHS,
     UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG,

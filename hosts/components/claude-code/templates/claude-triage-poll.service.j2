@@ -38,4 +38,12 @@ ExecStart=/usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_unrouted_ {{ pins.state_dir }}/homelab_triage_unrouted.prom
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_undiagnosed_ {{ pins.state_dir }}/homelab_triage_undiagnosed.prom
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-triage-poll', claude_code_triage_poll_interval, 120) }}
+{#- Two timer periods, the two minutes a poll may take, and 300s. No package lists this check, so
+its deadline comes from the timer's variable, which must be `<N>min`. #}
+{% set _minutes = claude_code_triage_poll_interval | string | regex_replace('^([0-9]+)min$', '\\1') %}
+{% if _minutes ~ 'min' == claude_code_triage_poll_interval | string %}
+{% set _period_s = 60 * (_minutes | int) %}
+{% else %}
+{% set _period_s = claude_code_triage_poll_interval_not_minutes | mandatory('claude_code_triage_poll_interval must be <N>min to derive the textfile deadline, got ' ~ claude_code_triage_poll_interval) %}
+{% endif %}
+{{ timer_textfile('claude-triage-poll', 2 * _period_s + 420) }}

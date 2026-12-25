@@ -33,8 +33,7 @@ source {{ integrity_scans_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-# Weekly timer, 604800s, plus 2h slack for a run far longer than the last; move it with the timer.
-DEADLINE_S=612000
+DEADLINE_S={{ checks["rkhunter-check"].deadline_s }}
 
 # rkhunter rewrites its log every run, so its mtime and summary say whether THIS run finished.
 RKHUNTER_LOG=/var/log/rkhunter.log

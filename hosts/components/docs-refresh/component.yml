@@ -13,10 +13,12 @@ files:
   - {src: templates/docs-refresh.sh.j2, dst: /usr/lib/homelab/docs-refresh, mode: "0755"}
   - {src: tmpfiles.d/homelab-docs-site.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-docs-site.conf}
   - {src: units/homelab-docs-refresh.service.j2, dst: /usr/lib/systemd/system/homelab-docs-refresh.service}
-  - {src: units/homelab-docs-refresh.timer, dst: /usr/lib/systemd/system/homelab-docs-refresh.timer}
 enable:
   homelab-docs-refresh.timer: timers.target
 checks:
+  # Half a day plus an hour, for a slow run.
   docs-refresh:
     timer: homelab-docs-refresh.timer
+    on_calendar: "*-*-* 06,18:17:00"
+    deadline_s: 46800
     about: Regenerates the docs. Down means a generator, the site build, a commit hook or the publish failed, or an earlier PR is unlanded.

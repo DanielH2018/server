@@ -30,8 +30,7 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-# A week (604800s) plus 2h slack for a run longer than the last; move it with the timer.
-DEADLINE_S=612000
+DEADLINE_S={{ checks["claude-update"].deadline_s }}
 # The update and two version checks, each with the 5 seconds `timeout` allows after TERM, and one
 # query per Prometheus URL end inside the unit's 5-minute limit, so a hang still leaves a verdict
 # and the launcher restored.

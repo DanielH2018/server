@@ -147,10 +147,10 @@ die() { echo "etcd-restore-drill: $*" >&2; exit 1; }
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
 # DECIDED: the weekly drill's unit writes its own verdict, and monitor-bridge reads nothing here.
-# homelab-etcd-restore-drill.timer runs `--list-only` weekly (k3s_etcd_restore_drill_cron,
-# Monday 10:20), and the unit's ExecStopPost writes the `etcd-restore-drill-list-only` textfile
-# from the run's result. CheckFailed and CheckNotReporting page on it. The check runs where its source is, the
-# rule docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
+# homelab-etcd-restore-drill.timer runs `--list-only` weekly, and the unit's ExecStopPost writes
+# the `etcd-restore-drill-list-only` textfile from the run's result. CheckFailed and
+# CheckNotReporting page on it. The check runs where its source is, the rule
+# docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
 #
 # The stamps below are still written, and they key on the MODE. `last-success-list-only` and
 # `last-success-full` must not be conflated: only the weekly list-only leg is scheduled on

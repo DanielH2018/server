@@ -45,8 +45,8 @@ claude_code_watch_uids: ["{{ claude_code_login_uid }}"]
 # filter).
 render_gid: 993
 
-# The unattended Renovate agent (hosts/components/renovate-agent). The timer fires at 06:00
-# America/Chicago daily and spends one headless session over the open Renovate PRs, landing up
+# The unattended Renovate agent (hosts/components/renovate-agent). The timer fires
+# daily and spends one headless session over the open Renovate PRs, landing up
 # to renovate_agent_max_prs of them through the renovate-agent-land@ lander. Setting this back
 # to false stops and disables the timer; that is the rollback.
 #

@@ -20,12 +20,9 @@ REAL_CHECK_LIB = (
 PROM = "claude-otel-health.prom"
 
 
-def _run(tmp_path, door_open: bool, minute: str | None = None):
+def _run(tmp_path, door_open: bool):
     """Run the rendered script once; return (the check file's series, the journal lines)."""
-    overrides = (
-        None if minute is None else {"claude_code_telemetry_health_minute": minute}
-    )
-    body = render_shell_script(*TEMPLATE, overrides=overrides)
+    body = render_shell_script(*TEMPLATE)
     assert CHECK_LIB in body, f"claude-otel-health.sh.j2 no longer sources {CHECK_LIB}"
 
     textfile = tmp_path / "textfile"
@@ -50,7 +47,7 @@ def _run(tmp_path, door_open: bool, minute: str | None = None):
 def test_an_open_door_writes_success_one_and_the_derived_deadline(tmp_path):
     series, journal = _run(tmp_path, door_open=True)
     assert series['homelab_check_success{check="claude-otel-health"}'] == "1"
-    # */10 renders two periods plus 300s.
+    # Two periods of 10 minutes, plus 300.
     assert (
         series['homelab_check_deadline_seconds{check="claude-otel-health"}'] == "1500"
     )

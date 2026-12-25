@@ -37,7 +37,7 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
         ),
         Subject("a.sh", "journal_logger_tag=x"),
     ),
-    min_matches=474,
+    min_matches=455,
     must_find=frozenset(
         {
             "hosts/components/check-lib/files/homelab-check-lib.sh",
