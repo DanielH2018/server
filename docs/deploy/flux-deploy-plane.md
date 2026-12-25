@@ -2083,6 +2083,10 @@ Removes-Object: <kind>/<namespace>/<name>
 - `<kind>` is the object's `kind`, such as `IngressRoute`.
 - A cluster-scoped object leaves the namespace empty: `Removes-Object: ClusterRole//<name>`.
 - The key is case-insensitive, and the line may sit anywhere in the commit message.
+- A line declares an object when the two names agree with the trailing `-<digest8>` removed from
+  each. `promote` pins a built image by its registry digest and the pull request's render does
+  not, so a gate Job's name can end differently in each. One line with either name satisfies
+  both checks.
 - Put the line on any commit of the PR. When one does, `land.sh` sends the squash commit's
   body itself: every commit's message, then each line again as a trailer. The line therefore
   reaches master whatever the repository's squash default says. A merge outside `land.sh`
@@ -2123,7 +2127,7 @@ names the exact line to add. Two removals pass without a line:
 A tag that leaves the render, because it lost its entry, is judged
 like any other, so each object still in its base render needs a line. The arm reads the PR's own commits, which a squash merge need not copy, so it runs on pull
 requests only. On master `decide` reads the same lines and applies both exemptions. The two
-checks share one implementation of them, `stem` and `prune_disabled` in
+checks strip the suffix and read the prune exemption through `stem` and `prune_disabled` in
 `scripts/deploy_tools/object_loss.py`, so they cannot judge the same drop differently (#5291).
 
 ## Retiring a flux-owned service
