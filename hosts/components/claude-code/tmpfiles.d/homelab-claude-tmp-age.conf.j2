@@ -10,8 +10,6 @@
 #
 # DECIDED: reads count for a scratchpad under /tmp. Only a session started without
 # CLAUDE_CODE_TMPDIR has one, and a long session there still reads files it wrote days ago.
-# TODO: https://github.com/DanielH2018/server/issues/13183 - return that scratchpad's age to 1d
-# after the reboot of 2026-12-27.
 #
 # `e` cleans a directory's contents and never removes the directory itself, so a live session
 # keeps its scratchpad and pytest keeps its pytest-of-<user> root. TMPDIR is /tmp/user/<uid> on
@@ -24,7 +22,7 @@ d /var/tmp/claude-scratch-{{ claude_code_login_uid }} 0700 {{ sys_user }} {{ sys
 d /var/tmp/claude-scratch-{{ claude_code_agent_user_uid }} 0700 {{ claude_code_agent_user }} {{ claude_code_agent_user }} 30d
 {% endif %}
 e /var/tmp/claude-scratch-*/claude-*/*/*/scratchpad - - - bcmBM:3d
-e /tmp/user/*/claude-*/*/*/scratchpad - - - 3d
+e /tmp/user/*/claude-*/*/*/scratchpad - - - 1d
 e /tmp/user/*/pytest-of-* - - - bcmBM:1d
 e /tmp/pytest-of-* - - - bcmBM:1d
 e /tmp/user/*/tmp???????? - - - bcmBM:1d
