@@ -140,7 +140,7 @@ of use:
 
 | Severity | Behavior | Examples |
 |---|---|---|
-| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not VOC, which alerts only when severe), sensor-offline recovery, away |
+| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not CO2 or VOC, which alert only when severe), sensor-offline recovery, away |
 | **Watch** | also buzzes the Pixel Watch | sensor-offline, any air-quality bad |
 | **Critical (`pierce`)** | high-importance "Bedroom critical" channel — sounds through DND | **severe** air quality, the occupancy tripwire |
 

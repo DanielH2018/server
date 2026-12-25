@@ -6,9 +6,9 @@ that reports rather than actuates.
 
 - **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines the
   built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst)
-  stops an alert from bouncing. All but VOC high feed ONE automation `bedroom_threshold_alert`
-  (files/automations/alerts.yaml) in **categories** — air quality (CO2/PM2.5/NOx, `upper`),
-  **air quality SEVERE** (the same 3 and VOC at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
+  stops an alert from bouncing. All but CO2 high and VOC high feed ONE automation `bedroom_threshold_alert`
+  (files/automations/alerts.yaml) in **categories** — air quality (PM2.5/NOx, `upper`),
+  **air quality SEVERE** (the same 2, CO2 and VOC at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
   T1 and window sensor at 30%, `lower`), humidity (high `upper` + low `lower`), temperature, outdoor
   air, and `watch`. The `watch` category alerts when `sensor.pixel_watch_3_next_alarm` has held a
   past time for over 36 h, the sign that the watch stopped reporting while its entities stay
@@ -36,13 +36,14 @@ that reports rather than actuates.
   **Adding a metric** = one threshold sensor + its `_held` sensor + that sensor in its category's two trigger lists; a **new
   category** = two trigger blocks + one `cfg` entry. Thresholds (incl. the severe cutoffs CO2 2000 /
   PM2.5 100 / VOC 400 / NOx 200) are starting points — tune in the ~2026-06-25 pass.
-- **Moderate VOC sends no alert** (operator, 2026-12-24). `binary_sensor.bedroom_voc_high_held` starts
-  the air purifier and counts as stale air for the "Open a window?" advice, and it is in neither of the
+- **Moderate CO2 and moderate VOC send no alert** (operator, VOC on 2026-12-24 and CO2 on 2026-12-25).
+  `binary_sensor.bedroom_co2_high_held` and `binary_sensor.bedroom_voc_high_held` count as stale air for
+  the "Open a window?" advice, and the VOC one also starts the air purifier. Both are in neither of the
   alert's moderate trigger lists. `scripts/home_assistant/ha_state_checks.py:_HELD_WITHOUT_ALERT`
-  exempts it from the check that every held sensor is wired in.
-    - **Severe VOC alerts, and sends its own all-clear.** The text is "no longer severe", because the
-      index can still be high then. CO2, PM2.5 and NOx send no all-clear for the severe tier, because
-      their moderate alert sends one when the reading is back to normal.
+  exempts them from the check that every held sensor is wired in.
+    - **Severe CO2 and severe VOC alert, and send their own all-clear.** The text is "no longer severe",
+      because the reading can still be high then. PM2.5 and NOx send no all-clear for the severe tier,
+      because their moderate alert sends one when the reading is back to normal.
 - **Notification routing — `script.bedroom_notify` (since 2026-06-18).** The single cross-cutting
   layer EVERY bedroom alert calls (threshold engine, sensor-offline, away). Fields:
   `title, message, tag, watch, pierce` (last two default false), plus `alert_class`, which the

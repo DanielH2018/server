@@ -1,8 +1,8 @@
 # `binary_sensor:` for configuration.yaml, pulled in by `binary_sensor: !include thresholds.yaml`.
 # Air-quality thresholds — built-in `threshold` binary-sensors give native hysteresis (on above
 # upper+hysteresis, off below upper-hysteresis). The bedroom_threshold_alert automation
-# (files/automations/alerts.yaml) consumes each one but VOC high through its `_held` sensor
-# (templates.yaml).
+# (files/automations/alerts.yaml) consumes each one but CO2 high and VOC high through its `_held`
+# sensor (templates.yaml).
 # Source = the bedroom AirGradient ONE. Thresholds are STARTING POINTS — tune to the observed
 # baseline, especially the VOC/NOx *index* sensors (Sensirion indices drift per environment).
 # Adding a pollutant = one more block here, its `_held` sensor, and that sensor in the automation's
@@ -10,7 +10,7 @@
 - platform: threshold
   name: "Bedroom CO2 high"          # -> binary_sensor.bedroom_co2_high
   entity_id: sensor.bedroom_airgradient_one_carbon_dioxide
-  upper: 1000                        # alerts >= 1100 ppm, clears <= 900 ppm
+  upper: 1000                        # on >= 1100 ppm, clears <= 900 ppm; no alert, the window advice reads it
   hysteresis: 100
 - platform: threshold
   name: "Bedroom PM2.5 high"        # -> binary_sensor.bedroom_pm2_5_high

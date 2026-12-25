@@ -2,8 +2,8 @@
 # Threshold and sensor-offline alerts, and the notification action/hold plumbing. Conventions: see README.md in this directory.
 
 # Unified threshold alert engine: the `threshold` binary-sensors in thresholds.yaml (air
-# quality CO2/PM2.5/NOx + the SEVERE tier with VOC, battery FP300/Tap Dial/T1/window sensor, humidity
-# high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
+# quality PM2.5/NOx + the SEVERE tier with CO2 and VOC, battery FP300/Tap Dial/T1/window sensor,
+# humidity high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
 # sensor in templates.yaml, which owns the hold time and keeps its state through an HA restart and a
 # source outage. An alert is `to: "on"` with no `from:`, because a held sensor HA has no saved state
 # for goes unknown -> on. A recovery is on -> off only, so it follows an alert. The category is
@@ -16,22 +16,21 @@
 # trigger blocks + one `cfg` entry.
 - id: bedroom_threshold_alert
   alias: Bedroom threshold alert
-  description: Notify when an air-quality/battery/humidity threshold crosses (VOC only when severe); recovery when it clears; pulse the lights for air quality only.
+  description: Notify when an air-quality/battery/humidity threshold crosses (CO2 and VOC only when severe); recovery when it clears; pulse the lights for air quality only.
   mode: queued
   max: 10
   trigger:
-    # DECIDED: bedroom_voc_high_held is in neither moderate list (operator, 2026-12-24). The air
-    # purifier runs on high VOC by itself, and severe VOC still alerts.
+    # DECIDED: bedroom_voc_high_held (operator, 2026-12-24) and bedroom_co2_high_held (operator,
+    # 2026-12-25) are in neither moderate list. The air purifier runs on high VOC by itself, the
+    # dashboard shows the CO2 reading, and severe VOC and severe CO2 still alert.
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
         - binary_sensor.bedroom_nox_high_held
       to: "on"
       id: airquality_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
         - binary_sensor.bedroom_nox_high_held
       from: "on"
@@ -149,11 +148,11 @@
         # only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
         # it is held while away (notify_route in custom_templates/notify.jinja; temperature is
         # `safety` because it is the net for an AC or heating failure in an empty home). `recovery` =
-        # send an all-clear (a severe alert skips it where a moderate recovery follows, which VOC
-        # does not have). All notify goes through script.bedroom_notify (DND-aware).
+        # send an all-clear (a severe alert skips it where a moderate recovery follows, which CO2
+        # and VOC do not have). All notify goes through script.bedroom_notify (DND-aware).
         cfg: >-
           {{ {'airquality':       {'bad': '⚠️ Air quality', 'ok': '✅ Air quality', 'pulse': true,  'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold == 'binary_sensor.bedroom_voc_severe'},
+              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold in ['binary_sensor.bedroom_co2_severe', 'binary_sensor.bedroom_voc_severe']},
               'battery':          {'bad': '🔋 Battery low', 'ok': '🔋 Battery OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'upkeep', 'recovery': true},
               'humidity':         {'bad': '💧 Humidity', 'ok': '💧 Humidity OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'comfort', 'recovery': true},
               'temperature':      {'bad': '🌡️ Temperature', 'ok': '🌡️ Temperature OK', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'safety', 'recovery': true},

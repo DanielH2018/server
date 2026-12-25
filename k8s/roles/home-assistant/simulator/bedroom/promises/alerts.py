@@ -72,7 +72,8 @@ def _limits() -> tuple[Limit, ...]:
     )
 
 
-HOLD = 5 * MINUTE  # the longest `delay_on` in templates.yaml
+HOLD = 5 * MINUTE  # the longest `delay_on` of a `_held` sensor in templates.yaml
+SILENT = ("binary_sensor.bedroom_co2_high", "binary_sensor.bedroom_voc_high")
 
 
 def _episodes(trace: Trace, limit: Limit) -> list[Span]:
@@ -102,8 +103,8 @@ def a_crossed_limit_always_alerts(trace: Trace) -> Iterator[Finding]:
     for limit in _limits():
         if "overdue" in limit.reading:
             continue
-        # docs/alerts-and-notifications.md: moderate VOC sends no alert.
-        if limit.id == "binary_sensor.bedroom_voc_high":
+        # docs/alerts-and-notifications.md: moderate CO2 and moderate VOC send no alert.
+        if limit.id in SILENT:
             continue
         severe = next(
             (x for x in _limits() if x.id == limit.id.replace("_high", "_severe")),

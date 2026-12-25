@@ -309,7 +309,7 @@ KNOWN = (
             ("02:00", "go", "room"),
             ("02:02", "bedtime_mode", "on"),
             ("02:05", "sleep"),
-            ("02:20", "read", AIR + "carbon_dioxide", 1300),
+            ("02:20", "read", AIR + "pm2_5", 60),
         ),
     ),
     Known(
@@ -322,7 +322,7 @@ KNOWN = (
             1,
             ("21:00", "go", "room"),
             ("21:05", "bedtime_mode", "on"),
-            ("21:10", "read", AIR + "carbon_dioxide", 1300),
+            ("21:10", "read", AIR + "pm2_5", 60),
         ),
     ),
     Known(
@@ -454,7 +454,7 @@ KNOWN = (
             f"{MONDAY} 22:00",
             0.5,
             ("22:00", "go", "room"),
-            ("22:09", "read", AIR + "carbon_dioxide", 1500),
+            ("22:09", "read", AIR + "pm2_5", 60),
             ("22:09:31", "dial", "button_2_press_release"),
         ),
     ),

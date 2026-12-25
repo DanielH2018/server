@@ -282,6 +282,10 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
         "a_crossed_limit_always_alerts",
         [reads("10:00", AIR + "voc_index", 260)],
     ),
+    "CO2 is high but not severe": lambda: (
+        "a_crossed_limit_always_alerts",
+        [reads("10:00", AIR + "carbon_dioxide", 1300)],
+    ),
     "the phone has no internet": lambda: (
         "a_crossed_limit_always_alerts",
         [

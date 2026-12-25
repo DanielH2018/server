@@ -58,7 +58,7 @@ views:
             unit: ppm
             min: 400
             max: 2500
-            # Mirrors the alert tiers: green to the moderate band, yellow up to severe, red past it.
+            # Mirrors thresholds.yaml: yellow from CO2 high, red from CO2 severe, which alerts.
             severity:
               green: 400
               yellow: 1000

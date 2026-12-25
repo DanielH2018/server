@@ -139,10 +139,10 @@
         {{ fan_control_temperature(states('sensor.bedroom_airgradient_one_temperature'),
              states('sensor.aqara_fp300_temperature')) }}
 
-# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert and the
-# air purifier. Its name is the threshold's plus " held", which is how the shared template finds the
-# threshold. `delay_on` is how long a reading must stay past the bound before the alert, and
-# `delay_off` how long it must stay clear before the recovery.
+# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert, the air
+# purifier and the window advice. Its name is the threshold's plus " held", which is how the shared
+# template finds the threshold. `delay_on` is how long a reading must stay past the bound before the
+# alert, and `delay_off` how long it must stay clear before the recovery.
 # Each delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.
 # DECIDED: the hold is here, not a `for:` on the alert's trigger. A threshold sensor starts over at
 # every HA start and source dropout, and can go unknown -> on before any trigger is armed. This
