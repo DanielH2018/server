@@ -264,6 +264,20 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             push("10:12", HOT, "Bedroom temp is 95"),
         ],
     ),
+    "the phone comes home before the occupancy alarm's wait is over": lambda: (
+        "someone_in_an_empty_house_raises_an_alarm",
+        [
+            *DAYS["someone_in_an_empty_house_raises_an_alarm"][0],
+            reads("12:03", TRACKER, "home"),
+        ],
+    ),
+    "the room empties before the occupancy alarm's wait is over": lambda: (
+        "someone_in_an_empty_house_raises_an_alarm",
+        [
+            *DAYS["someone_in_an_empty_house_raises_an_alarm"][0],
+            reads("12:03", PRESENCE, "off"),
+        ],
+    ),
     "VOC is high but not severe": lambda: (
         "a_crossed_limit_always_alerts",
         [reads("10:00", AIR + "voc_index", 260)],

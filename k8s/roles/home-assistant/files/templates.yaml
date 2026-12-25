@@ -280,8 +280,17 @@
                and not is_state('binary_sensor.window_sensor_contact', 'on'),
              this.state == 'on') }}
 
-# On once the FP300 has seen someone for 30 s; it keeps its state while the FP300 is unavailable, so
-# automation.bedroom_unexpected_occupancy also sees a presence that began during an FP300 outage.
+# The three steps of automation.bedroom_unexpected_occupancy.
+#   presence held       -> the FP300 has seen someone for 30 s. It keeps its state while the FP300 is
+#                          unavailable, so a presence that began during an FP300 outage counts too.
+#   presence while away -> that presence began once the phone had been away for 5 min. It ends when the
+#                          room empties or the phone comes home.
+#   occupied while away -> the 5-min wait before the alert.
+# The wait is a `delay_on` on the last one. HA restores "presence while away" at a start, so a restart
+# during the wait starts the 5 min again.
+# HA resets `last_changed` at a start, so a presence first seen in the 5 min after one does not count.
+# That is on purpose: HA is killed at every restart and can restore an "away" up to 15 min old, which
+# would raise a break-in alarm on someone who just came home.
 - binary_sensor:
     - name: "Bedroom presence held"
       unique_id: bedroom_presence_held
@@ -289,6 +298,17 @@
       state: >-
         {% from 'diagnostics.jinja' import on_or_held %}
         {{ on_or_held(states('binary_sensor.aqara_fp300_presence'), this.state == 'on') }}
+    - name: "Bedroom presence while away"
+      unique_id: bedroom_presence_while_away
+      state: >-
+        {% from 'diagnostics.jinja' import presence_while_away %}
+        {{ presence_while_away(is_state('binary_sensor.bedroom_presence_held', 'on'), states('person.daniel'),
+             (states.binary_sensor.bedroom_presence_held.last_changed - states.person.daniel.last_changed).total_seconds(),
+             this.state == 'on') }}
+    - name: "Bedroom occupied while away"
+      unique_id: bedroom_occupied_while_away
+      delay_on: "00:05:00"
+      state: "{{ is_state('binary_sensor.bedroom_presence_while_away', 'on') }}"
 
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).

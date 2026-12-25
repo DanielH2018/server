@@ -48,20 +48,17 @@ def leaving_home_turns_things_off(trace: Trace) -> Iterator[Finding]:
 
 @rule("bedroom_unexpected_occupancy's description")
 def someone_in_an_empty_house_raises_an_alarm(trace: Trace) -> Iterator[Finding]:
-    """Presence in the bedroom while the person is away sends an alert within two minutes."""
-    edges = [s for s in sensed(trace) if s.start > trace.start and s.seconds > 40]
+    """Presence in the bedroom for six minutes while the person is away sends an alert."""
     quiet = [*later(trace.down(), 6 * MINUTE), *trace.fault("offline:internet")]
-    for span in edges:
-        inside = [
-            a
-            for a in away(trace)
-            if a.start + 6 * MINUTE < span.start < a.end - 2 * MINUTE
-        ]
-        if not inside or overlap([Span(span.start, span.start + 2 * MINUTE)], quiet):
+    for span in sensed(trace):
+        wait = Span(span.start, span.start + 6 * MINUTE)
+        if span.start <= trace.start or span.end < wait.end or overlap([wait], quiet):
             continue
-        if not pushed(
-            trace, "unexpected_occupancy", span.start, span.start + 2 * MINUTE
+        if not any(
+            a.start + 6 * MINUTE < wait.start and wait.end < a.end for a in away(trace)
         ):
+            continue
+        if not pushed(trace, "unexpected_occupancy", wait.start, wait.end):
             yield span.start, "presence in the empty house raised no alarm"
 
 

@@ -145,15 +145,27 @@ that reports rather than actuates.
   add `sensor.ups_energy` directly as **Grid consumption**; if a whole-home meter is ever added, put
   THAT on grid and demote the UPS to an individual device.
 - **Unexpected-occupancy tripwire (since 2026-06-18).** `automation.bedroom_unexpected_occupancy` —
-  `binary_sensor.bedroom_presence_held` turns on, 30 s after the FP300 first sees someone, while
-  `person.daniel` is away (not home/unknown/unavailable)
-  **and** has been away >5 min → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
-  Edge-triggered so a GPS glitch while you're physically present can't fire it (presence already on);
-  the held sensor keeps its state through an FP300 outage, so a presence that began during one alarms
-  30 s after the FP300 returns. The >5-min guard filters brief away-glitches. It also keeps the alert
-  quiet for 5 min after a Home Assistant start, because a restart can restore an "away" up to 15 min
-  old and would raise the alarm on someone who just came home; the fan is off while away (no airflow false-positive).
-  Pure logic over two trusted sensors — pairs with the home/away work.
+  the bedroom has been occupied for 5 minutes while `person.daniel` is away (not
+  home/unknown/unavailable) → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
+  The operator chose the 5-minute wait on 2026-12-25: wait, then check again before alerting. Three
+  template sensors in `files/templates.yaml` hold the logic, and the automation triggers on the last.
+    - **`binary_sensor.bedroom_presence_held`** turns on 30 s after the FP300 first sees someone. It keeps
+      its state through an FP300 outage, so a presence that began during one counts from the FP300's return.
+    - **`binary_sensor.bedroom_presence_while_away`** turns on when that presence begins with the phone
+      already away for over 5 min (the `presence_while_away` macro). So neither a brief away-glitch nor a
+      glitch while you are in the room can start it. It turns off when the room empties or the phone comes
+      home.
+    - **`binary_sensor.bedroom_occupied_while_away`** turns on once the one before it has been on for
+      5 minutes (`delay_on`).
+    - **A phone that comes home, or a room that empties, during the wait sends nothing.** If someone comes
+      back into the room, the wait starts over. The FP300 holds a presence for 60 s after it loses someone
+      (`absence_delay_timer`), so a shorter flicker never reaches Home Assistant.
+    - **A Home Assistant restart during the wait starts the 5 minutes again**, because Home Assistant
+      restores the second sensor and the third evaluates at every start. A restart after the alert does not
+      send it again.
+    - **A presence first seen in the 5 minutes after a start sends nothing.** A restart can restore an
+      "away" up to 15 min old and would raise the alarm on someone who just came home.
+    - The fan is off while away, so its airflow does not hold the FP300 on.
 - **Sensor-offline alerts (since 2026-06-18).** `bedroom_sensor_offline_alert` (files/automations/alerts.yaml,
   a structural twin of the threshold engine) fires when a
   bedroom-automation dependency goes `unavailable` for 5 min, with a coalescing-tag recovery notice.

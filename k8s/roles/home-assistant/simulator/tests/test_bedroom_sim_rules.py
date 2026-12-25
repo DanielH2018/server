@@ -144,7 +144,7 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
     ),
     "someone_in_an_empty_house_raises_an_alarm": (
         [reads("11:00", TRACKER, "not_home"), reads("12:00", PRESENCE, "on")],
-        [push("12:00:31", "unexpected_occupancy", "Motion")],
+        [push("12:05:30", "unexpected_occupancy", "Motion")],
         [],
     ),
     "a_crossed_limit_always_alerts": (

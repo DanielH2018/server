@@ -340,25 +340,16 @@
               data:
                 notification_id: bedroom_away
 
-# Triggers on the EDGE so a GPS glitch while present cannot fire it. The away guard requires >5 min
-# not-home, so a brief glitch cannot alarm.
-# HA resets `last_changed` at a start, so a presence first seen in the 5 min after one does not alarm.
-# That is on purpose: HA is killed at every restart and can restore an "away" up to 15 min old, which
-# would raise a break-in alarm on someone who just came home.
+# The trigger sensor in templates.yaml holds the away guard and the 5-min wait.
 # watch + pierce: a security event reaches you even in DND.
 - id: bedroom_unexpected_occupancy
   alias: Bedroom unexpected occupancy
-  description: Alert (watch + pierce) when the bedroom is occupied while you're away.
+  description: Alert (watch + pierce) when the bedroom has been occupied for 5 min while you're away.
   mode: single
   trigger:
     - platform: state
-      entity_id: binary_sensor.bedroom_presence_held
+      entity_id: binary_sensor.bedroom_occupied_while_away
       to: "on"
-  condition:
-    - condition: template
-      value_template: >-
-        {{ states('person.daniel') not in ['home', 'unknown', 'unavailable']
-           and (now() - states.person.daniel.last_changed).total_seconds() > 300 }}
   action:
     - service: script.bedroom_notify
       data:
