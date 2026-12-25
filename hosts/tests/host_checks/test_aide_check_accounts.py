@@ -309,6 +309,7 @@ def test_an_advance_keeps_copies_of_the_files_as_the_scan_began(tmp_path):
     assert sorted(p.name for p in accounts.iterdir()) == [
         "group",
         "gshadow",
+        "manifest.json",
         "passwd",
         "shadow",
     ]
