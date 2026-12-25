@@ -871,7 +871,7 @@ against the volume's default target.
 
 **Scheduled since 2026-08-19; nightly and rotating since 2026-08-20.**
 The CronJob `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`,
-script `longhorn-restore-drill.sh.j2`) is scheduled for 04:10 UTC every night, running since
+script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night, running since
 H2.3e, in place of the root cron and `/usr/local/bin/longhorn-restore-drill.sh` that ran it until
 H2.3d. Each run restores the
 newest backup of ONE volume into a throwaway volume,
@@ -881,10 +881,10 @@ a pinned backup ID dies the day retention deletes it.
 
 **Which volume rotates.** Candidates are every volume carrying a
 `recurring-job-group.longhorn.io/*` label other than `no-backup` — the same selector check 4 uses,
-and the only one that cannot drift from what the RecurringJobs really select. Each night the
-least-recently-*attempted* candidate is drilled, so a full cycle takes one night per candidate.
+and the only one that cannot drift from what the RecurringJobs really select. Each run drills
+the least-recently-*attempted* candidate, so a full cycle takes one night per two candidates.
 The drill writes the candidates to the `candidates` key of the ConfigMap
-`longhorn-restore-drill-stamps`, one per line, so counting that key's lines gives the cycle length
+`longhorn-restore-drill-stamps`, one per line, so half that key's line count is the cycle length
 in nights. Ordering by attempt rather than by success
 is deliberate: a volume that fails every drill would otherwise stay the least-recently succeeded
 forever, be picked every night, and starve every other candidate.
@@ -958,7 +958,7 @@ coverage window passes instead of skipping it. Check 8 also pages at once when t
 list is non-empty and no candidate has a seen entry, because that means the drill's state did
 not persist.
 
-What is still not covered: each night proves one volume, so at any moment the fleet-wide claim is
+What is still not covered: each night proves two volumes, so at any moment the fleet-wide claim is
 "every volume restored within the last cycle," not "every volume restores right now." A full-cluster restore is also still rationed: at 16 MiB blocks
 (set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until
 recreated. Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)

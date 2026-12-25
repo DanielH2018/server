@@ -30,8 +30,9 @@ and the *Mode* bullet below says why.
 ## What the drill is and what it writes (the autonomous-role contract)
 
 The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
-`templates/longhorn-restore-drill.sh.j2` at 04:10 UTC. It restores the newest backup of ONE
-volume into a NEW volume, checks the data in a throwaway pod, and tears everything down.
+`templates/longhorn-restore-drill.sh.j2` at 02:10 and 04:10 UTC. Each run restores the newest
+backup of ONE volume into a NEW volume, checks the data in a throwaway pod, and tears everything
+down.
 
 - **Scope.** It creates and deletes only objects named `restore-drill-<pvc>`, sweeps older
   leftovers, and patches the stamp ConfigMap. It never touches the live volume.
