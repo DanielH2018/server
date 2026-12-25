@@ -17,19 +17,6 @@
 # The checks, and every incident that shaped one of their thresholds, are documented in
 # longhorn_backup_health_logic.py rather than here.
 #
-# DECIDED: a host cron, not a monitor-bridge check (#3287). The bridge is an in-cluster pod on
-# daniel-box, and checks 9-10 have an in-cluster path: Alloy ships daniel-box's /var/log/syslog
-# to loki-homelab, where the status lines check 9 matches are queryable,
-# and /etc/cron.d is reachable over a hostPath. What a fold would cost:
-#   - Checks 1-8 read Longhorn CRs through kubectl. The bridge has no ServiceAccount or RBAC and
-#     never calls the Kubernetes API, so a fold adds a cluster-read grant to the alerting pod and
-#     a stdlib API client.
-#   - Check 9 on LogQL adds Alloy and Loki to the evidence path, and the bridge's Loki gate would
-#     suppress it during a Loki outage.
-#   - This script's hc-ping is the backup plane's off-site channel, independent of the bridge. A
-#     bridge outage would blind backup monitoring too.
-# The reader and logic module would move and be rewritten rather than shrink. Revisit if the bridge gains Kubernetes API access for another check.
-#
 # The textfile write and the boot-grace test come from /usr/lib/homelab/homelab-check-lib.sh, which
 # the check-lib component ships.
 #
@@ -50,6 +37,9 @@
 # cron period. `k3s kubectl` calls against the local API server return in well under a
 # second in practice, and 30s is a timeout for a wedged cluster, not an expected duration. The margin is 50s, so one more kubectl call fits
 # before one needs a shorter deadline or a longer cron period.
+#
+# DECIDED: a host cron, not a monitor-bridge check (#3287). This script's hc-ping is the backup
+# plane's off-site channel, and it still reports during a monitor-bridge outage.
 set -uo pipefail
 
 for arg in "$@"; do

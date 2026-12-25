@@ -2,10 +2,6 @@
 # them to loki-homelab. rsyslog.service itself stays masked, because journald is the Pi's log of
 # record. Only daniel-pi lists this component.
 #
-# - **Why rsyslog.** The Pi's 452 MB hold about 440 MB of anonymous memory before any page cache,
-#   so a resident agent costs SD-card reads. Ubuntu's rsyslog is on the image already.
-#   syslog-ng, the one archive forwarder with an HTTP output, conflicts with rsyslog, and the
-#   updater installs with --no-remove.
 # - **One source.** /var/log/pi-health/*.log, as
 #   `{job="syslog", machine="daniel-pi", filename="<path>"}`. The `job` and `machine` values render
 #   from `loki_streams` in estate/vars.yml.

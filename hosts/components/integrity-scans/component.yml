@@ -6,20 +6,16 @@
 #
 # What the component leaves to bootstrap: hosts/bootstrap-host.sh step 7 runs the first baseline,
 # `rkhunter --propupd`, once on a host whose package ships the timer, guarded by the file it
-# creates. DECIDED: bootstrap, never a `ConditionPathExists=!` oneshot in this package.
-# Bootstrap refuses a missing database on a host whose rkhunter log survives, unless its own
-# `.pending` marker shows the log is its unfinished first init; that case needs `--rebaseline`.
+# creates. Bootstrap refuses a missing database on a host whose rkhunter log survives, unless its
+# own `.pending` marker shows the log is its unfinished first init; that case needs `--rebaseline`.
 #
-# DECIDED: no `rkhunter --update` (#6964). The package keeps Debian's no-download posture:
-# the distribution's /etc/rkhunter.conf sets `UPDATE_MIRRORS=0`, `MIRRORS_MODE=1` and
-# `WEB_CMD="/bin/false"`, which rkhunter 1.4.6 rejects as a relative pathname, so an update can
-# only fail. Setting a working `WEB_CMD` would let rkhunter fetch as root on every host.
-#
-# DECIDED: a dpkg run that changed only homelab-* packages keeps rkhunter's baseline (#8650).
-# rkhunter 1.4.6 records the properties of the commands its PROP_FILE_LIST names, found in its
-# default BINDIR, and of USER_FILEPROP_FILES_DIRS, which no config sets. No host package ships
-# such a file (hosts/tests/host_checks/test_rkhunter_propupd.py holds the census). A change to any other
-# package's stanza in dpkg's status, or to rkhunter's config, still refreshes in full.
+# DECIDED: bootstrap, never a `ConditionPathExists=!` oneshot in this package. A oneshot would turn
+# a deleted database into a fresh, trusted one.
+# DECIDED: no `rkhunter --update` (#6964). The package keeps Debian's no-download posture, because a
+# working `WEB_CMD` would let rkhunter fetch as root on every host.
+# DECIDED: a dpkg run that changed only homelab-* packages keeps rkhunter's baseline, because no
+# host package ships a file rkhunter records. A change to any other package, or to rkhunter's
+# config, still refreshes in full.
 defaults:
   integrity_scans_host_lib_dir: /usr/lib/homelab
   # rkhunter reads PermitRootLogin from the main sshd_config only, never its Include; list the hosts

@@ -35,11 +35,6 @@
 #   carries them for a rebuild. Step 4 also removes rsyslog's text logs, and step 7 removes the
 #   report aideinit leaves at /var/log/aide/aide.log. Audit rotations need no step, because
 #   auditd's cap below is in place before a rebuilt Pi has any to spare.
-# - An apt preferences pin for log2ram. A pin that blocks the upgrade either names the installed
-#   version, so it moves the package on the next apt run once the two drift, or blocks every
-#   version, which refuses bootstrap's install. The hold unit below holds it instead.
-# - A check that log2ram.conf's JOURNALD_AWARE lines agree: a test in
-#   hosts/lib/tests/host_baselines/test_pi_tuning_component.py keeps the packaged log2ram copy honest instead.
 depends:
   - zram-tools
   - watchdog
@@ -49,35 +44,24 @@ depends:
 units:
   log2ram.service: {policy: manual}
 enable:
+  # docs/hosts/pi-host-tuning-record.md has the steps of a planned log2ram upgrade.
   # DECIDED: log2ram stays held, and lifts only for a planned upgrade that ends in a reboot. The
-  # package's prerm unmounts /var/log on upgrade and its postinst waits for a reboot, so an
-  # unplanned upgrade leaves every log write on the SD card until the weekly reboot.
-  # docs/hosts/pi-host-tuning-record.md has the planned-upgrade steps.
+  # package's prerm unmounts /var/log and its postinst waits for a reboot, so an unplanned upgrade
+  # leaves every log write on the SD card until the weekly reboot.
   homelab-log2ram-hold.service: multi-user.target
   homelab-log2ram-hold.timer: timers.target
   homelab-kernel-upgrade.timer: timers.target
 files:
-  # DECIDED: the patched copy drops `--sparse`, never `--inplace` and never USE_RSYNC=false.
-  # Log2Ram ships both syncs as `rsync -aXv --sparse --inplace --no-whole-file
-  # --delete-after`, and that pair corrupts files whose content ends in NUL bytes: `--sparse`
-  # seeks over a run of NULs in the source, and `--inplace` makes the destination the live file,
-  # so whatever the previous file left at those offsets survives. Rotated .gz files then fail
-  # `gzip -t` while their CRC32 matches, because the gzip ISIZE field's trailing NULs carry stale
-  # bytes. Dropping `--sparse`
-  # alone made the transfer byte-identical under rsync 3.2.7, the Pi's version. Dropping
-  # `--inplace` instead writes a full temp copy of /var/log on every sync. USE_RSYNC=false takes
-  # the `cp -rfup --sparse=always` fallback, which has no `--delete`, so files deleted from the
-  # tmpfs would return at boot into the 128 MB /var/log. The cost this choice carries: every hole
-  # in a journald archive lands on the SD card as real zeros, which 60-homelab-pi.conf bounds
-  # with SystemMaxFiles=. Log2Ram 1.7.2 is the installed version. The script stays at
-  # /usr/lib/homelab/log2ram because the log2ram package owns /usr/bin/log2ram, and a
-  # package shipping an owned path makes dpkg refuse the unpack. vendor/log2ram-1.7.2 is the
-  # upstream script; test_pi_tuning_component.py holds the difference between the two to the two
-  # `--sparse` words. An `apt upgrade` of log2ram rewrites the upstream copy and not this one, so
-  # a new upstream version needs a new vendored file and a re-diff.
   # The SOPS export. The Pi's other dotfiles stay as it holds them; a rebuilt Pi gets Ubuntu's
   # own ~/.bashrc and no ~/.gitconfig.
   - {src: templates/homelab-profile.sh, dst: /etc/profile.d/homelab.sh}
+  # The script sits at /usr/lib/homelab/log2ram because the log2ram package owns /usr/bin/log2ram,
+  # and dpkg refuses a package that ships an owned path. An upgrade of log2ram does not touch this
+  # copy, so a new upstream version needs a new vendored file and a re-diff. The copy writes every
+  # hole in a journald archive to the SD card as zeros, which 60-homelab-pi.conf bounds.
+  # DECIDED: the patched copy drops `--sparse`, never `--inplace` and never USE_RSYNC=false.
+  # `--sparse` with `--inplace` leaves stale bytes where a file holds NULs, which corrupts rotated
+  # .gz files. Without `--inplace` a sync writes a full temp copy; the `cp` fallback never deletes.
   - {src: templates/log2ram, dst: /usr/lib/homelab/log2ram, mode: "0755"}
   - {src: units/homelab-log2ram-hold.service, dst: /usr/lib/systemd/system/homelab-log2ram-hold.service}
   - {src: units/homelab-log2ram-hold.timer, dst: /usr/lib/systemd/system/homelab-log2ram-hold.timer}

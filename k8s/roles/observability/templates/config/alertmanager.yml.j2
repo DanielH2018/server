@@ -167,11 +167,8 @@ inhibit_rules:
     target_matchers: ['requires="b2"']
   # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
   # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
-  # minute by which a pair in another rule group can lag it, so the source is cached before
-  # the target fires. `equal` keeps another check or another host's copy paging. This source is shadow on
-  # purpose, against the rule above: a shadow pair still has its other pager, and
-  # Alertmanager's inhibitor reads every alert whatever its route. A `shadow!="true"` source
-  # would let HostCheckOverdue page beside that pager for every paired check.
+  # evaluation interval by which a pair in another rule group can lag it, so the source is cached
+  # before the target fires. `equal` keeps another check or another host's copy paging.
   - source_matchers: ['alertname=~".+NotReporting"']
     target_matchers: ['alertname="HostCheckOverdue"']
     equal: [check, origin]

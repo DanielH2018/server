@@ -48,15 +48,10 @@ def host_config(
         # Hysteresis for the FETCH only, never the verdict: this counts cycles, while
         # SPEEDTEST_FLOOR_CONSECUTIVE counts RESULTS.
         SPEEDTEST_CONSECUTIVE=_int("SPEEDTEST_CONSECUTIVE"),
-        # Consecutive sub-floor RESULTS the floor arm needs before it pages. A test runs
-        # every 6h, so one slow result would hold the tile red for ~6h. Read from the API's own history (the fetch asks for this
-        # many rows), never from bridge cycles: 72 cycles re-reading one row prove nothing, while
-        # two results are two measurements. They are usually 6h apart and NOT necessarily so — a
-        # manual run writes into the same results table (the series carries `scheduled="false"`
-        # rows against unpinned servers), so one of the two slots can hold an operator's own
-        # test minutes after the scheduled one. 2 is the smallest value that rejects a
-        # single bad draw, and it caps the page's delay at one test interval. 1 pages on
-        # sight; the status and age arms are untouched by this knob and
-        # still page on the newest row alone.
+        # Consecutive sub-floor RESULTS the floor arm needs before it pages. Read from the API's own
+        # history, never from bridge cycles: 72 cycles re-reading one row prove nothing, while two
+        # results are two measurements. A manual run writes into the same results table, so it can
+        # fill a slot. 2 is the smallest value that rejects a single bad draw, and 1 pages on sight.
+        # The status and age arms ignore this setting and page on the newest row alone.
         SPEEDTEST_FLOOR_CONSECUTIVE=_int("SPEEDTEST_FLOOR_CONSECUTIVE"),
     )

@@ -145,19 +145,13 @@ sensor:
 # Copied (files/rest.yaml), not inline, because HA Jinja stays out of configuration.yaml.
 rest: !include rest.yaml
 
-# Recorder hygiene: history, logbook and energy load the recorder with defaults (SQLite, keep 10
-# days, record everything); this top-level recorder: block customizes it. Trim the
-# highest-churn, lowest-value entities so the DB stays lean — faster history queries + faster startup
-# recovery after the (benign) unclean-shutdown WAL replay. Chosen from the ACTUAL top-churn entities in
-# home-assistant_v2.db; none are needed for restore or any automation (those read LIVE state, not
-# history): sun.sun is recomputed on boot, pm0_3 is an unused fine-particle count (alerts + dashboard
-# use pm2_5/pm10), linkquality/last_seen are Zigbee diagnostics, as are the UPS load/voltage
-# readings. The DB's daily page churn drives B2 billable growth, since Longhorn ships changed
-# blocks, hence purge_keep_days 7.
-# Automations and scripts are excluded by ENTITY, and only the high-churn ones. An exclude drops every event whose data.entity_id matches, not only state history:
-# the excluded six record no `automation_triggered` / `script_started` event, so the historical
-# logbook cannot say which of them changed a light. Every other automation and script keeps that
-# attribution. A domain exclude would drop it for all of them.
+# Recorder: drops the highest-churn entities that no automation or restore reads, so the database
+# stays small. sun.sun is recomputed on boot, pm0_3 is an unused fine-particle count (alerts and the
+# dashboard use pm2_5/pm10), and linkquality/last_seen and the UPS load/voltage are diagnostics.
+# purge_keep_days is 7 because Longhorn ships every changed block of this volume to R2 daily.
+# Automations and scripts are excluded by ENTITY, and only the high-churn ones. An exclude drops
+# every event whose data.entity_id matches, not only state history, so the logbook cannot say which
+# of the excluded six changed a light. A domain exclude would drop that for all of them.
 recorder:
   purge_keep_days: 7
   exclude:

@@ -24,11 +24,7 @@
 # exists. A PUT with the same body is idempotent and resets the expiry to six months from now, so
 # a daily PUT turns a six-month lapse window into a one-day one.
 #
-# DECIDED: this script RECONCILES, where its sibling github-ruleset-drift.sh only alerts. The
-# ruleset is a setting a human changes on purpose, and reconciling it would undo that change with
-# no signal. The limit is not: the only way it changes without a human is by expiring, and
-# re-applying an expired setting is restoring the declared state, not overriding a decision. A
-# human who wants it off changes `github_interaction_limit` in defaults/main.yml — this
+# A human who wants the limit off changes `github_interaction_limit` in defaults/main.yml. This
 # script applies whatever that declares, and `none` disarms it by way of a DELETE.
 #
 # Authenticated through the deploy user's `gh auth token`, which carries the `repo` scope this
@@ -40,6 +36,10 @@
 # substitution (`-K <(...)`), because /proc is mounted without hidepid here.
 #
 # set -uo (not -euo): a failed curl must be captured + reported, not swallowed by an early exit.
+#
+# DECIDED: this script RECONCILES, where its sibling github-ruleset-drift.sh only alerts. A human
+# changes the ruleset on purpose, while the limit changes without one only by expiring, so
+# re-applying it overrides no decision.
 set -uo pipefail
 
 for arg in "$@"; do

@@ -1,8 +1,7 @@
 ---
-# DECIDED: a hand-written page lives in the directory of its nav section, and a moved page
-# keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`
-# whichever section lists it, because the docs-refresh cron and the hand-edit hook both key on
-# that directory. (ADR-0044)
+# DECIDED: a hand-written page lives in the directory of its nav section, and a moved page keeps its
+# old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the
+# docs-refresh cron and the hand-edit hook both key on that directory. (ADR-0044)
 site_name: Homelab Docs
 site_description: Reference and runbooks for the daniel-box / daniel-server / daniel-pi homelab
 docs_dir: docs

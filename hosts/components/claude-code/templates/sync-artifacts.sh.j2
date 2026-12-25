@@ -66,16 +66,11 @@ $(cat "${state_dir}/sync-artifacts-{{ peer.name }}.fails") failed run(s)" >&2
   report="${report:+$report; }{{ peer.name }} synced"
 else
   # DECIDED: every failure logs a line, and only the run that REACHES the threshold logs the
-  # `sync-artifacts:` outage line. A peer that is simply powered off is the common case, so the
-  # outage line is one journal line per outage that Loki keeps. The verdict recorded after the
-  # loop is the monitor.
+  # `sync-artifacts:` outage line, because a peer that is simply powered off is the common case.
   fails=$(( $(cat "${state_dir}/sync-artifacts-{{ peer.name }}.fails" 2>/dev/null || echo 0) + 1 ))
   echo "$fails" > "${state_dir}/sync-artifacts-{{ peer.name }}.fails"
   echo "{{ peer.name }} failed (consecutive run $fails)" >&2
-  # The threshold is claude_code_artifacts_sync_alert_after_failures in the role's defaults,
-  # which carries the reasoning for the number. Interpolated at its use site rather than held
-  # in a variable: the peer list can be empty, and an unused variable fails shellcheck in the
-  # rendered script.
+  # Not held in a variable: with no peers it would be unused, which shellcheck refuses.
   if [ "$fails" -eq {{ claude_code_artifacts_sync_alert_after_failures }} ]; then
     echo "sync-artifacts: {{ peer.name }} has failed $fails consecutive runs" >&2
   fi
@@ -90,14 +85,11 @@ else
 fi
 {% endfor %}
 
-# DECIDED: no file-age staleness check. rsync -a copies the peer's own mtimes and the peer prunes
-# at 30 days, so the newest file's age measures how often sessions on the peer write artifacts,
-# not whether this sync runs — a quiet week on daniel-server would page. A successful rsync
-# --delete leaves the mirror equal to the peer by construction, so the failure streak covers a
-# broken transport and the NotReporting deadline covers a timer that stopped running at all.
-#
 # The library is read this late so a host that lacks it still syncs. The override exists for the
 # tests, which must not write the live textfile directory.
+#
+# DECIDED: no file-age staleness check. rsync -a copies the peer's own mtimes, so the newest file's
+# age measures how often the peer writes artifacts, not whether this sync runs.
 verdict_ts=$(date +%s)
 
 # The journal line first, on every run, so `journalctl -t sync-artifacts` reads the outcome.

@@ -10,16 +10,17 @@
 # node's resolv.conf into a pod at creation, and no restart is forced, because restarting the
 # MetalLB speaker blacks out the ETP-Local VIPs it announces.
 #
+# 99-homelab-dns.yaml carries `manual:systemd-networkd.service`, because `netplan apply`
+# reconfigures the link an SSH session rides on. A change goes live at the next boot.
+#
+# ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py,
+# hosts/tests/host_config/test_node_resolv_order.py and
+# hosts/tests/host_config/test_netplan_dns_overrides.py.
+#
 # The Corefile reloads with SIGUSR1, which costs no gap. A new binary needs an exec, and
-# `homelab-tools` is a shared package that activates nothing. DECIDED: a CoreDNS bump goes live at
-# the unit's next start, which the weekly reboot bounds, rather than at a restart nothing would
-# gate on the forwarder answering. The running process keeps the old inode until then.
-#
-# 99-homelab-dns.yaml carries `manual:systemd-networkd.service`, because `netplan apply` reconfigures
-# the link an SSH session rides on. A change goes live at the next boot.
-#
-# ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py, hosts/tests/host_config/test_node_resolv_order.py
-# and hosts/tests/host_config/test_netplan_dns_overrides.py.
+# `homelab-tools` is a shared package that activates nothing.
+# DECIDED: a CoreDNS bump goes live at the unit's next start, which the weekly reboot bounds, rather
+# than at a restart nothing would gate on the forwarder answering.
 component: pi-resolver
 files:
   - {src: "component:templates/resolv.conf.j2", dst: /etc/resolv.conf}

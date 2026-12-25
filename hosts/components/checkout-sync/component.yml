@@ -1,7 +1,6 @@
 # The primary checkout's fast-forward, on each host whose package lists this component.
-# checkout-sync is the only process that fast-forwards the primary checkout. It takes the
-# git-tree lock, which daniel-box's deploy-ui panel reads. No other job takes it: the committing crons work in their own worktrees. A
-# fast-forward to a commit HEAD already contains does nothing.
+# checkout-sync is the only process that fast-forwards the primary checkout, and it takes the
+# git-tree lock. A fast-forward to a commit HEAD already contains does nothing.
 #
 # homelab-checkout-sync.timer starts homelab-checkout-sync.service every 10 minutes as sys_user in
 # /home/<sys_user>/server. hosts/lib/checkout_sync.py does the work, and its docstring lists the

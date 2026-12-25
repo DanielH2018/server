@@ -1,10 +1,10 @@
 # The host baseline on every host.
 #
-# Owners, from `dpkg -S` on the live Pi:
+# Owners, from `dpkg -S`:
 #
 # - /etc/sudoers.d/10-timestamp, /etc/audit/rules.d/hardening.rules,
 #   /etc/modules-load.d/wireguard.conf and /etc/systemd/coredump.conf.d/disable.conf are unowned, so
-#   they ship as files with the bytes the tasks wrote, and dpkg takes them over.
+#   they ship as files.
 # - /etc/modprobe.d/blacklist-rare-network.conf is a conffile of kmod, and /etc/issue is a conffile
 #   of base-files. dpkg refuses to unpack a path another package owns, so each takes the line arm.
 #   The first banner regexp also matches base-files' `Ubuntu <version>` line, so a rebuilt host
@@ -28,20 +28,16 @@
 # lxd-installer.socket installs the LXD snap as root for any member of the lxd group, which the
 # sys user is. LXD is not installed, so its drop-in, like apport's, keeps the socket from starting.
 #
-# DECIDED: no host runs fail2ban (2026-12-24). It found nothing to act on. A host that installed it
-# keeps the distro package, whose own jail.d would configure the unit at its next start, so the
-# drop-in's condition never holds. Delete the drop-in only once no host has the package: reconcile
-# restarts a unit that loses its drop-in.
+# unattended-upgrades is a Depends here. Its origin policy is the `unattended-upgrades`
+# component's. 53homelab-keep-conffiles sets `--force-confold` for every apt run on the host.
+# Without a force-conf option, unattended-upgrade skips any package whose conffile would prompt,
+# which includes base-files and kmod once the line arm edits theirs. The option keeps the edited
+# file. A caller's own `--force-confnew`, such as bootstrap's log2ram install, is still answered
+# without a prompt.
 #
-# Keep the sudoers file valid: a malformed drop-in locks sudo out. `visudo -cf` in
-# hosts/lib/tests/host_baselines/test_pi_host_hardening.py holds it under each visudo the runner has: classic
-# sudo's and sudo-rs's, which 26.04 selects. Any setting either one refuses stays out of the file.
-#
-# unattended-upgrades is a Depends here. Its origin policy is the `unattended-upgrades` component's.
-# 53homelab-keep-conffiles sets `--force-confold` for every apt run on the host. Without a force-conf
-# option, unattended-upgrade skips any package whose conffile would prompt, which includes base-files
-# and kmod once the line arm edits theirs. The option keeps the edited file. A caller's own
-# `--force-confnew`, such as bootstrap's log2ram install, is still answered without a prompt.
+# DECIDED: no host runs fail2ban, because it found nothing to act on. A host that installed it keeps
+# the package, whose own jail.d would configure the unit at its next start, so the drop-in's
+# condition never holds. Delete the drop-in only once no host has the package.
 depends:
   - auditd
   - debsums

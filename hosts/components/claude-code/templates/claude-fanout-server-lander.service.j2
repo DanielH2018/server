@@ -6,16 +6,11 @@ OnFailure={{ claude_code_sync_alert_unit }}
 
 [Service]
 Type=oneshot
-# The operator's user, because land.sh deploys: it decrypts secrets and runs Ansible with become.
-# The batches' PRs are this account's, and review records are read from its state directory on
-# daniel-server.
+# The operator's user, because the batches' PRs are this account's, and review records are read
+# from its state directory on daniel-server.
 User={{ sys_user }}
-# DECIDED: the operator's checkout, not `claude_code_rc_workdir`. On daniel-box that variable is
-# the agent's clone, which `claude` owns with mode 0750 and no group write. As `ubuntu`, git
-# refuses it ("dubious ownership"), and a scoped `safe.directory` would only move the
-# failure to the `git fetch` and `git worktree add` this command runs in its primary, which
-# need write access `ubuntu` lacks there. Widening that clone would also let the agent's tree
-# feed code to a process that runs as `ubuntu`. The operator's checkout is `ubuntu`'s own.
+# DECIDED: the operator's checkout, not `claude_code_rc_workdir`. That is the agent's clone
+# wherever claude_code_user is the agent, and {{ sys_user }} cannot write there, nor use git in it.
 WorkingDirectory={{ claude_code_operator_checkout }}
 Environment=HOME=/home/{{ sys_user }}
 Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
@@ -29,10 +24,8 @@ Environment=LAND_REQUIRE_AUTHOR={{ claude_code_fanout_server_lander_author }}
 # journald here stores notice and above; without SyslogLevel=notice the one line per candidate PR is
 # dropped.
 SyslogLevel=notice
-# DECIDED: KillMode=process. `land.sh --detach` forks each landing out of the caller's tree, but
-# `detach_fork.leave_unit_cgroup` moves it out of a USER-manager service only, and this is a
-# system unit. With the default control-group mode, systemd would kill every landing the moment
-# this oneshot exits, mid-merge or mid-deploy. `process` kills only the main process.
+# DECIDED: KillMode=process. `land.sh --detach` forks each landing out of the caller's tree, but not
+# out of a system unit's cgroup, so the default mode would kill it when this oneshot exits.
 KillMode=process
 # Room for two checkouts, each a `git worktree add` and a first `uv run` sync, and two starts.
 TimeoutStartSec=30min

@@ -1,4 +1,4 @@
-# The k3s log file, created at boot on a fresh host. A running host keeps what Ansible created.
+# The k3s log file, created at boot if it is missing.
 # The package never ships the log file itself, because dpkg would replace it. systemd opens the
 # file with `append:` at exec, so a missing one is created root-owned anyway; this entry gives it
 # syslog's group.

@@ -63,15 +63,12 @@ COMMANDS: dict[str, list[str]] = {
 }
 TIER1 = ("stat", "sha256", "matches")
 
-# DECIDED: the allowlist is deliberately minimal: the files #6323's sessions needed and the
-# operator named. To add a file, add an entry here plus a must-pass case and a
-# must-refuse neighbour case in tests/test_rootq.py. Each entry is a directory and a glob over
-# one file name, so `*` never crosses `/`, and the match runs on the resolved path. No script
-# calls an entry: the caller is a session's own read, which docs/claude/claude-tooling.md documents.
-# So an entry stays only while the hosts hold a file it matches that needs root to read.
-# /var/lib/gitops-deploy's files are not here, though the operator named them: sys_user owns
-# that directory, so the caller already reads them without root, and the ancestor-owner rule
-# below would refuse every path in it anyway.
+# Each entry is a directory and a glob over one file name, so `*` never crosses `/`, and a path that
+# resolves elsewhere is refused. A new entry needs a must-pass case and a must-refuse neighbour case
+# in tests/test_rootq.py.
+#
+# DECIDED: the allowlist is deliberately minimal: an entry stays only while the hosts hold a file
+# it matches that needs root to read.
 PATHS = (
     ("/etc/netplan", "*.yaml"),
     ("/etc/cron.d", "*"),
@@ -240,10 +237,8 @@ def config(
 ) -> tuple[str, str, frozenset[int]]:
     """The prefix the lists are rooted at, the command directory override and the owner uids."""
     # DECIDED: a test may root the lists under a scratch directory, replace the binaries and
-    # add an owner uid, and only when this is not root. Under sudo the euid is 0 and the
-    # environment is reset, so a caller can name none of them; as an ordinary user the
-    # override reaches nothing the user could not already read. tests/test_rootq.py holds the
-    # root case through the euid parameter.
+    # add an owner uid, and only when this is not root: an ordinary user's override reaches
+    # nothing that user could not already read.
     if (os.geteuid() if euid is None else euid) == 0:
         return "", "", frozenset({0})
     return (
@@ -540,11 +535,9 @@ def redact_words(line: str, words: frozenset[str], keyword_first: bool) -> str:
     return "".join(out) + ("# <comment>" if hash_ else "")
 
 
-# DECIDED: nft, ufw and sshd -T print in a grammar their own program defines, so a token is
-# kept only when it is a keyword of that grammar, an address, a port, an interface name or
-# another class above. sshd's option names are fixed by sshd, and none takes a secret, so its
-# values are judged by shape rather than by CREDENTIAL_KEY, which would hide
-# `passwordauthentication no`, the line a session most often needs.
+# DECIDED: nft, ufw and sshd -T print in a grammar their own program defines, so a token is kept
+# only when it is a keyword of that grammar or another class above. sshd's values are judged by
+# shape, because CREDENTIAL_KEY would hide `passwordauthentication no`.
 _STRUCTURED = {
     "nft": (NFT_WORDS, False),
     "ufw": (UFW_WORDS, False),
