@@ -75,7 +75,7 @@ ROUTED = [
     ),
     ("container-checks.yaml", 4, set()),
     ("edge.yaml", 7, {"CertExpiringSoon"}),
-    ("extra-probes.yaml", 5, {"ExtraProbeFailedCritical"}),
+    ("extra-probes.yaml", 4, {"ExtraProbeFailedCritical"}),
     ("flux.yaml", 5, {"FluxControllerDown"}),
     (
         "host-checks.yaml",
@@ -91,7 +91,7 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        39,
+        37,
         {
             "HostDiskFull",
             "UPSOnBattery",
@@ -235,7 +235,7 @@ EXPECTED_CHECKS = {
 PAGING = {
     "warning": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "warning",
             "service": "valheim",
         },
@@ -243,7 +243,7 @@ PAGING = {
     ),
     "critical": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "critical",
             "service": "valheim",
         },
