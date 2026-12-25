@@ -304,6 +304,14 @@ DOTFILES_ROWS = [
         )
         for d in (DOTFILES_CI, DOTFILES_UV)
     ),
+    *(
+        Row(f"dotfiles-{d.manager}-{field}", d, "digest", field, value)
+        for d in (DOTFILES_CI, DOTFILES_UV)
+        for field, value in (
+            ("updateNotScheduled", False),
+            ("rebaseWhen", "conflicted"),
+        )
+    ),
     Row(
         "dotfiles-rule-before-the-actions-rule-splits-the-pins",
         DOTFILES_CI,
