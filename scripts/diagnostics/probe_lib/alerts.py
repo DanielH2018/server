@@ -82,7 +82,7 @@ def keep_series(
 
     `check` is a substring of the alert name or its `service`; `pi_jobs` is None without
     `--pi`, else the Pi's scrape jobs. A Pi alert carries one of those jobs, or names the Pi
-    as its `service` (PiHostDown, the Pi's heartbeat rules).
+    as its `service` (PiMemoryLow, the Pi's heartbeat rules).
     """
     if check:
         needle = check.lower()

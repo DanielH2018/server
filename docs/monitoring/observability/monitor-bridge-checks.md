@@ -542,7 +542,7 @@ and cgroup pairs to the inventory, and
 selectors to the series the writer emits. The reasoning behind each rule (the `up == 1` start of
 every missing-data arm, the per-host copies, the `unless on ()` that lets mains loss outrank the
 UPS runway arms) is in `k8s/roles/observability/files/rules/hosts.yaml`.
-Pi Pressure (M6 batch B8) retired into `PiLoadHigh`, `PiMemoryLow`, `PiDiskFull`,
+Pi Pressure (M6 batch B8) retired into `PiMemoryLow`, `PiDiskFull`,
 `PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`. Its row,
 tile, check body, verdicts, `PI_*` keys and push token are gone, and the 14 hand-written Kuma
 probe tiles retired into the `extra-probes` group beside it. The read-only arm (#2668) has no

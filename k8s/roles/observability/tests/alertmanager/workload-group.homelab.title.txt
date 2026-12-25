@@ -1,0 +1,1 @@
+[FIRING:2] K8sDeploymentZeroAvailable, K8sDeploymentReplicasUnavailable (sonarr, radarr)

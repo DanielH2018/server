@@ -356,18 +356,26 @@ walks the tree with inheritance.
 daniel-pi's warnings share one message, grouped by `service`. After the first notice, that group
 sends at most one message per `pi_pace`, new alerts and resolved notices included. When the Pi is
 short of memory its alerts clear and fire again within minutes, and each change was a message.
-`PiHostDown` keeps a group of its own at the same pace, so its first notice never waits for the
-shared group. The Pi's critical alerts keep the root
-pace. No message announces an alert that fires and clears between two of those messages.
+The Pi's critical alerts keep the root pace. No message announces an alert that fires and clears between two of those messages.
 `probe.py alerts` still lists it.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
 holds the pace.
+
+The five warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
+whatever the workload: `ContainerRestartLoop`, `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
+`K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
+several of them on many workloads.
+`tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
+holds the group. `FluxNotReady` sends at most one message per 30 minutes after its first, because
+the Kustomizations behind one stalled one clear one at a time.
 
 ## A warning waits 15 minutes before its first message, and only a firing critical mentions
 
 A new group of warnings waits 15 minutes before its first Discord message, so a warning that
 clears inside that time posts nothing, neither the alert nor its resolved notice. A critical keeps
-the root `group_wait`, and so does `PiHostDown`. A warning that joins a group already open goes
+the root `group_wait`, with one exception: `IngressProbeFailedCritical` waits two minutes longer, so
+a probe that recovers in that time posts nothing. The wait is Alertmanager's and not the rule's
+`for:`, because the deploy soak takes its length from the longest such `for:`. A warning that joins a group already open goes
 out at that group's next flush, one `group_interval` later at most. Its resolved notice is as
 fast as any other.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
