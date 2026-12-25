@@ -1,14 +1,13 @@
 """The two Secrets the LAPI pod reads."""
 
-from renderer.builders.payload import opaque_secret, payload, role_file
+from renderer.builders.payload import opaque_secret, role_file
 from renderer.builders.role import Context, Manifest
 
 
 def config_secret(ctx: Context) -> Manifest:
     """`crowdsec-config`: the engine's seed files.
 
-    A Secret because `discord.yaml` embeds the webhook URL and the MapQuest key. The traefik
-    and authelia Secrets read the same whitelist files from `files/`.
+    The traefik and authelia Secrets read the same whitelist files from `files/`.
 
     CrowdSec merges `config.yaml.local` over `config.yaml`. Every machine is added inside
     the pod, by `lapi-register` or the entrypoint, so no caller needs `POST /v1/watchers`
@@ -34,7 +33,6 @@ def config_secret(ctx: Context) -> Manifest:
             "trusted-remote-whitelist.yaml": (
                 role_file(ctx, "files/crowdsec-trusted-remote-whitelist.yaml") + "\n"
             ),
-            "discord.yaml": payload(ctx, "config/crowdsec-discord.yaml.j2"),
         },
     )
 

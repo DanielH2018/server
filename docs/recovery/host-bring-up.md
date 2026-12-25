@@ -48,9 +48,9 @@ Clone it to **`/home/<user>/server`, as the user named by `sys_user`** (`ubuntu`
 systemd units, such as the secret-rotation crons and AIDE's local config. A repo cloned elsewhere, or owned by a
 differently named user, breaks those with no clear error.
 
-Secrets are committed **encrypted** (SOPS/age), so the clone already contains
-`secrets/secrets.yml` — there is no separate secrets-copy step. A new host never decrypts
-that file; §5 below gives it a SOPS file of its own.
+Secrets are committed **encrypted** (SOPS/age), one file each under `secrets/values/`, so the
+clone already contains them and there is no separate secrets-copy step. A new host decrypts only
+the ones its package names; §5 below gives it a key for those.
 
 ## 3. Install uv
 
@@ -81,13 +81,12 @@ touching SOPS:
 
 ## 5. Onboard the host to SOPS
 
-A new host decrypts only its own file, `secrets/hosts/<host>.sops.yaml`, with the key
-`hosts/bootstrap-host.sh` creates at its step 3. It never becomes a recipient of
-`secrets/secrets.yml` or the cluster files, because any recipient of a file decrypts all of it.
+A new host decrypts only the secrets its package names, with the key `hosts/bootstrap-host.sh`
+creates at its step 3. That key becomes a recipient of those secrets' files and of no other.
 Follow steps 2 to 4 of *Adding a host* in
 [`docs/deploy/host-packages.md`](../deploy/host-packages.md#adding-a-host).
 
-A rebuilt daniel-box is the one host that does join those files. *Re-keying a rebuilt
+A rebuilt daniel-box is the one host whose key joins every file. *Re-keying a rebuilt
 daniel-box*, under *The age keys* in
 [`docs/recovery/break-glass.md`](break-glass.md#re-keying-a-rebuilt-daniel-box), has its steps.
 

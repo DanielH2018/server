@@ -125,14 +125,10 @@ def test_a_flux_owned_tag_with_role_is_clean(out, tmp_path):
     services = _services(tmp_path, "  - name: littlelink\n")
     assert cluster_mod.select_tags(["littlelink"], services) == ["littlelink"]
     assert k8s_tags(services) == {"littlelink"}
-    # A fixture cluster file, so the bundle copies fake ciphertext rather than the tree's.
-    dotenv = tmp_path / "cluster-vars"
-    dotenv.write_text("x=ENC[AES256_GCM,data:eA==,type:str]\n")
     code = homelab_render.cluster(
         out,
         ["littlelink"],
         None,
-        cluster_file=dotenv,
     )
     assert code == RENDER_OK
     assert (out / "cluster" / "littlelink" / "deployment.yaml").is_file()

@@ -4,8 +4,8 @@
 default resolved through `resolve_vars` can call them. Each reads `role_path`, the directory
 of the role being rendered, from the context. A test that renders a copy of a role sets
 `role_path` to the copy, and every lookup then reads the copy. A static reader that resolves
-a call without rendering it calls `role_file_path` or `repo_file_path`. A builder that needs
-`cluster-vars.source` finds it with `cluster_vars_source_path`.
+a call without rendering it calls `role_file_path` or `repo_file_path`. A builder that reads
+the secrets' ciphertext finds it with `secrets_dir_of`.
 
 Typical usage example, in a template:
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from jinja2 import UndefinedError, pass_context
 from jinja2.runtime import Context
 from jinja2.utils import missing
-from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, REPO
+from lib.repo_paths import K8S_ROLES, REPO, SECRETS
 
 _ROLES_DEPTH = len(K8S_ROLES.relative_to(REPO).parts)
 
@@ -34,9 +34,9 @@ def repo_file_path(role_path: Path, path: str | Path) -> Path:
     return role_path.parents[_ROLES_DEPTH] / path
 
 
-def cluster_vars_source_path(role_path: Path) -> Path:
-    """`cluster-vars.source` in the repository holding the role at `role_path`."""
-    return repo_file_path(role_path, CLUSTER_VARS_SOURCE.relative_to(REPO))
+def secrets_dir_of(role_path: Path) -> Path:
+    """`secrets/` in the repository holding the role at `role_path`."""
+    return repo_file_path(role_path, SECRETS.relative_to(REPO))
 
 
 @pass_context

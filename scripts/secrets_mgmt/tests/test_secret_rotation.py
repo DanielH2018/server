@@ -144,7 +144,7 @@ def _record_args(key: str, last_rotated: str):
 
 
 def test_record_moves_the_date_backward_and_saves(capsys):
-    """The rename carry-over replaces a fresher date with the true older one.
+    """An app-side date replaces a fresher one the registry guessed.
 
     `advance_last_rotated` may only clear an overdue; this must be allowed to create one,
     or a renamed credential keeps the day `sync` added its new name.
@@ -159,26 +159,6 @@ def test_record_moves_the_date_backward_and_saves(capsys):
     assert (
         "record: tok last_rotated 2026-08-01 -> 2026-01-15" in capsys.readouterr().out
     )
-
-
-def test_record_moves_a_renamed_row_to_its_new_name(capsys):
-    """A RENAMED_FROM target the registry lacks takes over its source's row, tier and all.
-
-    Whether or not a `sync` already added the new name: the source row carries the
-    operator's tier override, so it is the one that survives.
-    """
-    reg = _plain(("kopia_b2_key_id", "pinned", "2026-05-29"))
-    reg["entries"]["kopia_b2_key_id"]["source"] = "record"
-    tools, recorded = build_tools(Fakes(registry=reg))
-    assert sr.cmd_record(_record_args("longhorn_b2_key_id", "2026-05-29"), tools) == 0
-    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
-    assert "kopia_b2_key_id" not in saved["entries"]
-    assert saved["entries"]["longhorn_b2_key_id"] == {
-        "tier": "pinned",
-        "last_rotated": "2026-05-29",
-        "source": "record",
-    }
-    assert "(row moved from kopia_b2_key_id)" in capsys.readouterr().out
 
 
 def test_record_refuses_a_key_the_registry_lacks(capsys):
@@ -199,26 +179,57 @@ def test_record_refuses_a_date_after_today(capsys):
     assert "after today" in capsys.readouterr().err
 
 
-# sync, then the pre-commit gate: a retirement converges
+# rename: the row follows the secret
 
 
-def test_sync_drops_a_retired_keys_row_and_the_check_then_passes(capsys):
-    """A key unset from the store and listed in RETIRED leaves no row the hook refuses."""
+def test_rename_moves_the_row_whole_and_the_check_then_passes(capsys):
+    reg = _plain(("old_token", "pinned", "2026-05-29"))
+    reg["entries"]["old_token"]["source"] = "record"
+    row = dict(reg["entries"]["old_token"])
+    tools, recorded = build_tools(Fakes(registry=reg, names=["new_token"]))
+    assert sr.main(["rename", "old_token", "new_token"], tools) == 0
+    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
+    assert saved["entries"] == {"new_token": row}
+    assert "rename: old_token -> new_token" in capsys.readouterr().out
+
+    check, _ = build_tools(Fakes(registry=saved, names=["new_token"]))
+    assert sr.cmd_audit(_audit_check_args(), check) == 0
+
+
+@pytest.mark.parametrize(
+    ("old", "reason"),
+    [("gone", "gone is not in the registry"), ("tok", "new_tok already has a row")],
+    ids=["no-old-row", "sync-ran-first"],
+)
+def test_rename_refuses_and_saves_nothing(old, reason, capsys):
     reg = _plain(
-        ("code_server_sudo_password", "assisted", "2026-08-01"),
+        ("tok", "assisted", "2026-08-01"), ("new_tok", "assisted", "2026-09-01")
+    )
+    tools, recorded = build_tools(Fakes(registry=reg))
+    assert sr.main(["rename", old, "new_tok"], tools) == 64
+    assert "save_registry" not in named_calls(recorded)
+    assert reason in capsys.readouterr().err
+
+
+# sync, then the pre-commit gate: a removal converges
+
+
+def test_sync_drops_a_removed_secrets_row_and_the_check_then_passes(capsys):
+    reg = _plain(
+        ("old_sudo_password", "assisted", "2026-08-01"),
         ("fresh_push_token", "assisted", "2026-08-01"),
     )
     tools, recorded = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
     assert sr.cmd_sync(argparse.Namespace(), tools) == 0
     saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
     assert sorted(saved["entries"]) == ["fresh_push_token"]
-    assert "  - code_server_sudo_password" in capsys.readouterr().out
+    assert "  - old_sudo_password" in capsys.readouterr().out
 
     check, _ = build_tools(Fakes(registry=saved, names=["fresh_push_token"]))
     assert sr.cmd_audit(_audit_check_args(), check) == 0
 
 
-def test_audit_check_names_the_repair_for_a_departed_key_retired_does_not_list(capsys):
+def test_audit_check_names_both_repairs_for_a_row_that_names_no_secret(capsys):
     reg = _plain(
         ("unlisted_push_token", "assisted", "2026-08-01"),
         ("fresh_push_token", "assisted", "2026-08-01"),
@@ -226,16 +237,15 @@ def test_audit_check_names_the_repair_for_a_departed_key_retired_does_not_list(c
     tools, _ = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
     assert sr.cmd_audit(_audit_check_args(), tools) == 1
     err = capsys.readouterr().err
-    assert "stale registry rows unlisted_push_token" in err
-    assert "RETIRED (scripts/secrets_mgmt/git_dates.py)" in err
+    assert "no secret has the name of registry row unlisted_push_token" in err
+    assert "secret_rotation.py sync" in err and "rename <old> <new>" in err
 
 
 # A rotation git shows and the registry does not hold
 
 
 ROTATED = [
-    ("b", "2026-06-20", {"app_api_key": "ENC[new]"}),
-    ("a", "2026-01-20", {"app_api_key": "ENC[old]"}),
+    ("b", "2026-06-20", "app_api_key", "app_api_key=ENC[old]", "app_api_key=ENC[new]"),
 ]
 
 
@@ -295,8 +305,8 @@ def test_the_audit_prints_the_due_date_the_registry_gives(capsys):
             "bad object",
         ),
         (
-            {"history": [("a", "2026-01-20", ["not a mapping"])]},
-            "a:secrets/secrets.yml",
+            {"history": [("a", "2026-01-20", "app_api_key", "other=ENC[x]", "")]},
+            "the file of app_api_key holds no key of that name",
         ),
     ],
     ids=["shallow", "git-failed", "unparseable-revision"],

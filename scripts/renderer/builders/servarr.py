@@ -14,7 +14,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest_job import digest_job, secret_lines
+from renderer.renderer_lib.digest_job import digest_job, secret_digests
 
 METRICS_PORT = 9707
 EXPORTARR_MOUNT = "/opt/exportarr"
@@ -339,23 +339,22 @@ def exportarr_volume(ctx: Context) -> Manifest:
 
 
 def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
-    """The first 8 hex digits of the sha256 of `keys`' digest lines (`secret_lines`).
+    """The first 8 hex digits of the sha256 of `keys`' ciphertext digests (`secret_digests`).
 
-    The lines hold each key's ciphertext, so the digest moves when a key rotates and no
-    value enters the hash. A Job that embeds it reruns on a rotation that changes nothing
-    else in its role's render.
+    The digest moves when a key rotates, and no value enters the hash. A Job that embeds it
+    reruns on a rotation that changes nothing else in its role's render.
 
     Args:
         ctx: The role's render context.
-        keys: The SOPS keys, whose lines are joined by newlines in this order.
+        keys: The SOPS keys. Each gives the line `<key> <digest>`, in this order.
 
     Raises:
-        ValueError: No digest line names one of `keys`.
+        ValueError: No secret has one of `keys` as its name.
     """
-    held = secret_lines(ctx)
+    held = secret_digests(ctx)
     if missing := [key for key in keys if key not in held]:
-        raise ValueError(f"no digest line names {missing[0]}")
-    lines = [held[key] for key in keys]
+        raise ValueError(f"no secret is named {missing[0]}")
+    lines = [f"{key} {held[key]}" for key in keys]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
 
 
@@ -381,7 +380,7 @@ def notification(
     so the Secret `<app>-notification` carries it by substitution. That placeholder makes
     `<app>-verify` substitute, which gives it `substituteFrom` and the `cluster-vars` edge.
 
-    DECIDED: the spec also embeds the `cluster-vars.source` digest of
+    DECIDED: the spec also embeds the ciphertext digest of
     `arr_discord_webhook_url`, so a rotation of that key alone renames the Job and the seed
     writes the new URL into the app's database. The rendered `<app>-notification` Secret
     cannot carry it: it reads a placeholder in the placeholder render and a stub in the
@@ -398,7 +397,7 @@ def notification(
             whenever the Deployment changes.
 
     Raises:
-        ValueError: `cluster-vars.source` holds no line for the webhook key.
+        ValueError: No secret has the webhook key as its name.
     """
     app = ctx["container_item"]["name"]
     defaults = as_object(

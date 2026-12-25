@@ -3,8 +3,7 @@
 Env resolves once at pod start, so a rotated value reaches the Secret and never the running
 pods unless the pod template carries `checksum/restart`. A Secret mounted as a plain volume is
 refreshed by the kubelet, so only `secretKeyRef` and `envFrom.secretRef` readers are in scope.
-The module renders every flux-owned tag once, in placeholder mode, against a fixture `.source`
-that records every secret key, and reads the rendered tree.
+The module renders every flux-owned tag once, in placeholder mode, and reads the rendered tree.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_env_secret_restart.py
 """
@@ -113,20 +112,8 @@ def shipped(flux_tags) -> dict[str, set[str]]:
 
 @pytest.fixture(scope="module")
 def render(tmp_path_factory) -> Path:
-    root = tmp_path_factory.mktemp("env-secret-restart")
-    source = root / "cluster-vars.source"
-    source.write_text("".join(f"{key} {'d' * 64}\n" for key in secret_store.names()))
-    cluster_file = root / "cluster-vars.sops.env"
-    cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
-    out = root / "out"
-    code = homelab_render.cluster(
-        out,
-        None,
-        None,
-        render=placeholder_renderer(),
-        cluster_file=cluster_file,
-        source_file=source,
-    )
+    out = tmp_path_factory.mktemp("env-secret-restart") / "out"
+    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
     assert code == RENDER_OK
     return out
 

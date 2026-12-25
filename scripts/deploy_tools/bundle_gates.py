@@ -39,6 +39,7 @@ from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
     SHARED_KINDS,
 )
+from renderer.renderer_lib.generated_secrets import generated_secrets
 from renderer.renderer_lib.placeholders import references
 from renderer.renderer_lib.shadow import stub_tokens
 
@@ -106,11 +107,10 @@ def _docs(path: Path) -> list[dict]:
 def _generated_secrets(out: Path) -> set[str]:
     """The name of every Secret a `secretGenerator` under the bundle's `cluster/` makes."""
     return {
-        str(entry.get("name"))
+        secret.name
         for path in (out / CLUSTER_DIR).glob(f"*/{KUSTOMIZATION}")
         for doc in _docs(path)
-        for entry in doc.get("secretGenerator") or []
-        if isinstance(entry, dict) and entry.get("name")
+        for secret in generated_secrets(doc)
     }
 
 

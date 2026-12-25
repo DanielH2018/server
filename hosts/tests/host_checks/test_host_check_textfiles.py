@@ -138,7 +138,6 @@ def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
     """
     repo = tmp_path / "server"
     (repo / "secrets").mkdir(parents=True)
-    (repo / "secrets" / "secrets.yml").write_text("a: 1\n")
     (repo / "secrets" / "secret_rotation.yml").write_text("b: 1\n")
     uv = write_exec(
         tmp_path / "uv",

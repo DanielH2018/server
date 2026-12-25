@@ -301,11 +301,11 @@ def holds_age_key() -> bool:
 
 
 def sops_extract(key_name: str, secrets_dir: Path = SECRETS) -> str:
-    """Decrypt one secret, from `secrets.yml` or from its own file.
+    """Decrypt one secret from its file.
 
     Requires an age key, which the operator holds and the `claude` agent user does not.
     """
-    path = secret_store.file_of(key_name, secrets_dir)
+    path = secret_store.value_file(key_name, secrets_dir)
     out = subprocess.run(
         ["sops", "-d", "--extract", f'["{key_name}"]', str(path)],
         capture_output=True,

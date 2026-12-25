@@ -1,7 +1,7 @@
-"""`secret_registry.sync` over generated registries, live name sets and retired sets.
+"""`secret_registry.sync` over generated registries and live name sets.
 
-The oracle is set arithmetic over the drawn inputs: a departed row is deleted exactly when its
-name is retired, and every other row survives untouched. The property tests run under the
+The oracle is set arithmetic over the drawn inputs: afterwards the registry has one row per
+live secret, and a row that was there survives untouched. The property test runs under the
 profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_sync_properties.py
@@ -22,15 +22,13 @@ NAMES = st.sampled_from(
 NAME_SETS = st.frozensets(NAMES)
 
 
-@given(registered=NAME_SETS, live=NAME_SETS, retired=NAME_SETS)
-def test_sync_deletes_exactly_the_departed_retired_rows(registered, live, retired):
+@given(registered=NAME_SETS, live=NAME_SETS)
+def test_sync_leaves_exactly_one_row_per_live_secret(registered, live):
     before = {name: Entry("assisted", dt.date(2026, 1, 1)) for name in registered}
     reg = Registry(entries=dict(before))
-    added, dropped, stale = sync(reg, sorted(live), TODAY, retired=retired)
-    departed = registered - live
-    assert dropped == sorted(departed & retired)
-    assert stale == sorted(departed - retired)
-    assert sorted(added) == sorted(live - registered)
-    assert set(reg.entries) == live | (departed - retired)
-    for name in registered & set(reg.entries):
+    added, dropped = sync(reg, sorted(live), TODAY)
+    assert added == sorted(live - registered)
+    assert dropped == sorted(registered - live)
+    assert reg.entries.keys() == live
+    for name in registered & live:
         assert reg.entries[name] is before[name]

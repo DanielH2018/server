@@ -9,7 +9,7 @@ from lib.proc_testing import write_exec
 from lib.repo_paths import REPO
 
 SCRIPT = REPO / "hosts" / "lib" / "homelab-secrets"
-SOPS_FILE = "/usr/lib/homelab/secrets/daniel-server.sops.yaml"
+VALUE_FILE = "/usr/lib/homelab/secrets/values/alpha_token.sops.env"
 TEMPLATES = "/usr/lib/homelab/secret-templates"
 STUB_SOPS = """#!/bin/sh
 [ "$1 $2 $3" = "--decrypt --output-type json" ] || exit 2
@@ -34,7 +34,7 @@ class Host:
         self.module: Any = types.ModuleType("homelab_secrets")
         exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), self.module.__dict__)
         self.module._chown = lambda *args: self.chowns.append(args)
-        ciphertext = f"{self.root}{SOPS_FILE}"
+        ciphertext = f"{self.root}{VALUE_FILE}"
         self.sops = write_exec(
             self.path("/usr/lib/homelab/bin/sops"),
             STUB_SOPS.format(ciphertext=ciphertext, log=self.log, plain=self.plain),
@@ -70,7 +70,7 @@ class Host:
         manifest.write_text(
             json.dumps(
                 {
-                    "sops_file": SOPS_FILE,
+                    "sops_values": [VALUE_FILE],
                     "credentials": self.credentials,
                     "outputs": self.outputs,
                 }

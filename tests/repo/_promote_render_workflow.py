@@ -41,7 +41,7 @@ PINNED = f"cluster {PIN_FLAG}--out out"
 SHARED_ONLY = f"homelab_render.py {PINNED} --shared-only --all-images"
 ALL_IMAGES = f'homelab_render.py {PINNED} --all-images "${{roles[@]}}"'
 NO_TAG = 'if [ -z "$listed" ]; then'
-CIPHERTEXT = "cluster_vars.py check --ciphertext-only"
+CIPHERTEXT = "secret.py check"
 
 SCHEDULED = "github.event_name == 'schedule'"
 SCHEDULED_PROMOTE = f"({SCHEDULED} && needs.publish.result == 'skipped')"

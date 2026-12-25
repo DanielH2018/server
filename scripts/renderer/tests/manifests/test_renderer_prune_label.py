@@ -15,7 +15,6 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.environment import RenderError
 from renderer.shadow_diff import stub_file_text
@@ -41,7 +40,6 @@ NAMESPACE = (
     "  labels:\n    pod-security.kubernetes.io/warn: baseline\n"
 )
 SERVICE = 'apiVersion: v1\nkind: Service\nmetadata:\n  name: web\n  annotations:\n    x: "${key}"\n'
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 # observability renders the only Namespace and five claims; sonarr one claim through a
 # prune-armed role's re-serialised labels.
 EXPECTED_EXEMPT = frozenset(
@@ -104,15 +102,13 @@ def test_every_directory_of_a_tag_is_labelled():
 def test_every_claim_and_namespace_of_a_live_flux_owned_render_carries_the_label(
     tmp_path, mode
 ):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     stubs = None
     if mode == "stub":
         stubs = tmp_path / "stubs.yml"
         stubs.write_text(stub_file_text())
     tags = ["observability", "sonarr"]
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, tags, stubs, cluster_file=cluster_file)
+    code = homelab_render.cluster(out, tags, stubs)
     assert code == RENDER_OK
     exempt = {}
     for path in sorted((out / "cluster").glob("*/*.yaml")):

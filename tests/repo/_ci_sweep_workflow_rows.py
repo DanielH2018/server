@@ -41,8 +41,8 @@ SWEEP_STEPS = frozenset(
         "Build both renders with the pinned nfpm",
         "Build the test image for this release",
         "Run the updater cases in systemd containers",
-        "Green half — the all-digit values reach the cluster as their digits",
-        "Red half — values encrypted from an int fail to apply or come back changed",
+        "Green half — each value reaches the cluster byte for byte",
+        "Red half — a field named as a JSON file fails to apply or comes back changed",
     }
 )
 SCOPED_STEPS = frozenset(

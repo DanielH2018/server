@@ -38,9 +38,8 @@ the same way and appears in no `outputs` list.
 
 `credentials:` lists the secret keys `homelab-secrets` writes to `/run/credstore`.
 
-A package that lists the `secrets-unit` component also gets `/usr/lib/homelab/secrets.json`, its
-per-host ciphertext, the value file of each key it names that has one (`lib.secret_store`) and
-`secrets_inputs_sha256` in its manifest. A package with an output or a
+A package that lists the `secrets-unit` component also gets `/usr/lib/homelab/secrets.json`, the
+file of each secret it names (`lib.secret_store`) and `secrets_inputs_sha256` in its manifest. A package with an output or a
 credential and no `secrets-unit` component fails the render, and so does an output whose dependent
 the package marks `windowed`. `scripts/secrets_mgmt/consumers.py:tree_keys` reads `credentials`
 and each output's `keys` from the same specs, so the two agree on the names.
@@ -70,7 +69,6 @@ SOPS_ROOT = PurePosixPath("/usr/lib/homelab/secrets")
 OUTPUT_ROOTS = {False: "/run/homelab-secrets", True: "/var/lib/homelab-secrets"}
 # Names the script keeps at the top of each output root for its queue and digests.
 STATE_NAMES = frozenset({".digests", ".hmac-key", "pending.json", "pending.lock"})
-SOPS_SUFFIX = ".sops.yaml"
 
 # One `outputs:` entry.
 OutputEntry = keys_model(
@@ -238,15 +236,14 @@ def compose_file(
     return Sentinels(names).resolve(render(src, names)).encode()
 
 
-def finish(package: Package, host: str | None, sops_dir: Path) -> None:
+def finish(package: Package, host: str | None, secrets_dir: Path) -> None:
     """The checks that need every spec rendered, and the `secrets-unit` files of a package that ships it.
 
-    `sops_dir` holds `<host>.sops.yaml`, and each secret's own file is read from `values/`
-    beside it.
+    `secrets_dir` is the `secrets/` directory whose `values/` holds each secret's file.
 
     Raises:
-        RenderRefused: The package breaks a rule above, or ships `secrets-unit` without a
-            ciphertext for every key it names.
+        RenderRefused: The package breaks a rule above, or ships `secrets-unit` and names a
+            key that has no file.
     """
     named = package.outputs or package.credentials
     if named and host is None:
@@ -273,32 +270,23 @@ def finish(package: Package, host: str | None, sops_dir: Path) -> None:
     # A shared package has no host to carry a ciphertext or a manifest for.
     if not package.secrets or host is None:
         return
-    cipher = sops_dir / f"{host}{SOPS_SUFFIX}"
-    named_keys = {
-        *package.credentials,
-        *(k for o in package.outputs for k in o["keys"]),
-    }
-    secrets_dir = sops_dir.parent
-    own = sorted(named_keys & secret_store.value_names(secrets_dir))
-    if not cipher.is_file() and not (own and set(own) == named_keys):
+    keys = sorted(
+        {*package.credentials, *(k for o in package.outputs for k in o["keys"])}
+    )
+    files = [secret_store.value_file(name, secrets_dir) for name in keys]
+    if missing := [f.name for f in files if not f.is_file()]:
         raise RenderRefused(
-            f"{package.name}: ships `secrets-unit` and has no {cipher.name} to carry"
+            f"{package.name}: ships `secrets-unit` and has no {', '.join(missing)} to carry"
         )
+    paths = [str(SOPS_ROOT / secret_store.VALUES_NAME / f.name) for f in files]
     manifest = {
+        "sops_values": paths,
         "credentials": sorted(package.credentials),
         "outputs": sorted(
             package.outputs, key=lambda o: (o["persist"], o["destination"])
         ),
     }
-    sealed = []
-    if cipher.is_file():
-        manifest["sops_file"] = str(SOPS_ROOT / cipher.name)
-        sealed.append((manifest["sops_file"], cipher.read_bytes()))
-    if own:
-        files = [secret_store.value_file(name, secrets_dir) for name in own]
-        paths = [str(SOPS_ROOT / secret_store.VALUES_NAME / f.name) for f in files]
-        manifest["sops_values"] = paths
-        sealed += [(path, f.read_bytes()) for path, f in zip(paths, files, strict=True)]
+    sealed = [(path, f.read_bytes()) for path, f in zip(paths, files, strict=True)]
     text = (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode()
     sealed.append((SECRETS_JSON, text))
     for dst, content in sealed:

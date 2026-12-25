@@ -13,7 +13,7 @@ census that finds everything and one that finds nothing look identical from the 
 Run: uv run pytest tests/k8s/workloads/test_secret_consumer_census.py
 """
 
-from secrets_mgmt.consumers import consumer_commands, tree_consumers
+from secrets_mgmt.consumers import tree_consumers
 
 
 SONARR_KEY_CONSUMERS = {
@@ -76,10 +76,9 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
 
 def test_a_role_directory_outside_the_k8s_plane_is_not_a_consumer(tmp_path):
     """`_census_corpus` walks the disk, so a leftover `roles/setup/` (a stale `__pycache__`
-    survives a deleted role) must name no consumer and print no `ansible-playbook` command."""
+    survives a deleted role) must name no consumer."""
     stale = tmp_path / "ansible/roles/setup/legacy/templates"
     stale.mkdir(parents=True)
     (stale / "x.j2").write_text("token: {{ fixture_stale_setup_token }}\n")
 
     assert tree_consumers("fixture_stale_setup_token", str(tmp_path)) == {}
-    assert consumer_commands("fixture_stale_setup_token", repo=str(tmp_path)) == []

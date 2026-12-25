@@ -39,24 +39,24 @@ _mod = _load("block-protected-bash")
 
 # Arm 1: writes to a protected file
 
-# Paths that exist in this repo and that classify() rejects. secrets.yml is detected by
+# Paths that exist in this repo and that classify() rejects. A secret's file is detected by
 # CONTENT (its SOPS integrity MAC), docs/reference/ by the generated_from: banner.
 FLAGGED_WRITES = [
-    "sed -i s/a/b/ secrets/secrets.yml",
+    "sed -i s/a/b/ secrets/values/sonarr_api_key.sops.env",
     "cat > docs/assets/generated/critical-memory-p95.json <<EOF",
     "tee docs/reference/services.md",
-    "echo x >> secrets/secrets.yml",
-    "perl -pi -e s/a/b/ secrets/secrets.yml",
+    "echo x >> secrets/values/sonarr_api_key.sops.env",
+    "perl -pi -e s/a/b/ secrets/values/sonarr_api_key.sops.env",
 ]
 
 # Near misses, each one token from a case above: host_vars and group_vars are plaintext.
 CLEAN_WRITES = [
     "echo x > /tmp/scratch.txt",
     "sed -i s/a/b/ README.md",
-    "cat secrets/secrets.yml",
+    "cat secrets/values/sonarr_api_key.sops.env",
     "echo x >> hosts/daniel-box/vars.yml",
     "echo x >> docs/index.md",
-    "grep -n 'sed -i secrets/secrets.yml' notes.md",
+    "grep -n 'sed -i secrets/values/sonarr_api_key.sops.env' notes.md",
 ]
 
 
@@ -127,7 +127,9 @@ def test_a_write_asks_rather_than_denies():
     wrong one. `ask` carries the reason the plain permission prompt cannot and leaves the
     decision with the operator; `deny` would turn one bad extraction into unblockable work.
     """
-    decision, _ = _mod.decide("sed -i s/a/b/ secrets/secrets.yml", _REPO)
+    decision, _ = _mod.decide(
+        "sed -i s/a/b/ secrets/values/sonarr_api_key.sops.env", _REPO
+    )
     assert decision == "ask"
 
 
@@ -192,7 +194,9 @@ def _reshaped(draw, targets):
     return "".join(s + c for s, c in before) + write + "".join(c + s for c, s in after)
 
 
-@given(_reshaped(("secrets/secrets.yml", "docs/reference/services.md")))
+@given(
+    _reshaped(("secrets/values/sonarr_api_key.sops.env", "docs/reference/services.md"))
+)
 def test_a_protected_write_is_flagged_quoted_or_between_other_commands(command):
     assert _mod.decide(command, _REPO)[0] == "ask", command
 

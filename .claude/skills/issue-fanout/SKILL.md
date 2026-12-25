@@ -102,18 +102,16 @@ work.
 
 Two shapes collide across roles as well, so they are bounded per wave rather than per role:
 
-- **At most one live batch rotates or adds a SOPS secret, across every run.**
-  `secrets/secrets.yml` is ciphertext, so two branches that both touch it conflict at merge
-  and the conflict is not hand-resolvable; the second lander has to take master's file
-  wholesale and re-mint its own value on top. `launch` refuses the second batch
-  whose issues cite the file: within one launch as a shared file, and against a live batch
-  in another run with no override, because
+- **At most one live batch sets the same secret, across every run.** Each secret has a file of
+  its own under `secrets/values/`, so batches that set different secrets run side by side. One
+  file is ciphertext, so two branches that both set it conflict and nobody can resolve that by
+  hand. `launch` refuses the second batch whose issues cite the file: within one launch as a
+  shared file, and against a live batch in another run with no override, because
   `scripts/dev/fanout_lib/launch_gates.py:excusable` rules the file out of
   `--allow-shared-file`
   (`scripts/dev/tests/fanout/test_fanout_launch_gates.py::test_allow_shared_file_cannot_excuse_the_sops_file_another_run_holds`).
-  Do not pass `--allow-shared-file` for the file within one launch either. The gates
-  read citations, so an issue that needs a secret and does not cite the file is still yours
-  to hold. Hold the second secret issue until the first batch's PR has merged.
+  Do not pass `--allow-shared-file` for the file within one launch either. The gates read
+  citations, so an issue that sets a secret and does not cite its file is still yours to hold.
 - **A batch that touches a path every tag renders runs alone.** `promote` holds this
   itself for `k8s/services.yml`, where a `containers_list` entry lives: it deploys that
   commit alone (`docs/deploy/flux-deploy-plane.md`, *A serial commit deploys alone*).

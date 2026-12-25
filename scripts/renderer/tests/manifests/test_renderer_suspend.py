@@ -20,7 +20,6 @@ from renderer.renderer_lib.ordering import (
 )
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 TAGS = ["netpol-baseline", "sonarr", "texbrain"]
 # sonarr renders a deferred directory, so netpol-baseline, which applies last, depends on
@@ -43,9 +42,7 @@ def _roles(tmp_path, **defaults: str):
 
 
 def _bundle(roles, directories=DIRECTORIES, tags=TAGS, ordering=ORDERING):
-    return bundle_files(
-        directories, {}, tags, TIMEOUT, DOTENV, (), ordering, roles=roles
-    )
+    return bundle_files(directories, {}, tags, TIMEOUT, {}, (), ordering, roles=roles)
 
 
 def _docs(files) -> dict[str, dict]:

@@ -34,7 +34,7 @@ from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.solo_only import solo_only_reasons
 from lib.inventory_lists import LANDING_HOST
 from lib.cli_help import error, warn
-from lib.role_paths import CLUSTER_VARS_PREFIX, SECRETS_FILE, VALUES_PATH
+from lib.role_paths import VALUES_PATH
 
 # `fanout.py place` normally runs here over `bash -c`, never ssh, so the ssh budget does not apply;
 # moving the orchestrator makes this name the wrong host.
@@ -388,13 +388,10 @@ def refuse_shared_files(
 def excusable(path: str) -> bool:
     """Whether `--allow-shared-file` may excuse a cross-run collision on `path`.
 
-    Never the SOPS file, a cluster-vars file or a secret's own file. Each is one encrypted
-    document, so two branches that both edit it conflict on every line and neither rebases
-    over the other.
+    Never a secret's file. It is one encrypted document, so two branches that both edit it
+    conflict on every line and neither rebases over the other.
     """
-    return path != SECRETS_FILE and not path.startswith(
-        (CLUSTER_VARS_PREFIX, VALUES_PATH)
-    )
+    return not path.startswith(VALUES_PATH)
 
 
 def operator_key_homes(
@@ -405,10 +402,9 @@ def operator_key_homes(
     """`OPERATOR_KEY_HOST`, keyed by each batch that needs the operator's age key.
 
     A batch needs it when one of its issues cites a file under `secrets/`, or runs the
-    `ui` marker. A `secrets/` change waits on the operator's SOPS steps (`sops set`,
-    `cluster_vars.py write`, `host_secrets.py sync`) in the batch's own worktree. A `ui`
-    run logs in with credentials that `core.sops_extract` reads. Only `OPERATOR_KEY_HOST`
-    holds the key both need.
+    `ui` marker. A `secrets/` change waits on the operator, who runs `secret.py set` in the
+    batch's own worktree. A `ui` run logs in with credentials that `core.sops_extract` reads.
+    Only `OPERATOR_KEY_HOST` holds the key both need.
     """
     return {
         batch: OPERATOR_KEY_HOST

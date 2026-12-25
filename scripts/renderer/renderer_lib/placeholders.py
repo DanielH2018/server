@@ -129,6 +129,13 @@ def sentinel(key: str) -> str:
     return f"{SENTINEL_PREFIX}{key}{SENTINEL_SUFFIX}"
 
 
+def sentinel_key(text: str) -> str | None:
+    """The secret whose sentinel is the whole of `text`, or None for any other text."""
+    key = text.removeprefix(SENTINEL_PREFIX).removesuffix(SENTINEL_SUFFIX)
+    whole = text == sentinel(key) and SENTINEL_PREFIX not in key
+    return key if whole else None
+
+
 def placeholder_vars(keys: Iterable[str]) -> dict[str, object]:
     """The overrides of a placeholder render: each key's sentinel.
 
@@ -165,20 +172,6 @@ def _pieces(text: str) -> Iterator[tuple[str, str | None]]:
 def references(text: str) -> Iterator[str]:
     """The body of every `${...}` Flux reads as a reference in `text`."""
     return (body for _, body in _pieces(text) if body is not None)
-
-
-def adjacent_references(text: str) -> Iterator[tuple[str, ...]]:
-    """The bodies of each run of two or more references in `text` with no text between them."""
-    run: list[str] = []
-    for piece, body in _pieces(text):
-        if body is not None:
-            run.append(body)
-        elif piece:
-            if len(run) > 1:
-                yield tuple(run)
-            run = []
-    if len(run) > 1:
-        yield tuple(run)
 
 
 def strings(node: object) -> Iterator[str]:

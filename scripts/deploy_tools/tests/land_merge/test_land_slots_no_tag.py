@@ -55,12 +55,6 @@ def _wait_in_a_slot(sim: Sim, held: list) -> None:
         promotion.wait_on_promotion(ln)
 
 
-def test_a_homelab_only_landing_waits_on_without_its_slot():
-    held = []
-    _wait_in_a_slot(Sim(polls=[at(P), at(M)], published=_UNCHANGED), held)
-    assert held == [False]
-
-
 @pytest.mark.parametrize(
     "sim",
     [

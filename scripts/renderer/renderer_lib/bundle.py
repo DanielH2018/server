@@ -6,7 +6,7 @@ A placeholder render with `--role` writes, for each tag it names:
   `spec.postBuild`, naming `homelab-cluster-vars`, and a `dependsOn` entry for `cluster-vars`
   exactly when the placeholder key set of the directory `<tag>` is not empty (C1 *The
   projection*, D3.3b). It carries `decryption` exactly when the tag's role lists
-  `render_sops_manifests`, whose SOPS manifests the renderer copies into `cluster/<tag>/`
+  `render_sops_manifests`, whose encrypted files the renderer copies into `cluster/<tag>/`
   (C3 *Per-role fields*, D3.3c). A tag that renders a per-tag kind's directory, such as
   `<tag>-snapshot`, gets that Kustomization as a further document of the file, in
   `TAG_KINDS` order (D4.2, D5.1a1). `<tag>` takes `prune` from the role's defaults,
@@ -26,12 +26,12 @@ A placeholder render with `--role` writes, for each tag it names:
   path reaches it, and it lands under `_unclassified`.
 
 `SHARED_KINDS` names every Kustomization that belongs to no deploy tag. D3.3a adds the first,
-`cluster-vars`. Its directory holds a copy of the cluster file, a copy of each secret's own
-file that a substituting directory names, and a `secretGenerator` that makes the Secret
-`homelab-cluster-vars` from them all. Its Kustomization decrypts the copies with the
-cluster's own key (`cluster_vars_files`). Each member needs a rule in `FOOTPRINT_RULES` that
-names the tags its files count for. A deploy tag may not take the root's name, a member's
-name, a name in `RESERVED_NAMES` or a per-tag kind's suffix (`reserved_tags`).
+`cluster-vars`. Its directory holds a copy of the file of each secret that a substituting
+directory names, and a `secretGenerator` that makes the Secret `homelab-cluster-vars` from
+them. Its Kustomization decrypts the copies with the cluster's own key (`cluster_vars_files`).
+Each member needs a rule in `FOOTPRINT_RULES` that names the tags its files count for. A deploy
+tag may not take the root's name, a member's name, a name in `RESERVED_NAMES` or a per-tag
+kind's suffix (`reserved_tags`).
 
 The classification `digests` applies:
 
@@ -63,6 +63,7 @@ from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import TAG_KINDS, TagKind, Timeout, split_kind
 from lib.secret_store import SUFFIX as SECRET_FILE_SUFFIX
 from renderer.renderer_lib.bundle_readme import BUNDLE_README, README
+from renderer.renderer_lib.generated_secrets import GeneratedSecret
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE, namespace_documents
 from renderer.renderer_lib.suspension import refuse_suspend_false, suspends_tag
 from renderer.renderer_lib.ordering import (
@@ -98,23 +99,13 @@ FLUX_API_VERSION = "kustomize.toolkit.fluxcd.io/v1"
 # Kustomization `<tag>`'s `own` digest, C6's `content_digest` and C7's flux reference.
 CONTENT_DIGEST = "homelab/content-digest"
 
-# The shared kind that delivers `CLUSTER_VARS_SECRET` (D3.3a), and the name its directory
-# gives the copy of the cluster file. kustomize-controller decrypts a `secretGenerator`
-# source as dotenv when its name ends in `.env`, and .gitleaks.toml's allowlist names the
-# copy's path.
+# The shared kind that delivers `CLUSTER_VARS_SECRET` (D3.3a).
 CLUSTER_VARS = "cluster-vars"
-CLUSTER_VARS_FILE = "cluster-vars.sops.env"
 # The Secret in `flux-system` that holds the cluster's age key (operator-only).
 SOPS_AGE_SECRET = "sops-age"
 DECRYPTION = {"provider": "sops", "secretRef": {"name": SOPS_AGE_SECRET}}
-# kustomize-controller substitutes nothing in a resource carrying this annotation as
-# `disabled`, so a `${` inside a decrypted value stays literal. Every SOPS manifest carries
-# it in its plaintext metadata, written before encryption (C3 *Secrets*).
-SUBSTITUTE_OPT_OUT = "kustomize.toolkit.fluxcd.io/substitute"
 # Every shared kind, a closed literal set (C3 *Shared kinds*). D3.3a adds `cluster-vars`,
 # D5.3b2 `soak` and D5's namespace PR `homelab-namespace`, each in the PR that renders it.
-# Membership is unconditional: a render that cannot copy the cluster file fails, so deleting
-# the file fails CI rather than narrowing the census.
 SHARED_KINDS: frozenset[str] = frozenset({CLUSTER_VARS, "soak", HOMELAB_NAMESPACE})
 # D5's shared kinds, reserved before any PR rendered them, a closed literal set (D5.1a1). A
 # member cannot join `SHARED_KINDS` before its file exists, so this list kept a deploy tag from
@@ -168,8 +159,10 @@ def reserved_tags(
     return sorted(t for t in set(tags) if t in names or split_kind(t)[1] is not None)
 
 
-def kustomization_text(files: Iterable[str]) -> str:
-    """A `kustomization.yaml` listing `files` in lexical order.
+def kustomization_text(
+    files: Iterable[str], secrets: Iterable[GeneratedSecret] = ()
+) -> str:
+    """A `kustomization.yaml` listing `files` in lexical order, and generating `secrets`.
 
     Lexical order is the order `kubectl apply -f <dir>/` reads a directory in. A file under
     `patches/` goes under `patches`, never `resources`, which would apply its partial object.
@@ -183,6 +176,8 @@ def kustomization_text(files: Iterable[str]) -> str:
     }
     if patches:
         text["patches"] = [{"path": f} for f in patches]
+    if generated := [secret.entry() for secret in secrets]:
+        text["secretGenerator"] = generated
     return dump(text)
 
 
@@ -272,21 +267,18 @@ def cluster_vars_kustomization(timeout: str) -> dict:
     return tag_kustomization(CLUSTER_VARS, False, timeout, decrypts=True)
 
 
-def cluster_vars_files(
-    dotenv: str, timeout: str, value_files: Mapping[str, str] | None = None
-) -> dict[str, str]:
-    """The `cluster-vars` kind's files, by bundle path, around copies of the SOPS dotenvs.
+def cluster_vars_files(value_files: Mapping[str, str], timeout: str) -> dict[str, str]:
+    """The `cluster-vars` kind's files, by bundle path, around copies of the secrets' files.
 
     Args:
-        dotenv: The cluster file's text, copied byte for byte. It is SOPS ciphertext, and
-            the publish job asserts so with `cluster_vars.py check --ciphertext-only`.
+        value_files: The file of each secret the cluster substitutes, by name. Each is copied
+            byte for byte and listed in the generator's `envs`. kustomize-controller decrypts
+            a source as dotenv when its name ends in `.env`. The publish job asserts that
+            each copy is ciphertext with `secret.py check <file>...`.
         timeout: The `timeout` every Kustomization in the bundle sets.
-        value_files: Each secret's own file the cluster reads, by name. Each is copied and
-            listed in the generator's `envs`, which kustomize-controller decrypts one by one.
     """
-    own = sorted((value_files or {}).items())
-    copies = {CLUSTER_VARS_FILE: dotenv}
-    copies |= {f"{name}{SECRET_FILE_SUFFIX}": text for name, text in own}
+    own = sorted(value_files.items())
+    copies = {f"{name}{SECRET_FILE_SUFFIX}": text for name, text in own}
     generator = {
         "apiVersion": "kustomize.config.k8s.io/v1beta1",
         "kind": "Kustomization",
@@ -514,12 +506,11 @@ def bundle_files(
     key_sets: Mapping[str, frozenset[str]],
     tags: Iterable[str],
     timeout: str,
-    cluster_vars: str,
+    value_files: Mapping[str, str],
     decrypting: Iterable[str] = (),
     ordering: Ordering = NO_ORDERING,
     roles: Path = K8S_ROLES,
     revision: str | None = None,
-    value_files: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """The files a bundle holds beside its tags' `cluster/` directories, by bundle path.
 
@@ -533,7 +524,8 @@ def bundle_files(
         tags: The published tags, one Kustomization each.
         timeout: The `timeout` every Kustomization sets, unless its role sets one
             (`role_defaults`).
-        cluster_vars: The cluster file's text, which the `cluster-vars` kind copies.
+        value_files: Each secret mapped to its file's text. The `cluster-vars` kind copies
+            the ones a directory's key set names.
         decrypting: The published tags whose role lists `render_sops_manifests`, each of
             which gets `decryption` (C3 *Per-role fields*).
         ordering: What `dependsOn` is generated from (D4.2). The default generates no edge
@@ -542,8 +534,6 @@ def bundle_files(
             `digests.json` records, and its per-role fields (`role_defaults`).
         revision: R's commit SHA, which the soak Job judges. None renders the soak at
             `soak.NORMALISED_REVISION`, for a bundle nobody publishes.
-        value_files: Each secret that has its own file, mapped to that file's text. The
-            `cluster-vars` kind copies the ones a directory's key set names.
 
     Raises:
         ValueError: The edges form a cycle, a tag's `k8s_autodeploy_snapshot_pvcs` is not a
@@ -584,9 +574,7 @@ def bundle_files(
 
     referenced = frozenset().union(*(key_sets.get(d, ()) for d in directories))
     shared = cluster_vars_files(
-        cluster_vars,
-        timeout,
-        {k: v for k, v in (value_files or {}).items() if k in referenced},
+        {k: v for k, v in value_files.items() if k in referenced}, timeout
     )
     shared |= homelab_namespace_files(timeout)
     flux = {p: t for p, t in shared.items() if p.startswith(f"{FLUX_DIR}/")}

@@ -2,7 +2,7 @@
 
 Neither the agent user nor `ubuntu` on daniel-server holds an age key, so
 `scripts/z2m/set_device_option.sh` reads the login the claude-code component renders instead
-of decrypting `secrets/secrets.yml`.
+of decrypting a secret's file.
 
 Run: uv run pytest hosts/tests/claude_code/test_agent_mqtt_login.py
 """

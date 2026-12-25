@@ -94,7 +94,7 @@ def fake_run(pytest=0, gate=0, pyright=0, merge_base=0, calls=None):
             if any(a.endswith("render_diff_gates.py") for a in argv)
             else pyright
         )
-        return subprocess.CompletedProcess(argv, code)
+        return subprocess.CompletedProcess(argv, code, "", "why\n" if code else "")
 
     return run
 
@@ -153,20 +153,20 @@ def test_the_ci_checks_judge_the_branch_from_its_merge_base():
 
 
 @pytest.mark.parametrize(
-    ("step", "line"),
+    ("step", "printed"),
     [
-        ({"gate": 1}, "render-diff gate failed (exit 1)"),
-        ({"gate": 2}, "render-diff gate failed (exit 2)"),
-        ({"pyright": 1}, "pyright failed (exit 1)"),
+        ({"gate": 1}, "why\nrender-diff gate failed (exit 1)"),
+        ({"gate": 2}, "why\nrender-diff gate failed (exit 2)"),
+        ({"pyright": 1}, "why\npyright failed (exit 1)"),
         (
             {"merge_base": 128},
             "CI checks not run: no merge base with origin/master; is it fetched?",
         ),
     ],
 )
-def test_a_failed_ci_check_is_flagged_while_the_guards_pass(step, line, capsys):
+def test_a_failed_ci_check_is_flagged_while_the_guards_pass(step, printed, capsys):
     assert run_guards(fake_run(**step)) == 1
-    assert capsys.readouterr().out == f"{line}\n"
+    assert capsys.readouterr().out == f"{printed}\n"
 
 
 def test_the_guards_code_wins_over_a_passing_ci_check():

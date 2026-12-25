@@ -2,7 +2,7 @@
 
 Rendering rather than parsing `component.yml` resolves each `when:` and Jinja schedule the way
 the package does, so a timer a toggle drops is absent here too. Secrets stay out of it: the
-renderer reads only the key names of `secrets.yml`.
+renderer reads only the secrets' names.
 
 Typical usage example:
 

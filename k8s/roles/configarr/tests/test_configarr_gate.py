@@ -24,14 +24,12 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cronjob_gate import GATE_INFIX, MAX_NAME, RERUN_SAFE
 from renderer.renderer_lib.ordering import Ordering
 from renderer.tests._job_census import load, problems
 
 TAG = "configarr"
 VERIFY = f"{TAG}-verify"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 
 # A full commit SHA: a branch or tag can move between gate runs.
 _PINNED = re.compile(r"[0-9a-f]{40}")
@@ -99,14 +97,11 @@ def _config(out) -> dict:
 def rendered(tmp_path_factory):
     """The bundle configarr renders as a flux-owned tag."""
     tmp_path = tmp_path_factory.mktemp("configarr-gate")
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
     code = homelab_render.cluster(
         out,
         [TAG],
         None,
-        cluster_file=cluster_file,
         ordering=Ordering,
         vendored=K8S_ROLES,
     )

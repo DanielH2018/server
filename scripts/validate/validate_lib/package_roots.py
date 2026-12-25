@@ -8,15 +8,14 @@ missing from the render is a finding too (failure class 4, selector drift).
 
   * `scan` runs `gitleaks dir .` with each root as the working directory. gitleaks reports
     paths relative to that directory, so `.gitleaks.toml`'s anchored entry for
-    `^usr/lib/homelab/secrets/[^/]+\\.sops\\.yaml$` exempts a package's ciphertext and nothing
-    else. A path argument would make gitleaks report absolute paths and the entry would match
+    `^usr/lib/homelab/secrets/values/` exempts a package's ciphertext and nothing else. A path argument would make gitleaks report absolute paths and the entry would match
     nothing.
   * `prove` is that scan's red proof on the real binary. A token at the ciphertext path must
     pass, and the same token at `etc/` must fail, so a gitleaks release that changed its path
     shape fails here before a real ciphertext reaches the scan.
   * `placeholder_problems` reads the declared outputs under `usr/lib/homelab/secret-templates/`
-    and the compose files under `usr/lib/homelab/compose/`, and names every `${key}` whose key
-    the root's own SOPS file does not carry. It reads key names only and never decrypts, and it
+    and the compose files under `usr/lib/homelab/compose/`, and names every `${key}` whose secret
+    the root ships no file for. It reads key names only and never decrypts, and it
     imports nothing from the renderer, so H4 keeps its single edge to H3.
 """
 
@@ -27,8 +26,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from lib import secret_store, yaml_fast
-from lib.json_types import as_object
+from lib import secret_store
 from validate.validate_lib.host_specs import load_nfpm
 
 NAMED = (
@@ -95,7 +93,6 @@ def prove(gitleaks: Path, config: Path) -> list[str]:
     token = "ghp_" + "aB3dE5fG7hI9jK1lM2nO4pQ6rS8tU0vW2xY4"
     problems = []
     for where, flagged in (
-        (f"{SOPS_DIR}/x.sops.yaml", False),
         (f"{SOPS_DIR}/values/x.sops.env", False),
         ("etc/x.conf", True),
     ):
@@ -112,23 +109,9 @@ def prove(gitleaks: Path, config: Path) -> list[str]:
     return problems
 
 
-def host_keys(root: Path) -> set[str]:
-    """The key names of the root's SOPS files, which sit in plaintext beside the ciphertext.
-
-    They are the keys of the host's own file, and one per value file under `values/`
-    (`lib.secret_store`).
-    """
-    keys: set[str] = set(secret_store.value_names(root / SOPS_DIR))
-    for sops in sorted((root / SOPS_DIR).glob("*.sops.yaml")):
-        keys |= set(
-            as_object(yaml_fast.safe_load(sops.read_text()) or {}, str(sops))
-        ) - {"sops"}
-    return keys
-
-
 def placeholder_problems(root: Path) -> list[str]:
-    """Each placeholder in `root`'s templates and compose files that its SOPS file lacks."""
-    known = host_keys(root)
+    """Each placeholder in `root`'s templates and compose files that `root` ships no file for."""
+    known = secret_store.names(root / SOPS_DIR)
     problems = []
     for tree, strict in ((TEMPLATES, True), (COMPOSE, False)):
         for path in sorted(p for p in (root / tree).rglob("*") if p.is_file()):
@@ -142,7 +125,7 @@ def placeholder_problems(root: Path) -> list[str]:
                     problems.append(f"{where}: `${{` does not close as `${{name}}`")
                 elif key is not None and key not in known:
                     problems.append(
-                        f"{where}: placeholder ${{{key}}} names no key of the root's SOPS file"
+                        f"{where}: placeholder ${{{key}}} names no secret the root ships"
                     )
     return problems
 

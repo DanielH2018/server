@@ -29,7 +29,6 @@ if sys.argv[1:2] != ["dir"] or sys.argv[2] != ".":
 hits = [
     p for p in pathlib.Path().rglob("*")
     if p.is_file() and ("LEAK" in p.read_text() or "ghp_" in p.read_text())
-    and not (p.parent.as_posix() == "{SOPS_DIR}" and p.name.endswith(".sops.yaml"))
     and not (p.parent.as_posix() == "{SOPS_DIR}/values" and p.name.endswith(".sops.env"))
 ]
 sys.exit(1 if hits else 0)
@@ -94,17 +93,17 @@ def test_a_named_package_without_a_root_is_flagged(tmp_path):
     assert "homelab-updater" in problem and "not a directory" in problem
 
 
-def test_a_placeholder_the_sops_file_carries_is_clean(tmp_path):
+def test_a_placeholder_the_package_ships_a_file_for_is_clean(tmp_path):
     root = _render(tmp_path)["homelab-daniel-pi"]
-    _write(root, f"{SOPS_DIR}/daniel-pi.sops.yaml", "alpha: ENC[x]\nsops: {}\n")
+    _write(root, f"{SOPS_DIR}/values/alpha.sops.env", "alpha=ENC[x]\n")
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha} lit=$${beta} cost=$$5\n")
     _write(root, f"{COMPOSE}/c.yml", "environment:\n  PW: ${alpha}\n")
     assert package_roots.placeholder_problems(root) == []
 
 
-def test_a_placeholder_no_key_carries_is_flagged(tmp_path):
+def test_a_placeholder_no_file_carries_is_flagged(tmp_path):
     root = _render(tmp_path)["homelab-daniel-pi"]
-    _write(root, f"{SOPS_DIR}/daniel-pi.sops.yaml", "alpha: ENC[x]\nsops: {}\n")
+    _write(root, f"{SOPS_DIR}/values/alpha.sops.env", "alpha=ENC[x]\n")
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha}\nbad=${no_such_key}\n")
     (problem,) = package_roots.placeholder_problems(root)
     assert "etc/app.conf:2" in problem and "${no_such_key}" in problem
@@ -148,7 +147,7 @@ def test_the_proof_passes_a_binary_that_honours_the_allowlist_path(tmp_path):
     ("exit_code", "wrong"),
     [
         (0, ["etc/x.conf"]),
-        (1, [f"{SOPS_DIR}/x.sops.yaml", f"{SOPS_DIR}/values/x.sops.env"]),
+        (1, [f"{SOPS_DIR}/values/x.sops.env"]),
     ],
 )
 def test_the_proof_flags_a_binary_that_ignores_the_path_rule(

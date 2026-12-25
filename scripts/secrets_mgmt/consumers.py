@@ -1,27 +1,29 @@
 """Who holds a copy of a secret, measured from the tree.
 
-`tree_consumers()` answers "who is still holding the old value?" for every secret — the question
-a rotation actually poses, and the one `audit` does not answer. A k8s role counts when one of its
-files names the secret. A host counts when its package or components declare the key
-(`tree_keys`), because `host_secrets.py sync` writes the declared keys and no others.
-`consumer_commands()` turns that answer into the apply command per plane.
+`tree_consumers()` answers "who reads this secret?" for every secret, the question a rotation
+poses and `audit` does not answer. A k8s role counts when one of its files names the secret. A
+host counts when its package or components declare the key (`tree_keys`), because the package
+then ships the secret's file. `unapplied_keys()` names the secrets a pull request rotated that
+its own deploy cannot finish, because something outside the tree holds a copy.
 
-Both are pure reads: nothing here decrypts, writes or shells out.
+Every function is a pure read: nothing here decrypts or writes.
 """
 
 import os
 import re
+import tempfile
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 
-
-from secrets_mgmt.rotation_tools import REPO
 from lib import secret_store, yaml_fast
+from lib.git import extract, git
 from lib.k8s_lookups import k8s_lookup_map
+from lib.role_paths import VALUES_PATH
+from secrets_mgmt.rotation_tools import REPO
 
-
-# A k8s role is applied by Flux from the cluster file; a host package carries the value in its
-# host's SOPS file, rewritten only by the operator's `host_secrets.py sync`.
+# Flux applies a k8s role, and a host's updater applies its package.
 K8S_PLANE = "k8s"
 HOST_PLANE = "host"
 
@@ -29,17 +31,12 @@ HOST_PLANE = "host"
 PLAIN_NAME = re.compile(r"[a-z][a-z0-9-]*")
 # The directories under hosts/ that are not a host's own.
 _NOT_HOSTS = frozenset({"components", "packages", "lib", "keys"})
-# `collections/` is vendored third-party; the registry and secrets file name every secret, so
-# counting them would make the check vacuous. `__pycache__` is bytecode, never a render, and CI
+# `collections/` is vendored third-party. `__pycache__` is bytecode, never a render, and CI
 # restores it from older runs, so it can still hold the strings of a deleted role's tests.
 _CENSUS_SKIP = ("collections", "__pycache__")
 # The guard map names about 150 keys and renders none: the guard writes nothing, so a rotation owes
 # `manifests` no redeploy.
-_CENSUS_SKIP_FILES = {
-    "secrets.yml",
-    "secret_rotation.yml",
-    "standalone_secret_keys.json",
-}
+_CENSUS_SKIP_FILES = {"standalone_secret_keys.json"}
 
 # Markdown is excluded: a role's CLAUDE.md names secrets without rendering them, so counting docs
 # would send the operator to redeploy a role holding no copy.
@@ -156,9 +153,9 @@ def tree_consumers(name: str, repo: str = REPO) -> dict[str, str]:
     The k8s half is a whole-identifier grep in code rather than routing by name: name-routing
     once sent nine of 41 `monitor_bridge_*` tokens to a role that renders them nowhere.
 
-    Returns a plane per consumer because the repair command differs by plane. A host whose
-    `tree_keys` holds the secret is a consumer on `HOST_PLANE`. A component file that only
-    mentions the name makes no host a consumer, because no sync would write the key there.
+    A host whose `tree_keys` holds the secret is a consumer on `HOST_PLANE`. A component file
+    that only mentions the name makes no host a consumer, because the package then ships no file
+    for it.
     """
     found = {
         role: K8S_PLANE for text, role in _census_corpus(repo) if references(name, text)
@@ -168,45 +165,80 @@ def tree_consumers(name: str, repo: str = REPO) -> dict[str, str]:
     }
 
 
-# Flux substitutes the value from the cluster file, which only the operator's `write`
-# regenerates; landing waits on `cluster-vars` and its dependents. Backticked for the reason
-# `consumer_commands` gives.
-FLUX_PATH = (
-    "%s is a k8s entry, so Flux applies it from the cluster file: the operator runs "
-    "`uv run python scripts/secrets_mgmt/cluster_vars.py write` (operator-only), commits it "
-    "with secrets.yml, and the PR lands with `./scripts/deploy_tools/land.sh`"
+# A rotation of one of these keys always owes a hand step: a copy sits where no deploy reaches.
+OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
+    {
+        "crowdsec_k8s_agent_password": "the CrowdSec LAPI's machine registrations",
+        "crowdsec_k8s_bouncer_api_key": "the CrowdSec LAPI's bouncer registration",
+        "homelab_mcp_token": "each MCP client registered with homelab-mcp",
+        "lidarr_api_key": "Prowlarr's Lidarr application",
+        "livesync_db_password": "each Obsidian LiveSync client's plugin settings",
+        "livesync_sync_token": "each Obsidian LiveSync client's plugin settings",
+        "mqtt_password": "Home Assistant's MQTT integration",
+        "nut_ha_password": "Home Assistant's NUT integration",
+        "prowlarr_api_key": "the Prowlarr indexers in Sonarr, Radarr and Lidarr",
+        "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr",
+        "radarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Radarr "
+        "application",
+        "scrutiny_influxdb_admin_password": "InfluxDB's database, set at its first-run setup",
+        "scrutiny_influxdb_token": "InfluxDB's database, set at its first-run setup",
+        "sonarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Sonarr "
+        "application",
+    }
 )
 
 
-# A secret with its own file. Backticked for the reason `consumer_commands` gives.
-VALUE_FILE_PATH = (
-    "`uv run python scripts/secrets_mgmt/secret.py set %s` writes the new value into its own "
-    "file, which every reader takes: commit it, and the PR lands with "
-    "`./scripts/deploy_tools/land.sh`"
-)
+def unapplied_keys(
+    old: str, new: str, deployed: str, repo: str | Path = REPO
+) -> dict[str, str]:
+    """Each secret `old..new` rotated that the deploy of `deployed` does not finish, with why.
 
+    A secret is rotated when its ciphertext differs between the two revisions, so nothing is
+    decrypted. Every reader in the tree takes the secret's one file, so the deploy finishes all
+    of them. What is left is a key in `OUTSIDE_THE_TREE`, and a key no file reads, such as a UI
+    login. A key the range added and no file reads has no copy, so it owes nothing.
 
-def consumer_commands(name: str, repo: str = REPO) -> list[str]:
-    """The exact commands that make a rotated `name` take effect everywhere.
+    Args:
+        old: The base of the pull request's own range.
+        new: Its head.
+        deployed: The commit the landing applies. The readers are read from its `k8s/` and
+            `hosts/`, because a pull request that merged in between can add or remove one.
+        repo: Where git reads.
 
-    Host packages are listed with the SOPS file they carry, and each k8s consumer with the Flux
-    path, `FLUX_PATH`. A secret with its own file has no copy, so one command rewrites the
-    file that the bundle and the host packages ship.
+    Raises:
+        subprocess.CalledProcessError: A revision does not name a commit.
+        ValueError: A file does not hold the key it is named for.
     """
-    consumers = tree_consumers(name, repo=repo)
-    if consumers and name in secret_store.value_names(Path(repo) / "secrets"):
-        return [VALUE_FILE_PATH % name]
-    k8s_roles = sorted(r for r, plane in consumers.items() if plane == K8S_PLANE)
-    host_packages = sorted(r for r, plane in consumers.items() if plane == HOST_PLANE)
-    # BACKTICKS ARE LOAD-BEARING: `reference/scripts.py` classifies a script as scheduled when a
-    # scheduled script's text invokes it, and a line with a backtick reads as prose citing a
-    # command, so a bare literal here would reclassify it as cron-driven.
-    commands = []
-    for host in host_packages:
-        commands.append(
-            "`uv run python scripts/secrets_mgmt/host_secrets.py sync %s` (operator-only: "
-            "it decrypts) rewrites the SOPS file that the package `hosts/%s/package.yml` "
-            "carries" % (host, host)
-        )
-    commands.extend(FLUX_PATH % role for role in k8s_roles)
-    return commands
+
+    def read(*args: str) -> str:
+        return git(*args, cwd=repo).stdout
+
+    def sealed(rev: str, path: str, name: str) -> str:
+        return secret_store.ciphertext(secret_store.sealed_at(read, rev, path), name)
+
+    listed = read(
+        "diff", "--no-renames", "--name-status", "--diff-filter=AM",
+        old, new, "--", VALUES_PATH,
+    )  # fmt: skip
+    changed: dict[str, bool] = {}
+    for line in listed.splitlines():
+        status, _, path = line.partition("\t")
+        if (name := secret_store.name_of(path)) is None:
+            continue
+        added = status == "A"
+        if added or sealed(old, path, name) != sealed(new, path, name):
+            changed[name] = added
+    if not changed:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="secret-readers-") as tree:
+        extract(deployed, Path(tree), ("k8s", "hosts"), repo=repo)
+        read_by = {name: tree_consumers(name, tree) for name in changed}
+    out = {}
+    for name, added in sorted(changed.items()):
+        if name in OUTSIDE_THE_TREE:
+            out[name] = f"no deploy reaches its copy in {OUTSIDE_THE_TREE[name]}"
+        elif not (read_by[name] or added):
+            out[name] = (
+                "no file in the tree reads it, so whatever holds it is outside it"
+            )
+    return out

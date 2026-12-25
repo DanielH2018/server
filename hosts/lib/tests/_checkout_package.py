@@ -1,7 +1,6 @@
 """Render daniel-box's package from a chosen set of components, for the checkout-timer tests.
 
-`hosts/daniel-box/package.yml` lists every component the host installs and a credential-bearing
-one needs the host's SOPS file, which is not part of what these tests hold. A test therefore
+`hosts/daniel-box/package.yml` lists every component the host installs. A test therefore
 renders a throwaway package that lists only the components under test, over symlinks to the real
 `hosts/components`, `hosts/lib`, `k8s`, `inventory` and `secrets` trees, so it reads the same sources the real
 package does.
@@ -27,9 +26,4 @@ def render_daniel_box(tmp_path: Path, *components: str) -> host_mode.Package:
     (hosts / "daniel-box" / "package.yml").write_text(
         f"description: test package\ncomponents: [{names}]\n"
     )
-    # A placeholder stands in for daniel-box's SOPS file: the renderer carries ciphertext without
-    # reading it.
-    sops = tmp_path / "sops"
-    sops.mkdir()
-    (sops / "daniel-box.sops.yaml").write_text("placeholder: not a secret\n")
-    return host_mode.render_host("daniel-box", hosts_root=hosts, sops_dir=sops)
+    return host_mode.render_host("daniel-box", hosts_root=hosts)

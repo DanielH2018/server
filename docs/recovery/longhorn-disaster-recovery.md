@@ -69,10 +69,10 @@ named `default`.
 
 Recovery has three independent legs: **B2** holds the data, an **out-of-band age key**
 decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypted
-`secrets.yml` + every role and host package. The age key alone can't reconstruct `secrets.yml`, so a
+secrets, every role and every host package. The age key alone can't reconstruct the secrets, so a
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.
 Close that leg by keeping the complete kit in ONE off-site place: the age key plus a repo
-bundle refreshed whenever the key backup is (or after a `secrets.yml` change), with the
+bundle refreshed whenever the key backup is (or after a secret changes), with the
 `claude` issue register and Claude's memory notes beside it. Run the block on daniel-box, which
 holds the notes:
 
@@ -96,7 +96,7 @@ of `SecretRotationAuditFailed`, so a stale kit cannot hide an overdue secret. A 
 clears the alert at the next daily audit run. No CI check reads the stamp's age, so an old
 kit never turns a PR red.
 
-`secrets.yml` inside the bundle stays SOPS-encrypted — useless without the age key — so the
+Every secret inside the bundle stays SOPS-encrypted — useless without the age key — so the
 bundle is no more sensitive than the GitHub repo; the age key is the part to protect.
 
 The register export exists because a bundle carries git history only. Every refuted and

@@ -5,13 +5,13 @@
 key.
 
 1. `known-key`: in a directory that substitutes, every `${NAME}` that opens a Flux reference
-   names a key in `secrets/secrets.yml`.
+   names a secret.
 2. `no-bare-dollar-brace`: in a directory that substitutes, every `${` that opens a reference
    is a placeholder of pass 3, read as Flux reads it, each `$$` paired first. In every
    directory, no sentinel fragment remains.
 3. `confined-to-secret`: a placeholder sits only in a document of `kind: Secret`, except for
    the keys in `PLACEHOLDER_ANYWHERE` and the `(key, kind)` pairs in `PLACEHOLDER_KIND_EXEMPT`.
-4. `no-sops-manifest-key`: no key in `SOPS_MANIFEST_KEYS` appears as a placeholder.
+4. `no-whole-file-key`: no secret with a `.sops.bin` file appears as a placeholder.
 5. `no-secret-in-vars`: no Jinja string in a role's `defaults/main.yml` or in a vars file
    names a secret key. `var_aliases.py` holds the walk, and this module turns each refusal
    into a `Violation`.
@@ -29,13 +29,13 @@ The rules are enforced with no exemption list: R2's PR 9 deleted the `KNOWN_VIOL
 ratchet, so any violation fails the render. Admitting one means changing the rule itself.
 
 `sops-manifest-entries`, the check on each role's `render_sops_manifests` list, lives in
-`sops_entries.py` and is importable from here.
+`sops_entries.py`.
 
 `docs/deploy/homelab-render.md` is the operator's page.
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -46,10 +46,6 @@ from renderer.renderer_lib.var_aliases import (
     secret_var_files,
     var_tag,
     vars_file_refusals,
-)
-from renderer.renderer_lib.sops_entries import (
-    SOPS_MANIFEST_KEYS,
-    sops_manifest_entries as sops_manifest_entries,
 )
 from renderer.renderer_lib.placeholders import (
     SENTINEL_PREFIX,
@@ -62,7 +58,7 @@ from renderer.renderer_lib.placeholders import (
 KNOWN_KEY = "known-key"
 NO_BARE_DOLLAR_BRACE = "no-bare-dollar-brace"
 CONFINED_TO_SECRET = "confined-to-secret"
-NO_SOPS_MANIFEST_KEY = "no-sops-manifest-key"
+NO_WHOLE_FILE_KEY = "no-whole-file-key"
 NO_SECRET_IN_VARS = "no-secret-in-vars"
 
 # The keys rule 3 lets leave a Secret. `email` is an identifier, not a credential: it names
@@ -113,9 +109,15 @@ class Violation(NamedTuple):
 
 
 def output_violations(
-    render: PlaceholderRender, known_keys: Iterable[str]
+    render: PlaceholderRender, known_keys: Iterable[str], whole: Collection[str]
 ) -> list[Violation]:
-    """Every breach of rules 1 to 4 in `render`."""
+    """Every breach of rules 1 to 4 in `render`.
+
+    Args:
+        render: A placeholder render.
+        known_keys: Every secret's name.
+        whole: The secrets that have a `.sops.bin` file (`secret_store.whole_names`).
+    """
     known = set(known_keys)
     found = []
     for tag in render.tags:
@@ -134,12 +136,14 @@ def output_violations(
                     found.extend(
                         Violation(rule, directory, name, site, body)
                         for body in references(doc)
-                        for rule in _broken(body, site, known, key_set)
+                        for rule in _broken(body, site, known, key_set, whole)
                     )
     return found
 
 
-def _broken(body: str, site: str, known: set[str], keys: frozenset[str]) -> list[str]:
+def _broken(
+    body: str, site: str, known: set[str], keys: frozenset[str], whole: Collection[str]
+) -> list[str]:
     """Each rule one reference `${body}` in a directory that substitutes breaks.
 
     Rules 3 and 4 read only a placeholder of pass 3, a reference to a key in `keys`.
@@ -147,8 +151,8 @@ def _broken(body: str, site: str, known: set[str], keys: frozenset[str]) -> list
     rules = [KNOWN_KEY] if body not in known else []
     if body not in keys:
         return [*rules, NO_BARE_DOLLAR_BRACE]
-    if body in SOPS_MANIFEST_KEYS:
-        rules.append(NO_SOPS_MANIFEST_KEY)
+    if body in whole:
+        rules.append(NO_WHOLE_FILE_KEY)
     kind = site.partition("/")[0]
     if (
         kind != "Secret"
@@ -212,11 +216,6 @@ def output_members(render: PlaceholderRender, known_keys: Iterable[str]) -> list
         lambda doc: "$${" in doc,
         "an escaped $${",
     )
-    for key in sorted(SOPS_MANIFEST_KEYS - known):
-        missing.append(
-            f"{NO_SOPS_MANIFEST_KEY}: {key} is in SOPS_MANIFEST_KEYS and not in "
-            "secrets/secrets.yml"
-        )
     return missing
 
 
@@ -231,7 +230,7 @@ def var_violations(
     """Every breach of rule 5: a secret key named in a Jinja string of a vars file.
 
     Args:
-        keys: The key names of `secrets/secrets.yml`.
+        keys: Every secret's name.
         var_files: The files to read, by default each role's defaults and every vars file.
         root: The directory a violation's file path is relative to.
     """
@@ -275,15 +274,18 @@ class Report:
 def check(
     render: PlaceholderRender,
     known_keys: Iterable[str],
+    whole: Collection[str],
     var_result: list[Violation] | None = None,
 ) -> Report:
     """Run the five rules on `render`.
 
     Args:
         render: A placeholder render, after all three passes.
-        known_keys: The key names of `secrets/secrets.yml`.
+        known_keys: Every secret's name.
+        whole: The secrets that have a `.sops.bin` file.
         var_result: Rule 5's violations, when the caller has them already.
     """
     keys = list(known_keys)
     found = var_violations(keys) if var_result is None else var_result
-    return Report(output_violations(render, keys) + found, output_members(render, keys))
+    broken = output_violations(render, keys, whole)
+    return Report(broken + found, output_members(render, keys))

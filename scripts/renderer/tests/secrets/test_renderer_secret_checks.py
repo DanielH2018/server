@@ -16,15 +16,13 @@ from renderer.renderer_lib.secret_checks import (
     KNOWN_KEY,
     NO_BARE_DOLLAR_BRACE,
     NO_SECRET_IN_VARS,
-    NO_SOPS_MANIFEST_KEY,
-    SOPS_MANIFEST_KEYS,
-    output_members,
+    NO_WHOLE_FILE_KEY,
     output_violations,
     var_violations,
 )
 
-KEY, SOPS_KEY = "fixture_key", "pi_peer_backup_ssh_key"
-FIXTURE_KEYS = [KEY, SOPS_KEY, "email", "longhorn_b2_bucket", "r2_bucket"]
+KEY, WHOLE_KEY = "fixture_key", "fixture_whole_key"
+FIXTURE_KEYS = [KEY, WHOLE_KEY, "email", "longhorn_b2_bucket", "r2_bucket"]
 SECRET_DOC = (
     "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\nstringData:\n  v: {}\n"
 )
@@ -37,11 +35,13 @@ def _render(text: str):
     return apply_placeholders([RenderedTag("t", {"f.yaml": text})], FIXTURE_KEYS)
 
 
+def _violations(render):
+    return output_violations(render, FIXTURE_KEYS, {WHOLE_KEY})
+
+
 def _rules_1_to_4(text: str) -> list[tuple[str, str, str]]:
     """`(rule, site, key)` of each rule 1 to 4 breach in a one-file fixture render."""
-    return [
-        (v.rule, v.site, v.key) for v in output_violations(_render(text), FIXTURE_KEYS)
-    ]
+    return [(v.rule, v.site, v.key) for v in _violations(_render(text))]
 
 
 def test_known_key_is_clean():
@@ -52,7 +52,7 @@ def test_known_key_is_flagged():
     render = _render(SECRET_DOC.format(sentinel(KEY)))
     # Added after the passes, so no escape reaches it.
     render.tags[0].files["f.yaml"] += "  w: ${not_a_key}\n"
-    found = [(v.rule, v.key) for v in output_violations(render, FIXTURE_KEYS)]
+    found = [(v.rule, v.key) for v in _violations(render)]
     assert (KNOWN_KEY, "not_a_key") in found
 
 
@@ -68,7 +68,7 @@ def test_no_bare_dollar_brace_is_flagged():
     render.tags[0].files["f.yaml"] += (
         "  u: ${HOME}\n  w: ${email}\n  x: homelab_secret__fixture_key__end\n"
     )
-    found = {(v.rule, v.key) for v in output_violations(render, FIXTURE_KEYS)}
+    found = {(v.rule, v.key) for v in _violations(render)}
     assert found == {
         (KNOWN_KEY, "HOME"),
         (NO_BARE_DOLLAR_BRACE, "HOME"),
@@ -123,28 +123,13 @@ def test_another_key_in_a_backup_target_is_flagged():
     assert found == [(CONFINED_TO_SECRET, "BackupTarget/default", KEY)]
 
 
-def test_no_sops_manifest_key_is_clean():
+def test_no_whole_file_key_is_clean():
     assert _rules_1_to_4(SECRET_DOC.format(f'"{sentinel(KEY)}"')) == []
 
 
-def test_no_sops_manifest_key_is_flagged():
-    assert _rules_1_to_4(SECRET_DOC.format(sentinel(SOPS_KEY))) == [
-        (NO_SOPS_MANIFEST_KEY, "Secret/s", SOPS_KEY)
-    ]
-
-
-def test_every_sops_manifest_key_in_the_secrets_file_is_clean():
-    render = _render(SECRET_DOC.format(sentinel(KEY)))
-    assert output_members(render, [*FIXTURE_KEYS, *SOPS_MANIFEST_KEYS]) == []
-
-
-def test_a_sops_manifest_key_absent_from_the_secrets_file_is_flagged():
-    render = _render(SECRET_DOC.format(sentinel(KEY)))
-    absent = sorted(SOPS_MANIFEST_KEYS - set(FIXTURE_KEYS))
-    assert output_members(render, FIXTURE_KEYS) == [
-        f"no-sops-manifest-key: {k} is in SOPS_MANIFEST_KEYS and not in "
-        "secrets/secrets.yml"
-        for k in absent
+def test_no_whole_file_key_is_flagged():
+    assert _rules_1_to_4(SECRET_DOC.format(sentinel(WHOLE_KEY))) == [
+        (NO_WHOLE_FILE_KEY, "Secret/s", WHOLE_KEY)
     ]
 
 

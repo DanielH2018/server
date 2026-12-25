@@ -83,7 +83,6 @@ def master(tmp_path):
         "k8s/roles/longhorn/defaults/main.yml",
         "k8s/roles/metallb/defaults/main.yml",
         "k8s/roles/flux/builder.py",
-        "secrets/cluster-vars.sops.env",
         "secrets/values/a_token.sops.env",
         SERVICES,
     ],

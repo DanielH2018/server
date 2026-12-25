@@ -8,9 +8,7 @@ its value at the last commit 30 and 90 days before the run, so growth between re
 on the page. The page sets no budget and gates nothing.
 
 A snapshot is one `git diff --numstat` from the empty tree to a commit, so a file's lines
-are the lines git counts as added. Textconv is off: `secrets/secrets.yml` carries
-`diff=sops`, and a textconv diff would decrypt it. Binary files count as files with no
-lines.
+are the lines git counts as added. Binary files count as files with no lines.
 
 The page body changes only when a measured file does. Every snapshot counts back from 00:00
 UTC on the day of the run, so the cron's two daily runs agree. The paths the docs-refresh cron
@@ -111,7 +109,6 @@ def snapshot(repo: _Path, days: int, now: datetime) -> Snapshot | None:
         "diff",
         "--numstat",
         "--no-renames",
-        "--no-textconv",
         "--no-ext-diff",
         _empty_tree(repo),
         sha,

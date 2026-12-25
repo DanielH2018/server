@@ -27,17 +27,16 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
     """(label, url) pairs for each configured Discord webhook to verify (skips empties).
 
     The Alertmanager webhook is Alertmanager's `discord` receiver, the delivery hop for every
-    alert; no CrowdSec profile sends to CrowdSec's; GitOps/Renovate's carries the
+    alert; GitOps/Renovate's carries the
     gitops-deploy rollback alert AND the renovate_notify digests (whose "alive" marker greens
     regardless of delivery); Arr's carries the *arr apps' own onHealthIssue alerts (direct POST from their
     in-app Discord Connect, config only in the app DBs). No other check reads any
-    of them, so all four are verified together.
+    of them, so all three are verified together.
     """
     return [
         (label, url)
         for label, url in (
             ("Alertmanager", cfg.DISCORD_WEBHOOK_URL),
-            ("CrowdSec", cfg.DISCORD_CROWDSEC_WEBHOOK_URL),
             ("GitOps/Renovate", cfg.DISCORD_GITOPS_WEBHOOK_URL),
             ("Arr", cfg.DISCORD_ARR_WEBHOOK_URL),
         )

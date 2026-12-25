@@ -57,7 +57,7 @@ updates it.
   inputs. A failed run retries every minute, because names may not resolve at boot until
   Pi-hole starts, and gives up after 10 starts in 15 minutes. It sets the agent's groups, home directories, profile, git identity and signing key,
   and it clones the dotfiles and the repo when they are missing. The agent's gh token is a
-  declared output of the host's SOPS file.
+  declared output that `homelab-secrets` renders.
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and
   enable links carry the toggle's `when:`, so setting it false in a host's `hosts/<host>/vars.yml` drops the
   subject from the next package version. A subject every host listing the component ships, such
@@ -101,7 +101,7 @@ updates it.
   at the file rather than writing through it. `hosts/lib/tests/host_baselines/test_claude_agent_home.py` scans
   both rendered scripts for a root command that names such a path, and runs the setup over
   planted links. The homelab-ui login is
-  an output of the host's SOPS file that renders under `/run/homelab-secrets`, outside the
+  an output that `homelab-secrets` renders under `/run/homelab-secrets`, outside the
   agent's home. The package ships no link into the home: `claude-agent-setup` links
   `~/.config/homelab-ui/credentials.json` to it with `point`, and `drop` removes the link while
   homelab-ui is off. The agent takes the operator's config from the dotfiles repo, and no host

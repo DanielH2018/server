@@ -17,16 +17,15 @@ the k8s tags it names (target slice D2): `DIR/flux/<tag>.yaml`,
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. A render that names no such tag writes no
 bundle. `cluster --shared-only` writes the shared kinds, a root listing them and
 `digests.json`, and no tag: the publish job's call when no tag is flux-owned (D3.3a). The
-`cluster-vars` kind copies the cluster file `secrets/cluster-vars.sops.env` byte for
-byte, and a render that cannot read it writes nothing. The `soak` kind judges `--revision`,
+`cluster-vars` kind copies the file of each secret the cluster substitutes. The `soak` kind judges `--revision`,
 by default `HEAD`, the commit the publish job checks out. `renderer_lib/bundle.py` holds the
 writer, `SHARED_KINDS` and the footprint rules. Every `cluster` render refuses a deploy tag
 named `homelab` or after a `SHARED_KINDS` member, the names of Kustomizations that are no
 deploy tag's (C3 *Reserved names*).
 
-A published tag whose role lists `render_sops_manifests` gets a byte copy of each SOPS manifest
-under `secrets/cluster-manifests/` in `DIR/cluster/<tag>/`, and `decryption` on its
-Kustomization (D3.3c); a manifest without the substitute-disabled annotation fails the render.
+A published tag whose role lists `render_sops_manifests` gets a byte copy of each entry's
+encrypted files in `DIR/cluster/<tag>/`, a `secretGenerator` that makes each Secret from them,
+and `decryption` on its Kustomization (`renderer_lib/sops_entries.py`).
 One with snapshot claims gets its snapshot Job in `DIR/cluster/<tag>-snapshot/` (`snapshot.py`).
 One whose role sets `flux_prepull_timeout` gets its pre-pull Jobs in `DIR/cluster/<tag>-prepull/`
 (`prepull.py`); one setting `flux_cronjob_gates`, its gate Jobs in `<tag>-verify/` (`cronjob_gate.py`).
@@ -35,7 +34,7 @@ tag waits on.
 A placeholder render also writes the context of each image its tags' roles build, or of every
 image under `--all-images`, and `--image-digests` pins their refs (`renderer_lib/images.py`).
 In both modes, every tag's restart targets get `checksum/restart`, hashed from the
-placeholder-form documents and `secrets/cluster-vars.source`
+placeholder-form documents and each secret's ciphertext
 (`renderer_lib/restart.py`), and its claims and Namespaces the prune label (`prune_label.py`).
 
 `host --host NAME` renders `hosts/NAME/package.yml` into `DIR/hosts/NAME/`, and `package --name
@@ -69,11 +68,10 @@ from pathlib import Path
 from lib import image_digests
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
-from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, SECRETS as SECRETS_DIR
+from lib.repo_paths import K8S_ROLES, SECRETS as SECRETS_DIR
 from renderer.renderer_lib import secret_checks
 from renderer.renderer_lib.bundle import (
     CLUSTER_DIR,
-    CLUSTER_VARS_FILE,
     DIGESTS,
     FLUX_DIR,
     SHARED_KINDS,
@@ -99,12 +97,11 @@ from renderer.renderer_lib.prepull import attach_prepulls
 from renderer.renderer_lib.snapshot import attach_snapshots
 from renderer.renderer_lib.restart import opted_out, outside_secrets
 from renderer.renderer_lib.restart import restart_values, stamp
-from renderer.renderer_lib.restart import source_digests
 from lib import secret_store
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.host import render_host, render_package, write_packages
 from renderer.renderer_lib.sops_entries import (
-    copy_sops_manifests,
+    attach_secret_files,
     sops_manifest_entries,
 )
 from renderer.renderer_lib.placeholders import (
@@ -118,11 +115,6 @@ from renderer.renderer_lib.placeholders import (
 from renderer.template_filters.secret_stubs import (
     homelab_unstubbed_keys,
 )
-
-# The cluster file `cluster_vars.py write` keeps. The bundle's copy keeps its basename.
-CLUSTER_FILE = SECRETS_DIR / CLUSTER_VARS_FILE
-# The SOPS manifests `cluster_vars.py write` keeps, one per `render_sops_manifests` entry.
-MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
 
 
 def unstubbed(stubs: dict) -> list[str]:
@@ -139,10 +131,8 @@ def cluster(
     secret_stubs: Path | None,
     render: Callable[[list[str], list[str]], PlaceholderRender] = render_placeholders,
     kinds: frozenset[str] = SHARED_KINDS,
-    cluster_file: Path = CLUSTER_FILE,
     shared_only: bool = False,
-    source_file: Path = CLUSTER_VARS_SOURCE,
-    manifests_dir: Path = MANIFESTS_DIR,
+    secrets_dir: Path = SECRETS_DIR,
     ordering: Callable[[], Ordering] = bundle_ordering,
     vendored: Path = K8S_ROLES,
     revision: str | None = None,
@@ -155,32 +145,26 @@ def cluster(
         secret_stubs: The stub file of a stub-mode render, or None for placeholder mode.
         render: The placeholder render; a test replaces it with one over fixture sets.
         kinds: The shared kinds, whose names no deploy tag may take; a test passes others.
-        cluster_file: The cluster file the `cluster-vars` kind copies; a test passes a
-            fixture.
         shared_only: Write the shared kinds, the root and the image contexts `render`
             builds for no tag. The caller rejects it beside `roles` or `secret_stubs`.
-        source_file: `cluster-vars.source`, whose digests `checksum/restart` hashes; a test
-            passes a fixture.
-        manifests_dir: The SOPS manifests a published tag's directory copies; a test passes
-            a fixture directory.
+        secrets_dir: The `secrets/` directory whose `values/` holds each secret's file; a
+            test passes a fixture.
         ordering: Returns what `dependsOn` is generated from; a test passes a fixture map.
         vendored: The role tree vendored files are read from; a test passes a fixture.
         revision: The commit the soak Job judges; None renders it at the normalised SHA.
     """
     if shared_only:
-        return _shared_cluster(out, cluster_file, revision, render)
+        return _shared_cluster(out, secrets_dir, revision, render)
     if select_mode(secret_stubs) is Mode.STUB and secret_stubs is not None:
         return _stub_cluster(
-            out, roles, secret_stubs, kinds, render, source_file, vendored
+            out, roles, secret_stubs, kinds, render, secrets_dir, vendored
         )
     return _placeholder_cluster(
         out,
         roles,
         render,
         kinds,
-        cluster_file,
-        source_file,
-        manifests_dir,
+        secrets_dir,
         ordering,
         vendored,
         revision,
@@ -191,7 +175,7 @@ def stamp_restarts(
     rendered: list[RenderedTag],
     placeholder: PlaceholderRender,
     keys: list[str],
-    source: dict[str, str],
+    digests: dict[str, str],
 ) -> list[RenderedTag]:
     """`rendered` with `checksum/restart` stamped on each workload that takes it.
 
@@ -200,7 +184,7 @@ def stamp_restarts(
         placeholder: A placeholder render holding every tag of `rendered`. The
             value is hashed from it, so both modes stamp the same value.
         keys: Every secret name (`secret_store.names`).
-        source: `source_digests`.
+        digests: Each secret's ciphertext digest (`secret_store.digests`).
 
     Raises:
         RenderError: `restart_values`, `opted_out` or `outside_secrets` refuses a tag.
@@ -212,7 +196,7 @@ def stamp_restarts(
             tag.tag,
             forms[tag.tag].directories(),
             keys,
-            source,
+            digests,
             placeholder.sops_manifests.get(tag.tag),
             outside_secrets(tag.tag),
             opted_out(tag.tag),
@@ -234,7 +218,7 @@ def _stub_cluster(
     secret_stubs: Path,
     kinds: frozenset[str],
     render: Callable[[list[str], list[str]], PlaceholderRender],
-    source_file: Path,
+    secrets_dir: Path,
     vendored: Path,
 ) -> int:
     stubs = load_stubs(secret_stubs)
@@ -256,7 +240,7 @@ def _stub_cluster(
             rendered,
             placeholder,
             keys,
-            source_digests(source_file),
+            secret_store.digests(secrets_dir),
         )
         rendered = label_tags(rendered)
         written = write_cluster(attach_vendored(rendered, roles=vendored), out)
@@ -277,9 +261,7 @@ def _placeholder_cluster(
     roles: list[str] | None,
     render: Callable[[list[str], list[str]], PlaceholderRender],
     kinds: frozenset[str],
-    cluster_file: Path,
-    source_file: Path,
-    manifests_dir: Path,
+    secrets_dir: Path,
     ordering: Callable[[], Ordering],
     vendored: Path,
     revision: str | None,
@@ -288,10 +270,11 @@ def _placeholder_cluster(
         tags = select_tags(roles, kinds=kinds)
         keys = secret_store.names()
         result = render(tags, keys)
-        problems = sops_manifest_entries(result, keys)
+        whole = secret_store.whole_names(secrets_dir)
+        problems = sops_manifest_entries(result, whole)
         if problems:
             raise RenderError("\n".join(problems))
-        report = secret_checks.check(result, keys)
+        report = secret_checks.check(result, keys, whole)
         if not report.ok():
             print("\n".join(report.lines()), file=sys.stderr)
             print(
@@ -300,18 +283,19 @@ def _placeholder_cluster(
             )
             return RENDER_FAILED
         published = [t.tag for t in result.tags] if roles else []
-        tags = stamp_restarts(result.tags, result, keys, source_digests(source_file))
-        tags = copy_sops_manifests(
-            label_tags(tags), result.sops_manifests, published, manifests_dir
-        )
-        tags = attach_vendored(tags, result.key_sets, vendored)
+        digests = secret_store.digests(secrets_dir)
+        tags = stamp_restarts(result.tags, result, keys, digests)
+        tags = attach_vendored(label_tags(tags), result.key_sets, vendored)
+        # After the vendored files, which rebuild the kustomization, and before the Jobs
+        # whose names carry a digest of the tag's directory.
+        tags = attach_secret_files(tags, result.sops_manifests, published, secrets_dir)
         tags = attach_snapshots(
             tags, published, ROLLOUT_TIMEOUT_DEFAULT, result.images, vendored
         )
         tags = attach_prepulls(tags, published, vendored)
         tags = attach_gates(tags, published, vendored, result.key_sets)
         bundle = (
-            _bundle(tags, result, out, published, cluster_file, ordering(), revision)
+            _bundle(tags, result, out, published, secrets_dir, ordering(), revision)
             if published
             else {}
         )
@@ -345,26 +329,26 @@ def _bundle(
     result: PlaceholderRender,
     out: Path,
     published: list[str],
-    cluster_file: Path,
+    secrets_dir: Path,
     ordering: Ordering,
     revision: str | None,
 ) -> dict[str, str]:
     """The bundle files publishing the tags `published` of `tags` and every shared kind.
 
     Computed from the render in this process, before anything is written (C1). `tags` is
-    `result`'s tags as written, stamped and with their SOPS manifest copies. A rendered
+    `result`'s tags as written, stamped and with their encrypted files. A rendered
     directory of a tag outside `published` counts under `_unclassified`. A published tag
     whose role lists `render_sops_manifests` gets `decryption`.
 
     Raises:
-        RenderRefused: `out` already holds a bundle file, the cluster file cannot be read,
-            or the generated `dependsOn` edges form a cycle.
+        RenderRefused: `out` already holds a bundle file, or the generated `dependsOn`
+            edges form a cycle.
     """
     directories = {
         name: files for tag in tags for name, files in tag.directories().items()
     }
     decrypting = [tag for tag in published if result.sops_manifests.get(tag)]
-    shared = (out, directories, result.key_sets, published, cluster_file)
+    shared = (out, directories, result.key_sets, published, secrets_dir)
     return _shared_bundle(*shared, decrypting, ordering, revision)
 
 
@@ -373,7 +357,7 @@ def _shared_bundle(
     directories: dict[str, dict[str, str]],
     key_sets: dict[str, frozenset[str]],
     published: list[str],
-    cluster_file: Path,
+    secrets_dir: Path,
     decrypting: list[str] | None = None,
     ordering: Ordering = NO_ORDERING,
     revision: str | None = None,
@@ -382,7 +366,7 @@ def _shared_bundle(
 
     Raises:
         RenderRefused: `out` already holds a `flux/` file, `digests.json` or a shared
-            kind's directory, the cluster file cannot be read, or `bundle_files` refuses.
+            kind's directory, or `bundle_files` refuses.
     """
     occupied = (
         (out / DIGESTS).exists()
@@ -395,30 +379,22 @@ def _shared_bundle(
             f"{CLUSTER_DIR}/ directory; render into an empty --out"
         )
     try:
-        dotenv = cluster_file.read_text()
-    except OSError as exc:
-        raise RenderRefused(
-            f"the cluster-vars kind cannot copy the cluster file: {exc}. The bundle "
-            "always carries it; cluster_vars.py write (operator-only) writes it"
-        ) from exc
-    try:
         return bundle_files(
             directories,
             key_sets,
             published,
             ROLLOUT_TIMEOUT_DEFAULT,
-            dotenv,
+            secret_store.value_texts(secrets_dir),
             decrypting or [],
             ordering,
             revision=revision,
-            value_files=secret_store.value_texts(cluster_file.parent),
         )
     except ValueError as exc:
         raise RenderRefused(str(exc)) from exc
 
 
 def _shared_cluster(
-    out: Path, cluster_file: Path, revision: str | None, render: Callable
+    out: Path, secrets_dir: Path, revision: str | None, render: Callable
 ) -> int:
     """Write the shared kinds, a root listing them and `digests.json`, and no tag.
 
@@ -428,7 +404,7 @@ def _shared_cluster(
     """
     try:
         built = render([], secret_store.names()).images
-        bundle = _shared_bundle(out, {}, {}, [], cluster_file, revision=revision)
+        bundle = _shared_bundle(out, {}, {}, [], secrets_dir, revision=revision)
         check_images([], bundle, built, out)
         written = write_bundle({**bundle, **(image_files(built) if built else {})}, out)
     except (RenderRefused, RenderError, ValueError) as exc:

@@ -35,8 +35,8 @@ release that breaks the controllers is the first branch of *Recovering Flux by h
 
 A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 `sops-manifest-type-proof` job, which applies the file to a kind cluster. The bump PR shows
-whether the new controllers still deliver an all-digit SOPS manifest value as a string
-(*SOPS manifests* below).
+whether the new controllers still deliver a whole secret byte for byte
+(*Secrets that ship whole* below).
 
 Flux 2.9 lists Kubernetes 1.34 to 1.36, and the cluster runs 1.37. The operator accepted
 that gap on 2026-10-12. Before each bump, check `gh release list -R fluxcd/flux2` for a
@@ -1060,7 +1060,7 @@ A first run on an empty registry has two costs:
   the second run's commit does not wait for the next merge (*Publishing and promotion*).
 
 **A serial commit deploys alone.** A serial commit changes the role of a forward-only pin,
-the `flux` role, `cluster-vars`, a secret's own file or the service list
+the `flux` role, a secret's file or the service list
 (`scripts/deploy_tools/promote_lib/serial.py:is_serial`). Its failure is hard to undo or reaches
 every service, so its verdict covers no other change:
 
@@ -1442,8 +1442,7 @@ The build step passes each published tag to the renderer with `--role` and no
 publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
 `homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
 without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
-and no tag, so the first decryption of the cluster file gets a revision of its own. Both
-branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
+and no tag. Both branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
 
 The bundle's own steps are the composite action `.github/actions/render-bundle`. It renders the
 bundle with each ref pinned at its digest (`--image-digests`), checks it, scans it and uploads
@@ -1465,7 +1464,7 @@ The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.
 
-After the census, the step `ciphertext` runs `cluster_vars.py check --ciphertext-only` on
+After the census, the step `ciphertext` runs `secret.py check <file>…` on
 every `*.sops.*` file under `out/cluster/`, and fails when it finds none. `.gitleaks.toml`
 skips those copies, so this check stands in for the scan there. The same test fails the
 workflow when the step is missing or runs after gitleaks.
@@ -1473,7 +1472,7 @@ workflow when the step is missing or runs after gitleaks.
 The bundle holds:
 
 - `cluster/<tag>/`, each published tag's manifests and their `kustomization.yaml`, with a
-  byte copy of each SOPS manifest its role lists (*SOPS manifests* below).
+  byte copy of each secret file its role ships whole (*Secrets that ship whole* below).
 - `flux/<tag>.yaml`, the Kustomization `<tag>` in `flux-system`. It applies
   `./cluster/<tag>` from the `OCIRepository` `homelab` with `prune: true`, `wait: true`, the
   default deletion policy and `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
@@ -1600,23 +1599,22 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
-  name to the `secrets/secrets.yml` keys it holds, because the render the value hashes does
+  name to the secrets it holds, because the render the value hashes does
   not include that Secret.
 - **The value is per workload.** It is one SHA-256 over the ConfigMaps and Secrets
   that the workload's own pod template names through `envFrom`, `env[].valueFrom` or
-  `volumes`, each re-serialised in canonical form. It also covers the `.source` digest of
-  every secret key those objects reference, a ConfigMap's included: traefik's static
+  `volumes`, each re-serialised in canonical form. It also covers the ciphertext digest of
+  every secret those objects reference, a ConfigMap's included: traefik's static
   ConfigMap holds `${email}`, whose text does not move when the key rotates. A YAML comment
   edit moves nothing, and a rotated key moves the value of each workload that reads it, in
   the revision that carries its new ciphertext.
 - **Secrets are hashed in placeholder form,** so the annotation exposes no plaintext. A
-  Secret shipped as a SOPS manifest contributes its key's `.source` digest, never its
-  ciphertext.
+  Secret that ships whole contributes the digest of each secret in it, never the ciphertext.
 - **A stub render stamps the same value.** It hashes the placeholder-form documents too,
   never its own stub output.
 - **A workload that names no ConfigMap or Secret gets no annotation.** bento-pdf's is one.
 - **The render refuses** a `NO_RESTART` name that is no rendered Deployment, DaemonSet or
-  StatefulSet, and a Secret key that `.source` does not record. Either would leave a workload
+  StatefulSet, and a secret that has no file. Either would leave a workload
   that a rotation never rolls.
 
 The stamp inserts one block of lines at the place the YAML parser marks, and keeps every other
@@ -1633,57 +1631,38 @@ Two tests keep the annotation honest:
   renders observability and pihole. It fails when a workload of either that reads a ConfigMap
   or Secret carries no `checksum/restart`, pihole's deferred instance included.
 
-### SOPS manifests
+### Secrets that ship whole
 
-R2's multi-line keys, `SOPS_MANIFEST_KEYS`, reach the cluster as SOPS-encrypted Secret
-manifests rather than as placeholders. `cluster_vars.py write` (operator-only) keeps one per
-`render_sops_manifests` entry under `secrets/cluster-manifests/`, named
-`<tag>.<entry stem>.sops.yaml`.
+Flux cannot substitute a value of several lines, or one that is all digits and stands alone in
+its field. Such a secret has a file in SOPS's binary format, `secrets/values/<name>.sops.bin`
+(`scripts/lib/secret_store.py`), and reaches the cluster without a placeholder. The role lists
+the Secret that holds it in `render_sops_manifests`.
 
-- **The copy is byte for byte.** For a published tag whose role lists
-  `render_sops_manifests`, the renderer copies each manifest into `cluster/<tag>/` under its
-  own name and lists it in that directory's `kustomization.yaml`. SOPS's MAC covers the
-  plaintext fields too, so nothing may edit the file after encryption.
+- **The file is copied byte for byte.** For a published tag whose role lists
+  `render_sops_manifests`, the renderer copies each file into `cluster/<tag>/` and adds a
+  `secretGenerator` entry to that directory's `kustomization.yaml`. The entry carries the
+  Secret's name, namespace, type and labels, and one `<field>=<name>.sops.bin` line per field.
 - **The tag's Kustomization gets `decryption`**, provider `sops` with the Secret `sops-age`,
   exactly when its role lists `render_sops_manifests`. `kustomize-controller` decrypts
   nothing without it (contract C3, *Per-role fields*).
-- **Each manifest carries `kustomize.toolkit.fluxcd.io/substitute: disabled`** in its
-  plaintext metadata, written before encryption. `kustomize-controller` decrypts before it
-  substitutes, so without the annotation a `${` inside a decrypted value would be read as a
-  reference. The render refuses a manifest without it and writes nothing. A missing manifest
-  is refused too.
-- **The publish job's `ciphertext` step covers the copies**, because each ends in
-  `.sops.yaml` under `out/cluster/`.
+- **`kustomize-controller` decrypts each file before `kustomize` generates the Secret.** It
+  takes the file's format from the field's name, not the file's. It reads a field that ends in
+  `.json` as SOPS JSON, and the Secret then holds something other than the value. So
+  `sops-manifest-entries` refuses such a field name.
+- **Substitution cannot change the value.** A generated Secret holds base64, which has no `$`.
+- **The publish job's `ciphertext` step covers the copies**, because each has `.sops.` in its
+  name under `out/cluster/`.
 
-`scripts/renderer/tests/bundle/test_renderer_bundle.py` holds the pair: pi-peer-backup with a fixture
-manifest gets the copy and `decryption`, bento-pdf beside it gets neither, and a manifest
-without the annotation fails the render.
+`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: pi-peer-backup with
+a fixture file gets the copy, the generator and `decryption`, and bento-pdf beside it gets none.
 
-**An all-digit value stays a string on this path.** CI's `sops-manifest-type-proof` job
-measured it in a kind cluster running the vendored controller images (PR #5171, run
-38825866313). The job applies a manifest that `cluster_vars.py write` built, holding
-`0123` and `9007199254740993` (2**53 + 1) in quoted `stringData` fields. Both reached the
-live Secret as exactly their digits. The same Secret encrypted from integers, so that SOPS
-records `type:int`, failed the server-side dry run:
-
-```text
-Secret/proof/proof-red dry-run failed: failed to create typed patch object
-  .stringData.long_digits: expected string, got &value.valueUnstructured{Value:9007199254740992}
-  .stringData.zero_lead: expected string, got &value.valueUnstructured{Value:123}
-```
-
-An int-typed value is therefore refused rather than silently changed. It also passes through a
-float64 on the way, which turns `...993` into `...992`. `write` writes every manifest value as
-a string, and `cluster_vars.py check` requires `type:str` on each one, so neither failure
-reaches the cluster.
-
-The job runs on a PR that touches the flux pin, the SOPS pin, the registry image pin,
-`cluster_vars.py`, its fixture `scripts/secrets_mgmt/tests/_sops_type_proof.py` or
-`.github/workflows/ci.yml`. If its green
-half ever shows a changed value, there is a fallback: `write` emits the value under `data:`,
-base64-encoded, and `check`'s structure assertion compares data-key names across `data` and
-`stringData`. The base64 text of an ASCII digit string always begins with `M`, `N` or `O`, so no
-reader types it as a number, and the pod still reads the digits.
+**Each value arrives byte for byte.** CI's `sops-manifest-type-proof` job measures that in a kind
+cluster running the vendored controller images. Its green half ships `0123`,
+`9007199254740993` (2**53 + 1, which a float64 cannot hold) and a value of several lines, and
+compares each field of the live Secret with what went in. Its red half gives one field a name
+ending in `.json`, and must fail or bring that value back changed. The job runs on a PR that
+touches the flux pin, the SOPS pin, the registry image pin, the code that writes or attaches the
+files, or `.github/workflows/ci.yml`.
 
 ### Shared kinds and reserved names
 
@@ -1697,19 +1676,18 @@ census fails a bundle that lacks either. Each member needs a footprint rule in
 `cluster-vars` delivers the Secret `homelab-cluster-vars` that a substituting tag's
 `postBuild` names:
 
-- `cluster/cluster-vars/` holds `cluster-vars.sops.env`, a byte copy of the cluster file
-  `secrets/cluster-vars.sops.env`, and a `kustomization.yaml` whose `secretGenerator`
-  makes `homelab-cluster-vars` in `flux-system` from it, with no name suffix.
+- `cluster/cluster-vars/` holds a byte copy of `secrets/values/<name>.sops.env` for each secret
+  a published tag substitutes, and a `kustomization.yaml` whose `secretGenerator` makes
+  `homelab-cluster-vars` in `flux-system` from them, with no name suffix.
 - `flux/cluster-vars.yaml` sets the same fields as a tag's Kustomization, no `postBuild`, and
   `decryption` with provider `sops` and the Secret `sops-age`, the cluster's age key.
-  Flux decrypts the copy with that key in the cluster. CI holds no key, so the bundle stays
+  Flux decrypts the copies with that key in the cluster. CI holds no key, so the bundle stays
   ciphertext until it reaches the cluster.
-- Membership does not depend on any tag. A render that cannot read the cluster file refuses
-  and writes nothing, so the census never narrows. No PR-time render reads the file, so
-  deleting it fails CI through `cluster_vars.py check` ("does not exist"), which
-  `scripts/secrets_mgmt/tests/test_cluster_vars_tree.py` runs in the `pytest` job (D3.2c).
-- Its footprint rule counts its files for every substituting tag, so an edit to the cluster
-  file moves each such tag's `footprint` and no other tag's.
+- Every bundle carries the kind, whichever tags it publishes. A tag that names a secret with no
+  file fails the render under the `known-key` rule, so a deleted file cannot drop a value from the
+  Secret unnoticed.
+- Its footprint rule counts its files for every substituting tag, so a change to one secret
+  the cluster reads moves each such tag's `footprint` and no other tag's.
 - `promote.py verify` expects `flux/cluster-vars` like a tag's status whenever the kind's
   footprint moves, its first promotion included.
 
@@ -1817,7 +1795,7 @@ gate's name.
 - **source**: the gate judges each Kustomization document in `flux/<tag>.yaml` against its
   own `spec.path` directory, so `<tag>-deferred` is judged against
   `cluster/<tag>-deferred/` (#5172). A document with no `postBuild` applies a directory that
-  holds no `${K}` whose `K` is a key name of `secrets/secrets.yml`. Flux would not substitute such a reference.
+  holds no `${K}` whose `K` is a secret's name. Flux would not substitute such a reference.
   The gate pairs each `$$` first, as Flux does, so `$${K}` and a shell `${HOME}` pass. A
   document with `postBuild` may name in `substituteFrom` only a Secret that a `secretGenerator` in
   the bundle makes. The `cluster-vars` kind generates `homelab-cluster-vars`, the one Secret
@@ -1828,8 +1806,8 @@ gate's name.
   `estate/vars.yml` defines. A `${domain}`, a `stub-domain` and a
   hand-written host each fail. While bento-pdf is published, its `.local.` route is the
   gate's named member, and the gate fails when that route holds no matching Host rule.
-- **no-stub**: no file in the bundle holds an R1 stub value, `stub-<key>` for a key name of
-  `secrets.yml`. The gate decodes each Secret's `data` before it searches.
+- **no-stub**: no file in the bundle holds an R1 stub value, `stub-<key>` for a secret's name.
+  The gate decodes each Secret's `data` before it searches.
 
 ### The Job census
 
@@ -2287,7 +2265,7 @@ The SOPS keys `flux_github_app_id`, `flux_github_app_installation_id` and
 and write, installed on two repositories, `DanielH2018/server` and `DanielH2018/dotfiles`.
 notification-controller posts statuses as that App, so the posts draw on the App's own rate
 limit and never on the operator's 5,000 requests per hour. The keys live only in SOPS and
-reach the cluster as the SOPS manifest for the Secret `flux-github-status`. The flux role's
+reach the cluster whole, in the Secret `flux-github-status`. The flux role's
 `CLAUDE.md` has the rotation steps.
 
 ## Flux controller memory, measured

@@ -132,7 +132,7 @@ holds. Remote Control sessions and new interactive sessions run as the `claude` 
 neither the age key that decrypts the become password nor the repo owner's `gh` token
 (`docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*). A session that still runs as
 `sys_user` holds both, and that user can read everything under its home. With the age key, such a session can decrypt every
-secret in `secrets/secrets.yml`. With the token, it can merge its own PR through the
+secret in `secrets/values/`. With the token, it can merge its own PR through the
 REST endpoint, which is how `land.sh` merges every landing.
 The master CI gate's `pull_request` rule refuses a direct push to master from any token, so
 every change reaches master as a PR. `promote` and Flux then apply master's k8s changes, and each host's `homelab-updater` installs
@@ -202,13 +202,12 @@ for a write verb.
 
 ## `git diff` on a SOPS path — why a pipe is denied and a flag is not
 
-The `.gitattributes` entry for `secrets/secrets.yml` sets `diff=sops`, so `git diff`,
-`git show` and `git log -p` decrypt the file before printing it. The plaintext lands in the
-terminal, the scrollback and any agent transcript that captured the command. The repo-root
-`CLAUDE.md` carries the rule: `--stat` or `--name-only` shows THAT the file changed, and `sops`
-shows WHAT changed.
+In this repo `git diff` on a secret's file prints ciphertext, because no `diff=sops` attribute
+covers one. In a repo that sets the attribute, `git diff`, `git show` and `git log -p` decrypt
+the file before printing it, and the plaintext lands in the terminal, the scrollback and any
+agent transcript that captured the command. The guard is user-level and covers every repo.
 
-The user-level deny, `claude_guard.deny` behind `~/.claude/hooks/guard-pre-tool-use.sh`, denies
+That deny, `claude_guard.deny` behind `~/.claude/hooks/guard-pre-tool-use.sh`, denies
 every `git diff`, `git show` and `git log -p` naming a SOPS path unless a content-free flag is
 present. The rule is a flag rather than a filter because a filter that leaks everything when
 mistyped is the wrong shape for the job. A `grep -E '^[-+][a-z_]+:'` pipe without `-o` prints the
@@ -227,13 +226,11 @@ repo's `.claude/hooks/`.
 
 What an agent can check without plaintext:
 
-- **Whether a key exists.** SOPS encrypts values and leaves top-level key names in
-  plaintext, which `scripts/secrets_mgmt/rotation_tools.py:sops_names` also relies on.
-  `grep -c '^<name>:' secrets/secrets.yml` prints `0` or `1`.
-- **Whether its value is ciphertext.** `grep -c '^<name>: ENC\[' secrets/secrets.yml`
-  prints `1` for a key SOPS encrypted. `secrets/.sops.yaml` sets no `encrypted_regex` or
-  `unencrypted_suffix`, so every value carries the `ENC[` prefix.
+- **Whether a secret exists.** Its file under `secrets/values/` is named for it, so
+  `ls secrets/values` answers that.
+- **Whether its value is ciphertext.** `uv run python scripts/secrets_mgmt/secret.py check`
+  prints `secret check: clean` when every file is ciphertext for exactly its readers.
 
-Both commands print a count and auto-approve. Whether a value *decrypts* is proven by the
+Neither command prints a value. Whether a value *decrypts* is proven by the
 deploy that reads it. A runbook step that decrypts on purpose, such as the break-glass
 decrypt check, is marked operator-only where it appears.

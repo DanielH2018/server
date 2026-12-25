@@ -6,7 +6,7 @@ date: 2026-12-03
 governs:
   - "tests/repo/_manifest_template_row.py#a role's manifests come only from its builder"
   - "scripts/renderer/builders/isolation.py#the rendered result is checked, not the builder's source"
-  - "scripts/renderer/renderer_lib/sops_entries.py#no check reads a template's source for one of these keys"
+  - "scripts/renderer/renderer_lib/sops_entries.py#no check reads a template's source for the name of such a secret"
   - "scripts/renderer/renderer_lib/task_inputs.py#the secrets leave `ctx` here"
 ---
 
@@ -118,7 +118,7 @@ and placeholder mode.
   while no default carries one. A build's Dockerfile and context templates render in the
   parent, so `task_inputs.site_variables` leaves every secret key out of their variables.
   `sops-manifest-entries` loses its third clause, because rule 4 refuses a payload template
-  that names a `SOPS_MANIFEST_KEYS` key in any render that reaches it. The four accepted
+  that names a secret the bundle ships whole, in any render that reaches it. The four accepted
   losses above cover the rest. A transform that leaves a token unchanged, such as `trim` or
   `indent` on a single-line key, ships the secret whole and without the transform.
 - ADR-0028's closed Jinja subset narrows to payload templates and host packages.

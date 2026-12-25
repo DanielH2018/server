@@ -181,7 +181,7 @@ label some rendered pod carries. Ship the role at 0 replicas, then start it in t
 
 ## 3. Secrets
 
-Add it with the `add-secret` skill, never by opening `secrets/secrets.yml` with `sops`. Ship
+Add it with the `add-secret` skill, never by editing its file with `sops`. Ship
 it in a `render_secrets` entry in the role's `defaults/main.yml`, whose `string_data` maps each
 Secret field to its SOPS key (`scripts/renderer/builders/role.py:declared_secret`). The
 `add-secret` skill covers the rotation registry that has to be updated alongside.

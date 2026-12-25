@@ -29,9 +29,8 @@ live hosts or their public hostnames; findings must come from reading this repos
 
 ## Secrets
 
-Secrets live SOPS-encrypted in `secrets/secrets.yml`, with the age private keys never leaving
-the hosts. `.gitattributes` sets `diff=sops`, so `git diff` on that file prints **plaintext** —
-that is a local review hazard, not a defect in the committed blob.
+Each secret lives SOPS-encrypted in a file of its own under `secrets/values/`. The age private keys
+that open them are never committed.
 
 If you find a credential committed in plaintext anywhere in the tree or in history, report it
 privately and treat it as live. Every value exposed that way gets rotated rather than merely

@@ -9,10 +9,10 @@ algorithm and parameters back off each stored digest's own `$argon2id$` PHC pref
 the config block says and a deploy is green either way. Under the legacy flat spelling the two
 copies stand 1024x apart on `memory`; this guard keeps them agreeing.
 
-A third copy is `ARGON2_PARAMETERS` in `scripts/secrets_mgmt/cluster_vars.py`, from which
-`write` builds a PHC pattern to refuse a malformed digest (slice D3, PR D3.2d). The pattern
-spells `m`, `t` and `p`, and its two base64 lengths encode the salt and key sizes, so a
-parameter change that misses it makes `write` refuse every digest the hashing block mints. Its
+A third copy is `ARGON2_PARAMETERS` in `scripts/secrets_mgmt/value_rules.py`, from which
+`secret.py set` refuses a malformed digest through a PHC pattern. The pattern spells `m`, `t`
+and `p`, and its two base64 lengths encode the salt and key sizes, so a parameter change that
+misses it makes `set` refuse every digest the hashing block mints. Its
 `memory`, `iterations` and `parallelism` are compared with the rendered block, and so is the
 pattern built from it.
 
@@ -35,7 +35,7 @@ from _helpers import REPO
 from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
-from secrets_mgmt.cluster_vars import ARGON2_DIGEST, ARGON2_PARAMETERS
+from secrets_mgmt.value_rules import ARGON2_DIGEST, ARGON2_PARAMETERS
 
 ROTATION_DOC = REPO / "docs" / "deploy/secret-rotation.md"
 
@@ -97,9 +97,9 @@ def mismatches(config_argon2: dict, flags: dict[str, str]) -> list[str]:
 
 
 def constant_mismatches(config_argon2: dict, constant: dict) -> list[str]:
-    """The `cluster_vars.py` parameters that disagree with the config block, or that it lacks."""
+    """The `value_rules.py` parameters that disagree with the config block, or that it lacks."""
     return [
-        f"{key}={config_argon2.get(key)!r} but cluster_vars.py has {constant.get(key)!r}"
+        f"{key}={config_argon2.get(key)!r} but value_rules.py has {constant.get(key)!r}"
         for key in PHC_TO_CONFIG_KEY.values()
         if key not in constant or str(constant[key]) != str(config_argon2.get(key))
     ]
@@ -313,15 +313,15 @@ def test_a_mutated_real_command_is_flagged(rendered_argon2, hash_commands):
     )
 
 
-def test_the_cluster_vars_constant_agrees_with_the_rendered_config(rendered_argon2):
+def test_the_refusal_constant_agrees_with_the_rendered_config(rendered_argon2):
     bad = constant_mismatches(rendered_argon2, ARGON2_PARAMETERS)
     bad += pattern_mismatches(rendered_argon2, ARGON2_DIGEST.pattern)
     assert bad == [], (
-        f"cluster_vars.py's argon2 parameters disagree with the rendered config block: {bad}. "
-        f"`write` would then refuse every digest the hashing block mints"
+        f"value_rules.py's argon2 parameters disagree with the rendered config block: {bad}. "
+        f"`secret.py set` would then refuse every digest the hashing block mints"
     )
 
 
-def test_a_changed_cluster_vars_iteration_count_is_flagged(rendered_argon2):
+def test_a_changed_refusal_iteration_count_is_flagged(rendered_argon2):
     """Red proof on the real rendered block: the constant's `t=` moved alone."""
     assert constant_mismatches(rendered_argon2, {**ARGON2_PARAMETERS, "iterations": 2})

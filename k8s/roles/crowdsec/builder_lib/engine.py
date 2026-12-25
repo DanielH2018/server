@@ -40,10 +40,9 @@ allowlist remote-ips 'Authenticated remote exits, TTL-managed by remote_allowlis
 CONFIG_INSTALL = (
     "install -m 644 /seed/acquis.yaml /seed/profiles.yaml /seed/config.yaml.local"
     " /etc/crowdsec/"
-    " && install -d /etc/crowdsec/parsers/s02-enrich /etc/crowdsec/notifications"
+    " && install -d /etc/crowdsec/parsers/s02-enrich"
     " && install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml"
     " /etc/crowdsec/parsers/s02-enrich/"
-    " && install -m 600 /seed/discord.yaml /etc/crowdsec/notifications/"
 )
 
 

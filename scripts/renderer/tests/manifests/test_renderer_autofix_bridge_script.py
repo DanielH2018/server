@@ -2,8 +2,7 @@
 
 A ConfigMap staged on the node by a task, outside the render, leaves `checksum/restart` blind
 to a module edit under Flux. These tests render the tag as flux-owned through
-`homelab_render.cluster`, with a fixture `.source` in `tmp_path` holding the keys the render
-references.
+`homelab_render.cluster`.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py
 """
@@ -11,8 +10,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_autofix_bridge
 import pytest
 import yaml
 
-from lib import secret_store
-from lib import yaml_fast
+from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.k8s_objects import K8sObject
@@ -45,28 +43,12 @@ def _files(out) -> dict[str, str]:
     return files
 
 
-def _render(out, source_file, cluster_file):
-    return homelab_render.cluster(
-        out,
-        [TAG],
-        None,
-        cluster_file=cluster_file,
-        source_file=source_file,
-    )
-
-
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory):
     """The tag's flux-owned render, and the secret keys it references."""
-    tmp = tmp_path_factory.mktemp("autofix-bridge")
-    cluster_file = tmp / "cluster-vars.sops.env"
-    cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
-    source_file = tmp / "cluster-vars.source"
-    source_file.write_text(
-        "".join(f"{key} {'d' * 64}\n" for key in secret_store.names())
-    )
-    assert _render(tmp / "out", source_file, cluster_file) == RENDER_OK
-    files = _files(tmp / "out")
+    out = tmp_path_factory.mktemp("autofix-bridge") / "out"
+    assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
+    files = _files(out)
     return files, sorted({key for text in files.values() for key in references(text)})
 
 
@@ -81,8 +63,7 @@ def _deployment(files: dict[str, str]) -> dict:
 
 
 def _value(files: dict[str, str], keys) -> str:
-    source = {key: "d" * 64 for key in keys}
-    return restart_values(TAG, {TAG: files}, keys, source)[TAG]
+    return restart_values(TAG, {TAG: files}, keys, secret_store.digests())[TAG]
 
 
 def _edit_a_module(files: dict[str, str]) -> dict[str, str]:

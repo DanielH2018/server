@@ -285,8 +285,6 @@ ignore_imports = [
   "deploy_tools.land_lib.record_endings -> diagnostics.probe_lib.landing_verdicts",
   # The landing picks a lane from the milestone's branch.
   "deploy_tools.land_lib.lane -> dev.findings_lib.milestone",
-  # A SOPS manifest's name and shape are the check's that owns them.
-  "renderer.renderer_lib.sops_entries -> secrets_mgmt.cluster_vars_check",
   # The soak Job's timeout comes from promote's chain, read inside one function.
   "renderer.renderer_lib.soak -> deploy_tools.chained_timeout",
   # `probe ha state` renders the HA state model; ALLOWED_CYCLES in the direction test pins it.
@@ -510,8 +508,6 @@ ignore_names = [
   "assert_complete", "package_entry_points",
   # stdlib_only.py: test_stdlib_only.py's census of every no-venv module.
   "stdlib_only_set", "runtime_import",
-  # git_dates.py: test_departed_secrets_are_accounted_for.py over secrets.yml's history.
-  "historical_names", "undeclared_departures", "revived_departures",
   # kubectl.py: test_every_named_node_is_a_host_in_the_inventory.
   "RETIRED_CLUSTER_NODES",
   # secret_registry.py: the live-registry check in test_secret_registry.py.

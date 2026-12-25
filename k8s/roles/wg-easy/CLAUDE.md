@@ -35,7 +35,7 @@ there, because a reader who skims the role will not expect them.
   Authelia-fronted. See `k8s/roles/wg-easy/builder.py:server`.
 - **The admin credential is NOT in SOPS.** v15 owns it in a SQLite DB under `/etc/wireguard`,
   created once through the setup wizard. Rotation is `cli db:admin:reset` inside the pod, which
-  is why `secrets/secret_rotation.yml` carries no `wg_easy_password_hash`.
+  is why `secrets/secret_rotation.yml` has no entry for it.
 - **A rebuild from an empty volume is a MANUAL step, not a redeploy.** The wizard is the only
   v14→v15 import path, the CLI has no import command, and the `INIT_*` unattended variables skip
   the wizard *and* the import together — minting a fresh server keypair that invalidates every

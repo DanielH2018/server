@@ -15,7 +15,7 @@ from enum import Enum
 class Kind(Enum):
     """What a PR changes, as the queue's rules read it."""
 
-    # A k8s role, cluster-vars, a secret's own file or the service list.
+    # A k8s role, a secret's file or the service list.
     K8S = "k8s"
     # The role of a forward-only pin. It meets every rule K8S meets, and no batch holds it.
     PIN = "pin"

@@ -59,7 +59,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 
 - `templates/config/local.ini.j2` sets `require_valid_user`, LiveSync's recommended request
   and document size limits, and smoosh auto-compaction ratios (curbing `.couch` bloat from
-  Obsidian LiveSync's MVCC revisions). Admin creds come from `secrets/secrets.yml`.
+  Obsidian LiveSync's MVCC revisions). Admin creds are SOPS secrets.
 - **`local.ini.j2` fixes CouchDB's server `uuid`, and the value must not change.** Each replication
   client keys its checkpoint on it. The init container rebuilds `local.d/` on every start, so
   without a fixed value CouchDB generates a new one and every device reads the whole sync history

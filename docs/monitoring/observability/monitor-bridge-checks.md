@@ -450,9 +450,8 @@ checks each gate suppresses.
   `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set: the two sets must
   stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
-- **`discord`** (GET-verifies **all four** Discord notification webhooks: Alertmanager's
-  `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which nothing posts
-  to, because no CrowdSec profile names a notification; `discord_alert_webhook`, which delivers the
+- **`discord`** (GET-verifies **all three** Discord notification webhooks: Alertmanager's
+  `monitor_discord_webhook_url`; `discord_alert_webhook`, which delivers the
   `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
   marker greens even when the POST fails); and `arr_discord_webhook_url`, which
   Sonarr/Radarr/Prowlarr POST their own onHealthIssue alerts to through in-app Discord Connect (the config lives in the

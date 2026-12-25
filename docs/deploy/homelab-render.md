@@ -41,25 +41,22 @@ C1 in [the contracts](../archive/contracts.md) defines the interface.
   first. CI's `flux_roundtrip` job runs both (*The round trip*).
 - The standalone-value guard: `placeholders.py`'s standalone key sets,
   `scripts/renderer/standalone_map.py` and the map it commits, the resolver in
-  `scripts/lib/plain_scalar.py`, and the check in `scripts/secrets_mgmt/cluster_vars.py`
+  `scripts/lib/plain_scalar.py`, and the check in `scripts/secrets_mgmt/value_rules.py`
   (*The standalone-value guard*).
 - `scripts/renderer/renderer_lib/host.py` holds host and package modes, which
   `homelab_render.py host` and `package` run (*Render a host package*).
 
 ## The stub form
 
-A stub render never reads a secret. Every key of `secrets/secrets.yml` renders as its
-stub instead, which the filter `homelab_secret_stub` builds.
-
-A secret can also live in a file of its own, `secrets/values/<name>.sops.env`
-(`secret-rotation.md`, *A secret in its own file*). Where this page says a key of
-`secrets/secrets.yml`, such a secret counts too: `scripts/lib/secret_store.py:names` reads
-both places.
+A stub render never reads a secret's value. Every secret renders as its stub instead, which the
+filter `homelab_secret_stub` builds. A secret's name is its key in a template, and
+`scripts/lib/secret_store.py:names` lists the names from the files under `secrets/values/`
+(`secret-rotation.md`, *How a secret is stored*).
 
 - A key `K` becomes `stub-` plus `K` with underscores turned to hyphens, such as
   `stub-email`. That shape is a valid DNS label, so a stubbed host name still passes
   `kubectl apply --dry-run=server`.
-- `domain` takes no stub and no placeholder, because it is not in `secrets/secrets.yml`.
+- `domain` takes no stub and no placeholder, because it is not a secret.
   The operator ruled on 2026-10-14 that it is a variable, not a secret, and deleted it from
   the store on 2026-10-15. Every render reads its value from
   `estate/vars.yml`.
@@ -136,8 +133,9 @@ A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` a
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. `docs/deploy/flux-deploy-plane.md`'s *The bundle*
 describes them. A stub render and a render without `--role` write none of them. A published tag whose role lists `render_sops_manifests`
-also gets a byte copy of each of its SOPS manifests from `secrets/cluster-manifests/`
-in `DIR/cluster/<tag>/`, and `decryption` on its Kustomization.
+also gets a byte copy of each `.sops.bin` file those entries name, a `secretGenerator` that
+makes each Secret from them, and `decryption` on its Kustomization
+(*Manifests placeholder mode leaves out*, below).
 
 Every placeholder render also writes the image contexts (D5.4a1, C1 *Cluster output*).
 `DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
@@ -166,9 +164,8 @@ alone.
 Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
 of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
 names. Both modes hash the
-placeholder-form documents and each secret's ciphertext digest, so they stamp the same value.
-`secrets/cluster-vars.source` records the digest of a copied key, and a secret with its own
-file digests as that file's ciphertext (`secret_store.digest_lines`).
+placeholder-form documents and the digest of each secret's ciphertext
+(`scripts/lib/secret_store.py:digests`), so they stamp the same value.
 `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
 Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
@@ -181,21 +178,18 @@ the rule.
 `digests.json`, and renders no tag. The publish job calls it when no tag is flux-owned, with
 `--all-images`, so the `images` job still finds every context and `tags.json` (#5593). It
 takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
-`cluster-vars` kind copies the cluster file, `secrets/cluster-vars.sops.env`, byte for
-byte. It also copies the file of each secret under `secrets/values/` that a published tag
-names, and lists every copy in its `secretGenerator`'s `envs`.
+`cluster-vars` kind copies the dotenv file of each secret that a published tag names, byte for
+byte, and lists every copy in its `secretGenerator`'s `envs`.
 
-`cluster` exits 2 and writes nothing in seven cases:
+`cluster` exits 2 and writes nothing in six cases:
 
-- In stub mode, the stub file does not stub every key of `secrets/secrets.yml`. The
-  message names the keys, never a value. Write a fresh stub file for the commit.
+- In stub mode, the stub file does not stub every secret. The message names the secrets, never a
+  value. Write a fresh stub file for the commit.
 - A `--role` names a tag that is not a k8s render target of daniel-box.
 - A directory it would write under `DIR/cluster/` already holds files from an earlier
   render, or `DIR/flux/`, `DIR/digests.json` or `DIR/images/` does.
-- A render that writes the bundle cannot read the cluster file. The bundle always carries
-  the `cluster-vars` kind, so the render refuses rather than publish without it.
-- A render that writes the bundle cannot read a SOPS manifest that a published tag's role
-  lists.
+- A render that writes the bundle cannot read the binary file of a secret that a published
+  tag's role lists in `render_sops_manifests`.
 - A tag to render is named `homelab`, the root Kustomization's name, after a member of
   `SHARED_KINDS`, or ends in `-deferred` (C3 *Reserved names*). An all-tag render refuses it
   too.
@@ -203,9 +197,8 @@ names, and lists every copy in its `secretGenerator`'s `envs`.
   (`docs/deploy/flux-deploy-plane.md`, *Ordering: `dependsOn`*).
 
 It exits 1 when a template fails to render, and it writes nothing then either. It also exits
-1 when a SOPS manifest lacks `kustomize.toolkit.fluxcd.io/substitute: disabled`, and when a
-flux-owned tag's restart target names no rendered workload or reads a secret key that
-`cluster-vars.source` does not record and no file under `secrets/values/` holds. A placeholder render exits 1 in three more cases: an
+1 when a flux-owned tag's restart target names no rendered workload or reads a secret that has no
+file. A placeholder render exits 1 in three more cases: an
 image context holds a secret's sentinel, a rendered ref names a built image with a tag other
 than `DIR/images/tags.json`'s, or a Kustomization path reaches `DIR/images/`. It exits 64
 on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDER_*` family.
@@ -427,9 +420,10 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   payload templates, so `k8s_lookup_map` and `scripts/lib/k8s_role_callers.py:role_callers` find a
   builder's call when its path and role are literals. authelia reads the three CrowdSec
   whitelists this way.
-- **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
-  builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they hold
-  the entry, and rule 4 refuses a payload template that names a `SOPS_MANIFEST_KEYS` key.
+- **A Secret that ships whole.** A `render_sops_manifests` entry of a builder role names a
+  file the builder writes. `sops-manifest-entries` and rule 4 read the sentinel render, so they
+  hold the entry, and rule 4 refuses a payload template that names a secret with a `.sops.bin`
+  file.
 - **The label and the text.** Each document gets `homelab/role` from `scripts/renderer/template_filters/role_label.py:label_documents`.
   `scripts/renderer/renderer_lib/manifest_yaml.py:dump_manifests` writes the text: a
   multi-line string is a `|` block, and no scalar folds. A string such as `8080` or `false`
@@ -566,7 +560,7 @@ the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 Placeholder mode is the mode the publish job runs (C1 *Only placeholder mode publishes*).
 `cluster` without `--secret-stubs` renders every secret reference as `${<key>}`, where `<key>`
-is the key name in `secrets/secrets.yml`. Flux substitutes the real values at apply time.
+is the secret's name. Flux substitutes the real values at apply time.
 
 `scripts/renderer/renderer_lib/placeholders.py` renders in three passes, because the escape
 would also escape a placeholder emitted before it:
@@ -626,10 +620,10 @@ rule, the tag, the file, the document as `Kind/name` or the refused form, and th
 
 | Rule | Reads | Refuses |
 |---|---|---|
-| `known-key` | the output of a directory that substitutes | a `${NAME}` whose name is not a key of `secrets/secrets.yml` |
+| `known-key` | the output of a directory that substitutes | a `${NAME}` whose name is no secret's |
 | `no-bare-dollar-brace` | the output, read as Flux reads it, each `$$` paired first | a `${` that is not a placeholder of pass 3, and a sentinel fragment in any directory |
 | `confined-to-secret` | the kind of each rendered document | a placeholder outside `kind: Secret`, except `email` (`PLACEHOLDER_ANYWHERE`) |
-| `no-sops-manifest-key` | the output | a placeholder of a key in `SOPS_MANIFEST_KEYS`, the multi-line or all-digit standalone keys Flux cannot substitute as written |
+| `no-whole-file-key` | the output | a placeholder of a secret with a `.sops.bin` file, whose value Flux cannot substitute as written |
 | `no-secret-in-vars` | every Jinja string in a role's `defaults/main.yml` and in the vars files | a secret key, bare or through a `vars` lookup |
 
 Rule 5 refuses a role default or an inventory value whose Jinja names a secret key: bare, through a
@@ -667,10 +661,10 @@ tests, each now `{% if K is defined %}`. Domain PR 2b removed the `hash('sha1')`
 Prometheus's config block, which output `domain`
 ([#4952](https://github.com/DanielH2018/server/issues/4952)), by publishing `domain`.
 
-Rules 1 to 4 must find their named members, so a rule that stops matching cannot pass: rule 3
+Rules 1 to 3 must find their named members, so a rule that stops matching cannot pass: rule 3
 `${email}` in traefik's `traefik-static` ConfigMap, rule 1 a placeholder in authelia's config
-Secret, rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap, and rule 4 every
-`SOPS_MANIFEST_KEYS` key in `secrets/secrets.yml`. A `--role` render asserts a member only
+Secret, and rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` ConfigMap. Rule 4
+takes its names from the files, so it has no list to hold. A `--role` render asserts a member only
 for the tags it rendered. Rule 5 reads the whole tree of defaults and vars files on every run.
 
 `scripts/renderer/tests/secrets/test_renderer_secret_checks.py` holds each rule's `_is_clean` and
@@ -681,9 +675,8 @@ members.
 
 A multi-line key cannot pass through a placeholder, because Flux deletes every newline from a
 substituted value. An all-digit key that stands alone in its field cannot either, because Flux
-drops the template's quotes and types the value as a number. Each such key moves into a small
-Secret of its own, which D3 ships as a SOPS-encrypted manifest. The role lists that Secret's
-manifest in the defaults variable
+drops the template's quotes and types the value as a number. Each such key goes into a small
+Secret of its own. The role lists that Secret's manifest in the defaults variable
 `render_sops_manifests`, and placeholder mode emits no document for it. It drops the file
 before pass 2 and rebuilds the directory's `kustomization.yaml` without it, so its key counts
 in no key set and in no standalone set. Stub mode still renders it.
@@ -703,12 +696,19 @@ placeholder render. `cluster` exits 1 and writes nothing when an entry:
 
 - names a file the role does not render;
 - renders anything but exactly one document, of kind `Secret`;
-- names a secret key outside `SOPS_MANIFEST_KEYS`, or no key in it.
+- has a field whose value is anything but one whole secret;
+- has a field whose name ends like a file that SOPS reads in another format, such as `.json`;
+- names a secret that has no `.sops.bin` file.
 
 The check reads the keys from the entry's sentinel render, so a key reached through an alias
 counts. A `--role` render checks only the tags it rendered.
 
-No check reads a template for a `SOPS_MANIFEST_KEYS` key. Every role writes its
+In a published tag, `scripts/renderer/renderer_lib/sops_entries.py:attach_secret_files` puts two
+things in the entry's place: a byte copy of each secret's `.sops.bin` file, and a
+`secretGenerator` entry in `kustomization.yaml` that makes the Secret from the copies.
+`docs/deploy/flux-deploy-plane.md`, *Secrets that ship whole*, says what Flux does with them.
+
+No check reads a template for the name of such a secret. Every role writes its
 `render_sops_manifests` entries through its builder, and a payload template renders through
 that builder, so a template that names one ships the key's placeholder. Rule 4 refuses that
 placeholder in any render that reaches the template, and rule 3 refuses it outside a Secret.
@@ -839,7 +839,7 @@ A *standalone use* is a placeholder that is the whole scalar of a field, such as
 quotes, so it types a standalone value by its text (*What the pinned flux CLI does*). A value
 such as `0123`, `yes`, `1e3`, `null` or `2001-12-14` stops being the same string. In a
 Secret's `stringData` the apply then fails, and elsewhere the object changes meaning. No
-template shape fixes it, so the guard checks the values where the cluster file is written.
+template shape fixes it, so the guard checks each value when `secret.py set` stores it.
 
 - **The renderer names each key's standalone uses.** After pass 3, `placeholders.py` parses
   every document of a directory that substitutes. A key joins the directory's standalone key
@@ -850,9 +850,9 @@ template shape fixes it, so the guard checks the values where the cluster file i
   sorted keys standing alone in its directories, every one of them. `shadow_diff.py roundtrip`
   reads it in its second pass, where a key the map names keeps its R1 stub (*The round trip*).
   To regenerate it, run `uv run python scripts/renderer/standalone_map.py` and commit the file.
-- **`cluster_vars.py write` checks the values.** It reads the standalone key sets from a
-  placeholder render, not from the map, and refuses a referenced key whose value the resolver
-  refuses. It prints key names and never a value.
+- **`secret.py set` checks the value.** It reads the standalone key sets from a placeholder
+  render, not from the map, and refuses a value the resolver refuses when its key is in one. It
+  prints the key and never the value.
 - **The resolver** is `scripts/lib/plain_scalar.py:refused`. It refuses a value when either of
   two readers takes its bare text for anything but the same string. The first is PyYAML's
   `safe_load`, a YAML 1.1 reader, which types timestamps and sexagesimal numbers, and which
@@ -864,20 +864,17 @@ template shape fixes it, so the guard checks the values where the cluster file i
   the same string alone but breaks once Flux puts it in a field or a flow collection. Quoting
   the placeholder in the template does not help, because Flux serialises the resource again
   before it substitutes (the next section). To fix a refused value, rotate it to one that
-  holds none of those characters, or move the key into a SOPS manifest
-  (`render_sops_manifests`).
+  holds none of those characters, or give the key a Secret that the role lists in
+  `render_sops_manifests`, as `mullvad_account` has: its value is all digits.
 - **The guard is enforced with no exemption list.** Every key with a standalone use is in
-  the map. R2's PR 9 deleted `GUARD_DEFERRED`, the set of keys the guard skipped. Its last
-  member was `mullvad_account`, whose real value is all digits, until R2's PR 7b moved that
-  key into the dedicated SOPS-encrypted Secret `qbittorrent-mullvad-account`, which
-  placeholder mode leaves out.
+  the map.
 - **The coverage test**, `scripts/renderer/tests/bundle/test_renderer_standalone_map.py`, renders the
   fleet in placeholder mode and holds the committed map equal to it. It also fails on a
-  mapped key absent from `secrets/secrets.yml`. Its named members are `email` and
+  mapped key that is no secret. Its named members are `email` and
   `wireguard_interface_private_key`, mapped under `traefik` and `qbittorrent`.
 
-A value inside longer text has no standalone use, and `cluster_vars.py write` judges it where
-the render places it (`cluster_vars.py:placement_problems`):
+A value inside longer text has no standalone use, and `secret.py set` judges it where the render
+places it (`scripts/secrets_mgmt/value_rules.py:placement_problems`):
 
 - **Flux's `kustomize-controller` serialises each resource again before it substitutes.** The
   resource goes through JSON and go-yaml v2, which picks each string's scalar style itself
@@ -886,38 +883,35 @@ the render places it (`cluster_vars.py:placement_problems`):
   the placeholder therefore protects nothing, and only a multi-line string, which go-yaml
   writes as a `|` block, keeps a ` #` or `: ` in the value as text.
 - **The check substitutes the value into that serialisation, parses it, and compares.**
-  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes every key of a
-  resource at once into `manifest_yaml.dump_as_flux`'s text. The result must parse to the
-  placeholder resource with each reference replaced in its strings. A ` #` that cuts the
-  value short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing
+  `scripts/renderer/renderer_lib/flux_substitution.py:breakages` substitutes the one key into
+  `manifest_yaml.dump_as_flux`'s text, and leaves every other reference as a placeholder, so a
+  sound rotation is not blocked by another key's value. The result must parse to the
+  placeholder resource with that reference replaced in its strings. A ` #` that cuts the value
+  short, a `: ` that fails the build, a `'` in a single-quoted scalar and trailing
   spaces where a scalar folds all differ, with no list of characters. On every placement in
   nine roles' renders, it broke exactly the values the pinned `flux build` broke.
   `fluxprobe` holds it to the pin: it builds a plain, a single-quoted, a folded and a block
   field with a breaking and a sound value each, and fails when `breakages` disagrees with
   the CLI on any of them.
-- **Only a new or changed value is refused.** A value equal to the cluster file's live value
-  only warns, so one live value cannot block an unrelated rotation. A changed field that
-  holds several keys names the keys of each smallest set whose values alone change it, the
-  other keys left as placeholders. A sound rotation in that field is therefore not blocked
-  by a live value that breaks it, nor by a ` #` that two other values form together. Each
-  line names the key, the field and the resource, never the value.
+- **It cannot see what two values form together.** `secret.py set` decrypts nothing, so it holds
+  one value. When two keys share a field, a ` #` or `: ` that forms where they meet passes the
+  check. Each refusal names the key, the field and the resource, never the value.
 - **It judges Flux's layer only.** A value Flux publishes whole can still break a config
   file held in a string, such as a `'` inside authelia's single-quoted `hmac_secret`. The
   app parses that layer, and the check does not read it.
-- **A URL is the one app layer the write reads.** `cluster_vars.py:url_problems` refuses a
-  new or changed value that holds `@`, `:`, `/`, `?`, `#` or `%` where the render places its
-  key inside a URL, because the app would read the character as the URL's own syntax. A
-  reference sits inside a URL when a `scheme://` precedes it in the same run of text, up to
-  whitespace or a quote. The operator ruled on 2026-12-17 to refuse these six characters
-  rather than percent-encode them. A key referenced after the URL's `?` sits in its query
-  string, where `&`, `=` and `+` are refused too; in a path or a host they pass. A live value
-  only warns, as above, and every one of these characters passes for a key placed outside a
-  URL.
+- **A URL is the one app layer the check reads.**
+  `scripts/secrets_mgmt/value_rules.py:url_problems` refuses a value that holds `@`, `:`, `/`,
+  `?`, `#` or `%` where the render places its key inside a URL, because the app would read the
+  character as the URL's own syntax. A reference sits inside a URL when a `scheme://` precedes
+  it in the same run of text, up to whitespace or a quote. The operator ruled on 2026-12-17 to
+  refuse these six characters rather than percent-encode them. A key referenced after the URL's
+  `?` sits in its query string, where `&`, `=` and `+` are refused too; in a path or a host they
+  pass. Every one of these characters passes for a key placed outside a URL.
 
-When `cluster_vars.py write` refuses a key, it writes nothing, so the cluster file and the live
-objects keep their old values. The operator ruled on 2026-10-13 what follows: rotate the
-value to one that stays a string (**operator-only**), or move the key into a dedicated
-SOPS-encrypted Secret, as `mullvad_account` has. Then write the cluster file again.
+When `secret.py set` refuses a value, it writes nothing, so the secret's file and the live objects
+keep the old value. The operator ruled on 2026-10-13 what follows: rotate the value to one that
+stays a string (**operator-only**), or list the Secret that holds it in `render_sops_manifests`,
+which ships the value whole.
 
 ## The renderer pins nothing
 
@@ -950,8 +944,8 @@ publishes*).
 ## Write the stub file
 
 The file is a function of the git tree alone, so an agent, CI and the operator write the
-same bytes for one commit. It reads only the key names of `secrets/secrets.yml`, which
-SOPS leaves in plaintext, and decrypts nothing.
+same bytes for one commit. It reads only the secrets' names, from their files' names, and
+decrypts nothing.
 
 ```bash
 uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
@@ -1175,7 +1169,7 @@ Every host package uses these names:
 Host mode has no substitution step after it, so it renders no placeholder and escapes no `$`. The
 two kinds of file in *Secret-bearing files*, below, are the exception.
 
-- Host mode withholds every top-level key name of `secrets/secrets.yml` from every layer,
+- Host mode withholds every secret's name from every layer,
   through `render_context`'s `withhold` keyword, and resolves under the strict undefined class.
   An inventory value that reads a secret is dropped with it.
 - A template that reads a secret, or a value aliasing one, fails the render. The error names

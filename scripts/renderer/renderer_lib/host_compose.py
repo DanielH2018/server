@@ -22,7 +22,7 @@ turns a `$` before `$` or `{` in a template into `$$`, which Compose reads back 
 that opens neither `$$` nor `${<key>}` of a secret key, such as `$HOME`, stays as written, and
 Compose would interpolate it. The renderer refuses it. The keys the compose files read must equal
 the keys of the component's `format: dotenv` output, so the Compose env file carries exactly what
-the project needs. `host_secrets.py` reads that list statically from `component.yml`.
+the project needs. `secret.py` reads that list statically from `component.yml`.
 
 A file entry marked `inputs_sha256: true` renders after every other file, with
 `compose_inputs_sha256` in its context: the sha256 over each regular file the package installs
@@ -124,7 +124,7 @@ def add_compose(
         directory: The component, which holds the `config` directory of service trees.
         config: The component's `compose:` value, the name of that directory.
         entries: The host's `compose_services` value.
-        names: Every key of `secrets.yml`.
+        names: Every secret's name.
         data_root: The directory that holds each service's data directory.
         render: `host.py`'s renderer, which reads a service's templates.
 

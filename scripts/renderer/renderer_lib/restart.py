@@ -11,11 +11,10 @@ A workload's value is one SHA-256 over:
   `volumes`, from the tag's own placeholder-form render, re-serialised in canonical form, so a
   YAML comment edit moves nothing. A pod reads only its own namespace, so a same-named object
   in another namespace is no input;
-- the `.source` digest of every secret key those ConfigMaps and Secrets reference as
+- the ciphertext digest of every secret key those ConfigMaps and Secrets reference as
   `${key}`, because the placeholder text does not move when the key rotates;
-- for a Secret shipped as a SOPS manifest, the `.source` digest of its key, never its
-  ciphertext;
-- for a Secret another role renders, the `.source` digest of each key the builder's
+- for a Secret the role lists in `render_sops_manifests`, the ciphertext digest of its secrets;
+- for a Secret another role renders, the ciphertext digest of each key the builder's
   `OUTSIDE_SECRETS` lists for it (`outside_secrets`). pihole-exporter
   reads `pihole_password` from the pihole role's `pihole-env` this way.
 
@@ -42,7 +41,7 @@ from pathlib import Path
 
 import yaml
 
-from lib import secret_store, yaml_fast
+from lib import yaml_fast
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.documents import parse_documents
 from lib.repo_paths import K8S_ROLES, builder_constant
@@ -196,7 +195,7 @@ def restart_values(
         tag: The deploy tag, named in a refusal.
         directories: The tag's placeholder-form directories, each file name to its text.
         keys: Every secret name (`secret_store.names`).
-        source: `source_digests`.
+        source: Each secret's ciphertext digest (`secret_store.digests`).
         sops: The tag's `render_sops_manifests` entries mapped to their sentinel renders.
         outside: Each Secret another role renders mapped to its keys, as `outside_secrets`
             returns them.
@@ -204,8 +203,8 @@ def restart_values(
 
     Raises:
         RenderError: Two workloads share a name, `quiet` names no rendered workload, a
-            ConfigMap or Secret a workload names references a key that `.source` does not
-            record, so a rotation of it would roll nothing, or no workload reads an
+            ConfigMap or Secret a workload names references a key that `source` does not
+            hold, so a rotation of it would roll nothing, or no workload reads an
             `outside` Secret.
     """
     keys = frozenset(keys)
@@ -257,8 +256,8 @@ def restart_values(
             for key in sorted(held):
                 if key not in source:
                     raise RenderError(
-                        f"{tag}: {name} reads {kind} {ref}, whose key {key} has no line in "
-                        "cluster-vars.source; cluster_vars.py write (operator-only) adds it"
+                        f"{tag}: {name} reads {kind} {ref}, whose key {key} has no file; "
+                        f"`secret.py set {key}` writes it"
                     )
                 inputs.append(f"{key}\0{source[key]}")
         if inputs:
@@ -347,14 +346,3 @@ def stamp(text: str, values: Mapping[str, str], where: str) -> str:
     for line, block in sorted(inserts, reverse=True):
         lines.insert(line, block)
     return "".join(lines)
-
-
-def source_digests(source_file: Path) -> dict[str, str]:
-    """Each key `secret_store.digest_lines` holds for `source_file`, mapped to its digest.
-
-    `restart_values` hashes these, so a rotated Secret value moves `checksum/restart`.
-    """
-    return {
-        key: line.split()[1]
-        for key, line in secret_store.digest_lines(source_file).items()
-    }

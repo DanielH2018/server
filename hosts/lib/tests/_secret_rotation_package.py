@@ -2,10 +2,10 @@
 
 `hosts/daniel-box/package.yml` lists the components the operator has armed; the tests for
 `secret-rotation` and `loki-route-witness` must render those two whatever the live spec says, and
-a package that names a credential needs the `secrets-unit` component and a ciphertext. So the
+a package that names a credential needs the `secrets-unit` component. So the
 fixture lays a `hosts/` tree under `tmp_path` that links the repo's own `components/` and `lib/`
-directories, lists the components under test, and carries a placeholder ciphertext. No real key,
-ciphertext or value is read: the renderer reads the key NAMES of `secrets/secrets.yml` only.
+directories and lists the components under test. The package carries the ciphertext of each
+secret it names, and nothing decrypts.
 """
 
 from pathlib import Path
@@ -33,10 +33,7 @@ def render_fixture(tmp_path: Path, components: tuple[str, ...]) -> host_mode.Pac
     (root / "lib").symlink_to(REPO / "hosts" / "lib")
     spec = {"components": [*BASE, *components]}
     (root / HOST / "package.yml").write_text(yaml.safe_dump(spec))
-    sops_dir = tmp_path / "host-sops"
-    sops_dir.mkdir()
-    (sops_dir / f"{HOST}.sops.yaml").write_text("sops:\n  version: fixture\n")
-    return host_mode.render_host(HOST, root, sops_dir=sops_dir)
+    return host_mode.render_host(HOST, root)
 
 
 def text(package: host_mode.Package, dst: str) -> str:

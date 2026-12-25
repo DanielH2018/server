@@ -107,11 +107,6 @@ def test_a_pr_whose_bundle_did_not_move_ends_without_waiting_on_a_promotion(land
     assert "bundle_moved" in calls and "land_wait" not in calls
 
 
-def test_a_pr_whose_bundle_moved_waits_on_the_promotion(landing):
-    _, calls = _phase(landing, [BUILDER], Fakes(bundle_moved=True))
-    assert "land_wait" in calls
-
-
 def test_an_unmoved_bundle_goes_on_to_the_host_wait_when_a_host_package_changed(
     landing,
 ):

@@ -433,6 +433,19 @@ def test_a_log_named_with_the_flag_is_the_only_landing_read(tmp_path):
     assert code == 0 and len(_started(run)) == 1
 
 
+@pytest.mark.parametrize("name", ["landing.log", "land4000-retry3.log"])
+def test_a_log_with_another_name_gives_the_time_its_landing_printed(tmp_path, name):
+    renamed = tmp_path / name
+    renamed.write_text(
+        f"  2026-11-20T09:15:02Z took the landing turn after 0s\n{CONFLICT_LOG}"
+    )
+    code, run = _resume(tmp_path, args=("--log", str(renamed)))
+    assert code == 0
+    ((_, _, request),) = _started(run)
+    assert request is not None
+    assert json.loads(request)["landed"] == "20261120-091502"
+
+
 def test_a_unit_that_fails_to_start_spends_no_resume(tmp_path, capsys):
     refused = subprocess.CompletedProcess(
         ["x"], 1, "", "Failed to start transient unit\nfanout-step: systemd-run\n"

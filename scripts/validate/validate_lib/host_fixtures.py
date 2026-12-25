@@ -30,15 +30,12 @@ from pathlib import Path
 from lib.estate import REPO_INVENTORY, Inventory
 from lib.inventory_lists import host_vars_file
 from lib.render_guard import copy_host_files
-from lib.repo_paths import REPO
+from lib.repo_paths import REPO, SECRETS
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 FIXTURE = REPO / "hosts" / "lib" / "tests" / "container" / "fixture"
 VARIANTS = ("base", "head", "payload", "sealed", "conffile")
-# The `sealed` variant carries `secrets-unit`; this stand-in is the file the render takes where no
-# ciphertext is given, and it holds no value.
-STAND_IN = FIXTURE.parent / "standin"
 HOST = "daniel-pi"
 UPDATER = "homelab-updater"
 HOST_PKG = f"homelab-{HOST}"
@@ -75,11 +72,11 @@ def render_fixture(
     variant: str,
     out: Path,
     payload_bytes: int = PAYLOAD_BYTES,
-    sops_dir: Path = STAND_IN,
+    secrets_dir: Path = SECRETS,
 ) -> Path:
     """Render fixture `variant` as homelab-daniel-pi under `out`; return its directory.
 
-    `sops_dir` holds the ciphertext a variant that carries `secrets-unit` ships.
+    `secrets_dir` holds the ciphertext a variant that carries `secrets-unit` ships.
 
     The scratch tree links the repo's real `hosts/lib`, `hosts/keys`, components and shared
     packages, and
@@ -99,7 +96,7 @@ def render_fixture(
             (package_dir / "files" / Path(PAYLOAD).name).write_bytes(
                 os.urandom(payload_bytes)
             )
-        package = host_mode.render_host(HOST, hosts_root=hosts, sops_dir=sops_dir)
+        package = host_mode.render_host(HOST, hosts_root=hosts, secrets_dir=secrets_dir)
         host_mode.write_packages([package], out)
     return out / package.directory
 
@@ -148,15 +145,14 @@ def disarmed_inventory(directory: Path) -> Inventory:
     return dataclasses.replace(REPO_INVENTORY, host_vars=host_vars)
 
 
-def pi_disarmed_variant(out: Path, sops_dir: Path | None = None) -> Path:
+def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
     """Render the real homelab-daniel-pi with its recovery timer disarmed under `out`; return it.
 
-    `sops_dir` holds the ciphertext the package carries; None keeps the repo's own.
+    `secrets_dir` holds the ciphertext the package carries.
     """
-    given = {} if sops_dir is None else {"sops_dir": sops_dir}
     with tempfile.TemporaryDirectory() as scratch:
         package = host_mode.render_host(
-            HOST, inventory=disarmed_inventory(Path(scratch)), **given
+            HOST, inventory=disarmed_inventory(Path(scratch)), secrets_dir=secrets_dir
         )
     host_mode.write_packages([package], out)
     return out / package.directory

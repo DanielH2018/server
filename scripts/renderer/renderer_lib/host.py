@@ -108,8 +108,6 @@ from renderer.renderer_lib.host_manifest import (
 )
 
 HOSTS = REPO / "hosts"
-# The per-host ciphertext a package that ships `secrets-unit` carries.
-HOST_SOPS = SECRETS_DIR / "hosts"
 
 # Every host package runs reconcile under /usr/bin/python3.
 HOST_DEPENDS = ("python3 (>= 3.14)",)
@@ -125,7 +123,6 @@ def render_host(
     hosts_root: Path = HOSTS,
     inventory: Inventory = REPO_INVENTORY,
     secrets_dir: Path = SECRETS_DIR,
-    sops_dir: Path = HOST_SOPS,
 ) -> Package:
     """`hosts/<host>/package.yml` rendered with `host`'s inventory layers.
 
@@ -138,7 +135,7 @@ def render_host(
     package.depends.extend(HOST_DEPENDS)
     withheld = frozenset(secret_store.names(secrets_dir))
     _render(package, spec, host, hosts_root, inventory, withheld)
-    finish(package, host, sops_dir)
+    finish(package, host, secrets_dir)
     updater = None
     if (hosts_root / "packages" / UPDATER / "package.yml").is_file():
         updater = render_package(UPDATER, hosts_root, inventory, secrets_dir)
@@ -163,7 +160,7 @@ def render_package(
     package = Package(name=name, directory=f"packages/{name}")
     withheld = frozenset(secret_store.names(secrets_dir))
     _render(package, spec, None, hosts_root, inventory, withheld)
-    finish(package, None, HOST_SOPS)
+    finish(package, None, secrets_dir)
     for dst in package.files:
         if any(dst == tool_path(tool) for tool in package.tools):
             raise RenderRefused(f"{name}: two files install {dst}")

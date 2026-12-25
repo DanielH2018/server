@@ -48,32 +48,21 @@ SECRET_REGISTRY = SECRETS / "secret_rotation.yml"
 
 
 def copy_digest_inputs(tree: Path) -> None:
-    """Give the scratch repository at `tree` what a restart digest reads from `secrets/`.
-
-    `lib.secret_store.digest_lines` reads `cluster-vars.source` and each secret's own file.
-    """
-    secrets = tree / "secrets"
-    secrets.mkdir(parents=True, exist_ok=True)
-    shutil.copy(SECRETS / "cluster-vars.source", secrets)
-    if (values := SECRETS / "values").is_dir():
-        shutil.copytree(values, secrets / "values", dirs_exist_ok=True)
+    """Give the scratch repository at `tree` the encrypted secrets, which restart digests hash."""
+    shutil.copytree(
+        SECRETS / secret_store.VALUES_NAME, tree / "secrets" / secret_store.VALUES_NAME
+    )
 
 
 def rotate_secret(tree: Path, name: str) -> None:
     """Move `name`'s restart digest in the scratch repository at `tree`, as a rotation does.
 
-    `copy_digest_inputs` filled `tree`. The secret is in its own file or in `cluster-vars.source`.
+    `copy_digest_inputs` filled `tree`.
     """
     own = secret_store.value_file(name, tree / "secrets")
-    if own.is_file():
-        own.write_text(f"{name}=ENC[rotated]\n")
-        return
-    source = tree / "secrets" / "cluster-vars.source"
-    text, count = re.subn(
-        rf"^{name} \S+", f"{name} {'0' * 64}", source.read_text(), flags=re.M
-    )
-    assert count == 1, f"{name} is in no place a restart digest reads"
-    source.write_text(text)
+    text = own.read_text()
+    held = secret_store.ciphertext(secret_store.dotenv_form(text, own.name), name)
+    own.write_text(text.replace(held, "ENC[rotated]"))
 
 
 # Too generic to match on: a whole-word hit would flag every script that mentions the word.

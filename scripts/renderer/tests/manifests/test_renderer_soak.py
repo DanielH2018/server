@@ -27,7 +27,6 @@ from renderer.renderer_lib.bundle import (
 )
 
 TIMEOUT = "600s"
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 DIRECTORIES = {
     "bento-pdf": {
         "deployment.yaml": "kind: Deployment\nmetadata:\n  name: bento-pdf\n"
@@ -44,7 +43,7 @@ R1, R2 = "1" * 40, "2" * 40
 
 def _bundle(revision: str, roles) -> dict[str, str]:
     return bundle_files(
-        DIRECTORIES, {}, TAGS, TIMEOUT, DOTENV, roles=roles, revision=revision
+        DIRECTORIES, {}, TAGS, TIMEOUT, {}, roles=roles, revision=revision
     )
 
 

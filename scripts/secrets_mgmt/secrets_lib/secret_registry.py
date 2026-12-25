@@ -15,7 +15,6 @@ import hashlib
 from collections.abc import Mapping
 
 
-from secrets_mgmt.git_dates import RETIRED
 from secrets_mgmt.secrets_lib.secret_classify import classify
 from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
@@ -36,33 +35,24 @@ def sync(
     names: list[str],
     today: dt.date,
     tier_days: Mapping = DEFAULT_TIER_DAYS,
-    *,
-    retired: frozenset[str] = RETIRED,
-) -> tuple[list[str], list[str], list[str]]:
+) -> tuple[list[str], list[str]]:
     """Reconcile the registry with the live secret names, in place.
 
-    Adds each missing secret with its classified tier and `today` as its date, and deletes
-    the row of each name that left secrets.yml and is listed in `retired`. A departed name
-    that is not retired keeps its row and is reported stale: a `RENAMED_FROM` source must
-    survive until `record` moves it to its new name, and an unlisted departure is a mistake.
+    Adds each missing secret with its classified tier and `today` as its date, and deletes the
+    row of each secret the store holds no longer.
 
     Returns:
-      (added, dropped, stale): `added` in the order of `names`, the other two sorted.
+      (added, dropped): `added` in the order of `names`, `dropped` sorted.
     """
     entries = reg.entries
-    added = []
-    for name in names:
-        if name not in entries:
-            tier = classify(name)
-            entries[name] = Entry(tier, today if tier_days[tier] else None)
-            added.append(name)
-    live = set(names)
-    gone = sorted(n for n in entries if n not in live)
-    dropped = [n for n in gone if n in retired]
+    added = [name for name in names if name not in entries]
+    for name in added:
+        tier = classify(name)
+        entries[name] = Entry(tier, today if tier_days[tier] else None)
+    dropped = sorted(entries.keys() - set(names))
     for name in dropped:
         del entries[name]
-    stale = [n for n in gone if n not in retired]
-    return added, dropped, stale
+    return added, dropped
 
 
 def due_date(
@@ -123,17 +113,11 @@ def unknown_tiers(reg: Registry, tier_days: Mapping = DEFAULT_TIER_DAYS) -> list
 
 
 def registry_drift(registered: set, present: set) -> tuple[list, list]:
-    """Pure registry-vs-secrets.yml drift.
-
-    Returns (missing, stale):
-      missing = in secrets.yml but NOT in the registry (a `sync` was forgotten after /add-secret);
-      stale   = a registry row whose secret was removed from secrets.yml.
-    Reads plaintext key NAMES only — never decrypts a value, so it's CI-safe.
-    """
+    """The secrets the registry has no row for, and the rows that name no secret, each sorted."""
     return sorted(present - registered), sorted(registered - present)
 
 
-# A key SOPS only records: the app holds the credential and `sops set` alone rotates nothing.
+# A key SOPS only records: the app holds the credential and `secret.py set` alone rotates nothing.
 # `sync` never touches an existing entry, so the field survives.
 RECORD_SOURCE = "record"
 

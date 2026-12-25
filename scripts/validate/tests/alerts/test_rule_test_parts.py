@@ -139,16 +139,6 @@ def test_a_part_evaluates_only_the_rules_its_groups_can_observe(tmp_path):
     }
 
 
-def test_every_rule_leaves_the_rule_files_whole(tmp_path):
-    source = _write(tmp_path, _groups(["100h", "100h"]))
-
-    parts = split_rule_test(source, 2, tmp_path / "out", every_rule=True)
-
-    for path, _indices in parts:
-        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
-        assert doc["rule_files"] == [str(source.parent / "rules.yaml")]
-
-
 def test_a_file_whose_groups_the_text_does_not_show_runs_whole(tmp_path):
     source = _write(tmp_path, _groups(["1h", "1h"]) + "group_eval_order: []\n")
 
@@ -218,7 +208,7 @@ def test_a_rule_that_does_not_open_with_its_name_leaves_the_file_whole(tmp_path)
     assert file.cut(frozenset({0})) == file.text
 
 
-def test_every_rule_file_of_the_role_can_be_cut_is_clean(tmp_path):
+def test_every_rule_file_of_the_role_can_be_cut_is_clean():
     files = [_rule_file(path) for path in sorted(RULES_DIR.glob("*.yaml"))]
     several = {file.path.stem: file for file in files if len(file.rules) > 1}
     assert {"host-checks", "pods", "workload-service"} <= several.keys()

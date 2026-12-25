@@ -372,7 +372,7 @@ def sops_encrypt(env_text: str, recipient: str) -> str:
 
 def fresh_bundle(ciphertext: str) -> dict[str, str]:
     """`cluster-vars`, the plumbing tag and the stateful tag, from the renderer's writers."""
-    shared = cluster_vars_files(ciphertext, TIMEOUT)
+    shared = cluster_vars_files({FIXTURE_KEY: ciphertext}, TIMEOUT)
     files = flux_files(
         {PLUMBING: True, FRESH: False},
         TIMEOUT,
@@ -406,7 +406,7 @@ def build(out: Path, pubkey: str, encrypt: Callable[[str], str]) -> None:
     Args:
         out: An absent directory.
         pubkey: The public half of the key the bundle is signed with.
-        encrypt: Turns the cluster-vars dotenv into SOPS ciphertext.
+        encrypt: Turns a secret's dotenv into SOPS ciphertext.
     """
     source, secret = break_glass_source(pubkey)
     dump = yaml.safe_dump

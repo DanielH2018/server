@@ -99,7 +99,7 @@ outputs:
     format: json
     when: claude_code_agent_user_enabled
 # Triage's credential and the homelab-ui login are outputs of hosts/daniel-box/package.yml:
-# host_secrets.py names every declared output key, and daniel-server's SOPS file must carry neither.
+# each host that lists this component gets the secrets it names, and daniel-server must get neither.
 files:
   - {src: templates/claude-agent-setup.sh.j2, dst: /usr/lib/homelab/claude-agent-setup, mode: "0755", activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/claude-agent-home.sh.j2, dst: /usr/lib/homelab/claude-agent-home, mode: "0755", activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}

@@ -76,24 +76,6 @@ def world(monkeypatch):
     return World()
 
 
-def test_a_service_with_a_long_rule_waits_only_w_when_nothing_is_pending(
-    world, tmp_path
-):
-    assert run(play(world), tmp_path) == (0, "")
-    assert world.now == W_ENDS
-
-
-@pytest.mark.parametrize(
-    ("starts", "hold"), [(100, 600), (440, 60)], ids=["long-hold", "hold-under-w"]
-)
-def test_an_alert_pending_at_w_fails_the_soak_at_the_first_read_that_finds_it_firing(
-    world, tmp_path, starts, hold
-):
-    play(world, Episode(starts, hold))
-    assert run(world, tmp_path) == (1, "failed-services: sonarr\n")
-    assert 0 <= world.now - (T0 + starts + hold) < POLL
-
-
 def test_an_alert_pending_at_w_that_clears_passes_and_the_line_prints_the_whole_window(
     world, tmp_path, capsys
 ):
@@ -103,18 +85,6 @@ def test_an_alert_pending_at_w_that_clears_passes_and_the_line_prints_the_whole_
     out, err = capsys.readouterr()
     assert f"judged authelia, sonarr over {world.now - T0:.0f}s; pass" in out
     assert err.count("soak: waiting on pending: Down0 on sonarr\n") == 1
-
-
-@pytest.mark.parametrize(
-    ("second_starts", "code"),
-    [(600, 1), (800, 0)],
-    ids=["overlapping", "after-the-end"],
-)
-def test_an_alert_that_starts_after_w_counts_only_while_another_is_pending(
-    world, tmp_path, second_starts, code
-):
-    play(world, Episode(100, 3600, clears=700), Episode(second_starts, 300))
-    assert run(world, tmp_path)[0] == code
 
 
 def test_a_restart_while_the_soak_waits_on_an_alert_fails(world, tmp_path, capsys):

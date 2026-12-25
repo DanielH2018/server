@@ -1,153 +1,140 @@
 """Where each secret lives, and the ciphertext it has there.
 
-A secret is a key of `secrets/secrets.yml`, or the one key of its own file
-`secrets/values/<name>.sops.env`, a SOPS dotenv. A name is in one of the two. Every reader of
-a secret's name or ciphertext asks this module, so none parses either place itself. Nothing
-here decrypts, and a name is read from a value file's name without opening it.
+Each secret has one file of its own under `secrets/values/`, named for it. Every reader of a
+secret's name or ciphertext asks this module, so none parses a file itself. Nothing here
+decrypts, and a name is read from the file's name without opening it.
+
+A file has one of two formats, and its suffix says which:
+
+- `<name>.sops.env`, a SOPS dotenv holding the one key `<name>`. Flux substitutes such a value
+  into the manifests, and a host reads it too;
+- `<name>.sops.bin`, SOPS's binary format: a JSON object whose `data` is the ciphertext of the
+  whole value. It carries any bytes, line breaks and all-digit values among them, which a
+  substitution cannot. A role that names the secret in a `render_sops_manifests` entry gets it
+  as one field of a Secret.
 
 The files are read under a `secrets/` directory the caller may replace, or out of a past
-revision through the caller's git runner (`ciphertexts_at`). `digest_lines` adds each value
-file to the lines of `cluster-vars.source`, which is what every restart digest hashes.
+revision through the caller's git runner (`sealed_at`).
 """
 
 import hashlib
-from collections.abc import Callable, Iterable
+import json
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.repo_paths import SECRETS
-from lib.role_paths import SECRETS_FILE, VALUES_PATH
 
-STORE_NAME = "secrets.yml"
 VALUES_NAME = "values"
 SUFFIX = ".sops.env"
+WHOLE_SUFFIX = ".sops.bin"
 
 
-class DuplicateSecret(ValueError):
-    """A name is in two places at once. The message names it."""
+def whole_file(name: str, secrets_dir: Path = SECRETS) -> Path:
+    """The path `name`'s file has in the binary format, whether or not it exists."""
+    return secrets_dir / VALUES_NAME / f"{name}{WHOLE_SUFFIX}"
 
 
 def value_file(name: str, secrets_dir: Path = SECRETS) -> Path:
-    """The path `name`'s own file has, whether or not it exists."""
-    return secrets_dir / VALUES_NAME / f"{name}{SUFFIX}"
+    """The path of `name`'s file, or the dotenv path it would have when it has none."""
+    whole = whole_file(name, secrets_dir)
+    return whole if whole.is_file() else whole.with_name(f"{name}{SUFFIX}")
 
 
-def file_of(name: str, secrets_dir: Path = SECRETS) -> Path:
-    """The file to decrypt for `name`: its own when it has one, else `secrets.yml`."""
-    own = value_file(name, secrets_dir)
-    return own if own.is_file() else secrets_dir / STORE_NAME
+def name_of(path: str) -> str | None:
+    """The secret the file at `path` is named for, or None when its suffix is no secret's."""
+    filename = path.rpartition("/")[2]
+    for suffix in (SUFFIX, WHOLE_SUFFIX):
+        if filename.endswith(suffix):
+            return filename.removesuffix(suffix)
+    return None
 
 
-def value_names(secrets_dir: Path = SECRETS) -> frozenset[str]:
-    """The names that have their own file."""
-    found = (secrets_dir / VALUES_NAME).glob("*" + SUFFIX)
-    return frozenset(path.name.removesuffix(SUFFIX) for path in found)
+def dotenv_form(text: str, label: str) -> str:
+    """The text of the value file `label`, as the dotenv SOPS would write for it.
+
+    One set of readers and checks then takes both formats. In the binary format, `data`
+    becomes the line `<name>=`, and each metadata field the `sops_` line SOPS gives it. A key
+    the JSON repeats becomes a repeated line. A dotenv is returned as it is.
+
+    Raises:
+        ValueError: The text of a binary-format file is not a JSON object.
+    """
+    if not label.endswith(WHOLE_SUFFIX):
+        return text
+    # The hook keeps a repeated key, and tells an object, a tuple, from an array, a list.
+    pairs = json.loads(text, object_pairs_hook=tuple)
+    if not isinstance(pairs, tuple):
+        raise ValueError(f"{label} is not a JSON object")
+    lines: list[str] = []
+    for key, value in pairs:
+        if key == "sops" and isinstance(value, tuple):
+            for field, held in value:
+                lines += _flat(f"sops_{field}", held)
+        else:
+            lines += _flat(name_of(label) if key == "data" else key, value)
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _flat(prefix: str | None, value: object) -> Iterator[str]:
+    """The `key=value` lines SOPS flattens a JSON value into, under `prefix`."""
+    if isinstance(value, tuple):
+        for key, held in value:
+            yield from _flat(f"{prefix}__map_{key}", held)
+    elif isinstance(value, list):
+        for index, held in enumerate(value):
+            yield from _flat(f"{prefix}__list_{index}", held)
+    else:
+        yield f"{prefix}={value}".replace("\n", "\\n")
+
+
+def names(secrets_dir: Path = SECRETS) -> list[str]:
+    """Every secret's name, sorted."""
+    found = (name_of(path.name) for path in (secrets_dir / VALUES_NAME).glob("*"))
+    return sorted({name for name in found if name})
+
+
+def whole_names(secrets_dir: Path = SECRETS) -> frozenset[str]:
+    """The names whose file is in the binary format."""
+    return frozenset(
+        name for name in names(secrets_dir) if whole_file(name, secrets_dir).is_file()
+    )
 
 
 def value_texts(secrets_dir: Path = SECRETS) -> dict[str, str]:
-    """Each name that has its own file, mapped to that file's text, in name order."""
+    """Each secret mapped to its file's text, in name order."""
     return {
-        name: value_file(name, secrets_dir).read_text()
-        for name in sorted(value_names(secrets_dir))
+        name: value_file(name, secrets_dir).read_text() for name in names(secrets_dir)
     }
 
 
-def parse(text: str, label: str = SECRETS_FILE) -> dict[str, str]:
-    """Each key of a SOPS YAML file, `secrets.yml` or a host's, mapped to its `ENC[...]` string."""
-    data = as_object(yaml_fast.safe_load(text) or {}, label)
-    return {str(key): str(value) for key, value in data.items() if key != "sops"}
+def ciphertext(text: str, name: str) -> str:
+    """The `ENC[...]` string of `name` in `text`, its file in `dotenv_form`.
 
-
-def _value(text: str, name: str, label: str) -> str:
-    """The `ENC[...]` string of `name` in the value file whose text is `text`."""
+    Raises:
+        ValueError: `text` holds no such key.
+    """
     for line in text.splitlines():
         key, sep, value = line.partition("=")
         if sep and key == name:
             return value
-    raise ValueError(f"{label} holds no key {name}")
+    raise ValueError(f"the file of {name} holds no key of that name")
 
 
-def _refuse_both(names: set[str]) -> None:
-    if names:
-        raise DuplicateSecret(
-            f"{', '.join(sorted(names))}: in {SECRETS_FILE} and in {VALUES_PATH}; "
-            "a secret lives in one place"
-        )
+def digests(secrets_dir: Path = SECRETS) -> dict[str, str]:
+    """Each secret mapped to the SHA-256 of its ciphertext, in name order.
 
-
-def _store(secrets_dir: Path) -> dict[str, str]:
-    path = secrets_dir / STORE_NAME
-    return parse(path.read_text(), str(path)) if path.is_file() else {}
-
-
-def names(secrets_dir: Path = SECRETS) -> list[str]:
-    """Every secret's name, sorted.
+    Every restart digest hashes these, so a rotated secret restarts what reads it.
 
     Raises:
-        DuplicateSecret: A name is in `secrets.yml` and has its own file.
+        ValueError: A file holds no key of its own name.
     """
-    held, own = set(_store(secrets_dir)), value_names(secrets_dir)
-    _refuse_both(held & own)
-    return sorted(held | own)
-
-
-def ciphertexts(secrets_dir: Path = SECRETS) -> dict[str, str]:
-    """Each secret's `ENC[...]` string, from whichever place holds it.
-
-    Raises:
-        DuplicateSecret: A name is in `secrets.yml` and has its own file.
-        ValueError: A value file holds no key of its own name.
-    """
-    held = _store(secrets_dir)
-    own = {}
-    for name in sorted(value_names(secrets_dir)):
+    out = {}
+    # DECIDED: the digest is of the ciphertext, not a keyed hash of the value. A new recipient
+    # key therefore restarts every reader and re-runs every verify Job.
+    for name in names(secrets_dir):
         path = value_file(name, secrets_dir)
-        own[name] = _value(path.read_text(), name, str(path))
-    _refuse_both(set(held) & set(own))
-    return held | own
-
-
-def ciphertexts_at(git: Callable[..., str], rev: str) -> dict[str, str]:
-    """`ciphertexts` as the revision `rev` holds it, read through `git(*args) -> stdout`.
-
-    A place `rev` does not have is empty.
-
-    Raises:
-        subprocess.CalledProcessError: `rev` does not name a tree, as `git` raises it.
-    """
-    held = store_at(git, rev)
-    own = {name: value_at(git, rev, name) for name in sorted(value_names_at(git, rev))}
-    _refuse_both(set(held) & set(own))
-    return held | own
-
-
-def store_at(git: Callable[..., str], rev: str) -> dict[str, str]:
-    """Each key of `secrets.yml` at `rev`, mapped to its ciphertext; empty with no such file."""
-    if not git("ls-tree", "--name-only", rev, "--", SECRETS_FILE).strip():
-        return {}
-    return parse(git("show", f"{rev}:{SECRETS_FILE}"), f"{rev}:{SECRETS_FILE}")
-
-
-def value_names_in(paths: Iterable[str]) -> frozenset[str]:
-    """The names whose own file is one of the repo-relative `paths`."""
-    return frozenset(
-        path.removeprefix(VALUES_PATH).removesuffix(SUFFIX)
-        for path in paths
-        if path.startswith(VALUES_PATH) and path.endswith(SUFFIX)
-    )
-
-
-def value_names_at(git: Callable[..., str], rev: str) -> frozenset[str]:
-    """`value_names` as the revision `rev` holds them."""
-    listed = git("ls-tree", "--name-only", rev, "--", VALUES_PATH)
-    return value_names_in(listed.splitlines())
-
-
-def value_at(git: Callable[..., str], rev: str, name: str) -> str:
-    """The `ENC[...]` string `name`'s own file holds at `rev`."""
-    path = f"{VALUES_PATH}{name}{SUFFIX}"
-    return _value(git("show", f"{rev}:{path}"), name, f"{rev}:{path}")
+        out[name] = digest(ciphertext(dotenv_form(path.read_text(), path.name), name))
+    return out
 
 
 def digest(ciphertext: str) -> str:
@@ -155,27 +142,9 @@ def digest(ciphertext: str) -> str:
     return hashlib.sha256(ciphertext.encode()).hexdigest()
 
 
-def digest_lines(source: Path) -> dict[str, str]:
-    """Each key a restart digest can hash, mapped to its `<key> <sha256> [<manifest>]` line.
+def sealed_at(git: Callable[..., str], rev: str, path: str) -> str:
+    """The value file at the repo path `path` as the revision `rev` holds it, in `dotenv_form`.
 
-    The lines are those of `cluster-vars.source` at `source`, plus one for each secret that
-    has its own file in the `values/` beside it, in key order. A rotation of a key moves its
-    line, so a digest over the line moves with it. An absent `source` holds no line.
-
-    Raises:
-        DuplicateSecret: A key has a `.source` line and its own file.
+    `git(*args)` returns stdout and raises on failure.
     """
-    text = source.read_text() if source.is_file() else ""
-    lines = {
-        fields[0]: line
-        for line in text.splitlines()
-        if not line.startswith("#") and len(fields := line.split()) in (2, 3)
-    }
-    for name in value_names(source.parent):
-        if name in lines:
-            raise DuplicateSecret(
-                f"{name}: in {source.name} and in {VALUES_PATH}; remove the .source line"
-            )
-        path = value_file(name, source.parent)
-        lines[name] = f"{name} {digest(_value(path.read_text(), name, str(path)))}"
-    return dict(sorted(lines.items()))
+    return dotenv_form(git("show", f"{rev}:{path}"), path)

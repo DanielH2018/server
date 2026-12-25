@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from lib import secret_store
-from lib.role_files import cluster_vars_source_path
+from lib.role_files import secrets_dir_of
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
@@ -200,14 +200,13 @@ def roll_digest8(
 
     `documents` are the role's objects the pod reads, and `secrets` the Secrets it mounts, as
     `ctx["manifests_documents"]` holds them: with each secret value as Flux's `${key}`. The
-    digest line of each key a Secret reads joins the hash (`secret_lines`). The line holds a
-    digest of the key's ciphertext, so a rotation renames the Job and no value enters the
-    hash.
+    digest of each such key's ciphertext joins the hash, so a rotation renames the Job and no
+    value enters the hash.
     """
     secret_text = json.dumps(secrets, sort_keys=True, separators=(",", ":"))
     lines = [
-        line
-        for key, line in secret_lines(ctx).items()
+        f"{key} {digest}"
+        for key, digest in secret_digests(ctx).items()
         if "${" + key + "}" in secret_text
     ]
     plain = json.dumps(documents, sort_keys=True, separators=(",", ":"))
@@ -216,18 +215,17 @@ def roll_digest8(
 
 
 def key_ciphertext_digest(ctx: Context, key: str) -> str:
-    """The digest of `key`'s ciphertext, or "" when no digest line names `key`.
+    """The digest of `key`'s ciphertext, or "" when no secret is named `key`.
 
     A Job that carries it in its spec is renamed by a rotation of `key`, and no value enters
     the spec.
     """
-    line = secret_lines(ctx).get(key)
-    return line.split()[1] if line else ""
+    return secret_digests(ctx).get(key, "")
 
 
-def secret_lines(ctx: Context) -> dict[str, str]:
-    """`secret_store.digest_lines` of the repository holding the role being rendered."""
-    return secret_store.digest_lines(cluster_vars_source_path(Path(ctx["role_path"])))
+def secret_digests(ctx: Context) -> dict[str, str]:
+    """`secret_store.digests` of the repository holding the role being rendered."""
+    return secret_store.digests(secrets_dir_of(Path(ctx["role_path"])))
 
 
 def verify_sa(ctx: Context, name: str) -> Manifest:

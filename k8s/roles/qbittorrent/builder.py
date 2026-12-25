@@ -28,8 +28,8 @@ TMP = "qbittorrent-tmp"
 # surrounding whitespace: init-envfile does not strip a trailing newline.
 POD_SECRETS = {
     "qbittorrent-mullvad": {"key": "wireguard_interface_private_key"},
-    # A Secret of its own: Flux would type an all-digit value as a number, so it ships as
-    # the SOPS manifest `mullvad-account-secret.yaml`.
+    # A Secret of its own: Flux would type an all-digit value as a number, so it ships
+    # whole (`render_sops_manifests`).
     "qbittorrent-mullvad-account": {"account": "mullvad_account"},
 }
 
@@ -350,8 +350,8 @@ def roll_digest8(ctx: Context) -> str:
 
     DECIDED: the inputs are the ones `checksum/restart` hashes under Flux
     (`scripts/renderer/renderer_lib/restart.py`): the Deployment, the netns-reset ConfigMap,
-    the shape of each Secret the pod mounts, and the `cluster-vars.source` digest of each
-    key those Secrets read. The Deployment alone would miss a netns-reset edit and a key
+    the shape of each Secret the pod mounts, and the ciphertext digest of each key those
+    Secrets read. The Deployment alone would miss a netns-reset edit and a key
     rotation, both of which roll the pod. Each Job's spec embeds this, so every change that
     rolls the pod renames both Jobs and Flux runs them again.
     """

@@ -43,7 +43,7 @@ Deriving a code needs the shared secret readable, so the second factor is anothe
 under the same age key as the first. A dedicated user is what makes that an acceptable
 trade: the operator's own enrollment is untouched, revoking Claude's reach into those three
 services is deleting one block from `users_database.yml`, and rotating either credential is
-a `sops set` plus a deploy. `authelia_k8s_claude_user` in the role defaults carries the
+a `secret.py set` plus a deploy. `authelia_k8s_claude_user` in the role defaults carries the
 long form.
 
 `--totp <code>` still accepts a typed code, as break-glass for a seeded secret that has
@@ -354,7 +354,7 @@ def mint(
     if cookie is None:
         raise SystemExit(
             f"authelia issued no session cookie — check {user}'s password "
-            "in secrets/secrets.yml (a wrong password still answers HTTP 200)"
+            "in secrets/values/ (a wrong password still answers HTTP 200)"
         )
 
     if two_factor:

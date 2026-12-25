@@ -1,43 +1,37 @@
-"""The fixture tree CI's `sops-manifest-type-proof` job applies (target slice D3, PR D3.3d).
+"""The fixture tree CI's `sops-manifest-type-proof` job applies.
 
-The job itself needs a kind cluster, so it runs only in CI. These tests pin the builder's own
-guard: each manifest must carry the SOPS type its half of the proof depends on. A green
-manifest that SOPS recorded as an int would make the job's green half measure the red half's
-question.
+The job itself needs a kind cluster, so it runs only in CI. This test pins what the job's two
+halves depend on: both generate a Secret from the same encrypted files, and only the red half
+gives one of them a field name that kustomize-controller reads in another format.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_sops_type_proof_fixture.py
 """
 
-import pytest
-
-from _sops_type_proof import build, require_types
-
-
-def _manifest(zero_lead: str, long_digits: str) -> str:
-    return f"stringData:\n  zero_lead: {zero_lead}\n  long_digits: {long_digits}\n"
+from _sops_type_proof import MISREAD, VALUES, build
+from lib import yaml_fast
+from lib.json_types import as_list, as_object, as_object_list
 
 
-INT = "ENC[AES256_GCM,data:x,iv:y,tag:z,type:int]"
-STR = "ENC[AES256_GCM,data:x,iv:y,tag:z,type:str]"
+def _generated(directory) -> dict[str, str]:
+    """Each field the half's one generated Secret holds, mapped to the file it is made from."""
+    index = as_object(
+        yaml_fast.safe_load((directory / "kustomization.yaml").read_text()),
+        "kustomization.yaml",
+    )
+    [secret] = as_object_list(index["secretGenerator"], "secretGenerator")
+    pairs = (str(entry).partition("=") for entry in as_list(secret["files"], "files"))
+    return {field: file for field, _, file in pairs}
 
 
-def test_write_produces_a_green_manifest_the_type_guard_accepts(tmp_path):
-    # build() runs require_types on both halves, so returning at all is the assertion.
+def test_the_halves_differ_in_one_field_name_alone(tmp_path):
     build(tmp_path / "out", "kind-registry:5000")
-    for half in ("green", "red"):
-        assert (tmp_path / "out" / "artifact" / half / "secret.sops.yaml").is_file()
-
-
-def test_a_manifest_carrying_its_halfs_type_is_clean():
-    require_types("green", _manifest(STR, STR), "str")
-    require_types("red", _manifest(INT, INT), "int")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [_manifest(INT, INT), _manifest(STR, INT), _manifest("'0123'", STR)],
-    ids=["both-int", "one-int", "one-plaintext"],
-)
-def test_a_green_manifest_not_typed_str_throughout_is_flagged(text):
-    with pytest.raises(SystemExit, match="the green manifest records"):
-        require_types("green", text, "str")
+    green, red = (tmp_path / "out" / "artifact" / half for half in ("green", "red"))
+    assert _generated(green) == {field: f"proof_{field}.sops.bin" for field in VALUES}
+    assert _generated(red) == {
+        f"{field}.json" if field == MISREAD else field: file
+        for field, file in _generated(green).items()
+    }
+    for file in _generated(green).values():
+        text = (green / file).read_text()
+        assert text == (red / file).read_text()
+        assert not [value for value in VALUES.values() if value in text]

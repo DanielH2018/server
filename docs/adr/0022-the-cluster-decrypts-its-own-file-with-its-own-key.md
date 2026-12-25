@@ -35,6 +35,11 @@ statements below history. They stay as written:
   [the secret-rotation runbook](../deploy/secret-rotation.md) carry it. H7.57 accepted ADR-0029,
   which records the result.
 
+Superseded in part by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on
+2026-12-24. The keys stand: the cluster and each host still decrypt with a key of their own. The
+storage is history: the cluster file, the per-host files, `secrets.yml` as their source and the two
+tools that copied values between them no longer exist.
+
 ## Context
 
 ADR-0003 decrypts at deploy time. `community.sops.sops_decrypt` runs on the Ansible

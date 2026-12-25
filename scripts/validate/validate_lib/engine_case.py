@@ -44,6 +44,7 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from lib.repo_paths import SECRETS
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib import secrets_case
 from validate.validate_lib.host_container import (
@@ -150,14 +151,12 @@ def planned_version(simulation: str, name: str) -> str:
     return ""
 
 
-def depends_variant(
-    out: Path, version: str, sops_dir: Path = host_mode.HOST_SOPS
-) -> Path:
+def depends_variant(out: Path, version: str, secrets_dir: Path = SECRETS) -> Path:
     """Render the real Pi package with one more Depends, `docker-ce (= version)`; return it.
 
-    `sops_dir` holds the ciphertext the package carries.
+    `secrets_dir` holds the ciphertext the package carries.
     """
-    package = host_mode.render_host(HOST, sops_dir=sops_dir)
+    package = host_mode.render_host(HOST, secrets_dir=secrets_dir)
     package.depends.append(f"{ENGINE} (= {version})")
     host_mode.write_packages([package], out)
     return out / package.directory
@@ -275,7 +274,7 @@ def _body(cases: CaseRun, c: Container) -> str:
     expect_held(held, _engine(c), c.read(PROM), pin)
 
     # The ciphertext seal_pi wrote, so the red build differs from pi-dropin only by its Depends.
-    sealed = secrets_case.sealed_sops(cases, c, HOST)
+    sealed = secrets_case.sealed_secrets(cases, c, HOST)
     rendered = depends_variant(build_root / "red", deb_version(offered_deb), sealed)
     red = build(rendered, f"{cases.versions['updater-head']}.8", build_root / "red-deb")
     red_deb = cases.work / "debs" / f"engine-red-{red.name}"

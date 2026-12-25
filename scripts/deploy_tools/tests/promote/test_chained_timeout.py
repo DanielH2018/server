@@ -165,7 +165,7 @@ def _timeout_of_render(key_sets: dict[str, frozenset[str]]) -> int:
     pairs test. The two soak tests above test that term.
     """
     directories = {"peanut": {"kustomization.yaml": "resources: []\n"}}
-    files = render_bundle(directories, key_sets, ["peanut"], "10m", "x=ENC[y]\n")
+    files = render_bundle(directories, key_sets, ["peanut"], "10m", {})
     docs = vp.flux_kustomizations({p: t.encode() for p, t in files.items()})
     names = {d["metadata"]["name"] for d in docs} - {vp.SOAK}
     return ct.promote_timeout(docs, names)

@@ -41,20 +41,8 @@ ANNOTATION_BUDGET = 262144 // 2
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory) -> dict[str, str]:
     """game-stats' flux-owned placeholder render, each file name mapped to its text."""
-    root = tmp_path_factory.mktemp("game-stats")
-    source = root / "cluster-vars.source"
-    source.write_text("")
-    cluster_file = root / "cluster-vars.sops.env"
-    cluster_file.write_text("k=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n")
-    out = root / "out"
-    code = homelab_render.cluster(
-        out,
-        [TAG],
-        None,
-        cluster_file=cluster_file,
-        source_file=source,
-    )
-    assert code == RENDER_OK
+    out = tmp_path_factory.mktemp("game-stats") / "out"
+    assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
     return {
         p.name: p.read_text() for p in sorted((out / "cluster" / TAG).glob("*.yaml"))
     }

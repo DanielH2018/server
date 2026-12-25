@@ -160,7 +160,7 @@ def test_a_disarmed_variant_given_a_ciphertext_ships_it_and_changes_only_the_man
     own.write_text(cipher)
 
     plain = fx.pi_disarmed_variant(tmp_path / "plain")
-    sealed = fx.pi_disarmed_variant(tmp_path / "sealed", sops_dir=secrets / "hosts")
+    sealed = fx.pi_disarmed_variant(tmp_path / "sealed", secrets_dir=secrets)
 
     shipped = f"/usr/lib/homelab/secrets/{own.relative_to(secrets)}"
     assert _installed(sealed) == _installed(plain)

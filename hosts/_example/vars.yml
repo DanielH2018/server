@@ -1,6 +1,6 @@
 ---
 # Template for a new host: copy to `<hostname>.yml`. Never put a secret here (not SOPS-encrypted);
-# use secrets/hosts/<hostname>.sops.yaml.
+# store it with `scripts/secrets_mgmt/secret.py set <name>`.
 
 # Required: no default exists, and the host's package fails to render or misbehaves without it
 

@@ -21,7 +21,7 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from render_share import placeholder_renderer
 from renderer import homelab_render
-from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
+from renderer.renderer_lib.bundle import KUSTOMIZATION
 from lib.tag_kinds import split_kind
 
 Key = tuple[str, str, str, str]
@@ -29,7 +29,6 @@ Key = tuple[str, str, str, str]
 # Each object two tags may both render, mapped to the reason. Empty: no two of the render
 # targets share one.
 SHARED_OBJECTS: dict[Key, str] = {}
-DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 MIDDLEWARE = (
     "apiVersion: traefik.io/v1alpha1\nkind: Middleware\nmetadata:\n"
     "  name: {name}\n  namespace: {namespace}\nspec:\n  headers: {{}}\n"
@@ -99,12 +98,8 @@ def test_a_listed_pair_is_clean():
 
 
 def test_no_two_render_targets_render_one_object(tmp_path):
-    cluster_file = tmp_path / CLUSTER_VARS_FILE
-    cluster_file.write_text(DOTENV)
     out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out, None, None, render=placeholder_renderer(), cluster_file=cluster_file
-    )
+    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
     assert code == RENDER_OK
     # rglob, because a vendoring tag such as traefik-crds keeps its files under upstream/.
     directories = {
