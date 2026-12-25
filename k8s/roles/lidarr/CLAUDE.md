@@ -167,7 +167,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   Lidarr's curated lists, MusicBrainz series and Spotify. A Last.fm tag list needs no Last.fm
   account. Soularr fetches whatever the lists leave wanted.
 
-## The Spotify lists sign in through Lidarr's proxy, and one failing list never reaches Discord
+## The Spotify lists sign in through Lidarr's proxy, and one failing list never pages
 
 - **The Spotify lists sign in through Lidarr's own proxy, `spotify.lidarr.audio`.** Lidarr
   has no field for a Spotify client ID of its own, so no Spotify developer app or SOPS secret
@@ -183,10 +183,10 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   the timeout is the proxy. The proxy's `/renew` hung from daniel-box on 2026-12-09 while its
   `/` answered in under a second, as in
   [Lidarr#6195](https://github.com/Lidarr/Lidarr/issues/6195).
-- **A failing list reaches Discord only when every list fails.** Lidarr's import-list health
+- **A failing list pages only when every list fails.** Lidarr's import-list health
   check is an Error when all enabled lists fail and a Warning when some do, and
-  `k8s/roles/arr-notification/defaults/main.yml:arr_notification_include_health_warnings`
-  keeps warnings out of `Discord (health)`. With a Last.fm list beside the Spotify ones, an
+  `ArrHealthFailing` in `k8s/roles/observability/files/rules/arr-apps.yaml` pages the Error
+  alone. With a Last.fm list beside the Spotify ones, an
   expired Spotify token shows only on Lidarr's System, Status page.
 
 ## Stalled downloads belong to autofix-bridge; this role ships none of it

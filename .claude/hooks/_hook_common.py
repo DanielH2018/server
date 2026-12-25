@@ -679,8 +679,9 @@ def primary_checkout(start: str = HOOKS_DIR) -> str | None:
     return os.path.dirname(common)
 
 
-# Test-only override, honoured only for `instructions.log` under the temp dir: the appender renames
-# the file it names, so state files sharing that dir must not match.
+# For a test, or a session whose checkout is read-only. Honoured only for `instructions.log` under
+# the temp dir: the appender renames the file it names, so state files sharing that dir must not
+# match.
 INSTRUCTIONS_LOG_ENV = "CLAUDE_INSTRUCTIONS_LOG"
 INSTRUCTIONS_LOG_MAX_BYTES = 256 * 1024
 _INSTRUCTIONS_LOG_NAME = "instructions.log"

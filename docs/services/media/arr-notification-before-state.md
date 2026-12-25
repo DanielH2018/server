@@ -37,12 +37,12 @@ notifications already existed when this role was written, so only the update-and
 has run against those apps. Lidarr's first deploy is the first live create; before it, the
 create branch is covered by the schema test and the fixture run alone.
 
-## Decisions worth not re-opening: health-only triggers, adopt and never delete, never through Traefik
+## Decisions worth not re-opening: no triggers, adopt and never delete, never through Traefik
 
-- **Health-only triggers.** Issue #1377 asked for on-grab, on-import and on-application-update
-  as well. That is a behaviour change, not a declaration — every episode and every movie import
-  would post to the channel. `arr_notification_triggers` in `defaults/main.yml` carries the
-  `# DECIDED:` marker and the argument; widening is an edit to that one list.
+- **No triggers.** `arr_notification_triggers` in `defaults/main.yml` is empty, so the row
+  posts nothing, and its `# DECIDED:` marker carries the argument. A health error that lasts an
+  hour pages through `ArrHealthFailing`. The Media downloads board in Grafana shows grabs,
+  failed imports and app problems.
 - **It adopts, it never deletes.** A Discord notification this role does not match is left
   alone. Deleting on a name miss would destroy live rows from a deploy path.
 - **The API version is per app, in a table the script imports.** `ARR_API_VERSIONS` in
@@ -50,8 +50,8 @@ create branch is covered by the schema test and the fixture run alone.
   to `v3` and Lidarr and Prowlarr to `v1`, keyed like `ARR_PORTS`, so no caller passes it. Lidarr's
   notification carries `onHealthIssue`, `onHealthRestored` and `includeHealthWarnings` under
   the same names (Lidarr `v3.1.6.5079`, `NotificationResource`), and so does Prowlarr's (Prowlarr
-  `develop` on 2026-11-21, `Prowlarr.Api.V1` `NotificationResource`), so the health-only
-  default applies unchanged. Prowlarr's `onGrab` and `onApplicationUpdate` are set false.
+  `develop` on 2026-11-21, `Prowlarr.Api.V1` `NotificationResource`), so one
+  trigger list serves all four apps.
 - **Every trigger the app carries is set, not just the true ones.** `trigger_keys` derives the
   set from the object the API returned, because the apps do not carry the same keys
   and upstream adds more. Declaring only the true half would let a trigger enabled in the UI
@@ -94,7 +94,7 @@ To make the app post a real Discord message through the resolved spec, run the s
 ```text
 ARR_APP=… ARR_HOST=<clusterIP> ARR_API_KEY=… ARR_DISCORD_WEBHOOK_URL=… \
 ARR_NOTIFICATION_NAME='Discord (health)' ARR_NOTIFICATION_USERNAME=Sonarr \
-ARR_NOTIFICATION_TRIGGERS='["onHealthIssue","onHealthRestored"]' \
+ARR_NOTIFICATION_TRIGGERS='[]' \
 ARR_NOTIFICATION_INCLUDE_HEALTH_WARNINGS=false \
 PYTHONPATH=scripts/renderer/job_files \
 uv run python k8s/roles/arr-notification/files/seed_arr_notification.py --test

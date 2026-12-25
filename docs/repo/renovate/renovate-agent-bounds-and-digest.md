@@ -323,8 +323,9 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
 - **The run lock is in the controller's home.** `fs.protected_regular=2` refuses an `O_CREAT`
   open of another user's file in sticky `/run/lock`, and the old lock there belongs to the
   operator.
-- **Deploy holds.** The wrapper reads no hold. `land.sh`, run by the lander as the operator,
-  refuses a landing under `DEPLOY_HOLD`.
+- **Deploy holds.** The wrapper reads no hold. The session's token cannot read the `DEPLOY_HOLD`
+  variable, so its prompt reads `homelab_deploy_hold_active` from Prometheus. `land.sh`, run by
+  the lander as the operator, refuses a landing under `DEPLOY_HOLD`.
 
 ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also runs the prompt's
 `systemctl` commands through the repo's own PreToolUse:Bash dispatcher.

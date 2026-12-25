@@ -48,7 +48,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "{container=~\"sonarr|radarr|lidarr\"} |~ \"\\\\] (DownloadService: Report sent|CompletedDownloadService:|FailedDownloadService:|DownloadedEpisodesImportService:|DownloadedMovieImportService:)\" | regexp `\\] \\w+: (?P<what>.*)` | line_format \"{{ .container }}: {{ .what }}\"",
+          "expr": "{container=~\"sonarr|radarr|lidarr\"} |~ \"\\\\] (DownloadService: Report .*sent to |CompletedDownloadService:|FailedDownloadService:|DownloadedEpisodesImportService:|DownloadedMovieImportService:)\" | regexp `\\] \\w+: (?P<what>.*)` | line_format \"{{ .container }}: {{ .what }}\"",
           "maxLines": 1000,
           "queryType": "range",
           "refId": "B"
@@ -76,7 +76,11 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "align": "auto"
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            }
           },
           "mappings": [],
           "thresholds": {
