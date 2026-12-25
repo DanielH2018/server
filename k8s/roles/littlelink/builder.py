@@ -10,6 +10,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [edge.internet_only_egress(ctx, "littlelink")],
         "service.yaml": [edge.default_service(ctx)],
     }
 
