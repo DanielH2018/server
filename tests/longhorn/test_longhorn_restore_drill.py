@@ -10,7 +10,7 @@ was a one-off playbook in a home directory, untracked, unscheduled and unwatched
 Four properties carry the weight, and each is a way the drill can look healthy while being
 useless:
 
-COVERAGE. The drill rotates over every volume declared for backup (one per night since
+COVERAGE. The drill rotates over every volume declared for backup (one per run since
 2026-08-20), so a green check 7 means one of ~25 volumes restored — not all of them. A volume
 that fails every time its slot comes up hides behind the ones that pass, which is what check 8
 and the per-volume stamps exist to catch. Rotation must also order by ATTEMPT, not by success, or
@@ -29,6 +29,7 @@ which is the state most in need of reporting. Missing and unparseable stamps mus
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill.py
 """
 
+import itertools
 import re
 from pathlib import Path
 
@@ -271,15 +272,24 @@ def test_drill_runs_as_its_own_serviceaccount_with_write_grants() -> None:
     )
 
 
-def test_drill_runs_daily() -> None:
+def test_drill_runs_clear_of_the_backup_jobs_and_of_each_other() -> None:
     """A monthly drill leaves a broken restore path undetected for weeks."""
     defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     minute, hour, dom, month, dow = defaults["k3s_longhorn_restore_drill_cron"].split()
     assert (dom, month, dow) == ("*", "*", "*"), (
         "the drill must run every night for the rotation to cover the fleet"
     )
-    assert (int(hour), int(minute)) == (4, 10), (
-        "04:10 sits after the 03:30 daily tier and clear of the 04:30 weekly shards"
+    hours = [int(h) for h in hour.split(",")]
+    assert (hours, int(minute)) == ([2, 4], 10), (
+        "02:10 and 04:10 sit clear of the 03:30 daily tier and the 04:30 weekly shards"
+    )
+    killed_run_s = (
+        defaults["longhorn_restore_drill_deadline_seconds"]
+        + defaults["longhorn_restore_drill_grace_seconds"]
+    )
+    gaps = [later - earlier for earlier, later in itertools.pairwise(hours)]
+    assert min(gaps) * 3600 > killed_run_s, (
+        "a run would start before the sweep may remove a killed run's leftovers"
     )
 
 
