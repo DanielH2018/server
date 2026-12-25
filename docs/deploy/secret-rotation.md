@@ -363,13 +363,6 @@ Examples:
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
 
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
-- `google_assistant_service_account`: create a new JSON key for the service account in the
-  Google Cloud console, then give the whole downloaded file to `secret.py set` on its stdin. The
-  value is multi-line, so it has a Secret of its own, `home-assistant-google-sa`, which
-  `k8s/roles/home-assistant/builder.py:google_sa_secret` writes. A rotation changes
-  that one small Secret, and Flux applies it once the change lands. Delete the old key in the
-  console only after HA has restarted on the new one. `google_assistant_project_id` changes
-  only with a new Google project.
 - The machine keys, the `ubuntu` user's `id_ed25519` on daniel-box and on daniel-server, are
   not in SOPS. To rotate one, generate the new keypair on its node and commit the public half
   as that node's `ssh_machine_key` in `hosts/<node>/vars.yml`. Each host the key logs in to

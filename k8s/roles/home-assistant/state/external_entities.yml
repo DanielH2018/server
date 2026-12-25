@@ -45,7 +45,6 @@ entities:
   - button.bedroom_airgradient_one_test_led_bar
   - button.behind_bed_reset_total_energy
   - button.desk_surge_protector_strip_reset_total_energy
-  - button.google_assistant_synchronize_devices
   - button.lamp_identify
   - button.left_light_identify
   - button.right_light_identify

@@ -184,7 +184,7 @@
                   target:
                     entity_id: timer.bedroom_light_dial
               else:
-                # A voice or app change leaves the accumulator stale, so re-seed it from the live fan
+                # An app change leaves the accumulator stale, so re-seed it from the live fan
                 # after a quiet spell. 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds itself.
                 - if: >-
                     {% set last = state_attr('script.bedroom_fan_nudge', 'last_triggered') %}
@@ -252,7 +252,7 @@
 # the bulbs drive.
 - id: bedroom_manual_light_detect
   alias: Bedroom manual light detect
-  description: A hand/voice/dashboard turn-off of the bedroom lights engages the manual-off override (so presence won't re-light it); a manual turn-on clears it.
+  description: An app or dashboard turn-off of the bedroom lights engages the manual-off override (so presence won't re-light it); a manual turn-on clears it.
   mode: queued
   max: 10
   trigger:
@@ -289,7 +289,7 @@
 - id: bedroom_wake_hand_level_detect
   alias: Bedroom wake hand level detect
   description: >-
-    A light level set by voice, a scene or the dashboard during the wake ramp wins over it; a dimmer one
+    A light level set by the app, a scene or the dashboard during the wake ramp wins over it; a dimmer one
     stops the wake light for that morning. Any light asked for that way after a Sleep tap stays on.
   mode: queued
   max: 10
@@ -425,7 +425,7 @@
     # Zigbee2MQTT waits up to 10 s for a bulb's reply.
     - delay: "00:00:10"
     # The group turns off under this run's context, which has no user_id, so bedroom_manual_light_detect
-    # misses a voice or dashboard "off" whose reply was lost.
+    # misses an app or dashboard "off" whose reply was lost.
     - if: "{{ trigger.event.context.user_id is not none and is_state('light.bedroom_lights', 'on') }}"
       then:
         - service: input_boolean.turn_on

@@ -216,22 +216,3 @@
         message: "{{ (trigger.event.data.message | join(' '))[:200] }}"
         tag: "ha_error_{{ trigger.event.data.name | replace('.', '_') }}"
         alert_class: alert_chain
-
-# The integration's own sync at start can fail with a 500: Google calls back /api/google_assistant
-# before the pod's readiness probe has passed. SETUP.md section 10d has the evidence. The delay must outlast the readiness probe's initialDelaySeconds plus
-# two periods (tests/ha_config/test_google_assistant_resync.py). Only `google_assistant.reload` syncs every
-# linked account: `request_sync` and the sync button take the agent user from the caller's
-# context, which an automation leaves empty.
-- id: google_assistant_resync_after_start
-  alias: Google Assistant resync after start
-  description: >-
-    90 s after HA starts, re-run the Google Assistant device sync once the pod is routable. A
-    failure here logs the same "requestSync failed" line as the start-time sync, but about 90 s
-    after "Starting Home Assistant".
-  mode: single
-  trigger:
-    - platform: homeassistant
-      event: start
-  action:
-    - delay: "00:01:30"
-    - service: google_assistant.reload

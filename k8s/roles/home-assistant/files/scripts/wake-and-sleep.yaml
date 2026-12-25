@@ -35,7 +35,7 @@ bedroom_apply_wake:
         value: 2200
 
 # Every way a person sets a level calls this before the lights change: bedroom_wake_hand_level_detect for
-# voice, the app and scenes, and the Tap Dial for itself, because its writes carry no user_id.
+# the app and scenes, and the Tap Dial for itself, because its writes carry no user_id.
 bedroom_wake_hand_level:
   alias: "Bedroom — a person set a level during the wake light"
   description: >-
@@ -154,7 +154,7 @@ bedroom_bedtime:
         - service: script.bedroom_apply_fan
 
 # A person who chooses a light first turns this script off: bedroom_wake_hand_level and
-# bedroom_exit_sleep do it for the Tap Dial, bedroom_wake_hand_level_detect for voice, the app and scenes.
+# bedroom_exit_sleep do it for the Tap Dial, bedroom_wake_hand_level_detect for the app and scenes.
 # Not on any light.turn_on, because an alert flash and the repair of a rejoined bulb send one too.
 bedroom_lights_out:
   alias: "Bedroom — lights out at the end of the short bedtime fade"

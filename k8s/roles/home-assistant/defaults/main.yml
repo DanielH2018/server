@@ -22,10 +22,6 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the home-assistant-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump as a MINOR. WEIGHED: a companion-app long-lived token minted after the snapshot is invalidated by a revert, forcing that device to re-auth"
 k8s_autodeploy_snapshot_pvcs: [home-assistant-config]
 
-# A multi-line key no Flux placeholder can carry, so its Secret ships whole and a placeholder
-# render leaves it out.
-render_sops_manifests: [google-sa-secret.yaml]
-
 # Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
 # content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
 image_builder_builds:
@@ -35,8 +31,8 @@ image_builder_builds:
 # Each list is the single source of what ships: `validate_ha_config.py` fails the prek hook when a
 # list and its directory disagree.
 # Listed rather than globbed because a glob that ships nothing surfaces only as missing automations.
-# The root is not swept on install (the PVC's own files live there), so removing a name leaves the
-# old copy until deleted by hand.
+# The root is not swept on install (the PVC's own files live there), so a name removed here also goes
+# in the `rm` lines of `builder.py:_install_script`.
 home_assistant_root_files:
   - configuration.yaml
   - customize.yaml

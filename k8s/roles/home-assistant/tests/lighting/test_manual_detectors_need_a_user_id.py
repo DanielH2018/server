@@ -2,7 +2,7 @@
 
 An automation started by an MQTT, time or time_pattern trigger runs in a root context, so the Tap
 Dial and the wake ramps write with parent_id none, exactly like a person does (#8384). The
-discriminator is user_id, which Google Assistant, the dashboard and the companion app set. These
+discriminator is user_id, which the dashboard and the companion app set. These
 tests render the detector's real condition template against both kinds of context.
 
 The fan detector cannot use user_id: the DREO cloud reports our own command back with no context. It
@@ -38,7 +38,7 @@ def test_a_root_context_system_write_is_not_manual():
     assert not _passes(SYSTEM_WRITE)
 
 
-def test_a_dashboard_or_voice_write_is_manual():
+def test_a_dashboard_or_app_write_is_manual():
     assert _passes(PERSON_WRITE)
 
 

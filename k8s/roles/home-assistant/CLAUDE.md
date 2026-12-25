@@ -76,8 +76,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 
 ## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
 
-- Only `templates/config/secrets.yaml.j2` is rendered. The Google service account JSON has
-  its own Secret, which `builder.py:google_sa_secret` writes.
+- Only `templates/config/secrets.yaml.j2` is rendered.
 - After the apply, run the gates of `/ha-edit-automation` (`probe.py ha verify-automations`).
   `k8s/roles/home-assistant/docs/platform.md` has the deploy path and the Secret wiring.
 

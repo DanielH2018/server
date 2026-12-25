@@ -82,8 +82,8 @@ input_datetime: !include input_datetime.yaml
 # Timers: the Tap Dial light-dial window.
 timer: !include timer.yaml
 
-# The three Hue bulbs as one light. Google Assistant and the scripts target light.bedroom_lights,
-# which a UI group helper would shadow as light.bedroom_lights_2.
+# The three Hue bulbs as one light. The scripts target light.bedroom_lights, which a UI group helper
+# would shadow as light.bedroom_lights_2.
 light:
   - platform: group
     name: Bedroom Lights
@@ -201,30 +201,6 @@ lovelace:
       title: Bedroom
       icon: mdi:bed
       show_in_sidebar: true
-
-# Exposure is curated: expose_by_default is off, so only entities with `expose: true` reach Google.
-google_assistant:
-  project_id: !secret google_assistant_project_id
-  service_account: !include google_service_account.json
-  report_state: true
-  expose_by_default: false
-  entity_config:
-    light.bedroom_lights:
-      name: Bedroom Lights
-      expose: true
-    fan.tower_fan:
-      name: Bedroom Fan
-      expose: true
-    # Scenes are activate-only to Google ("Hey Google, activate Bedroom Bright").
-    scene.bedroom_bright:
-      name: Bedroom Bright
-      expose: true
-    scene.bedroom_relax:
-      name: Bedroom Relax
-      expose: true
-    scene.bedroom_nightlight:
-      name: Bedroom Nightlight
-      expose: true
 
 logger:
   default: info

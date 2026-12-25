@@ -57,7 +57,7 @@ and the bedtime/wake routines that drive them.
   after any HA restart, deliberately sidestepping the stale-override-restore trap below.
 - **The fan step reads an accumulator, re-seeded after a quiet spell.** The nudge drives off the
   `input_number.bedroom_fan_expected_level` accumulator, not the laggy DREO cloud percentage, so
-  rapid turns accumulate. A voice, app or remote change sets fan-manual but leaves the
+  rapid turns accumulate. An app or remote change sets fan-manual but leaves the
   accumulator stale. So the first turn after 30 s without a nudge re-seeds it from the live fan
   level; 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds from its own echo. A turn
   engages `bedroom_fan_manual` and ignores the night/sleep caps — you are in control until a B4
@@ -109,7 +109,7 @@ and the bedtime/wake routines that drive them.
   **Sun-aware HOLD reset (since 2026-06-21).** `script.bedroom_apply_natural_gated` now lights when the
   lux gate allows **OR `sun.sun` is `below_horizon`** (no longer lux-only). Root cause it fixes: the FP300
   illuminance LAGS ~100 s after the bulbs switch off (sleepy `light_sampling: low` sensor — see the
-  feedback-loop caveat above), so right after a manual/voice off the gate read "bright" and the HOLD reset
+  feedback-loop caveat above), so right after a manual off the gate read "bright" and the HOLD reset
   just blipped; you had to HOLD a SECOND time once the sensor caught up (confirmed live via history:
   illuminance held 553 for ~100 s, lights came on only once it dropped < 50). At night a stale-bright
   reading is physically impossible, so sun-below-horizon makes one HOLD light reliably; by day live lux
@@ -154,9 +154,9 @@ and the bedtime/wake routines that drive them.
   marks the bulbs manually controlled. AL then leaves them alone until they turn off or the wake
   ramp releases them. Without the option, AL replaces both values on every turn-on from off.
   - **A script or a scene names both brightness and color.** Naming one pauses AL for both, so the
-    bulb keeps its last value for the other. A voice command such as "set the bedroom lights to 50%"
-    from off therefore comes on at 50% in the last color.
-  - **A bare turn-on gets AL's level.** "Turn on the bedroom lights" by voice or from the dashboard
+    bulb keeps its last value for the other. A 50% set in the app from off therefore comes on at 50%
+    in the last color.
+  - **A bare turn-on gets AL's level.** A plain "on" from the app or the dashboard
     gives about 100% by day and 1% while AL's sleep switch is on.
   - **`bedroom_color_track` writes only while AL is paused for color.** It reads
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
@@ -189,7 +189,7 @@ and the bedtime/wake routines that drive them.
   - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
     still reads `on`. It repeats every 10 s, for up to 2 min.
   - **What starts it.** A `light.turn_off` call that names `light.bedroom_lights`. The mediator, the
-    blip, the Tap Dial, voice and the dashboard all send one, so a new caller needs no change. An
+    blip, the Tap Dial, the app and the dashboard all send one, so a new caller needs no change. An
     "off" sent to an area, or a `light.toggle`, does not start it.
   - **What stops it.** Any `light.turn_on` of the group or of a bulb.
   - **It sets manual-off for a person's lost "off".** `bedroom_manual_light_detect` needs a `user_id`,
@@ -355,15 +355,15 @@ and the bedtime/wake routines that drive them.
   broker answers after a restart.
 
 ## Manual override, bedtime and wake
-- **Manual light detect (since 2026-06-21).** `automation.bedroom_manual_light_detect` makes a
-  hand/voice/dashboard turn-off of `light.bedroom_lights` engage `input_boolean.bedroom_manual_off`
+- **Manual light detect (since 2026-06-21).** `automation.bedroom_manual_light_detect` makes an
+  app or dashboard turn-off of `light.bedroom_lights` engage `input_boolean.bedroom_manual_off`
   (and a manual turn-on clear it) — the SAME override the Tap Dial's power button sets. Without it, an
   external "off" was re-lit ~30s later by `bedroom_presence_on`'s dusk-lux trigger: the bulbs going
   dark drop the FP300 illuminance below the gate (the documented lights-dominate-illuminance feedback
-  loop), and only the Tap Dial — not Google Assistant / the dashboard tile / the app — had been
-  engaging manual-off. Confirmed live via the logbook (voice `google_assistant_command` OnOff-off →
+  loop), and only the Tap Dial — not the dashboard tile / the app — had been
+  engaging manual-off. Confirmed live via the logbook (an off by voice →
   `presence_on` numeric-state relight 36s later). It counts a change as manual only when
-  **`trigger.to_state.context.user_id is not none`**. Google Assistant, the dashboard and the
+  **`trigger.to_state.context.user_id is not none`**. The dashboard and the
   companion app set a `user_id`; none of the automations do. `parent_id is none` cannot tell the
   two apart: an automation started by an MQTT, time or time_pattern trigger runs in a root
   context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The known miss is a light change made outside HA
@@ -384,7 +384,7 @@ and the bedtime/wake routines that drive them.
   **A B2 press fades in 20 s and ends dark** (`lights_out`; the operator asked for one press on
   2026-12-23). `script.bedroom_lights_out` waits out the fade, then sends a plain "off" through the
   mediator. Only a person's choice of a light cancels the "off": a hold that lights the amber, button 1,
-  the light dial, voice, a scene. An automation's write does not, so the room still ends dark after a red
+  the light dial, the app, a scene. An automation's write does not, so the room still ends dark after a red
   alert flash or the repair of a bulb that rejoins Zigbee. A flash that was running at the press puts the
   old level back until the "off". The watch's Bedtime mode starts no fade of its own during the wait. A press
   just after the watch's Bedtime mode restarts the routine, so it still ends dark.
@@ -464,7 +464,7 @@ and the bedtime/wake routines that drive them.
   level stops the wake light for that morning, as "off" does, and that a brighter one holds until the
   ramp passes it. The watch's alarm is not affected.
   - **What counts as a hand.** `bedroom_wake_hand_level_detect` hears each `light.turn_on` of the group
-    that carries a `user_id`: voice, the dashboard, a scene. The Tap Dial's writes carry none, so its
+    that carries a `user_id`: the app, the dashboard, a scene. The Tap Dial's writes carry none, so its
     light dial, B2 press and B2 hold call `script.bedroom_wake_hand_level` themselves. A new control
     that writes a level from an automation has to call it too.
   - **A lost Zigbee reply cannot stop the ramp.** The script records what the person asked for
