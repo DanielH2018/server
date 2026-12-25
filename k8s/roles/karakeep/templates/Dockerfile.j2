@@ -4,7 +4,11 @@
 # root at build time, leaves nothing for the container to write on its root filesystem, so the
 # tagger runs as uid 1000 with `readOnlyRootFilesystem: true`.
 #
-# DIGEST-PINNED on a mutable tag, so the digest is the entire pin. uv publishes 3.15 on trixie only.
+# DIGEST-PINNED on a mutable tag, so the digest is the entire pin, and Renovate's built-in
+# dockerfile manager raises the bump PR. karakeep is `k8s_autodeploy: false`, so renovate.json's
+# denylist-marker rule lists this file — a person merges a bump, and promote's `images` job then
+# builds the moved content tag. The tag's Python minor is the one `.python-version` names, which
+# tests/repo/ci_workflows/test_python_version_consistency.py holds; uv publishes 3.15 on trixie only.
 FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:864fec3566dc96fed76c6cc5aeb3b7d4f508f857b9ab976f418afcc502baafcf
 
 RUN uv pip install --system --no-cache --compile-bytecode {{ karakeep_k8s_tagger_packages | join(' ') }}

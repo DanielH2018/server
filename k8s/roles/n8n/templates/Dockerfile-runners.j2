@@ -1,7 +1,11 @@
-# PINNED in lockstep with Dockerfile.j2, to the SAME channel: the runners are version-coupled to
-# the n8n they serve, and a split would surface as task failures rather than a build error. The
-# digests differ because these are different images, so read the version each side carries from its
-# `org.opencontainers.image.version` label. ../base-pin-history.tsv records it once per bump.
+# PINNED in lockstep with Dockerfile.j2 — see the reasoning there for why this is the channel tag
+# plus a digest rather than a version. The two must name the SAME channel: the runners are
+# version-coupled to the n8n they serve, and a split would surface as task failures rather than a
+# build error. The digests differ because these are different images, so read the version each
+# side carries from its `org.opencontainers.image.version` label rather than from the digest.
+# That version is recorded once per bump in ../base-pin-history.tsv, which is what makes a
+# downgrade visible in a diff that otherwise shows only 64 hex characters — Dockerfile.j2's
+# header has the reasoning and the ledger's own header has the commands.
 FROM n8nio/runners:stable@sha256:3f488271af6a37565b7d67a25636fd8141e61b25a57a5dd073fa6e35092cdc8b
 
 USER root
@@ -10,20 +14,28 @@ USER root
 # the runner's node_modules with it, so the client and the store layout in
 # `node_modules/.modules.yaml` agree by construction. That is why no version is named here.
 #
-# CALLED BY ABSOLUTE PATH, AND NOT THROUGH `node`, because the base's pnpm is a native binary.
+# CALLED BY ABSOLUTE PATH, AND NOT THROUGH `node`, because the base's pnpm is a native binary: a
+# single executable at /usr/local/bin/pnpm, copied from a build stage, with no
+# /usr/local/lib/node_modules/pnpm/ in any layer. The absolute path depends on no PATH entry, and
+# it names in the diff the one location upstream has to keep for its own entrypoint to work.
 #
 # INSTALLED IN A SIBLING DIRECTORY AND LINKED IN, never `pnpm add` inside the runner's own tree.
-# Any pnpm write there reconciles node_modules against the runner's package.json, which does not
-# declare the base's `@n8n/*` packages, so the reconcile deletes them. The build stays green and
-# every Code-node workflow then fails with `Task request timed out` while the pod stays Ready. The
-# resolution check below exists because of that.
+# Any pnpm write there reconciles node_modules against the runner's package.json, and that file
+# declares only acorn, acorn-walk, moment and ws. The base's `@n8n/{di,config,utils}` and
+# n8n-{core,workflow} sit in node_modules without being declared, so the reconcile deletes them:
+# adding fuzzball there printed `Packages: +7 -433` and left no node_modules/@n8n at all. The
+# build stays green and ships an image whose runner dies on every task offer with
+# `Cannot find module '@n8n/di'`, so every Code-node workflow fails with `Task request timed out`
+# while the pod stays Ready. The resolution check below exists because of that.
 #
 # The runner resolves an allowed external module with a plain `require()` from its own dist/, so
 # Node finds node_modules/fuzzball, follows the link to its real path, and resolves fuzzball's
 # own dependencies from extra-js's store. extra-js is a fresh pnpm project with nothing else in
 # it, so this add has nothing to prune.
 #
-# fuzzball is PINNED, to the same version Dockerfile.j2 installs.
+# fuzzball is PINNED, to the same version Dockerfile.j2 installs. The renovate.json fuzzball
+# manager reads both lines, so one PR bumps both, and test_n8n_build_is_pinned.py refuses a bare
+# or ranged add here.
 RUN mkdir /opt/runners/extra-js \
     && cd /opt/runners/extra-js \
     && echo '{}' > package.json \

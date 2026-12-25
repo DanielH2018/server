@@ -17,8 +17,12 @@ for arg in "$@"; do
   esac
 done
 
-# --extensions-dir is NOT optional. The image starts the server on /config/extensions, and without
-# the flag this CLI installs into code-server's default directory, which the server never reads.
+# --extensions-dir is NOT optional. The server is launched by the image's own run script with
+# `--extensions-dir /config/extensions`; this CLI invocation inherits none of those arguments,
+# so without the flag it installs into code-server's DEFAULT directory instead —
+# /config/.local/share/code-server/extensions, which the running server never reads. Every
+# image rebuild fetches the current version of each extension, and nothing removes the
+# previous ones, so that directory grows without bound.
 EXTENSIONS_DIR="${EXTENSIONS_DIR:-/config/extensions}"
 CODE_SERVER="${CODE_SERVER:-/app/code-server/bin/code-server}"
 VSIX_DIR="${VSIX_DIR:-/opt/vsix}"
