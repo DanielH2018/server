@@ -23,8 +23,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi and daniel-box: stop and disable systemd-resolved, and on the Pi start
-#      homelab-docker-engine.service once
+#   6  the Pi and daniel-box: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -731,14 +730,6 @@ if [ "$host" = daniel-pi ] || [ "$host" = daniel-box ]; then
     fi
     if systemctl is-active --quiet systemd-resolved.service; then
         systemctl stop systemd-resolved.service || die "cannot stop systemd-resolved.service"
-    fi
-fi
-if [ "$host" = daniel-pi ]; then
-    if systemctl cat homelab-docker-engine.service > /dev/null 2>&1; then
-        systemctl start homelab-docker-engine.service ||
-            die "homelab-docker-engine.service failed to start"
-    else
-        echo "bootstrap-host: homelab-docker-engine.service is not installed, so step 6 starts nothing"
     fi
 fi
 stop_after 6

@@ -57,8 +57,7 @@ Work down this list until you can rule. Cite what you find.
   *and* on no container restart in the last 180s, which `kubectl rollout status` alone cannot see.
   Use it as the primary liveness check for a cluster workload, falling back to `kubectl get` /
   `logs` / `describe` (the readonly SA covers get/list/watch — not Secrets, not `exec`) to drill
-  into a failure. Pass `--docker` for the Pi's Compose services; that mode shells `docker inspect`
-  and answers only for those. Also `probe.py targets | metric | alerts | b2-longhorn`.
+  into a failure. Also `probe.py targets | metric | alerts | b2-longhorn`.
 
 ## Falsify the defense too
 

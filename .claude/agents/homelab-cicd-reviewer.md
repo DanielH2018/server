@@ -7,8 +7,7 @@ tools: Read, Grep, Glob, Bash
 read_only: true
 ---
 
-You review the CI/CD + GitOps + dependency-management plane of a k3s homelab (Docker
-survives on `daniel-pi` only, `hosts/components/pi-compose/`). Find
+You review the CI/CD + GitOps + dependency-management plane of a k3s homelab. Find
 genuine gaps/improvements/additions and report each with a concrete fix — you do **not** edit or
 deploy. Read-only. The pipeline is mature and battle-tested; **verify the live config before
 flagging** (silence ≠ unhandled — most "gaps" already have a guard).
@@ -28,11 +27,9 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
   automerged image PR does not sit undeployed on master. `k8s_autodeploy` says only whether
   Renovate may automerge an image bump: a denylisted role's PR opens as `manual —`.
 - **Updates:** Renovate (`renovate.json`) manages version-pinned images + custom regex managers
-  (compose tags, prek.toml, the CI prek pin, and the k8s-defaults manager for
-  every `*_image:` var in `k8s/roles/*/defaults/main.yml`). **Watchtower is retired** —
-  image updates are Renovate-PR-driven only, and the residual `watchtower.enable=false` labels are
-  dead metadata. A compose CI guard (`scripts/validate/render_lib/compose.py`) enforces cap_drop
-  on services.
+  (prek.toml, the CI prek pin, and the k8s-defaults manager for
+  every `*_image:` var in `k8s/roles/*/defaults/main.yml`). Image
+  updates are Renovate-PR-driven only.
 - **Image pins:** `repo:<tag>@sha256:<digest>` is the pin form on the k8s plane. The digest is
   what runs, so the pin is immutable whatever the tag says. That holds for a channel tag such as
   `:latest@sha256:` too. The tag stays only so Renovate can look the image up. The k8s-defaults

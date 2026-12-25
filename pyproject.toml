@@ -236,7 +236,7 @@ forbidden_modules = ["dev.findings"]
 [[tool.importlinter.contracts]]
 name = "probe_lib's split-out leaves never import the module they left"
 type = "forbidden"
-source_modules = ["diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_docker", "diagnostics.probe_lib.health_rollout"]
+source_modules = ["diagnostics.probe_lib.cluster_ip", "diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_rollout"]
 forbidden_modules = ["diagnostics.probe_lib.health"]
 
 [[tool.importlinter.contracts]]

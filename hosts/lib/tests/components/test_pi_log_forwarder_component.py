@@ -23,7 +23,6 @@ from pathlib import Path
 
 import leakguard
 import pytest
-from _compose_tree import COMPOSE, project_of
 
 from lib.proc_testing import run, write_exec
 from renderer.renderer_lib import host as host_mode
@@ -31,18 +30,12 @@ from renderer.renderer_lib import host as host_mode
 UNITS = "/usr/lib/systemd/system"
 CONFIG = "/usr/lib/homelab/homelab-log-forwarder.conf"
 PUSH = "/usr/lib/homelab/log-forwarder-push"
-CONTAINER_LOGS = "/var/lib/docker/containers"
 HOST_LOGS = "/var/log/pi-health"
 RSYSLOGD = shutil.which("rsyslogd", path="/usr/sbin:/sbin:/usr/bin")
 PARSER = shutil.which("apparmor_parser", path="/usr/sbin:/sbin") or ""
 needs_rsyslogd = pytest.mark.skipif(
     RSYSLOGD is None, reason="rsyslogd is not installed"
 )
-PROXY_LINE = (
-    "::1:42702 [22/Dec/2026:07:00:23.965] proxy docker/socket 0/0/0/5/5 {status} 1078 - - "
-    '---- 1/1/0/0/0 0/0 "GET /version HTTP/1.1"\n'
-)
-
 # One pushed line: its labels, its nanosecond timestamp and its text.
 Entry = tuple[dict[str, str], str, str]
 
@@ -54,15 +47,6 @@ def package() -> host_mode.Package:
 
 def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
-
-
-def _container_line(text: str, tag: str | None, when: str) -> str:
-    """A json-file log line as dockerd writes one, `<`, `>` and `&` escaped the way Go does."""
-    body = json.dumps(text, ensure_ascii=False)
-    for char in "<>&":
-        body = body.replace(char, f"\\u{ord(char):04x}")
-    attrs = f',"attrs":{{"tag":"{tag}"}}' if tag else ""
-    return f'{{"log":{body},"stream":"stdout"{attrs},"time":"{when}"}}\n'
 
 
 class Loki:
@@ -112,9 +96,8 @@ class Pi:
     def __init__(self, root: Path, package: host_mode.Package):
         self.root = root
         self.loki = Loki([])
-        for name in ("state", "containers/abc", "health"):
+        for name in ("state", "health"):
             (root / name).mkdir(parents=True)
-        self.containers = root / "containers/abc/abc-json.log"
         self.health = root / "health/health.log"
         write_exec(root / "push", _text(package, PUSH))
         # A bare `logger` would write to this host's journal.
@@ -139,7 +122,6 @@ class Pi:
         )
         for live, scratch in (
             ("/var/lib/homelab-log-forwarder", "state"),
-            (CONTAINER_LOGS, "containers"),
             (HOST_LOGS, "health"),
         ):
             assert live in text, live
@@ -182,49 +164,13 @@ def pi(tmp_path, package) -> Iterator[Pi]:
 
 
 @needs_rsyslogd
-def test_a_container_line_arrives_with_its_text_name_and_docker_time(pi):
-    now = datetime.now(UTC).replace(microsecond=0)
-    stamp = f"{now:%Y-%m-%dT%H:%M:%S}"
-    texts = [
-        "plain\n",
-        'say "hi" <b> & \\n tab\there\n',
-        '{"log":"x","stream":"stderr","attrs":{"tag":"forged"}}\n',
-        "café ✓\n",
-        "no newline, as in a part of a split line",
-        "ends in a backslash and an n \\n",
-    ]
-    pi.containers.write_text(
-        "".join(_container_line(t, "wg-easy", f"{stamp}.12345Z") for t in texts)
-    )
-    pi.start()
-    _wait_for(lambda: len(pi.loki.entries) >= len(texts), "the container lines")
-    assert pi.loki.lines() == [t.removesuffix("\n") for t in texts]
-    labels, when, _ = pi.loki.entries[0]
-    assert labels == {"job": "pi", "machine": "daniel-pi", "container": "wg-easy"}
-    assert when == f"{int(now.timestamp())}123450000"
-
-
-@needs_rsyslogd
-def test_untagged_and_day_old_lines_are_dropped_and_proxy_requests_ship(pi):
+def test_a_line_a_day_old_is_dropped(pi):
     now = datetime.now(UTC)
-    stamp = f"{now:%Y-%m-%dT%H:%M:%SZ}"
-    old = f"{now - timedelta(days=2):%Y-%m-%dT%H:%M:%SZ}"
-    pi.containers.write_text(
-        _container_line("untagged\n", None, stamp)
-        + _container_line("two days old\n", "autoheal", old)
-        + "".join(
-            _container_line(
-                PROXY_LINE.format(status=s), "docker-proxy-lifecycle", stamp
-            )
-            for s in (200, 503)
-        )
-    )
+    old = now - timedelta(days=2)
+    pi.health.write_text(f"{old.isoformat()} h t: old\n{now.isoformat()} h t: new\n")
     pi.start()
-    _wait_for(lambda: len(pi.loki.entries) >= 2, "the lines that ship")
-    assert [(e[0]["container"], e[2].split()[5]) for e in pi.loki.entries] == [
-        ("docker-proxy-lifecycle", "200"),
-        ("docker-proxy-lifecycle", "503"),
-    ]
+    _wait_for(lambda: bool(pi.loki.entries), "the line that ships")
+    assert [line.split()[-1] for line in pi.loki.lines()] == ["new"]
 
 
 @needs_rsyslogd
@@ -281,11 +227,11 @@ def test_a_restart_resumes_where_the_last_run_stopped(pi):
     assert [line.split()[-1] for line in pi.loki.lines()] == ["second"]
 
 
-def test_the_unit_reads_dockers_logs_without_root_and_ships_enabled(package):
+def test_the_unit_runs_without_root_or_a_capability_and_ships_enabled(package):
     unit = _text(package, f"{UNITS}/homelab-log-forwarder.service")
     assert f"ExecStart=/usr/sbin/rsyslogd -n -i NONE -f {CONFIG}\n" in unit
     assert "DynamicUser=yes\n" in unit
-    assert "AmbientCapabilities=CAP_DAC_READ_SEARCH\n" in unit
+    assert "CapabilityBoundingSet=\n" in unit
     assert "homelab-log-forwarder.service" in package.enable_links()
     assert package.files[PUSH][1] == 0o755
     assert "rsyslog" in package.depends
@@ -337,23 +283,3 @@ def test_each_host_plane_log_file_is_one_the_forwarder_ships(package, dropin, va
     )
     [glob] = host_globs(_text(package, CONFIG))
     assert path and fnmatch.fnmatch(path[1], glob)
-
-
-def untagged(services: dict[str, dict]) -> list[str]:
-    """Each service whose json-file tag is not its own name, so its lines are lost or misnamed."""
-    return sorted(
-        name
-        for name, service in services.items()
-        if service.get("logging") != {"driver": "json-file", "options": {"tag": name}}
-    )
-
-
-def test_every_pi_container_tags_its_log_with_its_name_is_clean(package):
-    services = project_of(package)["services"]
-    assert {"autoheal", "docker-proxy-lifecycle"} <= set(services)
-    assert untagged(services) == [], f"set logging.options.tag under {COMPOSE}"
-
-
-def test_a_pi_container_with_no_log_tag_or_anothers_is_flagged():
-    tagged = {"logging": {"driver": "json-file", "options": {"tag": "a"}}}
-    assert untagged({"a": tagged, "b": tagged, "c": {}}) == ["b", "c"]

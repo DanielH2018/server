@@ -1,13 +1,12 @@
 """The parsed form of `k8s/services.yml`'s `containers_list`, built once at the read.
 
 `parse_containers_list` is the one place a malformed entry is caught. `render_guard.k8s_services`
-calls it, and so does `render_context` for the Pi's `compose_services`, which three templates
-pass to the same filters. Every template filter under `scripts/renderer/template_filters/` and
+calls it. Every template filter under `scripts/renderer/template_filters/` and
 every Python reader of the list takes its result. So no filter re-checks an entry's shape, and one
 bad entry fails the read rather than being skipped by one filter and crashing another.
 
-`ENTRY_MODELS` holds a pydantic model per list naming every key its entries may carry, so a
-misspelt key fails the read with its name rather than being ignored. A model only validates: the
+`SERVICE_ENTRY` is a pydantic model naming every key an entry may carry, so a
+misspelt key fails the read with its name rather than being ignored. The model only validates: the
 `ContainerEntry` handed on is built from the YAML mapping itself, so no default, coercion or key
 order of the model's reaches a template.
 
@@ -63,14 +62,7 @@ _CLAUDE_ACCESS = pydantic.create_model(
     post_reads=(_STRINGS, None),
 )
 
-# The keys each list's entries may carry, as `pydantic.create_model` fields: (type, default).
-_COMPOSE_FIELDS: dict[str, Any] = {
-    "name": (_NAME, ...),
-    "port": (int | None, None),
-    "udp_port": (int | None, None),
-    "use_authelia": (bool | None, None),
-    "networks": (_STRINGS, None),
-}
+# The keys an entry may carry, as `pydantic.create_model` fields: (type, default).
 _SERVICE_FIELDS: dict[str, Any] = {
     "name": (_NAME, ...),
     "tier": (_TIER, None),
@@ -104,15 +96,9 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "weekly_backup_claims": (dict[str, int] | None, None),
 }
 
-# The model a list's entries are validated against, by the list's key in its file.
-ENTRY_MODELS: dict[str, type[pydantic.BaseModel]] = {
-    "containers_list": pydantic.create_model(
-        "ServiceEntry", __config__=_STRICT, **_SERVICE_FIELDS
-    ),
-    "compose_services": pydantic.create_model(
-        "ComposeEntry", __config__=_STRICT, **_COMPOSE_FIELDS
-    ),
-}
+SERVICE_ENTRY: type[pydantic.BaseModel] = pydantic.create_model(
+    "ServiceEntry", __config__=_STRICT, **_SERVICE_FIELDS
+)
 
 
 class ContainerEntryError(ValueError):
@@ -147,60 +133,57 @@ for _dumper in (yaml.SafeDumper, getattr(yaml, "CSafeDumper", None)):
         _dumper.add_representer(ContainerEntry, SafeRepresenter.represent_dict)
 
 
-def parse_containers_list(
-    raw: object, key: str = "containers_list"
-) -> tuple[ContainerEntry, ...]:
+def parse_containers_list(raw: object) -> tuple[ContainerEntry, ...]:
     """`raw`'s entries as `ContainerEntry` values, in list order. A null list reads as empty.
 
     Args:
         raw: The list as YAML loaded it.
-        key: The list's name in its file, one of `ENTRY_MODELS`: it picks the entry model and
-            names the list in an error. The Pi's `compose_services` passes its own, since the
-            template filters read it too.
 
     Raises:
         ContainerEntryError: `raw` is not a list, or an entry is not a mapping, has no
             non-empty string `name`, repeats another entry's `name`, declares a `tier`
-            outside `SERVICE_TIERS`, carries a key its model does not name, or gives a key
+            outside `SERVICE_TIERS`, carries a key `SERVICE_ENTRY` does not name, or gives a key
             a value of the wrong type.
     """
     if raw is None:
         return ()
     if not isinstance(raw, (list, tuple)):
-        raise ContainerEntryError(f"{key} must be a list, got {type(raw).__name__}")
+        raise ContainerEntryError(
+            f"containers_list must be a list, got {type(raw).__name__}"
+        )
     entries: list[ContainerEntry] = []
     seen: set[str] = set()
     for position, item in enumerate(raw):
         if not isinstance(item, dict):
             raise ContainerEntryError(
-                f"{key} item {position} must be a mapping, got {item!r}"
+                f"containers_list item {position} must be a mapping, got {item!r}"
             )
         try:
-            ENTRY_MODELS[key].model_validate(item)
+            SERVICE_ENTRY.model_validate(item)
         except pydantic.ValidationError as exc:
-            raise ContainerEntryError(_refusal(key, position, item, exc)) from exc
+            raise ContainerEntryError(_refusal(position, item, exc)) from exc
         name = item["name"]
         if name in seen:
             raise ContainerEntryError(
-                f"{key} names {name!r} twice; a lookup by name would read the first"
+                f"containers_list names {name!r} twice; a lookup by name would read the first"
             )
         seen.add(name)
         entries.append(ContainerEntry(item))
     return tuple(entries)
 
 
-def _refusal(key: str, position: int, item: dict, exc: pydantic.ValidationError) -> str:
+def _refusal(position: int, item: dict, exc: pydantic.ValidationError) -> str:
     """The message for `item`'s first validation error, naming the entry and the key."""
     error = exc.errors()[0]
     field = str(error["loc"][0])
     if field == "name":
-        return f"{key} item {position} has no `name`: {item!r}"
+        return f"containers_list item {position} has no `name`: {item!r}"
     name = item["name"]
     if field == "tier":
         return (
-            f"{key} entry {name!r} declares unknown tier {item['tier']!r}; "
+            f"containers_list entry {name!r} declares unknown tier {item['tier']!r}; "
             f"known: {', '.join(SERVICE_TIERS)}"
         )
     if error["type"] == "extra_forbidden":
-        return f"{key} entry {name!r} has unknown key {field!r}"
-    return f"{key} entry {name!r} key {field!r}: {error['msg']}"
+        return f"containers_list entry {name!r} has unknown key {field!r}"
+    return f"containers_list entry {name!r} key {field!r}: {error['msg']}"

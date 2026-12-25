@@ -25,7 +25,6 @@ from _shell_render import render_shell_script
 from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
-from lib.inventory_lists import PI_HOST
 from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from renderer.renderer_lib import host as host_mode
@@ -184,7 +183,6 @@ B4 = {
     "k3s_metallb_ingress_vip": "10.0.0.240",
     "sys_user": "ubuntu",
 }
-PI_SERVICES = {"compose_services": host_vars(PI_HOST)["compose_services"]}
 MAINTENANCE = REPO / "hosts/components/host-maintenance/files"
 AGENT = "claude_code_agent_user_enabled"
 
@@ -305,10 +303,9 @@ ROWS = (
         unit("renovate-agent", "homelab-renovate-agent.service.j2"), ON_BOX),
     *(
         Row("pi-checks.yaml", f"{prefix}NotReporting", check,
-            shell("pi-heartbeats", f"{check}.sh.j2", **PI_SERVICES), ON_PI)
+            shell("pi-heartbeats", f"{check}.sh.j2"), ON_PI)
         for prefix, check in (
             ("PiSdHealth", "pi-sd-health"),
-            ("PiRecovery", "pi-recovery-health"),
             ("PiWatchdog", "pi-watchdog-health"),
             ("PiAudit", "pi-audit-health"),
             ("PiJournalWarnings", "pi-journal-warnings-health"),

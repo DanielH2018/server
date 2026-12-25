@@ -20,7 +20,7 @@ This guide defines the security standards for this homelab. The `security-review
 ### What to look for
 
 - **Plaintext values** in any committed `.yml`, `.env`, `.j2`, or script file where a secret is expected
-- **Hardcoded credentials** in the Pi's `compose.yaml.j2` templates under `hosts/components/pi-compose/services/` (passwords, API keys, tokens)
+- **Hardcoded credentials** in a host component's templates under `hosts/components/` (passwords, API keys, tokens)
 - **Unencrypted files** inside `secrets/` — these must be SOPS-encrypted. A vars file (`estate/vars.yml`, `k8s/vars.yml`, a `hosts/` `vars.yml`) holds no secret value at all
 - **`.env` files** checked into git that contain real values instead of placeholders
 - **Git history** exposure — check if a secret was ever committed even if later removed
@@ -50,14 +50,6 @@ environment:
 ---
 
 ## 2. Insecure Configurations
-
-### Docker / Docker Compose
-
-- **`privileged: true`** — flag as High unless there is a documented reason (e.g. WireGuard requires it); confirm it is intentional
-- **`network_mode: host`** — flag as Medium; most services should use the `proxy` network
-- **Volume mounts** — overly broad mounts (e.g. `- /:/host`) are Critical; mounting `/var/run/docker.sock` is High (grants full Docker control) — verify only `docker-proxy-lifecycle` uses it intentionally
-- **`cap_add`** — only `NET_ADMIN` (WireGuard) is expected; anything else is suspicious
-- **Missing `restart: unless-stopped`** — Low; all services should restart automatically
 
 ### Traefik / Reverse Proxy
 
@@ -137,7 +129,7 @@ These risks are minimal in an infrastructure repo but apply to:
 | `secrets/values/` | Every file must be SOPS-encrypted: `uv run python scripts/secrets_mgmt/secret.py check` fails on one that holds plaintext |
 | `k8s/roles/*/builder.py`, `builder_lib/`, `templates/config/` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
 | `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
-| `hosts/components/pi-compose/services/*/compose.yaml.j2` | No hardcoded secrets (daniel-pi tier); a secret arrives through `compose.env` |
+| `hosts/components/*/component.yml` and its templates | No hardcoded secrets; a secret arrives through a declared `outputs:` entry or a credential |
 | `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` | No secrets, only non-sensitive vars |
 | `hosts/<host>/vars.yml` | No secrets |
 | `scripts/*.py` | Input sanitisation, no hardcoded credentials |

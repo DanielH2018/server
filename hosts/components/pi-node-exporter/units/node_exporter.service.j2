@@ -14,14 +14,13 @@ Group=node_exporter
 ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-node-exporter.conf
 ExecStart=/usr/lib/homelab/bin/node-exporter \
   --web.listen-address={{ server_ip }}:9100 \
-  --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/) \
+  --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run)($|/) \
   --no-collector.arp \
-  --collector.netclass.ignored-devices=^(lo|docker0|br-[0-9a-f]+|veth[0-9a-f]+)$ \
+  --collector.netclass.ignored-devices=^lo$ \
   --collector.textfile.directory=/var/lib/node-exporter-textfile \
   --no-collector.wifi
 Restart=on-failure
 RestartSec=5
-# What the container's cap_drop ALL, read_only rootfs and resources() gave it.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

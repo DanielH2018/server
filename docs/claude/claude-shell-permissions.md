@@ -28,9 +28,8 @@ A few shapes it denies in every mode.
   `lsb_release`, `sensors`, `mailq`, `crontab -l` (the write forms — `dpkg -i`,
   `apt install`, `crontab -r`, `sensors -s`, … — still prompt)
 - Those same read-only commands run over `ssh daniel-server`/`ssh daniel-pi` — the remote
-  command is classified exactly like a local one, so `ssh daniel-pi docker logs wg-easy
-  --since 24h 2>&1 | tail -20` goes through. (Pick a host that has Docker. Neither
-  cluster node does, so use `kubectl logs` locally for cluster logs.) Connection flags (`-i`,
+  command is classified exactly like a local one, so `ssh daniel-pi journalctl -u
+  homelab-wireguard --since today 2>&1 | tail -20` goes through. Connection flags (`-i`,
   `-p`, `-l`, `-q`, `-o` with a connection-only key) are fine; forwarding/proxying (`-L`/`-R`/`-D`/`-A`/`-F`,
   `-o ProxyCommand=…`), a second hop, any other host, and remote reads of secret paths or
   globs get no approval from this hook.

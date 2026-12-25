@@ -25,8 +25,8 @@ PACKAGE_LINKS = {
 }
 SECRET_LINK = "/etc/svc/config.env"
 SECRET_TARGET = "/run/homelab-secrets/etc/svc/config.env"
-SYSTEM_SECRET_LINK = "/usr/lib/homelab/compose/compose.env"
-SYSTEM_SECRET_TARGET = "/run/homelab-secrets/usr/lib/homelab/compose/compose.env"
+SYSTEM_SECRET_LINK = "/usr/lib/homelab/app/app.env"
+SYSTEM_SECRET_TARGET = "/run/homelab-secrets/usr/lib/homelab/app/app.env"
 # An output whose `destination` is not its path, as the etcd drill's R2 credentials are.
 RENAMED_SECRET_LINK = "/etc/homelab/drill-s3.env"
 RENAMED_SECRET_TARGET = "/run/homelab-secrets/drill/s3.env"

@@ -9,7 +9,7 @@ hook wrapper reaching for `/usr/bin/python3`, or for a bare `python3` that cron'
 to the same file, puts one script on the release's interpreter with nothing left to notice, so
 this file guards that route rather than the syntax level.
 
-Container contexts are deliberately out of scope: a Dockerfile or compose healthcheck names the
+Container contexts are deliberately out of scope: a Dockerfile or container healthcheck names the
 interpreter inside its own digest-pinned image, which has nothing to do with the host.
 """
 

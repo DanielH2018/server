@@ -46,17 +46,17 @@ groups:
             pod-log pipeline is down. Read the alloy DaemonSet's pods and their log in the
             homelab namespace.
       - alert: LokiPiLogsSilent
-        expr: absent_over_time({job="pi"}[3h])
+        expr: absent_over_time({job="syslog", machine="daniel-pi"}[3h])
         labels:
           severity: warning
           service: daniel-pi
         annotations:
-          summary: 'daniel-pi: the containers have shipped nothing to loki-homelab in 3 hours.'
+          summary: 'daniel-pi: no log line has reached loki-homelab in 3 hours.'
           description: >-
-            No container log line from daniel-pi reached loki-homelab in 3 hours. Read
-            `systemctl status homelab-log-forwarder` on daniel-pi.
-      # Counts, per container, the lines that match the pattern over 1h in the cluster pod and
-      # daniel-pi container streams, and fires when one container exceeds 20. `error` is
+            The Pi's heartbeats write a line every 5 minutes, and none reached loki-homelab in 3
+            hours. Read `systemctl status homelab-log-forwarder` on daniel-pi.
+      # Counts, per container, the lines that match the pattern over 1h in the cluster pod
+      # stream, and fires when one container exceeds 20. `error` is
       # deliberately absent from the pattern: it appears in ordinary output constantly, and an
       # alert on it gets ignored. These four mean the process gave up. `for: 5m` is the startup
       # grace. No container is on an ignore list; soularr has its own threshold of 60. Loki logs
@@ -83,9 +83,9 @@ groups:
       # reason to call it ordinary.
       - alert: WorkloadLogErrors
         expr: >-
-          sum by (container) (count_over_time({job=~"k8s|pi", container!~"soularr|loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
+          sum by (container) (count_over_time({job="k8s", container!~"soularr|loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
           or
-          sum by (container) (count_over_time({job=~"k8s|pi", container=~"loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` != `query=` [1h])) > 20
+          sum by (container) (count_over_time({job="k8s", container=~"loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` != `query=` [1h])) > 20
           or
           sum by (container) (count_over_time({container="soularr"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 60
         for: 5m

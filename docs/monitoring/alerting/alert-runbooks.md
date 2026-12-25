@@ -596,36 +596,6 @@ saves rotate after about ten days, so a gap that long loses data.
 - Read the `claude-pipeline-timeline` file in `/var/lib/node-exporter-textfile/`.
 - If `claude_code_pipeline_timeline_enabled` is false on purpose, delete this rule.
 
-### `ComposeUpStale`
-
-The boot's compose-run on daniel-pi wrote no result: `homelab_compose_up_timestamp_seconds`
-predates the boot or is missing.
-
-- The `homelab-compose` unit is masked or disabled, systemd killed the run at its
-  `TimeoutStartSec`, or compose-run failed to write the `homelab_compose` file in
-  `/var/lib/node-exporter-textfile/`.
-- Read `systemctl status homelab-compose` and `journalctl -b -u homelab-compose` on daniel-pi.
-
-### `ComposeRestartUnreported`
-
-`homelab-reconcile` started `homelab-compose.service` on daniel-pi, and compose-run wrote no
-result for that start.
-
-- systemd killed the run at its `TimeoutStartSec`.
-- compose-run failed to write the `homelab_compose` file in `/var/lib/node-exporter-textfile/`
-  after `up` succeeded. The run exits 0, so `HostReconcileFailed` stays quiet.
-- Read `journalctl -u homelab-compose -u homelab-reconcile` on daniel-pi.
-
-### `PiRecoveryNotReporting`
-
-No `pi-recovery-health` verdict newer than 15 minutes reached Prometheus from daniel-pi, so
-nothing confirms that the Pi's containers are watched.
-
-- Read `systemctl status homelab-pi-recovery.timer` on daniel-pi, then the
-  `pi-recovery-health` file in `/var/lib/node-exporter-textfile/`.
-- A host that sets `optimize_pi_recovery_restart_enabled` to false drops the timer, so this
-  alert fires on purpose there.
-
 ### `PiWatchdogFailed`
 
 `watchdog.service` on daniel-pi has not been active for 30 minutes. Only `wd_keepalive` can

@@ -42,7 +42,6 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
         {
             "hosts/components/check-lib/files/homelab-check-lib.sh",
             "hosts/components/k3s-host-checks/templates/disk-health.sh.j2",
-            "hosts/components/pi-compose/compose-adopt",
         }
     ),
     allow=MappingProxyType(

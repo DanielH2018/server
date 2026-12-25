@@ -112,7 +112,6 @@ SECRET_ROTATION = REPO / "scripts/secrets_mgmt/secret_rotation.py"
 SECRET_REGISTRY = REPO / "secrets/secret_rotation.yml"
 PI_PEER_ROLE = K8S_ROLES / "pi-peer-backup"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
-PI_DOCKER = REPO / "hosts" / "components" / "pi-docker"
 WORKTREE_SWEEP = REPO / "hosts" / "components" / "worktree-sweep"
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
@@ -178,12 +177,8 @@ def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
         k3s=estate.role_vars(K3S_HOST_CHECKS),
         pi_peer=estate.role_vars(PI_PEER_ROLE),
         group_vars=estate.group_vars,
-        host_timers={
-            **estate.role_vars(PI_DOCKER),
-            **estate.role_vars(WORKTREE_SWEEP),
-        },
+        worktree_sweep=estate.role_vars(WORKTREE_SWEEP),
         hosts=estate.hosts(),
-        docker_hosts=hosts_listing_component("pi-docker"),
         observability=estate.role_vars(OBSERVABILITY_ROLE),
         sweep_hosts=hosts_listing_component("worktree-sweep"),
         warehouse_freshness=warehouse_freshness_schedule(),
@@ -209,7 +204,6 @@ def _deadman() -> tuple[str, list[str]]:
         "hosts/components/k3s-host-checks/defaults/main.yml",
         "k8s/roles/pi-peer-backup/defaults/main.yml",
         "k8s/roles/observability/defaults/main.yml",
-        "hosts/components/pi-docker/defaults/main.yml",
         "hosts/components/worktree-sweep/defaults/main.yml",
         "k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py",
         "estate/vars.yml",
@@ -218,12 +212,7 @@ def _deadman() -> tuple[str, list[str]]:
         *(f"hosts/{h}/vars.yml" for h in host_names()),
         *(
             f"hosts/{h}/package.yml"
-            for h in sorted(
-                {
-                    *hosts_listing_component("pi-docker"),
-                    *hosts_listing_component("worktree-sweep"),
-                }
-            )
+            for h in sorted(hosts_listing_component("worktree-sweep"))
         ),
     ]
 

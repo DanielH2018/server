@@ -28,10 +28,10 @@
     },
     {
       "status": "firing",
-      "labels": {"alertname": "ScrapeTargetFlapping", "instance": "daniel-pi:9323", "job": "dockerd-pi", "service": "daniel-pi", "severity": "warning"},
+      "labels": {"alertname": "PiMemoryLow", "instance": "daniel-pi", "job": "node-pi", "origin": "daniel-pi", "service": "daniel-pi", "severity": "warning"},
       "annotations": {
-        "summary": "dockerd-pi: Prometheus's scrapes of the target daniel-pi:9323 keep failing.",
-        "description": "Read the host's load and memory, then the exporter pod's restarts and log."
+        "summary": "daniel-pi: 41.2MiB of memory available.",
+        "description": "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
       },
       "startsAt": "2026-11-15T03:41:00Z",
       "endsAt": "0001-01-01T00:00:00Z"
