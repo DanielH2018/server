@@ -2,6 +2,7 @@
 """Run one unattended triage session for one monitor episode, and record what it found.
 
 Usage: claude_triage_run.py <episode-id>
+       claude_triage_run.py --page <file> <episode-id>:<state>
 
 `claude-triage@<episode-id>.service` starts this. The episode file
 `<STATE_DIR>/inbox/<episode-id>.json` names the monitor that went down and the message it
@@ -20,9 +21,13 @@ session achieved:
 - the page, by starting `claude-triage-report-alert@<episode-id>:<state>.service`, which holds the
   Discord webhook so this user never does.
 
+`--page` is that unit's own call, made as root: it replaces `<file>`, which already holds a plain
+message, with the run's cause, suggested fix and report link, read from the record.
+
 The episode text is untrusted: a monitor message can carry log lines an attacker shaped. The
 prompt frames it as data, and every field the session returns is HTML-escaped in the report,
-which the artifacts origin serves beside the operator's own pages.
+which the artifacts origin serves beside the operator's own pages. In the Discord page each such
+field is a code span, where Discord renders no link and no mention.
 
 Exit 0 for every run that produced a record, inconclusive or timed out included; a non-zero
 exit means the script itself broke, and the unit's OnFailure= pages that.
@@ -37,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
@@ -78,6 +84,14 @@ VERDICT_MAX = 4096
 # How long the runner waits past each unit's own TimeoutStartSec, which stops the unit first.
 SESSION_WAIT_MARGIN_S = 300
 RESTART_WAIT_MARGIN_S = 60
+# Each page field's longest length in characters. With the fixed lines and the link they keep the
+# page under 1,600, against Discord's 2,000.
+PAGE_NAME_MAX = 100
+PAGE_CAUSE_MAX = 350
+PAGE_FIX_MAX = 500
+PAGE_WHY_MAX = 200
+# A record holds the episode, the diagnosis and its evidence; a larger one is not read.
+PAGE_RECORD_MAX = 4 * SESSION_OUTPUT_MAX
 
 
 def build_prompt(instructions: str, episode: dict) -> str:
@@ -379,6 +393,139 @@ table{{border-collapse:collapse;width:100%}} th,td{{border:1px solid var(--s1);p
 """
 
 
+def _quoted(value: object, limit: int) -> str:
+    """`value` as one Discord code span holding at most `limit` characters; "" for no text.
+
+    Discord renders nothing inside a code span: no link, masked link or mention. So the text
+    cannot leave it once it has no backtick. A cut falls after a sentence when one ends in the
+    second half of the room, else between words.
+    """
+    if not isinstance(value, str):
+        return ""
+    # Category C is the control, format and surrogate characters.
+    text = "".join(
+        c for c in " ".join(value.split()) if unicodedata.category(c)[0] != "C"
+    )
+    text = text.replace("`", "'").strip()
+    if len(text) > limit:
+        head = text[: limit - 2]
+        # A period after a digit is a list's number, not a sentence's end.
+        ends = [m.end() for m in re.finditer(r"(?<!\d)[.!?](?= )", head)]
+        if ends and ends[-1] >= limit // 2:
+            head = head[: ends[-1]]
+        else:
+            head = head.rsplit(" ", 1)[0]
+        text = f"{head} …"
+    return f"`{text}`" if text else ""
+
+
+@dataclass(frozen=True)
+class RunPage:
+    """What the Discord page says about one run, each field as it prints.
+
+    Attributes:
+        state: one of STATES.
+        subject: what went down: the alert and its service, a storm's alerts, or the episode id.
+        cause: the diagnosis's root cause as a code span; empty when the run found none.
+        fix: its proposed fix, the same way.
+        why: the record's reason for having no diagnosis, the same way.
+        finished: the record's finish time; empty unless it has the runner's shape.
+    """
+
+    state: str
+    subject: str
+    cause: str
+    fix: str
+    why: str
+    finished: str
+
+
+def parse_page(text: str, episode_id: str) -> RunPage:
+    """The page's fields from a run record's JSON; ValueError when `text` is not a record."""
+    record = json.loads(text)
+    if not isinstance(record, dict) or record.get("state") not in STATES:
+        raise ValueError("not a run record")
+    episode = record.get("episode")
+    found = record.get("diagnosis")
+    episode = episode if isinstance(episode, dict) else {}
+    found = found if isinstance(found, dict) else {}
+    down = episode.get("down")
+    name = _quoted(episode.get("monitor"), PAGE_NAME_MAX)
+    service = _quoted(episode.get("service"), PAGE_NAME_MAX)
+    if isinstance(down, list) and down:
+        names = ", ".join(
+            str(d.get("monitor", "")) for d in down if isinstance(d, dict)
+        )
+        listed = _quoted(names, PAGE_NAME_MAX)
+        subject = f"{len(down)} alerts at once {listed}".rstrip()
+    elif name:
+        subject = f"{name} on {service}" if service else name
+    else:
+        subject = f"episode {episode_id}"
+    finished = str(record.get("finished"))
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC", finished):
+        finished = ""
+    return RunPage(
+        state=record["state"],
+        subject=subject,
+        cause=_quoted(found.get("root_cause"), PAGE_CAUSE_MAX),
+        fix=_quoted(found.get("proposed_fix"), PAGE_FIX_MAX),
+        why=_quoted(record.get("error"), PAGE_WHY_MAX),
+        finished=finished,
+    )
+
+
+def page_message(page: RunPage, url: str) -> str:
+    """The Discord page for one run: the alert, the cause, the suggested fix and `url`.
+
+    `url` is the caller's, never the record's, so it is the only link in the message.
+    """
+    if page.state == "diagnosed":
+        lines = [f"Triage diagnosed {page.subject}."]
+        cause_label = "Cause"
+    else:
+        lines = [f"Triage of {page.subject} ended without a diagnosis ({page.state})."]
+        cause_label = "Possible cause"
+        if page.why:
+            lines.append(f"Why: {page.why}")
+    if page.cause:
+        lines.append(f"{cause_label}: {page.cause}")
+    if page.fix:
+        lines.append(f"Suggested fix: {page.fix}")
+    lines.append(f"Report: {url}")
+    if page.finished:
+        lines.append(f"Finished at {page.finished}.")
+    return "\n".join(lines)
+
+
+def write_page(instance: str, path: str, cfg: dict[str, str]) -> int:
+    """Replace `path` with the page for the report unit's `<episode-id>:<state>` instance.
+
+    It writes only a whole message, so a record it cannot read leaves the unit's plain one.
+    """
+    episode_id = instance.partition(":")[0]
+    if not EPISODE_ID.match(episode_id):
+        log(f"refusing page instance {instance!r}", ERR, tag=TAG)
+        return 2
+    try:
+        text = read_untrusted(
+            os.path.join(cfg["STATE_DIR"], "runs"),
+            f"{episode_id}.json",
+            PAGE_RECORD_MAX,
+        )
+        url = f"{cfg['REPORT_BASE_URL']}triage-{episode_id}.html"
+        message = page_message(parse_page(text, episode_id), url)
+        write_textfile(path, message + "\n", 0o600)
+    except (OSError, ValueError, RecursionError) as exc:
+        log(
+            f"episode {episode_id}: the page stays plain: {type(exc).__name__}",
+            WARNING,
+            tag=TAG,
+        )
+        return 1
+    return 0
+
+
 def start_report_unit(episode_id: str, state: str) -> None:
     """Page through the instanced report unit; polkit admits this one unit shape."""
     unit = f"claude-triage-report-alert@{episode_id}:{state}.service"
@@ -404,7 +551,15 @@ def main(
     parser.add_argument(
         "episode", help="the episode id: lowercase letters, digits and dashes"
     )
-    episode_id = parser.parse_args(argv[1:]).episode
+    parser.add_argument(
+        "--page",
+        metavar="FILE",
+        help="write the Discord page for <episode-id>:<state> to FILE, and run nothing",
+    )
+    args = parser.parse_args(argv[1:])
+    if args.page:
+        return write_page(args.episode, args.page, parse_env_file(config_path))
+    episode_id = args.episode
     if not EPISODE_ID.match(episode_id):
         log(
             f"refusing episode id {episode_id!r}: lowercase letters, digits, dashes only",
