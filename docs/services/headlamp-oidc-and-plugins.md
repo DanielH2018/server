@@ -18,7 +18,14 @@ every touch of the role (#2985).
   the `/headlamp/plugins` emptyDir. A bad digest or an unreachable GitHub fails the pod rather
   than starting a plugin-less dashboard. The `headlamp plugins` regex manager in
   `renovate.json` tracks each version, and its `packageRule` keeps the bump PR manual because
-  the sha256 is not published; the defaults comment has the commands that finish it.
+  the sha256 is not published. To finish that PR, compute the digest of the new asset:
+
+    ```bash
+    gh release download <name>-<ver> -R headlamp-k8s/plugins \
+      -p '<asset_prefix><name>-<ver>.tar.gz' -D /tmp
+    sha256sum /tmp/<asset_prefix><name>-<ver>.tar.gz
+    ```
+
 - **The asset name is not uniform across plugins.** Prometheus publishes
   `prometheus-0.9.1.tar.gz`, while Flux publishes `headlamp-k8s-flux-0.7.0.tar.gz` (0.6.0 used
   the same prefix). `asset_prefix` carries the difference, and the version stays written once

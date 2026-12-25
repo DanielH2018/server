@@ -1,12 +1,4 @@
-"""headlamp's verify Job: its script fails on any answer from headlamp.
-
-The script tests run `headlamp_verify.main` against local ports: an HTTP server stands in for a
-port that answers, and a port nothing listens on stands in for one the fence refuses. The render
-tests render the tree through `render_tag`, so the Job is checked as Flux receives it in
-`headlamp-verify`, and render a copy with the policy edited for the rename test.
-
-Run: uv run pytest k8s/roles/headlamp/tests/test_headlamp_verify.py
-"""
+"""headlamp's verify Job: its script fails on any answer from headlamp."""
 
 import shutil
 import socket
@@ -55,13 +47,8 @@ def _url(server) -> str:
 
 @pytest.fixture
 def closed_url():
-    """A URL on a local port nothing listens on, so a connect to it is refused.
-
-    The socket stays bound, without listening, until the test ends. Linux refuses a connect to
-    a bound port that is not listening, and no other socket can bind it meanwhile. A released
-    port can be handed to a stand-in server, in this test or in another xdist worker, and the
-    leg then reads an answer instead of a refusal.
-    """
+    """A URL that refuses connections."""
+    # Stays bound without listening: a released port can go to another xdist worker's server.
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         yield f"http://127.0.0.1:{sock.getsockname()[1]}/"
@@ -203,11 +190,7 @@ def test_headlamps_fence_does_not_admit_the_verify_pod(flipped, flipped_tag):
 
 
 def test_traefiks_policy_opens_the_control_port_to_the_verify_pod(flipped, stubs):
-    """The control dials traefik:80, which its Service maps to a port its policy opens to any pod.
-
-    The policy is netpol-baseline's, which renders it for every pod labelled `app: traefik`. A
-    rule there that admits the control only through a `from` list would refuse the Job's pod.
-    """
+    """The control dials traefik:80, which its Service maps to a port its policy opens to any pod."""
     url = urlsplit(_env_of(_job(flipped))["CONTROL_URL"])
     assert (url.hostname, url.port) == ("traefik.homelab.svc.cluster.local", 80)
     traefik = _docs(cluster.render_tag("traefik", stubs).files)

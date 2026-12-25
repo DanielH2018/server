@@ -32,15 +32,7 @@ from flux_job_verify import CONTROL_RETRY_SECONDS, control, isolated, main
 def run(
     env: Mapping[str, str], control_retry_seconds: float = CONTROL_RETRY_SECONDS
 ) -> list[str]:
-    """Run the control, then the isolation leg, and return one report line each.
-
-    Args:
-        env: The Job's environment.
-        control_retry_seconds: How long the control retries a refused connect.
-
-    Raises:
-        flux_job_verify.Failed: The first leg that failed.
-    """
+    """Run the control, then the isolation leg; `flux_job_verify.Failed` names the leg that failed."""
     return [
         f"verifying headlamp's render {env.get('HEADLAMP_RENDER_DIGEST8', 'unknown')}",
         control(

@@ -1,6 +1,11 @@
-"""The census rows holding code comments free of ticket references, dates and rulers."""
+"""The census rows holding code comments short, and free of ticket references, dates and rulers."""
 
+import ast
+import io
 import re
+import tokenize
+from collections.abc import Iterator
+from itertools import groupby
 
 from _row_table import Census, Subject, tracked
 
@@ -169,4 +174,100 @@ COMMENTS_DRAW_NO_RULER = Census(
     min_matches=1000,
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow=dict.fromkeys(_RULERS_THAT_SHIP, "the ruler ships in a rendered artifact"),
+)
+
+# The directories the comment budget covers.
+_BUDGETED = ("k8s/roles/headlamp/*",)
+_COMMENT_LINES = 2
+_COMMENT_WIDTH = 100
+
+_TOOL_READS = re.compile(r"renovate:|shellcheck|fact:|noqa|fmt: |pyright:|type: ignore")
+_PRINTED_WHOLE = re.compile(r"(?<![\w.])__doc__(?! or)(?!\.partition)")
+
+
+def _hash_lines(subject: Subject) -> Iterator[tuple[int, int, str]]:
+    """The line, column and text of each full-line comment, less the header `--help` prints."""
+    lines = subject.text.splitlines()
+    if subject.rel.endswith(".py"):
+        for token in tokenize.generate_tokens(io.StringIO(subject.text).readline):
+            line, column = token.start
+            if token.type == tokenize.COMMENT and not lines[line - 1][:column].strip():
+                yield line, column, token.string
+        return
+    header = bool(lines) and lines[0].startswith("#!")
+    jinja = False
+    for n, line in enumerate(lines, 1):
+        text = line.lstrip()
+        jinja = jinja or text.startswith("{#")
+        comment = jinja or text.startswith("#")
+        header = header and comment
+        if comment and not header:
+            yield n, 0 if jinja else len(line) - len(text), text
+        jinja = jinja and "#}" not in text
+
+
+def _long_comments(subject: Subject) -> list[str]:
+    found = []
+    numbered = enumerate(_hash_lines(subject))
+    for _, block in groupby(numbered, lambda item: (item[1][0] - item[0], item[1][1])):
+        block = [(n, column, text) for _, (n, column, text) in block]
+        if any("DECIDED" in text for _, _, text in block):
+            continue
+        block = [item for item in block if not _TOOL_READS.search(item[2])]
+        if len(block) > _COMMENT_LINES:
+            found.append(f"line {block[0][0]}: a {len(block)}-line comment")
+        found += [
+            f"line {n}: a comment past column {_COMMENT_WIDTH}"
+            for n, column, text in block
+            if column + len(text) > _COMMENT_WIDTH
+        ]
+    return found
+
+
+def _long_docstrings(subject: Subject) -> list[str]:
+    tree = ast.parse(subject.text)
+    printed = _PRINTED_WHOLE.search(subject.text)
+    return [
+        f"line {node.body[0].lineno}: a docstring of more than one line"
+        for node in ast.walk(tree)
+        if isinstance(
+            node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+        )
+        and "\n" in (ast.get_docstring(node) or "")
+        and not (printed and isinstance(node, ast.Module))
+    ]
+
+
+COMMENTS_FIT_THE_BUDGET = Census(
+    name="comments-fit-the-budget",
+    reason=(
+        f"A comment is at most {_COMMENT_LINES} lines of {_COMMENT_WIDTH} columns, and a docstring "
+        "is one line. Longer ones describe other files, and nothing checks them when those files "
+        "change. Keep the constraint a maintainer would break, at the line it governs. A "
+        "`DECIDED:` block, a line a tool reads and text `--help` prints are exempt."
+    ),
+    files=lambda: [f for f in tracked(*_BUDGETED) if not f.endswith(".md")],
+    offence=lambda s: (
+        _long_comments(s) + (_long_docstrings(s) if s.rel.endswith(".py") else [])
+    ),
+    red=(
+        Subject("a.py", "# one\n# two\n# three\nx = 1\n"),
+        Subject("a.yml", "a: 1\n  # one\n  # two\n  # three\n"),
+        Subject("a.yml.j2", "{# one\ntwo\nthree #}\nkey: 1\n"),
+        Subject("a.yml", f"# {'x' * _COMMENT_WIDTH}\n"),
+        Subject("a.py", 'def f():\n    """Sum.\n\n    More.\n    """\n'),
+        Subject("a.sh", "#!/bin/sh\n# Usage: a\n\n# one\n# two\n# three\n"),
+    ),
+    green=(
+        Subject("a.py", "# one\n# two\nx = 1\n    # another\n"),
+        Subject("a.py", 'x = """\n# one\n# two\n# three\n"""\n'),
+        Subject("a.yml", "# DECIDED: one\n# two\n# three\nkey: 1\n"),
+        Subject("a.py", "# fact: a\n# fact: b\n# fact: c\n# note\n"),
+        Subject("a.sh", "#!/bin/sh\n# Usage: a\n#   -h\n#   -v\n# end\nexit 0\n"),
+        Subject("a.py", '"""Tool.\n\nUsage: a\n"""\nprint(__doc__)\n'),
+        Subject("a.py", 'def f():\n    """Sum."""\n'),
+    ),
+    must_find=frozenset(
+        {"k8s/roles/headlamp/builder.py", "k8s/roles/headlamp/defaults/main.yml"}
+    ),
 )
