@@ -100,8 +100,8 @@ here must satisfy this summary.
   and Lidarr's `/api/v1/queue` with qBittorrent's `torrents/info` and `transfer/info`
   (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:scan`), never a cached guess.
 - **Abort valves:** `GRACE_CYCLES`, plus `MAX_ACTIONS_PER_CYCLE` — a mass
-  match reads as a systemic cause, so it acts on **none** and alerts. The sidecar alerts once
-  per change of the held set, not every cycle
+  match reads as a systemic cause, so it acts on **none** and fails the cycle's
+  verdict, which `ArrAutoBlockFailing` pages
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_run_once_held_branch_makes_zero_mutating_calls`).
   The Lidarr actuator keeps its own streaks and drains instead: past the cap it removes the
   longest idle and leaves the rest to the next cycle
@@ -110,9 +110,10 @@ here must satisfy this summary.
   (`k8s/roles/autofix-bridge/tests/test_lidarr_stalls.py::test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks`).
 - **Required evidence:** every cycle records a verdict a monitor reads. The sidecar exports
   it to Prometheus (`k8s/roles/autofix-bridge/files/autofix.py:report_cycle`). A live action is
-  Discord-alerted. No silent mutation.
-- **Next-run review:** before widening scope or setting `DRY_RUN` back to false, read the
-  Discord log for the last run's outcomes.
+  one line in the container log, which the Media downloads board shows
+  (`k8s/roles/observability/files/dashboards/Apps/media-downloads.json`). No silent mutation.
+- **Next-run review:** before widening scope or setting `DRY_RUN` back to false, read that
+  board for the last run's outcomes.
 
 ## The sidecar holds every actuator, and it has no privilege
 
@@ -139,14 +140,13 @@ format rejects the known release groups, and a file from any other group raises 
 - **Host:** daniel-box — pinned by `nodeSelector`, so a daniel-server drain or cold boot
   cannot take the remediation loop down with it
 - **Reaches:** `sonarr:8989`, `radarr:7878` and `lidarr:8686` (queue read, blocklist and
-  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator) and the
-  *arr Discord webhook
+  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator)
 - **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
 - The Deployment is `Recreate` with one replica, so a roll stops the loop until the new pod
   starts. It has no readinessProbe, so the Kustomization's `wait` reads the pod Ready as soon as
   its container starts.
-- **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
-  the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
+- **The env Secret substitutes from `homelab-cluster-vars`.** The
+  Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
   render. Flux substitutes the values from the `homelab-cluster-vars` Secret. The Kustomization
   depends on `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the
   restart checksum rolls the pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
