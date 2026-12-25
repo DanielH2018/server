@@ -70,12 +70,13 @@ CAPS = (
         97,
     ),
     (FLEET_CONF, "MemoryHigh=", "claude_code_fleet_memory_high", "97G"),
+    (FLEET_CONF, "MemoryMax=", "claude_code_fleet_memory_max", "98G"),
     (FLEET_CONF, "MemorySwapMax=", "claude_code_fleet_swap_max", "96G"),
     (FLEET_CONF, "CPUWeight=", "claude_code_fleet_cpu_weight", 7),
 )
 CAP_LINE = re.compile(
     r"^(Environment=PYTEST_XDIST_AUTO_NUM_WORKERS=|SetEnv PYTEST_XDIST_AUTO_NUM_WORKERS="
-    r"|PYTEST_XDIST_AUTO_NUM_WORKERS=|MemoryHigh=|MemorySwapMax=|Slice=|CPUWeight=)",
+    r"|PYTEST_XDIST_AUTO_NUM_WORKERS=|MemoryHigh=|MemoryMax=|MemorySwapMax=|Slice=|CPUWeight=)",
     re.M,
 )
 
@@ -131,13 +132,10 @@ def test_both_login_cap_templates_still_exist() -> None:
 
 
 def test_slice_has_no_memory_max() -> None:
-    """MemoryMax on a login-session slice would kill every process in every session at once,
-    including the SSH connection running the deploy — the same reasoning the RC unit's
-    CLAUDE.md gives for never setting it there."""
+    """The fleet's one hard limit is on the parent slice, which bounds both planes together."""
     rendered = render(SLICE_UNIT)
     assert not re.search(r"^MemoryMax=", rendered, re.M), (
-        "MemoryMax applies to the whole slice: it would OOM-kill every login session for "
-        "this user at once, including the one running the deploy"
+        "a hard limit per plane is two limits; set claude_code_fleet_memory_max instead"
     )
 
 

@@ -780,8 +780,12 @@ so the two share one prompt and one review.
 The same command resumes a batch whose landing ended `pr-ci-red` after the unit stopped.
 The unit runs the `ci-fix` phase with each failed check's name and log tail, a fresh
 reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the PR again
-(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). A second red landing ends
-`needs input:` with the failed checks named.
+(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). That review starts at the
+head the last review read, so it covers every commit pushed since, and it leaves out master's
+own. It also runs when CI has passed by the time of the resume and no `ci-fix` phase runs. A
+head that only gained a merge of master holds nothing to read, so it lands with no review. A
+PR whose head cannot be read or fetched, or no longer holds the reviewed head, is left to a
+person. A second red landing ends `needs input:` with the failed checks named.
 
 - **What it resumes.** A batch of this repo whose unit has stopped, whose worktree still
   stands, whose PR is open, and whose newest landing ended `merge-conflict` or
@@ -798,17 +802,22 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   that record has run. A unit killed before its review ended leaves such a record too. The
   pipeline saves it once the PR is open, and again before each `conflict` resume and each
   `ci-fix` resume of an ended batch
-  (`scripts/dev/fanout_lib/review/batch_run.py:BatchRun.save_unreviewed`). A `--no-review`
-  batch saves no record, so nothing holds its PR. The resumed batch ends `needs input:` with
+  (`scripts/dev/fanout_lib/review/batch_run.py:BatchRun.save_unreviewed`). The resumed batch
+  ends `needs input:` with
   the same hold, pages nobody, and the resume does not count towards the bound below. Review
   the diff and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
   (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
+- **A PR with no reviewed head.** When no record of the batch names a head, or git cannot read
+  the one it names, the unit runs nothing and leaves the PR to a person, whichever verdict it
+  answers. A `--no-review` batch saves no record, so review its diff and land it by hand
+  (`scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
   landing log directory (*A batch's landing log*), the logs in the directory this session's
   `land.sh --detach` writes to (the one `cc-wait land` reads), and the logs of the server
-  lander. So run it from the session whose `land.sh` found the conflict. `--log <path>` names a log anywhere else. The verdict is the
-  `LAND-RESULT:` line's `verdict` field
+  lander. So run it from the session whose `land.sh` found the conflict. `--log
+  <path>` names a log anywhere else. When that log has another name, its time is that of the
+  first timed line the landing printed. The verdict is the `LAND-RESULT:` line's `verdict` field
   (`scripts/dev/fanout_lib/resume.py:LandingLog`).
 - **How the unit starts.** On the batch's own host, under the launch lock from the first
   manifest read to the manifest save, and through the placement gates a launch passes: the

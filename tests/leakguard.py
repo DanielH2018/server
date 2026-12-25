@@ -36,10 +36,10 @@ with "previous item was not torn down properly". A call a fixture makes while it
 counts against the test being torn down.
 
 **A call whose record cannot be written still fails its test.** The stub directory is under
-`/tmp`, a tmpfs with a quota per user, so another session can leave no room for the line. The
+`/tmp`, so a full filesystem can leave no room for the line. The
 shim or probe then creates the empty `unrecorded` file, which takes no data block, and
 teardown reports the lost record. `calls` starts with a blank line, so its first page is allocated
-before any test runs and a short record fits in it at the quota.
+before any test runs and a short record fits in it on a full filesystem.
 
 ## Two rules that keep it from breaking CI
 

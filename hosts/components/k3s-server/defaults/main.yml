@@ -69,7 +69,7 @@ k3s_cpu_weight: 1000
 # Re-derive this when a node gains cores; 1000 sits above both (systemd's default 100 starves etcd).
 k3s_system_slice_cpu_weight: 1000
 
-# DECIDED: MemoryLow on the homelab plane, not a lower claude_code_fleet_memory_high. Under
+# DECIDED: MemoryLow on the homelab plane, beside the fleet's own hard limit. Under
 # memory pressure the kernel reclaims a cgroup below its memory.low only after every unprotected
 # cgroup, so the Claude fleet in user.slice, which sets none, gives up its pages first. Each value
 # is the plane's 14-day peak of anon + kernel memory rounded up to 0.5 GiB: protection above the
@@ -81,8 +81,11 @@ k3s_system_slice_cpu_weight: 1000
 # into a global OOM. Measured on daniel-box on 2026-11-22:
 #   kubepods.slice: cAdvisor's 14-day rss peak 9.2 GiB + kernel 0.8 = 10.0 -> 10G.
 k3s_kubepods_memory_low: 10G
-# Own claim for k3s (cAdvisor 14-day rss peak 2.2 GiB), else it shares system.slice's protection
-# with the docs-refresh site build in proportion to usage.
+# Own claim for k3s, else it shares system.slice's protection with the docs-refresh site build in
+# proportion to usage.
+# DECIDED: 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G. In the 14
+# days before the Helm loop of #12845, k3s's rss passed 2560M in one hour, by 0.02 GiB. The loop
+# took it to 4.0 GiB, and that fault is fixed. Contradict this with a peak from normal running.
 k3s_memory_low: 2560M
 # DECIDED: no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap
 # share full, k3s was the only anon the kernel could page out, and each lease loss followed it.

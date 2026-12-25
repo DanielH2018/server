@@ -415,7 +415,9 @@ server lander has not taken #N`. A batch on either host whose CI stayed red afte
 resume, or gave no verdict in its wait, reads `needs-input` with the failing checks named. Read the
 failure, then fix the branch or re-run the CI before landing. When your own `land.sh` on a
 finished batch's PR ends `pr-ci-red`, run `fanout.py place resume <run-id> <batch>`: it
-hands the failed checks to the batch's implementer, reviews the fix and lands the PR again. A batch whose landing
+hands the failed checks to the batch's implementer, reviews every commit the last review did
+not read, the fix included, and lands the PR again. It runs nothing for a batch with no
+reviewed head on record, a `--no-review` batch included. A batch whose landing
 conflicted with master a second time, or with too little run time left for its one resume,
 reads `needs-input` with the conflicting files named. Run
 `fanout.py place resume <run-id> <batch>`, which restarts the batch's implementer to
@@ -549,10 +551,10 @@ or `deploy-<pid>.scope`, so a stopped batch never leaves an apply half done.
 **Width is bounded by memory, measured, not by a number here.** Each batch costs one 2 GiB
 reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`). Every agent runs
 as a transient user service inside `user-1000.slice`, which carries its own `MemoryHigh`
-(`claude_code_rc_memory_high`: 14G on daniel-box, 23G on daniel-server) nested under the
-fleet cap on `user.slice` (`claude_code_fleet_memory_high`: 20G on daniel-box, 24G on
+(`claude_code_rc_memory_high`: 13G on daniel-box, 23G on daniel-server) nested under the
+fleet cap on `user.slice` (`claude_code_fleet_memory_high`: 13G on daniel-box, 24G on
 daniel-server). The dispatcher
-reads both cgroups and places against whichever has less headroom, so a batch the 20G or 24G
+reads both cgroups and places against whichever has less headroom, so a batch the 13G or 24G
 fleet number alone would allow can still be refused by the tighter login-plane cap.
 `MemoryHigh` throttles rather than kills, so a batch the dispatcher refuses would have stalled
 in reclaim rather than failed loudly.

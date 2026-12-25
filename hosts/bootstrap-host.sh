@@ -110,14 +110,14 @@ PINS=$(
   uv:
     amd64:
       # renovate: datasource=github-release-attachments depName=astral-sh/uv
-      version: 0.13.17
-      sha256: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
+      version: 0.14.0
+      sha256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
       url: https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-unknown-linux-gnu.tar.gz
       member: uv-x86_64-unknown-linux-gnu/uv
     arm64:
       # renovate: datasource=github-release-attachments depName=astral-sh/uv
-      version: 0.13.17
-      sha256: 2eefc2d3869caf3d37b709ac7c06b5edf41fedae286a0c0d98f62ee20f8980b4
+      version: 0.14.0
+      sha256: 8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
       url: https://github.com/astral-sh/uv/releases/download/{version}/uv-aarch64-unknown-linux-gnu.tar.gz
       member: uv-aarch64-unknown-linux-gnu/uv
 EOF

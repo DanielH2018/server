@@ -176,6 +176,7 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
     reader_units = {
         "builder": "homelab-builder.service",
         "checkout-sync": "homelab-checkout-sync.service",
+        "github-checks": "homelab-renovate-dashboard.service",
         "renovate-notify": "homelab-renovate-notify.service",
     }
     importing = {
