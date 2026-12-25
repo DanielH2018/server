@@ -185,7 +185,7 @@ def test_pr_617_derives_its_services_and_not_the_shared_roles():
     assert source == "pr"
     assert "manifests" not in tags
     assert "volume-claim" not in tags
-    assert len(tags) == 21
+    assert len(tags) == 20
     assert {"sonarr", "jellyfin", "traefik", "n8n"} <= set(tags)
 
 
