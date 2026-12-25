@@ -366,6 +366,25 @@ groups:
             https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check
             the host's power and console first.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
+      # Every node that K8sNodeNotReady cannot report, bar daniel-box, which runs Prometheus. It
+      # reads the listed series, so it is silent for a node that has not joined, and for one the
+      # operator deleted. A warning, because such a node holds no volume replica and gates no
+      # upgrade. `for: 5m` outlasts a restart.
+      - alert: K8sOtherNodeNotReady
+        expr: |
+          max by (node) (
+            kube_node_status_condition{condition="Ready", status="true", node!~"daniel-box|daniel-server"}
+          ) == 0
+        for: 5m
+        labels:
+          severity: warning
+          service: observability
+        annotations:
+          summary: '{{ $labels.node }}: the node is down or cut off from the cluster.'
+          description: >-
+            Kubernetes has not read {{ $labels.node }} as Ready for 5 minutes. The pods pinned to it
+            are down or out of the cluster's reach. Check the host's power and console first.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sothernodenotready
       # The share of each node's memory that its pods request. A finished pod keeps its requests
       # series but holds no reservation, so only Pending and Running pods count.
       - record: homelab:node_memory_requests:ratio
@@ -387,7 +406,7 @@ groups:
               homelab:node_memory_requests:ratio{node="daniel-server"}
           ) > 0.5
           unless on()
-            (kube_node_status_condition{condition="Ready", status="true"} == 0)
+            (kube_node_status_condition{condition="Ready", status="true", node=~"daniel-box|daniel-server"} == 0)
         for: 1h
         labels:
           severity: warning

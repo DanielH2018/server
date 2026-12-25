@@ -86,6 +86,7 @@ CLEAN = [
     ("backup-all-settled", k3s_gates.check_backups, with_routes(backups=listing(backup(), backup("b", "Error"), backup("c", "Unknown"))), ()),
     ("backup-list-empty", k3s_gates.check_backups, with_routes(backups=listing()), ()),
     ("nodes-both-ready", k3s_gates.check_nodes, healthy(), ()),
+    ("another-node-is-down", k3s_gates.check_nodes, with_routes(nodes=listing(node("daniel-box"), node("daniel-server"), node("third-node", "Unknown"))), ()),
     ("coredns-finished", k3s_gates.check_coredns, healthy(), ()),
     ("lease-acquired-20-minutes-renewed-5-seconds", k3s_gates.check_server_restart, with_routes(lease=lease(acquired_s=1200, renewed_s=5)), (NOW,)),
     ("lease-renewed-within-duration-plus-slack", k3s_gates.check_server_restart, with_routes(lease=lease(renewed_s=44)), (NOW,)),

@@ -47,6 +47,10 @@ if __name__ == "__main__":
 from lib.k8s_conditions import ConditionStatus
 from lib.k8s_objects import K8sObject
 
+# DECIDED: the nodes a restart waits for are named, never read from the cluster. These two hold the
+# control plane and every Longhorn replica. A list read from the cluster would let any other node
+# that is down hold back their upgrades, and would pass when one of these two is missing.
+# `K8sOtherNodeNotReady` reports the others.
 NODES = ("daniel-box", "daniel-server")
 # An allow-list: a state nobody has heard of, such as a rename in a Longhorn bump, refuses.
 # `unknown` is what an idle, detached volume reports. The `LonghornVolumeDegraded` rule in
