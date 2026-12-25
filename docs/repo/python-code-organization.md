@@ -315,21 +315,22 @@ module, and no file is exempt. The `python-files-are-at-most-1000-lines` row of
 `tests/repo/census_rows/test_census_rows_python.py` enforces it. Split a file near the limit
 where each piece reads alone.
 
-**`monkeypatch` and copied tests are ratcheted.** A test module may patch no first-party
+**`monkeypatch`, copied tests and long `DECIDED:` notes are ratcheted.** A test module may patch no first-party
 module at all — a patch on the standard library is not counted, because no seam here can
 remove one. A test module may hold no test whose body is a copy of another test's, in any
 module: `scripts/dev/duplicate_tests.py` defines a copy, and the remedy is one parametrized
-test or one census row. The files already past either limit are listed one per line in
-`tests/repo/monkeypatch_allowlist.txt` and `tests/repo/copied_tests_allowlist.txt`, with the
-number each stands at today. `tests/repo/ratchets/test_allowlist_ratchets.py` fails when a
+test or one census row. No file but Markdown may hold a `DECIDED:` note over 3 lines
+(`docs/adr/index.md`, *Writing and citing a marker*). The files already past a limit are listed
+one per line in `tests/repo/monkeypatch_allowlist.txt`, `tests/repo/copied_tests_allowlist.txt`
+and `tests/repo/long_rulings_allowlist.txt`, with the number each stands at today. `tests/repo/ratchets/test_allowlist_ratchets.py` fails when a
 file grows past its line, when a file over a limit has no line, when a file whose count is 0
 keeps one, and when a file has shrunk below its line without the line following it down — an
 entry records what the file is today, and the gap between the two would be regrowth headroom
 nothing reports. The rules themselves are in `tests/_ratchet.py`. The monkeypatch counter is
 `tests/_ratchet_patches.py`, whose docstring is where the counting heuristic's blind spots are
-written down.
+written down. `tests/_ratchet_rulings.py` measures a note.
 
-It also diffs both lists against `origin/master`, so an entry only ever falls or is deleted
+It also diffs every list against `origin/master`, so an entry only ever falls or is deleted
 and the lists shrink to nothing. A path may be added to a list only when `origin/master` does
 not track the file — it is new, or renamed — or when the same commit changes the guard and
 leaves the file itself alone, since a widened rule finds files that were always over, and a
@@ -357,9 +358,9 @@ erases it.
 - **A task file has no render, so the structural read is a parse.** Read `tasks/*.yml` through
   `yaml_fast` or `_helpers.walk_tasks`. Convert a regex over YAML or TOML text to a parse only
   where its claim survives the parse unchanged.
-- **The two ratchet lists are a different subject.** `tests/repo/monkeypatch_allowlist.txt`
-  and `tests/repo/copied_tests_allowlist.txt` run on one harness, `tests/_ratchet.py`, and
-  neither records a textual read.
+- **The three ratchet lists are a different subject.** `tests/repo/monkeypatch_allowlist.txt`,
+  `tests/repo/copied_tests_allowlist.txt` and `tests/repo/long_rulings_allowlist.txt` run on one
+  harness, `tests/_ratchet.py`, and none records a textual read.
 
 ## Why the check rules exist
 

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Lower every ratchet allowlist entry to what its file is today.
 
-The two lists are `tests/repo/monkeypatch_allowlist.txt` and
-`tests/repo/copied_tests_allowlist.txt`, and an entry has to MATCH its file (the
-`DECIDED:` marker in `tests/_ratchet.py`). So every PR that sheds a patch or a copy from a
-listed file also edits that file's line. This writes that edit instead.
+The lists are the `Ratchet` objects of `tests/_ratchet_census.py`, and an entry has to MATCH its
+file (the `DECIDED:` marker in `tests/_ratchet.py`). So every PR that sheds a patch, a copy or a
+long note from a listed file also edits that file's line. This writes that edit instead.
 
 It only ever tightens. An entry over its file's count falls to the count, an entry whose file
 is gone or at 0 is deleted, and an entry a file has GROWN past is left exactly
@@ -34,7 +33,9 @@ from _ratchet import Ratchet, parse_allowlist, tighten
 from _ratchet_census import (
     COPIES,
     PATCHES,
+    RULINGS,
     copied_test_counts,
+    long_ruling_counts,
     monkeypatch_counts,
 )
 
@@ -75,6 +76,7 @@ def main() -> int:
     for ratchet, counts in (
         (PATCHES, monkeypatch_counts()),
         (COPIES, copied_test_counts()),
+        (RULINGS, long_ruling_counts()),
     ):
         found = tighten_list(ratchet, counts, write=args.tighten)
         if found:

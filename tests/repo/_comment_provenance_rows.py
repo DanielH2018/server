@@ -1,9 +1,8 @@
-"""The census rows holding code comments free of ticket references, dates, rulers and long rulings."""
+"""The census rows holding code comments free of ticket references, dates and rulers."""
 
 import re
 
 from _row_table import Census, Subject, tracked
-from docs.reference.decisions import marker_at
 
 _COMMENTED = (
     "*.py", "*.sh", "*.yml", "*.yaml", "*.toml", "*.j2", "*.jinja",
@@ -170,70 +169,4 @@ COMMENTS_DRAW_NO_RULER = Census(
     min_matches=1000,
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow=dict.fromkeys(_RULERS_THAT_SHIP, "the ruler ships in a rendered artifact"),
-)
-
-
-# The directories whose rulings are cut to the choice and one reason. Add one as it is trimmed.
-_TRIMMED = ("k8s/roles/netpol-baseline/*",)
-_RULING_LINES = 3
-
-
-def _ruling_lengths(subject: Subject) -> list[tuple[int, int]]:
-    """(line number, length) of each `DECIDED:` note, a marker opening the next note.
-
-    A note in a comment runs to the end of the comment, a bare `#` line included. One in a
-    docstring runs to the end of its paragraph.
-    """
-    lines = subject.text.splitlines()
-    notes = []
-    for start, line in enumerate(lines):
-        if marker_at(line) == -1:
-            continue
-        in_comment = bool(_COMMENT.search(line))
-        end = start + 1
-        while (
-            end < len(lines)
-            and marker_at(lines[end]) == -1
-            and (_COMMENT.search(lines[end]) if in_comment else lines[end].strip(' "'))
-        ):
-            end += 1
-        notes.append((start + 1, end - start))
-    return notes
-
-
-RULINGS_KEEP_ONE_REASON = Census(
-    name="rulings-keep-one-reason",
-    reason=(
-        "A `DECIDED:` note keeps the choice and one reason, in at most 3 lines. In a sample of "
-        "21 longer ones, 11 held a false supporting detail, because nothing fails when the "
-        "thing it describes changes. Put a guard in a test whose message gives the reason. Put "
-        "measurements, incidents and rejected options in the commit message, where "
-        "`scripts/dev/why.py <file>:<line>` finds them. Keep the note's opening words when you "
-        "cut it, because that search matches on them."
-    ),
-    files=lambda: tracked(*_TRIMMED),
-    offence=lambda s: [
-        f"line {n}: a {length}-line note"
-        for n, length in _ruling_lengths(s)
-        if length > _RULING_LINES
-    ],
-    count=lambda s: len(_ruling_lengths(s)),
-    red=(
-        Subject("a.py", "# DECIDED: six.\n# One.\n# Two.\n# Three.\nx = 6\n"),
-        Subject("a.yml", "# DECIDED: six.\n#\n# It was measured.\n# Twice.\nx: 6\n"),
-        Subject(
-            "a.py",
-            'def f():\n    """F.\n\n    DECIDED: a\n    b\n    c\n    d\n    """\n',
-        ),
-    ),
-    green=(
-        Subject("a.py", "# DECIDED: six.\n# One.\n# Two.\nx = 6\n"),
-        Subject("a.py", "# DECIDED: a.\n# b.\n# DECIDED: c.\n# d.\nx = 6\n"),
-        Subject(
-            "a.py",
-            'def f():\n    """F.\n\n    DECIDED: a\n    b\n\n    More.\n    """\n',
-        ),
-    ),
-    min_matches=15,
-    must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
 )
