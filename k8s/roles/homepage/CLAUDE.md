@@ -1,8 +1,8 @@
 # homepage — Application dashboard
 
-The landing dashboard (gethomepage) with service tiles, widgets and bookmarks. Its Deployment
-prefers daniel-server (`k8s/roles/homepage/builder.py:deployment`). See repo-root `CLAUDE.md`
-for shared conventions.
+The landing dashboard (gethomepage) with service tiles, widgets and bookmarks. It runs two
+copies, one on daniel-server and one on daniel-pi5. See repo-root `CLAUDE.md` for shared
+conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -85,6 +85,17 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 - **The Longhorn widget's `url` goes in `providers.longhorn.url` in
   `templates/config/settings.yaml.j2`.** A `url:` in `widgets.yaml.j2` is ignored and the tile
   renders empty. ENFORCED by `tests/services/homepage/test_homepage_longhorn_widget_url.py`.
+
+## Two copies: one browser stays on one copy, and neither node is required
+
+- **Each route carries a sticky cookie.** `/api/hash` includes the pod's start time, and the page
+  reloads whenever the hash changes, so a browser that alternates between the copies keeps
+  reloading. ENFORCED by the `homepage-routes-keep-a-browser-on-one-copy` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py`.
+- **Both nodes are preferences** (`k8s/roles/homepage/builder.py:placement`). A copy starts on
+  daniel-box while daniel-server or daniel-pi5 is down, so a rollout never waits for the Pi. It
+  stays on daniel-box until the next rollout. ENFORCED by the `no-pod-requires-daniel-pi5` row of
+  the same file.
 
 ## The tile list is curated, and the server renders `/` from the config on every load
 
