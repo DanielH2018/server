@@ -136,7 +136,7 @@ k8s/roles/observability/files/rule-tables/hosts.yaml 7
 k8s/roles/observability/files/rules/bridge-exporter.yaml 1
 k8s/roles/observability/files/rules/container-checks.yaml 2
 k8s/roles/observability/files/rules/edge.yaml 3
-k8s/roles/observability/files/rules/extra-probes.yaml 1
+k8s/roles/observability/files/rules/extra-probes.yaml 2
 k8s/roles/observability/files/rules/k8s-workloads.yaml 1
 k8s/roles/observability/files/rules/log-pipeline.yaml 1
 k8s/roles/observability/files/rules/scrape-targets.yaml 1
