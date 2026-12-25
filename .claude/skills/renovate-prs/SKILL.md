@@ -237,8 +237,7 @@ gh workflow run ci.yml --ref <branch>                        # paste the branch 
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1
 ```
 
-The branch is read and pasted in two commands because claude-guard approves no command
-substitution in an argument to `gh workflow run` (`docs/claude/claude-shell-permissions.md`).
+The branch is read and pasted in two commands, so the dispatch names a literal branch.
 
 A CI-toolchain pin inherits `minimumReleaseAge` from the catch-all rule in `renovate.json`,
 because the `{{depName}}` rule sets no age of its own. The first line therefore exits 3 while

@@ -4,107 +4,33 @@ Full reference for how this repo's Bash and `kubectl` commands get auto-approved
 denied. The repo-root `CLAUDE.md` carries the short always-on summary; this file holds the detail
 behind it — the tables, the measured dates, and the caveats.
 
-## Shell Commands — Shape Them to Auto-Approve
-The user-level PreToolUse hook (`guard-pre-tool-use.sh`, the dotfiles `claude_guard`
-package's `readonly.py`) auto-approves Bash it can **prove is read-only**, so those run
-without a permission prompt. It applies only when the session's cwd is `$HOME` itself or
-inside this repo or the dotfiles checkout, because `git` runs a repo's own `core.fsmonitor`
-and pager config; the same rule refuses `git -C`, `--git-dir` or a `cd` that points git
-anywhere else. Write exploratory and read-only commands to fit it. On anything else the hook
-makes no decision, and the permission mode decides (*What the hook leaves undecided*, below).
-A few shapes it denies in every mode.
+## Shell commands: who says yes, and who says no
 
-**Auto-approves (no prompt):**
-- Single read-only commands and pipelines: `grep … | sort | head`
-- `rg` on the same terms as `grep`; the classifier answers `allow · read-only: rg`. Neither
-  tool is better for permissions, so pick on merit.
-- Read-only stages sequenced with `;`, `&&`, `||`, or newlines: `cd dir && grep … *.j2`
-- Write-free redirects: `… 2>/dev/null`, `>/dev/null 2>&1`
-- Read-only `git`/`docker`/`find` (no `-exec`/`-delete`) and read-only `awk`/`sed`.
-  `printenv`, `docker inspect` and `systemctl show`/`cat` are denied: each prints environment
-  values (dotfiles #628).
-- Read-only host/package queries: `apt list`/`apt show`/`apt policy`, `apt-cache …`,
-  `dpkg -l`/`-L`/`-s`/`-S`, `dpkg-query …`, `apt-mark showmanual`, `pipx list`,
-  `lsb_release`, `sensors`, `mailq`, `crontab -l` (the write forms — `dpkg -i`,
-  `apt install`, `crontab -r`, `sensors -s`, … — still prompt)
-- Those same read-only commands run over `ssh daniel-server`/`ssh daniel-pi` — the remote
-  command is classified exactly like a local one, so `ssh daniel-pi journalctl -u
-  homelab-wireguard --since today 2>&1 | tail -20` goes through. Connection flags (`-i`,
-  `-p`, `-l`, `-q`, `-o` with a connection-only key) are fine; forwarding/proxying (`-L`/`-R`/`-D`/`-A`/`-F`,
-  `-o ProxyCommand=…`), a second hop, any other host, and remote reads of secret paths or
-  globs get no approval from this hook.
+Four things decide a Bash call. A refusal from either of the first two is final:
 
-**What the hook leaves undecided.** `readonly.py` makes no decision on a command that holds a
-substitution, a `${…}`, a loop, an `if`, a `(…)` group, a `&`, a write redirect or a writing verb.
-What happens next depends on the permission mode:
+1. **claude-guard**, the dotfiles `claude_guard` package behind the user-level PreToolUse hook
+   (`guard-pre-tool-use.sh`), refuses it, asks about it or stays silent.
+   `claude_guard/core/rules.py` lists its rules, each with the calls it refuses and the calls it
+   leaves alone.
+2. **A settings deny rule** refuses it in every mode.
+3. **A settings ask rule** prompts in every mode, auto mode included. A headless session passes
+   `--permission-prompts none`, so there the call is refused.
+4. **The permission mode** decides the rest. In auto mode that is the classifier, which reads the
+   whole line. `autoMode.classifyAllShell` suspends every `Bash()` allow rule there. In any other
+   mode, an allow rule or Claude Code's own list of read-only commands lets a call run, and
+   everything else prompts.
 
-- **In auto mode, the auto-mode classifier decides.** It reads the whole line, so a construct
-  forces no prompt by itself: a loop over read-only commands runs. claude-guard's judge takes no
-  part.
-- **In Manual mode, claude-guard's judge decides**, through the PermissionRequest hook. It judges
-  each command inside the construct against the allow list, and the operator gets the prompt for
-  whatever it does not approve.
+**On daniel-box and daniel-server claude-guard approves nothing.** On a machine where the package's
+older `deny.py` is the guard that decides, such as the Mac, it also approves commands that it can
+prove only read. `claude-guard decider` prints which guard decides. The dotfiles
+`claude-guard/README.md` describes both.
 
-The judge's verdict on each construct, as `claude-guard replay <file> --judge` prints it:
-
-| Construct | In Manual mode |
-|---|---|
-| A `for`, `while` or `until` loop: `for f in docs/*.md; do wc -l "$f"; done` | Approved when each command inside is |
-| `while read …` | Prompts: `read` is not on the allow list |
-| `if … fi`, `case`, `[[ … ]]`, `{ …; }`, a function | Prompts |
-| `$(…)` assigned to a variable, or as an argument to a command that can only read or print, such as `echo`, `ls` or `grep` | Approved when the inner command is |
-| `$(…)` as an argument to any other command, such as `sed`, `find` or `kubectl` | Prompts |
-| Backticks | Prompts: write `$(…)` |
-| `${…}` | Approved |
-| A `(…)` group | Prompts |
-| `&` at the end of the line | Approved when the command is |
-| `&` between two commands | Prompts |
-| `>` or `>>` to a file under `/tmp` or `/var/tmp` | Approved when the command is |
-| `>` or `>>` to any other file | Prompts |
-| `tee <file>`, under `/tmp` too | Prompts |
-| `sed -i`, `sed 's/…/…/w <file>'` | Approved, because the allow list holds `sed` |
-| `awk '$1 > 3'`, a comparison | Approved |
-| `awk '{print > "f"}'` | Prompts in both modes: the PreToolUse hook answers `ask` |
-
-Three shapes are denied in every mode: `sed 's/…/…/e'`, `awk 'system(…)'`, and a `while` or
-`until` loop around `sleep`, which `cc-wait` replaces.
-
-To check a construct, write it as a JSONL `{"command": "…", "cwd": "…"}` record and replay it.
-`--judge` prints what the judge approves, and a command it does not print prompts. `--deny` runs
-the deny rules alone, so its silence is not an approval.
+To ask claude-guard about a command, write it as a JSONL `{"command": "…", "cwd": "…"}` record and
+run `claude-guard replay <file> --deny`. It prints each refusal and ask with its reason. Silence
+means that the permission mode decides, not that the command is approved.
 
 One command often replaces a loop around an `if`: `grep -L "limits:" …/*.j2` lists the files that
 lack a pattern, and `grep -l` lists the files that have it.
-
-Source of truth: the dotfiles `claude_guard` package, deployed to
-`~/.local/share/claude-guard`. `claude_guard/readonly.py` holds the stage walk, the redirect
-rules and the `ssh`, `docker`, `systemctl` and `ip` handlers. `checks/remote_guards.py` holds the
-per-verb guards, and `tables.py` holds the verb table, the trusted hosts and the secret-path
-pattern. The package's `tests/test_readonly.py` carries the approve and reject tables. This repo
-carries no copy of the classifier.
-
-The package shares one verb table across the ssh boundary. `READONLY_BASE` names the verbs that
-are read-only under any argument on both sides, and each side adds its own delta. A verb that
-reads under most arguments but not all (`journalctl`, `dmesg`, `ss`, `rg`, `sensors`,
-`nvidia-smi`) sits in neither table and goes through a guard in `remote_guards.GUARDS`. A guarded
-verb moves between tables only together with its guard.
-
-The ssh case on **PermissionRequest** is the user-level `guard-permission-request.sh` (the
-dotfiles `claude_guard` judge) and only that. Claude Code evaluates `ask` rules whatever a
-PreToolUse hook returns, so a PreToolUse decision alone never reaches an ask-listed command. This
-repo registers no PermissionRequest hook of its own.
-
-**A machine without the dotfiles deploy gets no auto-approve at all, rather than a stale local
-copy:** the classifier is part of the deployed hook. This repo's two PreToolUse guards take the
-other posture on a failed `cd`, which `docs/claude/claude-tooling.md` *Hooks* describes
-(`run-hook.sh --ask-on-cd`).
-
-**PermissionRequest hooks do not fire in a normal session.** `Bash(ssh:*)` and `Bash(curl:*)` are
-not in the `ask` tier, and it is the *ask rule* that routes a call through a PermissionRequest
-hook. Without it, ssh and curl fall through to the auto-mode classifier, which reads the whole
-command against the hosts and domains named in the auto-mode environment setting. The judge's
-`curl_safe`, `readonly_remote_safe` and `trusted_host_safe` checks remain because they carry
-**Manual mode**, where no classifier runs.
 
 ### `kubectl` — what actually decides
 **Read this before trusting the per-verb allow-list below: in a normal session that list decides
@@ -155,16 +81,10 @@ rule are decorative.** The OTEL `tool_decision` stream shows:
 So: only allow-list a verb whose **entire** surface is acceptable. Never write a rule that looks like
 it narrows a verb — it doesn't, and it reads as a guarantee that isn't there.
 
-**Read that last bullet as being about the NATIVE matcher only.** On this machine a hook restores
-flag-level matching, so the `deny` and `ask` rules in the chezmoi `settings.permissions.json`
-that look flag-level are not decorative. `allow-compound-bash.sh` is a `PermissionRequest` hook,
-so it runs before the native engine reaches a verdict. It routes any pattern carrying an
-**interior** `*` to a real glob match against the whole command text. That enforces
-`Bash(git commit *--no-verify*)`, `Bash(* | sh*)`, `Bash(find *-exec*)` and the `gh api *-X POST*`
-family. `tests/hooks/allow-compound-bash.test.js` in the dotfiles repo proves it both ways: one
-test fires those rules on the flag form, another proves they leave the everyday form of each
-command allowed. The rules in THIS repo's `.claude/settings.json` are plain verb prefixes, and
-the native limitation applies to them unchanged.
+**A pattern with an interior `*` does reach a flag.** Claude Code matches it against the whole
+command, so user-level rules such as `Bash(find * -delete)` are not decorative: its denies of
+`find` and `awk` commands were measured on 2026-09-26 (dotfiles #680). The rules in this repo's
+`.claude/settings.json` are plain verb prefixes, so the limitation above applies to them.
 
 **That limitation is exactly why `classifyAllShell` is on.** A `Bash()` rule cannot see a flag, so
 `Bash(kubectl apply *)` also approves `apply --prune`; the classifier reads the whole line and can.
