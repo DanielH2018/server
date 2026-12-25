@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-25 06:17 UTC
-generated_sha: 73705e239
+generated_at: 2026-12-25 18:17 UTC
+generated_sha: 61391a863
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 73705e239
 
 # Secrets
 
-133 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+130 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -82,7 +82,6 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | `longhorn_b2_endpoint` | 2026-05-29 | 2027-05-04 | 130 |
 | `longhorn_b2_key_id` | 2026-11-22 | 2027-10-28 | 307 |
 | `monitor_bridge_ha_token` | 2026-06-19 | 2027-06-01 | 158 |
-| `n8n_feed_paths` | 2026-12-23 | 2027-12-01 | 341 |
 | `prometheus_ha_token` | 2026-06-22 | 2027-06-11 | 168 |
 | `qui_oidc_client_secret` | 2026-12-06 | 2027-11-17 | 327 |
 | `qui_oidc_client_secret_hash` | 2026-12-06 | 2027-12-05 | 345 |
@@ -153,18 +152,16 @@ no reminder: no provider issued it, and nothing accepts it from the internet wit
 | `mqtt_password` | 2026-06-16 | never (no interval for this tier) | n/a |
 | `mqtt_password_hash` | 2026-10-14 | never (no interval for this tier) | n/a |
 | `n8n_api_key` | 2026-06-08 | never (no interval for this tier) | n/a |
+| `n8n_feed_paths` | 2026-12-23 | never (no interval for this tier) | n/a |
 | `n8n_runner_auth_token` | 2026-02-19 | never (no interval for this tier) | n/a |
 | `nut_ha_password` | 2026-06-15 | never (no interval for this tier) | n/a |
 | `nut_monitor_password` | 2026-05-28 | never (no interval for this tier) | n/a |
 | `peanut_password` | 2026-10-16 | never (no interval for this tier) | n/a |
-| `pi_peer_backup_ssh_key` | 2026-08-14 | never (no interval for this tier) | n/a |
 | `pihole_password` | 2026-08-30 | never (no interval for this tier) | n/a |
 | `prowlarr_api_key` | 2026-10-30 | never (no interval for this tier) | n/a |
 | `qbittorrent_api_key` | 2026-11-26 | never (no interval for this tier) | n/a |
 | `qbittorrent_password` | 2026-01-19 | never (no interval for this tier) | n/a |
 | `radarr_api_key` | 2026-11-13 | never (no interval for this tier) | n/a |
-| `scrutiny_influxdb_admin_password` | 2026-07-23 | never (no interval for this tier) | n/a |
-| `scrutiny_influxdb_token` | 2026-06-02 | never (no interval for this tier) | n/a |
 | `sonarr_api_key` | 2026-11-13 | never (no interval for this tier) | n/a |
 | `speedtest_admin_email` | 2026-12-09 | never (no interval for this tier) | n/a |
 | `speedtest_admin_password` | 2026-12-09 | never (no interval for this tier) | n/a |

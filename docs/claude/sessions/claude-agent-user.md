@@ -762,8 +762,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   nothing for a down service. Replayed through the table, that journal opened 8 episodes, all
   for down falls. From 2026-11-21 to 2026-12-21 the shadow journal logged 56 episodes, and the Pi
   accounts for 26 of them. On 2026-12-10 it was all 13 of the day's episodes, twice the daily cap.
-  The table also holds back every `PiLoadHigh`, `FluxNotReady` and
-  idle-fan-out-slots fall. The 12 critical falls the floor had opened, such as
+  The table also holds back every `FluxNotReady` and idle-fan-out-slots fall. The 12 critical
+  falls the floor had opened, such as
   the etcd restore drill's and `HostReconcileFailed`, open nothing until a route names them.
 - **No routed alert counts log text a session can write.** This is invariant I6 of the
   guardrails plan ([dotfiles#967](https://github.com/DanielH2018/dotfiles/issues/967)). A

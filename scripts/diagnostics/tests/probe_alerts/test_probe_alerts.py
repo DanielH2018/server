@@ -315,24 +315,24 @@ def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
 def test_alerts_prints_the_episodes_it_read(capsys):
     body = {
         "status": "success",
-        "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW])]},
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW])]},
     }
     client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
-    assert "daniel-pi/PiHostDown" in capsys.readouterr().out
+    assert "daniel-pi/PiMemoryLow" in capsys.readouterr().out
 
 
 def test_alerts_all_lists_every_episode(capsys):
     body = {
         "status": "success",
-        "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW - 3600, NOW])]},
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW - 3600, NOW])]},
     }
     client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1", "--all"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr().out
-    assert out.count("daniel-pi/PiHostDown") == 2
+    assert out.count("daniel-pi/PiMemoryLow") == 2
     assert "--all" not in out
 
 

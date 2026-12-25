@@ -50,6 +50,6 @@ that makes the trade-off. When an entry moves there, delete it here.
   `BridgeCheckStale` for a monitor-bridge row (ADR 0026). Do not propose a separate uptime
   monitor. A unit that fails, rather than stops reporting, pages through `SystemdUnitsFailed`,
   which counts every failed system unit on each host.
-- The Pi is monitored through Prometheus: `PiHostDown` in `extra-probes.yaml`, the Pi's checks through
+- The Pi is monitored through Prometheus: `ScrapeTargetDown` on the `node-pi` job, the Pi's checks through
   `CheckFailed` and `CheckNotReporting`, and the Pi pressure rules in `hosts.yaml`, all reading the `node-pi` job. The disk and memory rules in `hosts.yaml` name daniel-box and
   daniel-server as literals. Do NOT add the Pi to them; its pressure rules cover it.
