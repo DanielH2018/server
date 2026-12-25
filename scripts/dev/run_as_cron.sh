@@ -52,7 +52,7 @@ fi
 # The environment cron supplies. `env -i` clears everything first, so anything not named here is
 # absent. HOME and LOGNAME are set because cron sets them; PATH is cron's, not the shell's.
 #
-# DECIDED: /bin/sh, not bash, because cron uses sh and it word-splits where zsh does not.
+# DECIDED: /bin/sh, not bash — cron uses sh, and sh word-splits where zsh does not.
 stdout_file="$(mktemp)"
 trap 'rm -f "$stdout_file"' EXIT
 

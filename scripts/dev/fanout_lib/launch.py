@@ -50,8 +50,8 @@ def claude_prefix(rung: Rung, prompt: str) -> str:
     )
 
 
-# DECIDED: `RuntimeMaxSec=` here, although systemd records its expiry as a failure: for a batch that
-# ran out of time, that is the verdict `status` should print.
+# DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it: systemd records its
+# expiry as a failure, and for a batch that ran out of time that is the verdict `status` should print.
 RUNTIME_MAX_S = 5 * 3600
 # A `--review` batch runs up to six sessions, two CI waits and a second landing under one unit.
 # `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.

@@ -25,6 +25,8 @@ from lib.git import git, git_stdout
 MARKER = "DECIDED:"
 # Shorter text, such as a lone `]`, is in too many files to name one commit.
 SHORTEST = 12
+# How many words after the marker name a note. A cut keeps these and often rewraps the rest.
+OPENING_WORDS = 4
 
 _LEADER = re.compile(r"^\s*(?:#(?!!)|//|\{#-?|--\s|;)\s?")
 
@@ -42,6 +44,15 @@ def _bare(line: str) -> str:
     return _LEADER.sub("", line).strip()
 
 
+def _opening(line: str) -> str:
+    """The text to search history for: a marker and the words after it, else the whole line."""
+    text = _bare(line)
+    if MARKER not in text:
+        return text
+    words = text[text.index(MARKER) :].split()[: OPENING_WORDS + 1]
+    return " ".join(words).rstrip(".,;:")
+
+
 def note_at(lines: list[str], index: int) -> Note:
     """The comment that holds or sits right above `lines[index]`, else that line alone.
 
@@ -51,17 +62,17 @@ def note_at(lines: list[str], index: int) -> Note:
     if not _LEADER.match(lines[last]) and last and _LEADER.match(lines[last - 1]):
         last -= 1
     if not _LEADER.match(lines[last]):
-        return Note(index, index + 1, lines[index].strip())
+        return Note(index, index + 1, _opening(lines[index]))
     start, end = last, last + 1
     if lines[start].lstrip().startswith("{#"):
         while "#}" not in lines[end - 1] and end < len(lines):
             end += 1
-        return Note(start, end, _bare(lines[start]))
+        return Note(start, end, _opening(lines[start]))
     while start and _LEADER.match(lines[start - 1]) and MARKER not in lines[start]:
         start -= 1
     while end < len(lines) and _LEADER.match(lines[end]) and MARKER not in lines[end]:
         end += 1
-    return Note(start, end, _bare(lines[start]))
+    return Note(start, end, _opening(lines[start]))
 
 
 def _nearest(lines: list[str], opening: str, index: int) -> int | None:
