@@ -302,24 +302,27 @@ def ci_fix_review_prompt(
 ) -> str:
     """The reviewer's prompt for a CI fix pushed after the batch ended (`ci_resume`).
 
-    CI judges whether the named checks pass, so the reviewer reports only what the fix breaks.
+    `before` is the head the last review read, and `base` the merge base of `after` and master.
+    CI judges whether the named checks pass, so the reviewer reports only what the commits break.
     """
     return f"""This pull request's landing ended with its CI red:
 
 {line}
 
-The author pushed a fix, and nobody has reviewed it. The head is `{after}`.
+The last review read `{before}`. The head is `{after}`, and nobody has reviewed the commits
+pushed in between: the author's fix, and any commit that came before it.
 
-- The fix: `git diff {before}..{after}`.
+- Those commits, without master's own: `git log -p --remerge-diff {before}..{after} --not {base}`.
+  For a merge of master, it shows only what the merge resolved by hand.
 - The whole change as it stands: `git diff {base}...{after}`.
 
 The checks that failed:
 {_file_list(checks)}
 
 CI runs again on the new head and judges whether those checks pass, so do not report a failed
-check as unresolved. Report each defect the fix introduces: a test weakened, skipped or
+check as unresolved. Report each defect those commits introduce: a test weakened, skipped or
 deleted to make a check pass, an assertion loosened until it checks nothing, a behaviour of
-the PR the fix dropped, or a new bug in the code it changed.
+the PR they dropped, or a new bug in the code they changed.
 
 For every finding, set `line` to the line where the defect is in the tree at `{after}`, and
 set `evidence` to that line's text copied verbatim from the file there. The pipeline checks
