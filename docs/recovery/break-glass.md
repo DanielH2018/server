@@ -907,8 +907,9 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    `sudo systemctl poweroff` on daniel-box and on daniel-server within a few seconds of each
    other. Each power-off waits on kubelet's delay lock, as the weekly reboot does, so a node
    takes up to that lock's length to stop. On 2026-12-25 both nodes went down this way, and
-   no filesystem needed a journal recovery at the next boot. The UPS chain's drill, `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the
-   same end through `upsmon`. It ran once, on 2026-11-08
+   no filesystem needed a journal recovery at the next boot. The UPS chain's drill,
+   `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the same end
+   through `upsmon`. It ran once, on 2026-11-08
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
    and neither returned until #7628's firmware change, which no run has re-proved.
 5. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
