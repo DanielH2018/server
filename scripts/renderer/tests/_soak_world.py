@@ -16,7 +16,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import flux_soak
-import soak_prior
 
 WORKLOAD_RULES = {
     "homelab:deployment_service:info": ("Deployment", "deployment"),
@@ -281,7 +280,7 @@ class World:
             for s in series:
                 s["metric"]["container"] = "app"
             return series
-        if promql == soak_prior.LOOPS:
+        if "CrashLoopBackOff" in promql:
             assert at is not None
             return [{"metric": m, "value": [at, "1"]} for m in self.loops]
         if promql.startswith("last_over_time(gotk_resource_info"):
