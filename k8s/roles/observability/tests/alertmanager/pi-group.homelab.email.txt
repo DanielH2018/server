@@ -1,5 +1,5 @@
-WARNING: daniel-pi: the 5-minute load is 1.60 per core.
-daniel-pi has a 5-minute load average of 1.60 per core, over 1.5. Read `top` on the host for the process behind it.
+WARNING: daniel-pi: /dev/mmcblk0p2 is 93% full.
+The filesystem on /dev/mmcblk0p2 of daniel-pi is over 90% full. A filling SD card is the slow Pi death. Read `df -h` on the host.
 Started 2026-11-15 03:30 UTC
 
 WARNING: node-pi: Prometheus's scrapes of the target daniel-pi keep failing.

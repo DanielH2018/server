@@ -99,7 +99,7 @@ def _routes(labels: dict[str, str]) -> list[list[str]]:
 
 
 def test_only_the_pi_s_alerts_take_the_kernel_mute():
-    pi = {"alertname": "PiLoadHigh", "service": "daniel-pi", "severity": "warning"}
+    pi = {"alertname": "PiMemoryLow", "service": "daniel-pi", "severity": "warning"}
     box = {"alertname": "HostDiskFull", "service": "daniel-box", "severity": "critical"}
     assert all("pi-kernel-upgrade" in mutes for mutes in _routes(pi))
     assert not any("pi-kernel-upgrade" in mutes for mutes in _routes(box))
