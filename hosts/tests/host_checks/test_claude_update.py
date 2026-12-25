@@ -104,6 +104,14 @@ def test_a_version_that_is_already_the_newest_reads_up(tmp_path):
     assert (series[SUCCESS], version) == ("1", "1.0.0")
 
 
+def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
+    _, series, version = _run(
+        tmp_path,
+        'echo "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0."\n',
+    )
+    assert (series[SUCCESS], version) == ("1", "1.0.0")
+
+
 @pytest.mark.parametrize("update", FAILURES.values(), ids=FAILURES)
 def test_a_failed_update_keeps_the_version_it_found(tmp_path, update):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)

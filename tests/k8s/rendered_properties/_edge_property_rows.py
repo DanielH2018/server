@@ -7,6 +7,7 @@ its docstring.
 import re
 from functools import cache
 
+from renderer.renderer_lib.prepull import required_nodes
 from renderer.template_filters.service_tier import tier_entries
 
 from lib.estate import host_vars, shared_vars
@@ -254,6 +255,32 @@ def _host_route_endpoint_offence(role: str, doc: dict) -> str | None:
     )
 
 
+def _pods_admitted_to_the_pi5(role: str, tpl: str, doc: dict):
+    pod = pod_spec(doc)
+    if any(t.get("key") == "homelab/host" for t in pod.get("tolerations") or []):
+        yield doc["metadata"]["name"], pod
+
+
+def _requires_the_pi5_offence(role: str, pod: dict) -> str | None:
+    if "daniel-pi5" not in required_nodes(pod):
+        return None
+    return "requires daniel-pi5, so its rollout stays unfinished while the Pi is off"
+
+
+def _homepage_host_routes(role: str, tpl: str, doc: dict):
+    if role == "homepage" and doc.get("kind") == "IngressRoute":
+        yield doc["metadata"]["name"], doc
+
+
+def _sticky_offence(role: str, doc: dict) -> str | None:
+    services = [s for r in doc["spec"]["routes"] for s in r["services"]]
+    if services and all((s.get("sticky") or {}).get("cookie") for s in services):
+        return None
+    return (
+        "a service has no sticky cookie, so one browser alternates between the copies"
+    )
+
+
 EDGE_PROPERTIES = (
     Property(
         name="traefik-crds-carry-no-inline-credential",
@@ -405,6 +432,39 @@ EDGE_PROPERTIES = (
                 "home-assistant",
             }
         ),
+    ),
+    Property(
+        name="no-pod-requires-daniel-pi5",
+        reason=(
+            "Flux and land.sh wait for every replica, so a pod that can run on daniel-pi5 alone "
+            "holds each deploy while the Pi is off. A pod that tolerates the Pi's taint prefers "
+            "the node, and starts on another one without it."
+        ),
+        select=_pods_admitted_to_the_pi5,
+        offence=_requires_the_pi5_offence,
+        red=("homepage", {"nodeSelector": {"kubernetes.io/hostname": "daniel-pi5"}}),
+        green=("homepage", {"tolerations": [{"key": "homelab/host"}]}),
+        must_find=frozenset({"homepage"}),
+    ),
+    Property(
+        name="homepage-routes-keep-a-browser-on-one-copy",
+        reason=(
+            "Homepage's /api/hash includes the pod's start time, and the page reloads whenever "
+            "the hash changes. Without a sticky cookie Traefik alternates between the two "
+            "copies, and an open dashboard keeps reloading."
+        ),
+        select=_homepage_host_routes,
+        offence=_sticky_offence,
+        red=("homepage", {"spec": {"routes": [{"services": [{"name": "homepage"}]}]}}),
+        green=(
+            "homepage",
+            {
+                "spec": {
+                    "routes": [{"services": [{"sticky": {"cookie": {"secure": True}}}]}]
+                }
+            },
+        ),
+        must_find=frozenset({"homepage", "homepage-public"}),
     ),
     Property(
         name="metallb-service-annotations-use-metallb-io",

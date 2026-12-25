@@ -811,8 +811,7 @@ harness opens with `[<hook>] `, built by `.claude/hooks/_hook_common.py:tagged`.
 
 It *decides nothing itself*. It is the one process that runs the Bash arms:
 `block-protected-bash`, `block-footguns`, `inject-nested-docs` and `uv-python`. One interpreter start serves all of them, since each imports
-`_hook_common` and `claude_guard.segment` (#2394). The `auto-approve-readonly` arm lives in the
-dotfiles `claude_guard` package as `readonly.py` (dotfiles #628).
+`_hook_common` and `claude_guard.segment` (#2394).
 
 Each arm runs under its own `try/except` and contributes a `(decision, reason)` pair or
 nothing. `bash-pretool.py` then merges them the way the harness merges separate hooks — `deny`

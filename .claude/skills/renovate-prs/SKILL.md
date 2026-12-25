@@ -154,8 +154,10 @@ holds their Dockerfile base images. Land each through one `land.sh` run, which g
 tag the PR changes. If one image in the batch fails its gate, revert the merge. Renovate
 raises the batch again in the next Wednesday window, so hold the failing image out of it first
 with a `matchPackageNames` rule carrying `enabled: false`. The edge and DNS images (traefik, authelia, crowdsec, Pi-hole,
-unbound) stay one PR each as `k8s image <image> (manual — …)`, because a failure there takes
-down every route or LAN DNS.
+unbound), Grafana, CouchDB and Vaultwarden stay one PR each as `k8s image <image> (manual — …)`, because a failure of an edge
+image takes down every route or LAN DNS. All of them but crowdsec are also in the fast lane: a minor or
+patch bump waits 1 day and takes any day's window
+(the `fast-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`).
 
 **Read the title and the branch together**, with `gh pr list --author app/renovate --json
 number,title,headRefName`. The parenthetical is the fastest tell, but Renovate keeps the group
@@ -237,8 +239,7 @@ gh workflow run ci.yml --ref <branch>                        # paste the branch 
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1
 ```
 
-The branch is read and pasted in two commands because claude-guard approves no command
-substitution in an argument to `gh workflow run` (`docs/claude/claude-shell-permissions.md`).
+The branch is read and pasted in two commands, so the dispatch names a literal branch.
 
 A CI-toolchain pin inherits `minimumReleaseAge` from the catch-all rule in `renovate.json`,
 because the `{{depName}}` rule sets no age of its own. The first line therefore exits 3 while

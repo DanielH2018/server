@@ -208,8 +208,8 @@ def test_the_operator_reads_the_seed_only_under_operator_read(
 
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
 def test_every_agent_host_switches_the_dotfiles_on(host: str) -> None:
-    """Each host with the agent user gives it the dotfiles, whose claude-guard shim every
-    headless launch needs."""
+    """Each host with the agent user gives it the dotfiles, whose settings and claude-guard
+    hook bound every headless batch."""
     merged = Estate().role_vars(ROLE, host)
     assert merged["claude_code_agent_user_enabled"] is True
     assert merged["claude_code_agent_dotfiles"] is True

@@ -16,8 +16,8 @@ docs/claude/claude-shell-permissions.md.
 A `Bash()` rule here cannot narrow a verb by flag. `Bash(kubectl apply --prune*)` fired
 neither as an `ask` nor as a `deny` in the OTEL `tool_decision` stream. So a rule that
 reads like a flag-level guard is a guarantee that is not there. (The chezmoi-managed
-user-level rules are the exception, and only because `allow-compound-bash.sh` glob-matches
-them itself -- that hook is not in play for this file's plain verb prefixes.)
+user-level rules that carry an interior `*` are the exception: Claude Code matches those
+against the whole command. This file's rules are plain verb prefixes.)
 
 Each test below is a pair: one input the rule must reject and one it must accept. A shape
 guard that fires on everything and one that fires on nothing look identical from the

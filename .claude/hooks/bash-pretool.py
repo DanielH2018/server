@@ -22,8 +22,7 @@ process loads that once and calls each arm's own function. Issue #2394. `nudge-l
 deleted in #3395.
 
 The fifth arm, `auto-approve-readonly`, moved into the dotfiles `claude_guard` package
-(`claude_guard/readonly.py`, dotfiles #628), whose user-level PreToolUse hook allows a
-provably read-only command in every trusted checkout. No arm here returns `allow` since.
+(dotfiles #628). No arm here returns `allow` since.
 
 One arm rewrites rather than judges, and it runs LAST, so every decision arm reads the command
 the session typed. `uv-python` (#3286) routes bare python/pytest through `uv run`, which

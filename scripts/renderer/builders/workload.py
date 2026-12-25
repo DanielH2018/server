@@ -224,11 +224,11 @@ def container_resources(
     }
 
 
-def node_affinity_preference(hostname: str) -> Manifest:
-    """The pod `affinity` that prefers the node `hostname` and still schedules without it.
+def node_affinity_preference(*hostnames: str) -> Manifest:
+    """The pod `affinity` that prefers the nodes `hostnames` and still schedules without them.
 
-    A preference, not a `nodeSelector`: the pod moves to another node while `hostname` is
-    down.
+    A preference, not a `nodeSelector`: the pod moves to another node while they are down.
+    Two or more names weigh the same.
     """
     return {
         "affinity": {
@@ -241,7 +241,7 @@ def node_affinity_preference(hostname: str) -> Manifest:
                                 {
                                     "key": "kubernetes.io/hostname",
                                     "operator": "In",
-                                    "values": [hostname],
+                                    "values": list(hostnames),
                                 }
                             ]
                         },

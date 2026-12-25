@@ -18,7 +18,6 @@ from dev.fanout_lib.claims import claim_batch_branch, release_batch_branch
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.placement import RESERVATION_BYTES
-from dev.fanout_lib.prompt_tool import prompt_tool_flags, shim_guarded
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.sizing import DEFAULT, Rung
 from dev.fanout_lib.target import (
@@ -35,6 +34,9 @@ LAUNCH_TIMEOUT_S = 120.0
 # Tells a headless run that a text-only end of turn is a progress report and the brief's completion
 # condition ends the run. The path is relative to the worktree, the unit's WorkingDirectory.
 SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
+# Nobody can answer a headless session's permission prompt. Claude Code refuses the call and
+# tells the session not to retry it.
+PROMPTS_OFF = ("--permission-prompts", "none")
 
 
 def claude_prefix(rung: Rung, prompt: str) -> str:
@@ -44,7 +46,8 @@ def claude_prefix(rung: Rung, prompt: str) -> str:
     and `terminal_reason: budget_exhausted`, which `status` reports as `failed`.
     """
     return (
-        f"claude -p --model {rung.model} --permission-mode auto --output-format json"
+        f"claude -p --model {rung.model} --permission-mode auto {' '.join(PROMPTS_OFF)}"
+        " --output-format json"
         f" --max-budget-usd {rung.budget_usd} --append-system-prompt-file {prompt}"
         f" --effort {rung.effort}"
     )
@@ -365,7 +368,6 @@ def write_brief_command(batch: str, target: Target = SERVER_TARGET) -> str:
 def claude_args(
     target: Target,
     batch: str,
-    home: str | None = None,
     rung: Rung = DEFAULT,
 ) -> str:
     """The `claude -p` command line `batch` in `target` runs at `rung`.
@@ -375,8 +377,7 @@ def claude_args(
     snapshot of this repo (`snapshot_root`). Another repo's batch also gets the
     `batch_hook_settings` hooks through `--settings`, because its worktree carries no
     `.claude/settings.json` to register them. This repo's batch gets none there: a second
-    `fanout-stop` would fire twice per stop and spend its block cap at double speed. Every
-    batch carries `fanout_lib.prompt_tool`'s flags for the user at `home`.
+    `fanout-stop` would fire twice per stop and spend its block cap at double speed.
 
     The unit runs `claude -p` through `TELEMETRY_SCRIPT`, from the same tree as the prompt. It
     adds the batch's OTEL labels at unit start, merged with the unit user's own, which the
@@ -391,8 +392,7 @@ def claude_args(
         settings = batch_hook_settings(tree, target)
     return (
         f"{unit_python(f'{tree}/scripts', f'{tree}/{TELEMETRY_SCRIPT}')} {batch} "
-        f"{claude_prefix(rung, prompt)} --settings {shlex.quote(json.dumps(settings))} "
-        f"{prompt_tool_flags(home)}"
+        f"{claude_prefix(rung, prompt)} --settings {shlex.quote(json.dumps(settings))}"
     )
 
 
@@ -459,10 +459,10 @@ def systemd_run_command(
     resume: bool = False,
     env: Mapping[str, str] = os.environ,
 ) -> str:
-    """The shim check, then the `systemd-run` step; `home` and `env` default to the launcher's."""
+    """The `systemd-run` step; `home` and `env` default to the launcher's."""
     wt = worktree_path(batch, target)
     home = home or str(_Path.home())
-    command = claude_args(target, batch, home, rung)
+    command = claude_args(target, batch, rung)
     if review:
         command = review_command(batch, target, rung, resume)
     runtime = REVIEW_RUNTIME_MAX_S if review else RUNTIME_MAX_S
@@ -480,7 +480,7 @@ def systemd_run_command(
         f"-p TasksMax={BATCH_TASKS_MAX} "
         f"{command}"
     )
-    return _step(shim_guarded(run, home), "systemd-run")
+    return _step(run, "systemd-run")
 
 
 def prepare_command(
