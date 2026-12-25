@@ -117,6 +117,7 @@ def test_job_outcome_running_with_no_terminal_state():
 
 def test_schedule_interval_daily():
     assert health_cronjob._schedule_interval_seconds("30 4 * * *") == 86400
+    assert health_cronjob._schedule_interval_seconds("10 2,4 * * *") == 86400
 
 
 def test_schedule_interval_weekly():

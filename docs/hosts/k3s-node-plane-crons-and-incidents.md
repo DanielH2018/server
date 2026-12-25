@@ -14,7 +14,7 @@ throwaway pod, checks the data is real, and tears everything down. Three refinem
 **An operator pin drills one volume without disturbing the rotation** (#2183). The drill is the
 CronJob `longhorn-restore-drill` in `homelab` since H2.3d (`k8s/roles/longhorn-restore-drill/`),
 and it runs on its schedule since H2.3e. A hand run is **operator-only**, because the agent's
-kubeconfig cannot create a Job, and it runs outside the 04:10 UTC slot. A plain run creates a Job
+kubeconfig cannot create a Job, and it runs outside the 02:10 and 04:10 UTC slots. A plain run creates a Job
 from the CronJob:
 
 ```bash
@@ -51,12 +51,12 @@ stamped success and check 8 would still have read it as restore-proven. Over the
 waiver is withheld rather than the run failed, so a declared volume that has filled up and
 restores correctly passes on the ordinary assertions.
 
-**A failed attempt is re-drilled the next night, once per failure** (#2270). Selection is
+**A failed attempt is re-drilled on the next run, once per failure** (#2270). Selection is
 least recently attempted and the attempt stamp is refreshed whatever the outcome, so before this a
 failed volume waited a full 26-night cycle against check 8's 31-day window and paged first. The
 bound is the `retries.<pvc>` key, stamped with the attempt: a volume that fails its retry waits
-for its own rotation slot, so a permanently broken volume costs two nights a cycle rather than
-every night.
+for its own rotation slot, so a permanently broken volume costs two runs a cycle rather than
+every run.
 
 **The drill's state is the ConfigMap `longhorn-restore-drill-stamps`, not a host directory**
 (H2.3c). The script reads it once per run and writes each stamp with a merge `patch`. It runs as
