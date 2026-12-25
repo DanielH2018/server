@@ -11,7 +11,7 @@ import copy
 
 import pytest
 
-from _soak_world import ARTIFACT, T0, World, iso, pod, restart, run
+from _soak_world import ARTIFACT, SCRAPE, T0, World, iso, pod, restart, run
 
 NEW, OLD = "authelia-1-rs", "authelia-1-old"
 RESTARTED = "container authelia/authelia-1/app restarted after its first Ready"
@@ -78,11 +78,16 @@ def _old_template_gone(world):
 
 
 def _never_passed(world):
-    world.last_good_held = ARTIFACT
+    world.last_good_stores = {ARTIFACT: [T0 - 7200 - SCRAPE]}
+
+
+def _reported_after_the_old_replicaset(world):
+    """`last-good` moved to the base just before the ReplicaSet, and its report came after."""
+    world.last_good_stores[ARTIFACT] = [T0 - 7200 + SCRAPE]
 
 
 def _no_report(world):
-    world.last_good_held = None
+    world.last_good_stores = {}
 
 
 def _base_unusable(world):
@@ -102,6 +107,10 @@ def _statefulset(world):
     [
         (_old_template_gone, "a ReplicaSet that holds its pod template is gone"),
         (_never_passed, "no revision that ran it is known to have passed"),
+        (
+            _reported_after_the_old_replicaset,
+            "no revision that ran it is known to have passed",
+        ),
         (_no_report, "no revision that ran it is known to have passed"),
         (_base_unusable, "no last-good revision could be read"),
         (_statefulset, "the soak cannot read a StatefulSet's old pod template"),

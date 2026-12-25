@@ -13,12 +13,12 @@ from soak_reads import Reads, parse_time
 from soak_stores import stores
 
 # Containers seen in back-off, each with its pod's controller. kubelet resets a back-off once the
-# container runs for 10 minutes, so 15 minutes reach the last back-off of any loop.
+# container runs for 10 minutes, so 11 minutes reach the last back-off of a loop and no older one.
 LOOPS = (
     'last_over_time({__name__=~"kube_pod_(init_)?container_status_waiting_reason",'
-    'reason="CrashLoopBackOff"}[15m]) * on(namespace, pod) group_left(owner_name) '
+    'reason="CrashLoopBackOff"}[11m]) * on(namespace, pod) group_left(owner_name) '
     "max by (namespace, pod, owner_name) "
-    '(last_over_time(kube_pod_owner{owner_is_controller="true"}[15m]))'
+    '(last_over_time(kube_pod_owner{owner_is_controller="true"}[11m]))'
 )
 
 
@@ -62,11 +62,20 @@ def _has_passed(reads: Reads, created: float, base: str, gap: int) -> bool:
     """Whether a revision has passed its soak since `created`, a ReplicaSet's creation.
 
     `last-good` names a revision only once it passes. So a ReplicaSet created while `last-good`
-    already held `base` came from a later revision, which has not passed.
+    already held `base` came from a later revision, which has not passed. A report trails the move
+    by up to `gap`, so the read reaches `gap` past `created`.
     """
-    reports = reads.query(f"last_over_time({stores('last-good')}[{gap}s])", created)
+    held_near = f"last_over_time({stores('last-good')}[{2 * gap}s])"
+    reports = reads.query(held_near, created + gap)
     held = {s["metric"]["revision"] for s in reports if "revision" in s["metric"]}
     return bool(held) and base not in held
+
+
+def _replicaset(reads: Reads, namespace: str, name: str) -> Mapping | None:
+    """The ReplicaSet `name`, or None when it is gone, for which a plain GET would raise."""
+    path = f"/apis/apps/v1/namespaces/{namespace}/replicasets"
+    items = reads.api(f"{path}?fieldSelector=metadata.name%3D{name}")["items"]
+    return items[0] if items else None
 
 
 def prior_loop(
@@ -76,7 +85,7 @@ def prior_loop(
 
     Args:
         base: the artifact revision `last-good` held when the soak started, or "" when unusable.
-        gap: how far back a kube-state-metrics report counts, in seconds.
+        gap: the longest a kube-state-metrics report trails what it reports, in seconds.
 
     Raises:
         SoakError: a read failed, a TransientError when a retry may succeed.
@@ -99,12 +108,10 @@ def prior_loop(
         return Prior(False)
     if not deployment:
         return Prior(False, f"the soak cannot read a {owned.kind}'s old pod template")
-    path = f"/apis/apps/v1/namespaces/{namespace}/replicasets"
-    sets = {rs["metadata"]["name"]: rs for rs in reads.api(path)["items"]}
-    new = sets.get(controller_of(owned.pod)["name"])
+    new = _replicaset(reads, namespace, controller_of(owned.pod)["name"])
     whys = []
     for name in looping:
-        old = sets.get(name)
+        old = _replicaset(reads, namespace, name)
         if old is None or new is None:
             whys.append("a ReplicaSet that holds its pod template is gone")
             continue

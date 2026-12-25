@@ -2022,7 +2022,7 @@ from. The Job's exit is the `flux/soak` status.
 - **A fault older than R.** The Job prints a fault that predates R as `soak: advisory:` and does
   not fail R for it. An alert already pending or firing at T0 is one. A container that restarts
   in a pod R created is another, when all three of these hold:
-    - Prometheus shows the same container of the same Deployment in `CrashLoopBackOff` in the 15
+    - Prometheus shows the same container of the same Deployment in `CrashLoopBackOff` in the 11
       minutes before T0.
     - The old and new ReplicaSets hold the same pod template, less the Deployment's other
       `containers`. A checksum annotation that moved therefore counts as a change by R.

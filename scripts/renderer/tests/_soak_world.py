@@ -177,8 +177,8 @@ class World:
         self.loops = []
         # Each namespace's ReplicaSets, as the API server lists them.
         self.replicaset_lists = {}
-        # The artifact revision `last-good` held whenever Prometheus is asked, or None for no report.
-        self.last_good_held = "last-good@sha256:" + "1" * 64
+        # kube-state-metrics' reports of `last-good`'s artifact, each revision mapped to its times.
+        self.last_good_stores = {"last-good@sha256:" + "1" * 64: [T0 - 7200]}
         self.prometheus_started = T0 - 86400
         self.now = T0 + 100
         self.sleeps = []
@@ -213,8 +213,10 @@ class World:
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
         if path in self.forbidden:
             raise flux_soak.SoakError(f"{path}: HTTP 403")
-        if path.endswith("/replicasets"):
-            return {"items": self.replicaset_lists.get(path.split("/")[5], [])}
+        if "/replicasets?fieldSelector=metadata.name%3D" in path:
+            named = path.rpartition("%3D")[2]
+            listed = self.replicaset_lists.get(path.split("/")[5], [])
+            return {"items": [rs for rs in listed if rs["metadata"]["name"] == named]}
         name = path.rsplit("/", 1)[1]
         owner = self.replicasets.get(name, {"kind": "Deployment", "name": name[:-3]})
         return {
@@ -284,9 +286,16 @@ class World:
             assert at is not None
             return [{"metric": m, "value": [at, "1"]} for m in self.loops]
         if promql.startswith("last_over_time(gotk_resource_info"):
-            held = self.last_good_held
-            metric = {"name": "last-good"} | ({"revision": held} if held else {})
-            return [{"metric": metric, "value": [at, "1"]}]
+            reach = re.search(r"\[(\d+)s\]", promql)
+            assert reach and at is not None
+            return [
+                {
+                    "metric": {"name": "last-good", "revision": revision},
+                    "value": [at, "1"],
+                }
+                for revision, times in self.last_good_stores.items()
+                if any(at - int(reach[1]) < t <= at for t in times)
+            ]
         if promql.startswith("ALERTS{") and at is not None:
             assert at == T0
             return [
