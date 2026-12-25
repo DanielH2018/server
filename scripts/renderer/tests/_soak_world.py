@@ -173,12 +173,12 @@ class World:
         self.alerts = []
         self.pending_alerts = []
         self.active_at_t0 = []
-        # The `metric` of each container in CrashLoopBackOff shortly before T0.
+        # The `metric` of each container in CrashLoopBackOff, and when its loop began.
         self.loops = []
         # Each namespace's ReplicaSets, as the API server lists them.
         self.replicaset_lists = {}
         # kube-state-metrics' reports of `last-good`'s artifact, each revision mapped to its times.
-        self.last_good_stores = {"last-good@sha256:" + "1" * 64: [T0 - 7200]}
+        self.last_good_stores = {"last-good@sha256:" + "1" * 64: [T0 - 3600]}
         self.prometheus_started = T0 - 86400
         self.now = T0 + 100
         self.sleeps = []
@@ -284,13 +284,17 @@ class World:
             return series
         if "CrashLoopBackOff" in promql:
             assert at is not None
-            return [{"metric": m, "value": [at, "1"]} for m in self.loops]
-        if promql.startswith("last_over_time(gotk_resource_info"):
+            return [
+                {"metric": m, "value": [at, "1"]}
+                for m, since in self.loops
+                if since <= at
+            ]
+        if promql.startswith("group by (revision) (last_over_time(gotk_resource_info"):
             reach = re.search(r"\[(\d+)s\]", promql)
             assert reach and at is not None
             return [
                 {
-                    "metric": {"name": "last-good", "revision": revision},
+                    "metric": {"revision": revision},
                     "value": [at, "1"],
                 }
                 for revision, times in self.last_good_stores.items()

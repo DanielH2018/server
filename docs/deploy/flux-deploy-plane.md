@@ -2032,6 +2032,13 @@ from. The Job's exit is the `flux/soak` status.
   When the container was looping but another condition does not hold, R fails, and the message
   says why the soak cannot tell the two crashes apart. A DaemonSet's or StatefulSet's container
   always fails, because the Job may not read a ControllerRevision (`soak_prior.py`).
+
+  Two faults that start outside R's change to a workload still fail R:
+    - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
+      through a dependency that it changed first.
+    - **A loop that keeps the workload's Kustomization from reading Ready at R.** The Job fails at
+      its Ready deadline before it judges any pod. Excusing the loop there would not pass R,
+      because `verify` expects `flux/<name>` for every changed name (*Verification*).
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R

@@ -25,7 +25,7 @@ LOOPS = (
 class Prior(NamedTuple):
     """Whether R is not to blame for a restart, and why.
 
-    `why` is empty when no pod of the container's workload showed it looping before R.
+    `why` is empty when no old pod of the container's workload showed it looping.
     """
 
     excused: bool
@@ -58,17 +58,39 @@ def changed_inputs(old: Mapping, new: Mapping, container: str) -> list[str]:
     )
 
 
-def _has_passed(reads: Reads, created: float, base: str, gap: int) -> bool:
-    """Whether a revision has passed its soak since `created`, a ReplicaSet's creation.
+def has_passed(reads: Reads, created: float, t0: float, base: str, gap: int) -> bool:
+    """Whether a revision has passed its soak between `created`, a ReplicaSet's creation, and `t0`.
 
-    `last-good` names a revision only once it passes. So a ReplicaSet created while `last-good`
-    already held `base` came from a later revision, which has not passed. A report trails the move
-    by up to `gap`, so the read reaches `gap` past `created`.
+    `last-good` names a revision only once it passes, and it holds `base` at `t0`. So a report of
+    any other revision after `created` precedes a pass. A report trails the move by up to `gap`,
+    so the ones within `gap` of `created` prove nothing. The ReplicaSet may be older than
+    Prometheus's oldest report.
     """
-    held_near = f"last_over_time({stores('last-good')}[{2 * gap}s])"
-    reports = reads.query(held_near, created + gap)
-    held = {s["metric"]["revision"] for s in reports if "revision" in s["metric"]}
-    return bool(held) and base not in held
+    reach = int(t0 - created) - gap
+    if reach <= 0:
+        return False
+    reports = reads.query(
+        f"group by (revision) (last_over_time({stores('last-good')}[{reach}s]))", t0
+    )
+    return any(s["metric"].get("revision", base) != base for s in reports)
+
+
+def _looping(reads: Reads, owned: WorkloadPod, container: str, at: float) -> list[str]:
+    """The controllers of `owned`'s workload whose pods had `container` in back-off before `at`."""
+    namespace = owned.pod["metadata"]["namespace"]
+    owners = {
+        s["metric"]["owner_name"]
+        for s in reads.query(LOOPS, at)
+        if (s["metric"]["namespace"], s["metric"]["container"])
+        == (namespace, container)
+    }
+    # A Deployment names its ReplicaSets `<deployment>-<hash>`.
+    return sorted(
+        name
+        for name in owners
+        if (name.rpartition("-")[0] if owned.kind == "Deployment" else name)
+        == owned.workload
+    )
 
 
 def _replicaset(reads: Reads, namespace: str, name: str) -> Mapping | None:
@@ -90,25 +112,18 @@ def prior_loop(
     Raises:
         SoakError: a read failed, a TransientError when a retry may succeed.
     """
+    looping = _looping(reads, owned, container, t0)
+    if owned.kind != "Deployment":
+        why = f"the soak cannot read a {owned.kind}'s old pod template"
+        return Prior(False, why if looping else "")
     namespace = owned.pod["metadata"]["namespace"]
-    deployment = owned.kind == "Deployment"
-    owners = {
-        s["metric"]["owner_name"]
-        for s in reads.query(LOOPS, t0)
-        if (s["metric"]["namespace"], s["metric"]["container"])
-        == (namespace, container)
-    }
-    # A Deployment names its ReplicaSets `<deployment>-<hash>`.
-    looping = sorted(
-        name
-        for name in owners
-        if (name.rpartition("-")[0] if deployment else name) == owned.workload
-    )
-    if not looping:
-        return Prior(False)
-    if not deployment:
-        return Prior(False, f"the soak cannot read a {owned.kind}'s old pod template")
     new = _replicaset(reads, namespace, controller_of(owned.pod)["name"])
+    if not looping:
+        # R may change what this workload depends on before it changes the workload itself.
+        rolled = parse_time(new["metadata"]["creationTimestamp"]) if new else t0
+        if rolled > t0 and _looping(reads, owned, container, rolled):
+            return Prior(False, "that began after R reached the cluster")
+        return Prior(False)
     whys = []
     for name in looping:
         old = _replicaset(reads, namespace, name)
@@ -123,7 +138,7 @@ def prior_loop(
             whys.append(f"R changed its pod's {', '.join(changed)}")
         elif not base:
             whys.append("no last-good revision could be read")
-        elif not _has_passed(reads, created, base, gap):
+        elif not has_passed(reads, created, t0, base, gap):
             whys.append("no revision that ran it is known to have passed")
         else:
             return Prior(True, f"{name} was crash-looping before R")

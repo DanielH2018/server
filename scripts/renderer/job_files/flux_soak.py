@@ -469,7 +469,7 @@ def judge_pods(
                 failures.append(
                     (
                         service,
-                        f"{why}; it was crash-looping before R too, but {prior.why}, so "
+                        f"{why}; its old pod was crash-looping too, but {prior.why}, so "
                         "the soak cannot tell the two apart",
                     )
                 )

@@ -43,7 +43,8 @@ def world(monkeypatch):
         _replicaset(OLD, T0 - 7200, template),
         _replicaset(NEW, T0 + 5, copy.deepcopy(template)),
     ]
-    world.loops = [{"namespace": "authelia", "container": "app", "owner_name": OLD}]
+    metric = {"namespace": "authelia", "container": "app", "owner_name": OLD}
+    world.loops = [(metric, T0 - 3600)]
     return world
 
 
@@ -68,9 +69,23 @@ def test_a_loop_older_than_r_fails_when_r_changed_the_looping_container(
     _new_template(world)["spec"]["containers"][0]["image"] = "app:2"
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
     assert (
-        f"soak: authelia: {RESTARTED}; it was crash-looping before R too, but R changed its "
+        f"soak: authelia: {RESTARTED}; its old pod was crash-looping too, but R changed its "
         "pod's containers, so the soak cannot tell the two apart\n"
     ) in capsys.readouterr().err
+
+
+def test_a_loop_passes_when_its_replicaset_is_older_than_prometheuss_oldest_report(
+    world, tmp_path
+):
+    old = world.replicaset_lists["authelia"][0]
+    old["metadata"]["creationTimestamp"] = iso(T0 - 41 * 86400)
+    assert run(world, tmp_path) == (0, "")
+
+
+def _began_after_t0(world):
+    """R reached the cluster, the old pod began to loop, and R then rolled the workload."""
+    metric, _ = world.loops[0]
+    world.loops = [(metric, T0 + 2)]
 
 
 def _old_template_gone(world):
@@ -78,12 +93,15 @@ def _old_template_gone(world):
 
 
 def _never_passed(world):
-    world.last_good_stores = {ARTIFACT: [T0 - 7200 - SCRAPE]}
+    world.last_good_stores = {ARTIFACT: [T0 - 3600]}
 
 
 def _reported_after_the_old_replicaset(world):
     """`last-good` moved to the base just before the ReplicaSet, and its report came after."""
-    world.last_good_stores[ARTIFACT] = [T0 - 7200 + SCRAPE]
+    world.last_good_stores = {
+        "last-good@sha256:" + "1" * 64: [T0 - 7200 + SCRAPE],
+        ARTIFACT: [T0 - 7200 + 2 * SCRAPE],
+    }
 
 
 def _no_report(world):
@@ -99,12 +117,13 @@ def _statefulset(world):
         pod("authelia", "authelia-1", owner=("StatefulSet", "authelia"))
     ]
     restart(world.pods["authelia"][0], T0 + 100)
-    world.loops[0]["owner_name"] = "authelia"
+    world.loops[0][0]["owner_name"] = "authelia"
 
 
 @pytest.mark.parametrize(
     ("doubt", "why"),
     [
+        (_began_after_t0, "that began after R reached the cluster"),
         (_old_template_gone, "a ReplicaSet that holds its pod template is gone"),
         (_never_passed, "no revision that ran it is known to have passed"),
         (
@@ -121,7 +140,9 @@ def test_a_loop_older_than_r_fails_when_the_soak_cannot_clear_r(
 ):
     doubt(world)
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-    assert f"before R too, but {why}, so" in capsys.readouterr().err
+    assert (
+        f"its old pod was crash-looping too, but {why}, so" in capsys.readouterr().err
+    )
 
 
 @pytest.mark.parametrize(
@@ -132,6 +153,6 @@ def test_a_loop_older_than_r_fails_when_the_soak_cannot_clear_r(
 def test_a_loop_in_another_container_deployment_or_namespace_excuses_nothing(
     world, tmp_path, capsys, other
 ):
-    world.loops[0] |= other
+    world.loops[0][0].update(other)
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
     assert f"soak: authelia: {RESTARTED}\n" in capsys.readouterr().err
