@@ -18,10 +18,6 @@ from _manifest_guards import _k8s_entries
 
 AUTHELIA_BYPASS_ROUTES = {
     # Native public bypasses on the unsuffixed names.
-    "n8n-public-webhook": (
-        "External services POST /webhook/ with no session; gating it silently breaks every "
-        "registered webhook while the callers keep reporting success."
-    ),
     # karakeep's session-less callers are Bearer API-key clients that cannot pass 2FA. Four
     # prefixes, not `/api/`: that width would reach next-auth's /api/auth/* and cookie-authenticated
     # children, where the app password is the only gate.
