@@ -49,9 +49,7 @@ def test_each_timer_ships_and_is_enabled(package, timer):
 
 def test_the_renovate_agent_ships_armed_at_its_slot(package):
     timer = "homelab-renovate-agent.timer"
-    assert "OnCalendar=*-*-* 06:00:00 America/Chicago\n" in text(
-        package, f"{UNITS}/{timer}"
-    )
+    assert "OnCalendar=*-*-* 08:30:00 UTC\n" in text(package, f"{UNITS}/{timer}")
     assert timer in package.enable_links()
     assert (
         "/var/lib/node-exporter-textfile/renovate-agent-disarmed.prom"

@@ -1269,16 +1269,6 @@ no `homelab_check_success`.
 - Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
   loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
 
-### `PiPeerBackupFailed`
-
-The nightly `pi-peer-backup` script reported down. The WireGuard peer keys on daniel-pi are
-un-rebuildable, so the last good copy is the only one, and a failing backup leaves it ageing.
-
-- The causes are an rsync from daniel-pi that failed, a daniel-pi host key that no longer
-  matches the committed pin, or fewer than two files coming back.
-- Read the annotation `homelab/check-message` on the `pi-peer-backup-verdict` ConfigMap.
-- Then run `kubectl -n homelab logs` on the newest `pi-peer-backup` Job.
-
 ### `K8sPodUnschedulable`
 
 A namespace has held an unschedulable pod for 15 minutes. Read the pods' `FailedScheduling`

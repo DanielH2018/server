@@ -25,14 +25,13 @@ k8s_autodeploy_reason: "observability — this IS the alert pipeline; a broken d
 # its expression and timezone.
 #
 # A literal rather than a reference to the cron variables, because those live in host components'
-# defaults and in the pi-peer-backup, registry and observability roles' defaults, and role
-# defaults do not cross the deploy play's include_role loop. tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py holds
+# defaults and in the observability role's defaults, and role defaults
+# do not cross the deploy play's include_role loop. tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py holds
 # this list to those variables (through the deadman-cadences fragment's reader), so a cron
 # cannot move in one place alone. The period-and-grace table in
 # docs/monitoring/alerting/healthchecks-io-deadman.md is the deadman-graces fragment, rendered from this list.
 #
-# pi-peer-backup alone runs in `tz`: it is a k8s CronJob with `timeZone: {{ tz }}`, and every
-# other slug is a daniel-box host cron, which runs in UTC.
+# Every slug's sender runs in UTC.
 monitor_bridge_healthchecks_expected:
   - {slug: longhorn-backup-health, kind: simple, timeout: 600, grace: 1200}
   - {slug: daniel-box-disk-health, kind: simple, timeout: 600, grace: 1500}
@@ -40,7 +39,6 @@ monitor_bridge_healthchecks_expected:
   # reboot's gap.
   - {slug: alertmanager-watchdog, kind: simple, timeout: 600, grace: 1200}
   - {slug: etcd-snapshot-offbox, kind: cron, schedule: "45 2 * * *", tz: UTC, grace: 3600}
-  - {slug: pi-peer-backup, kind: cron, schedule: "0 23 * * *", tz: "{{ tz }}", grace: 7200}
   - {slug: weekly-reboot-daniel-box, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}
   - {slug: weekly-reboot-daniel-server, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}
   - {slug: weekly-reboot-daniel-pi, kind: cron, schedule: "30 7 * * 0", tz: UTC, grace: 3600}

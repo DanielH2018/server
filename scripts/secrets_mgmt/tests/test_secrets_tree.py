@@ -49,6 +49,5 @@ def test_the_real_render_names_its_known_members():
         "google_assistant_service_account",
         "livesync_e2ee_passphrase",
         "mullvad_account",
-        "pi_peer_backup_ssh_key",
     }
     assert not use.keys & use.whole

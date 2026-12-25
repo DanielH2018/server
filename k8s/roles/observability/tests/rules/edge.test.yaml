@@ -129,8 +129,8 @@ tests:
                 last 5 minutes got a 5xx. Loki `{container="traefik"}` has the status codes,
                 and the backend's own log has the cause.
 
-  # Traefik latency. slow-app sends half its requests past the 5.0s bucket at 1 rps. A service
-  # in TRAEFIK_STREAM_SERVICES with the same series is exempt. few-app is 10% slow, but only
+  # Traefik latency. slow-app sends half its requests past the 5.0s bucket at 1 rps. headlamp
+  # and Loki's query route send the same series and are exempt. few-app is 10% slow, but only
   # 2 slow requests land in the window, under the 3-request floor.
   - interval: 1m
     input_series:
@@ -141,6 +141,10 @@ tests:
       - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-headlamp-80@kubernetescrd"}'
         values: '0+60x30'
       - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-headlamp-80@kubernetescrd", le="5.0"}'
+        values: '0+30x30'
+      - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-loki-homelab-monitoring-80@kubernetescrd"}'
+        values: '0+60x30'
+      - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-loki-homelab-monitoring-80@kubernetescrd", le="5.0"}'
         values: '0+30x30'
       - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-few-app-80@kubernetescrd"}'
         values: '0+4x30'

@@ -7,12 +7,9 @@ alerts.
 
 ## Alertmanager and kube-state-metrics wiring
 
-kube-state-metrics collects ConfigMaps for one annotation, `homelab/check-verdict`, and CronJobs
-for their last successful time. The pi-peer-backup CronJob writes the annotation, and
-the `pods` rule group reads it beside the autofix-bridge exporter and
-the cloudflare-ddns Deployments' availability. The Prometheus job drops
-every other ConfigMap and CronJob family. The ClusterRole's ConfigMap `list` grant cannot be
-narrowed by name, and no collector exports ConfigMap `data`. The `pod-producers` group judges
+kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
+beside the autofix-bridge exporter and the cloudflare-ddns Deployments' availability. The
+Prometheus job drops every other CronJob family. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -281,8 +278,8 @@ sets equal.
   failed monthly drill pages Discord and email until a drill run passes.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
   alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
-- `files/rules/pods.yaml` holds the rules for autofix-bridge, the two
-  cloudflare-ddns Deployments and the pi-peer-backup CronJob.
+- `files/rules/pods.yaml` holds the rules for autofix-bridge, the two cloudflare-ddns
+  Deployments, and the n8n-export, karakeep-archive-pruner and longhorn-seed CronJobs.
 
 ## hosts.yaml
 

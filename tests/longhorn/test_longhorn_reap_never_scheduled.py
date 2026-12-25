@@ -132,7 +132,7 @@ def test_a_comment_naming_a_reaper_is_clean(tmp_path: Path) -> None:
 # A CronJob that mounts a script ConfigMap names the reaper only in that ConfigMap's data.
 
 # These must be read so an empty render cannot pass.
-CRONJOB_MEMBERS = frozenset({("CronJob", "pi-peer-backup")})
+CRONJOB_MEMBERS = frozenset({("CronJob", "configarr")})
 MOUNTED_MEMBERS = frozenset({("ConfigMap", "karakeep-archive-pruner")})
 
 
