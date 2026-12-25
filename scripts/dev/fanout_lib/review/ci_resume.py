@@ -15,12 +15,17 @@ The in-pipeline resume (`review_ci.ci_gate`) skips one because the next CI run j
 fix. Here the batch has ended and nobody watches the fix land, and a fix that makes a check
 pass by weakening a test is green in CI. A fresh reviewer reads the fix as the
 `review-ci-fix` phase, told that CI judges the failed checks, and a confident finding of
-medium severity or worse holds the PR, as one left after the fix round does. A PR head
-that cannot be read or fetched after the fix holds it too.
+medium severity or worse holds the PR, as one left after the fix round does. A commit pushed
+since the last review is read the same way when no fix was asked for, because a green check
+says nothing about whether anyone read it. A PR head that cannot be read or fetched holds the
+PR too.
 
-THE RANGE. The review starts at `record.head`, the head the last review read, so it covers a
-commit pushed between that review and the fix. A landing can have merged master into the
-branch since then (`stale_base.update_branch`), so the range leaves out master's own commits.
+THE RANGE. The review starts at `record.head`, the head the last review read, so it covers
+every commit pushed since. A landing can have merged master into the branch since then
+(`stale_base.update_branch`), so the range leaves out master's own commits
+(`review_prompts.unread_range`). A head that holds `record.head` and nothing else in that
+range needs no review. A head with nothing in the range that no longer holds `record.head`
+lost a reviewed commit, which holds the PR.
 
 A HELD FIX STAYS PUSHED. So does the fix of a unit killed before its review ended, so
 `repair` saves a record that holds the PR before it resumes the implementer. `run_resume`
@@ -53,7 +58,10 @@ from dev.fanout_lib.review.review_land import (
     left_reviewed,
     out_of_time,
 )
-from dev.fanout_lib.review.review_prompts import ci_fix_review_prompt
+from dev.fanout_lib.review.review_prompts import (
+    ci_fix_review_prompt,
+    unread_range,
+)
 from dev.fanout_lib.review.review_record import (
     actionable,
     findings_of,
@@ -66,13 +74,25 @@ def _needs_input(pr: str, why: str) -> dict:
     return {"type": "result", "is_error": False, "result": f"needs input: {why}.\n{pr}"}
 
 
+def _unread(pipe: BatchRun, checks: list[str], why: str, step: str) -> dict:
+    """The `needs input:` report for commits no review read, which the record then holds."""
+    pipe.record.review_error = f"{'CI fix' if checks else 'delta'} review: {why}"
+    return left_to_a_person(pipe, why, step)
+
+
 def _review(
     pipe: BatchRun, line: str, checks: list[str], before: str, after: str
 ) -> dict | None:
-    """Have a fresh reviewer read `before..after`; a `needs input:` report if it holds the PR."""
+    """Have a fresh reviewer read what `after` holds past `before`, the head last read.
+
+    Returns a `needs input:` report if the PR is held. `record.head` moves to `after` when a
+    review read the range, and when the range holds nothing to read.
+    """
     record = pipe.record
     number = record.pr.rstrip("/").rsplit("/", 1)[-1]
     branch = pipe.target.base.split("/", 1)[1]
+    what = "the CI fix" if checks else "the commits pushed since the last review"
+    after_it = f"A person must review the PR's commits after {before[:8]}"
     # The worktree lacks a head pushed from elsewhere, and a finding there would read as unverified.
     fetched = pipe.run(
         ["git", "-C", str(pipe.worktree), "fetch", "--quiet", "origin", branch,
@@ -80,11 +100,31 @@ def _review(
         None,
     )  # fmt: skip
     if fetched.returncode != 0:
-        why = "the PR's head could not be fetched after the CI fix, so no review read the fix"
-        record.review_error = f"CI fix review: {why}"
-        step = f"A person must review the PR's commits after {before[:8]}"
-        return left_to_a_person(pipe, why, step)
+        why = f"the PR's head could not be fetched after {what}, so no review read it"
+        return _unread(pipe, checks, why, after_it)
     pipe.range_base = pipe._git("merge-base", after, pipe.target.base)
+    unread = pipe.run(
+        ["git", "-C", str(pipe.worktree), "log", "--format=",
+         *unread_range(pipe.range_base, before, after)],
+        None,
+    )  # fmt: skip
+    if unread.returncode != 0:
+        why = f"git could not read {before[:8]}..{after[:8]}, so no review read it"
+        return _unread(pipe, checks, why, after_it)
+    if not unread.stdout.strip():
+        kept = pipe.run(
+            ["git", "-C", str(pipe.worktree), "merge-base", "--is-ancestor", before, after],
+            None,
+        )  # fmt: skip
+        if kept.returncode != 0:
+            why = (
+                f"the PR's head {after[:8]} no longer holds the reviewed head "
+                f"{before[:8]}, so no review read it"
+            )
+            step = f"A person must review the PR's diff at head {after[:8]}"
+            return _unread(pipe, checks, why, step)
+        record.head = after
+        return None
     delta = pipe._claude(
         "review-ci-fix",
         pipe._reviewer(),
@@ -94,21 +134,23 @@ def _review(
     )
     left, error = findings_of(delta, record)
     if left is None:
-        record.review_error = f"CI fix review: {error}"
-        why = f"the review of the CI fix did not complete ({error})"
+        why = f"the review of {what} did not complete ({error})"
         step = f"A person must review the PR's commits in {before[:8]}..{after[:8]}"
-        return left_to_a_person(pipe, why, step)
+        return _unread(pipe, checks, why, step)
     confirmed, unverified = split_confirmed(
         actionable(left), partial(pipe._read_at, after)
     )
     record.remaining += confirmed
     record.unverified += unverified
     record.head = after
-    return held_for_findings(record, pipe.state_dir, "the CI fix")
+    return held_for_findings(record, pipe.state_dir, what)
 
 
 def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     """Resume the implementer once for the red CI `landing` ended on, review, and land again.
+
+    The review reads whatever the PR's head holds that the last review did not, whether or
+    not there was a red check to resume for.
 
     `pipe.record` names the PR and the head the last review read, and `pipe.session` the
     implementer's session.
@@ -120,6 +162,7 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     number = record.pr.rstrip("/").rsplit("/", 1)[-1]
     failures = failing_checks(pipe.run, number, repo)
     checks = [f.name for f in failures]
+    before = record.head
     if failures:
         if not pipe.session:
             why = (
@@ -128,22 +171,21 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
             return landing, _needs_input(record.pr, why)
         if pipe.time_left() < LAND_MARGIN_S:
             return landing, out_of_time(record.pr)
-        before = record.head
         pipe.save_unreviewed("the CI fix")
         ci_fix(pipe, landing.line, failures)
-        after = pr_head(pipe.run, record.pr, repo)
-        if not after:
-            why = "the PR's head could not be read after the CI fix, so no review read the fix"
-            record.review_error = f"CI fix review: {why}"
-            step = f"A person must review the PR's commits after {before[:8]}"
-            return landing, left_to_a_person(pipe, why, step)
-        if after != before:
-            held = _review(pipe, landing.line, checks, before, after)
-            if held:
-                return landing, held
     head = pr_head(pipe.run, record.pr, repo)
+    if not head:
+        when = " after the CI fix" if checks else ""
+        why = f"the PR's head could not be read{when}, so no review read it"
+        step = f"A person must review the PR's commits after {before[:8]}"
+        return landing, _unread(pipe, checks, why, step)
+    if head != before:
+        held = _review(pipe, landing.line, checks, before, head)
+        if held:
+            return landing, held
     if not lands(pipe.host, repo) and not server_lands(pipe, head):
-        return landing, left_reviewed(record.pr, "CI fix", head, record.land_hold)
+        fixed = "CI fix" if checks else "branch"
+        return landing, left_reviewed(record.pr, fixed, head, record.land_hold)
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     record.ci_resumed = True

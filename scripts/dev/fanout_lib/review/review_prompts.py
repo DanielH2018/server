@@ -297,30 +297,44 @@ as unverified and does not hold the PR.
 """
 
 
+def unread_range(base: str, before: str, after: str) -> list[str]:
+    """The `git log` arguments for what `after` holds that a review of `before` did not read.
+
+    `base` is the merge base of `after` and master, so master's own commits are left out and a
+    merge of master shows only what it resolved by hand.
+    """
+    return ["-p", "--remerge-diff", f"{before}..{after}", "--not", base]
+
+
 def ci_fix_review_prompt(
     issues: str, base: str, before: str, after: str, line: str, checks: Sequence[str]
 ) -> str:
-    """The reviewer's prompt for a CI fix pushed after the batch ended (`ci_resume`).
+    """The reviewer's prompt for the commits a `pr-ci-red` resume would land unread (`ci_resume`).
 
     `before` is the head the last review read, and `base` the merge base of `after` and master.
+    `checks` names the failed checks the author was resumed for, and is empty when none was.
     CI judges whether the named checks pass, so the reviewer reports only what the commits break.
     """
+    fix = ": the author's fix, and any commit that came before it" if checks else ""
+    failed = (
+        f"The checks that failed:\n{_file_list(checks)}\n\nCI runs again on the new head "
+        "and judges whether those checks pass, so do not report a failed\ncheck as "
+        "unresolved. "
+        if checks
+        else ""
+    )
     return f"""This pull request's landing ended with its CI red:
 
 {line}
 
 The last review read `{before}`. The head is `{after}`, and nobody has reviewed the commits
-pushed in between: the author's fix, and any commit that came before it.
+pushed in between{fix}.
 
-- Those commits, without master's own: `git log -p --remerge-diff {before}..{after} --not {base}`.
+- Those commits, without master's own: `git log {" ".join(unread_range(base, before, after))}`.
   For a merge of master, it shows only what the merge resolved by hand.
 - The whole change as it stands: `git diff {base}...{after}`.
 
-The checks that failed:
-{_file_list(checks)}
-
-CI runs again on the new head and judges whether those checks pass, so do not report a failed
-check as unresolved. Report each defect those commits introduce: a test weakened, skipped or
+{failed}Report each defect those commits introduce: a test weakened, skipped or
 deleted to make a check pass, an assertion loosened until it checks nothing, a behaviour of
 the PR they dropped, or a new bug in the code they changed.
 
