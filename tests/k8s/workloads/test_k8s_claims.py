@@ -37,7 +37,6 @@ _KNOWN_CLAIMS = {
     ("homelab", "scrutiny-web-config"): ("longhorn", "1Gi"),
     ("homelab", "home-assistant-config"): ("longhorn", "4Gi"),
     ("homelab", "valheim-stats-data"): ("longhorn", "1Gi"),
-    ("homelab", "pi-peer-backup-data"): ("longhorn", "128Mi"),
     ("homelab", "mosquitto-data"): ("longhorn-nobackup", "1Gi"),
     ("homelab", "zot-data"): ("longhorn-nobackup", "80Gi"),
     ("homelab", "loki-homelab-data"): ("longhorn-nobackup", "5Gi"),
