@@ -29,7 +29,6 @@ OPTED_OUT = frozenset(
         "livesync",
         "loki-homelab",
         "pihole",
-        "scrutiny",
     }
 )
 _NEW = {"name": "newsvc", "hostname": "newsvc", "port": 8080}

@@ -1,11 +1,11 @@
-"""The monkeypatch and copied-test ratchets: the census, the git reads, and the tests.
+"""The monkeypatch, copied-test and long-note ratchets: the census, the git reads, and the tests.
 
 `tests/_ratchet.py` holds the pure half — the allowlist parser and the two comparisons — and
 `tests/_ratchet_patches.py` the patch counter, whose docstring is where the heuristic's blind
-spots are written down. `tests/_ratchet_census.py` holds the two ratchets and
-the census of the tree that feeds them, so the `--tighten` writer can import the same census
-this module asserts on. What is left here is the reads of the base, and the tests for all
-three.
+spots are written down. `tests/_ratchet_rulings.py` measures a `DECIDED:` note.
+`tests/_ratchet_census.py` holds the three ratchets and the census of the tree that feeds them, so the `--tighten` writer can import the same census
+this module asserts on. What is left here is the reads of the base, and the tests for
+all of them.
 
 The base is `git merge-base HEAD origin/master`, never the live `origin/master` tip. CI tests a
 PR's merge ref, whose first parent is the master commit the ref was built on, and
@@ -31,10 +31,13 @@ from lib.git_testing import commit, git, init_repo
 from _ratchet_census import (
     COPIES,
     PATCHES,
+    RULINGS,
     copied_test_counts,
+    long_ruling_counts,
     monkeypatch_counts,
     run_git,
 )
+from _ratchet_rulings import long_rulings, ruling_lengths
 from _ratchet import (
     Ratchet,
     function_differs,
@@ -58,6 +61,7 @@ WHOLE_FILE_GUARDS = (
     "tests/_ratchet.py",
     "tests/_ratchet_census.py",
     "tests/_ratchet_patches.py",
+    "tests/_ratchet_rulings.py",
     "tests/repo/ratchets/test_allowlist_ratchets.py",
 )
 
@@ -83,6 +87,7 @@ def base() -> str | None:
 # Two tests read each census, each ~3s over the tree, and neither mutates it.
 patch_counts = cache(monkeypatch_counts)
 copy_counts = cache(copied_test_counts)
+ruling_counts = cache(long_ruling_counts)
 
 
 def _base_ref() -> str:
@@ -303,6 +308,47 @@ def test_no_test_module_holds_more_copied_tests_than_its_allowlist_entry():
     assert not offenders, "\n".join(offenders)
 
 
+def test_no_file_holds_more_long_rulings_than_its_allowlist_entry():
+    offenders = RULINGS.violations(ruling_counts(), RULINGS.allowlist())
+    assert not offenders, "\n".join(offenders)
+
+
+def test_the_ruling_census_reads_every_kind_of_file_that_holds_one():
+    counts = ruling_counts()
+    kinds = {"py", "yml", "yaml", "j2", "sh", "toml"}
+    assert kinds <= {rel.rsplit(".", 1)[-1] for rel in counts}
+    assert "k8s/roles/netpol-baseline/builder.py" in counts
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# DECIDED: six.\n# One.\n# Two.\nx = 6\n",
+        "# DECIDED: a.\n# b.\n# DECIDED: c.\n# d.\nx = 6\n",
+        "{# DECIDED: six.\nOne.\nTwo. #}\nx: 6\ny: 7\n",
+        'def f():\n    """F.\n\n    DECIDED: a\n    b\n\n    More.\n    """\n',
+    ],
+    ids=["comment", "two-notes", "jinja", "docstring"],
+)
+def test_a_ruling_of_three_lines_is_clean(text):
+    assert ruling_lengths(text)
+    assert long_rulings(text) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# DECIDED: six.\n#\n# It was measured.\n# Twice.\nx: 6\n",
+        "// DECIDED: six.\n// One.\n// Two.\n// Three.\n",
+        "{# DECIDED: six.\nOne.\n\nTwo. #}\nx: 6\n",
+        'def f():\n    """F.\n\n    DECIDED: a\n    b\n    c\n    d\n    """\n',
+    ],
+    ids=["bare-comment-line", "slashes", "jinja", "docstring"],
+)
+def test_a_ruling_of_four_lines_is_flagged(text):
+    assert long_rulings(text) == 1
+
+
 def _missing_sources(paths: Iterable[str]) -> list[str]:
     return [rel for rel in paths if not (REPO / rel).is_file()]
 
@@ -368,7 +414,9 @@ def test_an_entry_master_lowered_after_the_merge_ref_was_built_is_not_flagged(tm
     assert raised_entries(read(built_on), head, "list.txt") == []
 
 
-@pytest.mark.parametrize("ratchet", [PATCHES, COPIES], ids=lambda r: r.path.name)
+@pytest.mark.parametrize(
+    "ratchet", [PATCHES, COPIES, RULINGS], ids=lambda r: r.path.name
+)
 def test_no_allowlist_entry_rose_against_the_merge_base(ratchet: Ratchet):
     """A commit's own counts cannot see a diff that grows a file and its entry together."""
     rel = ratchet.path.relative_to(REPO).as_posix()
@@ -414,6 +462,6 @@ def test_every_test_in_a_copied_group_counts_against_its_own_module():
 
 def test_the_committed_allowlists_are_sorted():
     """Sorted, one line per file, is what makes parallel PRs merge cleanly."""
-    for ratchet in (PATCHES, COPIES):
+    for ratchet in (PATCHES, COPIES, RULINGS):
         listed = list(ratchet.allowlist())
         assert listed == sorted(listed), ratchet.path.name

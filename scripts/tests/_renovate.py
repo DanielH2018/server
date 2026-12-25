@@ -92,7 +92,7 @@ def _disabling_currentvalue_rules(package_rules: list[dict]) -> list[dict]:
     the /^latest$/ rule that started this whole guard — see
     test_no_k8s_role_image_is_disabled_by_a_package_rule).
 
-    Deliberately excludes package-NAME disables (e.g. influxdb's `matchPackageNames` rule) — those
+    Deliberately excludes package-NAME disables (e.g. postgres's `matchPackageNames` rule) — those
     are a targeted, reviewed exemption for one dependency, not a value-shaped trap that can silently
     swallow a whole class of images the way the currentValue rule did.
     """

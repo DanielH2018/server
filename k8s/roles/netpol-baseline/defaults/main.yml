@@ -31,7 +31,7 @@ netpol_baseline_traefik_https_sources: "{{ (cloudflare_ips | reject('search', ':
 k8s_autodeploy: true
 k8s_autodeploy_reason: "renders NetworkPolicies plus one verify Job and pins no image; Flux applies it, and the Job fails the revision if the live exempt set has drifted"
 
-# Own flag and own node-CIDR list: widening the shared one would re-scope all 16 homelab workloads.
+# Own flag and node-CIDR list, so a change here leaves the homelab baseline alone.
 netpol_baseline_obs_enforced: true
 
 netpol_baseline_obs_scope: namespace
@@ -40,27 +40,8 @@ netpol_baseline_obs_scope: namespace
 # and alertmanager drops the baseline peers their callers need.
 netpol_baseline_obs_exempt_workloads: []
 
-# All four node addresses, where the homelab list carries only the two cni0 /32s: the cni0 pair
-# (`k3s_cni0_gateways`) followed by the flannel.1 pair (`k3s_flannel_node_ips`), both from
-# k8s/vars.yml. The callers each entry admits, in that order:
-#   - daniel-box cni0: otelq's loopback path when loki/prometheus/tempo land on daniel-box, and
-#     the API server's proxy for Headlamp's Prometheus plugin under the same condition.
-#   - daniel-server cni0: otelq's loopback path when loki/prometheus/tempo land on daniel-server.
-#   - daniel-box flannel.1: the observability cron, and the API server's proxy for Headlamp's
-#     Prometheus plugin, when prometheus is cross-node.
-#   - daniel-server flannel.1: no caller nameable; deliberate over-inclusion at the trust level
-#     the homelab baseline already grants its own node bridges, covering a future cross-node host
-#     caller running on daniel-server.
-#
-# The cni0 pair is load-bearing on BOTH nodes. loki, prometheus and tempo each publish a loopback
-# hostPort for `otelq` (a workstation host process, see observability/CLAUDE.md), a hostPort binds
-# only on the node the pod is scheduled to, and all three are unpinned single-replica
-# Deployments, so either node's cni0 can originate otelq's path. Trimming the daniel-server
-# entry breaks otelq when a pod reschedules there.
-#
-# The observability health cron is installed on daniel-box only (`services` in
-# k8s/services.yml). When the unpinned prometheus lands on daniel-server, the cron's call is
-# cross-node and arrives as the SENDING node's flannel.1, so it needs daniel-box's flannel.1.
+# Each node's cni0 and flannel.1 address: a host process, or the API server's proxy, reaches a pod
+# from its own node's cni0 and from another node as the sender's flannel.1.
 netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 
 # The probe's target table. ONE list, read by both halves of the probe, so the two cannot
@@ -68,8 +49,7 @@ netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 # one leg per row that has an `expect`. A row is gated whether or not it is dialled.
 #
 # Columns:
-#   service — the Service name. It is the name the gate reads and the name the leg dials. It is
-#             not always the pod label (scrutiny's pods are `app: scrutiny-web`).
+#   service — the Service name, which the gate reads and the leg dials.
 #   plane   — `homelab`, `observability` or `flux-system`. It picks the namespace, through
 #             netpol_baseline_probe_namespaces, and the lever: a homelab row runs only while
 #             netpol_baseline_enforced is true, an observability row only while
@@ -121,11 +101,8 @@ netpol_baseline_probe_targets:
   - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: netpol-baseline/builder.py:mosquitto}
   # :53 is open to every source, so only the web port can show the fence going red.
   - {service: pihole, plane: homelab, port: 80, expect: refused, policy: netpol-baseline/builder.py:pihole}
-  # scrutiny's Service name differs from its pod label (`app: scrutiny-web`), the mistake most
-  # likely to select nothing.
   - {service: home-assistant, plane: homelab, port: 8123, expect: refused, policy: "home-assistant's netpol_from (k8s/services.yml)"}
   - {service: loki-homelab, plane: homelab, port: 3100, expect: refused, policy: netpol-baseline/builder.py:loki_homelab}
-  - {service: scrutiny, plane: homelab, port: 8080, expect: refused, policy: "scrutiny's netpol_from, pod label scrutiny-web"}
   - {service: karakeep-meilisearch, plane: homelab, port: 7700, expect: refused, policy: "karakeep's netpol_fences (k8s/services.yml)"}
   # Each Service maps port 80 to a NAMED target port, so rows dial 80 and name the pod port behind
   # it.

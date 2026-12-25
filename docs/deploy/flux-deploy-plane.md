@@ -1595,7 +1595,7 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   it. pihole's instance 2 gets its annotation in `pihole-deferred`, which waits on `pihole`,
   so a shared ConfigMap edit rolls instance 2 only after instance 1 is Ready.
 - **A builder opts a workload out with `NO_RESTART`.** The constant maps each workload name to
-  the reason a config change must not roll it, as Scrutiny's InfluxDB does. The renderer
+  the reason a config change must not roll it, as CoreDNS's does. The renderer
   refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret

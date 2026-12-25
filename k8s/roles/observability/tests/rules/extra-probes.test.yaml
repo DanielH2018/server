@@ -30,9 +30,9 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'probe_success{job="blackbox-extra", instance="https://scrutiny.local.example.com/api/health", service="scrutiny", module="http_2xx", page_tier="warning"}'
+      - series: 'probe_success{job="blackbox-extra", instance="https://email-rss.example.com/admin/login", service="email-to-rss", module="http_2xx", page_tier="warning"}'
         values: '1x2 0x10'
-      - series: 'up{job="blackbox-extra", instance="https://scrutiny.local.example.com/api/health", service="scrutiny", module="http_2xx", page_tier="warning"}'
+      - series: 'up{job="blackbox-extra", instance="https://email-rss.example.com/admin/login", service="email-to-rss", module="http_2xx", page_tier="warning"}'
         values: '1x12'
     alert_rule_test:
       - eval_time: 4m
@@ -43,15 +43,15 @@ tests:
         exp_alerts:
           - exp_labels:
               job: blackbox-extra
-              instance: https://scrutiny.local.example.com/api/health
-              service: scrutiny
+              instance: https://email-rss.example.com/admin/login
+              service: email-to-rss
               module: http_2xx
               page_tier: warning
               severity: warning
             exp_annotations:
-              summary: 'scrutiny: the probe is failing.'
+              summary: 'email-to-rss: the probe is failing.'
               description: >-
-                blackbox_exporter's http_2xx probe of https://scrutiny.local.example.com/api/health has failed for 2
+                blackbox_exporter's http_2xx probe of https://email-rss.example.com/admin/login has failed for 2
                 minutes. Read probe_http_status_code for this instance when the module is an http
                 one, then the workload's own log.
       - eval_time: 6m
@@ -90,31 +90,6 @@ tests:
       - eval_time: 6m
         alertname: ExtraProbeFailed
         exp_alerts: []
-
-  # The Pi's node_exporter scrape fails from minute 3. PiHostDown fires after its 2m hold.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="node-pi", instance="10.0.0.139:9100", origin="daniel-pi"}'
-        values: '1x2 0x10'
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: PiHostDown
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: PiHostDown
-        exp_alerts:
-          - exp_labels:
-              job: node-pi
-              instance: 10.0.0.139:9100
-              origin: daniel-pi
-              service: daniel-pi
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-pi: Prometheus cannot scrape node_exporter at 10.0.0.139:9100.'
-              description: >-
-                The node-pi scrape has failed for 2 minutes, so the Pi is off the network or its
-                node_exporter unit is down. Ping the host, then read the unit with `ssh daniel-pi
-                systemctl status node_exporter`.
 
   # The scheduler probe has its own rule: the generic warning rule skips its `own-rule` tier,
   # and the page waits 10m.

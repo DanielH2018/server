@@ -101,13 +101,13 @@ tests:
       - alertname: HostMemoryHigh
         eval_time: 10m
         exp_alerts: []
-  # HostMemoryAvailableLow. box has 6 GiB available for 15m and fires; server has 9 GiB and does not.
+  # HostMemoryAvailableLow. server has 6 GiB available for 15m and fires; box has the same and has no such rule.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '6442450944x15'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '9663676416x15'
+        values: '6442450944x15'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 5m
@@ -116,33 +116,33 @@ tests:
         eval_time: 12m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
+  # HostMemoryAvailableLow. server recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
   - interval: 1m
     input_series:
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '6442450944x15 10737418240x195'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 190m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
       - alertname: HostMemoryAvailableLow
         eval_time: 200m
@@ -592,33 +592,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the firmware reports undervoltage.'
               description: "The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell below its critical threshold, which corrupts SD cards and stalls USB devices. Check the power supply and cable. A clean reading later does not undo the damage."
-  # PiLoadHigh. Load 1.0 on two cores is 0.5 per core and silent; load 3.2 is 1.6 per core.
-  - interval: 1m
-    input_series:
-      - series: 'node_load5{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1.0x5 3.2x5'
-      - series: 'node_cpu_seconds_total{cpu="0", mode="idle", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x10'
-      - series: 'node_cpu_seconds_total{cpu="1", mode="idle", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x10'
-      - series: 'node_cpu_seconds_total{cpu="0", mode="user", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+1x10'
-    alert_rule_test:
-      - alertname: PiLoadHigh
-        eval_time: 4m
-        exp_alerts: []
-      - alertname: PiLoadHigh
-        eval_time: 8m
-        exp_alerts:
-          - exp_labels:
-              instance: daniel-pi
-              job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-pi: the 5-minute load is 1.60 per core.'
-              description: "daniel-pi has a 5-minute load average of 1.60 per core, over 1.5. Read `top` on the host for the process behind it."
   # PiMemoryLow. 100 MiB available is silent; 40 MiB is under the 50 MiB floor.
   - interval: 1m
     input_series:
@@ -927,9 +900,6 @@ tests:
         eval_time: 30m
         exp_alerts: []
       - alertname: PiUndervoltageMissing
-        eval_time: 30m
-        exp_alerts: []
-      - alertname: PiLoadHigh
         eval_time: 30m
         exp_alerts: []
       - alertname: PiMemoryLow

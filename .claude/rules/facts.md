@@ -25,7 +25,7 @@ keeps state between commits: each compares two trees, or a doc against the tree.
 | states a behaviour | a test whose body carries `# fact: <doc>#<heading>`, cited as a test node | the test run |
 | describes code | a symbol, YAML key or `DECIDED:` marker citation | the diff notice, when a PR moves the atom |
 | names a path, symbol or host | the backticked name | the lint, when it does not resolve or a branch removed it |
-| records history or a decision | a `**HISTORY —` paragraph, a `# DECIDED:` marker or an ADR | nothing: it cannot go stale |
+| records history or a decision | a `**HISTORY —` paragraph, a `# DECIDED:` marker or an ADR | nothing, so a marker keeps the choice and one reason, and its evidence goes in the commit message |
 | tells the reader what to do | the sentence itself | nothing: it cites nothing |
 
 Bind a sentence to its home when you write it. Prose that describes the tree and cites

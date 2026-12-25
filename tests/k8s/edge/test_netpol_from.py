@@ -4,7 +4,7 @@ Two templates render the same key. netpol-baseline's `callers` builder loops ove
 every entry carrying it, and a role that must carry its own fence (sonarr, radarr, prowlarr,
 qbittorrent, bazarr, headlamp) renders it from its own template while its entry sets `netpol_role_owned: true`.
 An entry whose pod label is not its own name names the label in `netpol_app`, and the fence
-selects that label and takes its name (scrutiny -> scrutiny-web). A sub-workload with no entry
+selects that label and takes its name. A sub-workload with no entry
 of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by the
 same template (freshrss -> freshrss-feed-cache), unless the item sets `role_owned: true` and
 its role renders it (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
@@ -43,8 +43,6 @@ KNOWN_FENCES = {
     "qbittorrent": "qbittorrent",
     "bazarr": "bazarr",
     "headlamp": "headlamp",
-    # Entry `scrutiny`, rendered under its `netpol_app`.
-    "scrutiny-web": "netpol-baseline",
     # A `netpol_fences` item on entry `freshrss`.
     "freshrss-feed-cache": "netpol-baseline",
     # `role_owned` `netpol_fences` items, each a backend its role's pod waits on.
@@ -67,7 +65,6 @@ def fence_name(entry: dict) -> str:
 VERIFY_CALLERS = frozenset(
     {
         "sonarr-verify",
-        "radarr-verify",
         "lidarr-verify",
         "prowlarr-verify",
         "qbittorrent-reach-probe",

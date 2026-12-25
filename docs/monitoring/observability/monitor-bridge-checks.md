@@ -57,7 +57,7 @@ checks each gate suppresses.
   day. `SONARR_API_KEY`/`RADARR_API_KEY` are independent: an empty one skips that app, and both
   empty disables the whole check (stays up), like `N8N_API_KEY`.
   An unreachable *arr API rides `ARR_FETCH_CONSECUTIVE` (3 cycles = 15 min). That DIVERGES from
-  `check_n8n`/`check_scrutiny`, which let the error bubble to `_evaluate` and page at once. The
+  `check_n8n`, which lets the error bubble to `_evaluate` and page at once. The
   *arrs are Deployments this same bridge watches rolling, so their API refuses connections every
   time k3s replaces the pod, and three of this monitor's DOWN episodes in the 30 days to
   2026-09-11 were a fetch error co-timed with a k3s Workload Health `radarr(1)` episode, one rollout
@@ -112,8 +112,8 @@ checks each gate suppresses.
   backoff. It is age-based, not consecutive-cycle, so it survives a bridge redeploy mid-outage.
   Empty `PROWLARR_API_KEY` disables the check (stays up). A null or unparseable `initialFailure`
   is skipped. An unreachable Prowlarr surfaces as `down` through `_evaluate` (the
-  `check_n8n`/`check_bazarr` convention, no grace). It pairs with Prowlarr set to
-  `includeHealthWarnings=false`, which keeps `onHealthIssue` as the instant all-down red backstop.
+  `check_n8n`/`check_bazarr` convention, no grace). The `ArrHealthFailing`
+  rule pages when every indexer is down.
   `PROWLARR_INDEXER_IGNORE` (comma-separated names, case-insensitive) drops chronically flaky
   public trackers from the offender list. It is set to `The Pirate Bay,1337x`, because their
   backends flap for hours and the remaining indexers cover the same searches. Pure
@@ -310,31 +310,6 @@ checks each gate suppresses.
   `homelab_domain_registration_expiry_days`, recomputed every cycle, and observability's
   `DomainRegistrationExpiringSoon` warns at 25 days, once Cloudflare's auto-renew at about 30 days is overdue, and `DomainRegistrationExpiring` pages at
   14. Gate: `wan_reachable`. An empty URL disables it, and it stays up.)
-- **`scrutiny`** (Scrutiny's web API `/api/summary` over `monitoring`: every
-  non-archived device must have a `collector_date` within 26 h **AND a passing `device_status`**
-  (0 = SMART self-assessment and Scrutiny's attribute thresholds both OK; non-zero decodes to
-  "SMART self-assessment FAILED" / "attribute threshold breached"). Freshness catches a silently
-  dead collector (cron-as-PID1, no usable healthcheck, so it only shows as aging data). The status
-  check catches a drive that goes SMART-FAILED or breaches a threshold while STILL reporting fresh
-  data. Nothing else alerts on that: Scrutiny writes to InfluxDB not Prometheus, and its own
-  Shoutrrr notifier is unconfigured, so this bridge check is the only drive-failure alert path.
-  Also `down` when Scrutiny lists no devices at all. When freshness and status are both down, one
-  result joins their messages, status first, and carries both sets of details, so a stale drive
-  never hides a failing one. `SCRUTINY_TEMP_MAX` (°C, default 0 = off) adds
-  an optional early warning temperature ceiling.
-  **A third arm watches NVMe endurance**: `percentage_used` against `SCRUTINY_WEAR_MAX` (default
-  80). Scrutiny ships that attribute with `thresh=100`, so its own evaluation cannot fold a breach
-  into `device_status` until the drive's rated write endurance is fully spent, while the wear
-  curve offers months of warning where `device_status` offers days. It is the one arm NOT served
-  by `/api/summary`, whose `smart` block carries `collector_date`, `temp` and `power_on_hours` but
-  no wear attributes. It costs one `/api/device/<wwn>/details` fetch per non-archived device per
-  cycle (~19 KB each, only `smart_results[0]` read), taken after freshness and status pass so a dead
-  collector costs no per-device calls. A device that reports no `percentage_used` is **unwatched,
-  not healthy**: the message names it, and says INERT when no device reports the field at all.
-  Missing must not page, because `percentage_used` is NVMe-only and a SATA disk added later
-  legitimately has none. Pure `scrutiny_freshness()`, `scrutiny_health()`,
-  `scrutiny_device_wear()` and `scrutiny_wear_verdict()` are unit-tested; those tests mock the
-  payload, so they prove the verdict logic and nothing about the endpoint path.)
 - **`ha_heartbeat`** (HA's REST API `/api/states/input_datetime.ha_heartbeat` over
   `apps`, Bearer `HA_TOKEN`. An HA `time_pattern:/1min` automation stamps that helper with
   `now()`, so its `last_changed` is fresh ONLY while HA's automation *scheduler* is executing.
@@ -450,13 +425,11 @@ checks each gate suppresses.
   `r2_usage` and `healthchecks_drift` left `startup_grace` to join this set: the two sets must
   stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
-- **`discord`** (GET-verifies **all three** Discord notification webhooks: Alertmanager's
-  `monitor_discord_webhook_url`; `discord_alert_webhook`, which delivers the
+- **`discord`** (GET-verifies **both** Discord notification webhooks: Alertmanager's
+  `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers the
   `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
-  marker greens even when the POST fails); and `arr_discord_webhook_url`, which
-  Sonarr/Radarr/Prowlarr POST their own onHealthIssue alerts to through in-app Discord Connect (the config lives in the
-  app DBs, and the Arr Queue check covers stuck downloads, not indexer or download-client
-  health). The GitOps/Renovate and *arr webhooks have no Alertmanager backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
+  marker greens even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
+  backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check
   stays green. No other monitor, not even the off-box UptimeRobot host dead-man, exercises this delivery
   hop. A webhook GET returns Discord's metadata (200) when valid and 404 once gone, and posts no
@@ -542,7 +515,7 @@ and cgroup pairs to the inventory, and
 selectors to the series the writer emits. The reasoning behind each rule (the `up == 1` start of
 every missing-data arm, the per-host copies, the `unless on ()` that lets mains loss outrank the
 UPS runway arms) is in `k8s/roles/observability/files/rules/hosts.yaml`.
-Pi Pressure (M6 batch B8) retired into `PiLoadHigh`, `PiMemoryLow`, `PiDiskFull`,
+Pi Pressure (M6 batch B8) retired into `PiMemoryLow`, `PiDiskFull`,
 `PiFilesystemReadOnly` and `PiMetricsMissing` in `hosts.yaml`. Its row,
 tile, check body, verdicts, `PI_*` keys and push token are gone, and the 14 hand-written Kuma
 probe tiles retired into the `extra-probes` group beside it. The read-only arm (#2668) has no

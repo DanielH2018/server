@@ -1,0 +1,30 @@
+{
+  "receiver": "discord",
+  "status": "firing",
+  "groupLabels": {"severity": "warning"},
+  "commonLabels": {"severity": "warning"},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager.observability:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {"alertname": "K8sDeploymentZeroAvailable", "deployment": "sonarr", "namespace": "homelab", "service": "sonarr", "severity": "warning"},
+      "annotations": {
+        "summary": "homelab/sonarr: the Deployment has no available replica.",
+        "description": "Read the pod's events and log."
+      },
+      "startsAt": "2026-11-15T03:30:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "status": "firing",
+      "labels": {"alertname": "K8sDeploymentReplicasUnavailable", "deployment": "radarr", "namespace": "homelab", "service": "radarr", "severity": "warning"},
+      "annotations": {
+        "summary": "homelab/radarr: the Deployment has unavailable replicas.",
+        "description": "radarr has had 1 unavailable replicas for 15 minutes."
+      },
+      "startsAt": "2026-11-15T03:35:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

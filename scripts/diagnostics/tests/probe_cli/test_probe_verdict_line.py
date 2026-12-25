@@ -115,7 +115,7 @@ def _alerts(*alertnames, url=""):
 
 @pytest.mark.parametrize(
     "firing, expected_rc",
-    [(("Watchdog",), OK), (("Watchdog", "PiHostDown"), FAILED)],
+    [(("Watchdog",), OK), (("Watchdog", "PiMemoryLow"), FAILED)],
 )
 def test_monitors_ends_with_its_verdict(monkeypatch, capsys, firing, expected_rc):
     def run(argv, *args, **kwargs):

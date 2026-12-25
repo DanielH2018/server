@@ -109,7 +109,7 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 ### `DiscordDeliveryFailing`
 
-One of the three Discord webhooks (Alertmanager, `gitops-deploy`, *arr) no longer
+One of the two Discord webhooks (Alertmanager, `gitops-deploy`) no longer
 resolves, or the Gmail SMTP backstop login failed.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
@@ -124,23 +124,10 @@ The registry's RDAP record dates the domain's expiry within the alert's threshol
 - A lapse takes down ACME renewal, every public route, the WireGuard endpoint name and the
   alert plane's own notifications.
 
-### `SmartHealthFailing`
-
-Scrutiny reports a drive whose collector data is older than 26 hours, whose SMART
-self-assessment or an attribute threshold failed, or whose NVMe wear passed 80%. Scrutiny's
-own notifier is unconfigured, so this is the only drive-failure page.
-
-- Read which drive and which leg: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-  scrutiny '`.
-- Stale collector data is the collector, not the drive: read the `scrutiny` collector's log.
-- A failed self-assessment or high wear means the drive needs replacing. Check the backups of
-  every volume on it first (`docs/recovery/longhorn-disaster-recovery.md`).
-
 ## Drive health
 
-`smartctl-exporter` reads each node's NVMe drive every 15 minutes. Every alert but
-`NvmeTemperatureHot` is `shadow`, so it pages nobody while Scrutiny's `SmartHealthFailing` does.
-Read them in Prometheus's `ALERTS` series.
+`smartctl-exporter` reads each node's NVMe drive every 15 minutes, and these are the only alerts
+on a failing drive.
 
 ### `DriveSmartFailed`
 
@@ -432,8 +419,8 @@ A host filesystem is over 90% full.
 
 ### `HostMemoryAvailableLow`
 
-`MemAvailable` on daniel-box or daniel-server stayed under 8 GiB for 10 minutes. The floor is
-a typical-day floor, and this alert is its check (`docs/claude/sessions/claude-code-rc-caps.md`).
+`MemAvailable` on daniel-server stayed under 8 GiB for 10 minutes. daniel-box has no such alert, by
+the operator's ruling (`docs/claude/sessions/claude-code-rc-caps.md`).
 The alert keeps firing for 3 hours after `MemAvailable` recovers, so one pressure incident
 that dips above and below the floor is one episode. Inside one incident the gaps between dips
 reach about 2.5 hours, and separate incidents are 7 hours or more apart. A resolved alert
@@ -444,9 +431,6 @@ therefore means the incident is over, not that memory came back for a moment.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
   is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
   `df -h -t tmpfs` for the mount that holds them.
-- On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
-  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
-  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 
 ### `K3sConfigRestartFailed`
 
@@ -470,7 +454,9 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   downstream log-error alerts from the same minute.
 - Read `journalctl -u k3s -p warning` on daniel-box around the start for the exit's cause, then
   `systemctl show k3s -p NRestarts`.
-- For an exit on a lost lease, read the `HostMemoryAvailableLow` section.
+- For an exit on a lost lease, read `free -h` and the top memory cgroups. Such an exit with
+  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
+  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves one hour after the start.
 
 ### `K3sConfigRestartMetricsAbsent`

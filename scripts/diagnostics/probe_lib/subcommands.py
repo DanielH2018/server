@@ -53,7 +53,6 @@ SUBCOMMANDS = (
     curl_pipeline.LOKI_LABELS,
     metrics.LOKI_QUERY,
     alerts.ALERTS,
-    curl_pipeline.SCRUTINY,
     longhorn.B2_LONGHORN,
     readonly_rbac.READONLY_RBAC,
     vip_placement.VIP_PLACEMENT,

@@ -3,8 +3,8 @@
 Split out of probe.py, which had grown to 697 lines. `plan()` turns parsed arguments into the
 command pipeline a streaming subcommand runs, and `stream_pipeline()` runs one. The
 subcommands that answer from an API instead never reach here — `probe.py`'s `main()` dispatches
-those through the `REGISTRY` in `probe_lib/subcommands.py`. The three subcommands that only
-stream, `loki-labels`, `scrutiny` and `cert`, are declared at the bottom of this module.
+those through the `REGISTRY` in `probe_lib/subcommands.py`. The two subcommands that only
+stream, `loki-labels` and `cert`, are declared at the bottom of this module.
 
 The runner is named `stream_pipeline`, not `run_pipeline` as it was in probe.py. Inside
 `probe_lib/` a module-level `run_*` means "this module backs a subcommand":
@@ -39,7 +39,6 @@ from diagnostics.probe_lib.core import (
     LOKI_STORES,
     loki_request_url,
     redact_log_secrets,
-    scrutiny_url,
     pick_loki_store,
 )
 from lib.obs_api import (
@@ -82,9 +81,6 @@ def plan(
                 resolve=pin,
             )
         ]
-    if cmd == "scrutiny":
-        base, pin = k8s_endpoint("scrutiny")
-        return [curl_argv(scrutiny_url(base), resolve=pin)]
     if cmd == "cert":
         host, _, port = ns.target.partition(":")
         port = int(port) if port else 443
@@ -180,9 +176,6 @@ LOKI_LABELS = Subcommand(
     summary="Loki label names",
     help="Loki label names",
     arguments=_loki_labels_arguments,
-)
-SCRUTINY = Subcommand(
-    name="scrutiny", summary="disk SMART summary", help="disk SMART summary"
 )
 CERT = Subcommand(
     name="cert",

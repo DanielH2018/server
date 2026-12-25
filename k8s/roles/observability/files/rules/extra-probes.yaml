@@ -51,18 +51,8 @@ groups:
             The scheduler's own health server answers 503, or does not answer at all. Read
             probe_http_status_code for this instance, then the airflow-scheduler pod's state
             and log in the homelab namespace.
-      - alert: PiHostDown
-        expr: up{job="node-pi"} == 0
-        for: 2m
-        labels:
-          severity: warning
-          service: daniel-pi
-        annotations:
-          summary: 'daniel-pi: Prometheus cannot scrape node_exporter at {{ $labels.instance }}.'
-          description: >-
-            The node-pi scrape has failed for 2 minutes, so the Pi is off the network or its
-            node_exporter unit is down. Ping the host, then read the unit with `ssh daniel-pi
-            systemctl status node_exporter`.
+      # DECIDED: no 2-minute alert for daniel-pi's own scrape (operator ruling, 2026-12-25). A Pi
+      # that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml.
       # This family's zero-series alert. A job dropped from prometheus.yml leaves every rule
       # above evaluating to nothing, and no other check watches these jobs, so this pages
       # without a shadow label.

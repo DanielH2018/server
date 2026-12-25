@@ -1,10 +1,7 @@
-"""radarr's manifests, and arr-notification's seed Job Flux runs in `radarr-verify`."""
+"""radarr's manifests."""
 
 from renderer.builders import edge, servarr
-from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 # Sized from measured boots: 21-31 s from pod start to Ready,
@@ -36,26 +33,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
         ],
         "service.yaml": [edge.default_service(ctx)],
-    }
-
-
-def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The Jobs of `radarr-verify`, which Flux applies once `radarr` is Ready.
-
-    The seed Job's spec carries a digest of radarr's Deployment, so every revision that rolls
-    radarr renames the Job and Flux runs it again.
-    """
-    return {
-        "notification.yaml": servarr.notification(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_scripts(
-                ctx, "files/seed_arr_notification.py", role="arr-notification"
-            ),
-            digest8([deployment(ctx)]),
-        ),
-        # No Role: the Job reads radarr's API over the pod network and execs into no pod.
-        "rbac.yaml": [verify_sa(ctx, "radarr-verify")],
     }
 
 

@@ -81,8 +81,8 @@ def check_arr_queue(
     Empty SONARR_API_KEY/RADARR_API_KEY independently skip that app (like the multi-webhook
     Discord check); both empty -> disabled (stays up), like check_n8n.
 
-    **An unreachable *arr API is caught HERE, and that diverges from check_n8n/check_scrutiny
-    on purpose.** Those let the error bubble to `_evaluate`, which renders it `down` with no
+    **An unreachable *arr API is caught HERE, and that diverges from check_n8n
+    on purpose.** That one lets the error bubble to `_evaluate`, which renders it `down` with no
     grace. The *arrs are different in one respect that matters: they are Deployments this same
     bridge watches rolling, so their API refuses connections every time k3s replaces the pod —
     a fetch error co-timed with a k3s Workload Health `radarr(1)` episode is a rollout being
@@ -282,9 +282,9 @@ def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
     caught here — it bubbles up and _evaluate renders it `down` with the error (the
     check_n8n/check_bazarr convention; the sustained-failure grace is about indexer flaps, not
     the bridge's own reach). check_arr_queue does not share it — its *arrs are Deployments
-    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages. The all-indexers-down red error stays with Prowlarr's own in-app
-    onHealthIssue notification, which arr-notification's seed declares and ArrNotificationsFailing
-    pages on when its sends fail — this owns the per-indexer sustained signal Prowlarr can't express.
+    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages.
+    The all-indexers-down red error pages through ArrHealthFailing; this owns the per-indexer
+    sustained signal Prowlarr can't express.
     """
     if not cfg.PROWLARR_API_KEY:
         return True, "prowlarr indexer monitoring disabled (no API key)"

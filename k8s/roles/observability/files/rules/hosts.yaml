@@ -83,22 +83,6 @@ groups:
         Read `free -h` and the top memory cgroups on the host.
   - alert: HostMemoryAvailableLow
     expr: |
-      node_memory_MemAvailable_bytes{origin="daniel-box"} < 8 * 1024 * 1024 * 1024
-    for: 10m
-    keep_firing_for: 180m
-    labels:
-      severity: warning
-      service: daniel-box
-    annotations:
-      summary: '{{ $labels.origin }}: {{ $value | humanize1024 }}B of memory is available.'
-      description: >-
-        {{ $labels.origin }} has had under 8 GiB of memory available for 10 minutes. The fleet's anon
-        memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on
-        the host.
-      runbook_url: >-
-        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  - alert: HostMemoryAvailableLow
-    expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
     for: 10m
     keep_firing_for: 180m
@@ -614,20 +598,6 @@ groups:
         The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell below its
         critical threshold, which corrupts SD cards and stalls USB devices. Check the power supply and
         cable. A clean reading later does not undo the damage.
-  - alert: PiLoadHigh
-    expr: |
-      node_load5{origin="daniel-pi"}
-      / on (origin, job, instance)
-        count by (origin, job, instance) (node_cpu_seconds_total{origin="daniel-pi", mode="idle"})
-      > 1.5
-    labels:
-      severity: warning
-      service: daniel-pi
-    annotations:
-      summary: 'daniel-pi: the 5-minute load is {{ $value | printf "%.2f" }} per core.'
-      description: >-
-        daniel-pi has a 5-minute load average of {{ $value | printf "%.2f" }} per core, over 1.5. Read
-        `top` on the host for the process behind it.
   - alert: PiMemoryLow
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-pi"} < 50 * 1048576

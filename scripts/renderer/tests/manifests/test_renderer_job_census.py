@@ -471,8 +471,7 @@ def test_the_live_bundle_passes_every_row(live_bundle):
     assert set(tags) | SHARED_KINDS <= bundle.keys()
     assert {"bento-pdf", "cluster-vars", "soak"} <= bundle.keys()
     assert any(doc["kind"] == "Job" for doc in bundle["soak"]), "the soak Job is gone"
-    # The arr-notification seed directories.
-    for verify in ("sonarr-verify", "radarr-verify", "lidarr-verify"):
+    for verify in ("sonarr-verify", "lidarr-verify", "prowlarr-verify"):
         assert any(doc["kind"] == "Job" for doc in bundle[verify]), (
             f"{verify} has no Job"
         )

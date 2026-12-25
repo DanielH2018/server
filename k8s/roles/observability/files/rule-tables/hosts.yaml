@@ -5,8 +5,7 @@
 #
 # HostDiskFull and the five UPS rules are critical, so Discord and email; the rest are
 # warnings, so Discord alone.
-# PiLoadHigh, PiMemoryLow, PiDiskFull, PiFilesystemReadOnly and PiMetricsMissing are the Pi's
-# pressure rules.
+# PiMemoryLow, PiDiskFull, PiFilesystemReadOnly and PiMetricsMissing are the Pi's pressure rules.
 # PiUndervoltage and PiUndervoltageMissing are check_host_temp's.
 #
 # ONE COPY PER HOST. `service` must be a literal (scripts/validate/alert_conventions.py), and a
@@ -100,11 +99,11 @@ groups:
           description: >-
             {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills
             are ContainerOOMKilled's. Read `free -h` and the top memory cgroups on the host.
-      # DECIDED: the 8 GiB MemAvailable floor is a typical-day floor, and this alert is its check
-      # (operator ruling, 2026-11-22). HostMemoryHigh fires near 2.8 GiB available on daniel-box,
-      # so a dip under the floor went unseen.
+      # DECIDED: no low-memory alert on daniel-box (operator ruling, 2026-12-25). Its 8 GiB floor
+      # is a typical-day floor that a busy day breaks with nothing to act on. HostOutOfMemoryKill,
+      # ContainerOOMKilled and the Claude cgroup rules report a shortage that stopped something.
       - alert: HostMemoryAvailableLow
-        hosts: {job: node}
+        hosts: [daniel-server]
         expr: |
           node_memory_MemAvailable_bytes{origin="${host}"} < 8 * 1024 * 1024 * 1024
         for: 10m
@@ -483,22 +482,8 @@ groups:
             The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell
             below its critical threshold, which corrupts SD cards and stalls USB devices. Check the
             power supply and cable. A clean reading later does not undo the damage.
-      # DECIDED: load5 over 1.5 per core, the bridge's value kept as is.
-      - alert: PiLoadHigh
-        hosts: [daniel-pi]
-        expr: |
-          node_load5{origin="${host}"}
-          / on (origin, job, instance)
-            count by (origin, job, instance) (node_cpu_seconds_total{origin="${host}", mode="idle"})
-          > 1.5
-        labels:
-          severity: warning
-          service: ${host}
-        annotations:
-          summary: '${host}: the 5-minute load is {{ $value | printf "%.2f" }} per core.'
-          description: >-
-            ${host} has a 5-minute load average of {{ $value | printf "%.2f" }} per core, over
-            1.5. Read `top` on the host for the process behind it.
+      # DECIDED: no load alert on daniel-pi (operator ruling, 2026-12-25). Its load rises during
+      # its own scheduled jobs and leaves nothing to act on.
       # Available memory under 50 MB.
       # DECIDED: 50 MB available, the bridge's value kept as is.
       - alert: PiMemoryLow

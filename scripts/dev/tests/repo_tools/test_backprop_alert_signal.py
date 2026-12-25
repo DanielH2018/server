@@ -136,11 +136,6 @@ def test_an_override_raises_an_alerts_budget_on_its_service_only(monkeypatch):
     assert [(g.scope, g.budget) for g in gaps] == [("server", 5)]
 
 
-def test_daniel_box_memory_floor_breaches_on_every_day_are_not_a_gap():
-    daily = _cleared("HostMemoryAvailableLow", 7, service="daniel-box")
-    assert alert_signal.find_gaps(daily, NOW, STEP) == []
-
-
 def test_an_override_for_an_alert_no_rule_declares_is_flagged():
     texts = {"a.yaml": "  - alert: FooDown\n"}
     overrides = {

@@ -167,9 +167,6 @@ SKIP_ROLES = {
     # Applies one Longhorn Snapshot CR per claim, which the renderer builds
     # (`scripts/renderer/tests/bundle/test_renderer_snapshot.py`).
     "volume-snapshot",
-    # declares sonarr's/radarr's Discord Connect notification over the app's own API — a row in
-    # the app's database, which no manifest can express
-    "arr-notification",
     # Holds the defaults of every image build. The renderer writes each build's context
     # (`scripts/renderer/builders/image_context.py:context_data`).
     "image-builder",

@@ -38,15 +38,13 @@
    A warning that holds by design carries escalate="false" and repeats daily.
    `pace` holds the ordinary warnings of a flapping subject to one message per interval after
    the first, and `warning_group_by` groups them. A critical takes neither.
-   A new group of warnings waits `warning_wait` before its first message, so a warning that
-   clears inside it posts nothing. A critical inherits the root `group_wait`. #}
-{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none, warning_wait="15m") %}
+   A new group of warnings waits 15 minutes before its first message, so a warning that clears
+   inside it posts nothing. A critical inherits the `group_wait` of the route that nests it. #}
+{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none) %}
 - matchers: ['severity="warning"', 'escalate="false"']
   receiver: discord
   repeat_interval: 24h
-{%   if warning_wait %}
-  group_wait: {{ warning_wait }}
-{%   endif %}
+  group_wait: 15m
   mute_time_intervals: [{{ mute | join(", ") }}]
 - matchers: ['severity="critical"']
   receiver: discord
@@ -57,9 +55,7 @@
   mute_time_intervals: [{{ mute | join(", ") }}]
 - receiver: discord
   mute_time_intervals: [{{ mute | join(", ") }}]
-{%   if warning_wait %}
-  group_wait: {{ warning_wait }}
-{%   endif %}
+  group_wait: 15m
 {%   if warning_group_by %}
   group_by: [{{ warning_group_by | join(", ") }}]
 {%   endif %}
@@ -127,19 +123,31 @@ route:
         {{ paging_routes() | indent(8) }}
     # daniel-pi's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
     # the `pi-kernel-upgrade` mute. One fault on it fires several of its warnings, so they share
-    # one message. PiHostDown keeps its own, so the first notice of a dead Pi never waits.
+    # one message.
     - matchers: ['service="daniel-pi"']
       group_by: [alertname]
       routes:
-        - matchers: ['alertname="PiHostDown"']
-          routes:
-            {{ paging_routes(pi_mutes, pace=pi_pace, warning_wait=none) | indent(12) }}
         {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
     # An edge or DNS fault fails many probes at once, so one message lists every service.
     - matchers: ['alertname="IngressProbeFailed"']
       group_by: [alertname]
       routes:
         {{ paging_routes() | indent(8) }}
+    # A probe that recovers within this wait posts nothing. The wait sits here and not in the
+    # rule's `for:`, because the deploy soak takes its length from the longest such `for:`.
+    - matchers: ['alertname="IngressProbeFailedCritical"']
+      group_wait: 2m30s
+      routes:
+        {{ paging_routes() | indent(8) }}
+    # A node or storage fault breaks many workloads at once, and one broken workload fires several
+    # of these, so they share one message.
+    - matchers: ['alertname=~"ContainerRestartLoop|K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']
+      routes:
+        {{ paging_routes(warning_group_by=["severity"]) | indent(8) }}
+    # One stalled Kustomization holds back the ones that depend on it, and they clear one by one.
+    - matchers: ['alertname="FluxNotReady"']
+      routes:
+        {{ paging_routes(pace="30m") | indent(8) }}
     # A host-plane rule carries its host as `service`, so grouping without it sends one fault on
     # every host as one message. CheckFailed and CheckNotReporting cover every host check, so
     # `check` gives each check a message of its own.

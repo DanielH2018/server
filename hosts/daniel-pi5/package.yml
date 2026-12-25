@@ -4,18 +4,16 @@
 # package marks k3s-agent.service `windowed`, so reconcile never restarts it, and a change goes
 # live at the weekly reboot. The settings that differ are in vars.yml beside this file.
 #
-# DECIDED: the host's own node exporter, not the cluster's DaemonSet (2026-12-25). A DaemonSet pod
-# on a Pi that is down never becomes ready, and that fails the deploy that rolled it. The
-# DaemonSet's rules also expect the /boot and /boot/efi mounts, which a Pi lacks.
-#
-# DECIDED: no `k3s-gates`, and no entry in `NODES` in hosts/lib/k3s_gates.py (2026-12-25). A Pi
-# that is down would hold back every k3s upgrade. The operator upgrades its k3s after each bump,
-# and K3sNodeVersionSkew reports a node left behind.
-#
 # Not listed, because each needs something this host lacks: `postfix` (its main.cf),
 # `loki-route-witness` (an address in the route's ClientIP set) and `aide-scan` (whole-root reads
 # of an SD card).
 description: daniel-pi5's homelab host package
+# DECIDED: the host's own node exporter, not the cluster's DaemonSet (2026-12-25). A DaemonSet pod
+# on a Pi that is down never becomes ready, and that fails the deploy that rolled it. The
+# DaemonSet's rules also expect the /boot and /boot/efi mounts, which a Pi lacks.
+# DECIDED: no `k3s-gates`, and no entry in `NODES` in hosts/lib/k3s_gates.py (2026-12-25). A Pi
+# that is down would hold back every k3s upgrade. The operator upgrades its k3s after each bump,
+# and K3sNodeVersionSkew reports a node left behind.
 components: [reconcile, updater-poll, secrets-unit, sops, check-lib, unattended-upgrades, sshd, host-tuning, host-hardening, rsyslog-filter, integrity-scans, host-maintenance, ssh-firewall, k3s-agent, k3s-apparmor, pi-node-exporter, sd-card-health]
 units:
   k3s-agent.service: {policy: windowed}

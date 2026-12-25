@@ -61,7 +61,7 @@ CRITICAL_RECEIVERS = ["discord", "email"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        26,
+        25,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -70,13 +70,12 @@ ROUTED = [
             "BridgeCheckStale",
             "B2Unreachable",
             "B2FreeTierHeadroomLow",
-            "SmartHealthFailing",
             "DomainRegistrationExpiring",
         },
     ),
     ("container-checks.yaml", 4, set()),
     ("edge.yaml", 7, {"CertExpiringSoon"}),
-    ("extra-probes.yaml", 5, {"ExtraProbeFailedCritical"}),
+    ("extra-probes.yaml", 4, {"ExtraProbeFailedCritical"}),
     ("flux.yaml", 5, {"FluxControllerDown"}),
     (
         "host-checks.yaml",
@@ -92,7 +91,7 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        47,
+        45,
         {
             "HostDiskFull",
             "UPSOnBattery",
@@ -115,6 +114,16 @@ ROUTED = [
     ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
     ("scrape-targets.yaml", 51, set()),
+    (
+        "smart.yaml",
+        8,
+        {
+            "DriveSmartFailed",
+            "DriveCriticalWarning",
+            "DriveMediaErrors",
+            "DriveSpareLow",
+        },
+    ),
     (
         "storage.yaml",
         11,
@@ -226,7 +235,7 @@ EXPECTED_CHECKS = {
 PAGING = {
     "warning": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "warning",
             "service": "valheim",
         },
@@ -234,7 +243,7 @@ PAGING = {
     ),
     "critical": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "critical",
             "service": "valheim",
         },
@@ -291,7 +300,6 @@ DEPLOY_HOLD, _ = PAGING["deploy-hold-active"]
 SHADOW = {
     **rule_sets("host-checks.yaml", shadow=True),
     **loki_sets(shadow=True),
-    **rule_sets("smart.yaml", shadow=True),
 }
 WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observability"}
 
