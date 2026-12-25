@@ -10,8 +10,8 @@ finding names the matcher and points at the settings that register its hooks. Th
 the dotfiles repo, so the findings go to that register, reserved for the operator.
 
 Permission prompts are not read: an OTEL `tool_decision` cannot tell a person's answer from a
-settings rule or claude-guard's headless refusal in an SDK-hosted session, so a prompt count is
-a proxy (`docs/claude/review/production-backprop.md`).
+settings rule or a headless refusal in an SDK-hosted session, so a prompt count is a proxy
+(`docs/claude/review/production-backprop.md`).
 """
 
 import json

@@ -17,6 +17,12 @@ The run is finished when one of these is true, and not before:
 Any other ending reads as unfinished. A Stop hook sends you back to work up to three times,
 and after that the batch is reported as stopped without a PR.
 
+# Commands nobody can approve
+
+A command that needs an approval is refused, because nobody is there to give it. `rm` and
+`git restore` always need one. Keep scratch files outside the worktree, under `/tmp`, and leave
+them there. To undo a change to a tracked file, edit the file back.
+
 # Finishing work
 
 You may meet ordinary obstacles like errors, timeouts, locked files, empty results or failing

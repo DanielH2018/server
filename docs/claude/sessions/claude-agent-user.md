@@ -464,8 +464,7 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   with `restrict` and a `from=` pin to daniel-box's address, so a copy of the key logs in from
   no other host. The host carries that key's public half as `claude_agent_peer_public_key`.
   `claude_code_agent_dotfiles`, true by default, gives the agent the operator's dotfiles.
-  A batch needs them: every headless launch names claude-guard's prompt server, and refuses to
-  start when the agent has no `claude-guard` shim (#6117).
+  A batch needs them: they hold the settings and the claude-guard hook that bound it.
 - **daniel-box.** `claude-agent-home` generates the agent's peer key once, as the agent, at
   `claude_agent_ssh_key_path`, and `claude-agent-setup` renders `~/.ssh/config` with one stanza per peer whose switch
   is on: `User claude`, the peer's `server_ip`, `IdentitiesOnly yes` and
