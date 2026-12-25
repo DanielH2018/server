@@ -184,6 +184,7 @@ observability_dashboard_folders:
   Apps:
     - exportarr-arr-stack.json
     - home-assistant-overview.json
+    - media-downloads.json
     - qui-overview.json
     - speedtest-tracker.json
     - valheim-player-stats.json
@@ -202,6 +203,7 @@ observability_dashboard_folders:
   Networking:
     - traefik-custom.json
   Security:
+    - crowdsec-bans.json
     - crowdsec-details-per-machine.json
     - crowdsec-overview.json
     - lapi-metrics.json
@@ -289,10 +291,8 @@ observability_rule_groups:
 # missing here.
 # scripts/renderer/tests/host/test_renderer_host_update_limits.py fails a limit shorter than the
 # longest gap between two of the host's updater fires plus the updater's TimeoutStartSec, read
-# from the rendered timer and its drop-in. A host that ships homelab-docker-engine.timer also
-# needs the gap that the engine run's mask opens: the run can hold the updater masked for its
-# whole TimeoutStartSec. daniel-pi runs H3.13's daily drop-in, which fires at 03:05 after
-# the 00:30 engine run ends, so its limit covers one day plus one updater run. daniel-box and
+# from the rendered timer and its drop-in. daniel-pi runs H3.13's daily drop-in, which fires at
+# 03:05, so its limit covers one day plus one updater run. daniel-box and
 # daniel-server ship no drop-in, so the shared 5-minute schedule needs 3360s: 5 minutes, 60s of
 # randomized delay and the 50-minute timeout. Their 3600s adds 4 minutes over that.
 observability_expected_hosts:

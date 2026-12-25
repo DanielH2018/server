@@ -81,7 +81,6 @@ LISTED = {
     "pi-audit-health": Listed(PI, 900, own_rule="PiAuditFailed"),
     "pi-journal-warnings-health": Listed(PI, 900),
     "pi-power-wake": Listed(PI, 900, own_rule="PiPowerWakeFailed"),
-    "pi-recovery-health": Listed(PI, 900),
     "pi-sd-health": Listed(PI, 900, "critical"),
     "pi-watchdog-health": Listed(PI, 900, own_rule="PiWatchdogFailed"),
     "pi-wireguard": Listed(PI, 900, own_rule="PiWireguardFailed"),

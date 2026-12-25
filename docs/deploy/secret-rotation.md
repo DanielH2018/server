@@ -370,18 +370,6 @@ Examples:
   that one small Secret, and Flux applies it once the change lands. Delete the old key in the
   console only after HA has restarted on the new one. `google_assistant_project_id` changes
   only with a new Google project.
-- `pi_peer_backup_ssh_key`: generate a new ed25519 keypair, give the private half to
-  `secret.py set` on its stdin, and commit the public half over
-  `hosts/components/pi-peer-backup-target/pi-peer-backup.pub` and into the `line:` of that
-  component's `component.yml`, which `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` and
-  `tests/services/pi_peer_backup/test_pi_peer_backup_forced_command.py` hold equal. The private key is
-  multi-line, so it has a Secret of its own, `pi-peer-backup-ssh-key`, rendered from
-  `k8s/roles/pi-peer-backup/builder.py:ssh_key_secret`, which `promote` applies once the change
-  merges. The public half reaches the
-  Pi as a new `homelab-daniel-pi` version: the reconcile line arm replaces the line anchored on
-  the key comment `pi-peer-backup-cronjob` in the Pi user's `authorized_keys` and never
-  removes a line, so the old key is gone as soon as the new version installs. The nightly run
-  after the install is the proof.
 - The machine keys, the `ubuntu` user's `id_ed25519` on daniel-box and on daniel-server, are
   not in SOPS. To rotate one, generate the new keypair on its node and commit the public half
   as that node's `ssh_machine_key` in `hosts/<node>/vars.yml`. Each host the key logs in to
@@ -521,8 +509,7 @@ shows:
       A rotation re-sets that secret too, with `gh secret set DEPLOY_DISCORD_WEBHOOK -R
       DanielH2018/server` reading the new value from stdin (**operator-only**). A stale copy
       fails the next stateful hold's post red, with the hold already written.
-    - A host reads some of them too, such as `monitor_discord_webhook_url`, which autoheal on
-      `daniel-pi` reads through the package's Compose env file. *Rotating a value the cluster
+    - A host reads some of them too: `secret_rotation.py consumers <name>` names it. *Rotating a value the cluster
       reads*, above, has the step for a host, and the host installs the new value when its
       package's next version lands.
 - `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its

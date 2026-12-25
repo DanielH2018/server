@@ -1,8 +1,8 @@
 """The Healthchecks.io console against the deadman doc's schedules and graces.
 
-`healthchecks_verdict` is pure. The flagged cases are two real drifts:
-`pi-peer-backup` carrying `30 23 * * *` after its CronJob moved to `0 23`, and
-`longhorn-backup-health` set up as a daily Cron check instead of Simple 10m/20m. The console
+`healthchecks_verdict` is pure. The flagged cases follow two real
+drifts: a Cron check that kept its old schedule after its cron moved, and `longhorn-backup-health`
+set up as a daily Cron check instead of Simple 10m/20m. The console
 is read through the `src` argument and the cache is a parameter of `check_healthchecks_drift`, so
 nothing here patches the module.
 """
@@ -21,11 +21,11 @@ EXPECTED = (
     {"slug": "longhorn-backup-health", "kind": "simple", "timeout": 600, "grace": 1200},
     {"slug": "daniel-box-disk-health", "kind": "simple", "timeout": 600, "grace": 1500},
     {
-        "slug": "pi-peer-backup",
+        "slug": "etcd-snapshot-offbox",
         "kind": "cron",
-        "schedule": "0 23 * * *",
-        "tz": "America/Chicago",
-        "grace": 7200,
+        "schedule": "45 2 * * *",
+        "tz": "UTC",
+        "grace": 3600,
     },
 )
 
@@ -39,11 +39,11 @@ CONSOLE = [
     },
     {"name": "Disk", "slug": "daniel-box-disk-health", "timeout": 600, "grace": 1500},
     {
-        "name": "Pi peer backup",
-        "slug": "pi-peer-backup",
-        "schedule": "0 23 * * *",
-        "tz": "America/Chicago",
-        "grace": 7200,
+        "name": "etcd snapshot off-box",
+        "slug": "etcd-snapshot-offbox",
+        "schedule": "45 2 * * *",
+        "tz": "UTC",
+        "grace": 3600,
     },
 ]
 
@@ -72,12 +72,12 @@ def test_the_reconciled_console_is_clean():
     assert "matches the doc (3 checks)" in msg
 
 
-def test_pi_peer_backup_on_the_old_cron_is_flagged():
+def test_a_check_on_its_old_cron_is_flagged():
     ok, msg = hc.healthchecks_verdict(
-        _with("pi-peer-backup", schedule="30 23 * * *"), list(EXPECTED)
+        _with("etcd-snapshot-offbox", schedule="15 3 * * *"), list(EXPECTED)
     )
     assert not ok
-    assert "pi-peer-backup: schedule `30 23 * * *`, expected `0 23 * * *`" in msg
+    assert "etcd-snapshot-offbox: schedule `15 3 * * *`, expected `45 2 * * *`" in msg
 
 
 def test_a_changed_grace_is_flagged_naming_the_slug():
@@ -111,9 +111,11 @@ def test_a_simple_check_turned_cron_is_flagged():
 
 
 def test_a_cron_check_in_the_wrong_timezone_is_flagged():
-    ok, msg = hc.healthchecks_verdict(_with("pi-peer-backup", tz="UTC"), list(EXPECTED))
+    ok, msg = hc.healthchecks_verdict(
+        _with("etcd-snapshot-offbox", tz="America/Chicago"), list(EXPECTED)
+    )
     assert not ok
-    assert "pi-peer-backup: tz UTC, expected America/Chicago" in msg
+    assert "etcd-snapshot-offbox: tz America/Chicago, expected UTC" in msg
 
 
 def test_a_documented_check_missing_from_the_console_is_flagged():

@@ -65,8 +65,9 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **`n8n-runners` executes arbitrary workflow code** — the resource cap on it is the main DoS
   guard. It reaches the broker at `n8n:5679` over the pod network, using
   `n8n_runner_auth_token` behind the `n8n-broker` NetworkPolicy.
-- **`/webhook/` bypasses Authelia** (public webhooks) via a dedicated higher-priority Traefik
-  router. `/webhook-test/` is intentionally NOT exposed (dev-only).
+- **Every n8n route carries Authelia, `/webhook/` included.** FreshRSS reads its feeds from n8n
+  through the feed-cache inside the cluster (`k8s/roles/freshrss/CLAUDE.md`). A webhook that an
+  outside service calls needs `bridge_bypass_prefixes` on the entry in `k8s/services.yml`.
 - Update both images by merging a change to their build inputs. The
   runners image `COPY`s exactly one file, `n8n-task-runners.json.j2`, staged via
   the `image_builder_context` of its `image_builder_builds` entry; the context key must match the `COPY` path exactly.

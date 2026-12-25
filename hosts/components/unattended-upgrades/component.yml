@@ -7,9 +7,9 @@
 # `unattended_upgrades_origins_patterns` in hosts/vars.yml.
 #
 # The list holds the release's regular updates pocket, so no Ubuntu update waits for a hand run.
-# Docker's origin stays out, and the engine packages are held besides. The homelab origin stays out, because the updater is the one path that
-# moves those packages. hosts/tests/host_config/test_unattended_origins_pattern.py holds both origins
-# against each host's rendered drop-in. A package with an edited conffile upgrades only where the
+# The homelab origin stays out, because the updater is the one path that moves those packages.
+# hosts/tests/host_config/test_unattended_origins_pattern.py holds the list against each host's
+# rendered drop-in. A package with an edited conffile upgrades only where the
 # `host-hardening` component sets `--force-confold`, so a host waits for that component's row.
 #
 # After a change, `apt-config dump` must still list -security under Allowed-Origins and the extras

@@ -480,9 +480,7 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   a `land.sh` run as `claude` on daniel-box
   (`scripts/dev/tests/fanout_review/test_fanout_operator_hold.py::test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not`,
   `hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
-- **The Pi** gets no agent user. Its one `probe.py` ssh path needs the `docker` group, which
-  is root-equivalent and returns every container's environment, so a no-sudo login there
-  unlocks nothing.
+- **The Pi** gets no agent user.
   [The delivery history](../../archive/claude-agent-user-delivery.md#peer-users-were-dropped)
   has the ruling.
 

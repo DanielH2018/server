@@ -72,9 +72,9 @@ DEADLINE_S={{ checks["pi-sd-health"].deadline_s }}
 write_check_textfile pi-sd-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 
-# Durable record of this cycle, which Loki keeps beside the other hosts' verdict lines. The full
-# reasoning — why a file and not `logger`, and why the timestamp format is load-bearing —
-# is in pi-recovery-health.sh.j2, which emits the same shape under its own tag.
+# Durable record of this cycle, which Loki keeps beside the other hosts' verdict lines. A file, not
+# `logger`: only warning-and-above journal lines ship, and homelab-log-forwarder tails this path.
+# The shape is load-bearing: _SYSLOG_LINE_RE wants two whitespace-free tokens before the tag.
 #
 # A failing SD card is the one signal on this host where the history matters more than the
 # current state: `errors_count` only ever climbs, so knowing WHEN it first moved is the whole

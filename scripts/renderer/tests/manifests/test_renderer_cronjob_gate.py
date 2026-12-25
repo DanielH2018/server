@@ -1,7 +1,7 @@
 """A CronJob's gate Job in `<tag>-verify`, copied from its `jobTemplate`.
 
-The fixture renders pi-peer-backup, the real role whose gate the plan converted first, through
-the real CLI as `owner: flux`, from a copy of its role tree. The copy's defaults drop the live
+The fixture renders configarr, whose CronJob shares the tag's name, through the real CLI from a
+copy of its role tree. The copy's defaults drop the live
 `flux_cronjob_gates` and append the opt-in a test names, so a test can render the role with and
 without it.
 
@@ -9,7 +9,6 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_cronjob_gate.p
 """
 
 import copy
-import fnmatch
 import json
 import re
 import shutil
@@ -37,13 +36,12 @@ from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.ordering import Ordering, verify_timeout
 
-TAG = "pi-peer-backup"
+TAG = "configarr"
 VERIFY = f"{TAG}-verify"
 GATE_FILE = f"{TAG}-deploy-gate.yaml"
-PULL_SCRIPT = K8S_ROLES / TAG / "files" / "pull-pi-peers.sh"
 OPT_IN = f"\nflux_cronjob_gates:\n  {TAG}:\n    kind: verify\n"
 # The census rows a gate Job copied from a CronJob meets. It skips `delivery` and `helper`,
-# which read a mounted script, because it runs pi-peer-backup's own image.
+# which read a mounted script, because configarr runs its own image.
 GATE_ROWS = ("kind", "ttl", "name", "backoff", "rerun-safe")
 
 
@@ -111,8 +109,6 @@ def test_a_verify_gate_is_the_cronjobs_job_template_named_by_its_spec(rendered):
     assert job["metadata"]["namespace"] == cronjob["metadata"]["namespace"]
     assert job["metadata"]["annotations"] == {"homelab/job-kind": "verify"}
     assert "ttlSecondsAfterFinished" not in job["spec"]
-    # The CronJob's own value is 1; a verify gate must fail rather than pass on a retry.
-    assert job["spec"]["backoffLimit"] == 0
     assert (
         job["spec"]["template"]["metadata"]["labels"] == template["metadata"]["labels"]
     )
@@ -128,8 +124,8 @@ def test_the_gate_embeds_the_roles_digest8_so_each_revision_renames_it(rendered)
 def test_the_verify_kustomization_outlasts_the_gates_deadline(rendered):
     docs = {d["metadata"]["name"]: d for d in _docs(rendered / "flux" / f"{TAG}.yaml")}
     deadline = _gate(rendered)["spec"]["activeDeadlineSeconds"]
-    assert deadline == 600
-    assert docs[VERIFY]["spec"]["timeout"] == "660s"
+    assert deadline == 300
+    assert docs[VERIFY]["spec"]["timeout"] == "600s"
     assert docs[TAG]["spec"]["timeout"] == "600s"
     assert [e["name"] for e in docs[VERIFY]["spec"]["dependsOn"]] == [TAG]
 
@@ -174,32 +170,12 @@ def test_check_bundle_refuses_the_verify_directory_of_a_role_without_the_opt_in(
     rendered, tmp_path, capsys
 ):
     assert report(rendered, [TAG], roles=_roles(tmp_path, defaults="")) != OK
-    assert "pi-peer-backup-verify" in capsys.readouterr().err
+    assert VERIFY in capsys.readouterr().err
 
 
 def test_check_bundle_accepts_the_verify_directory_of_the_live_role(rendered):
     """The green half: the live role opts its CronJob in, so the census grants `-verify`."""
     assert report(rendered, [TAG]) == OK
-
-
-def _hostname_glob() -> str:
-    """The `HOSTNAME` pattern `pull-pi-peers.sh` reads a gate run by, as an fnmatch glob."""
-    match = re.search(
-        r'\[\[ "\$\{HOSTNAME:-\}" == ([^ ]+) \]\] && GATE_RUN=1',
-        PULL_SCRIPT.read_text(),
-    )
-    assert match, f"{PULL_SCRIPT} no longer reads a gate run from HOSTNAME"
-    return match.group(1)
-
-
-def test_pull_pi_peers_reads_the_gates_pods_as_a_gate_run(rendered):
-    pod = f"{_gate(rendered)['metadata']['name']}-x7k2q"
-    assert fnmatch.fnmatchcase(pod, _hostname_glob())
-
-
-def test_pull_pi_peers_reads_a_gate_named_without_deploy_as_a_scheduled_run(rendered):
-    digest8 = job_spec_digest8(_gate(rendered))
-    assert not fnmatch.fnmatchcase(f"{TAG}-gate-{digest8}-x7k2q", _hostname_glob())
 
 
 def test_a_role_without_the_opt_in_renders_no_verify_directory(tmp_path):
@@ -240,6 +216,11 @@ def test_a_mutation_gate_keeps_its_backoff_and_names_its_rerun_test():
     assert "ttlSecondsAfterFinished" not in job["spec"]
     # The copy is a deep one: the CronJob Flux applies keeps its own TTL.
     assert CRONJOB["spec"]["jobTemplate"]["spec"]["ttlSecondsAfterFinished"] == 86400
+
+
+def test_a_verify_gate_fails_rather_than_retrying():
+    job = gate_job(K8sObject.from_item(CRONJOB), "abcd1234", {"kind": "verify"})
+    assert job["spec"]["backoffLimit"] == 0
 
 
 def test_a_new_role_revision_renames_the_gate():

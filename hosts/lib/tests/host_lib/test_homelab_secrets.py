@@ -243,26 +243,9 @@ def test_the_script_runs_under_the_hosts_python3():
     assert SCRIPT.stat().st_mode & 0o111
 
 
-ENV_TEMPLATE = "A='${a}'\nB='${b}'\n"
-
-
-@pytest.mark.parametrize(
-    "bad",
-    ["it's", "'", "line1\nline2", "trailing\n", "cr\rhere"],
-    ids=["inner-quote", "lone-quote", "newline", "trailing-newline", "carriage-return"],
-)
-def test_a_dotenv_output_refuses_a_value_with_a_quote_or_line_break(host, bad, capsys):
-    host.decrypts_to(a=bad, b="fine")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="dotenv")
-    host.output("plain.env", "${b}", keys=["b"])
-
-    assert host.run() == 1
-
-    assert not host.path("/run/homelab-secrets/compose.env").exists()
-    assert host.read("/run/homelab-secrets/plain.env") == "fine"
-    err = capsys.readouterr().err
-    assert "the value of a holds a quote or a line break" in err
-    assert bad.strip() not in err
+JSON_TEMPLATE = '{"username": "agent", "password": "${a}"}\n'
+# A placeholder outside a string: only a value that is itself valid JSON makes the file parse.
+BARE_TEMPLATE = '{"port": ${a}}\n'
 
 
 def test_a_failure_reaches_the_journal_at_err_priority(host, tmp_path, monkeypatch):
@@ -271,8 +254,8 @@ def test_a_failure_reaches_the_journal_at_err_priority(host, tmp_path, monkeypat
     journal.touch()
     st = journal.stat()
     monkeypatch.setenv("JOURNAL_STREAM", f"{st.st_dev}:{st.st_ino}")
-    host.decrypts_to(a="it's", b="fine")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="dotenv")
+    host.decrypts_to(a="not a number")
+    host.output("app.json", BARE_TEMPLATE, keys=["a"], format="json")
     with open(journal, "w") as err:
         monkeypatch.setattr(sys, "stderr", err)
         assert host.run() == 1
@@ -282,50 +265,31 @@ def test_a_failure_reaches_the_journal_at_err_priority(host, tmp_path, monkeypat
     )
 
 
-def test_a_dotenv_output_renders_a_value_with_no_quote_or_line_break(host):
-    value = 'p@ss "w0rd" $x #y \\ {z} `t`'
-    host.decrypts_to(a=value, b="fine")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="dotenv")
-
-    assert host.run() == 0
-    assert host.read("/run/homelab-secrets/compose.env") == f"A='{value}'\nB='fine'\n"
-
-
-def test_an_output_with_no_format_renders_the_same_values_unchecked(host):
+def test_an_output_with_no_format_renders_its_values_unchecked(host):
     host.decrypts_to(a="it's\nhere", b="fine")
-    host.output("other.env", ENV_TEMPLATE, keys=["a", "b"])
+    host.output("other.env", "A='${a}'\nB='${b}'\n", keys=["a", "b"])
 
     assert host.run() == 0
     assert host.read("/run/homelab-secrets/other.env") == "A='it's\nhere'\nB='fine'\n"
 
 
-def test_the_dotenv_check_covers_only_the_keys_the_output_lists(host):
-    host.decrypts_to(a="fine", b="fine", unrelated="it's")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="dotenv")
-
+def test_a_refused_value_leaves_the_old_file_in_place(host):
+    host.decrypts_to(a="1")
+    host.output("app.json", BARE_TEMPLATE, keys=["a"], format="json")
     assert host.run() == 0
 
-
-def test_a_refused_dotenv_value_leaves_the_old_file_in_place(host):
-    host.decrypts_to(a="old", b="fine")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="dotenv")
-    assert host.run() == 0
-
-    host.decrypts_to(a="new'value", b="fine")
+    host.decrypts_to(a="not a number")
 
     assert host.run() == 1
-    assert host.read("/run/homelab-secrets/compose.env") == "A='old'\nB='fine'\n"
+    assert host.read("/run/homelab-secrets/app.json") == '{"port": 1}\n'
 
 
 def test_an_unknown_format_makes_the_manifest_invalid(host):
-    host.decrypts_to(a="fine", b="fine")
-    host.output("compose.env", ENV_TEMPLATE, keys=["a", "b"], format="yaml")
+    host.decrypts_to(a="fine")
+    host.output("app.json", JSON_TEMPLATE, keys=["a"], format="yaml")
 
     assert host.run() == 1
     assert host.decrypts() == 0
-
-
-JSON_TEMPLATE = '{"username": "agent", "password": "${a}"}\n'
 
 
 def test_a_json_output_escapes_a_quote_a_backslash_and_a_control_character(host):
@@ -339,12 +303,13 @@ def test_a_json_output_escapes_a_quote_a_backslash_and_a_control_character(host)
 
 
 def test_a_json_output_that_does_not_parse_is_refused_by_name(host, capsys):
-    # A placeholder outside a string: no escape makes that value valid JSON.
-    host.decrypts_to(a="not a number")
-    host.output("login.json", '{"port": ${a}}\n', keys=["a"], format="json")
+    host.decrypts_to(a="not a number", b="fine")
+    host.output("login.json", BARE_TEMPLATE, keys=["a"], format="json")
+    host.output("plain.env", "${b}", keys=["b"])
 
     assert host.run() == 1
     assert not host.path("/run/homelab-secrets/login.json").exists()
+    assert host.read("/run/homelab-secrets/plain.env") == "fine"
     err = capsys.readouterr().err
     assert "login.json" in err and "is not JSON" in err
     assert "not a number" not in err

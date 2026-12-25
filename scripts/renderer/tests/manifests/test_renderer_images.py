@@ -41,7 +41,6 @@ BUILT_IMAGES = frozenset(
         "n8n",
         "n8n-runners",
         "nut",
-        "pi-peer-backup",
         "qbittorrent",
         "radarr",
         "sonarr",

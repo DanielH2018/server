@@ -181,7 +181,7 @@ def test_the_deadlines_before_code_server_fall_short_of_the_same_render(lander, 
 @pytest.mark.parametrize("lander", LANDERS)
 def test_the_deadlines_before_karakeep_fall_short_of_the_same_render(lander, soak):
     """The red half: karakeep's 1200s budget and the three tags' verify kinds outgrew 25200."""
-    assert {"karakeep", "media-volume", "pi-peer-backup"} <= set(published_tags())
+    assert {"karakeep", "media-volume"} <= set(published_tags())
     assert shortfall(BEFORE_KARAKEEP[lander], soak) > 0
 
 

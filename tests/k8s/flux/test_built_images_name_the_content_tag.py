@@ -35,7 +35,6 @@ KNOWN_BUILT_IMAGES = frozenset(
         "n8n",
         "n8n-runners",
         "nut",
-        "pi-peer-backup",
         "valheim",
     }
 )

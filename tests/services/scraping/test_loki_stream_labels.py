@@ -185,7 +185,6 @@ def test_the_owner_lists_every_stream_role():
         "host_syslog",
         "host_authlog",
         "k8s_audit",
-        "pi_containers",
         "pi_health",
     }
 
@@ -475,7 +474,7 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
 _SILENCE_RULES = {
     "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog", "host_authlog"},
     "homelab-logs.yaml LokiPodLogsSilent": {"cluster_pods"},
-    "homelab-logs.yaml LokiPiLogsSilent": {"pi_containers"},
+    "homelab-logs.yaml LokiPiLogsSilent": {"pi_health"},
     # One per cloudflare-ddns Deployment, each on the cluster pod stream.
     "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent": {"cluster_pods"},
     "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent": {"cluster_pods"},

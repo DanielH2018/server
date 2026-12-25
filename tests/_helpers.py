@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lib import secret_store, yaml_fast
 from lib.json_types import as_object
-from lib.proc_testing import fake_bin, path_with, run
+from lib.proc_testing import run
 
 from lib.k8s_roles import ROLLOUT_TIMEOUT_DEFAULT
 
@@ -296,32 +296,3 @@ def module_of(node: ast.AST, bound: dict[str, str], ids) -> str | None:
         return None
     dotted = ".".join([bound[node.id], *reversed(parts)])
     return dotted if dotted in ids else None
-
-
-_LOGGER_STUB = """#!/bin/sh
-printf '%s\\n' "$*" >> "$TEST_LOGGER_CALLS"
-"""
-
-
-def stub_logger_on_path(tmp_path_factory, monkeypatch) -> Path:
-    """Put a fake `logger` first on PATH so a test writes nothing to the host's syslog.
-
-    Returns the file the stub appends to, one line per call, holding `logger`'s arguments
-    verbatim (`-t <tag> <message>`).
-
-    A test that runs a host script as a real subprocess inherits this when it builds its env
-    from `os.environ`: its own stub directory, prepended later, still wins for `k3s` or `gh`,
-    and this wins for `logger` over `/usr/bin/logger`. A script that starts calling `logger`
-    by absolute path escapes it, which is why each directory using this also keeps one test
-    asserting the stub RECORDED a call.
-
-    Why it matters: the tags under test are shipped to Loki, so a fixture verdict written to
-    the real syslog sits on a dashboard beside real ones.
-    """
-    stub_dir = fake_bin(tmp_path_factory.mktemp("logger-stub"), logger=_LOGGER_STUB)
-
-    calls = stub_dir / "logger-calls"
-    calls.touch()
-    monkeypatch.setenv("TEST_LOGGER_CALLS", str(calls))
-    monkeypatch.setenv("PATH", path_with(stub_dir))
-    return calls

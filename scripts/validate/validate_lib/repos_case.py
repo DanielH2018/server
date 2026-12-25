@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""The container case for dpkg taking over the apt sources and keys the roles wrote (H7.24a).
+"""The container case for dpkg taking over the apt source and key a role wrote (H7.24a).
 
-The `apt-docker` and `apt-github-cli` components ship the files that `docker_install` and
-`github_cli` wrote on the hosts, at the same paths. dpkg
-overwrites a file no package owns unless the package marks it a conffile, and then it prompts.
+The `apt-github-cli` component ships the files that the `github_cli` role wrote on the hosts, at
+the same paths. dpkg overwrites a file no package owns unless the package marks it a conffile, and then it prompts.
 This case proves the install needs no answer:
 
-  * it removes the image's diversions of the two sources, which keep every other case off the
-    network, so the files land at their real paths;
-  * it seeds all four paths with the roles' own text (`ROLE_SOURCES`) and a stale key, as a host
-    that ran the roles holds them;
-  * it installs the `apt-sources` fixture, a host package that lists both components, with
+  * it removes the image's diversion of the source, which keeps every other case off the
+    network, so the file lands at its real path;
+  * it seeds both paths with the role's own text (`ROLE_SOURCES`) and a stale key, as a host
+    that ran the role holds them;
+  * it installs the `apt-sources` fixture, a host package that lists the component, with
     apt and no terminal and no `--force-conf*` option, so a conffile prompt would fail the
     install;
-  * it asserts the package owns all four paths, that each holds the rendered bytes, that
+  * it asserts the package owns both paths, that each holds the rendered bytes, that
     `dpkg --verify` is silent about them, and that none is a recorded conffile.
 
-It does not cover the two upstream hosts, an arm64 host, or daniel-server's hand-installed
+It does not cover the upstream host, an arm64 host, or daniel-server's hand-installed
 `github-cli.list`, which reconcile retires and no case here installs.
 """
 
@@ -30,23 +29,15 @@ from pathlib import Path
 from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.host_fixtures import HOST_PKG, build, render_fixture
 
-NAME = "install the apt-source components over the files the roles wrote"
+NAME = "install the apt-source component over the files the role wrote"
 ROLE_SOURCES = {
-    "/etc/apt/sources.list.d/docker.sources": (
-        "Architectures: arm64\nComponents: stable\nX-Repolib-Name: docker\n"
-        "Signed-By: /etc/apt/keyrings/docker.asc\nSuites: resolute\nTypes: deb\n"
-        "URIs: https://download.docker.com/linux/ubuntu\n"
-    ),
     "/etc/apt/sources.list.d/github-cli.sources": (
         "Architectures: arm64\nComponents: main\nX-Repolib-Name: github-cli\n"
         "Signed-By: /etc/apt/keyrings/githubcli-archive-keyring.gpg\nSuites: stable\n"
         "Types: deb\nURIs: https://cli.github.com/packages\n"
     ),
 }
-KEYS = (
-    "/etc/apt/keyrings/docker.asc",
-    "/etc/apt/keyrings/githubcli-archive-keyring.gpg",
-)
+KEYS = ("/etc/apt/keyrings/githubcli-archive-keyring.gpg",)
 STALE_KEY = "a key a role fetched before the package existed\n"
 
 
@@ -100,7 +91,7 @@ def _body(cases: CaseRun, c: Container) -> None:
     }
     expect(
         set(expected) == {*ROLE_SOURCES, *KEYS},
-        f"the fixture ships {sorted(expected)}, not the four apt paths",
+        f"the fixture ships {sorted(expected)}, not the two apt paths",
     )
     version = f"{cases.versions['updater-head']}.7"
     deb = build(rendered, version, build_root / "apt-sources-deb")

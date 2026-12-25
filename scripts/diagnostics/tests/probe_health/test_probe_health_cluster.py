@@ -116,7 +116,7 @@ def _guessed(tmp_path, deployment):
 
 
 def test_a_guessed_name_with_no_workload_exits_the_skip_code(tmp_path, capsys):
-    """A tag that names no cluster workload is skipped, which lets `--docker` take over."""
+    """A tag that names no cluster workload is skipped."""
     assert _guessed(tmp_path, None) == PROBE_NOT_APPLICABLE
     assert "no Deployment or DaemonSet" in capsys.readouterr().out
 

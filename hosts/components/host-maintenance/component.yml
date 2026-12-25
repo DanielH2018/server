@@ -19,8 +19,6 @@
 #   *.dpkg-dist copies under /etc older than a day, which ucf and dpkg leave when an upgrade meets
 #   a locally edited config file, and writes the `ucf-dist` textfile.
 #
-# The Docker prune is the pi-docker component's, because only a Docker host runs it.
-#
 # The reboot schedule renders from `weekly_reboot_*` in estate/vars.yml, which Alertmanager's reboot
 # mute and the Healthchecks.io cadences fragment also read. The Healthchecks.io key arrives as the
 # credential `healthchecks_ping_key`, so each host package lists that key.

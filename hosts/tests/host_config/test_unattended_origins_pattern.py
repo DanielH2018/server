@@ -89,14 +89,6 @@ MATCHER_FIELDS = {
     "n": "codename",
     "codename": "codename",
 }
-DOCKER = {
-    "origin": "Docker",
-    "label": "Docker CE",
-    "archive": "noble",
-    "component": "stable",
-    "site": "download.docker.com",
-    "codename": "",
-}
 HOMELAB = {
     "origin": SUITE,
     "label": SUITE,
@@ -140,32 +132,26 @@ def test_each_host_ships_the_regular_updates_pocket(host: str):
     assert any(matches(p, REGULAR_UPDATES) for p in shipped_patterns(host))
 
 
-# An unattended engine swap took the Pi down, and the updater alone moves homelab-*.
+# The updater alone moves homelab-*.
 @pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("release", [DOCKER, HOMELAB], ids=["docker", "homelab"])
-def test_no_shipped_pattern_reaches_docker_or_the_homelab_repository(
-    host: str, release: dict[str, str]
-):
-    assert not [p for p in shipped_patterns(host) if matches(p, release)]
+def test_no_shipped_pattern_reaches_the_homelab_repository(host: str):
+    assert not [p for p in shipped_patterns(host) if matches(p, HOMELAB)]
 
 
 @pytest.mark.parametrize(
-    "pattern, release",
+    "pattern",
     [
-        ("origin=Docker", DOCKER),
-        ("o=Docker,a=noble", DOCKER),
-        ("l=Docker CE", DOCKER),
-        ("site=download.docker.com", DOCKER),
-        ("origin=*", DOCKER),
-        ("o=homelab", HOMELAB),
-        ("a=home*", HOMELAB),
-        ("n=homelab", HOMELAB),
-        ("site=10.0.0.215", HOMELAB),
-        ("origin=*", HOMELAB),
+        "o=homelab",
+        "l=homelab",
+        "o=homelab,a=homelab",
+        "a=home*",
+        "n=homelab",
+        "site=10.0.0.215",
+        "origin=*",
     ],
 )
-def test_a_pattern_that_names_the_repository_by_any_matcher_is_found(pattern, release):
-    assert matches(pattern, release)
+def test_a_pattern_that_names_the_repository_by_any_matcher_is_found(pattern):
+    assert matches(pattern, HOMELAB)
 
 
 def test_every_matcher_this_file_accepts_has_a_field_the_reader_compares():

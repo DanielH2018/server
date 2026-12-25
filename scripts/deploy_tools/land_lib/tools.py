@@ -79,8 +79,7 @@ def gate_snapshot(primary: Path, sha: str) -> Generator[Path | None]:
     DECIDED: the parent directory is PINNED to GATE_TMP_ROOT rather than left to `mkdtemp`'s
     own default, which honours TMPDIR -- on this host that is `/tmp/user/1000`, so a leaked
     snapshot would sit where the recovery below does not look. GATE_TMP_ROOT is under the
-    landing user's home, on disk: `/tmp` on daniel-box is a tmpfs, where each snapshot held
-    RAM. GATE_TMP_ROOT_ENV moves it.
+    landing user's home. GATE_TMP_ROOT_ENV moves it.
 
     A SIGKILL or a host reboot still leaks the registration: the directory survives, so
     nothing prunes it. Recover by hand with `rm -rf ~/.cache/homelab/land-gate/land-gate-*` then

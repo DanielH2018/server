@@ -78,8 +78,6 @@ observability_otlp_host_ip: 127.0.0.1
 docs_host_site_dir: "/home/{{ sys_user }}/docs-site"
 # Mode is inherited from daniel-server's containers/data (0755) and deliberately not enforced.
 media_volume_host_path: /srv/media
-# The Pi's wg-easy config. The key's forced command refuses every other path.
-pi_peer_backup_src_dir: "/home/{{ sys_user }}/server/containers/wg-easy/config/"
 # upsd's Service, pinned because daniel-box's upsmon.conf names the address.
 nut_k8s_cluster_ip: 10.43.171.124
 # The ServiceAccount behind the hosts' read-only kubeconfig, which the audit policy exempts.
@@ -104,7 +102,7 @@ authelia_k8s_agent_user: claude-agent
 # Python constants. tests/services/scraping/test_loki_stream_labels.py holds both directions:
 # every value here is emitted, and every `job` value a consumer selects is one listed here.
 #
-# Only daniel-pi's streams name a `machine`. A cluster stream's machine is the node's HOSTNAME,
+# Only daniel-pi's stream names a `machine`. A cluster stream's machine is the node's HOSTNAME,
 # which Alloy reads at runtime, so no inventory value can own it.
 #
 # Two roles share `job: syslog`. That is deliberate: one parser and one board read every
@@ -123,9 +121,6 @@ loki_streams:
     job: k3s
   host_audit:
     job: audit
-  pi_containers:
-    job: pi
-    machine: daniel-pi
   pi_health:
     job: syslog
     machine: daniel-pi

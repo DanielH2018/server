@@ -95,7 +95,6 @@ def broad_landing(monkeypatch, capsys, tmp_path):
                 tags,
                 tools=health_gate.GateTools(
                     run=lambda argv, **_: _probe(argv, sick),
-                    tag_platforms=lambda tag, host_vars: {"k8s"},
                 ),
                 cwd=cwd,
             )

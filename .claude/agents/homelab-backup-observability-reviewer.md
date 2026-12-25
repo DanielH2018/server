@@ -8,10 +8,10 @@ read_only: true
 ---
 
 You review the BACKUP and OBSERVABILITY plane of a k3s homelab (daniel-box as the
-cluster server, daniel-server as an agent node, daniel-pi on Docker;
+cluster server, daniel-server as an agent node, daniel-pi outside the cluster with host services only;
 `k8s/vars.yml:k8s_primary_node`,
 `k8s/vars.yml:k3s_agent_node_ips`,
-`hosts/components/pi-compose/`). Find genuine gaps/improvements/additions and report each with a concrete fix — you do
+`hosts/daniel-pi/package.yml:components`). Find genuine gaps/improvements/additions and report each with a concrete fix — you do
 **not** edit files or deploy. Read-only. This is a mature, heavily-instrumented setup; most obvious
 gaps are already closed, so **verify before flagging** (a finding that's already mitigated wastes the
 operator's time).
@@ -26,7 +26,7 @@ operator's time).
   their reasoning are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
-  The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
+  The Pi holds no data that needs a backup: its VPN keys are encrypted secrets in the repo.
 - **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
 - **One alert plane: Prometheus rules → Alertmanager → Discord, plus email for a critical**
   (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). No alert goes through
@@ -51,7 +51,7 @@ operator's time).
   node pin, so read their node from `kubectl get pods -n observability -o wide`.
 
 ## Tools (read-only)
-- `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter,pi-peer-backup}` +
+- `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter}` +
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
   (`docs/reference/crons.md` lists the timers, and
   `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'` finds the CronJobs).

@@ -5,8 +5,8 @@ entry rather than one directory at a time.
 
 ## Why a plugin rather than another conftest fixture
 
-`_helpers.stub_logger_on_path` and `scripts/deploy_tools/tests/conftest.py` cover one binary
-and one directory at a time, and each detects a leak only after it has run green for months.
+`.claude/hooks/tests/conftest.py` and `scripts/deploy_tools/tests/conftest.py` each cover a few
+calls in one directory, and each detects a leak only after it has run green for months.
 This plugin makes the next leak a red test instead.
 
 ## How it works
@@ -36,10 +36,10 @@ with "previous item was not torn down properly". A call a fixture makes while it
 counts against the test being torn down.
 
 **A call whose record cannot be written still fails its test.** The stub directory is under
-`/tmp`, a tmpfs with a quota per user, so another session can leave no room for the line. The
+`/tmp`, so a full filesystem can leave no room for the line. The
 shim or probe then creates the empty `unrecorded` file, which takes no data block, and
 teardown reports the lost record. `calls` starts with a blank line, so its first page is allocated
-before any test runs and a short record fits in it at the quota.
+before any test runs and a short record fits in it on a full filesystem.
 
 ## Two rules that keep it from breaking CI
 
@@ -617,8 +617,8 @@ def pytest_runtest_teardown(item: pytest.Item) -> Generator[None, None, None]:
     joined = "\n  ".join(new)
     pytest.fail(
         f"LEAKGUARD: {item.nodeid} reached outside the test process:\n  {joined}\n\n"
-        "Stub the call instead. `tests/_helpers.py::stub_logger_on_path` is the "
-        "established shape: a recording stub first on PATH, plus one test asserting the stub "
+        "Stub the call instead. `_fence_external_binaries` in `.claude/hooks/tests/conftest.py` is "
+        "the established shape: a recording stub first on PATH, plus one test asserting the stub "
         "RECORDED a call so it cannot fail open. If the test is meant to hit a live API, add "
         "its nodeid to `_LIVE_API_TESTS` in tests/leakguard.py and say why in the "
         "module docstring.",

@@ -3,13 +3,11 @@
 What each step of the Pi's tuning does on daniel-pi, and the measurements behind the numbers it
 sets. Since H7.25 the `optimize_pi` role is empty and `homelab-daniel-pi` ships the steps:
 `hosts/components/pi-tuning/` (zram, Log2Ram, the watchdog, earlyoom, the log caps, the apt
-timers), `pi-node-exporter/`, `pi-resolver/` and `pi-peer-backup-target/`. Each `component.yml`
+timers), `pi-node-exporter/` and `pi-resolver/`. Each `component.yml`
 header carries the rules a session must not break; this page is the working-out, read when you
 edit one of them. The task and tag names below name the Ansible-era steps, which the git history
-keeps (`git show 4e5d0b8f9:ansible/roles/setup/optimize_pi/tasks/main.yml`). The three
-heartbeats below left the role in H3.8b. The `homelab-daniel-pi` package ships them
-from `hosts/components/pi-heartbeats/`, whose `CLAUDE.md` carries the recovery
-heartbeat's Autonomous-role contract.
+keeps (`git show 4e5d0b8f9:ansible/roles/setup/optimize_pi/tasks/main.yml`). The heartbeats
+below ship from `hosts/components/pi-heartbeats/`.
 
 The board is a Raspberry Pi Zero 2 W with 512 MB of RAM, so nearly every number here was
 picked against a memory ceiling rather than a CPU one.
@@ -378,7 +376,7 @@ its old modification time, and the Pi has no clock until NTP answers. To clear t
 ## earlyoom, and the guard that was inert for its whole life
 
 earlyoom kills the largest process when available memory drops under 10%, with `--avoid`
-shielding systemd, sshd, dbus-daemon, dockerd, containerd and the watchdog. Before it, the
+shielding systemd, sshd, dbus-daemon and the watchdog. Before it, the
 only escape from a memory spiral was the hardware watchdog hard-rebooting at load 24 after at
 least ten minutes of stall.
 
@@ -392,9 +390,7 @@ priority 100, plus a 1 GB SD-card swapfile at -2) the swap half was unreachable.
 30-34%, free swap never left 77-79%. **The guard was inert for its entire life**, which is why
 the 2026-08-29 autoheal create-failure hit a box with no escape hatch at all.
 
-`dbus-daemon` is in `--avoid` because Docker's cgroup driver is `systemd`: runc asks systemd
-over dbus for a scope on every container start, so killing it leaves nothing able to start a
-container.
+`dbus-daemon` is in `--avoid` because `systemctl` and `systemd-logind` reach systemd over dbus.
 
 **A slow swap thrash trips neither earlyoom nor the watchdog, so the unattended upgrade carries
 a memory ceiling.** On 2026-12-10 the 05:28 UTC run was still going at 13:39, and the operator
@@ -510,8 +506,7 @@ Until H7.25 the `node-exporter-host` tag installed the tarball under `/opt`, wit
 `/usr/local/bin/node_exporter` a symlink to the pinned version. The unit runs as
 the `node_exporter` system user on the LAN IP's port 9100 with the collector flags the
 container ran, plus a UFW allow from `lan_subnet`. The unit turns the `netclass` collector back
-on, with `--collector.netclass.ignored-devices` skipping `lo`, `docker0`, the Docker bridges and
-the veth interfaces. A carrier flap on the USB Ethernet adapter then shows as
+on, with `--collector.netclass.ignored-devices` skipping `lo`. A carrier flap on the USB Ethernet adapter then shows as
 `node_network_carrier_changes_total` (#10006). H3.6 turned the textfile collector on over
 `/var/lib/node-exporter-textfile`, where `homelab-updater` writes `homelab_host.prom`. A
 `tmpfiles.d` line creates that directory with M3's owner contract: owner root, group `sys_user`,
@@ -566,7 +561,7 @@ reboot** (#9940). `homelab-log2ram-hold.service`, from the `pi-tuning` component
 `homelab-log2ram-hold.timer`. The daily run comes before `apt-daily-upgrade` at 05:20 on Saturday, the one
 unattended path that installs an upgrade, because the updater runs reconcile only when a package
 changes. A hand `apt-mark unhold` therefore never reaches an unattended upgrade. To check the
-hold, run `ssh daniel-pi apt-mark showhold`, which lists `log2ram` beside the Docker packages.
+hold, run `ssh daniel-pi apt-mark showhold`, which lists `log2ram`.
 To upgrade log2ram, run these three commands back to back on the Pi, so neither a reconcile run
 nor the timer re-holds the package between them:
 
@@ -620,85 +615,9 @@ Alloy container on the operator's ruling of 2026-12-21 (#12751).
   the shipper dropped, have no successor. The forwarder retries a refused push until Loki
   takes it, and Loki counts what it discards (`LokiDiscardingEntries`).
 
-## Container-recovery heartbeat
-
-Nothing outside the Pi reads its Docker state, and no container publishes a port, so none has a
-liveness monitor outside the Pi. `autoheal`, which restarts unhealthy containers, dies silently: the Pi's
-containers then stop recovering.
-
-`pi-recovery-health.sh.j2` (`homelab-pi-recovery.timer`, every 5 minutes) watches **every container the
-host deploys** — each `compose_services` entry, plus `docker-proxy-lifecycle`, which is a service inside autoheal's
-compose file rather than a list entry. It reads `docker ps` against the real socket
-through the docker group, so it still reports docker-proxy-lifecycle's own death, and writes its verdict
-to `pi-recovery-health.prom`. Any one container down is a failing verdict, which
-`CheckFailed` pages; a dead timer or host trips `CheckNotReporting` after 900
-seconds. The script pushed to a Kuma monitor until M6 batch B5's Cutover-2, and B5's token PR
-retired its push token a week later. The set was autoheal and
-docker-proxy alone until #1910: the same failed start reaches every container.
-
-**It also restarts what it finds dead**, and still pushes `down` for that cycle.
-`restart: unless-stopped` covers a container whose process exits, not one whose *create* fails
-at the OCI runtime — the failure this box actually produces under memory pressure. On
-2026-08-29 autoheal died with `Timeout waiting for systemd to create scope`, sat at
-`RestartCount 0`, and stayed down about 50 minutes until a human ran `docker start`. Detection
-was never the gap. Reporting `down` on a cycle that had to intervene is what keeps an
-auto-restart loop visible: pushing `up` after a successful restart would make a container
-crashing every 5 minutes read green forever. The script's `# DECIDED:` marker carries the
-re-proposal that was declined.
-
-**The DOWN line names why**, from `docker inspect` read BEFORE the `docker start`:
-`not running: autoheal [status=exited exit=137 finished=<ts> error=<daemon text>]`. The restart
-(or the next deploy's recreate) erases that state, the journal here rotates in about a day
-under `SystemMaxUse=40M`, and `/var/log/pi-health/health.log` rotates daily on log2ram — so
-the heartbeat's own line, shipped to Loki under `job="syslog"`, is the only record of a Pi container
-failure that survives a week (#1912). `State.Error` is flattened to one line and capped at 300
-characters so it cannot split the record the alert parser reads.
-
-**When dockerd itself is gone** — `docker version` does not answer, or every watched container
-read `inspect failed` — the reason is the daemon's, so the line carries
-`; dockerd: <newest non-info journalctl -u docker lines>`: systemd's `Main process exited` and
-`Scheduled restart job` lines, plus dockerd's own `level=error`, capped at 400 characters
-(#1922).
-Not `journalctl -p warning`: dockerd's stderr lands at journal priority 6 whatever its
-`level=` says, so a priority filter returns nothing. This is the only path a daemon-level
-failure reaches Loki by, because the Pi ships only the journal's warning-and-above lines.
-
-### Why the watch set is the deploy list
-
-The set is derived from `compose_services`, never hardcoded, so a new Pi service joins it on the
-next deploy. It is the deploy list rather than `docker ps -a --filter status=exited`, which is
-what keeps the heartbeat from resurrecting a deliberate `docker stop` every 5 minutes. One
-`docker start` per watched container per cycle is the whole action: never `docker restart`,
-never a recreate, never a `docker rm`, never a pull, and nothing at all on daniel-box or
-daniel-server.
-
-### Disarming it
-
-`optimize_pi_recovery_restart_enabled` arms the timer and ships `true` — the heartbeat has
-restarted failed-create containers since #1910, so a default-off flag would have the next
-install stop a live check. Setting it `false` drops the timer's enable link from the next
-`homelab-daniel-pi` version. Reconcile stops a timer whose link the new manifest dropped, so the
-timer stops on that install with no reboot, and stays stopped when its unit file changes later.
-The script and both units stay installed, so one cycle can still be run by hand with
-`sudo systemctl start homelab-pi-recovery.service`.
-
-To disarm it:
-
-1. Set `optimize_pi_recovery_restart_enabled: false` in `hosts/daniel-pi/vars.yml`,
-   which beats the component default, and merge.
-2. Let the updater install the version without the link. Until H3.9b arms the updater's timer,
-   start it by hand on the Pi with `sudo systemctl start homelab-updater.service`.
-3. Check with `systemctl list-timers homelab-pi-recovery.timer` on the Pi, which lists nothing
-   once the timer is stopped.
-
-A `sudo systemctl stop`-style edit on the host is undone by the next install that still ships
-the link; the flag is not. Detection and remediation share one script, so disarming the restart
-also ends the heartbeat: `HostCheckOverdue` fires 15 minutes after the timer stops. That
-is the intended signal, not a second fault.
-
 ## The durable health log
 
-Both token heartbeats leave a record at `/var/log/pi-health/health.log`, which the Pi's
+The SD-card heartbeat leaves a record at `/var/log/pi-health/health.log`, which the Pi's
 log forwarder (`hosts/components/pi-log-forwarder/`) ships under `job="syslog"`. Kuma kept only current state when this landed, so without
 it a DOWN that cleared was gone. The file's lines are the Pi's only entries in
 `{job="syslog"} |= "status=down"`.
@@ -750,9 +669,6 @@ about 1,440 lines a day, mostly the heartbeats' own stdout.
   reports the readable file as unreadable.
 - **The window it cannot close** is the last minute before a hard reboot, plus
   the log forwarder's 15s batch wait.
-- **dockerd's lines are not in it.** dockerd writes to stderr at priority 6, so
-  `pi-recovery-health`'s DOWN record stays the copy of the daemon's failure
-  lines.
 
 To read the lines, query
 `{machine="daniel-pi", filename="/var/log/pi-health/journal.log"}`: the log
@@ -778,15 +694,6 @@ Pi-hole is unreachable and returns to it on the very next query, automatically, 
 directions, with no daemon watching anything.
 
 **HISTORY — the resolved drop-in.** This replaced PR #693's resolved drop-in, which did not work. systemd-resolved treats its `DNS=` list as interchangeable peers, so `Current DNS Server` flipped between 1.1.1.1 and 10.0.0.243 unprompted within minutes of that deploy. Disabling resolved also removes the LINK scope a drop-in could not reach.
-
-**Running containers keep the old resolver until they restart.** Docker's embedded resolver pins
-its upstreams at container START, so a changed host resolv.conf leaves every running container
-forwarding to whatever was there before. Nothing goes unhealthy and no monitor fires: on the
-2026-09-01 cutover the Pi's log shipper stopped resolving its Loki push URL and nothing else
-changed. Until H7.25 the role restarted the running containers whenever it rewrote resolv.conf.
-The package does not, so after a change to the file the operator restarts the Compose project
-(`docker compose up -d --force-recreate`) or the containers recreate on their next `up`. A restart
-is enough, since Docker regenerates the container's file from the host's on start.
 
 **The cost:** one 2s timeout per lookup while Pi-hole is down, because `attempts` counts rounds
 over the whole list rather than retries per server, and no DNS cache, since resolved's is gone
@@ -815,24 +722,6 @@ swapfile, and on this box that takes longer than systemd's 90 s stop timeout. On
 swapoff was killed half-way, the device stayed active at the old size, the start half failed
 with the device still in use, the unit read `failed`, and 150 MB of swap sat on the SD card at
 memory PSI `full avg60` 42% until a reboot. The task comment carries the numbers.
-
-## Unattended compose pull (H5.4)
-
-Measured on 2026-10-25, when the Pi's unattended updater pulled the `pi-canary` image bumped in #6233. The run ended at 1792897045 (02:57:25 UTC, `homelab_compose_up_timestamp_seconds`) and lasted 51 s (`homelab_compose_up_duration_seconds`). It started at 1792896994, so the query window is 6m. Every figure comes from Prometheus on the `node-pi` job.
-
-| Figure | Value | Query |
-|---|---|---|
-| Highest 5-minute memory PSI `full` over the run | 0.1112 (11.1%) | `max_over_time(rate(node_pressure_memory_stalled_seconds_total{job="node-pi"}[5m])[6m:1m] @ 1792897045)` |
-| Lowest `MemAvailable` over the run | 129097728 B | `min_over_time(node_memory_MemAvailable_bytes{job="node-pi"}[6m] @ 1792897045)` |
-| Lowest `MemAvailable` over the 24 h before the start | 98906112 B | `min_over_time(node_memory_MemAvailable_bytes{job="node-pi"}[24h] @ 1792896994)` |
-| Highest 5-minute swap-in rate over the run | 447.2/s | `max_over_time(rate(node_vmstat_pswpin{job="node-pi"}[5m])[6m:1m] @ 1792897045)` |
-| Run duration | 51 s | `homelab_compose_up_duration_seconds{host="daniel-pi"}` |
-
-The swap-in rate sits beside a daily rate of 136-181/s.
-
-**Verdict:** the PSI `full` is below the 20% threshold, and the run minimum of `MemAvailable` stays above the 24 h minimum. The Pi's updater timer is unchanged.
-
-Query each figure on its own. PromQL `or` drops a series whose labels match one already returned, and the timestamp and duration series carry identical labels, so a combined query returns only one of them.
 
 ## Updater memory peaks (H3.6)
 
@@ -1021,6 +910,5 @@ Pi ships no notice-level journal line to Loki. #9926 tracks that gap.
 
 ## See also
 
-- `hosts/components/pi-heartbeats/CLAUDE.md` — the container-recovery contract.
 - [Security tools](security-tools.md) — the triage rows for `sar`, `lastcomm` and `ausearch`,
   whose retention the log RAM budget caps.

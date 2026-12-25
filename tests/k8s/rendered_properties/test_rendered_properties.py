@@ -199,14 +199,13 @@ PROPERTIES = (
                 ),
             ),
             more_green=(("x", _cj("*/5 * * * *", ttlSecondsAfterFinished=1800)),),
-            # 10 CronJobs render. The floor is the count.
-            min_matches=10,
+            # 9 CronJobs render. The floor is the count.
+            min_matches=9,
             must_find=frozenset(
                 {
                     "configarr",
                     "crowdsec-home-ips",
                     "longhorn-reconcile",
-                    "pi-peer-backup",
                 }
             ),
         ),

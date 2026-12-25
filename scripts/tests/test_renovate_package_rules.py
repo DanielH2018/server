@@ -22,7 +22,6 @@ from _renovate_rule_rows import (
     CI,
     HOST_ROWS,
     NODE_EXPORTER_RULE,
-    PI_COMPOSE,
     Dep,
     Has,
     Mutation,
@@ -34,18 +33,8 @@ from _renovate_rule_rows import (
     moved,
     resolve,
     shared_image,
+    without,
 )
-
-AUTOHEAL = Dep(
-    "willfarrell/autoheal", f"{PI_COMPOSE}/autoheal/compose.yaml.j2", "docker"
-)
-PROXY = Dep(
-    "lscr.io/linuxserver/socket-proxy",
-    f"{PI_COMPOSE}/autoheal/compose.yaml.j2",
-    "docker",
-)
-AUTOHEAL_RULE = "willfarrell/autoheal:latest"
-MONTHLY = ["before 6am on the first day of the month"]
 
 # The nginx alpine digests soak 1 day; the rest of the k8s plane's digests soak 3.
 NGINX = k8s_image("nginx", "freshrss", tag="alpine")
@@ -98,41 +87,6 @@ CHASED = [
 
 
 IMAGE_ROWS = [
-    *(
-        Row(f"pi-{d.name}-digest-{field}", d, "digest", field, value)
-        for d in (AUTOHEAL, PROXY)
-        for field, value in (
-            ("automerge", True),
-            ("groupName", "pi image {{depName}}"),
-            ("minimumReleaseAgeBehaviour", OPTIONAL),
-            ("rebaseWhen", "conflicted"),
-        )
-    ),
-    *(
-        Row(f"pi-autoheal-digest-{field}", AUTOHEAL, "digest", field, value)
-        for field, value in (
-            ("schedule", MONTHLY),
-            ("updateNotScheduled", False),
-        )
-    ),
-    Row(
-        "pi-proxy-digest-schedule",
-        PROXY,
-        "digest",
-        "schedule",
-        None,
-    ),
-    Row(
-        "autoheal-rule-without-its-image-name-schedules-the-proxy",
-        PROXY,
-        "digest",
-        "schedule",
-        MONTHLY,
-        rules=edited(
-            AUTOHEAL_RULE,
-            lambda rule: rule.pop("matchDepNames"),
-        ),
-    ),
     *(
         Row(f"nginx-{d.name}-{u}-soak", d, u, "minimumReleaseAge", "1 day")
         for d in (NGINX, NGINX_UNPRIVILEGED)
@@ -242,6 +196,49 @@ IMAGE_ROWS = [
     ),
 ]
 
+# A source that dates its releases is held to the soak; one with no date has no soak to pass.
+DATED_RULE = "Every version bump from a source that dates its releases"
+SETUP_UV = Dep(
+    "astral-sh/setup-uv",
+    ".github/actions/setup/action.yml",
+    "github-tags",
+    "action",
+    "github-actions",
+)
+ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
+BAZARR_BASE = k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr")
+PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
+N8N_BASE = k8s_base_image("n8nio/n8n", "n8n", tag="stable")
+DATED_ROWS = [
+    *(
+        Row(f"dated-{d.name}-{u}", d, u, "minimumReleaseAge", "7 days")
+        for d in (SETUP_UV, ALPINE_BASE, Dep("cloudflare/pint", CI, "github-releases"))
+        for u in ("major", "minor", "patch")
+    ),
+    *(
+        Row(f"dated-{d.name}-digest", d, "digest", "minimumReleaseAge", "3 days")
+        for d in (ALPINE_BASE, PYTHON_BASE)
+    ),
+    *(
+        Row(f"undated-{d.name}-{u}", d, u, "minimumReleaseAge", None)
+        for d, u in (
+            (BAZARR_BASE, "patch"),
+            (BAZARR_BASE, "digest"),
+            (N8N_BASE, "digest"),
+            (k8s_image("ghcr.io/autobrr/qui", "qui"), "major"),
+            (PYTHON_BASE, "minor"),
+        )
+    ),
+    Row(
+        "dated-actions-without-the-rule-open-at-once",
+        SETUP_UV,
+        "patch",
+        "minimumReleaseAge",
+        None,
+        rules=without(DATED_RULE),
+    ),
+]
+
 # The dotfiles commit is pinned in CI's pytest-tools action and in pyproject's uv source.
 DOTFILES_CI = Dep(
     "DanielH2018/dotfiles", ".github/actions/pytest-tools/action.yml", "git-refs"
@@ -269,7 +266,7 @@ DOTFILES_ROWS = [
         rules=moved(DOTFILES_RULE, before="CI toolchain and docs-lint pins"),
     ),
 ]
-ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DOTFILES_ROWS]
+ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DATED_ROWS, *DOTFILES_ROWS]
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)

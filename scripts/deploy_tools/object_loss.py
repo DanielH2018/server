@@ -8,14 +8,17 @@ compares the objects, as `<kind>/<namespace>/<name>`, in candidate T's `cluster/
     Removes-Object: <kind>/<namespace>/<name>
 
 in the message of some commit in (`prod`, T] (`lib/removes_object.py` holds the grammar). A
-cluster-scoped object leaves the namespace empty, as in `ClusterRole//<name>`. An object whose
+cluster-scoped object leaves the namespace empty, as in `ClusterRole//<name>`. A line declares
+an object when the two agree with the renderer's trailing `-<digest8>` removed from each,
+because the PR gate renders a built image without the registry digest `promote` pins, so one
+Job's name ends differently in each render. An object whose
 whole Kustomization leaves T's bundle counts like any other, because the default deletion policy
-deletes it. A rename is not a removal: an object whose name, with the
-renderer's trailing `-<digest8>` removed, still renders in T passes, as the soak Job and its
+deletes it. A rename is not a removal: an object whose name, with that suffix
+removed, still renders in T passes, as the soak Job and its
 ConfigMap do on every revision. Nor is an object labelled or annotated
 `kustomize.toolkit.fluxcd.io/prune: disabled`, which Flux's prune leaves in place (D5.1f,
-*What it exempts*). The PR gate's arm 3, `scripts/validate/render_diff_gates.py`, applies both
-exemptions through `stem` and `prune_disabled` here, so the two checks cannot drift.
+*What it exempts*). The PR gate's arm 3, `scripts/validate/render_diff_gates.py`, applies the
+same rules through `stem` and `prune_disabled` here.
 
 `decide` reads `prod`'s bundle once per run and each weighed candidate's once, and skips an
 ineligible candidate with the line `refusal` returns.
@@ -108,13 +111,14 @@ def undeclared_losses(
     """The objects `prod`'s bundle holds and `target`'s lacks, that no line declares.
 
     An object `prune_disabled` in `prod` is exempt, as prune never deletes it, and so is one
-    whose `stem` still renders in `target`.
+    whose `stem` still renders in `target`. A line declares every object that shares its `stem`.
 
     Raises:
         ReadError: a manifest in either bundle does not parse.
     """
     held = bundle_objects(target)
     renamed = {stem(ident) for ident in held}
+    declared_stems = {stem(ident) for ident in declared}
     return sorted(
         {
             ident
@@ -122,7 +126,7 @@ def undeclared_losses(
             if ident not in held
             and stem(ident) not in renamed
             and not prune_disabled(doc)
-            and ident not in declared
+            and stem(ident) not in declared_stems
         }
     )
 

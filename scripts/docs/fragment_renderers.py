@@ -134,22 +134,18 @@ class DeadmanInputs:
 
     Attributes:
         k3s_checks: the `checks:` map of the `k3s-host-checks` component.
-        pi_peer: the `pi-peer-backup` role's defaults.
         group_vars: the estate-wide group variables.
-        host_timers: the `pi-docker` and `worktree-sweep` components' defaults, merged.
+        worktree_sweep: the `worktree-sweep` component's defaults.
         hosts: each host the weekly reboot pings a slug for.
-        docker_hosts: each host whose package lists the `pi-docker` component.
         observability: the `observability` role's defaults.
         sweep_hosts: each host whose package lists the `worktree-sweep` component.
         warehouse_freshness: the cron of Airflow's `warehouse_freshness` DAG.
     """
 
     k3s_checks: dict
-    pi_peer: dict
     group_vars: dict
-    host_timers: dict
+    worktree_sweep: dict
     hosts: list[str]
-    docker_hosts: list[str]
     observability: dict
     sweep_hosts: list[str]
     warehouse_freshness: str
@@ -176,9 +172,7 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     Shared with tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py, which holds
     monitor-bridge's console expectations to these same crons.
 
-    The weekly reboot pings a slug for each of `hosts`, and the Docker prune pings one for
-    each of `docker_hosts`, the hosts whose package lists the `pi-docker` component.
-    `sweep_hosts` names each host whose package lists the `worktree-sweep` component; each
+    The weekly reboot pings a slug for each of `hosts`. `sweep_hosts` names each host whose package lists the `worktree-sweep` component; each
     pings its own `<host>-worktree-sweep` slug. `warehouse_freshness` is the cron of Airflow's
     `warehouse_freshness` DAG, which pings `airflow-warehouse-fresh`.
 
@@ -186,8 +180,8 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
-    checks, pi_peer = inputs.k3s_checks, inputs.pi_peer
-    group_vars, host_timers = inputs.group_vars, inputs.host_timers
+    checks = inputs.k3s_checks
+    group_vars, sweep_vars = inputs.group_vars, inputs.worktree_sweep
     observability = inputs.observability
     rows = [
         (
@@ -202,11 +196,6 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
         )
     ]
     rows += [
-        (
-            "pi-peer-backup",
-            str(pi_peer["pi_peer_backup_k8s_schedule"]),
-            "`pi_peer_backup_k8s_schedule` (a k8s CronJob, not a host cron)",
-        ),
         (
             "alertmanager-watchdog",
             f"every {observability['observability_alertmanager_watchdog_repeat_seconds']}s",
@@ -226,22 +215,10 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
         )
         for host in inputs.hosts
     ]
-    prune = (
-        f"{host_timers['docker_prune_cron_minute']} "
-        f"{host_timers['docker_prune_cron_hour']} * * *"
-    )
-    rows += [
-        (
-            f"{host}-docker-prune",
-            prune,
-            f"`docker_prune_cron_hour` / `_minute`, on {host}",
-        )
-        for host in inputs.docker_hosts
-    ]
     sweep = (
-        f"{host_timers['worktree_sweep_cron_minute']} "
-        f"{host_timers['worktree_sweep_cron_hour']} * * "
-        f"{host_timers['worktree_sweep_cron_weekday']}"
+        f"{sweep_vars['worktree_sweep_cron_minute']} "
+        f"{sweep_vars['worktree_sweep_cron_hour']} * * "
+        f"{sweep_vars['worktree_sweep_cron_weekday']}"
     )
     rows += [
         (

@@ -16,7 +16,9 @@ without running privileged
 - **Digest-pinned image** — validated against the exact VAAPI encode path it advertises.
 - **Namespace: `kube-system`, not the workload namespace.** An extended resource is a node
   property, so every namespace's pods can request it once advertised there.
-- **A DaemonSet**, one pod per node.
+- **A DaemonSet**, one pod per amd64 node. An arm64 board has a `renderD128` that cannot run the
+  encode, so the plugin must not advertise it
+  (`tests/services/media/test_dri_resource_name_agrees.py::test_the_plugin_runs_on_amd64_nodes_only`).
 - **The verify is an alert, not a Job.** The soak reads `K8sExtendedResourceMissing`
   (`verify="true"` in `k8s/roles/observability/files/rules/k8s-workloads.yaml`), which
   fires when no node reports allocatable `devic.es/dri` above 0. It replaces the rollout wait and

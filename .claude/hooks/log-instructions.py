@@ -22,7 +22,7 @@ cannot stat gets no `bytes=` field rather than a wrong one.
 
 The point: verify that path-scoped rules actually fire. Claude Code has known bugs where a
 `paths:`-scoped rule isn't loaded when you edit a matching file (or loads globally regardless). With
-this log you can edit, say, a compose template and check that `docker.md` shows up with
+this log you can edit, say, a k8s role template and check that `k8s-templates.md` shows up with
 `load_reason=path_glob_match` and the right trigger.
 
 Observability only: InstructionsLoaded cannot block, and `run-hook.sh` exits 0 whatever this

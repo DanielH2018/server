@@ -214,15 +214,14 @@ class _Lidarr:
         return 404, {}
 
 
-class _Posts(list):
-    def __call__(self, msg: str) -> bool:
+class _Reports(list):
+    def __call__(self, msg: str) -> None:
         self.append(msg)
-        return True
 
 
 @pytest.fixture
 def serve():
-    """Serves a `_Lidarr` and returns an imports actuator pointed at it, which records its posts."""
+    """Serves a `_Lidarr` and returns an imports actuator pointed at it, which records its reports."""
     servers = []
 
     def start(
@@ -256,7 +255,7 @@ def serve():
         return autofix.ImportsActuator(
             lidarr=(f"http://127.0.0.1:{server.server_port}", "lidarr-key"),
             dry_run=dry_run,
-            post=_Posts(),
+            report=_Reports(),
             request=request,
         )
 
@@ -307,7 +306,7 @@ def test_a_download_that_fits_is_imported_onto_its_release_once_grace_is_met(ser
     }
     assert first["disableReleaseSwitching"] is True
     assert app.deletes == []
-    assert actuator.post == [
+    assert actuator.report == [
         "Imported [Lidarr] Artist - Album 1 — 10 of 10 tracks on release 1 (3/3)"
     ]
 
@@ -361,7 +360,7 @@ def test_a_download_that_fits_no_release_is_blocklisted(serve):
     assert app.commands == []
     ((query, _),) = app.deletes
     assert query["blocklist"] == ["true"]
-    assert "no release fits its 5 matched files" in actuator.post[0]
+    assert "no release fits its 5 matched files" in actuator.report[0]
 
 
 def test_a_failure_that_is_not_a_match_failure_is_left_alone(serve):
@@ -379,7 +378,7 @@ def test_a_dry_run_reports_and_changes_nothing(serve):
     actuator = serve(app, dry_run=True)
     _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
     assert (app.commands, app.deletes) == ([], [])
-    assert actuator.post[0].startswith("WOULD import [Lidarr] Artist - Album 1")
+    assert actuator.report[0].startswith("WOULD import [Lidarr] Artist - Album 1")
 
 
 def _two_albums(extra: int = 0) -> _Lidarr:
@@ -414,7 +413,7 @@ def test_a_download_of_two_albums_is_imported_by_one_command(serve, extra):
     ]
     assert app.deletes == []
     assert summaries[-1] == "imports 1 failed, 1 import, 0 blocklist, 0 dismiss"
-    assert actuator.post == [
+    assert actuator.report == [
         "Imported [Lidarr] Artist - Album 1 — 10 of 10 tracks on release 1; "
         "10 of 10 tracks on release 2 (3/3)"
     ]
@@ -430,7 +429,9 @@ def test_an_album_of_the_download_that_fits_nothing_is_named_and_the_other_impor
     (command,) = app.commands
     assert {f["albumId"] for f in command["files"]} == {1}
     assert app.deletes == []
-    assert "— no release fits album 2; 10 of 10 tracks on release 1" in actuator.post[0]
+    assert (
+        "— no release fits album 2; 10 of 10 tracks on release 1" in actuator.report[0]
+    )
 
 
 def test_a_download_whose_complete_album_is_left_out_imports_the_other(serve):
@@ -521,8 +522,8 @@ def test_an_item_lidarr_fails_on_is_reported_and_the_next_is_imported(
     assert "Artist - Album 1: " in summary
     assert _imported(app) == [2]
     assert app.deletes == []
-    (post,) = actuator.post
-    assert "Artist - Album 2" in post
+    (line,) = actuator.report
+    assert "Artist - Album 2" in line
     # The failed item keeps its grace, so the next cycle tries it again.
     ok, summary = autofix.run_imports(state, actuator)
     assert not ok and "Artist - Album 1: " in summary

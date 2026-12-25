@@ -39,10 +39,9 @@ A package spec may also list `maintainer_scripts`, each rendered from
 `hosts/lib/maintainer-scripts/<name>.j2` into the package's `scripts/`, outside `root/`, and
 named in `nfpm.yaml`'s `scripts:`.
 
-Host mode renders no secret, except in two kinds of file (docs/deploy/homelab-render.md,
-*Secret-bearing files*): a spec's declared `outputs:` and its `compose: true` files render a
-secret reference as `${<key>}`
-with C1's escape, through `host_outputs.py`. Everywhere else no substitution step follows, so
+Host mode renders no secret, except in a spec's declared `outputs:` (docs/deploy/homelab-render.md,
+*Secret-bearing files*), which render a secret reference as `${<key>}` with C1's escape, through
+`host_outputs.py`. Everywhere else no substitution step follows, so
 the context withholds every secret's name (`lib.secret_store.names`), and resolves under the
 strict undefined class, so an inventory value that reads a secret is dropped too. A template
 that reads either fails the render, and the error names the secret key. A `${` in such a
@@ -76,14 +75,12 @@ from renderer.renderer_lib.host_sources import (
     component_sources,
     template_source,
 )
-from renderer.renderer_lib import host_compose
 from renderer.renderer_lib.host_checks import add_check_list, add_checks
 from renderer.renderer_lib.host_arms import ARM_KEYS, add_activation, add_arms, has_arms
 from renderer.renderer_lib.host_outputs import (
     SECRETS_COMPONENT,
     add_credentials,
     add_output,
-    compose_file,
     finish,
 )
 from renderer.renderer_lib.host_spec import ComponentFile, PackageFile, load_spec
@@ -289,9 +286,8 @@ def _render_unit(
     outputs = spec.get("outputs") or []
     arms = {key: spec[key] for key in ARM_KEYS if spec.get(key)}
     borrowed, defaults = component_sources(spec, directory)
-    compose = spec.get("compose")
     units = spec.get("units") or {}
-    if not (files or legacy or enable or outputs or arms or compose or units):
+    if not (files or legacy or enable or outputs or arms or units):
         return
     ctx, reasons = host_context(host, defaults, inventory, withheld)
     env = confined_env(directory)
@@ -337,31 +333,15 @@ def _render_unit(
             )
         )
 
-    def secret_render(base: Path, name: str, keys: frozenset[str], extra: dict) -> str:
-        """`base/name` with the secrets in `keys` read as sentinels and `extra` in the context."""
+    def secret_text(src: str, keys: frozenset[str]) -> str:
+        """`src` with the secrets in `keys` read as sentinels, for `host_outputs.py`."""
+        base, name = template_source(borrowed, src, directory)
         source = confined(base, name)
         if not name.endswith(".j2"):
             return source.read_text()
         sub, why = host_context(host, defaults, inventory, withheld, keys)
-        sub |= {"secret_placeholders": {k: sub[k] for k in sorted(keys)}, **extra}
+        sub["secret_placeholders"] = {k: sub[k] for k in sorted(keys)}
         return _render_template(confined_env(base), name, sub, why, base)
-
-    def secret_text(src: str, keys: frozenset[str]) -> str:
-        """`src` with the secrets in `keys` read as sentinels, for `host_outputs.py`."""
-        return secret_render(*template_source(borrowed, src, directory), keys, {})
-
-    referenced = None
-    if compose:
-        data_root = f"/home/{ctx['sys_user']}/server/containers"
-        referenced = host_compose.add_compose(
-            package,
-            directory,
-            compose,
-            ctx.get(host_compose.LIST_KEY),
-            withheld,
-            data_root,
-            secret_render,
-        )
 
     if not isinstance(outputs, list):
         raise RenderRefused(f"{directory}: outputs {outputs!r} is not a list")
@@ -369,10 +349,8 @@ def _render_unit(
         if ships(entry):
             entry = {k: v for k, v in entry.items() if k != "when"}
             add_output(package, directory, entry, withheld, secret_text)
-    if referenced is not None:
-        host_compose.check_env_output(package, directory, referenced)
     keys = lib.parent / "keys"
-    for entry in host_compose.deferred_last(files):
+    for entry in files:
         if not ships(entry):
             continue
         sources = {"src", "lib", "key", "shared"} & set(entry)
@@ -394,15 +372,6 @@ def _render_unit(
         if dst in package.files:
             raise RenderRefused(f"{package.name}: two files install {dst}")
         mode = file_mode(entry.get("mode", "0644"), directory, dst)
-        ctx = host_compose.inputs_context(package, directory, entry, ctx)
-        if entry.get("compose") is True:
-            if "src" not in entry:
-                raise RenderRefused(f"{directory}: compose file {dst} needs a src")
-            package.files[dst] = (
-                compose_file(directory, str(entry["src"]), dst, withheld, secret_text),
-                mode,
-            )
-            continue
         if "lib" in entry:
             # A plain name has no `.j2` suffix, so a lib script is copied, never rendered.
             source = lib_source(lib, entry["lib"])
@@ -446,7 +415,7 @@ def host_context(
     The second value maps each withheld secret name, and each inventory value dropped
     because it would not expand, to the reason a template reading it gets. A name in
     `placeholders` is not withheld: it reads as its sentinel (`placeholders.sentinel`), which
-    a declared output or a compose file turns into `${<key>}`. The sentinel is an override, so
+    a declared output turns into `${<key>}`. The sentinel is an override, so
     an inventory value that aliases the secret expands to it too.
 
     Raises:

@@ -232,7 +232,7 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=331,
+        min_matches=322,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -288,7 +288,6 @@ ROWS = (
                 "homelab-reconcile.service",
                 "homelab-pi-sd-health.timer",
                 "homelab-pi-gz-integrity.timer",
-                "homelab-pi-recovery.timer",
                 "homelab-pi-watchdog-health.timer",
                 "homelab-pi-audit-health.timer",
             }

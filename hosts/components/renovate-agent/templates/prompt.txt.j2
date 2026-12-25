@@ -60,7 +60,9 @@ How a PR lands, which replaces every `land.sh` step in the skill:
 
 Stop conditions, which are outcomes and not failures:
 
-- Anything `CLAUDE.md` → *When to wait* covers. Report which one and leave the PR open.
+- Anything `CLAUDE.md` → *When to wait* covers. Report which one and leave the PR open. Your token
+  cannot read the `DEPLOY_HOLD` variable, so read the hold with
+  `uv run python scripts/diagnostics/probe.py metric homelab_deploy_hold_active`: 1 is a hold.
 - A `manual — ` work order. Finishing one means pushing a commit, which your token cannot do.
   Read what it asks for and put the hand-off in the summary: the PR, what the work is, and any
   blocker you found in the release notes (an upgrade plan, a DB format migration, a breaking

@@ -17,15 +17,16 @@
 # slice). user.slice is StopWhenUnneeded=no.
 #
 # The derivation of the numbers is in this role's defaults/main.yml beside
-# claude_code_fleet_memory_high. Re-derive it there, not here.
+# claude_code_fleet_memory_max. Re-derive it there, not here.
 #
-# No MemoryMax, for the same reason neither plane has one: systemd applies it to the whole
-# slice, so it would OOM-kill every login session and the RC host at once, including the SSH
-# connection running the deploy. MemoryHigh throttles allocation instead of killing.
+# At MemoryMax the kernel kills one process in the slice, not the slice: memory.oom.group is 0. A
+# unit in the slice still stops itself on that kill unless it sets OOMPolicy=continue. Files on a
+# tmpfs count toward the limit, and no kill frees them.
 #
 # CPUWeight ranks the fleet below system.slice, where k3s runs, only while the CPU is contended.
 # defaults/main.yml beside claude_code_fleet_cpu_weight says why.
 [Slice]
 MemoryHigh={{ claude_code_fleet_memory_high }}
+MemoryMax={{ claude_code_fleet_memory_max }}
 MemorySwapMax={{ claude_code_fleet_swap_max }}
 CPUWeight={{ claude_code_fleet_cpu_weight }}

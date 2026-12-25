@@ -442,13 +442,8 @@ therefore means the incident is over, not that memory came back for a moment.
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
-  is files under a tmpfs, such as daniel-box's `/tmp`, which `MemAvailable` does not count. Read
-  `sudo sh -c 'du -xsh /tmp/user/*/* /tmp/pytest-of-*'` for the tool that wrote them. The
-  glob runs as root, because each `/tmp/user/<uid>` is mode 0700. Claude's scratchpads are on
-  disk, under `/var/tmp/claude-scratch-<uid>`, unless a session started without
-  `CLAUDE_CODE_TMPDIR`. On
-  2026-12-10 a session's eight scratchpad git worktrees, each with its own `.venv`, held
-  5.3 GiB there. `block-footguns` refuses a `git worktree add` onto a tmpfs.
+  is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
+  `df -h -t tmpfs` for the mount that holds them.
 - On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
@@ -605,25 +600,6 @@ fallback never engages.
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
   after the link recovers.
 
-### `ComposeUpStale`
-
-The boot's compose-run on daniel-pi wrote no result: `homelab_compose_up_timestamp_seconds`
-predates the boot or is missing.
-
-- The `homelab-compose` unit is masked or disabled, systemd killed the run at its
-  `TimeoutStartSec`, or compose-run failed to write the `homelab_compose` file in
-  `/var/lib/node-exporter-textfile/`.
-- Read `systemctl status homelab-compose` and `journalctl -b -u homelab-compose` on daniel-pi.
-
-### `ComposeRestartUnreported`
-
-`homelab-reconcile` started `homelab-compose.service` on daniel-pi, and compose-run wrote no
-result for that start.
-
-- systemd killed the run at its `TimeoutStartSec`.
-- compose-run failed to write the `homelab_compose` file in `/var/lib/node-exporter-textfile/`
-  after `up` succeeded. The run exits 0, so `HostReconcileFailed` stays quiet.
-- Read `journalctl -u homelab-compose -u homelab-reconcile` on daniel-pi.
 
 ### `PiWatchdogFailed`
 
@@ -1041,6 +1017,18 @@ The rule cannot report every loss:
 - It works poorly after a sudden power loss to the house. Both nodes go off together, and
   Prometheus needs minutes to recover its storage once power is back.
 
+### `K8sOtherNodeNotReady`
+
+Kubernetes has not read a node other than daniel-box and daniel-server as Ready for 5 minutes. The
+alert names the node. Only the pods pinned to it are affected: such a node holds no Longhorn
+replica, and its state holds back no k3s upgrade and no restart (`hosts/lib/k3s_gates.py:NODES`).
+
+- Check the node's power, network cable and console first.
+- On daniel-box, `kubectl describe node <node>` gives the time and reason of the last change under
+  *Conditions*. `Unknown` means the kubelet stopped reporting.
+- A k3s agent that restarts while daniel-box is down starts no pod until daniel-box answers, so
+  bring daniel-box back first.
+
 ### `K8sNodesUnbalanced`
 
 For an hour, both nodes have been Ready while pods reserved a much larger share of daniel-box's
@@ -1118,16 +1106,6 @@ no `homelab_check_success`.
 
 - Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
   loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
-
-### `PiPeerBackupFailed`
-
-The nightly `pi-peer-backup` script reported down. The WireGuard peer keys on daniel-pi are
-un-rebuildable, so the last good copy is the only one, and a failing backup leaves it ageing.
-
-- The causes are an rsync from daniel-pi that failed, a daniel-pi host key that no longer
-  matches the committed pin, or fewer than two files coming back.
-- Read the annotation `homelab/check-message` on the `pi-peer-backup-verdict` ConfigMap.
-- Then run `kubectl -n homelab logs` on the newest `pi-peer-backup` Job.
 
 ### `K8sPodUnschedulable`
 

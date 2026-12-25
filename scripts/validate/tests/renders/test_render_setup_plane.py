@@ -1,7 +1,6 @@
 """Tests for validate.render_lib.setup_plane — the host component render guard.
 
-Every rule here is an accept/reject pair, the convention
-`scripts/validate/tests/renders/test_render_compose.py` sets: a guard that fires on
+Every rule here is an accept/reject pair: a guard that fires on
 everything and one that fires on nothing look identical from the passing side alone.
 
 The census this guard runs over is a glob, so it also carries a non-vacuity assertion —

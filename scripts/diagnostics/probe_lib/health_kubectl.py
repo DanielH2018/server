@@ -5,13 +5,10 @@ here runs a command, reads a file or imports a sibling, so every shape the gate 
 asserted without a cluster.
 
 health.py keeps the gate itself. `health_rollout.py` formats a Deployment/DaemonSet verdict,
-`health_cronjob.py` a CronJob one, and `health_docker.py` covers the Pi's remaining Docker
-services.
+`health_cronjob.py` a CronJob one.
 
-The ClusterIP lookups — `k8s_service_ip_args` and `resolve_service_ip` — are kubectl but live
-in `health_docker.py` beside the bridge-IP pair they replaced. Read the `# DECIDED:` marker
-above them before moving them here: `resolve_service_ip` runs a subprocess, which the paragraph
-above rules out for this module.
+The ClusterIP lookups live in `cluster_ip.py`, because `resolve_service_ip` runs a subprocess,
+which the paragraph above rules out for this module.
 """
 
 # StatefulSet is listed with no live instance on purpose: a kind the lookup cannot ask for would

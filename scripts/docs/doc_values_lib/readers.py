@@ -121,13 +121,6 @@ def metrics_port(name: str) -> Reader:
     )
 
 
-def weekly_shard(name: str) -> Reader:
-    return lambda path: (
-        "weekly-backup-d"
-        + one(list(_service(path, name)["weekly_backup_claims"].values()), name)
-    )
-
-
 def dependents(name: str) -> Reader:
     return lambda path: cardinal(
         str(sum(name in (e.get("depends_on") or []) for e in k8s_services(path)))

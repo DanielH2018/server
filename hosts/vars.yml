@@ -2,7 +2,6 @@
 # Must equal `TREE_LOCK` in scripts/lib/tree_lock.py (test-enforced).
 server_git_tree_lock: /var/lock/server-git-tree.lock
 # Entries must use `key=value,key=value` form; legacy `origin:archive` needs a `Suite:` field.
-# The Pi's Docker repo is deliberately absent: a docker-ce upgrade restarts the daemon.
 unattended_upgrades_origins_patterns:
   - "origin=${distro_id},archive=${distro_codename}-updates"
   - "origin=gh,codename=stable"
@@ -14,14 +13,6 @@ loki_route_witness_boot_grace_s: 600
 # Needs the primary checkout, uv, gh and local kubectl, which only daniel-box carries together.
 ops_cron_host: daniel-box
 has_fwupd: false
-# A docker-ce/containerd.io upgrade restarts the daemon under every container, so on the Pi these
-# move only through homelab-docker-engine.service, which stops containers first.
-docker_engine_packages:
-  - docker-ce
-  - docker-ce-cli
-  - containerd.io
-  - docker-compose-plugin
-  - docker-buildx-plugin
 # daniel-pi overrides false: rsyslog is masked there (journald is the log of record).
 # ENFORCED by hosts/tests/host_config/test_journald_syslog_forwarding.py.
 has_rsyslog: true
