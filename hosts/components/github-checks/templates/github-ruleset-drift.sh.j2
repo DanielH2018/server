@@ -377,10 +377,10 @@ check_bypass {{ github_fence_ruleset_id }} "$FENCE_BODY" "$EXPECTED_FENCE_BYPASS
 check_bypass {{ rs.id }} "${RESTRICTION_BODY[{{ rs.id }}]}" "$(printf '%s\n' {{ rs.bypass | sort | join(' ') }} | sort)"
 {% endfor %}
 
+# No `-f`: a token without admin gets an error body, which says more than curl's exit code.
+#
 # DECIDED: a fork's pull request waits for approval before any workflow runs, whoever opened it,
 # because a runner pod takes a job from any workflow run in this repo (ADR-0032).
-#
-# No `-f`: a token without admin gets an error body, which says more than curl's exit code.
 FORK_APPROVAL_URL="https://api.github.com/repos/{{ github_repo }}/actions/permissions/fork-pr-contributor-approval"
 if ! FORK_APPROVAL_BODY=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
   -H "Accept: application/vnd.github+json" "$FORK_APPROVAL_URL"); then

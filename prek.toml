@@ -639,20 +639,13 @@ types = ["shell"]
 # "no files to check" and goes ungated while reading green. Adding a page to .vale.ini alone
 # does not lint it — it has to be in both.
 #
+# The Google package is fetched, not tracked, so a fresh checkout lacks it and a bare `vale` fails.
+# `scripts/validate/vale.sh` provisions the package and then execs Vale. It is a script rather than
+# a `bash -c` entry because prek runs several concurrent invocations, which need its lock.
+# ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
+#
 # DECIDED: never widen this hook to docs/reference/; the docs-refresh cron commits those paths
 # with hooks running, so a strict failure stops every refresh.
-# A style error there aborts the commit and alerts on every run until someone fixes the
-# generator. ENFORCED by the same test.
-#
-# The Google package is fetched, not tracked: .vale.ini pins its release URL and .gitignore
-# excludes styles/Google/, so a fresh checkout — every new worktree — has the tracked Homelab
-# style and nothing else on StylesPath. A bare `vale` there dies with "style 'Google' does
-# not exist on StylesPath" on every commit that touches a doc, until someone runs `vale sync`
-# by hand in that worktree. `scripts/validate/vale.sh` provisions the package and then execs
-# Vale. It is a script rather than a `bash -c` entry because prek splits the file list across
-# several CONCURRENT invocations, and an inline guard on the directory raced itself in a fresh
-# worktree — read that script's header for the failure and the lock that fixes it.
-# ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
 [[repos.hooks]]
 id = "vale"
 priority = 100
@@ -662,12 +655,9 @@ language = "system"
 # Every hand-written page at any depth. The lookahead keeps out docs/archive/ and docs/reference/
 # (see .vale.ini for why), and docs/assets/ except its fragments.
 #
-# DECIDED: the generated fragments under docs/assets/generated/fragments/ are linted here,
-# although the docs-refresh cron commits them with hooks running. The operator chose this so
-# that a generator's prose is gated in CI and not only by a hand
-# `vale docs` run. The cost is accepted: a Vale error in a fragment
-# aborts the cron's commit, and its commit-failure stamp reports DOWN on every run until the
-# generator in scripts/docs/gen_doc_fragments.py is fixed. docs/reference/ stays out.
+# DECIDED: the generated fragments under docs/assets/generated/fragments/ are linted here, although
+# the docs-refresh cron commits them with hooks running, so that CI gates a generator's prose. The
+# cost is that a Vale error in a fragment stops the cron until its generator is fixed.
 files = "^(docs/(?!(?:archive|reference|assets)/).+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
 
 # A broken include, a nav entry pointing at a deleted page or a dead link is otherwise caught only

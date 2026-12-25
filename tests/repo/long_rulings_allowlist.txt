@@ -6,22 +6,8 @@
 # says where the rest goes. Shorten a note and lower the entry; a file at 0 must lose its line.
 # An entry may only fall or be deleted, which tests/repo/ratchets/test_allowlist_ratchets.py
 # enforces against origin/master, and it has to MATCH the count.
-.claude/hooks/run-hook.sh 1
 hosts/components/claude-code/templates/claude-rc.service.j2 9
-hosts/components/github-checks/templates/github-interaction-limit.sh.j2 1
-hosts/components/github-checks/templates/github-ruleset-drift.sh.j2 1
-hosts/components/mkv-attachment-repair/files/mkv_attachment_repair.py 1
 hosts/components/nut-secondary/templates/host-upsmon.conf.j2 2
 hosts/components/renovate-notify/files/pending_logic.py 2
 hosts/lib/tests/container/Dockerfile 1
-k8s/roles/lidarr/builder.py 1
-k8s/roles/monitor-bridge/files/bridge/config_io.py 1
-k8s/roles/monitor-bridge/files/checks/service.py 1
 k8s/roles/nut/templates/Dockerfile.j2 1
-k8s/roles/prowlarr/builder.py 2
-k8s/roles/sonarr/builder.py 4
-mkdocs.yml 1
-prek.toml 2
-pyproject.toml 3
-scripts/lib/k8s_role_callers.py 1
-scripts/renderer/builders/servarr.py 2
