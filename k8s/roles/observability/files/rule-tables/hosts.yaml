@@ -100,11 +100,11 @@ groups:
           description: >-
             {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills
             are ContainerOOMKilled's. Read `free -h` and the top memory cgroups on the host.
-      # DECIDED: the 8 GiB MemAvailable floor is a typical-day floor, and this alert is its check
-      # (operator ruling, 2026-11-22). HostMemoryHigh fires near 2.8 GiB available on daniel-box,
-      # so a dip under the floor went unseen.
+      # DECIDED: no low-memory alert on daniel-box (operator ruling, 2026-12-25). Its 8 GiB floor
+      # is a typical-day floor that a busy day breaks with nothing to act on. HostOutOfMemoryKill,
+      # ContainerOOMKilled and the Claude cgroup rules report a shortage that stopped something.
       - alert: HostMemoryAvailableLow
-        hosts: {job: node}
+        hosts: [daniel-server]
         expr: |
           node_memory_MemAvailable_bytes{origin="${host}"} < 8 * 1024 * 1024 * 1024
         for: 10m

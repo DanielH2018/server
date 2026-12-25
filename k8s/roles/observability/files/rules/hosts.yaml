@@ -83,22 +83,6 @@ groups:
         Read `free -h` and the top memory cgroups on the host.
   - alert: HostMemoryAvailableLow
     expr: |
-      node_memory_MemAvailable_bytes{origin="daniel-box"} < 8 * 1024 * 1024 * 1024
-    for: 10m
-    keep_firing_for: 180m
-    labels:
-      severity: warning
-      service: daniel-box
-    annotations:
-      summary: '{{ $labels.origin }}: {{ $value | humanize1024 }}B of memory is available.'
-      description: >-
-        {{ $labels.origin }} has had under 8 GiB of memory available for 10 minutes. The fleet's anon
-        memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on
-        the host.
-      runbook_url: >-
-        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  - alert: HostMemoryAvailableLow
-    expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
     for: 10m
     keep_firing_for: 180m

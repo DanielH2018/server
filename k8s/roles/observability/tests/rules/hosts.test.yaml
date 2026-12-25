@@ -101,13 +101,13 @@ tests:
       - alertname: HostMemoryHigh
         eval_time: 10m
         exp_alerts: []
-  # HostMemoryAvailableLow. box has 6 GiB available for 15m and fires; server has 9 GiB and does not.
+  # HostMemoryAvailableLow. server has 6 GiB available for 15m and fires; box has the same and has no such rule.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '6442450944x15'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '9663676416x15'
+        values: '6442450944x15'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 5m
@@ -116,33 +116,33 @@ tests:
         eval_time: 12m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
+  # HostMemoryAvailableLow. server recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
   - interval: 1m
     input_series:
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '6442450944x15 10737418240x195'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 190m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
       - alertname: HostMemoryAvailableLow
         eval_time: 200m

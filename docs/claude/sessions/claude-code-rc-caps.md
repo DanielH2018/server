@@ -221,9 +221,10 @@ protection only widens the gap. The floor stays a typical-day floor until the op
 re-rules on it ([#9993](https://github.com/DanielH2018/server/issues/9993)).
 
 The operator ruled on 2026-11-22 (option 1 of #9993) that the floor is a typical-day floor,
-with both fleet caps unchanged and no systemd-oomd kill. The `HostMemoryAvailableLow` alert is
-its check: it warns when `node_memory_MemAvailable_bytes` stays under 8 GiB for 10 minutes on
-daniel-box or daniel-server. The operator ruled out systemd-oomd on `user.slice` again on
+with both fleet caps unchanged and no systemd-oomd kill. The `HostMemoryAvailableLow` alert
+checks it on daniel-server alone: it warns when `node_memory_MemAvailable_bytes` stays under
+8 GiB for 10 minutes. The operator removed the daniel-box alert on 2026-12-25, because a busy
+day breaks the floor there with nothing to act on. The operator ruled out systemd-oomd on `user.slice` again on
 2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)), as *The rulings of
 2026-12-03* below records.
 
