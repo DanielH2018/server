@@ -39,6 +39,7 @@ def text(package: host_mode.Package, dst: str) -> str:
         "homelab-mkv-attachment-repair-health",
         "homelab-github-ruleset-drift",
         "homelab-github-interaction-limit",
+        "homelab-renovate-dashboard",
     ],
 )
 def test_each_timer_ships_and_is_enabled(package, timer):
