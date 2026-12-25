@@ -150,10 +150,10 @@ the catalogue of what each DAG loads.
 - **A credential a DAG names in `secret_env` is also an entry in
   `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
   (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
-- **The binding's action is `Audit`.** The API server writes each failed validation, and each
-  expression that errors, to its audit log under `validation.policy.admission.k8s.io/validation_failure`.
-  To read them, run
-  `probe.py loki-query '{job="k8s-audit"} |= "validation_failure" |= "airflow-task-pods"'`.
+- **The binding's action is `Deny`** (`tests/services/apps/test_airflow_task_admission.py::test_the_binding_refuses_what_the_policy_names`).
+  The API server refuses a pod that fails a validation, or on which an expression errors, and the
+  message names the rule. To read the refusals, run
+  `probe.py loki-query '{namespace="homelab", pod=~"airflow-scheduler.*"} |= "airflow-task-pods"'`.
 
 ## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 
