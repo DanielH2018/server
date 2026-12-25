@@ -489,3 +489,48 @@ ul.services-list:has(> #my-calendar) {
   display: none;
 }
 {% endfor %}
+
+/* A NARROW WINDOW KEEPS THE CALENDAR AND ITS FIFTEEN LINKS.
+ *
+ * Homepage gives the Calendar group its five columns from 1024px only. Below that the links need
+ * eight or fifteen rows, and the eight tracks above leave most of them 0px high. The `5` is the
+ * group's `columns:` in settings.yaml.j2.
+ */
+@media (max-width: 1023.98px) {
+  ul.services-list:has(> #my-calendar) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Below 768px Homepage stacks the two Top Row columns, so there is no Services column beside the
+ * calendar to take a height from. The calendar and the links take their own height and go first,
+ * and the footer badge goes back under the page, because every corner here holds a tile.
+ */
+@media (max-width: 767.98px) {
+  div.services-group:has(> div > ul > #my-calendar) {
+    order: -1;
+  }
+
+  ul.services-list:has(> #my-calendar) {
+    height: auto;
+    grid-template-rows: none;
+  }
+
+  #my-calendar {
+    grid-row: auto;
+    contain: none;
+  }
+
+  #my-calendar ~ li.service {
+    contain: none;
+  }
+
+  #my-calendar ~ li.service > div.service-card {
+    min-height: 3rem;
+  }
+
+  #footer {
+    position: static;
+    width: 100%;
+  }
+}
