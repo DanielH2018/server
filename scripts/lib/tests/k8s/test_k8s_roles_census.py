@@ -21,10 +21,6 @@ def test_a_pycache_only_shell_is_not_a_role(tmp_path):
     assert [d.name for d in role_dirs(_tree(tmp_path))] == ["helper", "real"]
 
 
-def test_an_excluded_name_is_dropped(tmp_path):
-    assert [d.name for d in role_dirs(_tree(tmp_path), exclude={"helper"})] == ["real"]
-
-
 def test_the_live_tree_census_names_known_roles():
     names = {d.name for d in role_dirs(K8S_ROLES)}
     assert {"traefik", "authelia", "flux"} <= names

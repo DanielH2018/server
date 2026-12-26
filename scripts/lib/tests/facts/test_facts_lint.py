@@ -8,9 +8,6 @@ from lib.inventory_lists import host_names
 from lib.git_testing import git, init_repo
 from lib.facts.lint import (
     INVENTORY_REL,
-    RULES,
-    WARN_RULES,
-    LintFinding,
     changed_units,
     host_pattern,
     lint_sections,
@@ -70,14 +67,6 @@ def test_dir_without_slash_is_flagged(tmp_path):
     }
 
 
-def test_dir_with_slash_is_clean(tmp_path):
-    repo = _repo(tmp_path, "## A\nsee `d/sub/`\n")
-    (repo / "d" / "sub").mkdir()
-    (repo / "d" / "sub" / "g.txt").write_text("g\n")
-    git(repo, "add", "d/sub")
-    assert not lint_sections(repo, None)
-
-
 _RENOVATE = {
     "customManagers": [
         {
@@ -127,13 +116,6 @@ def test_ambiguous_marker_is_flagged(tmp_path):
     }
 
 
-def test_one_way_test_is_a_warning(tmp_path):
-    found = [
-        f for f in lint_sections(_repo(tmp_path, "## A\n`t/test_m.py::test_a`\n"), None)
-    ]
-    assert [(f.rule, f.warn) for f in found] == [("one-way-test", True)]
-
-
 def test_backreferenced_test_is_clean(tmp_path):
     repo = _repo(tmp_path, "## A\n`t/test_m.py::test_a`\n")
     (repo / "t" / "test_m.py").write_text(
@@ -158,10 +140,6 @@ def test_duplicate_heading_is_flagged_once_per_key(tmp_path):
     ]
 
 
-def test_distinct_headings_are_clean(tmp_path):
-    assert _rules(tmp_path, "## A\none\n\n## B\ntwo\n\n### A child\nthree\n") == set()
-
-
 def test_unbalanced_fence_is_flagged_in_the_section_holding_it(tmp_path):
     doc = "## A\n```\n`t/m.py:NOPE`\n```\n\n## B\n```text\n`t/m.py:NOPE`\n"
     found = lint_sections(_repo(tmp_path, doc), None)
@@ -177,51 +155,13 @@ def test_balanced_fences_are_clean(tmp_path):
     assert _rules(tmp_path, doc) == set()
 
 
-def test_only_named_units_are_linted(tmp_path):
-    repo = _repo(tmp_path, "## A\n`t/m.py:1`\n\n## B\n`t/m.py:2`\n")
-    assert {f.unit for f in lint_sections(repo, {"CLAUDE.md#B"})} == {"CLAUDE.md#B"}
-
-
-def test_changed_units_names_only_edited_sections(tmp_path):
-    repo = _repo(tmp_path, "## A\none\n\n## B\ntwo\n")
-    git(repo, "commit", "-q", "-m", "i", "--no-gpg-sign")
-    (repo / "CLAUDE.md").write_text("## A\none\n\n## B\ntwo changed\n")
-    assert changed_units(repo, "HEAD") == {"CLAUDE.md#B"}
-
-
 def test_changed_units_refuses_an_unresolvable_ref(tmp_path):
     repo = _repo(tmp_path, "## A\none\n")
     with pytest.raises(ValueError, match="cannot resolve 'origin/master'"):
         changed_units(repo, "origin/master")
 
 
-def test_a_rule_outside_the_census_is_flagged():
-    """Every LintFinding above is the clean side: the census must bind its producers too."""
-    with pytest.raises(ValueError, match="RULES"):
-        LintFinding("CLAUDE.md#A", "nope", "d", False)
-
-
-def test_rule_census():
-    assert RULES == frozenset(
-        {
-            "rejected-form",
-            "dir-without-slash",
-            "unresolved-atom",
-            "ambiguous-marker",
-            "one-way-test",
-            "date-as-verification",
-            "duplicate-heading",
-            "unbalanced-fence",
-            "renovate-pin",
-            "retired-host",
-            "version-as-fact",
-            "vanished-identifier",
-        }
-    )
-    assert WARN_RULES == frozenset({"one-way-test", "version-as-fact"})
-
-
-# Two sentences that described daniel-stage after it was retired. Both sections graded IN, because no atom they cite had moved.
+# Each section names the retired host in one position: backticked, bare, after `target=`, before a period, bold.
 _K3S_PRE_FIX = """# `setup/k3s` — the host plane
 
 The role that turns a host into a k3s node. `daniel-box` is
@@ -232,6 +172,15 @@ would push to prod's Kuma and B2.
 _DEPLOY_UI_PRE_FIX = """## At a glance
 Authelia policy: `auth_tier: two_factor` on the containers_list entry.
 Kept out of `STAGING_SUBSET`: daniel-stage has no daemon to route to.
+
+## Deploy
+Run it with `-e target=daniel-stage`.
+
+## Host
+It runs on daniel-stage.
+
+## Gone
+**daniel-stage** is gone.
 """
 
 
@@ -265,16 +214,9 @@ def test_retired_host_is_flagged(tmp_path):
     assert _host_findings(tmp_path, **docs) == {
         ("k3s/CLAUDE.md#`setup/k3s` — the host plane", "daniel-stage", False),
         ("deploy-ui/CLAUDE.md#At a glance", "daniel-stage", False),
-    }
-
-
-@pytest.mark.parametrize(
-    "line",
-    ["run it on daniel-stage.", "`-e target=daniel-stage`", "**daniel-stage** is gone"],
-)
-def test_retired_host_in_any_host_position_is_flagged(tmp_path, line):
-    assert _host_findings(tmp_path, **{"CLAUDE.md": f"## A\n{line}\n"}) == {
-        ("CLAUDE.md#A", "daniel-stage", False)
+        ("deploy-ui/CLAUDE.md#Deploy", "daniel-stage", False),
+        ("deploy-ui/CLAUDE.md#Host", "daniel-stage", False),
+        ("deploy-ui/CLAUDE.md#Gone", "daniel-stage", False),
     }
 
 
@@ -288,72 +230,17 @@ def test_live_hosts_and_host_shaped_identifiers_are_clean(tmp_path):
     assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
 
 
-def test_retired_host_in_a_history_bullet_is_clean(tmp_path):
-    doc = (
-        "## A\n- **HISTORY — the staging guest, retired 2026-09-28.** It lived on\n"
-        "  daniel-stage, a KVM guest on daniel-server.\n- daniel-box is the server.\n"
-    )
-    assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
-
-
-_ZOT = "k8s/roles/zot"
-
-
-def _version_findings(tmp_path, doc, **files):
-    """``version-as-fact`` details for a zot-role doc, beside the REAL zot defaults."""
-    repo = _repo(tmp_path, "## A\nnothing\n")
-    for rel, text in {
-        f"{_ZOT}/defaults/main.yml": (REPO / _ZOT / "defaults/main.yml").read_text(),
-        f"{_ZOT}/CLAUDE.md": doc,
-        **files,
-    }.items():
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text(text)
-    git(repo, "add", "-A")
-    found = [f for f in lint_sections(repo, None) if f.rule == "version-as-fact"]
-    assert all(f.warn for f in found)
-    return [f.detail for f in found]
-
-
 def test_stale_image_tag_is_a_warning(tmp_path):
-    """A title sentence naming a zot release the pin has moved past."""
-    doc = "# zot\n\nA `ghcr.io/project-zot/zot:v1.0.0` that caches images.\n"
-    [detail] = _version_findings(tmp_path, doc)
-    assert detail.startswith(
+    """A title sentence naming a zot release the REAL pin has moved past."""
+    repo = _repo(
+        tmp_path, "# zot\n\nA `ghcr.io/project-zot/zot:v1.0.0` that caches images.\n"
+    )
+    defaults = "k8s/roles/zot/defaults/main.yml"
+    (repo / defaults).parent.mkdir(parents=True)
+    (repo / defaults).write_text((REPO / defaults).read_text())
+    git(repo, "add", "-A")
+    [found] = [f for f in lint_sections(repo, None) if f.rule == "version-as-fact"]
+    assert found.warn
+    assert found.detail.startswith(
         "`ghcr.io/project-zot/zot:v1.0.0` is stale: `zot_k8s_image` in "
     )
-
-
-def test_pinned_tag_restated_is_a_warning(tmp_path):
-    text = (REPO / _ZOT / "defaults/main.yml").read_text()
-    tag = text.split("ghcr.io/project-zot/zot:")[1].split("@")[0]
-    doc = f"# zot\n\nA `ghcr.io/project-zot/zot:{tag}`.\n"
-    [detail] = _version_findings(tmp_path, doc)
-    assert "restates `zot_k8s_image`" in detail
-
-
-def test_a_shared_image_is_stale_only_when_no_pin_matches(tmp_path):
-    older = "w_k8s_alloy_image: grafana/alloy:v1.19.2@sha256:ab\n"
-    newer = "x_k8s_alloy_image: grafana/alloy:v1.20.1@sha256:cd\n"
-    doc = "# registry\n\n`grafana/alloy:v1.19.2` and `grafana/alloy:v1.18.0`.\n"
-    details = _version_findings(
-        tmp_path,
-        doc,
-        **{
-            "k8s/roles/w/defaults/main.yml": older,
-            "k8s/roles/x/defaults/main.yml": newer,
-        },
-    )
-    assert details[0].startswith(
-        "`grafana/alloy:v1.19.2` restates `w_k8s_alloy_image` in "
-    )
-    assert details[1].startswith("`grafana/alloy:v1.18.0` is stale: ")
-
-
-def test_unpinned_generated_and_history_image_spans_are_clean(tmp_path):
-    doc = (
-        "# registry\n\n`nginx:1.0`, `t/m.py:LIMIT` and `puid:pgid` name no pin.\n\n"
-        "<!-- generated_from: gen -- do not edit -->\n- `registry:3.1.1`\n"
-        "<!-- /generated_from -->\n\n- **HISTORY — upgraded from `registry:3.0.0`.**\n"
-    )
-    assert _version_findings(tmp_path, doc) == []

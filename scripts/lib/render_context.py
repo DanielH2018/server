@@ -74,7 +74,6 @@ def render_context(
     *,
     strict: bool = False,
     inventory: Inventory = REPO_INVENTORY,
-    host_vars: dict | None = None,
     base: dict = BASE_CONTEXT,
     undefined_cls: type[Undefined] = StubUndefined,
     component_defaults: dict | None = None,
@@ -93,10 +92,6 @@ def render_context(
             }}"``) expands to the override rather than to the name's stub.
         strict: Raise rather than drop a variable whose value will not expand.
         inventory: Where all.yml and host_vars live; the repo's own unless a test says not.
-        host_vars: The host layer as a mapping, read in place of the host's file. A test
-            uses it to render a host the inventory does not hold, a key removed or a value
-            changed. Unlike `overrides`, it resolves like the file it replaces: a value
-            aliasing another (``x: "{{ sys_user }}"``) arrives expanded, never as braces.
         base: The stubs under every file layer. A guard keeps ``BASE_CONTEXT``, so a name no
             file holds still renders. ``homelab-render`` passes ``{}``, because a stub would
             fill in an input its strict render must refuse.
@@ -129,7 +124,7 @@ def render_context(
                 **(component_defaults or {}),
             },
             inventory.shared_layer(cluster=_is_cluster(role_dir, host)),
-            _host_layer(inventory, host) if host_vars is None else host_vars,
+            _host_layer(inventory, host),
         ),
         **({"role_path": str(role_dir)} if role_dir else {}),
         "services": k8s_services(inventory.services),

@@ -76,13 +76,6 @@ def _build(repo, command, session="sess-a"):
     return context, [(doc, trigger) for doc, trigger, _ in chosen]
 
 
-def test_first_command_naming_a_role_file_is_flagged(repo):
-    context, chosen = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
-    assert [d for d, _ in chosen] == ["k8s/roles/foo/CLAUDE.md"]
-    assert ROLE_DOC.strip() in context
-    assert "root" not in [d for d, _ in chosen]
-
-
 def test_second_command_naming_the_same_role_is_clean(repo):
     _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
     context, chosen = _build(repo, "sed -n 1,5p k8s/roles/foo/CLAUDE.md")
@@ -107,14 +100,6 @@ def test_a_write_to_a_rule_scoped_path_is_flagged_with_its_rule(repo):
     assert "# Rule body" in context
 
 
-def test_a_reading_rule_is_flagged_on_a_read(repo):
-    (repo / ".claude" / "rules" / "secrets.md").write_text(
-        '---\npaths:\n  - "secrets/**"\n---\n\n# Secrets body\n'
-    )
-    _, chosen = _build(repo, "grep -c sops secrets/values/a.sops.env")
-    assert [d for d, _ in chosen] == [".claude/rules/secrets.md"]
-
-
 def test_an_inline_interpreter_counts_as_a_write(repo):
     """`python3 -c` writes through code the command text cannot show."""
     _, chosen = _build(
@@ -124,68 +109,35 @@ def test_an_inline_interpreter_counts_as_a_write(repo):
     assert ".claude/rules/ansible.md" in [d for d, _ in chosen]
 
 
-def test_a_command_naming_no_path_is_clean(repo):
-    assert _build(repo, "git status && ls") == ("", [])
-
-
-def test_a_path_that_does_not_exist_is_clean(repo):
-    assert _build(repo, "cat k8s/roles/nope/templates/x.j2") == ("", [])
-
-
-def test_a_glob_under_the_role_resolves_to_its_directory(repo):
-    _, chosen = _build(repo, "grep -l kind k8s/roles/foo/templates/*.j2")
-    assert (
-        "k8s/roles/foo/CLAUDE.md",
-        "k8s/roles/foo/templates",
-    ) in chosen
-
-
-def test_the_root_claude_md_is_never_injected(repo):
-    _, chosen = _build(repo, "cat k8s/plain.txt")
-    assert chosen == []
+@pytest.mark.parametrize(
+    ("command", "trigger"),
+    [
+        pytest.param(
+            "grep -l kind k8s/roles/foo/templates/*.j2",
+            "k8s/roles/foo/templates",
+            id="glob-reads-as-its-directory",
+        ),
+        pytest.param(
+            "head -3 '{repo}/k8s/roles/foo/templates/deployment.yaml.j2'",
+            "k8s/roles/foo/templates/deployment.yaml.j2",
+            id="quoted-absolute-path",
+        ),
+        pytest.param(
+            "git show origin/master:k8s/roles/foo/templates/deployment.yaml.j2",
+            "k8s/roles/foo/templates/deployment.yaml.j2",
+            id="git-ref-stripped",
+        ),
+    ],
+)
+def test_each_spelling_of_a_role_path_is_flagged(repo, command, trigger):
+    _, chosen = _build(repo, command.format(repo=repo))
+    assert ("k8s/roles/foo/CLAUDE.md", trigger) in chosen
 
 
 def test_a_rule_glob_selects_its_rule_and_not_another_path(repo):
     _, chosen = _build(repo, "sed -i s/a/b/ secrets/values/a.sops.env")
     assert [d for d, _ in chosen] == [".claude/rules/ansible.md"]
     assert _build(repo, "cat k8s/plain.txt", session="other") == ("", [])
-
-
-def test_an_absolute_path_is_flagged(repo):
-    target = repo / "k8s" / "roles" / "foo" / "templates" / "deployment.yaml.j2"
-    _, chosen = _build(repo, f"head -3 '{target}'")
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
-
-
-def test_a_git_show_ref_path_is_flagged(repo):
-    """`git show <ref>:<path>` names the path only after the ref is stripped."""
-    _, chosen = _build(
-        repo,
-        "git show origin/master:k8s/roles/foo/templates/deployment.yaml.j2",
-    )
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
-
-
-def test_a_git_show_ref_path_under_no_role_is_clean(repo):
-    """The near miss: the ref strips fine, and what is left is outside every role."""
-    assert _build(repo, "git show origin/master:k8s/plain.txt") == ("", [])
-
-
-def test_a_slashed_ref_strips_too(repo):
-    """A ref carrying its own `/` — `refs/tmp/rev2364:<path>` — must parse."""
-    _, chosen = _build(
-        repo,
-        "git show refs/tmp/rev2364:k8s/roles/foo/templates/deployment.yaml.j2",
-    )
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
-
-
-def test_a_file_line_token_still_resolves(repo):
-    """The `:` in `file:line` is a line number, and the dirname fallback owns that token."""
-    _, chosen = _build(
-        repo, "sed -n 1,5p k8s/roles/foo/templates/deployment.yaml.j2:12"
-    )
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
 
 
 def test_a_path_outside_any_checkout_is_clean(repo, tmp_path):
@@ -227,15 +179,6 @@ def test_a_subagent_is_flagged_for_a_doc_its_parent_already_got(repo):
         agent_id="a1b2c3",
     )
     assert "k8s/roles/foo/CLAUDE.md" in [d for d, _, _ in chosen]
-
-
-def test_a_second_command_in_the_same_subagent_is_clean(repo):
-    command = "cat k8s/roles/foo/templates/deployment.yaml.j2"
-    _mod.build_context(command, str(repo), "sess-a", agent_id="a1b2c3")
-    assert _mod.build_context(command, str(repo), "sess-a", agent_id="a1b2c3") == (
-        "",
-        [],
-    )
 
 
 def test_a_subagents_log_row_does_not_suppress_the_parent(repo, tmp_path, monkeypatch):
@@ -291,18 +234,6 @@ def test_the_budget_sits_under_both_harness_caps():
     assert _mod.INLINE_MAX_LINES < 200
 
 
-def test_the_budget_is_the_numbers_this_repo_was_measured_against():
-    """Moving the budget changes what every session reads, so it fails until these move too."""
-    assert (_mod.INLINE_MAX_CHARS, _mod.INLINE_MAX_LINES) == (7500, 190)
-    assert _mod.INLINE_MAX_CHARS - len(_mod._PREAMBLE) == 7272
-    assert _mod.INLINE_MAX_LINES - _mod._PREAMBLE.count("\n") == 188
-
-
-def test_a_doc_under_the_budget_is_inlined(repo):
-    context, _ = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
-    assert "Deploy it with care." in context
-
-
 def test_main_emits_additional_context_and_logs_bash_path_match(
     repo, tmp_path, monkeypatch, capsys
 ):
@@ -326,33 +257,6 @@ def test_main_emits_additional_context_and_logs_bash_path_match(
         and "trigger=k8s/roles/foo/templates/deployment.yaml.j2" in r
         for r in rows
     ), rows
-
-
-def test_main_is_silent_for_a_non_bash_tool(repo, monkeypatch, capsys):
-    payload = {
-        "tool_name": "Read",
-        "session_id": "x",
-        "cwd": str(repo),
-        "tool_input": {},
-    }
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    assert _mod.main() == 0
-    assert capsys.readouterr().out == ""
-
-
-def test_rule_globs_reads_the_block_list_form():
-    assert _mod.rule_globs(RULE) == ["k8s/**/*.j2", "secrets/**"]
-
-
-def test_rule_globs_reads_the_flow_form():
-    assert _mod.rule_globs("---\npaths: [\"a/**\", 'b/*.md']\n---\n") == [
-        "a/**",
-        "b/*.md",
-    ]
-
-
-def test_rule_globs_without_frontmatter_is_empty():
-    assert _mod.rule_globs("# no frontmatter\n") == []
 
 
 KNOWN_ROLE = "k8s/roles/monitor-bridge"

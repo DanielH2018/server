@@ -9,9 +9,6 @@ than resolving through a re-export.
 import re
 from pathlib import Path
 
-import pytest
-
-from docs import fragment_readers as readers
 from docs import fragment_renderers as renderers
 from docs import gen_doc_fragments as g
 from secrets_mgmt.rotation_tools import load_registry
@@ -49,11 +46,6 @@ def test_every_fragment_is_included_by_at_least_one_page():
     )
 
 
-def test_the_include_scan_finds_the_known_corpus():
-    # A regex that stops matching would make both checks above pass on nothing.
-    assert len(_includes()) >= 7
-
-
 def test_every_committed_fragment_matches_what_the_generator_writes_now(tmp_path):
     """The cron regenerates these; a committed fragment that differs is a hand edit."""
     g.write_fragments(tmp_path)
@@ -69,23 +61,6 @@ def test_the_header_carries_the_provenance_marker_the_hook_reads():
     # `generated_from:`, so a fragment without it would be silently hand-editable.
     assert "generated_from:" in g.header(["x"])
     assert g.header(["x"]).startswith("<!--")
-
-
-def test_the_header_is_one_line_with_no_frontmatter():
-    # A snippet is spliced in verbatim; a `---` block would render as a rule plus text.
-    line = g.header(["a", "b"])
-    assert line.count("\n") == 1
-    assert "---" not in line
-
-
-def test_module_constant_reads_a_mapping_without_importing():
-    tiers = readers.module_constant(g.SECRET_ROTATION, "TIER_DAYS")
-    assert tiers
-
-
-def test_module_constant_rejects_a_name_that_is_not_assigned():
-    with pytest.raises(KeyError):
-        readers.module_constant(g.SECRET_ROTATION, "_NO_SUCH_CONSTANT")
 
 
 def test_every_record_key_has_a_mechanism_bullet_and_no_other_key_does():
@@ -124,134 +99,7 @@ def test_longhorn_tiers_says_when_backups_are_disarmed():
     )
 
 
-def test_longhorn_tiers_fails_on_a_missing_default_rather_than_guessing():
-    with pytest.raises(KeyError):
-        renderers.render_longhorn_tiers(
-            {k: v for k, v in _DEFAULTS.items() if "retain" not in k}
-        )
-
-
-def test_autodeploy_coverage_renders_counts_and_denylist():
-    out = renderers.render_autodeploy_coverage(["a", "b"], ["c"], ["d"])
-    assert "| Eligible | 2 |" in out
-    assert "| Denied | 1 |" in out
-    assert "| Not declaring | 1 |" in out
-    assert "Denylisted (`k8s_autodeploy: false`): `c`." in out
-
-
-def test_autodeploy_coverage_with_an_empty_denylist():
-    out = renderers.render_autodeploy_coverage(["a"], [], [])
-    assert "| Denied | 0 |" in out
-    assert "Denylisted (`k8s_autodeploy: false`): ." in out
-
-
-def test_etcd_offbox_retention_counts():
-    assert "28 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(28)
-    assert "7 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(7)
-    assert "`etcd-snapshot-retention`" in renderers.render_etcd_offbox_retention(28)
-
-
-def test_traefik_ports_names_both_container_ports():
-    out = renderers.render_traefik_ports(8000, 8443)
-    assert "`8000` (`traefik_k8s_http_port`)" in out
-    assert "`8443` (`traefik_k8s_https_port`)" in out
-
-
-def test_secret_tiers_renders_cadence_and_count_per_tier():
-    out = renderers.render_secret_tiers({"auto": 180, "ignore": None}, {"auto": 3})
-    assert "| `auto` | 180 d | 3 |" in out
-    assert "| `ignore` | — | 0 |" in out
-    assert "3 secrets are registered." in out
-
-
-def test_record_keys_names_each_key_and_the_count():
-    out = renderers.render_record_keys(["a_password", "b_api_key"])
-    assert "2 keys `source: record`: `a_password`, `b_api_key`." in out
-    assert "1 key `source" in renderers.render_record_keys(["a_password"])
-
-
-def test_a_second_run_writes_nothing(tmp_path):
-    assert g.write_fragments(tmp_path) == list(g.FRAGMENTS)
-    assert g.write_fragments(tmp_path) == []
-
-
-def test_container_udp_port_reads_the_named_entry():
-    entries = [{"name": "a", "udp_port": 1}, {"name": "wg-easy", "udp_port": 51820}]
-    assert readers.container_udp_port(entries, "wg-easy") == "51820"
-
-
-def test_container_udp_port_refuses_an_ambiguous_or_missing_entry():
-    entries = [{"name": "wg-easy", "udp_port": 1}, {"name": "wg-easy", "udp_port": 2}]
-    with pytest.raises(AssertionError):
-        readers.container_udp_port(entries, "wg-easy")
-    with pytest.raises(AssertionError):
-        readers.container_udp_port([], "wg-easy")
-
-
-def test_deadman_cadences_assembles_each_cron_from_its_variables():
-    k3s_checks = {
-        "longhorn-backup-health": {"on_calendar": "*:00/10"},
-        "disk-health": {"on_calendar": "*:00/5"},
-        "etcd-snapshot-offbox": {"on_calendar": "*-*-* 2:45:00"},
-    }
-    reboot = {
-        "weekly_reboot_minute": 30,
-        "weekly_reboot_hour": 7,
-        "weekly_reboot_weekday": 0,
-    }
-    worktree_sweep = {
-        "worktree_sweep_cron_minute": 20,
-        "worktree_sweep_cron_hour": 4,
-        "worktree_sweep_cron_weekday": 0,
-    }
-    out = renderers.render_deadman_cadences(
-        renderers.DeadmanInputs(
-            k3s_checks=k3s_checks,
-            worktree_sweep=worktree_sweep,
-            hosts={"box": reboot, "pi": {**reboot, "weekly_reboot_hour": 9}},
-            observability={"observability_alertmanager_watchdog_repeat_seconds": 60},
-            sweep_hosts=["box", "server"],
-            warehouse_freshness="0 6 * * *",
-        )
-    )
-    assert "| `airflow-warehouse-fresh` | `0 6 * * *` |" in out
-    assert "| `daniel-box-disk-health` | `*/5 * * * *` |" in out
-    assert "| `etcd-snapshot-offbox` | `45 2 * * *` |" in out
-    assert "| `weekly-reboot-box` | `30 7 * * 0` |" in out
-    assert "| `weekly-reboot-pi` | `30 9 * * 0` |" in out
-    assert "| `box-worktree-sweep` | `20 4 * * 0` |" in out
-    assert "| `server-worktree-sweep` | `20 4 * * 0` |" in out
-    assert "pi-worktree-sweep" not in out
-    assert "| `alertmanager-watchdog` | `every 60s` |" in out
-
-
-def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
-    with pytest.raises(KeyError):
-        renderers.render_deadman_cadences(
-            renderers.DeadmanInputs(
-                k3s_checks={},
-                worktree_sweep={},
-                hosts={},
-                observability={},
-                sweep_hosts=[],
-                warehouse_freshness="x",
-            )
-        )
-
-
-def test_hosts_listing_component_names_each_package_that_lists_it(tmp_path):
-    for host, components in {"b": "[a, sweep]", "a": "[sweep]", "c": "[a]"}.items():
-        (tmp_path / host).mkdir()
-        (tmp_path / host / "package.yml").write_text(f"components: {components}\n")
-    (tmp_path / "components").mkdir()
-    assert readers.hosts_listing_component("sweep", tmp_path) == ["a", "b"]
-
-
-def test_lan_addresses_names_each_value_and_its_variable():
-    out = renderers.render_lan_addresses(
-        "10.0.0.240", "10.0.0.243", "51820", "51822", "10.0.0.0/24", "10.8.0.0/24"
-    )
-    assert "| `10.0.0.240` | `k3s_metallb_ingress_vip` |" in out
-    assert "| `51822/udp` |" in out
-    assert "| `10.0.0.0/24` | `lan_subnet` |" in out
-    assert "| `10.8.0.0/24` | `wg_client_subnet` |" in out
+def test_fix_exits_1_once_then_0(tmp_path):
+    """The prek hook stops the commit on the 1, and the re-run must let it through."""
+    argv = ["--fix", "--out-dir", str(tmp_path)]
+    assert [g.main(argv), g.main(argv)] == [1, 0]

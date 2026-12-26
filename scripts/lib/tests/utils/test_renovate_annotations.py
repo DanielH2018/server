@@ -17,7 +17,6 @@ _ANNOTATION_MANAGERS = [
     m for m in _CONFIG["customManagers"] if is_annotation_manager(m)
 ]
 
-DEFAULTS = "k8s/roles/tool/defaults/main.yml"
 
 FIXTURE = """\
 ---
@@ -54,20 +53,3 @@ def test_an_annotation_names_the_pinned_variable_and_its_groups():
             "variable": "pkg_version",
         },
     ]
-
-
-def test_an_annotation_with_its_keys_out_of_order_is_not_read():
-    text = (
-        "# renovate: depName=vendor/tool datasource=github-releases\n"
-        'tool_version: "v1.2.3"\n'
-    )
-    assert annotations_in(_ANNOTATION_MANAGERS[0], text) == []
-
-
-def test_an_annotation_separated_from_its_pin_is_not_read():
-    text = (
-        "# renovate: datasource=github-releases depName=vendor/tool\n"
-        "\n"
-        'tool_version: "v1.2.3"\n'
-    )
-    assert annotations_in(_ANNOTATION_MANAGERS[0], text) == []

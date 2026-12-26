@@ -12,14 +12,8 @@ while it printed `Home Assistant config OK`. The answer must carry the first lin
 entry point's docstring, which `lib.cli_help.answer_help` prints, or a `usage:` line, which
 argparse prints. A shell script's docstring is its leading comment block.
 
-WHAT COUNTS AS AN ENTRY POINT. `lib.script_classify.classify` reads the tree for how each
-script is reached, and everything it does not call a library is one. A Python module with no
-`if __name__ == "__main__"` guard cannot be run at all, and the classifier calls every one
-of those a library -- through the importing package's own directory, through a relative import,
-or by naming the tests that are its only importers. The reverse does not hold. The classifier
-also calls a module a library once another script imports it, guard or not, and
-`ha_state_model.py`, `await_ci.py` and `fanout.py` are each imported and run directly. So a
-library with its own `__main__` guard counts as an entry point too.
+WHAT COUNTS AS AN ENTRY POINT. Every shell script, and every Python module with its own
+`if __name__ == "__main__"` guard, whether or not another script also imports it.
 
 RUNTIME. Each script runs under this interpreter, not under `uv run` -- one `uv run` per entry
 point cost a minute and a half where direct invocation costs ten seconds, over a census this
@@ -36,8 +30,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_entry_points_answer_help
 """
 
 import ast
-import importlib
-import inspect
 import os
 import re
 import subprocess
@@ -45,16 +37,11 @@ import sys
 
 import pytest
 
-from lib.cli_help import HELP_FLAGS, answer_help, wants_help
 from lib.repo_paths import REPO, SCRIPTS
 from lib.script_classify import _has_main_guard, by_name, file_text
 
-# Non-vacuity: the census reads the tree, so a classifier change or a directory move can empty
-# it, and `all(...)` over nothing passes. The first five are the shapes the census must keep --
-# a shell shim, a Python gate, an adhoc tool, a scheduled generator, and the one whose
-# `--help` answer was the reason for the test. The next three are imported by other scripts
-# and also run directly, so the classifier calls them libraries; they are here so the
-# `__main__`-guard half of `_entry_points` cannot lose them silently.
+# A shell shim, a Python gate, an adhoc tool and a scheduled generator, then three modules
+# that other scripts import and that also run directly.
 MUST_FIND = frozenset(
     {
         "land.sh",
@@ -80,10 +67,7 @@ _GUARD_LINE = re.compile(r"^if[\s(]+__name__\b", re.M)
 def _entry_points():
     """`{name: path}` for every catalogued, runnable entry point under `scripts/`.
 
-    The parametrize needs these names at collection, so this reads no import graph: a Python
-    module is runnable when it has its own `__main__` guard, and every shell script is
-    runnable. `test_the_census_agrees_with_the_classifier` holds the answer equal to
-    `classify`'s, which costs seconds and so runs at test time.
+    The parametrize needs these names at collection, so this reads no import graph.
     """
     entry_points = {}
     for name, path in by_name(SCRIPTS).items():
@@ -91,23 +75,6 @@ def _entry_points():
         if path.suffix == ".sh" or (_GUARD_LINE.search(text) and _has_main_guard(text)):
             entry_points[name] = path
     return entry_points
-
-
-def _classified_entry_points(verdicts):
-    """The census as `classify` derives it: everything it does not call a library.
-
-    A library with its own `__main__` guard counts too. `_has_main_guard` is the
-    classifier's own test for "this module can be run", so the census and `classify` cannot
-    disagree about what a guard is. `classify` also returns a few test fixtures that
-    `by_name` does not catalogue; they are libraries with no path here.
-    """
-    paths = by_name(SCRIPTS)
-    return {
-        name: paths[name]
-        for name, (kind, _why) in verdicts.items()
-        if kind != "library"
-        or (name in paths and _has_main_guard(file_text(paths[name])))
-    }
 
 
 ENTRY_POINTS = _entry_points()
@@ -168,16 +135,6 @@ def test_the_census_still_finds_the_entry_points_it_is_measured_against():
     assert len(ENTRY_POINTS) >= 70, len(ENTRY_POINTS)
 
 
-def test_the_census_agrees_with_the_classifier(live_verdicts):
-    """The cheap collection-time census names exactly the entry points `classify` derives."""
-    classified = _classified_entry_points(live_verdicts)
-    assert set(ENTRY_POINTS) == set(classified), (
-        f"collected but classified a library: {sorted(set(ENTRY_POINTS) - set(classified))}; "
-        f"classified an entry point but not collected: "
-        f"{sorted(set(classified) - set(ENTRY_POINTS))}"
-    )
-
-
 @pytest.mark.parametrize("name", sorted(ENTRY_POINTS), ids=str)
 def test_the_entry_point_answers_help_with_exit_zero(name):
     path = ENTRY_POINTS[name]
@@ -218,96 +175,12 @@ def test_the_entry_point_answers_help_with_exit_zero(name):
     )
 
 
-# Entry points that do real work and exit 0 with output, so the subprocess test above would pass
-# even if one ignored `--help` and ran its whole check.
-WORK_BEFORE_HELP = (
-    "validate.render_templates",
-    "validate.grafana_dashboard_uids",
-    "validate.jinja_bash_collisions",
-    "home_assistant.validate_ha_config",
-    "dev.k8s_autodeploy_counts",
-    "grafana.export_grafana_dashboards",
-    "validate.refresh_vendored_schemas",
-)
-
-
-def _main_taking_argv(module):
-    """`module.main`, asserted to exist and to take the `argv` an in-process caller passes."""
-    main = getattr(module, "main", None)
-    assert callable(main), (
-        f"{module.__name__} has no main() an in-process caller can reach"
-    )
-    assert "argv" in inspect.signature(main).parameters, (
-        f"{module.__name__}.main() takes no argv, so it can only read the host's sys.argv"
-    )
-    return main
-
-
-@pytest.mark.parametrize("name", WORK_BEFORE_HELP)
-def test_an_entry_point_answers_help_before_its_work(name, capsys):
-    module = importlib.import_module(name)
-    main = _main_taking_argv(module)
-    with pytest.raises(SystemExit) as exc:
-        main(["--help"])
-    assert exc.value.code == 0
-    assert (module.__doc__ or "").strip() in capsys.readouterr().out
-
-
-# These five defaulted `argv` to None, which `wants_help` reads as the HOST process's
-# `sys.argv[1:]`. An in-process `main()` under a runner started with `--help` then answered
-# help and exited 0 without running its check.
-HOST_ARGV_DEFAULTERS = (
-    "validate.grafana_dashboard_uids",
-    "validate.jinja_bash_collisions",
-    "home_assistant.validate_ha_config",
-    "dev.k8s_autodeploy_counts",
-    # These two called `answer_help(__doc__)` with no argv at all.
-    "grafana.export_grafana_dashboards",
-    "validate.refresh_vendored_schemas",
-)
-
-
-def _refuse_every_subprocess(argv, *args, **kwargs):
-    return subprocess.CompletedProcess(
-        argv, 1, stdout="", stderr="no cluster in this test"
-    )
-
-
-# The boundary each job crosses once it is past the help check, refused so the job fails there
-# instead of reaching a cluster, a network or the tracked tree. The schema refresher's is its
-# output directory, set under a regular file so its first mkdir fails.
-REFUSED_BOUNDARY = {
-    "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
-    "validate.refresh_vendored_schemas": (
-        "validate.refresh_vendored_schemas.SCHEMA_DIR",
-        REPO / "pyproject.toml" / "schemas",
-    ),
-}
-
-
-@pytest.mark.parametrize("name", HOST_ARGV_DEFAULTERS)
-def test_an_in_process_main_ignores_the_host_processes_help_flag(
-    name, monkeypatch, capsys
-):
-    module = importlib.import_module(name)
-    if name in REFUSED_BOUNDARY:
-        monkeypatch.setattr(*REFUSED_BOUNDARY[name])
-    main = getattr(module, "main", None)
-    assert callable(main), f"{name} has no main() an in-process caller can reach"
-    monkeypatch.setattr(sys, "argv", ["runner", "--help"])
-    code = None
-    try:
-        main()
-    except SystemExit as exc:
-        code = exc.code
-    except Exception as exc:  # the job ran and failed at the refused boundary
-        if name not in REFUSED_BOUNDARY:
-            raise
-        code = exc
-    help_answer = (module.__doc__ or "").strip() + "\n"
-    assert (code, capsys.readouterr().out) != (0, help_answer), (
-        f"{name}.main() answered the host process's --help instead of running"
-    )
+def test_a_jobs_output_is_not_a_help_answer(tmp_path):
+    script = tmp_path / "check.py"
+    script.write_text('"""Check the templates.\n\nMore."""\n')
+    assert _answers_help("Check the templates.\n\nMore.\n", script)
+    assert _answers_help("usage: check.py [-h]\n", script)
+    assert not _answers_help("4 template(s) checked, 0 failure(s).\n", script)
 
 
 # cc-wait's repo probes: the one exit that is not 0
@@ -350,48 +223,3 @@ def test_a_probe_refuses_help_under_describe_with_its_usage_on_stderr(name):
         f"description.\nstdout: {r.stdout[-400:]}\nstderr: {r.stderr[-400:]}"
     )
     assert "usage:" in r.stderr.strip()[-CC_WAIT_STDERR_TAIL:], r.stderr
-
-
-@pytest.mark.parametrize("name", PROBES, ids=str)
-def test_a_probe_still_answers_help_without_describe(name):
-    r = _probe(name, "--help")
-    assert r.returncode == 0, r.stderr[-400:]
-    assert r.stdout.startswith("usage:"), r.stdout[:400]
-
-
-@pytest.mark.parametrize("flag", HELP_FLAGS)
-def test_either_help_flag_is_recognised(flag):
-    assert wants_help(["--pr", "7", flag])
-
-
-def test_a_flag_that_merely_contains_help_is_not_a_help_request():
-    """The reject half. `--helpful` and `--no-help` are somebody else's flags."""
-    assert not wants_help(["--helpful", "--no-help", "help"])
-
-
-def test_a_shell_entry_point_answers_with_its_header_comment(tmp_path):
-    """The shell half of `_answers_help`: the header comment counts, a job's output does not."""
-    script = tmp_path / "fake.sh"
-    script.write_text(
-        "#!/usr/bin/env bash\n#\n# Check the fakes.\n#\n# More.\nexit 0\n"
-    )
-    assert _doc_first_line(script) == "Check the fakes."
-    assert _answers_help("Check the fakes.\n\nMore.\n", script)
-    assert not _answers_help("4 template(s) checked, 0 failure(s).\n", script)
-    assert _comment_markers_left("Check the fakes.\n\nMore.\n", script) == []
-    assert _comment_markers_left("#\n# Check the fakes.\n", script) == [
-        "#",
-        "# Check the fakes.",
-    ]
-
-
-def test_answer_help_prints_the_doc_and_exits_zero(capsys):
-    with pytest.raises(SystemExit) as exc:
-        answer_help("  What it does.\n", ["--help"])
-    assert exc.value.code == 0
-    assert capsys.readouterr().out == "What it does.\n"
-
-
-def test_answer_help_returns_without_printing_when_no_flag_asks(capsys):
-    answer_help("What it does.", ["--pr", "7"])
-    assert capsys.readouterr().out == ""

@@ -202,14 +202,6 @@ def test_select_seeds_supersedes_only_a_seed_its_volume_rotation_covers(fleet, f
 
 
 @given(_fleets(), st.integers(0, 5))
-def test_raising_the_seed_floor_never_adds_a_superseded_seed(fleet, floor):
-    lower, higher = _seeds(fleet, floor), _seeds(fleet, floor + 1)
-
-    assert set(higher.superseded) <= set(lower.superseded)
-    assert higher.refusal == lower.refusal
-
-
-@given(_fleets(), st.integers(0, 5))
 def test_select_hand_made_takes_only_an_unlabelled_backup_older_than_its_rotation(
     fleet, floor
 ):

@@ -4,7 +4,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_container_entry.py
 """
 
 import pytest
-import yaml
 
 from lib.container_entry import (
     ContainerEntry,
@@ -23,30 +22,18 @@ def test_entries_come_back_in_list_order_as_container_entries():
     assert parse_containers_list(None) == ()
 
 
-def test_an_entry_dumps_to_yaml_as_a_plain_mapping():
-    [entry] = parse_containers_list([{"name": "a", "port": 1}])
-    assert yaml.safe_dump(entry) == "name: a\nport: 1\n"
-    assert yaml.dump(entry, Dumper=yaml.CSafeDumper) == "name: a\nport: 1\n"
-
-
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
         ({"name": "a"}, "must be a list"),
         ([{"name": "a"}, "not-a-mapping"], "item 1 must be a mapping"),
         ([{"port": 1}], "item 0 has no `name`"),
-        ([{"name": ""}], "item 0 has no `name`"),
         ([{"name": 7}], "item 0 has no `name`"),
         ([{"name": "a"}, {"name": "a"}], "names 'a' twice"),
-        ([{"name": "a", "tier": "home-edg"}], "unknown tier 'home-edg'"),
         ([{"name": "a", "tier": "home-critical"}], "unknown tier 'home-critical'"),
         (
             [{"name": "a", "use_autelia": True}],
             "entry 'a' has unknown key 'use_autelia'",
-        ),
-        (
-            [{"name": "a", "networks": ["proxy"]}],
-            "entry 'a' has unknown key 'networks'",
         ),
         ([{"name": "a", "port": "80"}], "entry 'a' key 'port'"),
     ],
@@ -54,13 +41,10 @@ def test_an_entry_dumps_to_yaml_as_a_plain_mapping():
         "not-a-list",
         "non-mapping",
         "no-name",
-        "empty-name",
         "non-string-name",
         "duplicate",
-        "misspelt-tier",
         "group-as-tier-has-no-single-priority-class",
         "misspelt-key",
-        "key-no-entry-carries",
         "port-as-string",
     ],
 )

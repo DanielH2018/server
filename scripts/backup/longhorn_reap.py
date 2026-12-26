@@ -26,13 +26,11 @@ from lib.exit_codes import USAGE_ERROR
 SUBCOMMANDS = ("backups", "snapshots")
 
 
-def main(argv: list[str], now: float | None = None) -> int:
+def main(argv: list[str]) -> int:
     """Run the reaper `argv[0]` names with the rest of `argv`.
 
     Args:
         argv: the subcommand, then that reaper's own flags.
-        now: the epoch the snapshots reaper measures its age floor from; None reads the clock.
-            The backups reaper reads no clock.
 
     Returns:
         The reaper's exit code, or 64 when no known subcommand comes first.
@@ -53,7 +51,7 @@ def main(argv: list[str], now: float | None = None) -> int:
     if subcommand == "snapshots":
         from backup.longhorn_reap_lib import snapshots
 
-        return snapshots.main(rest, now=now)
+        return snapshots.main(rest)
     print(
         "unknown subcommand: %s (expected one of: %s)"
         % (subcommand, ", ".join(SUBCOMMANDS)),

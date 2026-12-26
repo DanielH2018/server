@@ -19,8 +19,7 @@ def test_enabled_managers_is_not_used_as_the_fix() -> None:
     """`enabledManagers` is an allowlist, and this repo needs four built-in managers.
 
     Reaching for it to silence an overlap would disable `dockerfile`, `github-actions`,
-    `pep621` and `pyenv` in one stroke — three of which have lockstep tests in
-    test_renovate_managers.py that would then be guarding pins nothing updates.
+    `pep621` and `pyenv` in one stroke.
     """
     assert "enabledManagers" not in _CONFIG, (
         "enabledManagers is an allowlist: adding it disables every built-in manager not named, "

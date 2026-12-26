@@ -3,23 +3,15 @@
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_batch_push.py
 """
 
-import importlib.util
-import os
+import io
+import json
 import subprocess
 import sys
 
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, batch_worktree, load_hook
 
-_HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HOOKS)  # the arm imports _hook_common
-
-_spec = importlib.util.spec_from_file_location(
-    "block_batch_push", os.path.join(_HOOKS, "block-batch-push.py")
-)
-assert _spec and _spec.loader
-arm = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(arm)
+arm = load_hook("block-batch-push")
 
 OWN = "worktree-fanout-11914"
 ORCHESTRATOR = "claude/readonly-rootfs-2b18e8"
@@ -42,16 +34,13 @@ def batch(tmp_path, monkeypatch):
         "CLAUDE_WORKTREE_PREFIX",
     ):
         monkeypatch.delenv(name, raising=False)
-    root = tmp_path / ".claude" / "worktrees" / "fanout-11914"
-    (root / ".fanout").mkdir(parents=True)
-    (root / ".fanout" / "brief.md").write_text("brief\n")
+    root = batch_worktree(tmp_path, "fanout-11914")
     _git(root, "init", "-q", "-b", OWN)
     return root
 
 
 def _decide(command, cwd):
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-    return arm.decision(parse_payload(payload).bash())
+    return arm.decision(bash_call(command, cwd))
 
 
 @pytest.mark.parametrize(
@@ -140,47 +129,23 @@ def test_naming_the_batchs_branch_from_another_branch_names_the_rename(batch, co
     assert "`git branch -m claude/fanout-11914 worktree-fanout-11914`" in verdict[1]
 
 
-def test_the_agent_users_rename_carries_its_prefix(batch, monkeypatch):
-    monkeypatch.setenv("CLAUDE_WORKTREE_PREFIX", "claude")
-    _git(batch, "checkout", "-q", "-b", "claude/fanout-11914")
-    verdict = _decide("git push -u origin HEAD", batch)
-    assert verdict is not None
-    assert (
-        "`git branch -m claude/fanout-11914 worktree-claude+fanout-11914`" in verdict[1]
-    )
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "git push -u origin HEAD",
-        "gh pr create --head claude/fanout-actions-issues-794399",
-    ],
-)
-def test_a_fanout_named_desktop_session_without_a_brief_is_not_a_batch(
-    tmp_path, monkeypatch, command
-):
-    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    session = tmp_path / ".claude" / "worktrees" / "fanout-actions-issues-794399"
-    session.mkdir(parents=True)
-    _git(session, "init", "-q", "-b", "claude/fanout-actions-issues-794399")
-    assert _decide(command, session) is None
-
-
-def test_a_batch_that_deleted_its_brief_is_still_fenced_while_launch_holds_its_lock(
-    batch, tmp_path
-):
-    admin = tmp_path / ".git" / "worktrees" / "fanout-11914"
-    admin.mkdir(parents=True)
-    (admin / "locked").write_text("fanout-11914\n")
-    (batch / ".fanout" / "brief.md").unlink()
-    assert _decide(f"git push origin HEAD:{ORCHESTRATOR}", batch) is not None
-    (admin / "locked").write_text("coordinator: project Backlog fan-out\n")
-    assert _decide(f"git push origin HEAD:{ORCHESTRATOR}", batch) is None
-
-
 def test_outside_a_batch_any_destination_is_clean(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     session = tmp_path / ".claude" / "worktrees" / "fanout-ssh-connection-reuse"
     session.mkdir(parents=True)
     assert _decide(f"git push origin HEAD:{ORCHESTRATOR}", session) is None
+
+
+def test_the_hook_another_repos_batch_runs_denies_a_push_to_another_branch(
+    batch, monkeypatch, capsys
+):
+    """`fanout_lib.hook_settings` registers this arm alone, so its `main` answers there."""
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": "git push origin :master"},
+        "cwd": str(batch),
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert arm.main() == 0
+    out = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert out["permissionDecision"] == "deny"

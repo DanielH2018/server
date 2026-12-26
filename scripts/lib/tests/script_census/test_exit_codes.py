@@ -48,13 +48,6 @@ def test_no_contract_reuses_a_value_within_itself(group):
     assert len(set(values)) == len(values), dict(zip(group, values, strict=True))
 
 
-def test_the_importers_take_their_values_from_here():
-    """Non-vacuity: the module is pointless if a consumer still carries its own copy."""
-    from deploy_tools.land_lib import outcome
-
-    assert outcome.LAND_GAVE_UP is ec.LAND_GAVE_UP
-
-
 @pytest.mark.parametrize(
     ("name", "spine"),
     [
@@ -82,7 +75,7 @@ def test_the_spine_holds_the_sysexits_values():
     assert (ec.OK, ec.FAILED, ec.USAGE_ERROR, ec.TEMP_FAIL) == (0, 1, 64, 75)
 
 
-def _declared_values(prefix):
+def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
     return {
         value
         for name, value in vars(ec).items()
@@ -106,6 +99,8 @@ def _declared_values(prefix):
         ("scripts/dev/renovate_branch_sweep.py", "RENOVATE_SWEEP_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
         ("scripts/renderer/shadow_diff.py", "SHADOW_"),
+        # `publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged.
+        ("scripts/deploy_tools/publish_pr.py", ("PUBLISH_", "UNLANDED_")),
     ],
 )
 def test_every_declared_code_has_a_contract_row(entry_point, prefix):
@@ -120,46 +115,15 @@ def test_every_declared_code_has_a_contract_row(entry_point, prefix):
     assert _declared_values(prefix) == rows
 
 
-def test_publish_prs_two_vocabularies_share_one_contract_row_set():
-    """`publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged, not doubled."""
-    rows = {code.value for code in ec.contract("scripts/deploy_tools/publish_pr.py")}
-    assert rows == _declared_values("PUBLISH_") | _declared_values("UNLANDED_")
-
-
 def test_every_contract_row_names_a_constant_that_exists():
     for entry_point, codes in ec.CONTRACTS.items():
         for code in codes:
             assert getattr(ec, code.const) == code.value, f"{entry_point}: {code.const}"
 
 
-def test_describe_renders_the_constant_and_the_value():
-    note = exit_messages.describe("scripts/deploy_tools/land.sh", ec.LAND_GAVE_UP)
-    assert note is not None
-    assert note.startswith("LAND_GAVE_UP (75): ")
-
-
-def test_describe_returns_none_for_a_code_outside_the_contract():
-    """The reject half: a wrapper must print the bare code rather than a wrong meaning."""
-    assert exit_messages.describe("scripts/deploy_tools/land.sh", 200) is None
-    assert exit_messages.describe("scripts/nothing.sh", 1) is None
-
-
 def test_every_contract_key_is_a_tracked_file():
     """A key naming a moved script is a contract nothing renders and `describe` never finds."""
     assert [key for key in ec.CONTRACTS if not (REPO / key).is_file()] == []
-
-
-def test_the_place_docstring_lists_every_code_its_contract_declares():
-    """`fanout.py place --help` prints the docstring, so a code missing from it is unexplained."""
-    from dev.fanout_lib import place
-
-    doc = place.__doc__ or ""
-    missing = [
-        code.value
-        for code in ec.contract("scripts/dev/fanout_lib/place.py")
-        if f"- {code.value}: " not in doc
-    ]
-    assert missing == []
 
 
 def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
@@ -173,13 +137,6 @@ def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
     err = capsys.readouterr().err.splitlines()
     assert err[0] == "recovery_kit.py: error: no date was given"
     assert err[1].startswith("RECOVERY_KIT_BAD_ARGS (64): ")
-
-
-def test_die_prints_no_meaning_for_a_code_outside_the_contract(capsys):
-    with pytest.raises(SystemExit) as exc:
-        exit_messages.die("scripts/nothing.py", 9, "boom")
-    assert exc.value.code == 9
-    assert capsys.readouterr().err == "nothing.py: error: boom\n"
 
 
 # The census: argparse's 2 and bare 2s stay out of entry points

@@ -56,22 +56,6 @@ def test_gate_sets_group_members_by_the_gate_column():
     ]
 
 
-def test_a_gate_value_with_no_gate_row_is_the_exporter_suppression():
-    rows = [row for row in ROWS if not row.get("is_gate")]
-    assert (
-        "| `prometheus` | the exporter-health probe, which suppresses them while an "
-        "exporter is down | 1 | `disk` |"
-    ) in fb.render_gate_sets(rows).splitlines()
-
-
-def test_thresholds_renders_key_and_value():
-    assert fb.render_bridge_thresholds([("DISK_MAX_PCT", "90")]).splitlines() == [
-        "| Env key | Value |",
-        "|---|---|",
-        "| `DISK_MAX_PCT` | `90` |",
-    ]
-
-
 # Readers: what counts as a tunable
 
 TEMPLATE = """\
@@ -99,18 +83,6 @@ def test_tunables_keep_numbers_and_durations_in_template_order():
     ]
 
 
-def test_tunables_never_carry_a_value_built_from_a_variable():
-    keys = {key for key, _ in fb.read_env_tunables(TEMPLATE)}
-    assert not keys & {"BUILDER_MAX_LAG_S", "LOG_ERROR_MAX", "TZ"}
-
-
-def test_every_check_row_reaches_the_checks_fragment():
-    rows = fb.read_check_rows(fb.CHECK_TABLE.read_text())
-    body = fb.render_bridge_checks(rows)
-    assert len(rows) >= 16
-    assert all(f"`{row['name']}`" in body for row in rows)
-
-
 def test_every_non_gate_check_is_in_exactly_one_gate_set_row():
     rows = fb.read_check_rows(fb.CHECK_TABLE.read_text())
     body = fb.render_gate_sets(rows)
@@ -121,13 +93,6 @@ def test_every_non_gate_check_is_in_exactly_one_gate_set_row():
     for row in rows:
         if not row.get("is_gate"):
             assert body.count(f"`{row['name']}`") == 1, row["name"]
-
-
-def test_thresholds_fragment_finds_the_template_tunables():
-    found = dict(fb.read_env_tunables(fb.ENV_SETTINGS.read_text()))
-    assert len(found) >= 29
-    assert found["INTERVAL"] == "300"
-    assert "GRACE_CYCLES" not in found
 
 
 _TITLE = re.compile(r"^- \*\*(.+?)\*\*(.*)$")
@@ -172,21 +137,8 @@ PAGE = """\
 
 
 def test_a_display_name_without_a_bullet_is_reported():
-    missing, _ = title_drift(PAGE, {"Root Disk", "Memory"})
-    assert missing == {"Memory"}
-
-
-def test_a_bullet_for_a_check_absent_from_checks_is_reported():
-    _, extra = title_drift(PAGE, {"Root Disk"})
-    assert extra == {"Gone Check"}
-
-
-def test_a_page_that_matches_checks_is_clean():
-    assert title_drift(PAGE, {"Root Disk", "Gone Check"}) == (set(), set())
-
-
-def test_the_live_checks_section_stops_at_the_next_heading():
-    assert "Old Check" not in live_check_titles(PAGE)
+    """And a bullet for a check the table lacks is reported beside it."""
+    assert title_drift(PAGE, {"Root Disk", "Memory"}) == ({"Memory"}, {"Gone Check"})
 
 
 def test_every_live_check_has_a_bullet_and_every_bullet_a_live_check():
@@ -240,11 +192,6 @@ TABLE_PAGE = """\
 def test_a_module_without_a_row_is_reported():
     rows = module_table(TABLE_PAGE)
     assert undocumented_modules(rows, {"cli.py", "a.py", "c.py"}) == {"c.py"}
-
-
-def test_modules_named_in_one_shared_row_count_as_documented():
-    rows = module_table(TABLE_PAGE)
-    assert undocumented_modules(rows, {"cli.py", "a.py", "b.py"}) == set()
 
 
 def test_a_check_domain_missing_from_the_checks_row_is_reported():

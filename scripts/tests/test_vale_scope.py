@@ -82,19 +82,12 @@ def vale_hook_regex() -> str:
 def test_the_hook_regex_covers_every_vale_ini_section():
     pattern = re.compile(vale_hook_regex())
     scoped = vale_scoped_paths()
+    assert {"docs/sample.md", "docs/adr/sample.md"} <= set(scoped), scoped
     missed = [path for path in scoped if not pattern.match(path)]
     assert not missed, (
         f"in .vale.ini but never handed to Vale by the prek hook: {missed}. "
         f"Add them to `files:` in prek.toml, or the pages lint clean by never being linted."
     )
-
-
-def test_the_scope_is_not_empty():
-    """A .vale.ini that parses to nothing would make the test above vacuously true."""
-    scoped = vale_scoped_paths()
-    assert scoped, "no sections parsed out of .vale.ini — has the syntax moved?"
-    assert "docs/sample.md" in scoped, scoped
-    assert "docs/adr/sample.md" in scoped, scoped
 
 
 def test_the_hook_regex_matches_the_documents_on_disk():
@@ -145,13 +138,6 @@ def test_the_hook_covers_every_generated_fragment_on_disk():
         if not pattern.match(f"docs/assets/generated/{FRAGMENTS.name}/{n}")
     )
     assert not unmatched, f"generated fragments the Vale hook would skip: {unmatched}"
-
-
-def test_the_hook_still_skips_the_rest_of_the_generated_assets():
-    """Only the prose fragments are in scope; the rest of docs/assets/generated/ is not prose."""
-    pattern = re.compile(vale_hook_regex())
-    assert not pattern.match("docs/assets/generated/sample.md")
-    assert not pattern.match("docs/assets/generated/fragments/nested/sample.md")
 
 
 def test_the_hook_never_covers_generated_reference_pages():

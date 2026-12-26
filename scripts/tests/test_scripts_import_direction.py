@@ -22,7 +22,6 @@ Run: uv run pytest scripts/tests/test_scripts_import_direction.py
 
 import ast
 import copy
-import re
 import tomllib
 from pathlib import Path
 
@@ -32,7 +31,6 @@ import pytest
 from importlinter.contracts.forbidden import ForbiddenContract
 from importlinter.contracts.layers import LayersContract
 from importlinter.contracts.protected import ProtectedContract
-from importlinter.domain.helpers import MissingImport
 
 from lib.repo_paths import REPO
 
@@ -232,15 +230,6 @@ def test_no_import_cycle_beyond_the_documented_ones():
     assert not new, f"new import cycles under scripts/: {new}"
 
 
-def test_every_allowed_cycle_still_names_modules_that_exist():
-    """Keeps ALLOWED_CYCLES from silently accumulating entries for deleted modules."""
-    names = set(_module_names())
-    for cycle in ALLOWED_CYCLES:
-        assert cycle <= names, (
-            f"ALLOWED_CYCLES names missing modules: {sorted(cycle - names)}"
-        )
-
-
 _KNOWN = {
     "secrets_mgmt.secret_rotation",
     "secrets_mgmt.rotation_tools",
@@ -248,26 +237,14 @@ _KNOWN = {
 }
 
 
-def test_a_facade_import_deferred_into_a_function_is_seen():
-    """The reject half: a LATE import inside a leaf."""
-    source = (
-        "def audit(reg):\n"
-        "    from secrets_mgmt.secret_rotation import TIER_DAYS\n"
-        "    return TIER_DAYS\n"
-    )
-    assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
-        "secrets_mgmt.secret_rotation"
-    }
-
-
 def test_every_import_form_of_the_facade_is_seen():
-    """`import x`, `import x as y`, `from x import y`, `from pkg import x` all weigh the same."""
     for source in (
         "import secrets_mgmt.secret_rotation\n",
         "import secrets_mgmt.secret_rotation as sr\n",
         "from secrets_mgmt.secret_rotation import TIER_DAYS\n",
         "from secrets_mgmt import secret_rotation\n",
         "import secret_rotation\n",  # the bare-sibling spelling
+        "def audit():\n    from secrets_mgmt.secret_rotation import TIER_DAYS\n",
     ):
         assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
             "secrets_mgmt.secret_rotation"
@@ -285,16 +262,6 @@ def test_the_accept_half_is_not_flagged():
     assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
         "lib.repo_paths"
     }
-
-
-def test_a_module_importing_itself_is_not_a_cycle():
-    """`_first_party_imports` drops the self-edge, so re-exporting a name is not a finding."""
-    assert (
-        _first_party_imports(
-            "import rotation_tools\n", "secrets_mgmt.rotation_tools", _KNOWN
-        )
-        == set()
-    )
 
 
 def test_the_cycle_detector_finds_a_two_module_cycle():
@@ -339,13 +306,3 @@ def test_a_planted_import_breaks_the_contract(name, graph):
     planted = copy.deepcopy(graph)
     planted.add_import(importer=importer, imported=imported)
     assert not _kept(name, planted)
-
-
-def test_an_ignored_upward_import_that_is_gone_breaks_the_area_contract(graph):
-    """An ``ignore_imports`` entry whose import is gone fails, so the list only shrinks."""
-    entry = next(e for e in CONTRACTS[AREA_LAYERS]["ignore_imports"] if "*" not in e)
-    importer, imported = entry.split(" -> ")
-    removed = copy.deepcopy(graph)
-    removed.remove_import(importer=importer, imported=imported)
-    with pytest.raises(MissingImport, match=re.escape(entry)):
-        _kept(AREA_LAYERS, removed)

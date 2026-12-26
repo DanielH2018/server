@@ -34,7 +34,6 @@ TEST_ONLY_NAMES = (
     ("scripts/diagnostics/grafana_panel_report.py", "worth_renavigating"),
     ("scripts/lib/role_installs.py", "no_project_spans"),
     ("scripts/validate/render_lib/setup_plane.py", "standalone_templates"),
-    ("scripts/lib/facts/citations.py", "FORMS"),
     ("scripts/lib/facts/citations.py", "node_citations"),
     ("scripts/lib/facts/citations.py", "line_numbered_citations"),
     ("scripts/lib/facts/citations.py", "guard_path_citations"),

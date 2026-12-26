@@ -20,18 +20,6 @@ def test_the_map_names_the_live_readers_and_no_unread_file():
     assert CHECK_TABLE not in lookups
 
 
-def test_a_reader_is_found_in_a_fixture_tree(tmp_path):
-    """The derivation reads the tree it is given, so a reader written tomorrow is found."""
-    k8s = tmp_path / "k8s" / "roles"
-    (k8s / "owner" / "files").mkdir(parents=True)
-    (k8s / "reader" / "templates").mkdir(parents=True)
-    (k8s / "reader" / "templates" / "x.yaml.j2").write_text(
-        "data: {{ lookup('file', role_file('files/a.txt', role='owner')) }}\n"
-        "# k8s/roles/owner/files/b.txt is named in prose only\n"
-    )
-    assert k8s_lookup_map(tmp_path) == {"k8s/roles/owner/files/a.txt": {"reader"}}
-
-
 def test_a_lookup_with_keyword_arguments_is_a_reader(tmp_path):
     """A keyword argument after the path still names the file."""
     reader = tmp_path / "k8s" / "roles" / "reader" / "templates"

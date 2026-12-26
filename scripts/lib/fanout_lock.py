@@ -65,7 +65,3 @@ def process_unit_state(proc: str = "/proc") -> Callable[[str], str | None]:
         return "active" if unit in found else "inactive"
 
     return state
-
-
-def is_fanout_reason(reason: str) -> bool:
-    return REASON.fullmatch(reason) is not None

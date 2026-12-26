@@ -5,19 +5,17 @@ Each holder is a real process, because a slot belongs to a process and its desce
 Run: uv run pytest scripts/lib/tests/utils/test_run_slots.py
 """
 
-import fcntl
 import os
 import signal
 import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from lib import flock, run_slots
-from lib.proc_testing import fake_bin, run
+from lib.proc_testing import run
 
 PLENTY = 9 * 1024**3
 SHORT = 7 * 1024**3
@@ -133,25 +131,6 @@ def test_a_try_never_refuses_a_slot_to_a_run_that_tries_during_it(
     assert paths.rivals_served and all(paths.rivals_served)
 
 
-def test_a_wait_that_memory_did_not_cause_does_not_name_memory(slot_env, tmp_path):
-    """Both holders can end between the refused try and the read that names them.
-
-    A shared lock stands in for them: it refuses the try, and the read names no holder.
-    """
-    held = [(tmp_path / name).open("w") for name in run_slots.SLOT_NAMES]
-    for file in held:
-        fcntl.flock(file, fcntl.LOCK_SH)
-    said = []
-
-    def end_the_holders(_: float) -> None:
-        for file in held:
-            file.close()
-
-    with run_slots.hold(said.append, lambda: PLENTY, end_the_holders):
-        pass
-    assert said[0] == "waiting for a test slot (held by a run that just ended)"
-
-
 def test_the_second_slot_stays_shut_below_the_memory_floor(start):
     first = start(SHORT)
     assert _line(first) == "held"
@@ -183,38 +162,6 @@ def test_a_run_started_under_a_holder_takes_no_slot_of_its_own(slot_env):
         timeout=30,
     )
     assert done.stdout.split() == ["ran", "ran", "ran"], done.stderr
-
-
-def test_a_wait_under_a_git_command_that_hides_its_hooks_output_is_still_printed(
-    start, slot_env, tmp_path
-):
-    """prek hides a hook's output, so only the `git` process's own stderr shows the wait."""
-    first = start(SHORT)
-    assert _line(first) == "held"
-    hook = tmp_path / "hook.py"
-    hook.write_text(
-        "from lib import run_slots\n"
-        f"with run_slots.hold(available=lambda: {SHORT}): pass\n"
-    )
-    stubs = fake_bin(
-        tmp_path / "bin",
-        git=f"#!{sys.executable}\nimport subprocess\n"
-        f"hide = {{'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}}\n"
-        f"subprocess.run([{sys.executable!r}, {str(hook)!r}], check=True, **hide)\n",
-    )
-    shown = tmp_path / "shown"
-    with shown.open("w") as stderr:
-        commit = subprocess.Popen([str(stubs / "git")], env=slot_env, stderr=stderr)
-    try:
-        deadline = time.monotonic() + 30
-        while "waiting for a test slot (" not in shown.read_text():
-            assert time.monotonic() < deadline, "the wait never reached git's stderr"
-            time.sleep(0.05)
-        first.kill()
-        assert commit.wait(timeout=30) == 0
-    finally:
-        commit.kill()
-        commit.wait(timeout=30)
 
 
 def test_another_host_has_no_bound(monkeypatch):

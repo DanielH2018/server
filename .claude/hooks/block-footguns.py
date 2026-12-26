@@ -3,10 +3,8 @@
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """PreToolUse(Bash) guard: ten commands that fail silently or cost a second write here.
 
-Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash, and it also runs
-standalone. It reads the hook JSON payload on stdin. It prints a `deny` (or `ask`) decision JSON
-object or nothing, and it exits 0. `-h` or `--help` prints this text and exits 0 without reading
-stdin.
+Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash and calls `decision`,
+which returns a `deny` or an `ask` with its reason, or None.
 
 Each has a deterministic signature, a recorded cost, and a one-line fix — which is what makes
 them worth a hook rather than a paragraph. What they share is that none of them ERRORS: each
@@ -73,10 +71,8 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     command_substitutions,
-    emit_pretooluse_decision,
     gh_repo,
     invokes,
-    read_payload,
     repo_root,
     split_stages,
     strip_shell_keywords,
@@ -613,27 +609,3 @@ def decision(call: BashCall) -> tuple[str, str] | None:
     """
     verdict, reason = decide(call.command, cwd=str(call.cwd))
     return (verdict, reason) if verdict and reason else None
-
-
-def main() -> int:
-    """Read the hook payload from stdin and emit the decision `decision` returns.
-
-    A deny names the flagged footgun and its fix; an ask names why the rules could not run.
-    Otherwise emits nothing. Always returns 0 (a decision is expressed through emitted JSON,
-    not the exit code).
-    """
-    event = read_payload()
-    call = event.bash() if event else None
-    if call is None:
-        return 0
-    verdict = decision(call)
-    if verdict:
-        emit_pretooluse_decision("block-footguns", *verdict)
-    return 0
-
-
-if __name__ == "__main__":
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print(__doc__.strip())
-        sys.exit(0)
-    sys.exit(main())

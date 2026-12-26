@@ -1587,8 +1587,7 @@ To judge a change to a workflow, chain the runs before it and the runs after it.
 family that is `critical` in most of them: a cut to any other family leaves the wall time as
 it was.
 
-A test that guards a speed-up counts work, never seconds
-(`scripts/lib/tests/script_census/test_script_classify_reads_once.py`), so it gives the same
+A test that guards a speed-up counts work, never seconds, so it gives the same
 answer on every machine.
 
 ## See also

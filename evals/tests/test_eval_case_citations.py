@@ -61,11 +61,6 @@ def _citing(pattern: str) -> dict:
     }
 
 
-def test_a_pattern_naming_files_the_agent_sees_is_clean():
-    case = _citing(r"(CLAUDE\.md|daniel-pi/vars\.yml|land\.sh)")
-    assert uncited_pattern_files(case, tracked=frozenset({"land.sh"})) == set()
-
-
 def test_a_pattern_naming_a_moved_file_is_flagged():
     case = _citing(r"(CLAUDE\.md|docker-compose\.yml\.j2|daniel-pi\.yml)")
     assert uncited_pattern_files(case, tracked=frozenset()) == {

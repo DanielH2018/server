@@ -3,9 +3,6 @@
 //
 // A table of MIN_COLUMNS columns or more is wide. One with fewer fits a phone as a table.
 // The marks are data attributes, never a class: Material styles `table:not([class])` only.
-//
-// Everything above `run` is pure, and exported under node for
-// scripts/tests/test_stacked_rows_js.py.
 
 (function () {
   var MIN_COLUMNS = 4;
@@ -23,13 +20,6 @@
 
   function isWide(headers) {
     return headers.length >= MIN_COLUMNS;
-  }
-
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = { cellMarks: cellMarks, isWide: isWide };
-  }
-  if (typeof document === "undefined") {
-    return;
   }
 
   function texts(row) {

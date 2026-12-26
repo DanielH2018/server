@@ -647,7 +647,7 @@ def primary_checkout(start: str = HOOKS_DIR) -> str | None:
 
     `git worktree list --porcelain`'s first entry is NOT a substitute: for a separated git dir
     it names the git dir itself, and for a bare repo the bare directory, neither of which is a
-    checkout. `test_hook_common.py` holds both cases.
+    checkout.
 
     Cached per `start`, because a hook process asks at most a few times and the answer cannot
     change under it. The cost is one git call, about 1.3 ms, paid only by a hook that asks.

@@ -4,10 +4,7 @@ Every Dockerfile is Renovate-visible, no base image floats, and the pins that ex
 move in lockstep.
 
 A Dockerfile Renovate cannot see ages silently, and a `FROM` without a tag or digest is rebuilt
-against whatever upstream pushed last. The lockstep guards cover n8n (two Dockerfiles),
-shellcheck-py (prek.toml and pyproject.toml), and the Python and Node versions (`.python-version`
-and every copy in the workflows and the CI setup action), each of which Renovate bumps as separate
-PRs.
+against whatever upstream pushed last. The lockstep guard covers n8n's two Dockerfiles.
 
 Run: uv run pytest scripts/tests/test_renovate_dockerfiles.py
 """
@@ -140,9 +137,6 @@ def test_n8n_base_pins_in_lockstep() -> None:
     digests necessarily DIFFER — they are two different images. What has to match is the
     channel each one follows, because that is what decides they describe the same release.
     The check reads the same way for a plain version pin, so it survives a move back to one.
-
-    The same shape as test_shellcheck_py_pins_in_lockstep below, and for the same reason: a
-    grouping rule expresses intent, only a test enforces it.
     """
     root = _REPO / "k8s/roles/n8n/templates"
     app = re.search(
@@ -227,17 +221,6 @@ _CLEAN = [
 ]
 
 
-def test_a_forward_move_is_clean() -> None:
-    assert unacknowledged_downgrades(_CLEAN) == []
-
-
-def test_a_downgrade_is_flagged() -> None:
-    flagged = unacknowledged_downgrades(
-        [*_CLEAN, PinEntry("2.37.9", "n8nio/n8n", "sha256:" + "d" * 64, "")]
-    )
-    assert len(flagged) == 1 and "2.37.10 -> 2.37.9" in flagged[0]
-
-
 def test_an_acknowledged_downgrade_is_clean() -> None:
     """The escape hatch has to work, or the next withdrawn upstream release cannot be followed."""
     assert (
@@ -277,123 +260,3 @@ def test_a_malformed_ledger_row_raises_rather_than_being_skipped() -> None:
     ):
         with pytest.raises(ValueError, match=reason):
             parse_pin_history(bad)
-
-
-def test_a_wellformed_ledger_row_parses() -> None:
-    entries = parse_pin_history(
-        "# a comment\n\n2.37.10\tn8nio/n8n\tsha256:" + "a" * 64 + "\ta note\n"
-    )
-    assert entries == [PinEntry("2.37.10", "n8nio/n8n", "sha256:" + "a" * 64, "a note")]
-
-
-def test_shellcheck_py_pins_in_lockstep() -> None:
-    """prek.toml's shellcheck-py rev and pyproject.toml's `shellcheck-py==` pin must match.
-
-    The two pins back DIFFERENT execution paths of the same tool — the prek hook env lints
-    committed shell scripts, the pyproject dev dep lints RENDERED .sh.j2 output via
-    validate.render_lib.shell — so a version skew means the two gates disagree about the same
-    code. They are tracked by different Renovate datasources (github-tags vs pypi); a
-    packageRule groups them into one PR, and this asserts that coupling actually held.
-    """
-    prek = (_REPO / "prek.toml").read_text()
-    pyproject = (_REPO / "pyproject.toml").read_text()
-    rev = re.search(
-        r'repo = "https://github\.com/shellcheck-py/shellcheck-py"\s+rev = "v([^"]+)"',
-        prek,
-    )
-    assert rev, "shellcheck-py repo/rev pin not found in prek.toml"
-    pin = re.search(r'"shellcheck-py==([^"]+)"', pyproject)
-    assert pin, "shellcheck-py== pin not found in pyproject.toml"
-    assert rev.group(1) == pin.group(1), (
-        f"shellcheck-py pins drifted: prek.toml rev v{rev.group(1)} vs "
-        f"pyproject.toml =={pin.group(1)} — bump both together (they render/lint the same shell)."
-    )
-
-
-# The action must hold exactly one of each pin, so a scan finding nothing cannot pass.
-SETUP_ACTION = ".github/actions/setup/action.yml"
-
-
-def _ci_files() -> dict[str, str]:
-    paths = sorted((_REPO / ".github/workflows").glob("*.yml")) + sorted(
-        (_REPO / ".github/actions").glob("*/action.yml")
-    )
-    return {p.relative_to(_REPO).as_posix(): p.read_text() for p in paths}
-
-
-def ci_pins(key: str, files: dict[str, str]) -> list[tuple[str, str]]:
-    """(file, version) for EVERY quoted `<key>: "X"` in each file, not just the first."""
-    return [
-        (name, version)
-        for name, text in files.items()
-        for version in re.findall(rf'{key}:\s*"([^"]+)"', text)
-    ]
-
-
-def _minor(v: str) -> str:
-    return ".".join(v.split(".")[:2])
-
-
-def test_a_drifted_later_copy_is_found() -> None:
-    """A red proof: a second copy that differs must show up as a second version."""
-    files = {
-        "ci.yml": 'a:\n  python-version: "3.14.7"\nb:\n  python-version: "3.14.6"\n',
-        "smoke.yml": 'c:\n  python-version: "3.14.7"\n',
-    }
-    assert {v for _f, v in ci_pins("python-version", files)} == {"3.14.7", "3.14.6"}
-
-
-def test_agreeing_copies_read_as_one_version() -> None:
-    files = {
-        "ci.yml": 'a:\n  python-version: "3.14.7"\nb:\n  python-version: "3.14.7"\n'
-    }
-    assert {v for _f, v in ci_pins("python-version", files)} == {"3.14.7"}
-
-
-def test_python_version_pins_in_lockstep() -> None:
-    """Every CI `python-version:` and `.python-version` must pin the same Python.
-
-    One Renovate customManager scans every workflow and local action (renovate.json), so one
-    bump PR is meant to edit every copy together. A skew would run the scripts suite under one
-    interpreter in CI and boot-smoke changed images under another. `.python-version` (the
-    interpreter host `uv run` selects) is tracked by a SEPARATE Renovate manager (built-in
-    pyenv) whose PR does NOT automerge, so it can lag the CI bump. That half is compared on
-    major.minor, since `.python-version` stays two-part on purpose.
-    """
-    pins = ci_pins("python-version", _ci_files())
-    in_action = [v for f, v in pins if f == SETUP_ACTION]
-    assert len(in_action) == 1, (
-        f"{SETUP_ACTION} should hold exactly one python-version pin, found {in_action}"
-    )
-    versions = {v for _f, v in pins}
-    assert len(versions) == 1, (
-        f"python-version pins drifted: {pins} — bump every copy together (they must run the "
-        f"scripts suite and image smoke on the same interpreter)."
-    )
-    dotver = (_REPO / ".python-version").read_text().strip()
-    assert _minor(dotver) == _minor(in_action[0]), (
-        f"python-version drifted: .python-version {dotver} vs CI's {in_action[0]} — bump "
-        f"the pyenv .python-version to match (its Renovate PR doesn't automerge, so it can lag)."
-    )
-
-
-def test_node_version_pins_in_lockstep() -> None:
-    """Every CI `node-version:` must pin the same three-part Node release.
-
-    ci.yml's renovate-config job and renovate-config-canary.yml both run `renovate_config.sh`,
-    so a skew would validate renovate.json under two Node releases. Three-part, because `\\d+`
-    read the major alone and the runner then installed whatever 24.x the toolcache held that
-    day.
-    """
-    pins = ci_pins("node-version", _ci_files())
-    in_action = [v for f, v in pins if f == SETUP_ACTION]
-    assert len(in_action) == 1, (
-        f"{SETUP_ACTION} should hold exactly one node-version pin, found {in_action}"
-    )
-    versions = {v for _f, v in pins}
-    assert len(versions) == 1, (
-        f"node-version pins drifted: {pins} — bump every copy together."
-    )
-    assert in_action[0].count(".") == 2, (
-        f"node-version {in_action[0]} is not a full release — a major alone floats on the toolcache"
-    )

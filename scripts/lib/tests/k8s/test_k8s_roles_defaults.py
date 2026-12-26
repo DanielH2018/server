@@ -16,20 +16,18 @@ def _role(roles: Path, tag: str, body: str) -> Path:
     return path
 
 
-def test_a_tags_defaults_are_loaded_once_however_often_they_are_read(tmp_path):
-    path = _role(
+def test_a_tags_defaults_parse_into_its_flux_fields(tmp_path):
+    _role(
         tmp_path,
         "sonarr",
         "flux_suspend: true\nk8s_autodeploy_snapshot_pvcs: [b, a]\n"
         "flux_prepull_timeout: 600s\n",
     )
-    first, _ = role_defaults(["sonarr"], tmp_path)
-    path.write_text("flux_suspend: 'not read again'\n")
-    second, problems = role_defaults(["sonarr"], tmp_path)
+    found, problems = role_defaults(["sonarr"], tmp_path)
     assert problems == []
-    assert second["sonarr"] is first["sonarr"]
-    assert first["sonarr"].suspend is True
-    assert first["sonarr"].snapshot_pvcs == ("a", "b")
+    assert found["sonarr"].suspend is True
+    assert found["sonarr"].snapshot_pvcs == ("a", "b")
+    assert found["sonarr"].prepull_timeout == "600s"
     assert bundle_census.snapshot_tags(["sonarr"], tmp_path) == ({"sonarr"}, [])
     assert bundle_census.prepull_tags(["sonarr"], tmp_path) == ({"sonarr"}, [])
 

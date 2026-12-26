@@ -28,7 +28,7 @@ the full grammar, each lint rule with how to resolve it, and the reasons.
   says whether the diff also edited the section's prose. `--format` takes `text`,
   `markdown`, `github`, `json` or `reread`; `scripts/dev/repo_guards.py` prints `reread`,
   which lists only the sections whose prose the branch left unchanged. The rules for each
-  row and each format are on `scripts/lib/facts/notice.py:moved_sections` and
+  row and each format are on `scripts/lib/facts/notice.py:scan` and
   `scripts/lib/facts/notice.py:render`. The command exits 0 with rows or without, and exits
   2 only when git cannot resolve the merge base.
 - `fact_status.py mv <old> <new> [--root <dir>] [--dry-run]` rewrites the references a
@@ -94,7 +94,7 @@ A section is the text under one heading up to the next heading of any level, so 
 citation has exactly one owning section, keyed `<doc>#<heading text>`. Heading text is not
 scanned for citations: a span in backticks in a heading names the section, never an atom in it.
 
-The grammar is closed — `scripts/lib/facts/citations.py:FORMS` — and a span in backticks is
+The grammar is closed — `scripts/lib/facts/citations.py:_PATTERNS` — and a span in backticks is
 support only in one of these five shapes:
 
 ```text

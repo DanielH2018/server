@@ -398,7 +398,7 @@
     },
     {
       "customType": "regex",
-      "description": "Container images in k8s role defaults and k8s/vars.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span. scripts/tests/test_renovate_managers.py asserts it reproduces every live pin byte for byte.",
+      "description": "Container images in k8s role defaults and k8s/vars.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span.",
       "managerFilePatterns": [
         "/^k8s/roles/[^/]+/defaults/main\\.yml$/",
         "/^k8s/vars\\.yml$/"
@@ -853,7 +853,7 @@
       "enabled": false
     },
     {
-      "description": "shellcheck-py is pinned twice, in prek.toml (github-tags) and pyproject.toml (pypi), and scripts/tests/test_renovate_managers.py asserts the two move in lockstep. One group means one PR touching both files.",
+      "description": "shellcheck-py is pinned twice, in prek.toml (github-tags) and pyproject.toml (pypi). One group means one PR touching both files.",
       "matchPackageNames": [
         "shellcheck-py/shellcheck-py",
         "shellcheck-py"

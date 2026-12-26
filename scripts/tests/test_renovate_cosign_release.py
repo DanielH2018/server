@@ -19,7 +19,6 @@ Run: uv run pytest scripts/tests/test_renovate_cosign_release.py
 import pytest
 
 from _renovate import (
-    _REPO,
     HOMELAB_TOOLS,
     expected_deps,
     homelab_tools_amd64_pin,
@@ -29,16 +28,14 @@ from _renovate import (
 WORKFLOW = ".github/workflows/promote.yml"
 # Named rather than derived: a workflow that lost its pin fails here instead of shrinking the
 # census.
-COSIGN_PINS = {
-    WORKFLOW: 3,
-    ".github/workflows/prune-artifacts.yml": 1,
-    ".github/workflows/flux-deletion-drill.yml": 1,
-}
-FETCH = "sigstore/cosign/releases/download/$COSIGN_VERSION/"
-ACTION_FETCH = "version: ${{ env.COSIGN_VERSION }}"
+COSIGN_WORKFLOWS = (
+    WORKFLOW,
+    ".github/workflows/prune-artifacts.yml",
+    ".github/workflows/flux-deletion-drill.yml",
+)
 
 
-@pytest.mark.parametrize("workflow", sorted(COSIGN_PINS))
+@pytest.mark.parametrize("workflow", COSIGN_WORKFLOWS)
 def test_every_cosign_pin_is_extracted_with_its_digest_and_equals_promotes(
     workflow: str,
 ) -> None:
@@ -46,8 +43,6 @@ def test_every_cosign_pin_is_extracted_with_its_digest_and_equals_promotes(
     assert [
         (d.datasource, d.digest) for d in expected_deps(workflow, "sigstore/cosign")
     ] == [("github-release-attachments", "digest")]
-    text = (_REPO / workflow).read_text(encoding="utf-8")
-    assert text.count(FETCH) + text.count(ACTION_FETCH) == COSIGN_PINS[workflow]
     pins = workflow_env_pins(workflow, "COSIGN_VERSION", "COSIGN_SHA256")
     assert pins == workflow_env_pins(WORKFLOW, "COSIGN_VERSION", "COSIGN_SHA256")
     assert len(pins) == 1

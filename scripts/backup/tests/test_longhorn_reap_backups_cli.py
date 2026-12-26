@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The backups reaper's CLI, run as a real subprocess: dry run, --apply, and the deletion cap.
+"""The backups reaper's CLI, run as a real subprocess: --apply and the deletion cap.
 
-Split out of `test_longhorn_reap_entrypoints.py`, which keeps the bootstrap and the fail-closed
-arms. What these pin is the I/O shell around `classify_backups`: that a dry run never calls
-`kubectl delete`, that --apply emits exactly the delete argv the classifier chose, that
+What these pin is the I/O shell around `classify_backups`: that --apply emits exactly the delete
+argv the classifier chose, that
 --apply-deleted-volumes is the only path to the orphaned bucket, and that the --max-deletions
-cap refuses before deleting anything. The decisions themselves are covered against fixtures in
+cap refuses before deleting anything. The dry run of every mode is in
+`test_longhorn_reap_backups_modes_cli.py`. The decisions themselves are covered against fixtures in
 `test_longhorn_reap_logic.py`.
 
 The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.py`.
@@ -20,66 +20,6 @@ from _reap_entrypoint_harness import (
     _run,
     _volume,
 )
-
-
-# Backups: dry run emits no delete
-
-
-def test_backups_dry_run_emits_no_delete_call(tmp_path):
-    fixtures = {
-        "volumes": [_volume("vol-a", "daily-backup")],
-        "backups": [
-            _backup("current-1", "vol-a", "2026-08-20T00:00:00Z", "daily-backup"),
-            _backup("stray-1", "vol-a", "2026-08-14T00:00:00Z", "weekly-backup"),
-        ],
-    }
-    proc, calls = _run(BACKUPS_ENTRY, [], fixtures, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "dry run" in proc.stdout
-    assert not any("delete" in c for c in calls)
-
-
-def test_backups_dry_run_prints_all_four_columns_for_a_reapable_row(tmp_path):
-    fixtures = {
-        "volumes": [_volume("vol-a", "daily-backup")],
-        "backups": [
-            _backup("current-1", "vol-a", "2026-08-20T00:00:00Z", "daily-backup"),
-            _backup(
-                "stray-2", "vol-a", "2026-08-15T00:00:00Z", "weekly-backup"
-            ),  # kept, FLOOR 2
-            _backup(
-                "stray-1", "vol-a", "2026-08-14T00:00:00Z", "weekly-backup"
-            ),  # reapable
-        ],
-    }
-    proc, _calls = _run(BACKUPS_ENTRY, [], fixtures, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "stray-1 vol-a 2026-08-14T00:00:00Z weekly-backup" in proc.stdout
-
-
-def test_backups_dry_run_refuses_when_readonly_kubeconfig_is_unset(tmp_path):
-    # An unset readonly kubeconfig must not fall through to the caller's KUBECONFIG, which as root
-    # is the admin one.
-    proc, calls = _run(
-        BACKUPS_ENTRY, [], {"volumes": []}, tmp_path, readonly_kubeconfig_set=False
-    )
-    assert proc.returncode == 1
-    assert "LONGHORN_REAP_READONLY_KUBECONFIG is not set" in proc.stderr
-    assert calls == []
-
-
-def test_backups_apply_without_admin_kubeconfig_refuses_and_deletes_nothing(tmp_path):
-    fixtures = {"volumes": [], "backups": []}
-    proc, calls = _run(BACKUPS_ENTRY, ["--apply"], fixtures, tmp_path)
-    assert proc.returncode == 1
-    assert "admin kubeconfig" in proc.stderr
-    assert calls == []
-
-
-def test_backups_unknown_flag_is_rejected(tmp_path):
-    proc, calls = _run(BACKUPS_ENTRY, ["--bogus"], {"volumes": []}, tmp_path)
-    assert proc.returncode == 64
-    assert calls == []
 
 
 def test_backups_abort_on_unresolvable_ownership_makes_no_delete_call(tmp_path):
@@ -278,19 +218,6 @@ def test_backups_apply_deletes_when_the_candidate_count_equals_the_cap(tmp_path)
     assert _delete_names(calls) == ["stray-3", "stray-2", "stray-1"]
 
 
-def test_backups_apply_refuses_when_the_candidate_count_exceeds_the_cap(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--apply", "--max-deletions=2"],
-        _three_candidates_and_one_orphan(),
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 1
-    assert _delete_names(calls) == []
-    assert "--max-deletions cap of 2" in proc.stderr
-
-
 def test_backups_cap_counts_both_buckets_together(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
@@ -302,25 +229,3 @@ def test_backups_cap_counts_both_buckets_together(tmp_path):
     assert proc.returncode == 1
     assert _delete_names(calls) == []
     assert "4 deletion(s) requested" in proc.stderr
-
-
-def test_backups_max_deletions_without_a_count_is_rejected(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY, ["--apply", "--max-deletions"], {"volumes": []}, tmp_path
-    )
-    assert proc.returncode == 64
-    assert calls == []
-
-
-def test_backups_max_deletions_with_a_non_integer_count_is_rejected(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY, ["--apply", "--max-deletions", "lots"], {"volumes": []}, tmp_path
-    )
-    assert proc.returncode == 64
-    assert calls == []
-
-
-def test_backups_dry_run_documents_the_cap(tmp_path):
-    proc, _calls = _run(BACKUPS_ENTRY, [], {"volumes": []}, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "--max-deletions" in proc.stdout

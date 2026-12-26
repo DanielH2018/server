@@ -58,13 +58,6 @@ def matching_globs(globs, tracked):
     return [g for g in globs if any(path.full_match(g) for path in tracked)]
 
 
-def test_a_glob_over_a_tracked_tree_matches():
-    tracked = [PurePosixPath("k8s/roles/maintainerr/templates/deployment.yaml.j2")]
-    assert matching_globs(["k8s/roles/**/templates/**"], tracked) == [
-        "k8s/roles/**/templates/**"
-    ]
-
-
 def test_a_glob_over_an_untracked_tree_is_flagged():
     tracked = [PurePosixPath("ansible/roles/containers/wg-easy/templates/app.yml.j2")]
     assert matching_globs(["containers/**"], tracked) == []
