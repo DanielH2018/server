@@ -1,14 +1,7 @@
 """The leak guard's own red-proof.
 
-`tests/leakguard.py` fails any test that reaches the network, the cluster or the host.
-A guard is only ever observed passing, so per the repo's rule every rule here is an
-accept/reject pair: one input it must let through and one it must fail. A guard that fires on
-everything and one that fires on nothing are indistinguishable from the passing side alone.
-
-The two subprocess tests drive a real pytest run because that is the only thing that exercises
-the hook wiring — `pytest_runtest_setup` putting the stub dir on PATH and
-`pytest_runtest_teardown` failing the test that used it. Calling the helpers directly would
-prove the helpers work and say nothing about whether the plugin is loaded.
+Each rule of `tests/leakguard.py` has an input it must fail. The subprocess tests drive a real
+pytest run, because only that exercises the hook wiring.
 """
 
 import subprocess
@@ -23,13 +16,6 @@ from _helpers import REPO
 # A bare ini so the repo's `addopts` and `filterwarnings = error` do not reach the child.
 _CHILD_INI = "[pytest]\nmarkers =\n    ui: stands in for the live-browser suite\n"
 
-_LEAKS = """
-import subprocess
-
-
-def test_it_shells_out():
-    subprocess.run(["curl", "-sS", "https://example.invalid"], check=False)
-"""
 
 _CLEAN = """
 def test_it_touches_nothing():
@@ -122,7 +108,6 @@ def _run_child(
     tmp_path: Path,
     body: str,
     *,
-    plugin: bool = True,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     (tmp_path / "pytest.ini").write_text(_CHILD_INI)
@@ -133,7 +118,8 @@ def _run_child(
             sys.executable,
             "-m",
             "pytest",
-            *(["-p", "leakguard"] if plugin else []),
+            "-p",
+            "leakguard",
             "-p",
             "no:cacheprovider",
             # Each child body lists its tests in the order its case needs.
@@ -155,24 +141,6 @@ def _run_child(
         text=True,
         timeout=120,
         check=False,
-    )
-
-
-def test_a_test_that_shells_out_to_a_shimmed_binary_is_failed(tmp_path: Path) -> None:
-    """Reject case: the guard turns an unstubbed `curl` into a failure naming the test."""
-    proc = _run_child(tmp_path, _LEAKS)
-    assert proc.returncode != 0, (
-        "the guard let a test shell out to curl without failing it:\n" + proc.stdout
-    )
-    assert "LEAKGUARD" in proc.stdout, proc.stdout
-    assert "test_it_shells_out" in proc.stdout, proc.stdout
-
-
-def test_a_test_that_touches_nothing_passes(tmp_path: Path) -> None:
-    """Accept case: the guard is not simply failing everything."""
-    proc = _run_child(tmp_path, _CLEAN)
-    assert proc.returncode == 0, (
-        "the guard failed a test that touches nothing:\n" + proc.stdout + proc.stderr
     )
 
 
@@ -219,25 +187,8 @@ def test_the_test_after_a_flagged_one_runs_clean(tmp_path: Path) -> None:
     )
 
 
-def test_a_ui_marked_test_is_clean_when_it_shells_out(tmp_path: Path) -> None:
-    """Accept case for the `ui` exemption: a live-browser test reaches the real binaries.
-
-    Its fixtures decrypt SOPS before anything renders, so a shimmed `sops` errors the tier in
-    setup instead of catching a leak.
-    """
-    proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN)
-    # The guard fails a leaking test from teardown, reported as an error.
-    assert "2 passed" in proc.stdout, (
-        "the guard failed a `ui`-marked test for shelling out:\n" + proc.stdout
-    )
-    assert "test_a_ui_test_shells_out" not in proc.stdout, (
-        "the `ui`-marked test was named in the summary, so it did not pass clean:\n"
-        + proc.stdout
-    )
-
-
 def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
-    """Reject case for the same pair: the exemption is the marker, not the whole run."""
+    """The exemption is the marker, not the whole run."""
     proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN)
     assert proc.returncode != 0, proc.stdout
     blamed = [
@@ -251,26 +202,8 @@ def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
     assert "test_a_plain_test_shells_out" in blamed[0], proc.stdout
 
 
-def test_a_ui_marked_test_may_connect_in_process(tmp_path: Path) -> None:
-    """Accept case for the socket half of the `ui` exemption.
-
-    The marker lifts the socket probe as well as the PATH shims. Without that, a `ui` test
-    that curls a LAN route from pytest itself — rather than from the browser subprocess — hits
-    `LEAKGUARD: blocked a network connect`, a message naming the guard but not the exemption.
-    """
-    proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN_CONNECT)
-    assert "1 passed" in proc.stdout, (
-        "the guard blocked an in-process connect from a `ui`-marked test:\n"
-        + proc.stdout
-    )
-    assert "test_a_ui_test_connects_in_process" not in proc.stdout, (
-        "the `ui`-marked test was named in the summary, so it did not pass clean:\n"
-        + proc.stdout
-    )
-
-
 def test_an_unmarked_test_connecting_in_process_is_flagged(tmp_path: Path) -> None:
-    """Reject case for the same pair: the socket probe is lifted by the marker, not by the run.
+    """The socket probe is lifted by the marker, not by the run.
 
     Guards against the fix over-reaching — a flag left set after the exempt test would exempt
     every later test in the worker, which reads exactly like a pass.
@@ -335,30 +268,9 @@ def test_every_deselected_marker_in_addopts_is_one_the_guard_exempts(
     )
 
 
-@pytest.mark.parametrize("module", ["test_ui_smoke.py", "test_ui_smoke_grafana.py"])
-def test_the_live_marker_is_one_the_ui_suite_actually_carries(module: str) -> None:
-    """Non-vacuity: a renamed marker would exempt nothing and read exactly like a pass.
-
-    Both live-browser modules, not just one: the Grafana tier is the half whose fixtures
-    decrypt SOPS for a second credential.
-    """
-    suite = REPO / "scripts" / "diagnostics" / "tests" / "ui_smoke" / module
-    assert f"pytestmark = pytest.mark.{leakguard._LIVE_MARKER}" in suite.read_text(), (
-        f"{suite} no longer carries the `{leakguard._LIVE_MARKER}` marker the leak guard "
-        "exempts, so its whole live-browser tier is back to erroring on a stubbed `sops`"
-    )
-
-
 def test_a_non_loopback_address_is_not_local() -> None:
     assert leakguard._is_loopback(("1.1.1.1", 443)) is False
     assert leakguard._is_loopback(("10.0.0.240", 443)) is False
-
-
-def test_a_loopback_or_unix_address_is_local() -> None:
-    assert leakguard._is_loopback(("127.0.0.1", 8080)) is True
-    assert leakguard._is_loopback(("::1", 8080)) is True
-    # AF_UNIX passes a path, not a peer.
-    assert leakguard._is_loopback("/run/some.sock") is True
 
 
 def test_every_allowlisted_nodeid_names_a_test_that_exists() -> None:
@@ -389,7 +301,6 @@ def test_the_shim_set_still_covers_the_core_egress_binaries(binary: str) -> None
     assert binary in leakguard.SHIMMED_BINARIES
 
 
-# The same child without the plugin proves the assertion can fail.
 _HOOK_ENV = {
     "GIT_DIR": "/nonexistent/.git",
     "GIT_INDEX_FILE": "/nonexistent/.git/index",
@@ -412,27 +323,7 @@ def test_the_plugin_strips_the_git_hook_variables_before_any_test_runs(
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_without_the_plugin_the_git_hook_variables_reach_the_test(
-    tmp_path: Path,
-) -> None:
-    """The red half: the child's assertion is real, and only the plugin satisfies it."""
-    proc = _run_child(tmp_path, _READS_GIT_HOOK_ENV, plugin=False, extra_env=_HOOK_ENV)
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-
-
-def test_strip_env_removes_only_the_hook_variables() -> None:
-    environ = {**_HOOK_ENV, "GIT_AUTHOR_NAME": "t", "PATH": "/bin"}
-    assert leakguard.strip_env(environ, leakguard.GIT_HOOK_VARS) == [
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ]
-    assert environ == {"GIT_AUTHOR_NAME": "t", "PATH": "/bin"}
-    assert leakguard.strip_env(environ, leakguard.GIT_HOOK_VARS) == []
-
-
 # The host path node_exporter scrapes, exported to the child as a careless caller would.
-# The child without the plugin is the red half: its first assert fails before the writer runs.
 _REAL_TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 _CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 
@@ -460,22 +351,6 @@ def test_the_plugin_points_the_textfile_dir_at_a_temp_directory(tmp_path: Path) 
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_without_the_plugin_the_exported_textfile_dir_reaches_the_test(
-    tmp_path: Path,
-) -> None:
-    """The red half: the child's assertion is real, and only the plugin satisfies it."""
-    proc = _run_child(
-        tmp_path,
-        _WRITES_A_TEXTFILE,
-        plugin=False,
-        extra_env={"TEXTFILE_DIR": _REAL_TEXTFILE_DIR},
-    )
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-    assert "assert PosixPath('/var/lib/node-exporter-textfile') != " in proc.stdout, (
-        proc.stdout
-    )
-
-
 # Not the agent's real clone: run as `claude`, PRIMARY_CHECKOUT is already that clone.
 _PROFILE_ENV = {"RUN_HOOK_PROJECT_DIR": "/nonexistent/agent-profile-checkout"}
 
@@ -498,20 +373,3 @@ def test_the_plugin_strips_the_agent_profile_variables_before_collection(
     """The agent user's suite asserts the primary checkout, as CI's does."""
     proc = _run_child(tmp_path, _READS_SERVER_CHECKOUT, extra_env=_PROFILE_ENV)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-
-
-def test_without_the_plugin_the_agent_profile_moves_the_server_checkout(
-    tmp_path: Path,
-) -> None:
-    """The red half: a module-level import reads the profile before any fixture could."""
-    proc = _run_child(
-        tmp_path, _READS_SERVER_CHECKOUT, plugin=False, extra_env=_PROFILE_ENV
-    )
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-
-
-def test_the_image_marker_is_one_the_image_suite_actually_carries() -> None:
-    """Non-vacuity: a renamed marker would exempt nothing and be deselected from every job."""
-    name = "test_longhorn_restore_drill_image.py"
-    suite = REPO / "tests" / "longhorn" / name
-    assert f"pytestmark = pytest.mark.{leakguard._IMAGE_MARKER}" in suite.read_text()

@@ -53,7 +53,7 @@ def test_the_reset_moves_prod_under_a_settled_hold(world):
     with `prod` on `last-good` it moves nothing. The settled stateful hold is the one that
     moves `prod`. That the reset ignores the reboot window is a property of the workflow:
     its jobs need none of the jobs that read the window
-    (the `promote-reset-jobs-need-no-window-job` row of
+    (the `promote-jobs-carry-their-guards` row of
     `tests/repo/census_rows/test_census_rows_workflows.py`).
     """
     c1, t = _verified(world)

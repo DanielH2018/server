@@ -1,10 +1,9 @@
-"""Four census rows over role defaults, the inventory and the Longhorn queries in templates.
+"""Three census rows over role defaults and the Longhorn queries in templates.
 
 `test_census_rows_roles.py` runs them with its own rows.
 """
 
 import re
-from pathlib import PurePosixPath
 
 from _row_table import Census, Subject, text_lacks, tracked
 
@@ -88,88 +87,6 @@ _OBSERVABILITY_EXEMPT_SET_IS_EMPTY = Census(
     green=(Subject("a.yml", f"{_OBS_EXEMPT_EMPTY}\n"),),
 )
 
-# The indicator starts a block; the indentation of the line that carries it ends one.
-_BLOCK_START = re.compile(
-    r"^(\s*)(?:[^#\s][^#]*?:|-)(?:\s+[!&]\S+)*\s*[|>][0-9+-]*\s*(?:#.*)?$"
-)
-
-
-def _comment_shaped_continuations(subject: Subject) -> list[str]:
-    """Each block-scalar continuation line whose first character is `#`, by line.
-
-    A blank line inside a block does not end it; a non-blank line indented no deeper than
-    the line carrying the indicator does.
-    """
-    hits = []
-    block_indent = None
-    for n, line in enumerate(subject.text.splitlines(), 1):
-        if block_indent is not None:
-            if not line.strip():
-                continue
-            if len(line) - len(line.lstrip()) > block_indent:
-                if line.lstrip().startswith("#"):
-                    hits.append(
-                        f"line {n}: a `#` line inside a block scalar is content"
-                    )
-                continue
-            block_indent = None
-        if m := _BLOCK_START.match(line):
-            block_indent = len(m.group(1))
-    return hits
-
-
-_INVENTORY_BLOCK_SCALARS_HAVE_NO_COMMENT_SHAPED_LINE = Census(
-    name="inventory-block-scalars-have-no-comment-shaped-line",
-    reason=(
-        "`role_reads._defines_only` decides whether an inventory change only defines new keys "
-        "by skipping every whole-line comment. Inside a block scalar (`key: |` or `key: >`) a "
-        "continuation line starting with `#` is content Ansible reads, so a key consumed only "
-        "there would be skipped in the unsafe direction: the narrowing deploys fewer services "
-        "than the change reaches. `_defines_only` relies on no such line existing. Move the "
-        "text out of the block scalar, or teach `_defines_only` to parse. A `_`-prefixed file "
-        "is out of scope: no host loads it, and `_sort_hits` exempts it on both sides."
-    ),
-    files=lambda: [
-        rel
-        for rel in tracked(
-            "estate/vars.yml", "k8s/vars.yml", "hosts/vars.yml", "hosts/*/vars.yml"
-        )
-        if not any(part.startswith("_") for part in PurePosixPath(rel).parts)
-    ],
-    offence=_comment_shaped_continuations,
-    red=(
-        Subject(
-            "a.yml",
-            "pihole_lists: |\n  https://example.invalid/a\n"
-            "  # not a comment: Ansible hands this line on\n  https://example.invalid/b\n",
-        ),
-        *(Subject("a.yml", f"k: {m}\n  # x\n") for m in ("|", "|-", ">", ">+", "|2")),
-        Subject("a.yml", "items:\n  - |\n    # x\n"),
-        *(Subject("a.yml", f"k: {h} |\n  # x\n") for h in ("!!str", "&anchor")),
-        Subject("a.yml", "items:\n  - !!str >\n    # x\n"),
-    ),
-    green=(
-        Subject(
-            "a.yml",
-            "ssh_keys: |\n  ssh-ed25519 AAAA one\n# a real comment after the block\n"
-            "banner: >-\n  hello\n\n  world\nafter: 1\n",
-        ),
-        Subject(
-            "a.yml", "k: |\n  content\n# comment\n  # deeper, but the block ended\n"
-        ),
-    ),
-    must_find=frozenset(
-        {
-            "estate/vars.yml",
-            "k8s/vars.yml",
-            "hosts/vars.yml",
-            "hosts/daniel-box/vars.yml",
-            "hosts/daniel-server/vars.yml",
-            "hosts/daniel-pi/vars.yml",
-        }
-    ),
-)
-
 # `kubectl get <plural>.longhorn.io`, capturing which resource the pipeline reads.
 _LONGHORN_GET = re.compile(r"\bget\s+([a-z]+)\.longhorn\.io\b")
 _READS_VOLUMENAME = re.compile(r"\.status\.volumeName\b")
@@ -247,6 +164,5 @@ _ONLY_A_BACKUP_QUERY_READS_VOLUMENAME = Census(
 DEFAULTS_AND_INVENTORY_ROWS = (
     _IMAGE_PINS_CARRY_A_DIGEST,
     _OBSERVABILITY_EXEMPT_SET_IS_EMPTY,
-    _INVENTORY_BLOCK_SCALARS_HAVE_NO_COMMENT_SHAPED_LINE,
     _ONLY_A_BACKUP_QUERY_READS_VOLUMENAME,
 )

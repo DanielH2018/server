@@ -9,12 +9,12 @@ from pathlib import PurePosixPath
 
 from _row_table import Census, Subject, tracked
 from _workflow_rows import (
+    Workflow,
     condition,
     jobs,
     judge,
     mutants,
     parsed,
-    report_job_problems,
     runs,
     steps,
     triggers,
@@ -23,7 +23,6 @@ from dev.scheduled_report import WORKFLOWS
 
 CANARY = ".github/workflows/renovate-config-canary.yml"
 SWEEP = ".github/workflows/pytest-sweep.yml"
-CHECK_STEPS = ("Check for duplicated blocks the baseline does not hold",)
 HOST_IMAGE = ".github/workflows/host-test-image.yml"
 REPORTED = frozenset(
     {
@@ -44,13 +43,37 @@ UNREPORTED = {
 _NIGHTLY = "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs: {}\n"
 
 
+def _unread_results(report: dict, wf: Workflow) -> list[str]:
+    """Each job whose red result no step of the report job files."""
+    needs = report.get("needs") or []
+    needed = {needs} if isinstance(needs, str) else set(needs)
+    files = [s for s in steps(report) if "scheduled_report.py report" in runs(s)]
+    read = " ".join(str((s.get("env") or {}).get("RESULT")) for s in files)
+    found = [
+        f"the report job does not need {name} and file its result"
+        for name in jobs(wf)
+        if name != "report"
+        and not (
+            name in needed
+            and (f"needs.{name}.result" in read or "needs.*.result" in read)
+        )
+    ]
+    if not all("always()" in condition(s) for s in files[1:]):
+        found.append("a result is not filed after an earlier one failed to file")
+    return found
+
+
 def _report_problems(wf: dict) -> list[str]:
-    found = report_job_problems(wf)
+    report = jobs(wf).get("report", {})
+    found = _unread_results(report, wf)
+    if "github.ref == 'refs/heads/master'" not in condition(report):
+        found.append("the report job does not stop at master")
+    if "always()" not in condition(report):
+        found.append("a red run does not reach the report")
     if "schedule" not in triggers(wf):
         found.append(
             "the workflow has no schedule, so its overdue watch always reads stopped"
         )
-    report = jobs(wf).get("report", {})
     if not any("scripts/dev/scheduled_report.py" in runs(s) for s in steps(report)):
         found.append("the report job does not run scheduled_report.py")
     granted = report.get("permissions") or {}
@@ -76,38 +99,8 @@ def _report_problems(wf: dict) -> list[str]:
     return found
 
 
-def _step_names(job: dict) -> set[str]:
-    return {str(s.get("name")) for s in steps(job)}
-
-
-def _checks_apart_problems(wf: dict) -> list[str]:
-    found = []
-    for name in CHECK_STEPS:
-        if name not in _step_names(jobs(wf).get("checks", {})):
-            found.append(f"{name!r} is not a step of the checks job")
-        if name in _step_names(jobs(wf).get("sweep", {})):
-            found.append(
-                f"{name!r} runs in the sweep job, whose result is the test report's"
-            )
-    report = jobs(wf).get("report", {})
-    if "checks" not in (report.get("needs") or []):
-        found.append("the report job does not wait on the checks job")
-    files_checks = any(
-        '"$GITHUB_WORKFLOW-checks"' in runs(s)
-        and (s.get("env") or {}).get("RESULT") == "${{ needs.checks.result }}"
-        and "always()" in condition(s)
-        for s in steps(report)
-    )
-    if not files_checks:
-        found.append("no step files the checks job's result under its own report")
-    return found
-
-
-def _move_check_step_into_sweep(wf: dict) -> None:
-    checks = jobs(wf)["checks"]["steps"]
-    step = next(s for s in checks if s.get("name") == CHECK_STEPS[0])
-    checks.remove(step)
-    jobs(wf)["sweep"]["steps"].append(step)
+def _file_step(wf: dict) -> dict:
+    return next(s for s in jobs(wf)["report"]["steps"] if "RESULT" in s.get("env", {}))
 
 
 def _drop_checks_report(wf: dict) -> None:
@@ -130,7 +123,7 @@ SCHEDULED_REPORT_ROWS = (
         reason=(
             "No deploy gate reads these workflows' scheduled runs, so a red one reaches the "
             "operator only through the issue scheduled_report.py keeps. The report job must "
-            "run after a red run and speak only for master. The workflow keeps its "
+            "run after a red run, file every other job's result and speak only for master. The workflow keeps its "
             "`schedule:`, which the report jobs' overdue watch reads the allowed gap from."
         ),
         files=lambda: tracked(*(f".github/workflows/{name}.yml" for name in WORKFLOWS)),
@@ -145,6 +138,19 @@ SCHEDULED_REPORT_ROWS = (
                 a_report_that_skips_a_red_canary=lambda wf: jobs(wf)["report"].update(
                     {"if": "${{ github.ref == 'refs/heads/master' }}"}
                 ),
+            ),
+            *mutants(
+                CANARY,
+                a_result_read_from_a_job_that_does_not_exist=lambda wf: _file_step(wf)[
+                    "env"
+                ].update(RESULT="${{ needs.canary.result }}"),
+            ),
+            *mutants(
+                SWEEP,
+                a_report_that_does_not_wait_on_checks=lambda wf: jobs(wf)[
+                    "report"
+                ].update(needs=["sweep", "tables"]),
+                a_report_with_no_checks_step=_drop_checks_report,
             ),
             *mutants(
                 HOST_IMAGE,
@@ -166,26 +172,6 @@ SCHEDULED_REPORT_ROWS = (
                     {"permissions": {"contents": "read"}}
                 ),
             ),
-        ),
-    ),
-    Census(
-        name="pytest-sweep-reports-its-checks-apart-from-its-tests",
-        reason=(
-            "The duplicated-block check runs in its own job, and the report files that job's "
-            "result under its own issue. In the sweep job it would turn the test issue red "
-            "while every test passed, and a suite that hits its time limit would skip it."
-        ),
-        files=lambda: tracked(SWEEP),
-        offence=judge(_checks_apart_problems),
-        must_find=frozenset({SWEEP}),
-        green=(Subject(SWEEP),),
-        red=mutants(
-            SWEEP,
-            a_check_in_the_sweep_job=_move_check_step_into_sweep,
-            a_report_that_does_not_wait_on_checks=lambda wf: jobs(wf)["report"].update(
-                needs="sweep"
-            ),
-            a_report_with_no_checks_step=_drop_checks_report,
         ),
     ),
     Census(

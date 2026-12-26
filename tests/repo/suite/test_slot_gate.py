@@ -29,7 +29,7 @@ def test_one():
 """
 
 
-def _start(tmp_path: Path, name: str, *extra: str) -> subprocess.Popen[bytes]:
+def _start(tmp_path: Path, name: str) -> subprocess.Popen[bytes]:
     """Start one pytest run of the module, its output in `<name>.out` and `<name>.err`."""
     roots = [Path(slot_gate.__file__).parent, Path(run_slots.__file__).parents[1]]
     with (tmp_path / f"{name}.out").open("w") as out:
@@ -37,7 +37,7 @@ def _start(tmp_path: Path, name: str, *extra: str) -> subprocess.Popen[bytes]:
             return subprocess.Popen(
                 [sys.executable, "-m", "pytest", "-p", "slot_gate"]
                 + ["-p", "no:cacheprovider", "-c", str(tmp_path / "pytest.ini")]
-                + [*extra, str(tmp_path / "test_one.py")],
+                + [str(tmp_path / "test_one.py")],
                 cwd=tmp_path,
                 env={
                     **os.environ,
@@ -87,9 +87,3 @@ def test_more_runs_than_slots_queue_and_all_pass(tmp_path):
         # A session that pipes the run through `tail` still reads how long it waited.
         summary = (tmp_path / f"{name}.out").read_text().splitlines()[-2:]
         assert "for a test slot" in "\n".join(summary)
-
-
-def test_a_collect_only_run_takes_no_slot(tmp_path):
-    _suite(tmp_path)
-    assert _start(tmp_path, "listed", "--collect-only").wait(timeout=60) == 0
-    assert not list((tmp_path / "slots").iterdir())

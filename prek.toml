@@ -566,7 +566,7 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 [[repos.hooks]]
 id = "pyright-red-proof"
 priority = 100
-name = "The pyright hook fails on an error and passes a warning"
+name = "The pyright hook fails on an error"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflows/test_pyright_hook.py"
 language = "system"
 pass_filenames = false
@@ -599,7 +599,7 @@ files = "((^|/)CLAUDE\\.md|^\\.claude/rules/[^/]+\\.md)$"
 [[repos.hooks]]
 id = "rumdl-red-proof"
 priority = 100
-name = "The rumdl hook reads every CLAUDE.md and fails on a lint error"
+name = "The rumdl hook fails on a lint error"
 entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflows/test_rumdl_hook.py"
 language = "system"
 pass_filenames = false

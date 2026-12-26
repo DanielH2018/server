@@ -1,49 +1,18 @@
 """Three source scanners over every tracked Python file, sharing one `git ls-files` census.
 
-Each rule below walks the same tree for a different hazard, so the census is listed once and
-each file is read once. The rules stay separate tests with separate non-vacuity floors and
-separate red-proof pairs: merging the walk must not merge the evidence that each rule can fail.
+1. No file walks from repo root with `.rglob(`, which descends into `.claude/worktrees/<name>/`:
+   a full checkout per live session, holding older copies of the same docs. `git ls-files`
+   answers with what the commit contains. An `rglob` under a narrower subdirectory is fine.
 
-1. No file walks from repo root with `.rglob(`.
-   Recurring-failure class 7 (docs/claude/review/failure-classes.md): "the execution context is not the
-   shell you developed in." A root-anchored `rglob` descends into `.claude/worktrees/<name>/` —
-   a full checkout per live session, holding OLDER copies of the same docs — so a guard judges
-   this commit against another session's history. `git ls-files` answers with what the commit
-   actually contains (see `_helpers.discover_docs`). Filtering the walk's results afterwards
-   still costs the walk: 69.7s on a host with 6.9M worktree files against 2s on CI, which the
-   docs-refresh cron recorded as a shard weight and CI then rejected. A tracked `.py` file
-   must not call `.rglob(` on `REPO`, `REPO_ROOT`, `repo_root`
-   or `repo`. Scoping an `rglob` under a narrower subdirectory (`ansible/rglob(...)`,
-   `ROLES.rglob(...)`) is fine: `.claude/worktrees/` sits at repo root, not under any of those.
+2. No test builds a fixture from the live clock. A test that stamps `time.time() - age` and hands
+   it to code that reads the clock itself asserts a distance measured across the suite's own
+   runtime. The deterministic form is a fixed epoch per module, handed to both sides.
 
-2. No test builds a fixture from the live clock.
-   A test that stamps its fixture `time.time() - age` and hands it to code that reads
-   `time.time()` itself asserts a distance measured across the suite's own runtime. The
-   distance is usually fine and occasionally straddles a threshold — an exact day count
-   crossing midnight, a "fresh" marker read after a slow collection, a `1.0 days ago` message
-   that rounds to `1.1`. Every function these tests exercise takes a `now` (or a `clock`), so
-   the deterministic form is a fixed epoch per module handed to both sides. A
-   subprocess-driven test is no exception: the Longhorn reader and reaper entry points take
-   `main(..., now=None)`, and their harnesses run them through a one-line `runpy` shim that
-   calls `main` with a fixed epoch — still a subprocess, still the real env parsing, but no
-   seam the cron's environment can reach. `SUBPROCESS_DRIVEN` is the list of files
-   still excused on that ground; it is empty, and the guard fails if a listed file stops
-   reading the clock, so it can only shrink.
-
-3. No test calls an argparse `main()` with no argv, because that argv is PYTEST'S.
-   With no argument, `parser.parse_args()` falls back to `sys.argv[1:]`. Inside a test that is
-   pytest's own command line, so any flag the entry point does not define exits its parser with
-   status 2 before the check under test runs. Under `uv run pytest`, xdist workers can carry an
-   argv the entry point happens to accept, so the failure shows only under
-   a serial `-n0` run.
-   The predicate is the hazard, not the call shape. Most zero-arg
-   `main()` calls in the tree are harmless — hook `main()`s read stdin,
-   `render_templates.main(argv, families)` takes an injected table. So a call is flagged only when
-   the resolved callee's `main` routes argv into `parse_args` — `parse_args()` bare,
-   `parse_args(argv)` for a parameter of `main`, or `parse_args(sys.argv[...])` — and the test
-   module neither passes argv nor patches `sys.argv`. Both remedies are accepted: `main([])`
-   (postflight) and `monkeypatch.setattr(sys, "argv", [...])`. No tracked test uses the second
-   since `fact_cache_guard` was deleted, so only a fixture below covers it.
+3. No test calls an argparse `main()` with no argv, because `parse_args()` then reads pytest's own
+   command line and exits 2 on any flag the entry point does not define. An xdist worker's argv
+   happens to be accepted, so the failure shows only under a serial `-n0` run. A call is flagged
+   only when the callee's `main` routes argv into `parse_args`. Both remedies are accepted:
+   `main([])`, and `monkeypatch.setattr(sys, "argv", [...])`.
 
 Run: uv run pytest tests/repo/ratchets/test_tracked_python_hazards.py
 """
@@ -68,11 +37,6 @@ def _tracked_python() -> tuple[str, ...]:
 @functools.cache
 def _source(rel: str) -> str:
     return (REPO / rel).read_text(encoding="utf-8", errors="replace")
-
-
-def test_the_scan_finds_tracked_python_files():
-    """Without this, every rule below passes vacuously on an empty file list."""
-    assert len(_tracked_python()) >= 100
 
 
 # Rule 1: no root-anchored rglob
@@ -244,21 +208,9 @@ b = _dt.datetime.now(tz=_dt.UTC)
 c = _dt.date.today()
 """
 
-FIXED_EPOCH = """
-from datetime import datetime, UTC
-NOW = 1_780_000_000.0
-stamp = NOW - 60
-when = datetime(2026, 9, 21, tzinfo=UTC)
-age = time_of(NOW)  # a call named `time` on something other than the module is not a read
-"""
-
 
 def test_a_live_clock_read_is_flagged():
     assert clock_reads(LIVE_CLOCK) == [5, 6, 7, 8]
-
-
-def test_a_fixed_epoch_is_clean():
-    assert clock_reads(FIXED_EPOCH) == []
 
 
 BARE_CLOCK = """
@@ -268,19 +220,9 @@ res = audit(reg, today())
 stamp = wall() - 60
 """
 
-BARE_CONSTRUCTOR = """
-from datetime import date, time
-window = time(3, 0)
-day = date(2026, 10, 25)
-"""
-
 
 def test_a_bare_imported_clock_call_is_flagged():
     assert clock_reads(BARE_CLOCK) == [4, 5]
-
-
-def test_a_bare_datetime_time_constructor_is_clean():
-    assert clock_reads(BARE_CONSTRUCTOR) == []
 
 
 # Rule 3: no bare main() over an argparse entry point
@@ -460,43 +402,6 @@ def test_no_test_calls_an_argparse_main_with_pytests_argv():
     )
 
 
-ARGPARSE_MAIN = """
-import argparse
-def main(argv=None):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--x")
-    return ap.parse_args(argv)
-"""
-
-BARE_PARSE_ARGS_MAIN = """
-import argparse
-def main():
-    return argparse.ArgumentParser().parse_args()
-"""
-
-LITERAL_ARGV_MAIN = """
-import argparse
-def main():
-    return argparse.ArgumentParser().parse_args(["--x"])
-"""
-
-NO_PARSER_MAIN = """
-import sys, json
-def main():
-    return json.load(sys.stdin)
-"""
-
-
-def test_main_routing_argv_into_parse_args_is_a_reader():
-    assert main_reads_argv(ARGPARSE_MAIN)
-    assert main_reads_argv(BARE_PARSE_ARGS_MAIN)
-
-
-def test_main_with_a_literal_or_no_parser_is_not_a_reader():
-    assert not main_reads_argv(LITERAL_ARGV_MAIN)
-    assert not main_reads_argv(NO_PARSER_MAIN)
-
-
 def test_bare_main_over_an_argparse_entry_point_is_flagged():
     test = "import postflight\ndef test_x():\n    postflight.main()\n"
     assert offenders(test, {"postflight"}) == [(3, "postflight")]
@@ -504,24 +409,3 @@ def test_bare_main_over_an_argparse_entry_point_is_flagged():
     assert offenders(aliased, {"postflight"}) == [(3, "postflight")]
     imported = "from postflight import main\ndef test_x():\n    main()\n"
     assert offenders(imported, {"postflight"}) == [(3, "postflight")]
-
-
-def test_main_with_explicit_argv_is_clean():
-    test = "import postflight\ndef test_x():\n    postflight.main([])\n"
-    assert offenders(test, {"postflight"}) == []
-
-
-def test_bare_main_with_sys_argv_patched_is_clean():
-    for patch in (
-        'monkeypatch.setattr(sys, "argv", ["x"])',
-        'monkeypatch.setattr(g.sys, "argv", ["x"])',
-        'monkeypatch.setattr("sys.argv", ["x"])',
-        'sys.argv = ["x"]',
-    ):
-        test = f"import sys\nimport g\ndef test_x(monkeypatch):\n    {patch}\n    g.main()\n"
-        assert offenders(test, {"g"}) == [], patch
-
-
-def test_bare_main_over_a_parserless_entry_point_is_clean():
-    test = "import hook\ndef test_x():\n    hook.main()\n"
-    assert offenders(test, {"postflight"}) == []

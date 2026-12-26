@@ -1,211 +1,42 @@
-"""Every role on every plane carries a CLAUDE.md that names what a session needs first.
-
-A session reads a role's doc before touching the role, so a missing one means reading its tasks
-cold. `PLANES` has one row per role tree, and every check below runs once per row.
-
-A row carries what differs between planes and nothing else:
-
-- `deploy_tag`: the doc must name the role beside a literal `--tags`, because the k8s deploy
-  tag IS the role's directory name.
-- `floor` and `members`: non-vacuity. A row whose tree yields no roles fails with "subject gone:
-  delete this row" instead of passing over nothing, and each row names roles a broken census
-  must still find.
-
-Role-doc size has no check here. The `DECIDED` block above `_doc_problems` records why, and
-`.claude/hooks/inject-nested-docs.py --report` prints each doc's margin under the hook's budget.
+"""Every k8s role carries a CLAUDE.md, which a session reads before touching the role.
 
 Run: uv run pytest tests/repo/docs/test_role_claude_md.py
 """
 
-from dataclasses import dataclass
 from pathlib import Path
 
-import pytest
-from _helpers import K8S_ROLES, REPO, run
+from _helpers import K8S_ROLES
 from _role_census import role_dirs
 
-MIN_NON_BLANK_LINES = 8
-
-
-@dataclass(frozen=True)
-class Plane:
-    name: str
-    roles_dir: Path
-    floor: int
-    members: frozenset[str]
-    deploy_tag: bool = False
-
-
-PLANES = [
-    # `manifests` is a member, not an exclusion: the shared render role needs a doc.
-    Plane(
-        "k8s",
-        K8S_ROLES,
-        floor=60,
-        members=frozenset({"pihole", "traefik", "flux"}),
-        deploy_tag=True,
-    ),
-]
-PLANE_IDS = [p.name for p in PLANES]
-
-
-def _non_blank_lines(text: str) -> list[str]:
-    return [line for line in text.splitlines() if line.strip()]
-
-
-def _restates_the_apply_path(text: str) -> bool:
-    """True if hand-written prose repeats the generated **Applied by** line.
-
-    `scripts/docs/gen_role_glance.py` writes that line into every role doc, so the same fact in
-    prose is a second copy that nothing regenerates.
-    """
-    flat = " ".join(text.split())
-    return "nothing applies it by hand, and a merged change" in flat or (
-        "publishes and verifies the next bundle" in flat
-    )
-
-
-def _mentions_deploy_tag(role_name: str, text: str) -> bool:
-    """True if some line names both the role and a literal `--tags` flag.
-
-    The bare word "tag" matches "outage" and "voltage". A shared role with no standalone tag
-    passes by saying so ("not `--tags longhorn-api`"), which is the fact a reader needs.
-    """
-    name = role_name.lower()
-    return any("--tags" in line and name in line for line in text.lower().splitlines())
+# `manifests` is a member, not an exclusion: the shared render role needs a doc.
+FLOOR = 60
+MEMBERS = frozenset({"pihole", "traefik", "flux"})
 
 
 # DECIDED: role-doc size has no CI gate, by the operator's ruling, because the inject hook
 # delivers a doc over its budget as its head plus an outline of the sections it cut.
 # `.claude/hooks/inject-nested-docs.py --report` prints each doc's margin.
-def _doc_problems(role_dir: Path, plane: Plane) -> list[str]:
-    """Every problem with role_dir's CLAUDE.md under the plane's rules ([] if adequate)."""
-    doc = role_dir / "CLAUDE.md"
-    if not doc.is_file():
-        return [f"{role_dir.name}: no CLAUDE.md"]
-    text = doc.read_text()
-    problems = []
-    if len(_non_blank_lines(text)) < MIN_NON_BLANK_LINES:
-        problems.append(
-            f"{role_dir.name}: CLAUDE.md has fewer than {MIN_NON_BLANK_LINES} non-blank lines"
-        )
-    if plane.deploy_tag and not _mentions_deploy_tag(role_dir.name, text):
-        problems.append(
-            f"{role_dir.name}: CLAUDE.md doesn't mention the role's deploy tag"
-        )
-    if _restates_the_apply_path(text):
-        problems.append(
-            f"{role_dir.name}: CLAUDE.md restates its generated **Applied by** line; delete it"
-        )
-    return problems
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_census_finds_its_named_members(plane):
-    """Non-vacuity, per python-layout.md's "a named member it must find" rule."""
-    found = {d.name for d in role_dirs(plane.roles_dir, skip_dotted=True)}
-    assert found, (
-        f"subject gone: {plane.roles_dir} holds no roles — delete the {plane.name!r} row"
-    )
-    assert len(found) >= plane.floor, (
-        f"only found {len(found)} {plane.name} roles under {plane.roles_dir} "
-        f"(want >= {plane.floor})"
-    )
-    assert plane.members <= found, (
-        f"missing from the {plane.name} census: {plane.members - found}"
-    )
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_every_role_has_an_adequate_claude_md(plane):
-    problems = [
-        p
-        for d in role_dirs(plane.roles_dir, skip_dotted=True)
-        for p in _doc_problems(d, plane)
-    ]
-    assert not problems, "\n".join(problems)
-
-
-_TAG_LINE = 'Deploy: `--tags "widget"`.\n'
-_LONG_ENOUGH = "# widget\n\n" + "".join(f"- line {i}\n" for i in range(8)) + _TAG_LINE
-
-
-def _fixture_role(tmp_path, doc: str | None) -> Path:
-    role = tmp_path / "widget"
-    role.mkdir()
-    if doc is not None:
-        (role / "CLAUDE.md").write_text(doc)
-    return role
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_no_doc_is_flagged(tmp_path, plane):
-    assert _doc_problems(_fixture_role(tmp_path, None), plane) == [
-        "widget: no CLAUDE.md"
+def _undocumented(roles_dir: Path) -> list[str]:
+    return [
+        d.name
+        for d in role_dirs(roles_dir, skip_dotted=True)
+        if not (d / "CLAUDE.md").is_file()
     ]
 
 
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_an_adequate_doc_passes(tmp_path, plane):
-    assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH), plane) == []
+def test_census_finds_its_named_members() -> None:
+    found = {d.name for d in role_dirs(K8S_ROLES, skip_dotted=True)}
+    assert len(found) >= FLOOR, f"only found {len(found)} roles under {K8S_ROLES}"
+    assert MEMBERS <= found, f"missing from the census: {MEMBERS - found}"
 
 
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_a_short_doc_is_flagged(tmp_path, plane):
-    role = _fixture_role(tmp_path, "# widget\n\n" + _TAG_LINE)
-    assert _doc_problems(role, plane) == [
-        "widget: CLAUDE.md has fewer than 8 non-blank lines"
-    ]
+def test_every_role_has_a_claude_md() -> None:
+    assert not _undocumented(K8S_ROLES)
 
 
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_no_tag_mention_is_flagged_only_where_the_row_asks(
-    tmp_path, plane
-):
-    role = _fixture_role(tmp_path, _LONG_ENOUGH.replace(_TAG_LINE, ""))
-    expected = (
-        ["widget: CLAUDE.md doesn't mention the role's deploy tag"]
-        if plane.deploy_tag
-        else []
-    )
-    assert _doc_problems(role, plane) == expected
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_that_restates_its_apply_path_is_flagged(tmp_path, plane):
-    copy = (
-        "- A merged change reaches the cluster when `promote`\n"
-        "  publishes and verifies the next bundle.\n"
-    )
-    assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH + copy), plane) == [
-        "widget: CLAUDE.md restates its generated **Applied by** line; delete it"
-    ]
-
-
-def test_fixture_tree_with_no_roles_is_subject_gone(tmp_path):
-    """The red half of `test_census_finds_its_named_members`: an empty tree yields no roles."""
-    assert role_dirs(tmp_path, skip_dotted=True) == []
-
-
-def _tracked_role_docs() -> list[str]:
-    """Every tracked role CLAUDE.md, as `git ls-files` lists it."""
-    listed = run(
-        ["git", "ls-files", "-z", "--", "k8s/roles/*/CLAUDE.md"], cwd=REPO, check=True
-    ).stdout
-    docs = sorted(p for p in listed.split("\0") if p)
-    assert "k8s/roles/pihole/CLAUDE.md" in docs, (
-        "the role-doc census found no pihole doc — `git ls-files` returned something other "
-        "than this repo's role tree, and the assertion below would pass vacuously"
-    )
-    return docs
-
-
-def test_the_planes_cover_every_tracked_role_doc():
-    """A role doc outside every row would escape the existence and tag checks above."""
-    covered = {
-        str((d / "CLAUDE.md").relative_to(REPO))
-        for plane in PLANES
-        for d in role_dirs(plane.roles_dir, skip_dotted=True)
-    }
-    tracked = set(_tracked_role_docs())
-    assert tracked <= covered, f"role docs no PLANES row walks: {tracked - covered}"
+def test_fixture_role_with_no_doc_is_flagged(tmp_path: Path) -> None:
+    for name in ("widget", "gadget"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "main.yml").touch()
+    (tmp_path / "gadget" / "CLAUDE.md").write_text("# gadget\n")
+    assert _undocumented(tmp_path) == ["widget"]

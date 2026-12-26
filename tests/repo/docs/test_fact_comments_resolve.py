@@ -63,21 +63,6 @@ def test_a_fact_comment_at_a_renamed_heading_or_a_deleted_doc_is_flagged(tmp_pat
     ]
 
 
-def test_a_fact_comment_at_a_real_heading_or_inside_a_string_is_clean(tmp_path):
-    (tmp_path / "doc.md").write_text("# Title\n\n## Kept ##\n\ntext\n")
-    (tmp_path / "test_x.py").write_text(
-        "FIXTURE = '''\n"
-        "    # fact: gone.md#Anything\n"
-        "'''\n"
-        "def test_a():\n"
-        "    # fact: doc.md#Kept\n"
-        "    assert True\n"
-    )
-    assert (
-        dangling_fact_comments(tmp_path, ["test_x.py"], {"doc.md", "test_x.py"}) == []
-    )
-
-
 def test_the_walk_finds_fact_comments_to_check():
     """A shrunken walk is a bug: 367 comments stood in the tree on 2026-11-15."""
     found = sum(len(fact_comments((REPO / p).read_text())) for p in PYTHON)

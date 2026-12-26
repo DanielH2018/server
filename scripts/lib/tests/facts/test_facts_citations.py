@@ -124,8 +124,8 @@ def test_a_line_numbered_citation_is_clean(line, expected):
     "line,expected",
     [
         (
-            "run `tests/repo/suite/test_helpers.py` first",
-            ["tests/repo/suite/test_helpers.py"],
+            "run `tests/repo/suite/test_leakguard.py` first",
+            ["tests/repo/suite/test_leakguard.py"],
         ),
         (
             "pinned by `tests/k8s/test_x.py::test_the_thing`",

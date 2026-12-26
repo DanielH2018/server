@@ -24,14 +24,11 @@ def _prek_hooks(text: str, *, remote: bool) -> list[dict]:
     ]
 
 
-def _default_stages_offence(subject: Subject) -> list[str]:
+def _stages_offence(subject: Subject) -> list[str]:
     stages = tomllib.loads(subject.text).get("default_stages")
-    return [] if stages == _COMMIT_ONLY else [f"default_stages is {stages!r}"]
-
-
-def _remote_hook_offence(subject: Subject) -> list[str]:
+    problems = [f"default_stages is {stages!r}"] * (stages != _COMMIT_ONLY)
     hooks = _prek_hooks(subject.text, remote=True)
-    problems = [
+    problems += [
         f"remote hook {hook.get('id', '?')!r} does not pin stages to pre-commit"
         for hook in hooks
         if hook.get("stages") != _COMMIT_ONLY
@@ -90,52 +87,37 @@ def _local_hook(entry: str, priority: int | None = None) -> str:
     return f'[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "a"\nentry = "{entry}"\n{rank}'
 
 
+_DEFAULT_STAGES = 'default_stages = ["pre-commit"]\n'
 _REMOTE_REPO = '[[repos]]\nrepo = "https://example.invalid/hooks"\nrev = "v1"\n'
 _PINNED_REMOTE = f'{_REMOTE_REPO}[[repos.hooks]]\nid = "trailing-whitespace"\nstages = ["pre-commit"]\n'
-
-PREK_DEFAULTS_TO_THE_COMMIT_STAGE = Census(
-    name="prek-defaults-every-hook-to-the-commit-stage",
-    reason=(
-        "A hook without `stages` runs at EVERY stage, so a `.git/hooks/pre-push` shim an older "
-        "`prek install` left behind re-ran every commit hook on push, fixers included. "
-        '`default_stages = ["pre-commit"]` in prek.toml closes that for hooks defined here.'
-    ),
-    files=lambda: tracked(_PREK),
-    offence=_default_stages_offence,
-    red=(
-        Subject(_PREK, '[[repos]]\nrepo = "local"\n'),
-        Subject(_PREK, 'default_stages = ["pre-commit", "pre-push"]\n'),
-    ),
-    green=(Subject(_PREK, 'default_stages = ["pre-commit"]\n'),),
-    must_find=frozenset({_PREK}),
-)
 
 PREK_REMOTE_HOOKS_PIN_THE_COMMIT_STAGE = Census(
     name="every-remote-prek-hook-pins-the-commit-stage",
     reason=(
-        "`default_stages` does not reach a hook whose upstream manifest declares `stages` "
-        "itself: pre-commit-hooks v6.0.0 lists `[pre-commit, pre-push, manual]` on "
-        "trailing-whitespace, end-of-file-fixer and check-added-large-files, and those three "
-        "still ran at pre-push with `default_stages` set. So a hook from a remote repo states "
+        "A hook without `stages` runs at EVERY stage, so a `.git/hooks/pre-push` shim an older "
+        "`prek install` left behind re-ran every commit hook on push, fixers included. "
+        '`default_stages = ["pre-commit"]` closes that for a hook that declares none. It does '
+        "not reach a hook whose upstream manifest declares `stages` itself, as "
+        "pre-commit-hooks does on trailing-whitespace, so a hook from a remote repo states "
         "its own."
     ),
     files=lambda: tracked(_PREK),
-    offence=_remote_hook_offence,
+    offence=_stages_offence,
     red=(
+        Subject(_PREK, _PINNED_REMOTE),
         Subject(
-            _PREK,
-            f'{_PINNED_REMOTE}[[repos.hooks]]\nid = "a"\n'
-            '[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "c"\n',
+            _PREK, f'default_stages = ["pre-commit", "pre-push"]\n{_PINNED_REMOTE}'
         ),
+        Subject(_PREK, f'{_DEFAULT_STAGES}{_PINNED_REMOTE}[[repos.hooks]]\nid = "a"\n'),
         Subject(
             _PREK,
-            f'{_REMOTE_REPO}[[repos.hooks]]\nid = "b"\nstages = ["pre-commit"]\n',
+            f'{_DEFAULT_STAGES}{_REMOTE_REPO}[[repos.hooks]]\nid = "b"\nstages = ["pre-commit"]\n',
         ),
     ),
     green=(
         Subject(
             _PREK,
-            f'{_PINNED_REMOTE}[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "c"\n',
+            f'{_DEFAULT_STAGES}{_PINNED_REMOTE}[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "c"\n',
         ),
     ),
     must_find=frozenset({_PREK}),

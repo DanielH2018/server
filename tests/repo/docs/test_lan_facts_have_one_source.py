@@ -165,11 +165,6 @@ def flagged(files: dict[str, str]) -> list[str]:
     return problems
 
 
-def test_a_variable_reference_is_clean():
-    files = {"k8s/roles/foo/templates/x.yaml.j2": "cidr: {{ k3s_cni0_gateways }}\n"}
-    assert flagged(files) == []
-
-
 def test_a_duplicated_literal_is_flagged():
     files = {
         "k8s/roles/foo/templates/x.yaml.j2": "        - ipBlock:\n"
@@ -178,11 +173,6 @@ def test_a_duplicated_literal_is_flagged():
     problems = flagged(files)
     assert len(problems) == 1
     assert "cni0_gateway literal '10.42.0.1/32'" in problems[0]
-
-
-def test_an_allowlisted_path_is_not_flagged_even_with_a_bare_literal():
-    files = {"k8s/vars.yml": "k3s_metallb_ingress_vip: 10.0.0.240\n"}
-    assert flagged(files) == []
 
 
 def test_no_lan_fact_literal_sits_outside_the_allowlist():

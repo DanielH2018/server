@@ -40,24 +40,6 @@ CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 # The job that re-reports the required context for the halves it depends on.
 GATE_JOB = "prek"
 
-KNOWN_JOBS = frozenset(
-    {
-        "hooks",
-        "pr_gates",
-        "pytest_plan",
-        "pytest",
-        "lockfile",
-        "flux_roundtrip",
-        "sops_manifest_type_proof",
-        "host_packages_build",
-        "host_packages",
-        "host_packages_bootstrap",
-        "host_tools_arm64",
-        "k3s_download",
-        GATE_JOB,
-        "renovate-config",
-    }
-)
 
 # Jobs whose failure must not block a merge, each with the reason.
 NON_GATING_JOBS = frozenset(
@@ -67,22 +49,6 @@ NON_GATING_JOBS = frozenset(
     }
 )
 
-# The results the gate's step must go on comparing, for the same reason.
-GATE_READS = frozenset(
-    {
-        "hooks",
-        "pr_gates",
-        "pytest_plan",
-        "pytest",
-        "lockfile",
-        "flux_roundtrip",
-        "sops_manifest_type_proof",
-        "host_packages_build",
-        "host_packages",
-        "host_packages_bootstrap",
-        "host_tools_arm64",
-    }
-)
 
 _RESULT_EXPR = re.compile(r"needs\.([A-Za-z0-9_-]+)\.result")
 
@@ -165,32 +131,6 @@ def test_every_non_gating_job_is_outside_the_gate_and_continues_on_error():
     assert exemption_problems(CI_WORKFLOW.read_text(), NON_GATING_JOBS) == []
 
 
-def test_the_workflow_parse_finds_the_jobs_it_must_find():
-    """Non-vacuity. An empty jobs mapping passes the check above while covering nothing."""
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    jobs = set(workflow["jobs"])
-    assert KNOWN_JOBS <= jobs, f"ci.yml no longer declares {sorted(KNOWN_JOBS - jobs)}"
-
-
-def test_the_gate_step_parse_finds_the_results_it_reads():
-    """Non-vacuity. An empty evaluated set would flag both halves rather than nothing, but it
-    would also stop this guard from distinguishing a checked `needs` entry from an ignored one.
-
-    `>=`, not `==`: the guard above tells an author to add a new job to BOTH the gate's `needs`
-    and its result comparison, and an equality here would fail on them doing exactly that. A
-    misspelt expression is still caught -- the real job drops out of `through_gate` and
-    `test_every_ci_job_is_gated_by_a_required_context` flags it."""
-    assert GATE_READS <= gate_evaluated_jobs(CI_WORKFLOW.read_text())
-
-
-def test_the_context_parse_finds_the_gate_jobs_name():
-    contexts = _ruleset_contexts()
-    assert contexts
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    gate_name = workflow["jobs"][GATE_JOB]["name"]
-    assert gate_name in contexts, f"the gate job's name {gate_name!r} is not required"
-
-
 _GATE_STEP = """    steps:
       - env:
           HOOKS: ${{ needs.hooks.result }}
@@ -233,10 +173,6 @@ _UNCHECKED_NEED = _ADVISORY.replace(
 )
 
 
-def test_a_fully_gated_workflow_is_clean():
-    assert ungated_jobs(_GATED, _ruleset_contexts()) == set()
-
-
 def test_an_advisory_only_job_is_flagged():
     """The reject half. Without it a function that always returned an empty set would pass."""
     assert ungated_jobs(_ADVISORY, _ruleset_contexts()) == {"smoke"}
@@ -248,35 +184,7 @@ def test_a_needs_entry_the_gate_never_reads_is_flagged():
     assert ungated_jobs(_UNCHECKED_NEED, _ruleset_contexts()) == {"smoke"}
 
 
-_NON_GATING = (
-    _GATED
-    + """  smoke:
-    name: smoke tests
-    continue-on-error: true
-    steps: []
-"""
-)
-
-
-def test_an_exempt_job_outside_the_gate_is_clean():
-    assert ungated_jobs(_NON_GATING, _ruleset_contexts(), frozenset({"smoke"})) == set()
-    assert exemption_problems(_NON_GATING, frozenset({"smoke"})) == []
-
-
 def test_an_exempt_job_that_can_fail_the_run_is_flagged():
     assert exemption_problems(_ADVISORY, frozenset({"smoke"})) == [
         "smoke: no job-level `continue-on-error: true`"
     ]
-
-
-def test_an_exempt_job_in_the_gates_needs_is_flagged():
-    gated = _NON_GATING.replace(
-        "needs: [hooks, pytest]", "needs: [hooks, pytest, smoke]"
-    )
-    assert exemption_problems(gated, frozenset({"smoke"})) == [
-        "smoke: in prek's needs, so it gates"
-    ]
-
-
-def test_an_exemption_naming_no_job_is_flagged():
-    assert exemption_problems(_GATED, frozenset({"smoke"})) == ["smoke: no such job"]

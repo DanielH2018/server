@@ -13,12 +13,12 @@ row of the workflow-row table holds its downloads to a cache.
 Run: uv run pytest tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py
 """
 
-import copy
 import re
 
 import pytest
 from _helpers import REPO
 from _release_fetch_census import UNRESOLVED, release_fetches
+from _workflow_rows import load
 from homelab_tool_fetch import TOOL_RETRY_WINDOW_S
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -40,7 +40,7 @@ GITLEAKS = (
 FLUX = "fluxcd/flux2"
 COSIGN = "sigstore/cosign"
 GITLEAKS_REPO = "gitleaks/gitleaks"
-# `test_every_exemption_still_fetches` fails on a row whose job no longer fetches that repo.
+# `test_an_exempt_inline_fetch_has_the_actions_shape` fails on a row whose job no longer fetches it.
 EXEMPT = {
     ("promote.yml", "publish", FLUX): NO_CHECKOUT,
     ("promote.yml", "publish", COSIGN): NO_CHECKOUT,
@@ -54,7 +54,7 @@ EXEMPT = {
 INLINE_TOOLS = {FLUX: "flux", COSIGN: "cosign", GITLEAKS_REPO: "gitleaks"}
 # The pin the gitleaks action's cache key reads, which is prek.toml's rev.
 GITLEAKS_PIN = "steps.gitleaks.outputs.version"
-GITLEAKS_DIGEST = r"sha256sum -c --ignore-missing --strict checksums\.txt"
+GITLEAKS_DIGEST = r"sha256sum -c --ignore-missing --strict checksums\.txt$"
 # installer action -> why it stays.
 INSTALLERS = {
     "astral-sh/setup-uv": "fetches uv into its own cache keyed on uv.lock",
@@ -84,25 +84,19 @@ KNOWN_CALLERS = {
 def _sources() -> dict[str, dict]:
     """Each workflow, and each composite action but pinned-tool read as a one-job workflow."""
     found: dict[str, dict] = {
-        p.name: as_object(yaml_fast.safe_load(p.read_text(encoding="utf-8")), p.name)
+        p.name: load(p.relative_to(REPO))
         for p in sorted((REPO / ".github/workflows").glob("*.yml"))
     }
     for action in sorted((REPO / ".github/actions").glob("*/action.yml")):
         if action != REPO / ACTION:
-            doc: dict = as_object(
-                yaml_fast.safe_load(action.read_text(encoding="utf-8")), str(action)
-            )
-            steps = doc["runs"]
             name = action.parent.name
-            found[name] = {"jobs": {name: {"steps": steps["steps"]}}}
+            steps = load(action.relative_to(REPO))["runs"]["steps"]
+            found[name] = {"jobs": {name: {"steps": steps}}}
     return found
 
 
 def _action_steps() -> list[dict]:
-    doc: dict = as_object(
-        yaml_fast.safe_load((REPO / ACTION).read_text(encoding="utf-8")), ACTION
-    )
-    return doc["runs"]["steps"]
+    return load(ACTION)["runs"]["steps"]
 
 
 def installer_uses(sources: dict[str, dict]) -> set[str]:
@@ -131,14 +125,15 @@ def callers(sources: dict[str, dict]) -> set[tuple[str, str, str]]:
 def fetch_problems(
     steps: list[dict],
     pins: tuple[str, ...] = ("inputs.tool", "inputs.version", "inputs.sha256"),
-    digest: str = r"\$SHA256 .*\| sha256sum -c --strict",
+    digest: str = r"\$SHA256 .*\| sha256sum -c --strict$",
 ) -> list[str]:
     """What a cache step and the fetch step after it lack of a cached, retried, checked fetch.
 
     Args:
         steps: The steps of one tool's fetch, the action's by default.
         pins: The expressions the cache key must read.
-        digest: The pattern of the line that checks the download's sha256.
+        digest: The pattern of the line that checks the download's sha256, up to its end, so a
+            check that `|| true` follows does not match.
     """
     found = []
     cache = next(
@@ -169,7 +164,7 @@ def fetch_problems(
                 found.append(f"curl retries only some errors: {text}")
             elif int(m[1]) * int(m[2]) < TOOL_RETRY_WINDOW_S:
                 found.append(f"curl retries for under {TOOL_RETRY_WINDOW_S}s: {text}")
-    if not re.search(digest, run):
+    if not re.search(digest, run, re.M):
         found.append("the fetch does not check the download's sha256")
     return found
 
@@ -188,7 +183,7 @@ def inline_problems(workflow: dict, job: str, repo: str) -> list[str]:
     return fetch_problems(
         steps,
         (f"env.{pin}_VERSION", f"env.{pin}_SHA256"),
-        rf"\${pin}_SHA256 .*\| sha256sum -c --strict",
+        rf"\${pin}_SHA256 .*\| sha256sum -c --strict$",
     )
 
 
@@ -206,10 +201,6 @@ def test_an_exempt_inline_fetch_has_the_actions_shape(file, job, repo):
     assert inline_problems(_sources()[file], job, repo) == []
 
 
-def test_the_census_finds_the_known_callers():
-    assert KNOWN_CALLERS <= callers(_sources())
-
-
 def unknown_tools(
     sources: dict[str, dict], tools: set[str]
 ) -> set[tuple[str, str, str]]:
@@ -220,12 +211,14 @@ def unknown_tools(
 def test_every_caller_names_a_tool_the_action_fetches():
     tools = _action_tools()
     assert {c[2] for c in KNOWN_CALLERS} <= tools, f"the action's case reads as {tools}"
-    unknown = unknown_tools(_sources(), tools)
+    sources = _sources()
+    assert KNOWN_CALLERS <= callers(sources)
+    unknown = unknown_tools(sources, tools)
     assert unknown == set(), f"pinned-tool has no release URL for {sorted(unknown)}"
 
 
 def test_a_caller_naming_an_unknown_tool_is_flagged():
-    sources = copy.deepcopy(_sources())
+    sources = _sources()
     sources["ci.yml"]["jobs"]["flux_roundtrip"]["steps"].append(
         {"uses": USES, "with": {"tool": "helm"}}
     )
@@ -239,226 +232,101 @@ def test_no_release_fetch_runs_outside_the_action():
     assert found == set(), f"fetch these through {USES}: {sorted(found)}"
 
 
-def test_every_exemption_still_fetches():
-    assert set(EXEMPT) - release_fetches(_sources()) == set()
-
-
 def test_no_unlisted_installer_action_runs():
     assert installer_uses(_sources()) - set(INSTALLERS) == set()
 
 
-NFPM_URL = "https://github.com/goreleaser/nfpm/releases/download/fixture/nfpm.tar.gz"
-
-
 NFPM = "goreleaser/nfpm"
+NFPM_URL = f"https://github.com/{NFPM}/releases/download/fixture/nfpm.tar.gz"
 
 
 @pytest.mark.parametrize(
-    ("run", "repo"),
+    ("run", "sources"),
     [
-        (f"curl -fsSLo f {NFPM_URL}", NFPM),
-        (f"out=$(curl -fsSL {NFPM_URL})", NFPM),
-        (f"mkdir -p d && curl -fsSLo d/f {NFPM_URL}", NFPM),
-        (f"wget -q {NFPM_URL}", NFPM),
-        ("gh release download v1 -R goreleaser/nfpm -p 'nfpm_*'", NFPM),
+        (f"mkdir -p d && curl -fsSLo d/f {NFPM_URL}", {NFPM}),
+        (f"gh release download v1 -R {NFPM} -p 'nfpm_*'", {NFPM}),
+        ('gh release download v1 --repo "$REPO" -p x', {UNRESOLVED}),
         (
-            "curl -fsSLo f https://github.com/goreleaser/nfpm/releases/latest/download/n",
-            NFPM,
+            'curl -fsSLo f "https://github.com/${{ env.REPO }}/releases/download/v1/n"',
+            {UNRESOLVED},
         ),
+        ('u=https://dl.k8s.io/k\nwget -q "$u"', {"dl.k8s.io"}),
+        # Neither redirect throws the body away.
+        ("curl -fsSL -o k https://dl.k8s.io/k 2>/dev/null", {"dl.k8s.io"}),
+        ("curl -fsSL https://dl.k8s.io/k | tar -xz > /dev/null", {"dl.k8s.io"}),
         (
-            'repo=goreleaser/nfpm; curl -fsSLo f "https://github.com/$repo/releases/download/fixture/n"',
-            UNRESOLVED,
-        ),
-        (
-            'curl -fsSLo f "https://github.com/${OWNER}/nfpm/releases/download/fixture/n"',
-            UNRESOLVED,
-        ),
-        (
-            'curl -fsSLo f "https://github.com/${{ env.REPO }}/releases/download/fixture/n"',
-            UNRESOLVED,
-        ),
-        ('gh release download v1 --repo "${{ env.REPO }}" -p x', UNRESOLVED),
-        ('gh release download v1 -R "$REPO" -p x', UNRESOLVED),
-        ("gh release download v1 -p x", UNRESOLVED),
-        (f"curl -fsSL {NFPM_URL} -o tool 2>/dev/null", NFPM),
-    ],
-)
-def test_an_inline_fetch_beside_an_exempt_one_is_flagged(run, repo):
-    sources = copy.deepcopy(_sources())
-    sources["ci.yml"]["jobs"]["host_packages_build"]["steps"].append(
-        {"run": run + "\n"}
-    )
-    assert release_fetches(sources) - set(EXEMPT) == {
-        ("ci.yml", "host_packages_build", repo)
-    }
-
-
-@pytest.mark.parametrize(
-    ("run", "host"),
-    [
-        (
-            "curl -fsSLo /tmp/helm.tgz https://get.helm.sh/helm-v3.16.0.tgz",
-            "get.helm.sh",
-        ),
-        ("curl -fsSL -O https://dl.k8s.io/release/v1.31.0/bin/kubectl", "dl.k8s.io"),
-        (
-            "curl -fsSL --output a.zip https://github.com/o/r/archive/refs/tags/v1.zip",
-            "github.com",
-        ),
-        (
-            "curl -fsSL \\\n  -o f https://objects.githubusercontent.com/x",
-            "objects.githubusercontent.com",
-        ),
-        ("wget -q https://get.helm.sh/helm.tgz", "get.helm.sh"),
-        ('curl -fsSLo f "$URL"', UNRESOLVED),
-        (
-            "curl -fsSL https://get.helm.sh/h.tgz | tar -xz -C /usr/local/bin",
-            "get.helm.sh",
-        ),
-        ("curl -fsSL https://get.helm.sh/h.tgz > /tmp/h.tgz", "get.helm.sh"),
-        ("timeout 60 curl -fsSLo /tmp/k https://dl.k8s.io/k", "dl.k8s.io"),
-        ("if curl -fsSLo /tmp/k https://dl.k8s.io/k; then true; fi", "dl.k8s.io"),
-        ('u=https://dl.k8s.io/k\ncurl -fsSLo f "$u"', "dl.k8s.io"),
-        ("curl -fsSL -o f https://get.helm.sh/h.tgz 2> /dev/null", "get.helm.sh"),
-        ("curl -fsSLo f https://get.helm.sh/h.tgz > /dev/null", "get.helm.sh"),
-        (
-            "curl -fsSL https://get.helm.sh/h.tgz | tar -xz > /dev/null",
-            "get.helm.sh",
-        ),
-        (
-            "curl -fsSLo f https://get.helm.sh/h.tgz; tar -xz f > /dev/null",
-            "get.helm.sh",
-        ),
-    ],
-)
-def test_a_download_from_another_host_is_flagged(run, host):
-    sources = copy.deepcopy(_sources())
-    sources["ci.yml"]["jobs"]["host_packages_build"]["steps"].append(
-        {"run": run + "\n"}
-    )
-    assert release_fetches(sources) - set(EXEMPT) == {
-        ("ci.yml", "host_packages_build", host)
-    }
-
-
-@pytest.mark.parametrize(
-    "run",
-    [
-        'printf \'%s\' "$auth" | curl -fsS -K - -o "$body" https://ghcr.io/v2/x',
-        "curl -fsS http://127.0.0.1:5010/v2/ > /dev/null 2>&1 && break",
-        "curl -fsS -o /dev/null http://127.0.0.1:5010/v2/",
-        "curl -fsS --output /dev/null https://get.helm.sh/h.tgz 2>&1",
-        "wget -q -O /dev/null https://get.helm.sh/h.tgz",
-        "curl -fsS http://127.0.0.1:5010/v2/ 1>/dev/null",
-        "curl -fsS http://127.0.0.1:5010/v2/ &>/dev/null",
-    ],
-)
-def test_a_curl_that_downloads_nothing_is_not_a_fetch(run):
-    sources = copy.deepcopy(_sources())
-    sources["ci.yml"]["jobs"]["host_packages_build"]["steps"].append(
-        {"run": run + "\n"}
-    )
-    assert release_fetches(sources) - set(EXEMPT) == set()
-
-
-@pytest.mark.parametrize(
-    ("run", "repos"),
-    [
-        ("curl -fsSLo /tmp/k https://dl.k8s.io/k\n", {"dl.k8s.io"}),
-        (
-            'curl -fsSLo a "${NFPM_URL}checksums.txt"\n'
-            "curl -fsSLo /tmp/k https://dl.k8s.io/k\n",
+            'curl -fsSLo a "${ENV_URL}checksums.txt"\ncurl -fsSLO https://dl.k8s.io/k',
             {"dl.k8s.io", NFPM},
         ),
     ],
-    ids=["own step", "beside the release's curl"],
+    ids=[
+        "a-release",
+        "gh",
+        "gh-with-no-literal-repo",
+        "a-release-with-no-literal-repo",
+        "another-host-in-a-variable",
+        "stderr-discarded",
+        "a-later-command-discarded",
+        "a-release-the-jobs-env-names",
+    ],
 )
-def test_a_download_in_a_job_whose_env_names_a_release_is_flagged(run, repos):
-    sources = copy.deepcopy(_sources())
-    render = sources["promote.yml"]["jobs"]["render"]
-    render["env"] = {"NFPM_URL": NFPM_URL}
-    render["steps"].append({"run": run})
-    assert release_fetches(sources) - set(EXEMPT) == {
-        ("promote.yml", "render", repo) for repo in repos
+def test_an_inline_fetch_beside_an_exempt_one_is_flagged(run: str, sources: set[str]):
+    workflows = _sources()
+    publish = workflows["promote.yml"]["jobs"]["publish"]
+    publish["env"] = {**(publish.get("env") or {}), "ENV_URL": NFPM_URL}
+    publish["steps"].append({"run": run + "\n"})
+    assert release_fetches(workflows) - set(EXEMPT) == {
+        ("promote.yml", "publish", source) for source in sources
     }
 
 
 def test_an_installer_action_is_flagged():
-    sources = copy.deepcopy(_sources())
+    sources = _sources()
     sources["ci.yml"]["jobs"]["flux_roundtrip"]["steps"].append(
         {"uses": "sigstore/cosign-installer@v4.0.0"}
     )
     assert installer_uses(sources) - set(INSTALLERS) == {"sigstore/cosign-installer"}
 
 
-@pytest.mark.parametrize(
-    ("old", "new", "problem"),
-    [
-        ("-${{ inputs.sha256 }}", "", "the cache key does not read inputs.sha256"),
-        ('if [[ -f "$download" ]]; then', "if true; then", "outside the cache-miss"),
-        ("--retry 12", "--retry 3", "curl retries for under"),
-        ("--retry-all-errors ", "", "curl retries only some errors"),
-        ("| sha256sum -c --strict", "> /dev/null", "does not check the download"),
-    ],
-)
-def test_a_weakened_action_is_flagged(old, new, problem):
-    text = (REPO / ACTION).read_text(encoding="utf-8")
-    assert old in text, old
-    doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), "action.yml")
-    steps = doc["runs"]["steps"]
-    assert any(problem in p for p in fetch_problems(steps)), fetch_problems(steps)
+PROMOTE_FETCH = (".github/workflows/promote.yml", "publish", COSIGN)
+GITLEAKS_FETCH = (GITLEAKS_ACTION, "gitleaks", GITLEAKS_REPO)
+UNCHECKED = "does not check the download"
 
 
 @pytest.mark.parametrize(
-    ("old", "new", "problem"),
+    ("fetch", "old", "new", "problem"),
     [
+        (ACTION, "-${{ inputs.sha256 }}", "", "does not read inputs.sha256"),
+        (ACTION, 'if [[ -f "$download" ]]; then', "if true; then", "outside the cache"),
+        (ACTION, "--retry 12", "--retry 3", "curl retries for under"),
+        (ACTION, "--retry-all-errors ", "", "curl retries only some errors"),
+        (ACTION, "| sha256sum -c --strict", "> /dev/null", UNCHECKED),
+        (ACTION, "sum -c --strict", "sum -c --strict || true", UNCHECKED),
+        (PROMOTE_FETCH, "-${{ env.COSIGN_SHA256 }}", "", "not read env.COSIGN_SHA256"),
         (
-            "-${{ env.COSIGN_SHA256 }}",
-            "",
-            "the cache key does not read env.COSIGN_SHA256",
+            PROMOTE_FETCH,
+            "}}/pinned/cosign\n",
+            "}}/elsewhere\n",
+            "no actions/cache step",
         ),
-        ("}}/pinned/cosign\n", "}}/elsewhere\n", "no actions/cache step runs before"),
-        ('if [[ -f "$cosign" ]]; then', "if true; then", "outside the cache-miss"),
-        ("--retry 12", "--retry 3", "curl retries for under"),
-        ("--retry-all-errors ", "", "curl retries only some errors"),
-        ("| sha256sum -c --strict", "> /dev/null", "does not check the download"),
+        (PROMOTE_FETCH, "| sha256sum -c --strict", "> /dev/null", UNCHECKED),
+        (PROMOTE_FETCH, "sum -c --strict", "sum -c --strict || true", UNCHECKED),
+        (GITLEAKS_FETCH, "--strict checksums.txt", "--version", UNCHECKED),
+        (GITLEAKS_FETCH, "checksums.txt\n", "checksums.txt || true\n", UNCHECKED),
     ],
 )
-def test_a_weakened_inline_fetch_is_flagged(old, new, problem):
-    text = (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
+def test_a_weakened_fetch_is_flagged(
+    fetch: str | tuple[str, str, str], old: str, new: str, problem: str
+):
+    path, job, repo = (fetch, "", "") if isinstance(fetch, str) else fetch
+    text = (REPO / path).read_text(encoding="utf-8")
     assert old in text, old
-    found = inline_problems(
-        as_object(yaml_fast.safe_load(text.replace(old, new)), "promote.yml"),
-        "publish",
-        COSIGN,
-    )
-    assert any(problem in p for p in found), found
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "problem"),
-    [
-        (
-            "-${{ steps.gitleaks.outputs.version }}",
-            "",
-            "the cache key does not read steps.gitleaks.outputs.version",
-        ),
-        ("}}/pinned/gitleaks\n", "}}/elsewhere\n", "no actions/cache step runs before"),
-        (
-            'if [[ -f "$dl/$archive" && -f "$dl/checksums.txt" ]]; then',
-            "if true; then",
-            "outside the cache-miss",
-        ),
-        ("--retry 12", "--retry 3", "curl retries for under"),
-        ("--ignore-missing --strict checksums.txt", "--version", "does not check"),
-    ],
-)
-def test_a_weakened_gitleaks_fetch_is_flagged(old, new, problem):
-    text = (REPO / GITLEAKS_ACTION).read_text(encoding="utf-8")
-    assert old in text, old
-    doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), "action.yml")
-    steps = doc["runs"]["steps"]
-    found = inline_problems(
-        {"jobs": {"gitleaks": {"steps": steps}}}, "gitleaks", GITLEAKS_REPO
+    doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), path)
+    if "runs" in doc:
+        doc = {"jobs": {job: doc["runs"]}}
+    found = (
+        inline_problems(doc, job, repo)
+        if repo
+        else fetch_problems(doc["jobs"][job]["steps"])
     )
     assert any(problem in p for p in found), found

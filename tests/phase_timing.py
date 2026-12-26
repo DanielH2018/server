@@ -3,14 +3,9 @@
 Registered as a plugin from `addopts` in pyproject.toml, beside `xdist_width` and
 `render_share`. It reports only on a run that passes `--durations`, as every CI pytest leg does.
 
-## Why
-
-A CI leg's wall exceeded its `--durations` total divided by its four workers by 40-120s on the
-master runs of 2026-11-08 and 2026-11-09 (#7710). `--durations` times only a test's setup, call
-and teardown. Startup, collection, the render prebuilds that `render_share` runs
-in `pytest_collection_finish`, and the idle tail `--dist loadscope` leaves on a worker whose
-modules ran out early all fall outside it. The leg's log cannot show them either: the CI step
-pipes pytest through `tee`, so stdout is block-buffered and its timestamps are flush times.
+`--durations` times only a test's setup, call and teardown. Startup, collection, the render
+prebuilds of `render_share` and the idle tail `--dist loadscope` leaves on a worker all fall
+outside it.
 
 ## What reads it
 
@@ -36,8 +31,6 @@ process on one host shares.
 `down` is when the controller saw the worker shut down. After the workers, the slowest module
 collections: import time plus parametrize time, the larger of what any worker measured, since
 under `--dist loadscope` every worker collects the whole selection.
-
-Run: uv run pytest tests/repo/suite/test_phase_timing.py
 """
 
 import time

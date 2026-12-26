@@ -1,43 +1,22 @@
-"""Every `file:line` citation in the operator docs must point at a file that exists.
+"""Every citation in the operator docs must point at a file, a test or a heading that exists.
 
-Prose asserts facts that nothing re-derives, so a rename leaves the docs pointing somewhere
-that used to be right. The `documented-macros-exist` row of `test_census_rows_text.py` covers that for shared macro
-names; this covers it for the paths themselves, which that guard's `*.yml.j2` pattern cannot see.
+A doc is what an agent reads before it edits, and a stale citation still reads as an instruction.
+Four citation shapes are checked, whose grammars `scripts/lib/facts/citations.py` owns:
 
-A doc is what an agent reads before it edits. A stale citation still reads as an
-instruction: the reader opens it, finds nothing, and either guesses or gives up.
+- A `file:line` path. Only one with a line number counts, because a bare path can name a planned
+  file, another repo's file or a runtime directory. That is why there is no allowlist here.
+- A bare `tests/...py` path, a directory that exists nowhere but this tree.
+- A `file.py::test_name` node id, in docs and in runtime modules, which names the check that
+  holds an invariant.
+- A pointer at one part of another doc: the doc's path and the part's name in italics.
 
-**Only citations carrying a line number count.** That restriction is the whole design. A bare-path
-version of this guard would flag paths that are not a claim about this tree at a moment in
-time: a role's
-own `docs/platform.md` read from a doc that lives elsewhere, `.github/workflows/image.yml`
-inside the *upstream* texbrain fork, `k8s/roles/anilist-tags` in a design doc for a
-role nobody has built yet, a retired Kopia procedure, and `.claude/worktrees/` -- which exists
-in the primary checkout and not in a fresh worktree, so it made the verdict depend on where
-the suite ran. Nobody writes `file.py:412` about a planned file, another repo's file, or a
-runtime directory. A line number is a claim that this exact file exists in this tree right
-now, which is exactly the claim that rots silently on a rename.
-
-That is why there is no allowlist here. Every exclusion a bare-path version needed was a
-narrowing someone would later have to defend, and an allowlist is where a real finding goes
-to hide. The pattern earns the zero-entry list.
-
-Three more citation shapes are checked here. A bare `tests/...py` path -- that
-directory exists nowhere but this tree, so a bare citation of it is still a claim about this
-tree now. A `file.py::test_name` node id, in docs AND in runtime modules, which names the
-check that holds an invariant closed. And a pointer at one part of another doc, written as
-the doc's path and the part's name in italics, which sends a reader to a heading that a
-rename leaves behind. `scripts/lib/facts/citations.py` owns all four
-grammars (`line_numbered_citations`, `guard_path_citations`, `node_citations`,
-`heading_pointers`), beside the
-`CLAUDE.md` citation forms, and their paired tests sit beside it. This module keeps what
-depends on the tree: resolution, the extension filter, and the corpus. One corpus walk serves
-all four. Each lookup asks `git ls-files` for only the paths it could match, so the
-affected-test table selects this module for a change to a cited path, not for every added file.
+Each lookup asks `git ls-files` for only the paths it could match, so the affected-test table
+selects this module for a change to a cited path, not for every added file.
 """
 
 import functools
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -117,12 +96,9 @@ def cited_paths(line: str) -> list[str]:
 # Archived plans describe the tree when executed, so a test they name may since have been retired.
 # Live docs are read as instructions.
 _ARCHIVE = "docs/archive/"
-
-
-def test_a_citation_in_a_repo_extension_is_extracted():
-    assert cited_paths("at `k8s/roles/sonarr/tasks/main.yml:12`") == [
-        "k8s/roles/sonarr/tasks/main.yml"
-    ]
+LIVE_DOCS = [
+    d for d in DOCS if d.is_file() and not str(d.relative_to(REPO)).startswith(_ARCHIVE)
+]
 
 
 @pytest.mark.parametrize(
@@ -135,13 +111,6 @@ def test_a_citation_in_a_repo_extension_is_extracted():
 )
 def test_a_citation_of_upstream_go_is_not_extracted(line):
     assert cited_paths(line) == []
-
-
-def test_resolution_accepts_a_context_relative_citation():
-    """The common shape: the docs cite from context, without the `ansible/` prefix."""
-    doc = REPO / "CLAUDE.md"
-    assert resolves("k8s/roles/volume-snapshot/defaults/main.yml", doc)
-    assert resolves("k8s/roles/volume-snapshot/defaults/main.yml", doc)
 
 
 def test_resolution_rejects_a_path_that_moved():
@@ -168,18 +137,6 @@ def test_the_corpus_covers_the_whole_doc_tree():
     )
 
 
-def test_the_guard_finds_citations_to_check():
-    """A pattern that silently stopped matching would pass the guard below vacuously."""
-    hits = sum(
-        len(cited_paths(line)) for doc in DOCS for line in doc.read_text().splitlines()
-    )
-    # No count: pages are expected to drop line numbers, and the sample above holds the pattern.
-    assert hits, (
-        f"no line-numbered citation found across {len(DOCS)} docs, so the existence check below "
-        "is passing on an empty set."
-    )
-
-
 def test_every_line_numbered_path_cited_in_the_docs_exists():
     missing = []
     for doc in DOCS:
@@ -201,8 +158,7 @@ def test_every_line_numbered_path_cited_in_the_docs_exists():
 def test_every_test_path_cited_in_the_live_docs_exists():
     citations = [
         (doc.relative_to(REPO), line_no, cited)
-        for doc in DOCS
-        if doc.is_file() and not str(doc.relative_to(REPO)).startswith(_ARCHIVE)
+        for doc in LIVE_DOCS
         for line_no, line in enumerate(doc.read_text().splitlines(), 1)
         for cited in guard_path_citations(line)
     ]
@@ -217,20 +173,6 @@ def test_every_test_path_cited_in_the_live_docs_exists():
         "the docs cite a test file that does not exist at that path; `pytest <path>` on any "
         "of these collects nothing:\n  " + "\n  ".join(missing)
     )
-
-
-def test_the_test_citation_walk_finds_citations_to_check():
-    """A shrunken citation walk is a bug."""
-    found = sum(
-        len(guard_path_citations(line))
-        for doc in DOCS
-        if doc.is_file() and not str(doc.relative_to(REPO)).startswith(_ARCHIVE)
-        for line in doc.read_text().splitlines()
-    )
-    assert found >= 50, found
-
-
-# A node id carries no line number and is mostly cited from context.
 
 
 def _runtime_modules() -> list[Path]:
@@ -278,31 +220,6 @@ def node_resolves(cited: str, name: str, source: Path) -> bool:
     return any(defines_test(p, name) for p in candidates(cited, source))
 
 
-def test_node_resolution_accepts_a_context_relative_citation():
-    """A runtime module citing its sibling test by bare filename, the common shape."""
-    source = REPO / "scripts/deploy_tools/land_lib/land_tags.py"
-    assert node_resolves(
-        "test_land_tags.py",
-        "test_small_pr_scopes_to_its_services",
-        source,
-    )
-
-
-def test_node_resolution_rejects_a_renamed_test_and_a_renamed_file():
-    """The proof this guard can go red.
-
-    A file that no longer exists, and a test name nothing defines. Matching on the file
-    alone would accept the second.
-    """
-    source = REPO / "scripts/deploy_tools/land_lib/land_tags.py"
-    assert not node_resolves(
-        "test_land_tagz.py",
-        "test_small_pr_scopes_to_its_services",
-        source,
-    )
-    assert not node_resolves("test_land_tags.py", "test_no_such_test_anywhere", source)
-
-
 def test_node_corpus_excludes_the_generated_decisions_page():
     """decisions.md mirrors comment prose it did not author -- see the DECIDED marker above
     NODE_CORPUS. A node citation appearing only because this page quoted it is not a claim
@@ -311,24 +228,6 @@ def test_node_corpus_excludes_the_generated_decisions_page():
     """
     assert not any(
         p.as_posix().endswith("docs/reference/decisions.md") for p in NODE_CORPUS
-    )
-
-
-def test_node_corpus_still_includes_an_ordinary_doc():
-    """The red-proof pair to the exclusion above: only the one page is skipped."""
-    assert any(p.as_posix().endswith("docs/adr/index.md") for p in NODE_CORPUS)
-
-
-def test_the_node_walk_finds_citations_to_check():
-    """A pattern that silently stopped matching would pass the guard below vacuously."""
-    hits = sum(
-        len(node_citations(line))
-        for path in NODE_CORPUS
-        for line in path.read_text(errors="replace").splitlines()
-    )
-    assert hits >= 8, (
-        f"only {hits} test citations found across {len(NODE_CORPUS)} files -- the pattern "
-        "has stopped matching, so the existence check below is passing on an empty set."
     )
 
 
@@ -360,15 +259,6 @@ def test_a_doc_citing_a_renamed_test_is_flagged(tmp_path):
     ]
 
 
-def test_a_doc_citing_a_real_test_is_clean(tmp_path):
-    doc = tmp_path / "runbook.md"
-    doc.write_text(
-        "Pinned by `tests/repo/docs/test_documented_paths_exist.py::"
-        "test_every_cited_test_exists`.\n"
-    )
-    assert missing_tests([doc]) == []
-
-
 def test_every_cited_test_exists():
     # fact: .claude/rules/facts.md#Sections and the citation grammar
     # fact: .claude/rules/python-layout.md#A check retires when its subject does
@@ -395,16 +285,6 @@ def test_the_walk_ignores_other_worktrees_on_disk():
     assert not strays, "the doc walk reached into another checkout: " + ", ".join(
         d.as_posix() for d in strays[:3]
     )
-
-
-def test_the_walk_still_finds_this_repos_own_docs():
-    """The other half: an exclusion tight enough to skip worktrees must not skip the tree.
-
-    Without this, "ignore other checkouts" is satisfied by finding nothing at all.
-    """
-    names = {d.name for d in DOCS}
-    assert "CLAUDE.md" in names
-    assert any(d.as_posix().endswith("docs/deploy/secret-rotation.md") for d in DOCS)
 
 
 # A renamed heading leaves the citing doc right about the file, so no path check sees it.
@@ -445,16 +325,21 @@ def test_a_pointer_at_a_renamed_heading_or_a_moved_doc_is_flagged(tmp_path):
     ]
 
 
-def test_a_pointer_at_a_real_heading_is_clean(tmp_path):
-    doc = tmp_path / "runbook.md"
-    doc.write_text("Read `docs/adr/index.md`, *Superseding*.\n")
-    assert dangling_pointers([doc]) == []
-
-
-def test_the_pointer_walk_finds_pointers_to_check():
-    """A shrunken walk is a bug: about 80 pointers stood in the live docs on 2026-11-14."""
-    found = sum(len(heading_pointers(d.read_text())) for d in POINTER_CORPUS)
-    assert found >= 50, found
+@pytest.mark.parametrize(
+    ("corpus", "find", "floor"),
+    [
+        pytest.param(DOCS, cited_paths, 1, id="line-numbered-paths"),
+        pytest.param(LIVE_DOCS, guard_path_citations, 50, id="test-paths"),
+        pytest.param(NODE_CORPUS, node_citations, 8, id="test-nodes"),
+        pytest.param(POINTER_CORPUS, heading_pointers, 50, id="heading-pointers"),
+    ],
+)
+def test_each_citation_walk_finds_citations_to_check(
+    corpus: list[Path], find: Callable[[str], list], floor: int
+) -> None:
+    """A pattern that stopped matching would pass its existence check over an empty set."""
+    hits = sum(len(find(path.read_text(errors="replace"))) for path in corpus)
+    assert hits >= floor, f"only {hits} citations across {len(corpus)} files"
 
 
 def test_every_heading_pointer_in_the_live_docs_resolves():

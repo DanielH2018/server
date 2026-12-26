@@ -1247,11 +1247,10 @@ Every `k3s` subcommand needs root.
 
 1. To make the host's package one the suite has tested on the target, merge a PR that adds the
    release to the `host_packages` matrix in `.github/workflows/ci.yml`, with the suite green. The
-   PR makes the same edit to `.github/workflows/host-test-image.yml`, which
-   `tests/repo/ci_workflows/test_host_test_image.py` holds equal to `ci.yml`, and adds a
-   `<release>-<arch> -` line per new leg to `hosts/lib/tests/container/image.pins`, which the same
-   test requires. Until that workflow has published the new release's image and a later PR copies
-   its digest into `image.pins` and adds the leg to that test's `PUBLISHED` set, the new leg
+   PR makes the same edit to `.github/workflows/host-test-image.yml` and adds a
+   `<release>-<arch> -` line per new leg to `hosts/lib/tests/container/image.pins`. No test
+   compares those two files with `ci.yml`. Until that workflow has published the new release's
+   image and a later PR copies its digest into `image.pins`, the new leg
    pulls the published tag or builds from the Dockerfile. Skip this step when the matrix already lists the
    release.
 1. Stop updates on the host, as *Stopping updates on one host* describes, so no package installs

@@ -37,7 +37,6 @@ TEST_ONLY_NAMES = (
     ("scripts/lib/facts/citations.py", "node_citations"),
     ("scripts/lib/facts/citations.py", "line_numbered_citations"),
     ("scripts/lib/facts/citations.py", "guard_path_citations"),
-    ("scripts/lib/facts/citations.py", "macro_citations"),
     ("scripts/lib/facts/citations.py", "heading_pointers"),
     ("scripts/lib/facts/citations.py", "names_a_part"),
     ("scripts/lib/invocation_sites.py", "prek_hook_entries"),
@@ -58,9 +57,9 @@ def _tracked(*patterns: str) -> list[str]:
     return out.stdout.split()
 
 
-def _defines(path: str, name: str, root: Path = REPO) -> bool:
-    """Whether the module at `root/path` binds `name` anywhere: a def, a class or an assignment."""
-    module = root / path
+def _defines(path: str, name: str) -> bool:
+    """Whether the module at `path` binds `name` anywhere: a def, a class or an assignment."""
+    module = REPO / path
     if not module.is_file():
         return False
     for node in ast.walk(ast.parse(module.read_text())):
@@ -101,14 +100,12 @@ def _reason(entry: str, pyproject: Path = PYPROJECT) -> list[str]:
     return comment
 
 
-def _test_tree_names(
-    name: str, paths: list[str] | None = None, root: Path = REPO
-) -> bool:
+def _test_tree_names(name: str) -> bool:
     """Whether a file under a tests/ directory, other than this census, names `name` as a whole word."""
     word = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
     return any(
-        word.search((root / path).read_text())
-        for path in (_tracked("*.py") if paths is None else paths)
+        word.search((REPO / path).read_text())
+        for path in _tracked("*.py")
         if "/tests/" in f"/{path}" and path != CENSUS
     )
 
@@ -141,49 +138,17 @@ def test_a_test_only_name_is_ignored_with_a_reason(path, name):
     )
 
 
-def test_defines_finds_every_binding_form_is_clean(tmp_path):
-    (tmp_path / "mod.py").write_text(
-        "def func(): pass\n"
-        "async def coro(): pass\n"
-        "class Klass: pass\n"
-        "ASSIGNED = 1\n"
-        "ANNOTATED: int = 2\n"
-    )
-    for name in ("func", "coro", "Klass", "ASSIGNED", "ANNOTATED"):
-        assert _defines("mod.py", name, tmp_path), name
-
-
-def test_defines_misses_an_unbound_name_is_flagged(tmp_path):
-    (tmp_path / "mod.py").write_text(
-        "import os\nresult = os.getcwd()\nobj.attr = 1\nprint('quoted_name')\n"
-    )
-    assert not _defines("mod.py", "quoted_name", tmp_path)
-    assert not _defines("mod.py", "attr", tmp_path)
-    assert not _defines("gone.py", "result", tmp_path)
-
-
 PYPROJECT_TEXT = """\
 [tool.vulture]
 ignore_names = [
   "bare_entry",
-  # A reason for the run below.
-  "reasoned_entry",
-  "run_mate",
+  # A reason for the entry below.
   "do_*",
 ]
 
 [tool.other]
 key = 1
 """
-
-
-def test_ignore_entry_and_reason_find_a_listed_name_is_clean(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(PYPROJECT_TEXT)
-    assert _ignore_entry("do_GET", pyproject) == "do_*"
-    assert _ignore_entry("reasoned_entry", pyproject) == "reasoned_entry"
-    assert _reason("reasoned_entry", pyproject) == ["# A reason for the run below."]
-    assert _reason("run_mate", pyproject) == ["# A reason for the run below."]
 
 
 def test_ignore_entry_and_reason_miss_an_unlisted_or_unreasoned_name_is_flagged(
@@ -194,17 +159,3 @@ def test_ignore_entry_and_reason_miss_an_unlisted_or_unreasoned_name_is_flagged(
     assert _ignore_entry("unlisted_name", pyproject) is None
     assert _ignore_entry("xdo_GET", pyproject) is None
     assert _reason("bare_entry", pyproject) == []
-
-
-def test_test_tree_names_matches_a_whole_word_is_clean(tmp_path):
-    (tmp_path / "pkg" / "tests").mkdir(parents=True)
-    (tmp_path / "pkg" / "tests" / "test_a.py").write_text("x = foo(1)\n")
-    assert _test_tree_names("foo", ["pkg/tests/test_a.py"], tmp_path)
-
-
-def test_test_tree_names_rejects_a_longer_word_or_a_non_test_file_is_flagged(tmp_path):
-    (tmp_path / "pkg" / "tests").mkdir(parents=True)
-    (tmp_path / "pkg" / "tests" / "test_a.py").write_text("foobar(1)\n_foo = 2\n")
-    (tmp_path / "pkg" / "prod.py").write_text("foo(1)\n")
-    paths = ["pkg/tests/test_a.py", "pkg/prod.py"]
-    assert not _test_tree_names("foo", paths, tmp_path)

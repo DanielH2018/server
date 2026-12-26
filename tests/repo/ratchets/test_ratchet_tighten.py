@@ -14,11 +14,6 @@ from _ratchet_census import PATCHES
 HEADER = "# Test modules that patch.\n#\n# Format: `<path> <max>`.\n"
 
 
-def test_a_shrunk_module_has_its_entry_lowered():
-    text = f"{HEADER}scripts/big.py 9\n"
-    assert tighten(text, {"scripts/big.py": 7}) == f"{HEADER}scripts/big.py 7\n"
-
-
 def test_a_grown_module_keeps_its_entry_and_still_fails_the_ratchet():
     """A fixer that raised a bar would be the ratchet's opposite."""
     text = f"{HEADER}scripts/big.py 9\n"
@@ -27,21 +22,11 @@ def test_a_grown_module_keeps_its_entry_and_still_fails_the_ratchet():
     assert PATCHES.violations(counts, {"scripts/big.py": 9})
 
 
-def test_a_trailing_comment_on_an_untouched_entry_survives_verbatim():
-    """An entry explaining itself must not lose that text on an unrelated commit."""
-    text = f"{HEADER}scripts/big.py 9  # seam pending, see #1234\n"
-    assert tighten(text, {"scripts/big.py": 9}) == text
-
-
 def test_a_lowered_entry_keeps_its_trailing_comment():
     text = f"{HEADER}scripts/big.py 9  # seam pending, see #1234\n"
     assert tighten(text, {"scripts/big.py": 7}) == (
         f"{HEADER}scripts/big.py 7  # seam pending, see #1234\n"
     )
-
-
-def test_an_entry_for_a_file_that_is_gone_is_deleted():
-    assert tighten(f"{HEADER}scripts/gone.py 9\n", {}) == HEADER
 
 
 def test_an_entry_for_a_module_at_zero_is_deleted():

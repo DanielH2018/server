@@ -88,7 +88,8 @@ local = [
 ]
 # Tools only prek hooks and hand-run commands call, never a test. The CI jobs that run no lint
 # hook set UV_NO_GROUP=lint, so a lint tool's install (actionlint-py downloads its binary from
-# GitHub releases) cannot fail them. tests/repo/ci_workflows/test_ci_lint_group.py holds both halves.
+# GitHub releases) cannot fail them. tests/repo/ci_workflows/test_ci_lint_group.py holds
+# the tools to this group and those jobs to the variable.
 lint = [
   "ruff>=0.16",                     # first-party Python lint gate (prek hook); pinned via uv.lock.
   # The floor is the version the [tool.ruff] `*.md` exclusion was written against.
@@ -490,9 +491,9 @@ ignore_names = [
   "refresh_pending", "last_heartbeat",
   # Guard libraries: a guard under a tests/ directory is the designed caller.
   # citations.py: the guards that read a citation out of a line of prose.
-  # test_documented_paths_exist.py, test_census_rows_text.py, test_failure_class_detectors.py.
+  # test_documented_paths_exist.py.
   "node_citations", "line_numbered_citations", "guard_path_citations",
-  "macro_citations", "heading_pointers", "names_a_part",
+  "heading_pointers", "names_a_part",
   # invocation_sites.py: the sources test_invoker_paths_resolve.py walks.
   "prek_hook_entries", "workflow_run_steps", "systemd_exec_lines", "claude_settings_entries",
   # systemd_timer.py: test_renderer_host_update_limits.py, test_updater_package.py.
@@ -548,7 +549,7 @@ exclude = [
   "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 ]
 # Without this list pyright reports reportMissingImports for first-party modules that resolve at
-# runtime. test_pyright_config_covers_the_repo.py holds it and `include` to the tree.
+# runtime. test_pyright_config_covers_the_repo.py holds `include` to the tree.
 extraPaths = [
   "tests",
   "hosts/components/worktree-holders/files",
