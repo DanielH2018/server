@@ -27,3 +27,6 @@ files:
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-builder.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-repo-sign.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-promote-window-end.service.service.d/50-homelab-mention.conf"}
+# How these take a second reading before they page (host_retries.py).
+second_reading:
+  homelab-retry@.service: It is the second run of the unit it names, and pages for that unit.

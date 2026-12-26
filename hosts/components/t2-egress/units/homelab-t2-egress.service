@@ -8,6 +8,7 @@ Before=network.target
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 RemainAfterExit=yes
 # This host's journald stores notice and above, so an nft error logged at info would be lost.
 SyslogLevel=notice

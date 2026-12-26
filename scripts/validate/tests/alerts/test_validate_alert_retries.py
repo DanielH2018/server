@@ -75,6 +75,10 @@ def test_a_rule_that_outlasts_one_reading_is_clean(tmp_path, rule):
             _rule("warning", 'homelab_check_success{check="daily"} == 0'),
             id="verdict-of-a-daily-check",
         ),
+        pytest.param(
+            _rule("warning", "homelab_systemd_unit_failed == 1", "10m"),
+            id="held-unit-failure",
+        ),
     ],
 )
 def test_a_rule_that_one_reading_can_post_is_flagged(tmp_path, rule):

@@ -1,13 +1,15 @@
 """Refuse a host package whose timer or failure hook would page the operator on one failure.
 
-A service that a timer starts, or that names `OnFailure=`, must take a second reading before it
-pages. One of these gives it that reading:
+A service that a timer starts, that names `OnFailure=`, or that is a oneshot must take a second
+reading before it pages. One of these gives it that reading:
 
 - `OnFailure=homelab-retry@%n.service`, which runs the unit again and pages if it fails again;
 - `Restart=` with no `OnFailure=`, or with `RestartMode=direct`, which holds the hook back until
   the start limit is reached;
 - a producer that calls `recheck_if_down`, the function of homelab-check-lib.sh and of host_lib,
   on a unit that does not turn it off with `HOMELAB_RECHECK=1`;
+- `X-HomelabRerun=yes`, on a unit that no timer starts and that names no `OnFailure=`. The
+  5-minute failed-unit check starts it again once;
 - a timer that fires at least every 15 minutes, on a unit that names no `OnFailure=`. The next
   run clears the failure before `SystemdUnitsFailed` posts. A check's own verdict posts sooner,
   so a check needs `severity: warning` and a run at least every 10 minutes.
@@ -90,11 +92,12 @@ def check_retries(package: Package) -> None:
 
 
 def _judged(package: Package) -> set[str]:
-    """The services an enabled timer of the package starts, and those that name `OnFailure=`."""
+    """The services a timer of the package starts, those that name `OnFailure=`, and oneshots."""
     services = {unit for unit in package.units() if unit.endswith(".service")}
     timed = {service for timer in _timers(package) if (service := _service(timer))}
     hooked = {unit for unit in services if _values(package, unit, "OnFailure")}
-    return (timed & services) | hooked
+    oneshots = {u for u in services if _values(package, u, "Type") == ["oneshot"]}
+    return (timed & services) | hooked | oneshots
 
 
 def _timers(package: Package) -> list[str]:
@@ -126,8 +129,10 @@ def _reads_twice(package: Package, service: str) -> bool:
     text = producer_text(package, timer)
     if _RECHECK.search(text) and "HOMELAB_RECHECK=1\n" not in text:
         return True
-    if hook or timer not in _timers(package):
+    if hook:
         return False
+    if timer not in _timers(package):
+        return _values(package, service, "X-HomelabRerun") == ["yes"]
     checks = [entry for entry in package.checks.values() if entry.timer == timer]
     if any(entry.severity == "critical" for entry in checks):
         return False
