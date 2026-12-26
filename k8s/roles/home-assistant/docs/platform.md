@@ -51,19 +51,9 @@ automations do.
   `websockets` ships in the image: the pod's log held no `Attempting install` line on
   2026-12-16. To add a package an integration needs, install it in
   `templates/Dockerfile.j2`.
-- **Two files reach `/config` from Secrets, not from git.** The `config-install` init container
-  installs `secrets.yaml` from the `home-assistant-secrets` Secret, which
-  `templates/config/secrets.yaml.j2` renders, and `google_service_account.json` from the
-  `home-assistant-google-sa` Secret, which `builder.py:google_sa_secret` writes from
-  the SOPS key `google_assistant_service_account`. Both Secrets mount at `/sec` through one
-  projected volume. `configuration.yaml` reads the second with `service_account: !include
-  google_service_account.json`, the form HA documents, and the integration ignores the JSON's
-  fields other than `client_email` and `private_key`. `project_id` comes from its own SOPS
-  key, `google_assistant_project_id`, through `secrets.yaml`. The service account has a Secret
-  of its own because the value is multi-line, and a Flux placeholder cannot carry a newline
-  (target slice R2, PR 5). `validate_ha_config.py` loads the include as a placeholder, as it
-  does a `!secret` value, because the repo holds no copy of the file.
-
+- **`secrets.yaml` reaches `/config` from a Secret, not from git.** The `config-install` init container
+  installs it from the `home-assistant-secrets` Secret, which `templates/config/secrets.yaml.j2`
+  renders.
 - **Log lines from before 2026-12-23 can carry a Google Cast `refresh_token`.** The operator deleted
   that integration on that date, which voids the token. Three layers still redact it, and each
   matches any `refresh_token`: Alloy's `stage.replace` in `k8s/roles/loki-homelab/`,
@@ -112,8 +102,8 @@ automations do.
     **WebSocket-only** (`config/entity_registry/update` with `new_entity_id`) — the REST API / probe
     can't. The registry lives in `.storage`, so this persists across deploys but a **Zigbee re-pair
     re-mints the IEEE ids** → re-apply (the one-off WS loop reuses `probe.py`'s token/IP/WS helpers).
-    `switch.desk_surge_protector_strip` already had a clean id. `automation.bedroom_air_purifier_presence`
-    references the renamed `switch.air_purifier`.
+    `switch.desk_surge_protector_strip` already had a clean id. The dashboard reads the renamed
+    `switch.air_purifier`.
 
 ## Integrations that exist only as UI config entries
 

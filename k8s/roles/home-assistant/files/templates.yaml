@@ -26,18 +26,6 @@
       state: >-
         {{ (as_datetime(states('sensor.pixel_watch_3_next_alarm')) - timedelta(minutes=15)).isoformat() }}
 
-# A bare `> now()` is right here, unlike wake_start: this is a one-shot anchor with no post-fire
-# window.
-- sensor:
-    - name: "Bedroom winddown start"
-      unique_id: bedroom_winddown_start
-      device_class: timestamp
-      availability: >-
-        {% set na = states('sensor.pixel_watch_3_next_alarm') %}
-        {{ na not in ['unknown', 'unavailable', 'none', ''] and as_datetime(na) > now() and 3 <= (as_datetime(na) | as_local).hour < 11 }}
-      state: >-
-        {{ (as_datetime(states('sensor.pixel_watch_3_next_alarm')) - timedelta(hours=9)).isoformat() }}
-
 # Pixel Watch staleness: hours the watch's next alarm has sat in the past (0 when it is in the
 # future or there is none). A watch that stops reporting freezes next_alarm on an already-rung alarm
 # while the entity stays available, so an offline alert cannot see it. Fed to
@@ -91,8 +79,8 @@
 # Auto-light gate: the SINGLE source of truth for "is it dark enough (or the morning wake window) to
 # put the bedroom lights on automatically" — T1 illuminance < 90 OR binary_sensor.bedroom_in_wake_window.
 # Read by script.bedroom_lights_set (the presence reason, i.e. bedroom_presence_on),
-# bedroom_apply_natural_gated, and the two blips that are their complements (bedroom_presence_blip and
-# the Tap Dial button-1 HOLD blip). Tune the 90-lux threshold here, in ONE place.
+# bedroom_apply_natural_gated, and the Tap Dial button-1 HOLD blip that is its complement. Tune the
+# 90-lux threshold here, in ONE place.
 # Reads sensor.aqara_t1_illuminance, NOT the FP300, which the bulbs themselves swing. sun.sun is
 # passed as the dark_fallback because the T1 reports only on change and parks at `unknown` after an
 # HA restart.
@@ -105,24 +93,6 @@
       state: >-
         {% from 'lighting.jinja' import auto_light_allowed %}
         {{ auto_light_allowed(is_state('binary_sensor.bedroom_in_wake_window', 'on'), states('sensor.aqara_t1_illuminance'), is_state('sun.sun', 'below_horizon')) }}
-
-# Air-purifier overnight HOLD: "on" from bedtime through the END of the morning wake ramp, so the
-# air-purifier plug (automation.bedroom_air_purifier_presence) is NOT cut by the FP300 dropping a
-# motionless sleeper.
-# sleep_mode (set by script.bedroom_bedtime, cleared by the morning reset) covers bedtime -> the wake;
-# the wake window covers the 45 min after it, on the alarm or the 05:00 fallback. The two are
-# gap-free, so this is one continuous hold from lights-out until the wake routine finishes.
-# DECIDED: the window is computed here through wake_elapsed, not read from
-# binary_sensor.bedroom_in_wake_window. That sensor turns on only at its next minute refresh after
-# the alarm, so this hold would drop for an instant and hold_end would cut the purifier.
-- binary_sensor:
-    - name: "Bedroom purifier hold"
-      unique_id: bedroom_purifier_hold
-      state: >-
-        {% from 'lighting.jinja' import wake_elapsed, in_wake_window %}
-        {{ is_state('input_boolean.bedroom_sleep_mode', 'on')
-           or in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
-                state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) | bool }}
 
 # The temperature the fan curve runs on: the AirGradient's, or the FP300's corrected reading while the
 # AirGradient has none.
@@ -139,10 +109,10 @@
         {{ fan_control_temperature(states('sensor.bedroom_airgradient_one_temperature'),
              states('sensor.aqara_fp300_temperature')) }}
 
-# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert and the
-# air purifier. Its name is the threshold's plus " held", which is how the shared template finds the
-# threshold. `delay_on` is how long a reading must stay past the bound before the alert, and
-# `delay_off` how long it must stay clear before the recovery.
+# One held sensor per threshold in thresholds.yaml, for automation.bedroom_threshold_alert
+# and the window advice. Its name is the threshold's plus " held", which is how the shared
+# template finds the threshold. `delay_on` is how long a reading must stay past the bound before the
+# alert, and `delay_off` how long it must stay clear before the recovery.
 # Each delay must outlast the up to 15 s HA takes to arm triggers after it evaluates templates.
 # DECIDED: the hold is here, not a `for:` on the alert's trigger. A threshold sensor starts over at
 # every HA start and source dropout, and can go unknown -> on before any trigger is armed. This
@@ -280,8 +250,17 @@
                and not is_state('binary_sensor.window_sensor_contact', 'on'),
              this.state == 'on') }}
 
-# On once the FP300 has seen someone for 30 s; it keeps its state while the FP300 is unavailable, so
-# automation.bedroom_unexpected_occupancy also sees a presence that began during an FP300 outage.
+# The three steps of automation.bedroom_unexpected_occupancy.
+#   presence held       -> the FP300 has seen someone for 30 s. It keeps its state while the FP300 is
+#                          unavailable, so a presence that began during an FP300 outage counts too.
+#   presence while away -> that presence began once the phone had been away for 5 min. It ends when the
+#                          room empties or the phone comes home.
+#   occupied while away -> the 5-min wait before the alert.
+# The wait is a `delay_on` on the last one. HA restores "presence while away" at a start, so a restart
+# during the wait starts the 5 min again.
+# HA resets `last_changed` at a start, so a presence first seen in the 5 min after one does not count.
+# That is on purpose: HA is killed at every restart and can restore an "away" up to 15 min old, which
+# would raise a break-in alarm on someone who just came home.
 - binary_sensor:
     - name: "Bedroom presence held"
       unique_id: bedroom_presence_held
@@ -289,6 +268,17 @@
       state: >-
         {% from 'diagnostics.jinja' import on_or_held %}
         {{ on_or_held(states('binary_sensor.aqara_fp300_presence'), this.state == 'on') }}
+    - name: "Bedroom presence while away"
+      unique_id: bedroom_presence_while_away
+      state: >-
+        {% from 'diagnostics.jinja' import presence_while_away %}
+        {{ presence_while_away(is_state('binary_sensor.bedroom_presence_held', 'on'), states('person.daniel'),
+             (states.binary_sensor.bedroom_presence_held.last_changed - states.person.daniel.last_changed).total_seconds(),
+             this.state == 'on') }}
+    - name: "Bedroom occupied while away"
+      unique_id: bedroom_occupied_while_away
+      delay_on: "00:05:00"
+      state: "{{ is_state('binary_sensor.bedroom_presence_while_away', 'on') }}"
 
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).

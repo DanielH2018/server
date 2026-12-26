@@ -18,8 +18,6 @@ light.bedroom_lights:
     - automation.bedroom_color_tracking
     - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_lights_off_retry
-    - script.bedroom_preview_wake
-    - script.bedroom_run_scenario
 fan.tower_fan:
   module:
     - script.bedroom_fan_set
@@ -28,10 +26,3 @@ fan.tower_fan:
   exemptions:
     - automation.bedroom_fan_startup_reconcile
     - automation.bedroom_tap_dial_control
-# The air-purifier plug has no mediator script — bedroom_air_purifier_presence drives switch.turn_on/
-# off directly by design (its own comment says so). Listed here so the single-writer CI tripwire still
-# fails if a SECOND automation/script later writes it, the same guard lights/fan get.
-switch.air_purifier:
-  module:
-    - automation.bedroom_air_purifier_presence
-  exemptions: []

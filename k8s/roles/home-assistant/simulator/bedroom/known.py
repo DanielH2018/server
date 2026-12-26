@@ -129,19 +129,6 @@ KNOWN = (
         ),
     ),
     Known(
-        12963,
-        "the purifier runs on in an empty room while the AirGradient is out",
-        BEFORE_OUTAGE_FIX,
-        "the_purifier_follows_the_person",
-        day(
-            f"{MONDAY} 10:00",
-            2,
-            ("10:00", "go", "room"),
-            ("10:05", "fault", "offline:airgradient", 100),
-            ("10:10", "go", "house"),
-        ),
-    ),
-    Known(
         12960,
         "a lost reply to off relights the empty room",
         BEFORE_LEVEL_FIX,
@@ -178,18 +165,6 @@ KNOWN = (
             1,
             ("10:00", "read", AIR + "temperature", 78),
             ("10:05", "go", "out"),
-        ),
-    ),
-    Known(
-        12962,
-        "no bedtime prompt when the next alarm is not tomorrow",
-        WHEN_WRITTEN,
-        "the_bedtime_prompt_comes",
-        day(
-            f"{MONDAY} 19:00",
-            2,
-            ("19:00", "go", "room"),
-            ("19:00", "alarms", _minutes(24 * 2 + 11)),
         ),
     ),
     Known(
@@ -309,7 +284,7 @@ KNOWN = (
             ("02:00", "go", "room"),
             ("02:02", "bedtime_mode", "on"),
             ("02:05", "sleep"),
-            ("02:20", "read", AIR + "carbon_dioxide", 1300),
+            ("02:20", "read", AIR + "pm2_5", 60),
         ),
     ),
     Known(
@@ -322,7 +297,7 @@ KNOWN = (
             1,
             ("21:00", "go", "room"),
             ("21:05", "bedtime_mode", "on"),
-            ("21:10", "read", AIR + "carbon_dioxide", 1300),
+            ("21:10", "read", AIR + "pm2_5", 60),
         ),
     ),
     Known(
@@ -390,21 +365,6 @@ KNOWN = (
         ),
     ),
     Known(
-        13067,
-        "on a bright morning the blip flashes over a sleeper",
-        WHEN_FOUND,
-        "nothing_brightens_the_room_of_a_sleeper",
-        day(
-            "2027-06-08 23:00",
-            9.5,
-            ("23:00", "sky", 0.9),
-            ("23:00", "go", "room"),
-            ("23:05", "bedtime_mode", "on"),
-            ("23:10", "sleep"),
-            ("23:10", "alarms", _minutes(9.8)),
-        ),
-    ),
-    Known(
         13140,
         "the 09:00 reset relights a room put dark during a 09:00 alarm's wake light",
         BEFORE_LATE_ALARM_FIX,
@@ -454,7 +414,7 @@ KNOWN = (
             f"{MONDAY} 22:00",
             0.5,
             ("22:00", "go", "room"),
-            ("22:09", "read", AIR + "carbon_dioxide", 1500),
+            ("22:09", "read", AIR + "pm2_5", 60),
             ("22:09:31", "dial", "button_2_press_release"),
         ),
     ),

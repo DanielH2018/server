@@ -17,7 +17,7 @@ again. This timer on daniel-pi wakes them over the LAN.
   timer's enable link from a package version disarms the component for good.
 - **When it wakes a node:** all of these hold.
     1. The signal went silent, and the node went down 4 to 30 minutes later. The node must
-       answer on the fourth tick of the silence. The UPS shutdown comes 300 s after mains fails.
+       answer on the fourth tick of the silence. The UPS shutdown comes 480 s after mains fails.
     2. The signal has answered for 5 minutes without a gap.
     3. No hold is set.
     4. This outage has had fewer than two wakes of the node, and the last was 10 minutes ago. A

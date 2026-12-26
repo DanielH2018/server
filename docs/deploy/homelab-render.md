@@ -604,9 +604,8 @@ substitute.
 
 Placeholder mode renders every tag it is asked for, as stub mode does. R2's PR 9 deleted the
 set of tags it skipped, `PLACEHOLDER_DEFERRED`, so a tag that cannot render with sentinels
-fails the render instead of being left out. The set's last member was `home-assistant`, whose
-`from_json` parse of `google_assistant_service_account` raised on a sentinel until R2's PR 5
-moved that key into a Secret of its own.
+fails the render instead of being left out. The set's last member was `home-assistant`, which
+parsed a JSON key with `from_json`, and a sentinel is not JSON.
 
 A `<tag>-deferred` directory is a different thing: it holds the files a role's builder
 writes from `deferred(ctx)`.
@@ -683,7 +682,6 @@ in no key set and in no standalone set. Stub mode still renders it.
 
 | Role | Entry | Secret | Key |
 |---|---|---|---|
-| `home-assistant` | `google-sa-secret.yaml` | `home-assistant-google-sa` | `google_assistant_service_account` |
 | `qbittorrent` | `mullvad-account-secret.yaml` | `qbittorrent-mullvad-account` | `mullvad_account` |
 | `authelia` | `oidc-jwk-secret.yaml` | `authelia-oidc-jwk` | `authelia_oidc_rsa_key_content` |
 | `flux` | `github-status-secret.yaml` | `flux-github-status` | `flux_github_app_id`, `flux_github_app_installation_id`, `flux_github_app_private_key` |
