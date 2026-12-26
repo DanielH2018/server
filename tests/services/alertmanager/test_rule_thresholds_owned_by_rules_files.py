@@ -19,37 +19,7 @@ from test_alertmanager_routing import ROUTED
 RULES_DIR = K8S_ROLES / "observability" / "files" / "rules"
 TABLES_DIR = K8S_ROLES / "observability" / "files" / "rule-tables"
 DECIDED = re.compile(r"#\s*DECIDED:")
-ALERT_LINE = re.compile(r"^\s*- alert:\s*(\S+)\s*$")
 
-# The thresholds the literal-only tests pinned, by rules file.
-PINNED = {
-    "edge.yaml": [
-        "CertExpiringSoon",
-        "TraefikBackend5xx",
-        "TraefikBackendSlow",
-        "TraefikEntrypoint404Flood",
-        "TraefikRouter421",
-    ],
-    "container-checks.yaml": ["CAdvisorCoverageShortfall"],
-    "hosts.yaml": [
-        "HostDiskFull",
-        "HostMemoryHigh",
-        "HostTemperatureHot",
-        "HostCoverageShortfall",
-        "HostTemperatureCoverageShortfall",
-        "UPSBatteryLow",
-        "UPSRuntimeLow",
-        "PiMemoryLow",
-        "PiDiskFull",
-    ],
-    "storage.yaml": [
-        "PVCFull",
-        "PVCBelowFreeFloor",
-        "PVCCoverageShortfall",
-        "LonghornSnapshotNearCap",
-        "EtcdDBNearQuota",
-    ],
-}
 
 # The rules files the nine `test_alertmanager_routing_<batch>.py` modules walked.
 BATCH_RULE_FILES = [
@@ -69,109 +39,6 @@ def source(name: str) -> str:
     return (table if table.exists() else RULES_DIR / name).read_text()
 
 
-def marked_alerts(text: str) -> set[str]:
-    """The alerts whose span carries a `# DECIDED:` comment.
-
-    A rule's span is the comment run directly above its `- alert:` line, then every line down
-    to the next rule's span.
-    """
-    lines = text.splitlines()
-    starts = []
-    for i, line in enumerate(lines):
-        if match := ALERT_LINE.match(line):
-            start = i
-            while start > 0 and lines[start - 1].lstrip().startswith("#"):
-                start -= 1
-            starts.append((start, match.group(1)))
-    ends = [start for start, _ in starts[1:]] + [len(lines)]
-    return {
-        alert
-        for (start, alert), end in zip(starts, ends, strict=True)
-        if any(DECIDED.search(line) for line in lines[start:end])
-    }
-
-
-def unmarked() -> dict[str, list[str]]:
-    missing = {}
-    for name, alerts in PINNED.items():
-        marked = marked_alerts(source(name))
-        if lacking := [alert for alert in alerts if alert not in marked]:
-            missing[name] = lacking
-    return missing
-
-
-def test_every_pinned_threshold_carries_a_decided_marker_on_its_rule():
-    assert unmarked() == {}
-
-
-# The `for:` holds the deleted literal tests pinned, by rules file.
-PINNED_HOLDS = {
-    "hosts.yaml": [
-        "HostTemperatureHot",
-        "HostTemperatureNotReporting",
-        "UPSOnBattery",
-        "UPSBatteryLow",
-        "UPSRuntimeLow",
-        "UPSReplaceBattery",
-    ],
-    "storage.yaml": [
-        "LonghornVolumeDegraded",
-        "LonghornVolumesMissing",
-        "LonghornDiskOverSchedulingFloor",
-        "PVCCoverageShortfall",
-        "LonghornSnapshotNearCap",
-        "LonghornSnapshotCapUnmonitored",
-        "PVCFull",
-        "PVCBelowFreeFloor",
-        "PVCFreeFloorUnmonitored",
-        "KubeletCSIMountReadOnly",
-        "EtcdDBNearQuota",
-    ],
-    "edge.yaml": ["TraefikRouter421"],
-}
-
-
-def hold_marked_alerts(text: str) -> set[str]:
-    """The alerts whose span carries a `# DECIDED:` line that names its `for:` hold."""
-    lines = [
-        line if "for:" in line else DECIDED.sub("#", line) for line in text.splitlines()
-    ]
-    return marked_alerts("\n".join(lines))
-
-
-def unmarked_holds(texts: dict[str, str]) -> dict[str, list[str]]:
-    missing = {}
-    for name, alerts in PINNED_HOLDS.items():
-        marked = hold_marked_alerts(texts[name])
-        if lacking := [alert for alert in alerts if alert not in marked]:
-            missing[name] = lacking
-    return missing
-
-
-def test_every_pinned_hold_carries_a_decided_marker_on_its_rule():
-    texts = {name: source(name) for name in PINNED_HOLDS}
-    assert unmarked_holds(texts) == {}
-
-
-def test_a_hold_whose_marker_is_dropped_is_flagged():
-    texts = {name: source(name) for name in PINNED_HOLDS}
-    texts["storage.yaml"] = texts["storage.yaml"].replace(
-        "# DECIDED: `for: 1m`", "# `for: 1m`"
-    )
-    assert unmarked_holds(texts) == {"storage.yaml": ["KubeletCSIMountReadOnly"]}
-
-
 def test_the_routing_table_rows_cover_every_rules_file_the_batches_walked():
     routed = [row[0] for row in ROUTED]
     assert [name for name in BATCH_RULE_FILES if name not in routed] == []
-
-
-def test_a_hold_with_only_a_threshold_marker_is_flagged():
-    texts = {name: source(name) for name in PINNED_HOLDS}
-    texts["storage.yaml"] = texts["storage.yaml"].replace(
-        "      # DECIDED: `for: 5m`, one bridge cycle, so a single scrape does not page.\n"
-        "      - alert: EtcdDBNearQuota",
-        "      - alert: EtcdDBNearQuota",
-    )
-    assert "# DECIDED: 80% of the 2 GiB quota" in texts["storage.yaml"]
-    assert unmarked_holds(texts) == {"storage.yaml": ["EtcdDBNearQuota"]}

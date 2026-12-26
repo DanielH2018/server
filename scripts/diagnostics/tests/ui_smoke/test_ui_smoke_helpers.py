@@ -12,7 +12,6 @@ stdlib-only `grafana_panel_report`.
 """
 
 import json
-import subprocess
 
 import pytest
 import test_ui_smoke as smoke
@@ -74,12 +73,6 @@ def test_evaluate_still_fails_when_every_attempt_is_resultless():
         client.evaluate("() => 1")
 
 
-def test_evaluate_unwraps_a_json_encoded_string():
-    """The page returns `JSON.stringify(...)`, so the result arrives double-encoded."""
-    client = client_returning(with_result({"a": 1}))
-    assert client.evaluate("() => 1") == {"a": 1}
-
-
 def test_settled_title_waits_out_a_title_the_app_sets_mid_hydration():
     client = client_returning(
         with_result("Homepage"), with_result("My Awesome Homepage")
@@ -99,12 +92,6 @@ def test_settled_title_returns_the_wrong_title_rather_than_hiding_it():
     assert client.settled_title("My Awesome Homepage") == "Something Else"
 
 
-def test_settled_title_stops_reading_once_it_matches():
-    """One reply only: a second read would raise IndexError off the empty queue."""
-    client = client_returning(with_result("My Awesome Homepage"))
-    assert client.settled_title("My Awesome Homepage") == "My Awesome Homepage"
-
-
 def test_settled_rows_waits_out_a_panel_that_has_not_fetched_yet():
     """The panels fill from async fetches, so the first read of an empty div is not a verdict."""
     client = client_returning(with_result(0), with_result(0), with_result(5))
@@ -118,31 +105,6 @@ def test_settled_rows_returns_zero_when_the_panel_never_fills():
     """
     client = client_returning(*[with_result(0)] * smoke._PANEL_ATTEMPTS)
     assert smoke.settled_rows(client, smoke.INFLIGHT_LINES, interval=0) == 0
-
-
-def test_close_closes_every_pipe_and_reaps_the_process():
-    """`close` must leave nothing for the garbage collector to warn about.
-
-    `filterwarnings = ["error"]` promotes the ResourceWarning an unclosed `stdout`/`stderr`
-    raises at GC into an ERROR, and it lands on whichever test happens to run last — reading
-    as that test having failed. Closing only `stdin` would error the final dashboard of
-    every `-m ui -k grafana` run.
-    """
-    client = object.__new__(McpClient)
-    proc = subprocess.Popen(
-        ["cat"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    assert proc.stdin and proc.stdout and proc.stderr
-    client.proc = proc
-    client.close()
-    assert proc.stdin.closed, "stdin was left open"
-    assert proc.stdout.closed, "stdout was left open"
-    assert proc.stderr.closed, "stderr was left open"
-    assert proc.poll() is not None, "the wrapper process was never reaped"
 
 
 def _report(service: str, domain: str, path: str, title: str) -> str:

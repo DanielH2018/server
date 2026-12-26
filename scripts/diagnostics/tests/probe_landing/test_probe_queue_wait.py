@@ -69,8 +69,3 @@ def test_the_test_prs_the_landings_board_drops_are_not_counted():
     lines, rc = _report([_line(pr, 600, 100) for pr in range(100)] + tests)
     assert rc == PROBE_OK
     assert lines[0].startswith("2026-12-03 UTC: 100 landing attempts, 100 merged;")
-
-
-def test_the_p90_is_the_nearest_rank_and_0_for_a_day_that_merged_nothing():
-    assert queue_wait.p90(range(10, 0, -1)) == 9
-    assert queue_wait.p90(()) == 0

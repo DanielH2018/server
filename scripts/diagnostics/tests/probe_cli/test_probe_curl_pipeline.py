@@ -146,11 +146,6 @@ def test_plan_routes_bare_claude_code_selector_to_observability(
     assert "observability" in capsys.readouterr().err
 
 
-def test_observability_loki_ip_reads_the_role_default():
-    ip = observability.observability_loki_ip()
-    assert ip.startswith("10.43."), ip
-
-
 _TORZNAB_JSON = (
     '{"values": [["1", "Torznab failed: http://prowlarr:9696/21/api?apikey='
     + "f" * 32

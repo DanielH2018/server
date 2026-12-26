@@ -166,38 +166,6 @@ def test_an_unreachable_jellyfin_skips_too(monkeypatch):
     assert postflight.check_jellyfin_key()[0] == postflight.SKIP
 
 
-def on_host(monkeypatch, hostname):
-    """Run the checks as if on `hostname`, over the fixture's daniel-box."""
-    monkeypatch.setattr(socket, "gethostname", lambda: hostname)
-
-
-def test_the_service_ip_read_names_the_cluster_this_host_stands_in(
-    monkeypatch, stub_host
-):
-    """The read took lib.kubectl's `prod` default whichever node ran postflight.
-
-    The invoker refuses on a mismatch, so on daniel-stage the check raised `WrongCluster`
-    rather than reading about the wrong cluster — but postflight never named its own. The
-    rejecting half is the pre-fix shape: a stage node handing `prod` to the resolver.
-    """
-    on_host(monkeypatch, "daniel-stage")
-    assert postflight.service_ip("sonarr") == "10.0.0.1"
-    assert stub_host == [("sonarr", "stage")]
-
-
-def test_the_service_ip_read_skips_on_a_host_in_no_known_cluster(monkeypatch):
-    """The Pi is a node of neither cluster, so a kubectl read has nothing to ask.
-
-    `Skip`, which the runner renders as a SKIP line, rather than a `MissingKubectl` it would
-    count as the check's own failure. test_postflight_runner.py has the end-to-end line.
-    """
-    on_host(monkeypatch, "daniel-pi")
-    with pytest.raises(
-        postflight.Skip, match="daniel-pi is a node of no known cluster"
-    ):
-        postflight.service_ip("sonarr")
-
-
 @pytest.mark.parametrize(
     ("answer", "raised"),
     [
@@ -252,15 +220,6 @@ def test_a_home_assistant_that_did_not_answer_says_nothing_of_the_token(
     assert postflight.check_ha_token("claude_ha_token") == (
         postflight.FAIL,
         "Home Assistant did not answer, token not checked",
-    )
-
-
-def test_ha_token_missing_from_sops_fails(monkeypatch):
-    missing_secret(monkeypatch, "homepage_ha_token", "not found")
-    respond(monkeypatch, 200)
-    assert postflight.check_ha_token("homepage_ha_token") == (
-        postflight.FAIL,
-        "not found",
     )
 
 

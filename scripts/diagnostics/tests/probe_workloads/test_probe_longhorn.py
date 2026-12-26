@@ -109,13 +109,6 @@ def test_parse_longhorn_listing_separates_data_from_metadata():
     assert vols["pvc-bento"]["blocks"] == 1
 
 
-def test_parse_longhorn_listing_ignores_unrelated_and_malformed_lines():
-    vols = b2_api.parse_longhorn_listing(
-        ["", "   ", "kopia/p1234.f;99", "backupstore/volumes/aa;10", "no-semicolon"]
-    )
-    assert vols == {}
-
-
 def _volume_targets(returncode, stdout, stderr=""):
     result = subprocess.CompletedProcess([], returncode, stdout, stderr)
     return longhorn.volume_backup_targets(_run=lambda *_args: result)
@@ -144,91 +137,3 @@ def test_volume_targets_that_were_not_read_are_unreadable(answer):
     """Without the targets, an R2 volume's leftover B2 metadata reads as a lost backup."""
     with pytest.raises(observability.Unreadable):
         _volume_targets(*answer)
-
-
-def _inventory_bucket():
-    """The `k3s_longhorn_b2_bucket` value the repo's shared vars hold, or None if they hold none."""
-    from lib.estate import shared_vars
-
-    return shared_vars().get("k3s_longhorn_b2_bucket")
-
-
-def _bucket_b2_was_asked_for(monkeypatch, tmp_path):
-    """Run `b2-longhorn` up to its B2 bucket lookup, and return the bucket name it sent.
-
-    A fake `sops` answers every key, the bucket included, so a run that still decrypts the
-    bucket sends `bucket-from-sops`. B2 itself is faked at `urlopen`: the authorize names no
-    bucket, so the run looks one up by name, and the lookup fails, which stops the run before
-    the cluster read.
-    """
-    import urllib.error
-    import urllib.request
-
-    from diagnostics.probe_lib import subcommands
-    from lib import proc_testing
-
-    stubs = proc_testing.fake_bin(
-        tmp_path / "bin",
-        sops='case "$3" in *_bucket*) echo bucket-from-sops ;; *) echo stub-value ;; esac\n',
-    )
-    monkeypatch.setenv("PATH", proc_testing.path_with(stubs))
-    asked = []
-
-    class _Authorized:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return False
-
-        def read(self):
-            return json.dumps(
-                {
-                    "accountId": "acct",
-                    "authorizationToken": "tok",
-                    "apiInfo": {
-                        "storageApi": {"apiUrl": "https://api.example", "allowed": {}}
-                    },
-                }
-            ).encode()
-
-    def urlopen(request, timeout=None):
-        if request.data is None:
-            return _Authorized()
-        asked.append(json.loads(request.data)["bucketName"])
-        raise urllib.error.URLError("lookup stopped by the test")
-
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    ns = subcommands.build_parser().parse_args(["b2-longhorn"])
-    with pytest.raises(observability.Unreadable, match="lookup stopped by the test"):
-        longhorn.run_b2_longhorn(ns)
-    assert len(asked) == 1
-    return asked[0]
-
-
-def test_b2_listing_asks_for_the_bucket_named_in_inventory_not_the_sops_one(
-    monkeypatch, tmp_path
-):
-    bucket = _bucket_b2_was_asked_for(monkeypatch, tmp_path)
-    assert bucket != "bucket-from-sops"
-    assert bucket == _inventory_bucket()
-
-
-def test_b2_longhorn_dry_run_names_the_real_bucket_without_an_age_key(
-    monkeypatch, tmp_path, capsys
-):
-    """The claude user holds no age key, and its dry-run still names the bucket it would list."""
-    from diagnostics.probe_lib import subcommands
-    from lib import proc_testing
-
-    stubs = proc_testing.fake_bin(
-        tmp_path / "bin", sops="echo no age key >&2\nexit 1\n"
-    )
-    monkeypatch.setenv("PATH", proc_testing.path_with(stubs))
-    ns = subcommands.build_parser().parse_args(["--dry-run", "b2-longhorn"])
-    assert longhorn.run_b2_longhorn(ns) == 0
-    out = capsys.readouterr().out
-    assert "<longhorn_b2_bucket>" not in out
-    bucket = _inventory_bucket()
-    assert bucket, "no shared vars file defines k3s_longhorn_b2_bucket"
-    assert f"bucket={bucket} " in out

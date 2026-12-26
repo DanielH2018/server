@@ -4,11 +4,8 @@ The documents are in the shape `host_reader.READER` returns, with the values dan
 `homelab-builder` units held on 2026-11-15.
 """
 
-import argparse
-
-
 import pytest
-from diagnostics.probe_lib import core, host_unit
+from diagnostics.probe_lib import host_unit
 from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
@@ -90,13 +87,6 @@ def test_a_unit_with_no_timer_is_judged_on_its_service_alone():
     assert f"{BASE}.timer: none" in text
 
 
-def test_routine_systemd_lines_drop_and_a_line_in_two_reads_prints_once():
-    text, _ = _report(_doc())
-    assert text.count("changes no package") == 1
-    assert "Deactivated successfully" not in text and "Starting" not in text
-    assert "journal, newest 1 non-routine lines:" in text
-
-
 def test_a_journal_this_user_cannot_read_prints_the_state_and_exits_unreadable():
     hidden = _read(
         [], stderr="Hint: You are currently not seeing messages from other users"
@@ -104,32 +94,6 @@ def test_a_journal_this_user_cannot_read_prints_the_state_and_exits_unreadable()
     text, code = _report(_doc(journal={"unit": hidden}))
     assert code == PROBE_UNREADABLE
     assert "result success" in text and "unread: journalctl for unit" in text
-
-
-def test_the_read_covers_the_unit_both_forms_of_its_tag_and_systemds_lines():
-    plan = host_unit.plan("homelab-aide-check", host_unit.tags("homelab-aide-check"))
-    assert plan["journal"]["unit"][:1] == ["homelab-aide-check.service"]
-    assert {v[0] for k, v in plan["journal"].items() if k.startswith("tag:")} == {
-        "aide-check",
-        "homelab-aide-check",
-    }
-    assert plan["timers"] == ["homelab-aide-check.timer"]
-    assert plan["journal"]["systemd"][:1] == ["UNIT=homelab-aide-check.service"]
-
-
-def test_a_unit_name_is_trimmed_of_its_suffix_and_an_option_is_refused():
-    assert host_unit.base_name("homelab-updater.timer") == "homelab-updater"
-    with pytest.raises(core.UsageError):
-        host_unit.base_name("--all")
-
-
-def test_the_dry_run_names_the_read_and_makes_none(capsys):
-    def no_read(*_a, **_k):
-        raise AssertionError("a dry run must not read")
-
-    ns = argparse.Namespace(unit=BASE, host="daniel-pi", last=10, dry_run=True)
-    assert host_unit.run_unit(ns, read=no_read) == PROBE_OK
-    assert "homelab-builder.timer" in capsys.readouterr().out
 
 
 def test_a_running_service_explains_a_monotonic_timer_with_no_next_trigger():

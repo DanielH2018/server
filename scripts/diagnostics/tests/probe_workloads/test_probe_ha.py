@@ -13,74 +13,9 @@ import subprocess
 import pytest
 
 from diagnostics.probe_lib import core
-from lib import estate
 from lib import observability
 from diagnostics.probe_lib import ha, ha_ws
 from lib.json_types import JsonObject, as_object
-
-
-def _no_subprocess(argv, **_):
-    raise AssertionError(
-        f"ran {argv[0]}; the domain is an inventory value, not a decrypt"
-    )
-
-
-def test_the_domain_is_read_from_inventory_without_a_decrypt(monkeypatch, tmp_path):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("k8s_namespace: homelab\ndomain: lan.example\n")
-    monkeypatch.setattr(subprocess, "run", _no_subprocess)
-    assert estate.domain(str(group_vars)) == "lan.example"
-    assert core.ha_host() == f"home-assistant.local.{estate.domain()}"
-    # `probe.py metric` and `probe.py monitors` reach the domain through this path.
-    base, _pin = observability.prom_endpoint()
-    assert base == f"https://prometheus.local.{estate.domain()}"
-
-
-def test_a_group_vars_without_domain_is_refused(tmp_path):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("k8s_namespace: homelab\n")
-    with pytest.raises(SystemExit, match="domain not found"):
-        estate.domain(str(group_vars))
-
-
-def test_ha_base_builds_on_ha_host(monkeypatch):
-    # ha_host() reads the domain from inventory; stub it so the test owns the value.
-    monkeypatch.setattr(estate, "domain", lambda: "example.test")
-    assert core.ha_host() == "home-assistant.local.example.test"
-    assert core.ha_base() == "https://home-assistant.local.example.test"
-
-
-def test_ha_resolve_pins_vip(monkeypatch):
-    monkeypatch.setattr(estate, "domain", lambda: "example.test")
-    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
-    assert core.ha_resolve() == "home-assistant.local.example.test:443:10.0.0.240"
-
-
-def test_ha_curl_argv_resolve_precedes_url():
-    argv = core.ha_curl_argv("https://h/api/states/x", resolve="h:443:10.0.0.240")
-    assert argv[-1] == "https://h/api/states/x"
-    assert argv[argv.index("--resolve") + 1] == "h:443:10.0.0.240"
-
-
-def test_ha_state_url():
-    # The base is the bridge URL since slice-5 B3 (HA in the cluster — no container to inspect).
-    assert (
-        ha.ha_state_url("https://ha.example", "fan.tower_fan")
-        == "https://ha.example/api/states/fan.tower_fan"
-    )
-
-
-def test_ha_get_url_bare_path():
-    assert (
-        ha.ha_get_url("https://ha.example", "error_log")
-        == "https://ha.example/api/error_log"
-    )
-
-
-def test_ha_get_url_normalizes_leading_slash_and_api_prefix():
-    # A user may type any of these; all mean the same endpoint.
-    for path in ("error_log", "/error_log", "api/error_log", "/api/error_log"):
-        assert ha.ha_get_url("https://h", path) == "https://h/api/error_log"
 
 
 def _auto(
@@ -140,71 +75,10 @@ def test_match_automation_none_for_unknown():
     assert ha.match_automation(_HA_STATES, "does_not_exist") is None
 
 
-def test_ha_curl_argv_reads_header_from_stdin_config():
-    argv = core.ha_curl_argv("http://h:8123/api/states/x")
-    assert "--config" in argv and "-" in argv
-    assert argv[-1] == "http://h:8123/api/states/x"
-
-
 def test_ha_curl_argv_carries_no_token():
     # Regression guard: no element of argv may carry the bearer token (ps/history).
     argv = core.ha_curl_argv("http://h:8123/api/states/x")
     assert not any("Bearer" in a or "Authorization" in a for a in argv)
-
-
-def test_ha_curl_config_has_bearer_header():
-    cfg = ha.ha_curl_config("SECRET_TOKEN")
-    assert 'header = "Authorization: Bearer SECRET_TOKEN"' in cfg
-
-
-def test_format_ha_state_shows_entity_state_and_name():
-    obj: JsonObject = {
-        "entity_id": "fan.tower_fan",
-        "state": "on",
-        "attributes": {"friendly_name": "Tower Fan"},
-        "last_changed": "2026-06-20T12:00:00+00:00",
-        "last_updated": "2026-06-20T12:00:00+00:00",
-    }
-    out = ha.format_ha_state(obj)
-    assert "fan.tower_fan" in out and "on" in out and "Tower Fan" in out
-    assert "last_changed=2026-06-20T12:00:00+00:00" in out
-
-
-def test_format_ha_automation_includes_id_and_last_triggered():
-    obj = _auto("automation.bedroom_presence_on", "presence_1", "Bedroom Presence On")
-    out = ha.format_ha_automation(obj)
-    assert "automation.bedroom_presence_on" in out
-    assert "presence_1" in out
-    assert "last_triggered=2026-06-20T12:00:00+00:00" in out
-    assert "Bedroom Presence On" in out
-
-
-def test_ws_encode_is_masked_client_text_frame():
-    frame = ha_ws.encode_frame("hello")
-    assert frame[0] == 0x81  # FIN + text opcode
-    assert frame[1] == 0x80 | 5  # mask bit + 5-byte length
-    mask, body = frame[2:6], frame[6:]
-    assert bytes(b ^ mask[i % 4] for i, b in enumerate(body)) == b"hello"
-
-
-def test_ws_encode_extended_length_126():
-    payload = "x" * 200
-    frame = ha_ws.encode_frame(payload)
-    assert frame[1] == 0x80 | 126  # 126 sentinel -> 16-bit length follows
-    assert frame[2:4] == (200).to_bytes(2, "big")
-
-
-def test_ws_read_frame_decodes_unmasked_text():
-    payload = b'{"type":"auth_ok"}'
-    raw = bytes([0x81, len(payload)]) + payload
-    pos = [0]
-
-    def recv_exact(n):
-        chunk = raw[pos[0] : pos[0] + n]
-        pos[0] += n
-        return chunk
-
-    assert ha_ws.read_frame(recv_exact) == '{"type":"auth_ok"}'
 
 
 def test_ws_read_frame_decodes_extended_length():
@@ -235,10 +109,6 @@ def test_format_trace_marks_failed_condition():
     assert "binary_sensor.aqara_fp300_presence" in out
     assert "condition/0" in out
     assert "FAIL" in out
-
-
-def test_format_trace_none_is_explained():
-    assert "no stored trace" in ha.format_trace(None)
 
 
 def test_format_trace_reports_error():

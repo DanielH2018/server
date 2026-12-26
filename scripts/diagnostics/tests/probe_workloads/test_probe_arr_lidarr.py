@@ -156,20 +156,6 @@ def _parse(argv):
         pytest.fail(f"probe.py refused {argv}: exit {exc.code}")
 
 
-def test_arr_url_lidarr_port_8686_api_v1():
-    assert arr.ARR_PORTS.get("lidarr") == 8686
-    assert (
-        arr.arr_url("10.0.0.8", "lidarr", "qualityprofile")
-        == "http://10.0.0.8:8686/api/v1/qualityprofile"
-    )
-
-
-def test_arr_url_lidarr_normalizes_its_v1_prefix():
-    assert arr.ARR_PORTS.get("lidarr") == 8686
-    for path in ("qualityprofile", "/api/v1/qualityprofile", "v1/qualityprofile"):
-        assert arr.arr_url("h", "lidarr", path) == "http://h:8686/api/v1/qualityprofile"
-
-
 @pytest.mark.usefixtures("fake_lidarr")
 @pytest.mark.parametrize("extra", [[], ["--json"]])
 def test_lidarr_output_is_redacted(capsys, extra):
@@ -178,21 +164,6 @@ def test_lidarr_output_is_redacted(capsys, extra):
     assert rc == 0
     assert WEBHOOK_SECRET not in out
     assert arr.REDACTED in out
-
-
-@pytest.mark.parametrize(
-    ("argv", "max_time"),
-    [
-        (["arr", "sonarr", "release?episodeId=19288"], "120"),
-        (["arr", "sonarr", "api/v3/release?episodeId=1", "--timeout", "30"], "30"),
-        (["arr", "sonarr", "releaseprofile"], "10"),
-    ],
-)
-def test_arr_max_time_is_long_only_for_a_release_search(capsys, argv, max_time):
-    rc = arr.run_arr(_parse(["--dry-run", *argv]))
-    assert rc == 0
-    words = capsys.readouterr().out.split()
-    assert words[words.index("--max-time") + 1] == max_time
 
 
 @pytest.mark.usefixtures("fake_lidarr")

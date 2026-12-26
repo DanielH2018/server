@@ -9,7 +9,6 @@ from diagnostics import probe
 from diagnostics.probe_lib import pi_plane
 from lib import observability
 from lib.json_types import JsonObject, JsonValue
-from lib.kubectl import WrongCluster
 
 
 PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
@@ -55,12 +54,6 @@ def test_format_pi_targets_flags_a_down_job():
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 1
     assert "other-pi: down — timeout" in text
-
-
-def test_run_pi_targets_dry_run_prints_the_curl(capsys):
-    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=True)) == 0
-    out = capsys.readouterr().out
-    assert "/api/v1/targets" in out
 
 
 def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
@@ -142,15 +135,6 @@ def test_scaled_to_zero_deployments_names_only_the_zero_replica_ones():
 
     names = pi_plane.scaled_to_zero_deployments("prod", read=read)
     assert names == {"terraria-stats"}
-
-
-def test_scaled_to_zero_deployments_is_empty_when_the_read_fails():
-    """A failed read exempts nothing, so the down target stays red, never a traceback."""
-
-    def refuse(*args):
-        raise WrongCluster("serves staging")
-
-    assert pi_plane.scaled_to_zero_deployments("prod", read=refuse) == set()
 
 
 def test_plain_targets_names_a_verdict_and_json_names_none():

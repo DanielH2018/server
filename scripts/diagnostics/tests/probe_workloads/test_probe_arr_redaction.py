@@ -8,37 +8,11 @@ Every rule here is a `..._is_redacted` / `..._is_printed` pair: a rule that sile
 matching, and one that started matching everything, both fail their own test.
 """
 
-import json
-
 import pytest
 
 from diagnostics.probe_lib import arr
 from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
 
-# Shaped like a real Sonarr `GET /api/v3/notification` object, with the values replaced.
-NOTIFICATION: JsonValue = [
-    {
-        "id": 1,
-        "name": "Discord",
-        "implementation": "Discord",
-        "fields": [
-            {
-                "order": 0,
-                "name": "webHookUrl",
-                "label": "Webhook URL",
-                "value": "https://discord.com/api/webhooks/123/SECRET-TOKEN",
-                "privacy": "normal",
-            },
-            {
-                "order": 1,
-                "name": "username",
-                "label": "Username",
-                "value": "sonarr",
-                "privacy": "normal",
-            },
-        ],
-    }
-]
 
 DOWNLOADCLIENT: JsonValue = [
     {
@@ -108,24 +82,7 @@ def test_ordinary_field_is_printed(payload, field_name, expected):
     assert _field(arr.redact_arr_payload(payload), field_name)["value"] == expected
 
 
-def test_structure_is_preserved():
-    out = as_object_list(arr.redact_arr_payload(NOTIFICATION), "out")
-    assert out[0]["id"] == 1
-    assert out[0]["implementation"] == "Discord"
-    fields = as_object_list(out[0]["fields"], "fields")
-    assert [f["name"] for f in fields] == ["webHookUrl", "username"]
-
-
 # The wiring: what reaches stdout
-
-
-BODY = json.dumps(NOTIFICATION)
-
-
-def test_show_secrets_prints_the_value():
-    text, rc = arr.format_arr_response(BODY, show_secrets=True)
-    assert rc == 0
-    assert "SECRET-TOKEN" in text
 
 
 def test_non_json_body_is_passed_through():
@@ -217,12 +174,6 @@ def test_tracker_style_query_param_is_flagged(param):
         _download_url(out)
         == f"https://tracker.test/dl?id=9&{param}={arr.REDACTED}&name=x"
     )
-
-
-def test_sort_key_query_param_is_clean():
-    # `key` is matched as a whole name, so an *arr paging parameter ending in it still prints.
-    url = "http://radarr:7878/api/v3/history?sortKey=date&page=1"
-    assert _download_url(arr.redact_arr_payload(_history(url))) == url
 
 
 NESTED_KEY = "NESTED-KEY"

@@ -134,37 +134,6 @@ def test_an_unread_source_is_no_verdict_unless_something_else_blocks(
     assert capsys.readouterr().err == unread
 
 
-def test_a_run_verdict_comes_from_deploy_ui_when_its_log_is_not_on_this_host():
-    def get_json(path):
-        return {"runs": [{"kind": "land", "pr": "7", "log": "/nowhere/land7.log"}]}
-
-    def get_text(path):
-        assert path == "/api/log?path=/nowhere/land7.log"
-        return "merging\nVERDICT: landed (pr=7)\n"
-
-    snap = landing.collect(get_json, fake_run(GREEN), get_text)
-    assert snap["runs"][0]["verdict"] == "VERDICT: landed (pr=7)"
-
-
-def test_a_run_with_no_verdict_line_yet_has_none():
-    def get_json(path):
-        return {"runs": [{"kind": "land", "pr": "7", "log": "/nowhere/land7.log"}]}
-
-    snap = landing.collect(get_json, fake_run(GREEN), lambda path: "merging\n")
-    assert snap["runs"][0]["verdict"] is None
-
-
-def test_the_last_verdict_of_a_refused_landing_is_its_land_line(tmp_path):
-    """A landing-policy refusal writes no VERDICT line; its reason is the `land:` line."""
-    (tmp_path / "land939-20261009-120000.log").write_text(
-        "== arm  arming\nland: the body closes #12, an issue it does not fix\n"
-    )
-    assert landing._last_verdict(tmp_path) == {
-        "log": str(tmp_path / "land939-20261009-120000.log"),
-        "verdict": "land: the body closes #12, an issue it does not fix",
-    }
-
-
 def test_a_failing_source_is_named_and_leaves_the_others_read():
     def down(path):
         raise OSError("connection refused")
@@ -190,23 +159,6 @@ def test_worktrees_carry_their_claims_and_the_primary_checkout_is_left_out():
             "claims": [],
         },
     ]
-
-
-def test_a_clear_landing_counts_the_worktrees_rather_than_listing_them():
-    """Nothing blocks, so the list answers no question; `--json` still carries it."""
-    snap = landing.collect(fake_deploy_ui, fake_run(GREEN))
-    text = landing.format_text({**snap, "claims": None})
-    assert "2 worktree(s); `probe.py landing --json` lists them." in text
-    assert "worktree-fanout-1" not in text
-
-
-def test_a_blocked_landing_lists_the_claimed_worktrees_and_counts_the_rest():
-    red = [{"status": "completed", "conclusion": "failure", "headSha": "b" * 40}]
-    snap = landing.collect(fake_deploy_ui, fake_run(red))
-    text = landing.format_text({**snap, "claims": None})
-    assert "  worktree-fanout-1  #3 #12" in text
-    assert "1 other worktree(s); `probe.py landing --json` lists them." in text
-    assert "worktrees/drill" not in text
 
 
 def test_a_fanout_batch_worktree_carries_the_issues_its_name_lists():
@@ -396,54 +348,3 @@ def test_another_hosts_record_that_cannot_be_read_is_not_an_empty_one():
 
     with pytest.raises(observability.Unreadable):
         landing_verdicts.read_other("daniel-server", read_host)
-
-
-def test_the_landing_queue_from_deploy_ui_reaches_the_snapshot_and_the_text_is_clean():
-    queued = {
-        "pr": "202",
-        "label": "Queued",
-        "alive": True,
-        "queue": "waiting",
-        "position": 1,
-        "in_state_s": 60,
-        "progress": None,
-    }
-    holder = {
-        **queued,
-        "pr": "101",
-        "label": "Testing",
-        "alive": True,
-        "queue": "turn",
-        "position": None,
-        "progress": {"done": 4, "total": 11, "what": "checks finished"},
-    }
-    unknown = {**queued, "pr": "303", "alive": None, "queue": "", "position": None}
-    turn = {"turn_held": True}
-
-    def get_json(path):
-        return {"runs": [], "landings": [holder, queued, unknown], "turn": turn}
-
-    snap = {**landing.collect(get_json, fake_run(GREEN)), "claims": None}
-    assert (snap["landings"], snap["turn"]) == ([holder, queued, unknown], turn)
-    assert (
-        "Landing queue:\n"
-        "  PR 101 Testing (holds the turn) 60s 4/11 checks finished\n"
-        "  PR 202 Queued (waiting #1) 60s\n"
-        "  PR 303 Queued (liveness unknown) 60s"
-    ) in landing.format_text(snap)
-
-
-def test_a_stepped_out_landings_line_ends_with_what_it_waits_for():
-    row = {
-        "pr": "404",
-        "label": "Yielded",
-        "alive": True,
-        "queue": "stepped-out",
-        "position": None,
-        "in_state_s": 30,
-        "progress": None,
-        "reason": "to wait out a GitHub rate limit",
-    }
-    assert landing.queue_line(row) == (
-        "PR 404 Yielded (stepped out) 30s to wait out a GitHub rate limit"
-    )

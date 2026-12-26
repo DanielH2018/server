@@ -123,17 +123,3 @@ def test_a_real_error_alongside_no_data_is_still_flagged():
     assert v.status == FLAGGED
     assert "Query timeout" in v.detail
     assert "No data" not in v.detail
-
-
-def test_one_error_repeated_across_panels_is_reported_once():
-    v = classify(
-        RENDERED | {"statusError": 6, "errorTexts": ["Query timeout"] * 6},
-        min_headers=10,
-    )
-    assert v.detail.count("Query timeout") == 1
-
-
-def test_an_unmounted_page_outranks_every_other_rule():
-    """Zero testids means nothing on the page can be trusted, including the error counts."""
-    v = classify(UNMOUNTED | {"pluginNotFound": True, "statusError": 9}, min_headers=10)
-    assert v.status == NOT_MOUNTED

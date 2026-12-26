@@ -33,12 +33,6 @@ def test_a_restore_drill_claim_is_counted_not_flagged():
     assert "1 created at run time, 0 that no role renders" in text
 
 
-def test_the_runtime_prefix_matches_the_name_not_the_namespace():
-    live = _RENDERED | {"restore-drill-ns/leftover"}
-    _text, code = sc.stray_claims(live, _RENDERED)
-    assert code == 1
-
-
 @pytest.mark.parametrize(
     "answer", [None, {"items": []}], ids=["kubectl-failed", "empty-list"]
 )

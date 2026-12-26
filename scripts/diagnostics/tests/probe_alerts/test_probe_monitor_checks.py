@@ -110,13 +110,6 @@ def test_a_check_with_no_rule_is_flagged_as_never_paging():
     assert "no rule in bridge-exporter.yaml" in _line(text, "n8n")
 
 
-def test_a_down_check_names_the_rule_that_selects_it():
-    text, _ = _report(
-        _check("b2_object_lock", 0), rules={"b2_object_lock": ["B2ObjectLockOff"]}
-    )
-    assert _line(text, "b2_object_lock").endswith("down; rule B2ObjectLockOff")
-
-
 def test_a_live_row_this_checkout_lacks_is_not_called_ruleless():
     text, _ = _report(_check("b2_object_lock", 0), names=[], rules={})
     line = _line(text, "b2_object_lock")

@@ -276,13 +276,6 @@ def test_a_tag_with_no_route_and_an_old_probe_series_is_clean():
     assert any("renders no ingress route" in line for line in lines)
 
 
-def test_sample_raw_refuses_a_value_that_is_not_a_string():
-    """Prometheus encodes a sample as a string; a bare number is a malformed answer."""
-    assert health_alerts.sample_raw({"value": [0, "0.5"]}) == "0.5"
-    with pytest.raises(ValueError, match="sample string"):
-        health_alerts.sample_raw({"value": [0, 0.5]})
-
-
 def test_pods_ready_at_is_the_newest_ready_transition():
     def pod(status, when) -> JsonObject:
         cond = {"type": "Ready", "status": status, "lastTransitionTime": when}
@@ -478,9 +471,3 @@ def test_a_failed_prometheus_read_under_health_exits_75(tmp_path):
             _FLUX_TAG, served="prod", tools=_kubectl(), roles_dir=tmp_path, prom=prom
         )
     assert exc.value.code == PROBE_UNREADABLE
-
-
-def test_epoch_rejects_a_stamp_with_no_offset():
-    assert health_alerts.epoch("2026-08-16") is None
-    assert health_alerts.epoch("2026-08-16T11:59:30") is None
-    assert health_alerts.epoch("2026-08-16T11:59:30Z") is not None

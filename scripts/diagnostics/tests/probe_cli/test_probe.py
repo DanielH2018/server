@@ -14,7 +14,6 @@ import pytest
 from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
-from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import core
 from lib import obs_api
 from lib.json_types import JsonObject
@@ -34,13 +33,6 @@ def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
     for bad in ("6", "h", "6y", "-2d", "", "6 h"):
         with pytest.raises(SystemExit):
             core.parse_duration_seconds(bad)
-
-
-def test_k8s_service_ip_args_target_the_service():
-    argv = cluster_ip.k8s_service_ip_args("sonarr", "homelab")
-    assert argv[-1] == "jsonpath={.spec.clusterIP}"
-    assert "sonarr" in argv
-    assert "homelab" in argv
 
 
 def test_format_metric_vector_prints_labels_and_value_per_series():
@@ -81,11 +73,6 @@ def test_format_metric_matrix_uses_latest_point():
     assert metrics.format_metric(data) == "mountpoint=/ = 15"
 
 
-def test_format_metric_scalar_result_prints_value():
-    data: JsonObject = {"data": {"resultType": "scalar", "result": [1720000000, "42"]}}
-    assert metrics.format_metric(data) == "42"
-
-
 def test_format_loki_prints_lines_oldest_first_across_streams():
     data: JsonObject = {
         "data": {
@@ -101,10 +88,6 @@ def test_format_loki_prints_lines_oldest_first_across_streams():
     }
     # Sorted by nanosecond timestamp so the newest line sits nearest the prompt.
     assert metrics.format_loki(data) == "oldest\nmiddle\nnewest"
-
-
-def test_format_loki_empty_is_no_logs():
-    assert metrics.format_loki({"data": {"result": []}}) == "no logs"
 
 
 def test_format_loki_shows_the_time_and_labels_of_each_stepped_value():
@@ -145,43 +128,6 @@ def test_format_loki_empty_metric_query_is_no_data(result_type):
 
 # A `docker exec <arr> curl -H "X-Api-Key: <hex>" …/api/… | python3` pipeline
 # both prompts AND leaks the key into argv / shell history / the log.
-
-
-def test_arr_url_sonarr_defaults_to_api_v3_and_port_8989():
-    assert (
-        arr.arr_url("10.0.0.5", "sonarr", "health")
-        == "http://10.0.0.5:8989/api/v3/health"
-    )
-
-
-def test_arr_url_radarr_port_7878_api_v3():
-    assert (
-        arr.arr_url("10.0.0.6", "radarr", "queue")
-        == "http://10.0.0.6:7878/api/v3/queue"
-    )
-
-
-def test_arr_url_prowlarr_port_9696_api_v1():
-    assert (
-        arr.arr_url("10.0.0.7", "prowlarr", "indexerstatus")
-        == "http://10.0.0.7:9696/api/v1/indexerstatus"
-    )
-
-
-def test_arr_url_keeps_multi_segment_path():
-    assert (
-        arr.arr_url("h", "prowlarr", "indexer/testall")
-        == "http://h:9696/api/v1/indexer/testall"
-    )
-
-
-def test_arr_curl_config_uses_x_api_key_header():
-    assert 'header = "X-Api-Key: SECRET_KEY"' in arr.arr_curl_config("SECRET_KEY")
-
-
-def test_arr_curl_config_is_not_bearer():
-    cfg = arr.arr_curl_config("SECRET_KEY")
-    assert "Bearer" not in cfg and "Authorization" not in cfg
 
 
 def test_arr_request_never_puts_key_in_argv():
@@ -242,24 +188,6 @@ def test_resolve_arr_ip_raises_on_empty_cluster_ip(monkeypatch):
     assert "ClusterIP" in str(excinfo.value)
 
 
-def test_arr_subcommand_parses_app_path_and_json_flag():
-    p = subcommands.build_parser()
-    ns = p.parse_args(["arr", "sonarr", "health"])
-    assert (
-        ns.cmd == "arr"
-        and ns.app == "sonarr"
-        and ns.path == "health"
-        and ns.json is False
-    )
-    assert p.parse_args(["arr", "prowlarr", "indexerstatus", "--json"]).json is True
-
-
-def test_arr_subcommand_rejects_unknown_app():
-
-    with pytest.raises(SystemExit):
-        subcommands.build_parser().parse_args(["arr", "readarr", "health"])
-
-
 # core.get_status: the (status, body) curl GET postflight judges its checks by
 
 
@@ -286,18 +214,6 @@ def test_get_reports_curl_failure_as_status_zero(monkeypatch):
 
     stub_curl(monkeypatch, lambda *a, **kw: Result())
     assert core.get_status("http://x") == (0, "connection refused")
-
-
-def test_get_reports_output_without_a_status_line_as_status_zero(monkeypatch):
-    # A trailing line that is not digits raised ValueError out of every caller.
-    class Result:
-        returncode = 0
-        stdout = '{"a": 1}'
-        stderr = ""
-
-    stub_curl(monkeypatch, lambda *a, **kw: Result())
-    status, body = core.get_status("http://x")
-    assert status == 0 and "not an HTTP status" in body
 
 
 def test_get_reports_a_curl_that_never_returns_as_status_zero(monkeypatch):

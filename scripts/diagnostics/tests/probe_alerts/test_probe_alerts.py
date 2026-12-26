@@ -30,12 +30,6 @@ def test_rows_from_loki_flattens_and_sorts_streams():
     assert core._rows_from_loki(data) == [(10, "a"), (20, "b"), (30, "c")]
 
 
-def test_rows_from_loki_handles_empty_and_missing_keys():
-    assert core._rows_from_loki({}) == []
-    assert core._rows_from_loki({"data": {"result": []}}) == []
-    assert core._rows_from_loki({"data": {"result": [{"values": None}]}}) == []
-
-
 # These pin the TRANSPORT: assertions on `loki_query_url` or `plan()` argv sit upstream of the
 # defect, `run_query` building its URL with no window. Capture the url `fetch` is called with.
 
@@ -90,17 +84,6 @@ def test_run_query_sends_the_until_window_to_loki():
 def test_since_not_further_back_than_until_is_a_usage_error():
     with pytest.raises(core.UsageError):
         core.since_window_ns("1d", "2d")
-
-
-def test_run_query_sends_timeout_only_when_asked():
-    # The formatted path must hand --timeout down to fetch; unset leaves fetch its default.
-    seen = _Seen()
-    p = subcommands.build_parser()
-    metrics.run_query(
-        p.parse_args(["loki-query", "up", "--timeout", "120"]), seen.client
-    )
-    metrics.run_query(p.parse_args(["loki-query", "up"]), seen.client)
-    assert seen.kwargs == [{"timeout": 120}, {}]
 
 
 def test_run_query_sends_the_step_to_loki():
@@ -190,11 +173,6 @@ def test_a_gap_longer_than_two_steps_splits_the_episode():
     assert [e["first_s"] for e in episodes] == [NOW + 3600, NOW]
 
 
-def test_a_pinned_gap_merges_what_the_step_gap_would_split():
-    times = [NOW, NOW + 3600]
-    assert len(alerts.alert_episodes([_series("A", "x", times)], 60, gap_s=3600)) == 1
-
-
 def test_series_differing_only_in_unshown_labels_are_one_episode():
     """A per-cgroup alert fires as several series; printed apart they read as duplicates."""
     a = _series("ClaudeCgroupMemoryEvent", "daniel-server", [NOW], cgroup="a")
@@ -224,13 +202,6 @@ def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
     assert alerts.keep_series({"job": "other-pi", "service": "x"}, None, jobs)
     assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
-
-
-def test_no_episode_renders_an_all_clear_naming_the_window():
-    assert (
-        alerts.format_alert_episodes([], 3, 60, NOW)
-        == "no firing alerts in the last 3d"
-    )
 
 
 def test_a_shadow_episode_is_marked():

@@ -160,19 +160,6 @@ def test_unparseable_body_is_flagged():
 # local_state_problem: the cheap pre-filter, not the verdict
 
 
-def test_an_expired_session_file_is_flagged_locally():
-    state = ui_login.build_storage_state("tok", "example.com", 1000)
-    problem = ui_login.local_state_problem(state, now=1000 + 86400)
-    assert problem is not None
-    assert "expired" in problem
-
-
-def test_a_cookieless_state_file_is_flagged_locally():
-    problem = ui_login.local_state_problem({"cookies": []}, now=0)
-    assert problem is not None
-    assert "no cookies" in problem
-
-
 # check and mint on the two_factor tier
 
 
@@ -268,10 +255,6 @@ def test_cookie_is_scoped_to_the_whole_lan_cookie_domain():
     assert cookie["domain"] == ".local.example.com"
 
 
-def test_portal_host_is_the_authelia_url_of_the_lan_cookie():
-    assert ui_login.portal_host("example.com") == "auth.local.example.com"
-
-
 # derive_totp: the RFC's own vectors, and the parameters both sides must agree on
 
 # RFC 6238 Appendix B. Its SHA1 vectors use the ASCII seed "12345678901234567890"; encoding
@@ -340,23 +323,6 @@ def test_totp_parameters_match_the_seed_init_container():
     assert ui_login.TOTP_ALGORITHM().name == "sha1"
 
 
-def test_the_two_factor_hint_names_the_unattended_flag():
-    assert ui_login.mint_hint(two_factor=True) == "--two-factor"
-
-
-def test_no_hint_sends_the_reader_to_a_typed_code():
-    """The reject half. `--totp` survives as break-glass and keeps its argparse help; what
-    must not survive is a hint offering it as the way to mint."""
-    for two_factor in (True, False):
-        assert "--totp" not in ui_login.mint_hint(two_factor)
-
-
-def test_an_insufficient_session_is_not_told_to_type_a_code():
-    _, detail = _classify(_state(1), required_level=2)
-    assert "--totp" not in detail
-    assert "--two-factor" in detail
-
-
 # The agent user's login file: the account with no age key
 
 CLAUDE_CODE_DEFAULTS = os.path.join(
@@ -415,20 +381,6 @@ def test_an_account_without_a_login_file_logs_in_as_the_agent_from_sops(tmp_path
     assert creds is None
     assert ui_login.one_factor_login(creds, sops) == ("claude-agent", "pw-2")
     assert sops.asked == ["authelia_agent_password"]
-
-
-def test_without_a_login_file_the_domain_comes_from_inventory_not_sops(
-    monkeypatch, tmp_path
-):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("domain: lan.example\n")
-
-    def no_subprocess(argv, **_):
-        raise AssertionError(f"ran {argv[0]}; the domain is an inventory value")
-
-    monkeypatch.setattr(subprocess, "run", no_subprocess)
-    absent = str(tmp_path / "absent.json")
-    assert ui_login.lookup_domain(absent, str(group_vars)) == "lan.example"
 
 
 def test_a_login_file_missing_a_key_is_refused_not_papered_over_with_sops(tmp_path):

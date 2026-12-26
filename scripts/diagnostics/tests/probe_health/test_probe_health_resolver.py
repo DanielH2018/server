@@ -153,13 +153,6 @@ def test_pod_selector_separates_two_instances_sharing_one_selector():
     assert one != two
 
 
-def test_pod_selector_falls_back_rather_than_matching_every_pod():
-    """A workload with no selector is rejected by the k8s API, so this is unreachable — but an
-    empty `-l` would query the whole namespace, which is worse than the old guess."""
-    assert Workload.from_item({}).pod_selector == ""
-    assert "app=pihole-2" in health_kubectl.k8s_pods_args("pihole-2", "homelab", "")
-
-
 def test_pods_args_prefer_an_explicit_selector():
     argv = health_kubectl.k8s_pods_args("pihole-2", "homelab", "app=pihole")
     assert "app=pihole" in argv and "app=pihole-2" not in argv

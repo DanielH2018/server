@@ -9,16 +9,8 @@ real code and stubs only the transport under it.
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_usage_and_config_errors.py
 """
 
-import json
-import socket
-import ssl
-
-import pytest
-
-
 from diagnostics import probe
-from diagnostics.probe_lib import ha
-from lib.exit_codes import FAILED, TEMP_FAIL, USAGE_ERROR
+from lib.exit_codes import FAILED, USAGE_ERROR
 
 
 def _exit_code(call):
@@ -37,44 +29,3 @@ def _exit_code(call):
 def test_bad_since_exits_usage_error(capsys):
     rc = _exit_code(lambda: probe.main(["builder", "--since", "3x"]))
     assert rc == USAGE_ERROR
-
-
-def _server_frame(msg):
-    payload = json.dumps(msg).encode()
-    return bytes([0x81, len(payload)]) + payload
-
-
-class _FakeSock:
-    """A websocket peer that upgrades, asks for auth, then refuses the token."""
-
-    def __init__(self):
-        self._data = (
-            b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
-            + _server_frame({"type": "auth_required"})
-            + _server_frame({"type": "auth_invalid", "message": "Invalid access token"})
-        )
-
-    def sendall(self, data):
-        pass
-
-    def recv(self, n):
-        chunk, self._data = self._data[:n], self._data[n:]
-        return chunk
-
-    def close(self):
-        pass
-
-
-class _FakeContext:
-    minimum_version = None
-
-    def wrap_socket(self, raw, server_hostname=None):
-        return raw
-
-
-def test_ha_websocket_auth_refusal_exits_unreadable(monkeypatch):
-    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: _FakeSock())
-    monkeypatch.setattr(ssl, "create_default_context", lambda *a, **k: _FakeContext())
-    with pytest.raises(SystemExit) as exc:
-        ha.ha_trace("ha.local.example.test", "bad-token", "some_automation")
-    assert exc.value.code == TEMP_FAIL

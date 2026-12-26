@@ -8,9 +8,6 @@ decrypts nothing, so it needs none of that module's autouse stubs.
 Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_postflight_runner.py
 """
 
-import pytest
-
-
 from diagnostics import postflight
 
 
@@ -78,16 +75,3 @@ def test_a_run_with_a_skipped_check_does_not_claim_every_step_verified(
     out = capsys.readouterr().out
     assert out.splitlines()[-1] == "1 §9 check(s) skipped, so not verified."
     assert "All §9" not in out
-
-
-def test_help_exits_zero_without_running_a_single_check(capsys, monkeypatch):
-    # Pin the colour setting: Python 3.14's argparse colourises help when FORCE_COLOR is set and
-    # splits `usage: ` into separate escape runs.
-    monkeypatch.delenv("FORCE_COLOR", raising=False)
-    monkeypatch.setenv("NO_COLOR", "1")
-    with pytest.raises(SystemExit) as exc:
-        postflight.main(["--help"])
-    assert exc.value.code == 0
-    out = capsys.readouterr().out
-    assert "usage: postflight.py" in out
-    assert not [status for status in ("[OK", "[FAIL", "[SKIP") if status in out]

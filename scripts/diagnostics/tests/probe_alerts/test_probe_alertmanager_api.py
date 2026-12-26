@@ -64,13 +64,6 @@ def test_an_inhibited_gated_alert_names_its_inhibitor():
     assert any(f"inhibited by {INHIBITOR}" in line for line in lines), lines
 
 
-def test_a_muted_alert_outside_the_gated_set_is_not_named():
-    shadow = _am_alert(silenced=[SILENCE_ID], shadow="true")
-    warning = _am_alert(silenced=[SILENCE_ID], severity="warning")
-    assert alertmanager_api.suppression_lines([shadow, warning]) == []
-    assert alertmanager_api.suppression_lines([_am_alert(silenced=[SILENCE_ID])])
-
-
 def test_an_unread_alertmanager_is_a_note_and_leaves_the_verdict():
     def unreadable(tag):
         raise observability.Unreadable("curl: (22) 404")

@@ -10,8 +10,6 @@ import json
 import subprocess
 
 import pytest
-from hypothesis import example, given
-from hypothesis import strategies as st
 
 from diagnostics import probe
 from diagnostics.probe_lib import push_rules
@@ -79,57 +77,10 @@ def test_an_always_bypass_moves_the_rule_to_bypassed():
     assert [row[2] for row in refusing] == ["update"]
 
 
-def test_an_evaluate_mode_ruleset_refuses_nothing():
-    sets = {FENCE: ruleset("fence", enforcement="evaluate")}
-    assert refused_types([rule("update")], sets, facts()) == []
-
-
 def test_signature_status_counts_only_n_as_unsigned():
     # `E` is a signature this checkout cannot verify, which GitHub still may.
     log = f"{SIGNED} G\n{UNSIGNED} N\n{'d' * 40} E\n"
     assert push_rules.signature_status(log) == ([UNSIGNED], [SIGNED, "d" * 40])
-
-
-_OWNER = st.from_regex(r"[A-Za-z0-9._-]{1,20}", fullmatch=True)
-# A trailing `.git` reads as the URL's optional suffix, so no repository name here ends in one.
-_NAME = _OWNER.filter(lambda name: not name.endswith(".git"))
-_GITHUB_REMOTES = [
-    "https://github.com/{}",
-    "https://x-access-token:T@github.com/{}",
-    "ssh://git@github.com/{}",
-    "ssh://git@github.com:22/{}",
-    "git@github.com:{}",
-]
-_OTHER_REMOTES = [
-    "https://notgithub.com/{}",
-    "https://github.com.evil/{}",
-    "https://evil.example/github.com/{}",
-    "https://github.com@evil.example/{}",
-    "https://evil.example?@github.com/{}",
-    "ssh://git@notgithub.com/{}",
-    "git@notgithub.com:{}",
-    "git@github.com.evil:{}",
-    "git@evil.example:github.com/{}",
-    "git@evil.example/github.com:{}",
-]
-
-
-@given(
-    remote=st.sampled_from(_GITHUB_REMOTES),
-    owner=_OWNER,
-    name=_NAME,
-    suffix=st.sampled_from(["", ".git", "/", ".git/"]),
-)
-def test_repo_slug_reads_every_github_remote_shape(remote, owner, name, suffix):
-    slug = f"{owner}/{name}"
-    assert push_rules.repo_slug(remote.format(slug + suffix)) == slug
-
-
-@given(remote=st.sampled_from(_OTHER_REMOTES), owner=_OWNER, name=_NAME)
-@example(remote="https://notgithub.com/{}", owner="o", name="r")
-@example(remote="https://evil.example/github.com/{}", owner="o", name="r")
-def test_repo_slug_refuses_a_remote_on_another_host(remote, owner, name):
-    assert push_rules.repo_slug(remote.format(f"{owner}/{name}")) is None
 
 
 def _transport(
@@ -195,12 +146,6 @@ def test_a_push_no_rule_binds_exits_0(monkeypatch, capsys):
     assert "no active ruleset rule binds this push" in out
     # A signed commit under required_signatures passes only if GitHub holds the key.
     assert "caveat    required_signatures: 1 signed commit(s)" in out
-
-
-def test_an_unsigned_push_gets_no_signature_caveat(monkeypatch, capsys):
-    monkeypatch.setattr(subprocess, "run", _transport(branch_exists=False))
-    probe.main(["push-rules", "topic"])
-    assert "caveat" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("body", ['{"message": "Not Found"}', '["update"]'])

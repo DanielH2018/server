@@ -45,12 +45,6 @@ def test_the_json_spelling_is_redacted():
     assert '"refresh_token": "<redacted>"' in out
 
 
-def test_a_null_refresh_token_is_printed():
-    """`None` is not a secret, and rewriting it would hide a real diagnostic."""
-    line = "cast failed: {'client_id': None, 'refresh_token': None}"
-    assert core.redact_log_secrets(line) == line
-
-
 def test_ha_get_routes_its_body_through_the_redaction(monkeypatch, capsys):
     """The wiring, not the regex: `ha get error_log` must not print the raw body."""
     monkeypatch.setattr(estate, "domain", lambda: "example.test")

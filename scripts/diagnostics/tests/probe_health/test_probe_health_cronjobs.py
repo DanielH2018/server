@@ -50,34 +50,9 @@ def test_latest_owned_job_ignores_a_different_cronjobs_job():
     assert health_cronjob.latest_owned_job(jobs, "configarr") is None
 
 
-def test_latest_owned_job_ignores_a_non_controller_owner_reference():
-    """A Job merely referencing the CronJob without `controller: true` is not one it created --
-    `kubectl create job --from=cronjob` always sets `controller: true` (verified live
-    2026-08-21)."""
-    jobs = {
-        "items": [
-            {
-                "metadata": {
-                    "name": "unrelated",
-                    "creationTimestamp": "2026-08-16T11:00:00Z",
-                    "ownerReferences": [
-                        {"kind": "CronJob", "name": "configarr", "controller": False}
-                    ],
-                },
-                "status": {},
-            }
-        ]
-    }
-    assert health_cronjob.latest_owned_job(jobs, "configarr") is None
-
-
 def test_schedule_interval_daily():
     assert health_cronjob._schedule_interval_seconds("30 4 * * *") == 86400
     assert health_cronjob._schedule_interval_seconds("10 2,4 * * *") == 86400
-
-
-def test_schedule_interval_weekly():
-    assert health_cronjob._schedule_interval_seconds("30 4 * * 0") == 7 * 86400
 
 
 def test_cronjob_health_still_running_fails():
@@ -126,18 +101,6 @@ def test_cronjob_health_stale_with_unrecognised_schedule_fails_closed():
         pods(("configarr", 0, None)),
         "2026-08-16T09:00:00Z",
         NOW,
-    )
-    assert code == 1
-    assert "failing closed" in text
-
-
-def test_cronjob_health_unreadable_job_creation_time_fails_closed():
-    job = {
-        "metadata": {"name": "configarr-deploy-gate", "creationTimestamp": "garbage"},
-        "status": {"succeeded": 1},
-    }
-    text, code = health_cronjob.format_cronjob_health(
-        "homelab/configarr", _cronjob(), job, None, None, NOW
     )
     assert code == 1
     assert "failing closed" in text

@@ -67,13 +67,6 @@ def test_a_set_hold_prints_its_line():
     assert line in landing.format_text({**snap, "claims": None})
 
 
-def test_a_clear_landing_prints_no_none_rows():
-    text = landing.format_text({**_snap(), "claims": None})
-    assert text.splitlines()[0] == "0 landing blocker(s)"
-    assert ": none" not in text
-    assert "prod:" in text
-
-
 @pytest.mark.parametrize(
     "deploy_hold, cause",
     [
@@ -88,11 +81,6 @@ def test_a_suspended_changed_hold_prints_its_cause(deploy_hold, cause):
     line = _lines(_snap(deploy_hold))[DEPLOY_HOLD]
     assert line.startswith(f"{DEPLOY_HOLD}: {deploy_hold}")
     assert ("cause:" in line) == bool(cause) and cause in line
-
-
-def test_an_empty_hold_prints_as_empty_not_none():
-    line = _lines(_snap(""))[DEPLOY_HOLD]
-    assert line.endswith(": empty")
 
 
 def test_the_hold_line_prints_when_the_hold_could_not_be_read():

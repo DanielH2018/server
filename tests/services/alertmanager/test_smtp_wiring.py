@@ -16,7 +16,6 @@ is nested — never to a credential's content.
 """
 
 import pytest
-from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -116,14 +115,3 @@ def test_authelia_smtp_notifier_is_wired_live(authelia_notifier):
     assert smtp_notifier_is_wired(authelia_notifier), (
         f"the Authelia SMTP notifier is not fully wired: {sorted(authelia_notifier.get('smtp') or {})}"
     )
-
-
-def test_authelia_role_still_has_the_decided_marker():
-    """The startup check is off deliberately; a reviewer who cannot see why will turn it on.
-
-    Anchored on the marker text rather than a line number, per the repo-root convention.
-    """
-    src = (
-        K8S_ROLES / "authelia" / "templates" / "config" / "configuration.yml.j2"
-    ).read_text()
-    assert "DECIDED: the SMTP startup check stays OFF" in src

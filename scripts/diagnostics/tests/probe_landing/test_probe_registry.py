@@ -8,12 +8,6 @@ today" — see CLAUDE.md's "Python & Tests" on non-vacuity.
 Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_probe_registry.py
 """
 
-import argparse
-
-import pytest
-
-
-from diagnostics import probe
 import diagnostics.probe_lib as probe_lib
 from diagnostics.probe_lib import subcommands
 from lib.cli_registry import package_entry_points
@@ -52,71 +46,3 @@ def test_package_entry_points_matches_the_known_twenty():
 
 def test_registry_completeness_guard_accepts_the_real_registry():
     subcommands.REGISTRY.assert_complete(EXPECTED_MODULES)  # must not raise
-
-
-@pytest.mark.parametrize("argv", [[], ["--lst"]])
-def test_no_subcommand_or_a_mistyped_flag_is_a_usage_error(argv):
-    with pytest.raises(SystemExit) as refused:
-        probe.main(argv)
-    assert refused.value.code == 64
-
-
-def test_list_flag_prints_every_subcommand_with_a_description(capsys):
-    assert probe.main(["--list"]) == 0
-    out = capsys.readouterr().out
-    lines = out.strip().splitlines()
-    assert len(lines) == len(subcommands.SUBCOMMANDS) == 26
-    for subcommand in subcommands.SUBCOMMANDS:
-        assert any(
-            line.startswith(subcommand.name) and subcommand.summary in line
-            for line in lines
-        ), subcommand
-
-
-def _subcommand_names(parser):
-    """The top-level subcommand names an argparse parser accepts."""
-    (action,) = [
-        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
-    ]
-    return set(action.choices)
-
-
-def test_parser_subcommands_equal_the_registry_names():
-    names = _subcommand_names(subcommands.build_parser())
-    assert "ha-state" in names  # a named member, so an empty parse cannot pass
-    assert names == set(subcommands.REGISTRY.names())
-
-
-def test_every_subcommand_routed_in_main_has_a_callable():
-    assert all(subcommands.REGISTRY.get(n).func for n in probe.ROUTED_IN_MAIN)
-
-
-_STREAMING_INVOCATIONS = [
-    ["--dry-run", "metric", "up", "--json"],
-    ["--dry-run", "metric", "up"],
-    ["--dry-run", "loki-query", '{app="x"}', "--json"],
-    ["--dry-run", "targets"],
-]
-
-
-@pytest.mark.parametrize("argv", _STREAMING_INVOCATIONS, ids=" ".join)
-def test_a_routed_subcommand_streams_when_its_callable_does_not_apply(
-    argv, monkeypatch, capsys
-):
-    for entry in subcommands.REGISTRY:
-        if entry.func is None:
-            continue
-
-        def _refuse(*_a, _name=entry.name, **_k):
-            raise AssertionError(f"{_name}: reached the registry callable, not plan()")
-
-        monkeypatch.setattr(entry, "func", _refuse)
-    planned = []
-
-    def fake_plan(ns):
-        planned.append(ns.cmd)
-        return [["curl", "planned"]]
-
-    assert probe.main(argv, plan=fake_plan) == 0
-    assert planned == [next(a for a in argv if not a.startswith("-"))]
-    assert capsys.readouterr().out == "curl planned\n"

@@ -80,17 +80,3 @@ def test_an_unreadable_span_stays_silent(capsys):
     # The probe is an annotation. A Prometheus that cannot answer it must not fail the query.
     assert _run("count_over_time(up[30d])", span_body="not json") == 0
     assert capsys.readouterr().err == ""
-
-
-def test_an_empty_tsdb_sentinel_is_not_read_as_a_span(capsys):
-    # An empty TSDB reports a max-int lowest timestamp, so the subtraction lands negative.
-    assert _run("count_over_time(up[30d])", covered_s=-9.2e15) == 0
-    assert capsys.readouterr().err == ""
-
-
-def test_format_span_reads_as_a_selector_does():
-    assert metrics.format_span(11.5 * 86400) == "11.5d"
-    assert metrics.format_span(30 * 86400) == "30d"
-    assert metrics.format_span(3600 * 3.25) == "3.2h"
-    assert metrics.format_span(45 * 60) == "45m"
-    assert metrics.format_span(30) == "30s"

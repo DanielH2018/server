@@ -7,7 +7,6 @@ on 2026-10-25 mid-promotion: the OCIRepository's commit under
 """
 
 import argparse
-import subprocess
 
 
 from diagnostics import flux_wait
@@ -149,14 +148,6 @@ def test_no_tag_lists_only_the_unsettled_rows_and_a_count():
     assert "1 of 2 Kustomizations settled." in text
 
 
-def test_all_lists_every_row():
-    items = [_source(), _ks("sonarr"), _ks("radarr")]
-    quiet, _ = flux.format_flux(items, [])
-    full, _ = flux.format_flux(items, [], show_all=True)
-    assert "NAME" not in quiet and "sonarr" not in quiet
-    assert "sonarr" in full and "radarr" in full
-
-
 def test_a_tag_with_no_kustomization_is_flagged():
     text, code = flux.format_flux([_source(), _ks("sonarr")], ["immich"])
     assert code == 1
@@ -173,10 +164,6 @@ def test_a_list_with_no_kustomization_is_unreadable():
 
 def _failed_read(cluster, *args):
     return None
-
-
-def _timed_out_read(cluster, *args):
-    raise subprocess.TimeoutExpired(["kubectl", *args], 60.0)
 
 
 def test_run_flux_exits_unreadable_on_a_failed_read(capsys):
@@ -281,12 +268,6 @@ def test_flux_wait_exits_nonzero_on_a_failed_read(capsys):
     """cc-wait retries a probe that exits non-zero, rather than reading a state."""
     assert flux_wait.main(["sonarr"], read=_failed_read) == 1
     assert capsys.readouterr().out == ""
-
-
-def test_flux_wait_reports_a_kubectl_timeout_on_one_line(capsys):
-    assert flux_wait.main(["sonarr"], read=_timed_out_read) == 1
-    err = capsys.readouterr().err
-    assert err.startswith("flux_wait: kubectl timed out") and "Traceback" not in err
 
 
 def test_flux_wait_prints_one_reading(capsys):

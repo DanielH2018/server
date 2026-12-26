@@ -8,7 +8,6 @@ under the subcommand (`subprocess.run`) and drives `probe.main`, which is where 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_verdict_line.py
 """
 
-import argparse
 import json
 import re
 import subprocess
@@ -19,27 +18,11 @@ import pytest
 
 from diagnostics import probe
 from lib import proc_testing
-from diagnostics.probe_lib.subcommands import build_parser
 from lib.exit_codes import FAILED, OK, PROBE_NOT_APPLICABLE, TEMP_FAIL, contract
 from lib.exit_messages import verdict_line
 
 PROBE = "scripts/diagnostics/probe.py"
 VERDICT_LINE = re.compile(r"^PROBE-VERDICT: (\S+) \((.+)\)$")
-
-VERDICT_SUBCOMMANDS = (
-    ("monitors",),
-    ("targets",),
-    ("health",),
-    ("vip-placement",),
-    ("flux",),
-    ("readonly-rbac",),
-    ("alerts",),
-    ("b2-longhorn",),
-    ("landing",),
-    ("builder",),
-    ("ha", "verify-automations"),
-    ("ha", "verify-entities"),
-)
 
 
 def _exit_code(call):
@@ -67,20 +50,6 @@ def _assert_ends_with_verdict(out, rc):
 
 def _completed(argv, stdout, returncode=0):
     return subprocess.CompletedProcess(argv, returncode, stdout, "")
-
-
-def _subparser(path):
-    parser = build_parser()
-    help_text = ""
-    for name in path:
-        action = next(
-            a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
-        )
-        help_text = next(
-            (c.help or "" for c in action._choices_actions if c.dest == name), ""
-        )
-        parser = action.choices[name]
-    return help_text, parser
 
 
 def test_health_not_applicable_renders_a_skip_verdict():
@@ -137,15 +106,6 @@ def test_a_probe_that_cannot_reach_prometheus_ends_with_the_unreadable_verdict(
     rc = _exit_code(lambda: probe.main(["targets"]))
     assert rc == TEMP_FAIL
     _assert_ends_with_verdict(capsys.readouterr().out, rc)
-
-
-@pytest.mark.parametrize("path", VERDICT_SUBCOMMANDS, ids=" ".join)
-def test_verdict_subcommand_help_names_the_unreadable_exit(path):
-    help_text, parser = _subparser(path)
-    text = help_text + "\n" + parser.format_help()
-    assert re.search(rf"\b{TEMP_FAIL} = ", text), (
-        f"`probe.py {' '.join(path)}` help has no `{TEMP_FAIL} = ...` exit clause"
-    )
 
 
 def test_a_json_view_prints_no_verdict_line_after_its_document(

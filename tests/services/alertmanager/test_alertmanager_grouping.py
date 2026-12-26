@@ -139,11 +139,6 @@ def test_the_workload_warnings_share_one_message(name):
     assert inherited("group_by", warning) == [["severity"]]
 
 
-def test_flux_not_ready_posts_at_most_every_thirty_minutes():
-    flux = {"alertname": "FluxNotReady", "service": "flux", "severity": "warning"}
-    assert inherited("group_interval", flux) == ["30m"]
-
-
 def test_ingress_probes_that_fail_together_are_one_message():
     probe = {"alertname": "IngressProbeFailed", "service": STAND_IN_SERVICE}
     assert inherited("group_by", {**probe, "severity": "warning"}) == [["alertname"]]

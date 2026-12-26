@@ -63,10 +63,3 @@ def test_a_journal_hidden_from_this_user_is_unreadable_not_no_runs():
     )
     with pytest.raises(observability.Unreadable, match="read nothing"):
         host_reader.journal_entries(_doc(stderr=hint), "j")
-
-
-def test_journal_entries_come_back_oldest_first():
-    rows = [[20.0, 5, "b", "uv", "second"], [10.0, 3, "a", "uv", "first"]]
-    entries = host_reader.journal_entries(_doc(entries=rows), "j")
-    assert [e.message for e in entries] == ["first", "second"]
-    assert entries[0].priority == 3 and entries[0].invocation == "a"

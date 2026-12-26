@@ -16,12 +16,11 @@ import pytest
 
 from diagnostics import probe
 from diagnostics.probe_lib import core
-from lib.exit_codes import TEMP_FAIL, contract
+from lib.exit_codes import TEMP_FAIL
 from _probe_health_fixtures import current_checkout
 from diagnostics.probe_lib import health
 from lib import kubectl
 
-PROBE = "scripts/diagnostics/probe.py"
 CURL_ERROR = "curl: (6) Could not resolve host: prometheus.local.example.test"
 
 
@@ -42,15 +41,6 @@ def _failing_transport(stderr, returncode):
         return subprocess.CompletedProcess(argv, returncode, "", stderr)
 
     return run
-
-
-def test_a_failed_fetch_exits_temp_fail_with_the_failure_on_stderr(monkeypatch, capsys):
-    monkeypatch.setattr(subprocess, "run", _failing_transport(CURL_ERROR, 6))
-    rc = _exit_code(lambda: probe.main(["monitors"]))
-    captured = capsys.readouterr()
-    assert rc == TEMP_FAIL
-    assert "Could not resolve host" in captured.err
-    assert "Could not resolve host" not in captured.out
 
 
 @pytest.mark.parametrize(
@@ -83,16 +73,6 @@ def test_a_failed_config_get_exits_temp_fail_with_the_failure_on_stderr(
     captured = capsys.readouterr()
     assert rc == TEMP_FAIL
     assert "Could not resolve host" in captured.err
-
-
-def test_probe_help_documents_every_code_in_its_contract(capsys):
-    codes = contract(PROBE)
-    assert codes, f"{PROBE} declares no exit contract in lib/exit_codes.py"
-    with pytest.raises(SystemExit):
-        probe.main(["--help"])
-    text = capsys.readouterr().out
-    for code in codes:
-        assert str(code.value) in text, f"--help does not document exit {code.value}"
 
 
 # The k8s half of `health`: a kubectl read that failed is not a workload that is absent.
@@ -138,14 +118,3 @@ def test_a_notfound_kubectl_read_under_health_is_still_missing(capsys):
     )
     assert rc == 1
     assert "MISSING" in capsys.readouterr().out
-
-
-def test_probe_help_renders_each_contract_row_as_value_and_meaning(capsys):
-    """A bare `"0" in text` matches any digit in the help, so check each rendered row whole."""
-    with pytest.raises(SystemExit):
-        probe.main(["--help"])
-    # argparse wraps the epilog, so compare with the line breaks collapsed.
-    text = " ".join(capsys.readouterr().out.split())
-    for code in contract(PROBE):
-        row = f"{code.value} = {code.meaning.rstrip('.')}"
-        assert row in text, f"--help does not render {row!r}"

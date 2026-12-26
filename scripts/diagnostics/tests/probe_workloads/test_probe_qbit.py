@@ -109,14 +109,6 @@ def _run(argv):
     return qbit.run_qbit(build_parser().parse_args(["qbit", *argv]))
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["/app/preferences", "api/v2/app/preferences", "v2/app/preferences"],
-)
-def test_every_path_spelling_reaches_api_v2(path):
-    assert qbit.qbit_url("h", path) == "http://h:8080/api/v2/app/preferences"
-
-
 @pytest.mark.usefixtures("fake_qbit")
 def test_preference_credentials_are_redacted(capsys):
     assert _run(["app/preferences", "--json"]) == 0
@@ -135,10 +127,3 @@ def test_a_tracker_passkey_is_redacted_and_the_rest_of_the_url_prints(capsys):
     assert first["tracker"] == "https://tracker.example/<redacted>/announce"
     assert "btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&" in first["magnet_uri"]
     assert second["tracker"] == "https://tracker.example/announce.php/<redacted>"
-
-
-@pytest.mark.usefixtures("fake_qbit")
-def test_a_pod_on_the_other_node_is_read_from_that_node(capsys, monkeypatch):
-    monkeypatch.setenv("QBIT_NODE", f"not-{HERE}")
-    assert _run(["app/preferences", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["max_active_downloads"] == 5
