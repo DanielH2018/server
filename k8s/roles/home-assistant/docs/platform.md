@@ -158,8 +158,9 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   network-attached (an SLZB-06MU over TCP), which is also what let the whole smart-home stack move
   hosts at slice 5. Revisit only if you add local hardware. `configuration.yaml` therefore
   lists `default_config`'s integrations explicitly and leaves out bluetooth, dhcp, ssdp, usb
-  and zeroconf. `tests/ha_config/test_configuration_lists_default_config.py` fails on each HA bump
-  until someone re-derives the list from the new version's manifest.
+  and zeroconf. `tests/ha_config/test_configuration_lists_default_config.py` fails on each
+  monthly HA release until someone re-derives the list from the new version's manifest. A bug-fix
+  release passes, so an integration added in one goes unnoticed until the next monthly release.
 
 ## Slow rollouts come from the image pull, not the volume
 
