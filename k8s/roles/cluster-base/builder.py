@@ -40,8 +40,8 @@ def priority_classes() -> list[Manifest]:
     # DECIDED: no `globalDefault: false` on any of these, though it is the default: the API server
     # drops the field when it is false, so the applied manifest would never match the live object.
     #
-    # DECIDED: no PodDisruptionBudgets; every Deployment is single-replica, so a PDB blocks
-    # node drains permanently.
+    # DECIDED: no PodDisruptionBudgets; nearly every Deployment is single-replica, where a PDB
+    # blocks node drains permanently.
     tiers = [
         # `nut` runs the UPS primary: evicting it breaks the chain that powers daniel-server
         # down on a battery FSD. `wg-easy` is the way back in during resource pressure.

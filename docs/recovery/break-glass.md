@@ -566,7 +566,7 @@ and B2, and the root Kustomization last. The new cluster does not know the repli
 daniel-server's disk, but the data is still there. Keep every directory under
 `/var/lib/longhorn/replicas` on daniel-server until each volume is back. For a volume with no
 backup, Longhorn documents how to
-[export a volume from one replica directory](https://longhorn.io/docs/1.13.0/advanced-resources/data-recovery/export-from-replica/).
+[export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 Nobody has tried that here.
 
 ### Scenario: daniel-server is dead, daniel-box survives
