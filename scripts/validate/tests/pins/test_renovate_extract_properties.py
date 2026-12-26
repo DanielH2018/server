@@ -1,4 +1,4 @@
-"""`pin_lines` over generated `_image:` keys: a built image is exempt by its value, whatever its key.
+"""`pin_lines` over generated `_image:` keys.
 
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 

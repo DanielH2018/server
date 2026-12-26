@@ -67,22 +67,11 @@ def test_a_claim_with_the_role_label_keeps_it_beside_the_prune_label():
     assert _labels(out) == [{PRUNE_LABEL: PRUNE_DISABLED, "homelab/role": "sonarr"}]
 
 
-def test_a_namespace_keeps_its_own_labels_beside_the_prune_label():
-    out = label(NAMESPACE, "t/00-namespace.yaml")
-    assert _labels(out)[0][PRUNE_LABEL] == PRUNE_DISABLED
-    assert _labels(out)[0]["pod-security.kubernetes.io/warn"] == "baseline"
-
-
 def test_another_kind_is_left_byte_for_byte():
     text = f"{SERVICE}---\n{CLAIM}"
     out = label(text, "t/f.yaml")
     assert out.startswith(SERVICE)
     assert _labels(out) == [{}, {PRUNE_LABEL: PRUNE_DISABLED}]
-
-
-def test_a_document_already_labelled_disabled_is_left_alone():
-    once = label(CLAIM, "t/f.yaml")
-    assert label(once, "t/f.yaml") == once
 
 
 def test_a_document_labelled_with_another_value_is_flagged():

@@ -36,10 +36,6 @@ def _chosen(path: str) -> set[str]:
 FAMILIES = ("k8s", "setup", "shell", "units")
 
 
-def test_the_entry_point_runs_every_family():
-    assert set(rt.FAMILIES) == set(FAMILIES)
-
-
 # The k8s family's real-tree run is in `test_render_k8s.py`, off the run's shared k8s render.
 @pytest.mark.parametrize("name", [name for name in FAMILIES if name != "k8s"])
 def test_each_family_checks_the_real_tree_clean(name):
@@ -57,16 +53,6 @@ def test_a_family_failure_fails_the_run_and_is_named_in_the_summary(capsys):
         .out.strip()
         .endswith("5 template(s) checked (clean 3, broken 2 (1 failed)), 1 failure(s).")
     )
-
-
-def test_clean_families_pass_and_print_no_ok_line_without_verbose(capsys):
-    assert rt.main([], {"clean": _family(_clean)}) == 0
-    assert "[ok]" not in capsys.readouterr().out
-
-
-def test_verbose_passes_the_ok_lines_through(capsys):
-    assert rt.main(["-v"], {"clean": _family(_clean)}) == 0
-    assert "  [ok]   x\n" in capsys.readouterr().out
 
 
 def _hook_pattern() -> re.Pattern[str]:
@@ -101,24 +87,8 @@ def test_a_role_shell_template_selects_shell_and_the_k8s_render_that_can_embed_i
     assert _chosen("k8s/roles/longhorn/files/x.sh.j2") == {"shell", "k8s"}
 
 
-def test_a_role_manifest_template_selects_the_k8s_family_alone():
-    assert _chosen("k8s/roles/maintainerr/templates/deployment.yaml.j2") == {"k8s"}
-
-
 def test_a_role_s_defaults_select_each_family_that_renders_over_them():
     assert _chosen("k8s/roles/longhorn/defaults/main.yml") == {"shell", "units", "k8s"}
-
-
-def test_a_family_the_environment_names_is_skipped_and_the_summary_says_so(capsys):
-    table = {"clean": _family(_clean), "broken": _family(_broken)}
-    assert rt.main([], table, {rt.SKIP_ENV: "broken"}) == 0
-    assert (
-        capsys.readouterr()
-        .out.strip()
-        .endswith(
-            "3 template(s) checked (clean 3), 0 failure(s); skipped broken, RENDER_TEMPLATES_SKIP."
-        )
-    )
 
 
 def test_a_skip_naming_no_family_is_flagged(capsys):

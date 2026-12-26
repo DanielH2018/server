@@ -1,167 +1,48 @@
-"""game-stats' rendered script ConfigMaps and the `checksum/restart` that covers them.
+"""valheim-stats' pod runs its script from the ConfigMap game-stats' builder writes.
 
-Each game's pod runs a script from a ConfigMap the role's builder writes. The
-script imports `stats_lib`, so the ConfigMap carries both, and an edit to either file must
-move the pod's `checksum/restart`. The render is a real placeholder
-render of game-stats as a flux-owned tag, made once per module. The edits are applied to that
-render's ConfigMaps and re-hashed with `restart_values`, the function the renderer stamps from.
+The script imports `stats_lib`, so the ConfigMap carries both.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py
 """
 
 import json
 
-import pytest
-import yaml
-
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
-from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
-    any_pod_template,
-    restart_values,
-)
 
 TAG = "game-stats"
 FILES = K8S_ROLES / TAG / "files"
-LIB = "stats_lib.py"
-# Each game's pod, the ConfigMap it mounts, and the entry script its command runs.
-GAMES = {
-    "valheim-stats": ("valheim-stats-script", "valheim_stats.py"),
-}
+POD, CONFIG_MAP, ENTRY = "valheim-stats", "valheim-stats-script", "valheim_stats.py"
 # A client-side apply copies the object into an annotation capped at
 # 262144 bytes. Half of it leaves room for the scripts to grow before the apply is refused.
 ANNOTATION_BUDGET = 262144 // 2
 
 
-@pytest.fixture(scope="module")
-def rendered(tmp_path_factory) -> dict[str, str]:
-    """game-stats' flux-owned placeholder render, each file name mapped to its text."""
-    out = tmp_path_factory.mktemp("game-stats") / "out"
-    assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
-    return {
-        p.name: p.read_text() for p in sorted((out / "cluster" / TAG).glob("*.yaml"))
-    }
-
-
-def _objects(files: dict[str, str]) -> dict[tuple[str, str], dict]:
+def test_the_pod_runs_its_script_from_its_config_map(tmp_path):
+    assert homelab_render.cluster(tmp_path / "out", [TAG], None) == RENDER_OK
+    paths = list((tmp_path / "out" / "cluster" / TAG).glob("*.yaml"))
+    assert len(paths) >= 2
     docs: list[dict] = [
-        as_object(obj, name)
-        for name, text in files.items()
-        for obj in yaml_fast.safe_load_all(text)
-        if obj
+        as_object(doc, path.name)
+        for path in paths
+        for doc in yaml_fast.safe_load_all(path.read_text())
+        if doc
     ]
-    return {
-        (obj["kind"], obj["metadata"]["name"]): obj
-        for obj in docs
-        if "metadata" in obj  # kustomization.yaml names no object
-    }
-
-
-def _pod(obj: dict) -> dict:
-    template = any_pod_template(K8sObject.from_item(obj))
-    assert template is not None, obj["metadata"]["name"]
-    return template
-
-
-def _values(files: dict[str, str]) -> dict[str, str]:
-    return restart_values(TAG, {TAG: files}, (), {})
-
-
-def _with_edit(files: dict[str, str], key: str) -> dict[str, str]:
-    """`files` with a line appended to `key` in every ConfigMap that carries it."""
-    edited = {}
-    for name, text in files.items():
-        docs: list[dict] = [
-            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
-        ]
-        for obj in docs:
-            if obj["kind"] == "ConfigMap" and key in obj.get("data", {}):
-                obj["data"][key] += "# edited\n"
-        edited[name] = yaml.safe_dump_all(docs)
-    return edited
-
-
-def _detached(files: dict[str, str], pod: str) -> dict[str, str]:
-    """`files` with `pod`'s script ConfigMap volume and its mount removed from the pod."""
-    config_map = GAMES[pod][0]
-    detached = {}
-    for name, text in files.items():
-        docs: list[dict] = [
-            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
-        ]
-        for obj in docs:
-            if obj["kind"] == "Deployment" and obj["metadata"]["name"] == pod:
-                spec = _pod(obj)["spec"]
-                gone = {
-                    v["name"]
-                    for v in spec["volumes"]
-                    if v.get("configMap", {}).get("name") == config_map
-                }
-                assert gone, pod
-                spec["volumes"] = [v for v in spec["volumes"] if v["name"] not in gone]
-                for container in spec["containers"]:
-                    container["volumeMounts"] = [
-                        m for m in container["volumeMounts"] if m["name"] not in gone
-                    ]
-        detached[name] = yaml.safe_dump_all(docs)
-    return detached
-
-
-@pytest.mark.parametrize("pod", sorted(GAMES))
-def test_each_pod_runs_its_script_from_its_config_map(rendered, pod):
-    objects = _objects(rendered)
-    config_map, entry = GAMES[pod]
-    data = objects[("ConfigMap", config_map)]["data"]
-    for key in (entry, LIB):
-        assert data[key].rstrip("\n") == (FILES / key).read_text().rstrip("\n"), key
-    assert len(json.dumps(objects[("ConfigMap", config_map)])) < ANNOTATION_BUDGET
-    template = _pod(objects[("Deployment", pod)])
-    volumes = {
-        v["name"]: v.get("configMap", {}).get("name")
-        for v in template["spec"]["volumes"]
-    }
-    container = template["spec"]["containers"][0]
-    mount = next(
-        m["mountPath"]
-        for m in container["volumeMounts"]
-        if volumes.get(m["name"]) == config_map
-    )
-    assert container["command"][-1] == f"{mount}/{entry}"
-
-
-def test_each_pod_carries_the_restart_checksum_the_renderer_derives(rendered):
-    stamped = {
-        obj["metadata"]["name"]: _pod(obj)["metadata"]["annotations"].get(
-            RESTART_ANNOTATION
-        )
-        for (kind, _), obj in _objects(rendered).items()
-        if kind == "Deployment"
-    }
-    assert stamped == _values(rendered)
-    assert set(stamped) == set(GAMES) and all(stamped.values())
-
-
-def test_a_stats_lib_edit_moves_each_pods_checksum(rendered):
-    before, after = _values(rendered), _values(_with_edit(rendered, LIB))
-    assert all(after[pod] != before[pod] for pod in GAMES)
-
-
-@pytest.mark.parametrize("pod", sorted(GAMES))
-def test_an_entry_script_edit_moves_its_pods_checksum(rendered, pod):
-    before = _values(rendered)
-    after = _values(_with_edit(rendered, GAMES[pod][1]))
-    assert after[pod] != before[pod]
-
-
-def test_a_pod_that_does_not_mount_its_config_map_keeps_its_checksum_on_an_edit(
-    rendered,
-):
-    """The red case: the edit tests above go red once a pod stops naming its ConfigMap."""
-    detached = _detached(rendered, "valheim-stats")
-    before, after = _values(detached), _values(_with_edit(detached, LIB))
-    assert after.get("valheim-stats") == before.get("valheim-stats")
+    objects = {(d["kind"], d["metadata"]["name"]): d for d in docs if "metadata" in d}
+    config_map = objects[("ConfigMap", CONFIG_MAP)]
+    for key in (ENTRY, "stats_lib.py"):
+        held = config_map["data"][key].rstrip("\n")
+        assert held == (FILES / key).read_text().rstrip("\n"), key
+    assert len(json.dumps(config_map)) < ANNOTATION_BUDGET
+    spec = objects[("Deployment", POD)]["spec"]["template"]["spec"]
+    (volume,) = [
+        v["name"]
+        for v in spec["volumes"]
+        if v.get("configMap", {}).get("name") == CONFIG_MAP
+    ]
+    container = spec["containers"][0]
+    mounts = {m["name"]: m["mountPath"] for m in container["volumeMounts"]}
+    assert container["command"][-1] == f"{mounts[volume]}/{ENTRY}"

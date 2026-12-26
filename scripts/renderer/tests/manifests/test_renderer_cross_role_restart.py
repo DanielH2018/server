@@ -23,13 +23,14 @@ def _exporter_checksum(tree, name: str) -> str | None:
     code = homelab_render.cluster(out, [TAG], None, secrets_dir=tree / "secrets")
     assert code == RENDER_OK
     found = {}
-    for path in sorted((out / "cluster" / TAG).glob("*.yaml")):
+    paths = sorted((out / "cluster" / TAG).glob("*.yaml"))
+    assert len(paths) >= 2
+    for path in paths:
         for obj, _ in parse_documents([path.read_text()]):
             template = any_pod_template(obj)
             if template is not None:
                 annotations = (template.get("metadata") or {}).get("annotations") or {}
                 found[obj.name] = annotations.get(RESTART_ANNOTATION)
-    assert len(found) >= 1, f"{TAG} rendered no workload"
     return found[TAG]
 
 

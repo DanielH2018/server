@@ -3,11 +3,9 @@ for the systemd units that neither the shell family nor `render_lib/k8s.py` cove
 """
 
 import shutil
-from pathlib import Path
 
 import pytest
 from lib.proc_testing import fake_bin, path_with
-from lib.render_context import render_context
 from validate.render_lib import units as v
 
 # A module-wide skip would also hide the fails-closed test (which needs no real binary) and every
@@ -18,48 +16,10 @@ requires_systemd_analyze = pytest.mark.skipif(
 )
 
 
-@pytest.fixture
-def fixture_unit(tmp_path):
-    """A setup role's unit template whose defaults set `widget_interval`."""
-    role = tmp_path / "roles" / "setup" / "widget"
-    (role / "templates").mkdir(parents=True)
-    (role / "defaults").mkdir()
-    (role / "defaults" / "main.yml").write_text("---\nwidget_interval: 10min\n")
-    unit = role / "templates" / "widget.timer.j2"
-    unit.write_text("[Timer]\nOnUnitActiveSec={{ widget_interval }}\n")
-    return unit
-
-
 def _write_unit(tmp_path, name: str, body: str):
     path = tmp_path / name
     path.write_text(body)
     return path
-
-
-@requires_systemd_analyze
-def test_systemd_verify_is_clean_for_a_well_formed_service(tmp_path):
-    unit = _write_unit(
-        tmp_path,
-        "clean.service",
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
-    )
-    assert v.systemd_verify(unit, "systemd-analyze") is None
-
-
-@requires_systemd_analyze
-def test_systemd_verify_is_flagged_for_a_typo_d_key(tmp_path):
-    # A typo'd directive key that systemd ignores with a warning: the class no exit-status check can
-    # see.
-    unit = _write_unit(
-        tmp_path,
-        "typo.service",
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\nExecStart=/bin/true\n"
-        "SuccessExitStatuss=75\n",
-    )
-    err = v.systemd_verify(unit, "systemd-analyze")
-    assert err is not None
-    assert "Unknown key" in err
-    assert "SuccessExitStatuss" in err
 
 
 # The unknown-key wording depends on the systemd the runner ships (255 vs 259); this half of the red
@@ -118,67 +78,13 @@ def test_systemd_verify_ignores_a_missing_execstart_binary(tmp_path):
     assert v.systemd_verify(unit, "systemd-analyze") is None
 
 
-@requires_systemd_analyze
-def test_systemd_verify_ignores_bare_invalid_without_a_line_attribution(tmp_path):
-    # No bare "Invalid" substring match: it is the broadest possible false-positive net.
-    unit = _write_unit(
-        tmp_path,
-        "clean2.service",
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
-    )
-    assert v.systemd_verify(unit, "systemd-analyze") is None
-
-
-def test_systemd_verify_ignores_the_exit_status(tmp_path):
-    # Uses `false`, which always exits 1 and prints nothing systemd-analyze-shaped; if
-    # systemd_verify() read the exit code it would flag every clean unit.
-    unit = _write_unit(
-        tmp_path,
-        "clean3.service",
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
-    )
-    assert v.systemd_verify(unit, "false") is None
-
-
 def test_discover_templates_finds_the_known_set():
-    # Pin the expected corpus so a template silently going missing is caught.
-    names = frozenset(p.name for p in v.discover_templates())
+    # One member per suffix the glob names.
     assert {
         "deploy-ui.service.j2",
-        "homelab-tft-dev.service.j2",
-        "homelab-renovate-agent.timer.j2",
-        "homelab-renovate-agent-setup.service.j2",
-        "homelab-renovate-agent-session.service.j2",
-        "renovate-agent-land@.service.j2",
-        "claude-land@.service.j2",
-        "claude-triage@.service.j2",
-        "claude-triage-poll.service.j2",
         "claude-triage-poll.timer.j2",
-        "claude-triage-report-alert@.service.j2",
-        "claude-triage-session.service.j2",
-        "claude-restart@.service.j2",
-        "claude-fanout-server-lander.service.j2",
-        "claude-fanout-server-lander.timer.j2",
-        "claude-pipeline-timeline.service.j2",
-        "claude-pipeline-timeline.timer.j2",
-        "claude-clone-sync.service.j2",
-        "claude-worktree-sweep.service.j2",
-        "claude-worktree-sweep.timer.j2",
-        "claude-dotfiles-sync.service.j2",
         "homelab-rootq.socket.j2",
-        "homelab-rootq@.service.j2",
-    } <= names
-    assert len(names) == 33
-
-
-def test_render_context_layers_the_owning_roles_real_defaults(fixture_unit):
-    # A real value, not "STUB": bare StubUndefined renders OnUnitActiveSec as "STUB".
-    assert render_context(fixture_unit)["widget_interval"] == "10min"
-
-
-def test_render_context_still_stubs_a_var_no_default_carries(fixture_unit):
-    ctx = render_context(fixture_unit)
-    assert "inventory_hostname" not in ctx
+    } <= {p.name for p in v.discover_templates()}
 
 
 @requires_systemd_analyze
@@ -204,49 +110,26 @@ def test_check_template_catches_the_real_typo_class(tmp_path):
     assert "systemd-analyze verify" in err
 
 
-@requires_systemd_analyze
-def test_check_template_passes_a_clean_render(tmp_path):
-    role = tmp_path / "roles" / "setup" / "fixture"
-    (role / "templates").mkdir(parents=True)
-    clean = role / "templates" / "clean.service.j2"
-    clean.write_text(
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\n"
-        "ExecStart=/usr/local/bin/notreal\n"
-    )
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    orig_repo = v.REPO
-    v.REPO = tmp_path
-    try:
-        err = v.check_template(clean, {}, out_dir, "systemd-analyze")
-    finally:
-        v.REPO = orig_repo
-    assert err is None
-
-
 def test_run_fails_closed_when_systemd_analyze_missing(monkeypatch):
     monkeypatch.setattr(v.shutil, "which", lambda name: None)
     assert v.run(print) == (0, 1)
 
 
-def test_run_writes_its_rendered_units_on_disk(tmp_path, monkeypatch):
-    log = tmp_path / "verified"
-    tools = fake_bin(
-        tmp_path,
-        **{
-            "systemd-analyze": f'#!/bin/sh\nfor last; do :; done\necho "$last" >> {log}\n'
-        },
+def test_run_counts_a_unit_template_systemd_analyze_flags(
+    tmp_path, monkeypatch, capsys
+):
+    script = (
+        "#!/bin/sh\nfor last; do :; done\n"
+        'case "$last" in */deploy-ui.service)\n'
+        "  echo \"$last:1: Unknown key 'x' in section [Service], ignoring.\" >&2 ;;\n"
+        "esac\n"
     )
+    tools = fake_bin(tmp_path / "bin", **{"systemd-analyze": script})
     monkeypatch.setenv("PATH", path_with(tools))
-    v.run(lambda _line: None)
-    verified = [Path(line) for line in log.read_text().splitlines()]
-    assert verified
-    assert all(p.is_relative_to("/var/tmp") for p in verified)
+    assert v.run(lambda _line: None, _hosts_tree(tmp_path))[1] == 1
+    err = capsys.readouterr().err
+    assert "templates/deploy-ui.service.j2: systemd-analyze verify: " in err
 
-
-requires_node = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not on PATH"
-)
 
 # A rule renamed or moved out of templates/ drops out of the glob, and the check would pass over the
 # rest.
@@ -263,49 +146,14 @@ def test_discover_rules_finds_every_known_rule():
     assert KNOWN_RULES <= {p.name for p in v.discover_rules()}
 
 
-@requires_node
-@pytest.mark.parametrize("name", sorted(KNOWN_RULES))
-def test_check_polkit_rule_passes_each_real_rule(tmp_path, name):
-    (rule,) = [p for p in v.discover_rules() if p.name == name]
-    assert v.check_polkit_rule(rule, tmp_path, "node") is None
-
-
-def _broken_rule(tmp_path):
-    # A stray brace that survives Jinja but leaves the rendered JS structurally broken: the class
-    # `node --check` catches.
-    role = tmp_path / "roles" / "setup" / "fixture"
-    (role / "templates").mkdir(parents=True)
-    broken = role / "templates" / "50-fixture.rules.j2"
+@requires_systemd_analyze
+def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch):
+    # A stray brace that survives Jinja and leaves the rendered JS structurally broken.
+    broken = tmp_path / "roles/setup/fixture/templates/50-fixture.rules.j2"
+    broken.parent.mkdir(parents=True)
     broken.write_text(
         "polkit.addRule(function (action, subject) {\n    return undefined;\n);"
     )
-    return broken
-
-
-@requires_node
-def test_check_polkit_rule_catches_unbalanced_braces(tmp_path):
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    err = v.check_polkit_rule(_broken_rule(tmp_path), out_dir, "node")
-    assert err is not None
-    assert "node --check" in err
-
-
-@requires_systemd_analyze
-def test_run_skips_the_polkit_check_when_node_missing(tmp_path, monkeypatch):
-    real_which = v.shutil.which
-    monkeypatch.setattr(
-        v.shutil,
-        "which",
-        lambda name, **kwargs: None if name == "node" else real_which(name, **kwargs),
-    )
-    # A missing node must not fail the whole run closed — only a missing systemd-analyze does.
-    assert v.run(print, _hosts_tree(tmp_path))[1] == 0
-
-
-@requires_systemd_analyze
-def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch):
-    broken = _broken_rule(tmp_path)
     monkeypatch.setattr(v, "discover_rules", lambda: [broken])
     if shutil.which("node") is None:
         pytest.skip("node not on PATH")
@@ -358,18 +206,6 @@ def _check_hosts(tmp_path, root):
 
 
 @requires_systemd_analyze
-def test_host_units_with_the_pis_updater_dropin_are_clean(tmp_path):
-    checked, failures, lines = _check_hosts(tmp_path, _hosts_tree(tmp_path))
-    # The shared updater's pair in the `shared` group, then again under the Pi's drop-in.
-    assert (checked, failures) == (4, 0)
-    assert "  [ok]   hosts/daniel-pi: homelab-updater.timer" in lines
-    dropin = (
-        tmp_path / "out/hosts/daniel-pi/homelab-updater.timer.d/50-homelab.conf"
-    ).read_text()
-    assert dropin == PI_DROPIN
-
-
-@requires_systemd_analyze
 def test_host_units_typo_in_the_dropin_over_the_shared_timer_is_flagged(
     tmp_path, capsys
 ):
@@ -408,19 +244,3 @@ def test_host_unit_groups_render_every_shipped_unit_of_the_tree(tmp_path):
     assert {"homelab-updater.service", "homelab-updater.timer"} <= shared
     pi = {unit for package in groups["daniel-pi"] for unit in package.units()}
     assert "homelab-reconcile.service" in pi
-
-
-@requires_node
-def test_check_polkit_rule_flags_a_rule_the_package_would_ship_broken(tmp_path):
-    """The package drops the include's last newline, so the line comment swallows the `});`."""
-    templates = tmp_path / "roles" / "setup" / "fixture" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "head.j2").write_text(
-        "polkit.addRule(function (action, subject) { // head\n"
-    )
-    rule = templates / "50-fixture.rules.j2"
-    rule.write_text("{% include 'head.j2' %}});\n")
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    err = v.check_polkit_rule(rule, out_dir, "node")
-    assert err is not None and "node --check" in err

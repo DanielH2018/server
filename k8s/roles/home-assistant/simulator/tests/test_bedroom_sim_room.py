@@ -1,9 +1,11 @@
 """The simulated bedroom's devices, and how the radio fails them."""
 
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import pytest
+from bedroom.log import tap_log
 from bedroom.room import (
     BULB_ACK,
     BULB_GROUP,
@@ -154,3 +156,17 @@ def test_a_frozen_watch_keeps_the_rung_alarm(house: House):
     house.room.fault("watch-frozen", 60)
     house.wait(700)
     assert house.states[NEXT_ALARM] == first
+
+
+def test_an_error_home_assistant_logs_reaches_the_journal(
+    house: House, monkeypatch: pytest.MonkeyPatch
+):
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", root.level)
+    tap_log(house.room)
+    logger = logging.getLogger("homeassistant.components.automation.x")
+    logger.error("division by %s", "zero")
+    logger.warning("slow")
+    entry = {"logger": logger.name, "message": "division by zero"}
+    assert house.room.journal == [(house.now, "log", entry)]

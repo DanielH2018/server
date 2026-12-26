@@ -72,7 +72,7 @@ So a change to the Job's script or image alone costs no recovery point.
 - **A doubt takes a snapshot.** An unreadable list does
   (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_an_unreadable_list_takes_a_snapshot`),
   and so does a newest snapshot that is not ready
-  (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_newest_snapshot_that_is_not_ready_does_not_stand_in_for_a_new_one`).
+  (`scripts/renderer/tests/flux_jobs/test_flux_snapshot_properties.py::test_a_snapshot_is_kept_only_when_the_last_run_left_a_ready_one_of_this_version`).
 
 ## One copy is from before the app's last update
 

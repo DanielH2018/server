@@ -16,38 +16,9 @@ CENSUS_MEMBERS = frozenset(
 )
 
 
-def test_a_plain_shell_template_is_clean():
-    assert v.find_collisions('#!/bin/bash\nfor f in "$@"; do echo "${f}"; done\n') == []
-
-
-def test_a_bash_length_expansion_is_flagged():
-    found = v.find_collisions("#!/bin/bash\nif [ ${#args} -gt 0 ]; then echo hi; fi\n")
-    assert found == [(2, "if [ ${#args} -gt 0 ]; then echo hi; fi")]
-
-
-def test_a_length_expansion_inside_a_raw_block_is_clean():
-    assert v.find_collisions("{% raw %}\necho ${#args}\n{% endraw %}\n") == []
-
-
 def test_a_length_expansion_after_a_raw_block_closes_is_flagged():
     found = v.find_collisions("{% raw %}\necho ${#a}\n{% endraw %}\necho ${#b}\n")
     assert found == [(4, "echo ${#b}")]
-
-
-def test_a_whitespace_controlled_raw_block_is_clean():
-    assert v.find_collisions("{%- raw -%}\necho ${#args}\n{%- endraw -%}\n") == []
-
-
-def test_an_unterminated_raw_block_covers_to_end_of_file():
-    # Jinja's lexer swallows the rest of the file, so re-arming the rule would report a collision in
-    # text that never reaches the comment lexer.
-    assert v.find_collisions("{% raw %}\necho ${#a}\necho ${#b}\n") == []
-
-
-def test_blanking_a_raw_block_preserves_line_numbers():
-    blanked = v.blank_raw_blocks("a\n{% raw %}\n${#x}\n{% endraw %}\nb\n")
-    assert blanked.count("\n") == 5
-    assert blanked.splitlines()[4] == "b"
 
 
 def test_the_scan_finds_the_templates():

@@ -8,14 +8,10 @@ reaches `flux/system-upgrade`.
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_health_exprs.py
 """
 
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.k8s_roles import role_defaults
-from renderer.renderer_lib.bundle import bundle_files
-from renderer.renderer_lib.ordering import NO_ORDERING
+from _fixture_bundle import TIMEOUT, bundle, configmap, kustomizations
 
-TIMEOUT = "600s"
-CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
+from lib.k8s_roles import role_defaults
+
 WITH = """\
 flux_timeout: 100m
 flux_health_check_exprs:
@@ -33,24 +29,13 @@ def _roles(tmp_path, **defaults: str):
     return tmp_path
 
 
-def _spec(roles, tag: str) -> dict:
-    files = bundle_files(
-        {"with": {"x.yaml": CONFIGMAP}, "without": {"x.yaml": CONFIGMAP}},
-        {},
-        ["with", "without"],
-        TIMEOUT,
-        {},
-        (),
-        NO_ORDERING,
-        roles=roles,
-    )
-    [parsed] = yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
-    doc: dict = as_object(parsed, f"{tag}.yaml")
-    return doc["spec"]
-
-
-def test_a_role_with_both_keys_renders_its_expressions_and_its_timeout(tmp_path):
-    spec = _spec(_roles(tmp_path, **{"with": WITH, "without": "x: 1\n"}), "with")
+def test_a_role_with_both_keys_renders_them_and_a_role_without_renders_neither(
+    tmp_path,
+):
+    roles = _roles(tmp_path, **{"with": WITH, "without": "x: 1\n"})
+    directories = {"with": configmap(), "without": configmap()}
+    docs = kustomizations(bundle(directories, ["with", "without"], roles=roles))
+    spec = docs["with"]["spec"]
     assert spec["timeout"] == "100m"
     assert spec["healthCheckExprs"] == [
         {
@@ -60,12 +45,8 @@ def test_a_role_with_both_keys_renders_its_expressions_and_its_timeout(tmp_path)
             "current": "status.version == spec.version",
         }
     ]
-
-
-def test_a_role_without_the_keys_renders_neither(tmp_path):
-    spec = _spec(_roles(tmp_path, **{"with": WITH, "without": "x: 1\n"}), "without")
-    assert spec["timeout"] == TIMEOUT
-    assert "healthCheckExprs" not in spec
+    assert docs["without"]["spec"]["timeout"] == TIMEOUT
+    assert "healthCheckExprs" not in docs["without"]["spec"]
 
 
 def test_a_flux_timeout_wins_over_the_rollout_timeout(tmp_path):

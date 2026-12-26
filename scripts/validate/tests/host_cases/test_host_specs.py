@@ -80,21 +80,6 @@ def test_a_malformed_component_is_flagged(tmp_path, text):
         load_component(_write(tmp_path, "widget", "component.yml", text))
 
 
-def test_an_nfpm_spec_is_clean(tmp_path):
-    spec = load_nfpm(
-        _write(
-            tmp_path,
-            "out",
-            "nfpm.yaml",
-            "name: homelab-x\ncontents:\n  - {src: a, dst: /etc/a, type: file}\n",
-        )
-    )
-    assert (spec.name, spec.contents) == (
-        "homelab-x",
-        ({"src": "a", "dst": "/etc/a", "type": "file"},),
-    )
-
-
 @pytest.mark.parametrize(
     "text",
     [

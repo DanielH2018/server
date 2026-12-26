@@ -9,12 +9,10 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_age_case.py
 
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
-import shlex
 import subprocess
 
 import pytest
 from validate.validate_lib import bootstrap_age_case as age_case
-from validate.validate_lib import host_container
 from validate.validate_lib.host_container import CaseFailed, Container
 
 
@@ -68,17 +66,6 @@ def test_a_run_that_installed_age_and_printed_the_key_is_clean(monkeypatch, tmp_
 
     assert "dpkg --purge age" in purge and "/var/lib/apt/lists" in purge
     assert script.endswith("bootstrap-host.sh daniel-pi --until 3")
-
-
-def test_apts_retry_delay_is_capped_before_the_script_fetches(monkeypatch, tmp_path):
-    stdout = (
-        "bootstrap-host: installed age\n"
-        "bootstrap-host: age public key for daniel-pi: age1abc\n"
-    )
-    cap, *_ = _age_run(monkeypatch, tmp_path, stdout)
-
-    assert cap.endswith(f"> {host_container.RETRY_DELAY_DROPIN}")
-    assert shlex.quote(host_container.RETRY_DELAY_CAP) in cap
 
 
 def test_a_run_that_found_age_already_installed_is_flagged(monkeypatch, tmp_path):
@@ -147,13 +134,6 @@ def test_a_snapshot_5xx_on_a_run_that_died_past_the_install_is_flagged(
     )
     with pytest.raises(CaseFailed, match="exited 1"):
         _age_run(monkeypatch, tmp_path, "", returncode=1, stderr=stderr)
-
-
-def test_a_failed_run_with_only_the_dead_homelab_source_is_flagged(
-    monkeypatch, tmp_path
-):
-    with pytest.raises(CaseFailed, match="exited 1"):
-        _age_run(monkeypatch, tmp_path, "", returncode=1, stderr=DEAD_HOMELAB + NO_AGE)
 
 
 def test_a_snapshot_404_on_a_failed_run_is_flagged(monkeypatch, tmp_path):

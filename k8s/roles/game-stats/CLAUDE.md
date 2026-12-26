@@ -44,7 +44,7 @@ netpol-baseline Loki policy and the claim.
 - **A script edit rolls the pod with no annotation of the role's own.** The edit changes the
   render, and the renderer's restart checksum hashes the ConfigMap the pod
   mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).
-  `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` holds the ConfigMap to that.
+  `scripts/renderer/tests/manifests/test_renderer_restart_properties.py` holds that for any ConfigMap.
 
 ## valheim-stats
 

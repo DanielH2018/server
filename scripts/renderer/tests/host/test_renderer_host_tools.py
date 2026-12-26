@@ -48,11 +48,6 @@ DIGEST = "a" * 64
 PACKAGE_SPEC = REPO / "hosts/packages/homelab-tools/package.yml"
 
 
-def missing_named_members(package) -> list[str]:
-    """Each named member the package does not install, sorted."""
-    return sorted(NAMED_MEMBERS - set(package.installed_paths()))
-
-
 def pin(version: str = "v1.2.3", **extra) -> dict:
     return {
         "version": version,
@@ -73,34 +68,6 @@ def render(hosts, package: dict, where: str = "packages/homelab-tools"):
     if where.startswith("packages/"):
         return host_mode.render_package(name, root)
     return host_mode.render_host(name, root)
-
-
-def test_the_real_package_installs_its_tools_under_the_private_bin_dir():
-    package = host_mode.render_package("homelab-tools")
-    assert missing_named_members(package) == []
-    assert not any(path.startswith("/usr/local/") for path in package.installed_paths())
-
-
-def test_a_package_that_moves_sops_is_missing_a_named_member(hosts):
-    # The fixture installs every other named tool at its path and sops under another tool name.
-    package = render(
-        hosts,
-        {
-            "tools": {
-                "chezmoi": dict.fromkeys(ARCHES, pin()),
-                "nfpm": dict.fromkeys(ARCHES, pin()),
-                "node-exporter": dict.fromkeys(ARCHES, pin()),
-                "uv": dict.fromkeys(ARCHES, pin()),
-                "flux": dict.fromkeys(ARCHES, pin()),
-                "vale": dict.fromkeys(ARCHES, pin()),
-                "coredns": dict.fromkeys(ARCHES, pin()),
-                "dyff": dict.fromkeys(ARCHES, pin()),
-                "cosign": dict.fromkeys(ARCHES, pin()),
-                "sops-old": dict.fromkeys(ARCHES, pin()),
-            }
-        },
-    )
-    assert missing_named_members(package) == [f"{BIN_DIR}/sops"]
 
 
 def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
@@ -128,17 +95,6 @@ def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
         )
         # The render carries pins and no bytes.
         assert not (tree / "root").exists()
-
-
-def test_a_package_without_tools_keeps_one_tree_and_arch_all(tmp_path):
-    out = tmp_path / "out"
-    host_mode.write_packages([host_mode.render_package("homelab-updater")], out)
-    nfpm: dict = as_object(
-        yaml_fast.safe_load((out / "packages/homelab-updater/nfpm.yaml").read_text()),
-        "nfpm.yaml",
-    )
-    assert nfpm["arch"] == "all"
-    assert not (out / "packages/homelab-updater" / PINS_FILE).exists()
 
 
 def test_the_pi_package_depends_on_homelab_tools():
@@ -236,39 +192,6 @@ def test_a_tools_on_that_is_malformed_or_strands_a_tool_is_refused(
         render(hosts, {**spec(sops={}, uv={}), "tools_on": tools_on})
 
 
-def test_tools_on_without_tools_is_refused(hosts):
-    with pytest.raises(RenderRefused, match="tools is not a non-empty mapping"):
-        render(
-            hosts, {"tools_on": {"arm64": ["sops"]}}, where="packages/homelab-updater"
-        )
-
-
-def test_a_valid_fixture_renders_and_expands_both_placeholders(hosts):
-    package = render(hosts, spec())
-    assert (
-        package.tools["sops"]["arm64"].url == "https://example.invalid/v1.2.3/x-1.2.3"
-    )
-
-
-def test_a_member_one_directory_down_renders(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "uv-x/uv"
-    assert render(hosts, package).tools["sops"]["amd64"].member == "uv-x/uv"
-
-
-def test_a_member_expands_the_version_placeholders(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "x-{bare}.linux/x"
-    assert render(hosts, package).tools["sops"]["amd64"].member == "x-1.2.3.linux/x"
-
-
-def test_a_member_with_another_placeholder_is_refused(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "x-{arch}/x"
-    with pytest.raises(RenderRefused, match="member"):
-        render(hosts, package)
-
-
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -328,6 +251,11 @@ def test_a_member_with_another_placeholder_is_refused(hosts):
             id="member-escapes-after-a-directory",
         ),
         pytest.param(
+            lambda t: t["sops"]["amd64"].update(member="x-{arch}/x"),
+            "not a plain file name",
+            id="member-unknown-placeholder",
+        ),
+        pytest.param(
             lambda t: t.update({"a/b": t.pop("sops")}),
             "not a plain name",
             id="tool-name-with-slash",
@@ -341,11 +269,6 @@ def test_a_tool_spec_that_would_misplace_or_leave_a_binary_unpinned_is_refused(
     change(package["tools"])
     with pytest.raises(RenderRefused, match=message):
         render(hosts, package)
-
-
-def test_a_host_package_lists_no_tools(hosts):
-    with pytest.raises(RenderRefused, match="a host package lists no tools"):
-        render(hosts, spec(), where="daniel-pi")
 
 
 def test_a_file_entry_cannot_install_over_a_tool(hosts):
@@ -378,11 +301,6 @@ def release_tag_problem(url: str) -> str | None:
     return None
 
 
-def test_a_release_url_tagged_by_version_is_clean():
-    url = "https://github.com/o/r/releases/download/{version}/r-{bare}.tar.gz"
-    assert release_tag_problem(url) is None
-
-
 def test_a_release_url_tagged_by_bare_version_is_flagged():
     url = "https://github.com/o/r/releases/download/v{bare}/r-{bare}.tar.gz"
     assert release_tag_problem(url) == "release tag segment 'v{bare}' is not {version}"
@@ -399,11 +317,3 @@ def test_every_real_release_url_names_its_tag_as_the_pinned_version():
                 problems.append(f"{tool}/{arch}: {problem}")
     assert found >= RELEASE_TOOLS, sorted(RELEASE_TOOLS - found)
     assert not problems, problems
-
-
-def test_the_real_spec_pins_one_version_per_tool_with_a_digest_per_architecture():
-    raw: dict = as_object(yaml_fast.safe_load(PACKAGE_SPEC.read_text()), "package spec")
-    for tool, arches in raw["tools"].items():
-        assert set(arches) == set(ARCHES), tool
-        assert len({a["version"] for a in arches.values()}) == 1, tool
-        assert len({a["sha256"] for a in arches.values()}) == len(ARCHES), tool

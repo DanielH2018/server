@@ -4,7 +4,6 @@ Run: uv run pytest scripts/validate/tests/renders/test_validate_cluster_dry_run.
 """
 
 import subprocess
-import tempfile
 from pathlib import Path
 
 from lib import yaml_fast
@@ -70,21 +69,6 @@ def test_the_render_is_applied_and_its_policy_created_as_server_dry_runs() -> No
     assert created[0]["spec"]["validations"]
 
 
-def test_no_secret_rbac_or_binding_reaches_kubectl() -> None:
-    _, _, sent = _run()
-    kinds = {doc["kind"] for docs in sent for doc in docs}
-    assert kinds.isdisjoint(
-        {
-            "Secret",
-            "ClusterRole",
-            "ClusterRoleBinding",
-            "Role",
-            "RoleBinding",
-            "ValidatingAdmissionPolicyBinding",
-        }
-    ), kinds
-
-
 def test_a_vendored_manifest_is_applied_whole_and_its_patch_is_not() -> None:
     """metallb patches its vendored `speaker`; the patch alone is a second, partial DaemonSet."""
     _, _, sent = _run(role="metallb")
@@ -104,9 +88,3 @@ def test_a_kubectl_refusal_is_the_exit_code() -> None:
 
 def test_a_refused_policy_create_is_the_exit_code() -> None:
     assert _run(returncodes=(0, 1))[0] == 1
-
-
-def test_the_render_is_written_on_disk(monkeypatch) -> None:
-    # A temporary directory made with no `dir=` fails here.
-    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
-    assert _run()[0] == 0

@@ -26,7 +26,6 @@ TEST_ONLY_NAMES = (
     ("scripts/secrets_mgmt/secrets_lib/secret_registry.py", "record_names"),
     ("scripts/renderer/renderer_lib/dialect.py", "off_the_list"),
     ("scripts/renderer/renderer_lib/bundle.py", "rules_missing"),
-    ("scripts/renderer/renderer_lib/host_package.py", "installed_paths"),
     ("scripts/lib/stdlib_only.py", "stdlib_only_set"),
     ("scripts/lib/stdlib_only.py", "runtime_import"),
     ("scripts/renderer/renderer_lib/restart.py", "any_pod_template"),
