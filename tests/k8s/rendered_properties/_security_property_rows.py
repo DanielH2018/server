@@ -167,7 +167,84 @@ def _containers(*contexts: dict) -> dict:
     }
 
 
+_WIREGUARD_RUNS_AS_ROOT = (
+    "every service in the sidecar runs as root, so s6 signals each without KILL"
+)
+
+
+def _added_capabilities(container: dict) -> list[str]:
+    context = container.get("securityContext") or {}
+    return (context.get("capabilities") or {}).get("add") or []
+
+
+def _user_switching_containers(role: str, tpl: str, doc: dict):
+    """The containers that may switch user, native sidecars included."""
+    for _name, pod in pod_specs(role, tpl, doc):
+        for key in ("initContainers", "containers"):
+            for container in pod.get(key) or []:
+                if "SETUID" in _added_capabilities(container):
+                    yield f"{role}/{container['name']}", container
+
+
+def _cannot_signal_offence(role: str, container: dict) -> str | None:
+    if "KILL" in _added_capabilities(container):
+        return None
+    return (
+        "adds SETUID without KILL, so its root process cannot stop an app it runs as another "
+        "user. Add KILL, or add an `allow` entry giving the reason"
+    )
+
+
+def _with_capabilities(*add: str) -> dict:
+    return {"securityContext": {"capabilities": {"add": list(add), "drop": ["ALL"]}}}
+
+
 SECURITY_PROPERTIES = (
+    Property(
+        name="root-can-signal-the-user-it-drops-to",
+        reason=(
+            "Many images run an init as root and the app as another user. Root needs KILL to "
+            "signal another user, so without it the stop signal never reaches the app: the pod "
+            "runs out its whole grace, or the init exits early, and the app is killed with its "
+            "database open."
+        ),
+        select=_user_switching_containers,
+        offence=_cannot_signal_offence,
+        red=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID")),
+        green=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID", "KILL")),
+        must_find=frozenset(
+            {
+                "code-server/code-server",
+                "freshrss/freshrss",
+                "home-assistant/home-assistant",
+                "jellyfin/jellyfin",
+                "lidarr/lidarr",
+                "livesync/couchdb",
+                "pihole/pihole",
+                "prowlarr/prowlarr",
+                "qbittorrent/qbittorrent",
+                "radarr/radarr",
+                "sonarr/sonarr",
+                "speedtest/speedtest",
+            }
+        ),
+        allow={
+            "crowdsec/crowdsec": (
+                "the engine is PID 1 and stays root; only a notification plugin drops to nobody"
+            ),
+            "freshrss/nginx": (
+                "the nginx master stops its workers over a socket, and they exit 0 without KILL"
+            ),
+            "pihole/unbound": (
+                "unbound is PID 1 and drops its own uid, so it gets the signal itself"
+            ),
+            "homepage/homepage": (
+                "the entrypoint execs su-exec, so the app is PID 1 and gets the signal itself"
+            ),
+            "qbittorrent/wireguard": _WIREGUARD_RUNS_AS_ROOT,
+            "slskd/wireguard": _WIREGUARD_RUNS_AS_ROOT,
+        },
+    ),
     Property(
         name="every-container-states-its-root-filesystem",
         reason=(
