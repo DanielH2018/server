@@ -305,7 +305,7 @@ jobs:
           version: ${{ env.COSIGN_VERSION }}
           sha256: ${{ env.COSIGN_SHA256 }}
 
-      # `cosign verify` passes no credentials and reads the docker config; the package is private.
+      # `cosign verify` passes no credentials and reads the docker config.
       - name: Log in to GHCR read-only
         env:
           GH_ACTOR: ${{ github.actor }}
@@ -739,7 +739,7 @@ jobs:
           version: ${{ env.COSIGN_VERSION }}
           sha256: ${{ env.COSIGN_SHA256 }}
 
-      # `cosign verify` passes no credentials and reads the docker config; the package is private.
+      # `cosign verify` passes no credentials and reads the docker config.
       - name: Log in to GHCR read-only
         env:
           GH_ACTOR: ${{ github.actor }}

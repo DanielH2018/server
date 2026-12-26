@@ -322,6 +322,7 @@ nav:
       - Pi-hole DNS continuity record: edge/pihole-dns-continuity-record.md
   - Recovery and Upgrades:
       - Break glass: recovery/break-glass.md
+      - A lost phone or computer: recovery/lost-device.md
       - Moving a password vault: recovery/vaultwarden-move.md
       - Host bring-up: recovery/host-bring-up.md
       - Longhorn disaster recovery: recovery/longhorn-disaster-recovery.md

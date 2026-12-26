@@ -20,6 +20,8 @@ Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-serv
 - **Recovery and Upgrades** is for upgrading a subsystem, or restoring one after something broke.
   [Break glass](recovery/break-glass.md) is the single entry point for rebuilding or recovering
   the lab when the author is unavailable or daniel-box is gone.
+  [A lost phone, tablet or computer](recovery/lost-device.md) says what to close when one goes
+  missing.
 - **The Repo** describes the repository itself: how its Python is laid out, what each script
   does, and how Renovate updates it.
 - **Claude Tooling** covers the Claude Code sessions that work in the repository.

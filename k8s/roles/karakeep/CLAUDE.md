@@ -13,7 +13,8 @@ loop to auto-tag bookmarks
 - **Images:** `ghcr.io/danielh2018/karakeep` (built here), `ghcr.io/karakeep-app/karakeep`
   (`karakeep_k8s_image`), `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`),
   `getmeili/meilisearch` (`karakeep_k8s_meili_image`)
-- **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor
+- **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor, not on
+  public /api/v1/, /api/trpc/, /api/assets, /api/health
 - **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
   (weekly -> B2 (default target))
 <!-- /generated_from -->

@@ -2,7 +2,7 @@
 # Digest-pinned because a k8s rollout re-pulls `:latest` on every pod recreate, so an upstream
 # push would silently change what runs. The tag stays beside the digest so Renovate opens
 # digest-bump PRs. The GHCR repo publishes no tag but `latest`, so no version can pin it.
-littlelink_k8s_image: ghcr.io/techno-tim/littlelink-server:latest@sha256:e84ea9d93b60362cf9e292dba43adb604e375d9206d5fcf1de6bb766a20aabd1
+littlelink_k8s_image: ghcr.io/timothystewart6/littlelink-server:latest@sha256:daa43d34642a1dcd40ece134bc5ecd8be12bef77d67150f380597049456a27d4
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image.
@@ -10,6 +10,6 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
 
 littlelink_k8s_cpu_limit: "500m"
-littlelink_k8s_mem_limit: 128Mi
+littlelink_k8s_mem_limit: 256Mi
 littlelink_k8s_cpu_request: "50m"
 littlelink_k8s_mem_request: 16Mi

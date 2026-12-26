@@ -5,6 +5,8 @@ server_git_tree_lock: /var/lock/server-git-tree.lock
 unattended_upgrades_origins_patterns:
   - "origin=${distro_id},archive=${distro_codename}-updates"
   - "origin=gh,codename=stable"
+# Two missed daily runs. daniel-pi overrides it, because its upgrade runs once a week.
+unattended_upgrades_max_age_days: 3
 has_igpu: false
 
 # A static LAN address for the node's WiFi link, outside the router's DHCP scope. Setting it keeps

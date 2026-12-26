@@ -139,5 +139,9 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "homelab-sd-card-health.timer only reads the filesystem's error count and writes "
             "a metric"
         ),
+        "hosts/components/unattended-upgrades/component.yml": (
+            "homelab-apt-stamps.timer only reads the dates of apt's stamp files and writes a "
+            "verdict"
+        ),
     },
 )
