@@ -56,6 +56,7 @@ LOKI_HEALTH_RULES = RULES_DIR / "loki-homelab.yaml"
 # No route matches on `service`, so the stand-in cannot move a set.
 STAND_IN_SERVICE = "homepage"
 CRITICAL_RECEIVERS = ["discord", "email"]
+WARNING_RECEIVERS = ["discord-warnings"]
 
 # A rule added, dropped, shadowed or re-severitied fails its row until the row agrees.
 ROUTED = [
@@ -239,7 +240,7 @@ PAGING = {
             "severity": "warning",
             "service": "valheim",
         },
-        ["discord"],
+        WARNING_RECEIVERS,
     ),
     "critical": (
         {
@@ -251,8 +252,8 @@ PAGING = {
     ),
     # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
     "node-not-ready": (k8s_workloads_set("K8sNodeNotReady"), CRITICAL_RECEIVERS),
-    "ingress-probes-missing": (ingress_set("IngressProbesMissing"), ["discord"]),
-    "ingress-probe-failed": (ingress_set("IngressProbeFailed"), ["discord"]),
+    "ingress-probes-missing": (ingress_set("IngressProbesMissing"), WARNING_RECEIVERS),
+    "ingress-probe-failed": (ingress_set("IngressProbeFailed"), WARNING_RECEIVERS),
     "ingress-probe-failed-critical": (
         ingress_set("IngressProbeFailedCritical"),
         ["discord", "email"],
@@ -262,27 +263,31 @@ PAGING = {
         ingress_set("BlackboxExporterDown"),
         ["discord", "email"],
     ),
-    "deploy-hold-active": (deploy_pipeline_set("DeployHoldActive"), ["discord"]),
-    "promotion-stalled": (deploy_pipeline_set("PromotionStalled"), ["discord"]),
+    "deploy-hold-active": (deploy_pipeline_set("DeployHoldActive"), WARNING_RECEIVERS),
+    "promotion-stalled": (deploy_pipeline_set("PromotionStalled"), WARNING_RECEIVERS),
     "prod-moved-outside-promote": (
         deploy_pipeline_set("ProdMovedOutsidePromote"),
         ["discord", "email"],
     ),
     "deploy-pipeline-exporter-absent": (
         deploy_pipeline_set("DeployPipelineExporterAbsent"),
-        ["discord"],
+        WARNING_RECEIVERS,
     ),
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS if labels["severity"] == "critical" else ["discord"],
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
         )
         for name, labels in loki_sets(shadow=False).items()
     },
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS if labels["severity"] == "critical" else ["discord"],
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
         )
         for file, _, _ in ROUTED
         for name, labels in rule_sets(file, shadow=False).items()
@@ -290,7 +295,9 @@ PAGING = {
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS if labels["severity"] == "critical" else ["discord"],
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
         )
         for name, labels in EXPECTED_CHECKS.items()
     },
@@ -321,14 +328,34 @@ def route_tree() -> dict:
     return rendered_alertmanager()["route"]
 
 
-def test_the_discord_receiver_posts_the_mention_as_its_content():
+def discord_configs() -> dict[str, dict]:
+    """The Discord send of each receiver that has one, keyed by receiver name."""
+    return {
+        r["name"]: r["discord_configs"][0]
+        for r in rendered_alertmanager()["receivers"]
+        if "discord_configs" in r
+    }
+
+
+def test_the_discord_receivers_post_the_mention_as_their_content():
     # `homelab.mention`'s renders are held by scripts/validate/notification_renders.py. A mention
     # notifies only from `content`, which no render of the define can show.
-    [discord] = [
-        r for r in rendered_alertmanager()["receivers"] if r["name"] == "discord"
-    ]
-    [config] = discord["discord_configs"]
-    assert "homelab.mention" in config.get("content", "")
+    configs = discord_configs()
+    assert set(configs) == {"discord", "discord-warnings"}
+    for name, config in configs.items():
+        assert "homelab.mention" in config.get("content", ""), name
+
+
+def test_only_a_critical_posts_that_it_cleared():
+    configs = discord_configs()
+    posted = set()
+    for name, (labels, _) in PAGING.items():
+        for route in reached(route_tree(), labels):
+            if config := configs.get(route["receiver"]):
+                cleared = config["send_resolved"]
+                assert cleared == (labels["severity"] == "critical"), name
+                posted.add(cleared)
+    assert posted == {True, False}
 
 
 def _matches(matcher: str, labels: dict[str, str]) -> bool:
@@ -423,7 +450,7 @@ def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
         "unit": "homelab-builder.service",
     }
     assert not_blackholed({**failed, "paged_by": "homelab-alert"}) == []
-    assert not_blackholed(failed) == ["discord"]
+    assert not_blackholed(failed) == WARNING_RECEIVERS
 
 
 def test_a_paging_alert_expected_as_blackhole_is_flagged():
@@ -479,7 +506,7 @@ def test_rule_sets_names_every_host_check_rule():
     assert set(rule_sets("host-checks.yaml", shadow=True)) == {
         f"TextfileCollectorError/{host}" for host in hosts
     }
-    # A `warning` posts to Discord alone, the channel the six Kuma tiles notified.
+    # A `warning` posts to Discord alone.
     # Neither Pi schedules an AIDE scan.
     scans = {
         f"{alert}/{host}"
@@ -501,7 +528,7 @@ def test_rule_sets_names_every_host_check_rule():
         | scans
     )
     for key in scans:
-        assert PAGING[key][1] == ["discord"]
+        assert PAGING[key][1] == WARNING_RECEIVERS
 
 
 def test_loki_sets_name_every_m5_rule():
@@ -535,10 +562,10 @@ def test_loki_sets_name_every_m5_rule():
 
 
 def test_the_a7_log_rule_pages_to_discord_and_a_shadowed_one_does_not():
-    """WorkloadLogErrors replaced a warning tile, so it posts to Discord and does not mail. With
+    """WorkloadLogErrors is a warning, so it posts to Discord and does not mail. With
     `shadow` back, the walk ends on the blackhole, so the expected receivers no longer match."""
     labels, receivers = PAGING["WorkloadLogErrors"]
-    assert (labels["severity"], receivers) == ("warning", ["discord"])
+    assert (labels["severity"], receivers) == ("warning", WARNING_RECEIVERS)
     assert "WorkloadLogErrors" not in SHADOW
     shadowed = {**labels, "shadow": "true"}
     assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
@@ -590,7 +617,7 @@ def test_a_paging_route_without_the_mute_is_flagged():
     assert "matchers" not in catch_all, catch_all
     del catch_all["mute_time_intervals"]
     labels, _ = PAGING["warning"]
-    assert unmuted(labels, tree) == ["discord"]
+    assert unmuted(labels, tree) == WARNING_RECEIVERS
 
 
 def test_the_watchdog_reaching_an_unmuted_route_is_flagged():

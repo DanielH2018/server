@@ -33,7 +33,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages five local CFs, every Sonarr profile's sizes and the Anime profile's shape
 
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
@@ -68,17 +68,17 @@ not create.
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
   `Bad Dual Groups`, …). Configarr manages its size limits, as above, its qualities and
-  upgrade settings, below, and **only** four local CFs and their scores:
+  upgrade settings, below, and **only** five local CFs and their scores:
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
-  0), `Trusted Anime Groups` (+200), `Anime English-Sub Groups` (+300) and
-  `Anime Multi-Sub / Dual-Audio (title)` (+100).
+  0), `Raw TV Recordings` (-10000, rejected the same way), `Trusted Anime Groups` (+200),
+  `Anime English-Sub Groups` (+300) and `Anime Multi-Sub / Dual-Audio (title)` (+100).
   `docs/services/media/configarr-anime-profile.md` has the match and effect of each.
 
-  The two English-sub CFs are **positive-only** by design: with `minFormatScore=0` a negative
-  score would reject a subs-less release outright, breaking the intended "grab raw when it's the
-  only option, then let Bazarr/Whisper add subs" fallback. Of the profile's custom formats,
-  Configarr reconciles the four local CFs above and nothing else — the 52 bespoke CFs and
-  their scores are untouched.
+  **Raw TV recordings are rejected** (operator, 2026-12-25): an episode that exists only raw
+  waits for a subtitled release. The two English-sub CFs stay **positive-only**, because an
+  unlisted group can still ship English subs. Of the profile's custom formats, Configarr
+  reconciles the five local CFs above and nothing else — the 52 bespoke CFs and their scores are
+  untouched.
 
   **Configarr owns the profile's shape through its `quality_profiles` entry.** Configarr
   drops a profile entry that lacks `qualities` or `upgrade`, so the entry restates the
@@ -122,6 +122,16 @@ reputation**.
 
 **HISTORY —** A `[NTRX] … (BD Remux 1080p AVC …)` grab shipped a long-GOP HEVC
 x265 re-encode instead, which made Jellyfin buffer and seek slowly.
+
+`Raw TV Recordings` reads the title instead, because a raw capture states what it is:
+`(AT-X 1440x1080 MPEG2 AAC)`. The bespoke `Anime Profile 1_1_1` matches the channel name, so
+such a capture scored 100 and cleared the profile's floor of 0.
+
+- **It matches a title, not a group.** A broadcast channel or `MPEG2` beside a `WIDTHxHEIGHT`
+  marks a capture, and a subtitle tag (`MultiSub`, `Eng Sub`, `VOSTFR`) exempts it. A raw
+  capture whose title has neither shape is not caught: add its channel to the list.
+- **It leaves raw web releases alone**, such as `(ABEMA 1920x1080 …)` or
+  `(WEB-DL 1280x720 …)`. The ruling covers TV recordings only.
 
 ## How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
 

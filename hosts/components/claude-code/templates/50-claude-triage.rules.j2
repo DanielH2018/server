@@ -8,8 +8,8 @@
 // no new identity: it lets the agent's own timer or a drill start a hardened, capped unit
 // rather than a bare session. The page is claude-triage-report-alert@<episode>:<state>.service,
 // which holds the root-only Discord webhook. The episode id and the states are the shapes
-// files/claude_triage_run.py accepts (EPISODE_ID, STATES), so the most a session can post is a
-// page in that fixed shape.
+// files/claude_triage_run.py accepts (EPISODE_ID, STATES), so a start names one run's page. That
+// page quotes the run record's cause and fix, and takes its link from the root-owned config.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") {
         return undefined;
