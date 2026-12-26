@@ -63,9 +63,10 @@ def deployment(ctx: Context) -> Manifest:
         "ports": [{"containerPort": port}],
         # FOWNER is required: the entrypoint chmods the claim's lost+found after its chown
         # pass, and without FOWNER that fails EPERM and `set -e` kills the container with
-        # nothing logged.
+        # nothing logged. KILL lets root's tini pass the stop signal to CouchDB: without it tini
+        # exits on the refusal, and CouchDB dies with it.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"],
+            add=["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "KILL"],
         ),
         "env": [
             {"name": "COUCHDB_USER", "value": "admin"},

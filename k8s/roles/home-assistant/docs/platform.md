@@ -146,8 +146,8 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
     rollout.
   - **Inferred.** s6 runs as root and HA runs as `puid`, and without the `KILL` capability root
     cannot signal another user's process. The container dropped `KILL` in every measurement above,
-    the Docker one included. Nobody has seen the refusal in this container. Pi-hole lacks `KILL`
-    too, and its log shows `Operation not permitted`.
+    the Docker one included. Nobody has seen the refusal in this container. Pi-hole had
+    the same fault, and its log showed `Operation not permitted`.
   - **Not yet known.** `builder.py:deployment` adds `KILL` (operator, 2026-12-23), and the second
     restart after that deploy decides it. The first restart still stops a pod that has no `KILL`. If
     the second start logs the line again, reopen #13209 with the log lines.

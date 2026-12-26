@@ -177,13 +177,12 @@ def _added_capabilities(container: dict) -> list[str]:
     return (context.get("capabilities") or {}).get("add") or []
 
 
-def _root_init_containers(role: str, tpl: str, doc: dict):
-    """The containers that start as root and drop to `PUID`, native sidecars included."""
+def _user_switching_containers(role: str, tpl: str, doc: dict):
+    """The containers that may switch user, native sidecars included."""
     for _name, pod in pod_specs(role, tpl, doc):
         for key in ("initContainers", "containers"):
             for container in pod.get(key) or []:
-                env = {entry["name"] for entry in container.get("env") or []}
-                if "PUID" in env and "SETUID" in _added_capabilities(container):
+                if "SETUID" in _added_capabilities(container):
                     yield f"{role}/{container['name']}", container
 
 
@@ -191,8 +190,8 @@ def _cannot_signal_offence(role: str, container: dict) -> str | None:
     if "KILL" in _added_capabilities(container):
         return None
     return (
-        "adds SETUID without KILL, so its root init cannot stop the app it runs as PUID. Add "
-        "KILL, or add an `allow` entry giving the reason"
+        "adds SETUID without KILL, so its root process cannot stop an app it runs as another "
+        "user. Add KILL, or add an `allow` entry giving the reason"
     )
 
 
@@ -204,11 +203,12 @@ SECURITY_PROPERTIES = (
     Property(
         name="root-can-signal-the-user-it-drops-to",
         reason=(
-            "A LinuxServer image runs s6 as root and the app as PUID. Root needs KILL to signal "
-            "another user, so without it the stop signal never reaches the app: the pod runs "
-            "out its whole grace and is killed with its database open."
+            "Many images run an init as root and the app as another user. Root needs KILL to "
+            "signal another user, so without it the stop signal never reaches the app: the pod "
+            "runs out its whole grace, or the init exits early, and the app is killed with its "
+            "database open."
         ),
-        select=_root_init_containers,
+        select=_user_switching_containers,
         offence=_cannot_signal_offence,
         red=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID")),
         green=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID", "KILL")),
@@ -219,6 +219,8 @@ SECURITY_PROPERTIES = (
                 "home-assistant/home-assistant",
                 "jellyfin/jellyfin",
                 "lidarr/lidarr",
+                "livesync/couchdb",
+                "pihole/pihole",
                 "prowlarr/prowlarr",
                 "qbittorrent/qbittorrent",
                 "radarr/radarr",
@@ -227,6 +229,15 @@ SECURITY_PROPERTIES = (
             }
         ),
         allow={
+            "crowdsec/crowdsec": (
+                "the engine is PID 1 and stays root; only a notification plugin drops to nobody"
+            ),
+            "freshrss/nginx": (
+                "the nginx master stops its workers over a socket, and they exit 0 without KILL"
+            ),
+            "pihole/unbound": (
+                "unbound is PID 1 and drops its own uid, so it gets the signal itself"
+            ),
             "homepage/homepage": (
                 "the entrypoint execs su-exec, so the app is PID 1 and gets the signal itself"
             ),
