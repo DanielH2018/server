@@ -421,8 +421,9 @@ async function pollConsole(){if(!consoleGame)return;const old=document.getElemen
 // queue read. A read older than three refreshes says so, because a stalled poll otherwise looks like a quiet queue.
 const BUSY_S=10,IDLE_S=60;
 // Whether the page asks only once every IDLE_S: no landing runs or waits, or the person is signed out.
-// A queue that was not read is not idle.
-const idle=b=>signedOut||!!b&&!b.landings_unavailable&&!b.landings_lagging&&!b.landings.some(l=>l.alive!==false)&&!b.runs.some(r=>r.kind==='land');
+// A queue that was not read is not idle, and queueLost says the latest read of it failed.
+let queueLost=false;
+const idle=b=>signedOut||!queueLost&&!!b&&!b.landings_unavailable&&!b.landings_lagging&&!b.landings.some(l=>l.alive!==false)&&!b.runs.some(r=>r.kind==='land');
 const since=s=>s<90?`${Math.round(s)}s`:dur(s);
 function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading the queue</span>';
   const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci,stale=3*(idle(b)?IDLE_S:BUSY_S);
@@ -436,7 +437,7 @@ let readAt=null,statusShown='';
 function renderStatus(){const h=statusLine(lastInflight,chgOk?lastChanges:null,readAt==null?null:Date.now()/1000-readAt);
   if(h!==statusShown){statusShown=h;document.getElementById('status').innerHTML=h;}}
 let askedAt=0;
-function refresh(){askedAt=Date.now();panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{pollLog();finRead=false;return panel('landings','/api/landings',landings);}).then(()=>{if(!finRead)document.getElementById('finCount').innerHTML='<span class="unavail">not read</span>';});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
+function refresh(){askedAt=Date.now();let read=false;panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{read=true;readAt=Date.now()/1000;return inflight(b);}).then(()=>{queueLost=!read;pollLog();finRead=false;return panel('landings','/api/landings',landings);}).then(()=>{if(!finRead)document.getElementById('finCount').innerHTML='<span class="unavail">not read</span>';});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
 [...folded].filter(isSection).forEach(showSection);
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();

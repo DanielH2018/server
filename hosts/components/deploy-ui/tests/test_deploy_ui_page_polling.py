@@ -72,6 +72,35 @@ def test_an_unread_queue_is_not_taken_for_an_idle_one_is_flagged():
     assert [_asked(body)["inflight"] for body in unread] == [6, 6, 6]
 
 
+@pytest.mark.parametrize(
+    ("answer", "asked"), [("down", 6), ("502", 6), ("ok", 6), ("redirect", 1)]
+)
+def test_an_idle_page_that_loses_its_queue_read_asks_every_tick_is_flagged(
+    answer, asked
+):
+    """`ok` answers `unavailable`, the daemon's own word for a read that failed."""
+    count = _run_page(
+        "let asked = 0, clock = Date.now(); Date.now = () => clock;"
+        f" inflight({json.dumps(_queue([]))});"
+        " globalThis.fetch = path => { if (path === '/api/inflight') asked++;"
+        f" return ANSWER[{json.dumps(answer)}](); }};"
+        " refresh(); await settle(); asked = 0;"
+        " for (let i = 0; i < 6; i++) { clock += 10000; timers[10000](); await settle(); }"
+        " return asked;"
+    )
+    assert count == asked
+
+
+def test_a_queue_read_that_returns_idle_again_slows_the_page_is_clean():
+    slow = _run_page(
+        f"const body = {json.dumps(_queue([]))}; inflight(body);"
+        " globalThis.fetch = ANSWER.down; refresh(); await settle(); const lost = idle(body);"
+        " globalThis.fetch = http(200, JSON.stringify(body)); refresh(); await settle();"
+        " return [lost, idle(body)];"
+    )
+    assert slow == [False, True]
+
+
 def test_an_idle_strip_reads_stale_only_after_three_missed_minutes_is_clean():
     strips = page_eval(
         f"[70, 179, 180].map(age => statusLine({json.dumps(_queue([]))}, null, age))"
