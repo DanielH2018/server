@@ -1987,7 +1987,8 @@ Kustomization holds one Job, `soak-<spec digest8>`, in `flux-system`, which runs
 from. The Job's exit is the `flux/soak` status.
 
 - **No `dependsOn`.** The Job waits at run time until every Kustomization R changed reads
-  Ready with `lastAppliedOriginRevision` at R. A suspended tag is outside its scope, and the
+  Ready with `lastAppliedOriginRevision` at R, less the dependents that were failing before R
+  (*A fault older than R*). A suspended tag is outside its scope, and the
   Kustomization's `homelab/suspended-deps` annotation names the suspended tag's
   Kustomizations. Each poll of that wait re-reads `homelab`, and the Job exits 1 once it
   no longer holds R, as after a reset (#5704). `kustomize-controller` runs one worker more than the rollout width, because
@@ -2033,12 +2034,20 @@ from. The Job's exit is the `flux/soak` status.
   says why the soak cannot tell the two crashes apart. A DaemonSet's or StatefulSet's container
   always fails, because the Job may not read a ControllerRevision (`soak_prior.py`).
 
-  Two faults that start outside R's change to a workload still fail R:
+  The third kind is a dependent that was failing before R and still does not read Ready. Once only dependents are pending, the
+  Job reads each one's last report of Ready True or False, and skips Unknown, which a running
+  health check reports. It stops waiting for a dependent whose report read False both at T0 and
+  when `homelab` last held `last-good`'s artifact. The second reading keeps a failure that a
+  failed or superseded promotion introduced from passing under the next one
+  (`soak_prior.py:failing_before`). `verify` excuses a dependent on its own record
+  (*Verification*).
+
+  Two faults that look older than R still fail it:
     - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
       through a dependency that it changed first.
-    - **A loop that keeps the workload's Kustomization from reading Ready at R.** The Job fails at
-      its Ready deadline before it judges any pod. Excusing the loop there would not pass R,
-      because `verify` expects `flux/<name>` for every changed name (*Verification*).
+    - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
+      fails at its Ready deadline before it judges any pod, whatever the Kustomization read before
+      R. `verify` never excuses such a name either.
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R

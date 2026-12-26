@@ -8,7 +8,7 @@ property tests run under the profile `tests/hypothesis_profiles.py` loads.
 from hypothesis import given
 from hypothesis import strategies as st
 
-from _soak_world import ARTIFACT, SCRAPE, T0, World
+from _soak_world import LAST_GOOD, SCRAPE, T0, World
 from soak_prior import has_passed
 
 GAP = 2 * SCRAPE
@@ -26,10 +26,10 @@ def test_a_pass_is_seen_only_after_the_replicaset_and_whenever_reports_show_it(
     seen = T0 - moved + late
     world.last_good_stores = {
         OTHER: [at for at in reports if at < seen],
-        ARTIFACT: [at for at in reports if at >= seen],
+        LAST_GOOD: [at for at in reports if at >= seen],
     }
-    passed = has_passed(world.reads(), T0 - created, T0, ARTIFACT, GAP)
+    passed = has_passed(world.reads(), T0 - created, T0, LAST_GOOD, GAP)
     if passed:
         assert moved < created
-    if min(created - GAP, oldest) - (moved - late) > SCRAPE:
+    if min(created - GAP, oldest) - max(moved - late, 0) > SCRAPE:
         assert passed

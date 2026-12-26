@@ -11,7 +11,7 @@ import copy
 
 import pytest
 
-from _soak_world import ARTIFACT, SCRAPE, T0, World, iso, pod, restart, run
+from _soak_world import LAST_GOOD, SCRAPE, T0, World, iso, pod, restart, run
 
 NEW, OLD = "authelia-1-rs", "authelia-1-old"
 RESTARTED = "container authelia/authelia-1/app restarted after its first Ready"
@@ -93,14 +93,14 @@ def _old_template_gone(world):
 
 
 def _never_passed(world):
-    world.last_good_stores = {ARTIFACT: [T0 - 3600]}
+    world.last_good_stores = {LAST_GOOD: [T0 - 3600]}
 
 
 def _reported_after_the_old_replicaset(world):
     """`last-good` moved to the base just before the ReplicaSet, and its report came after."""
     world.last_good_stores = {
         "last-good@sha256:" + "1" * 64: [T0 - 7200 + SCRAPE],
-        ARTIFACT: [T0 - 7200 + 2 * SCRAPE],
+        LAST_GOOD: [T0 - 7200 + 2 * SCRAPE],
     }
 
 

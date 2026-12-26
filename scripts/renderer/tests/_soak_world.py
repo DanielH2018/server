@@ -30,6 +30,9 @@ STORES = re.escape(
 )
 # The `prod@sha256:` revision of `homelab`'s artifact, which names no commit.
 ARTIFACT = "prod@sha256:" + "0" * 64
+# The base's artifact, as `last-good` names it and as `homelab` named it.
+LAST_GOOD = "last-good@sha256:" + "2" * 64
+BASE_ARTIFACT = "prod@sha256:" + "2" * 64
 T0 = 1_800_000_000.0
 SCRAPE = 30
 SERVICES = {
@@ -61,6 +64,7 @@ def source(
     data: bytes,
     verified: bool = True,
     updated: float = T0,
+    artifact: str = ARTIFACT,
 ) -> dict:
     """The OCIRepository `name` at `revision`, with no artifact at all when it is None."""
     obj = {
@@ -72,7 +76,7 @@ def source(
                 {"type": "SourceVerified", "status": str(verified)},
             ],
             "artifact": {
-                "revision": ARTIFACT,
+                "revision": artifact,
                 "metadata": {flux_soak.ORIGIN_KEY: f"master@sha1:{revision}"},
                 "lastUpdateTime": iso(updated),
                 "url": f"http://source-controller/{name}.tar.gz",
@@ -179,6 +183,8 @@ class World:
         self.replicaset_lists = {}
         # kube-state-metrics' reports of `last-good`'s artifact, each revision mapped to its times.
         self.last_good_stores = {"last-good@sha256:" + "1" * 64: [T0 - 3600]}
+        # kube-state-metrics' reports of each Kustomization's readiness, as (time, `ready`).
+        self.readiness: dict[str, list[tuple[float, str]]] = {}
         self.prometheus_started = T0 - 86400
         self.now = T0 + 100
         self.sleeps = []
@@ -193,7 +199,13 @@ class World:
         }
         return [
             source("homelab", self.homelab_revision, new, updated=self.homelab_updated),
-            source("last-good", self.base_revision, old, self.base_verified),
+            source(
+                "last-good",
+                self.base_revision,
+                old,
+                self.base_verified,
+                artifact=LAST_GOOD,
+            ),
         ]
 
     def _pods(self):
@@ -252,9 +264,25 @@ class World:
             return [
                 {
                     "metric": {**labels, "revision": revision},
-                    "values": [[at, "1"] for at in times],
+                    "values": [[t, "1"] for t in times if at is None or t <= at],
                 }
                 for revision, times in self.stores.items()
+            ]
+        if promql.startswith('gotk_resource_info{customresource_kind="Kustomization"'):
+            selected = re.search(r'name=~"(.*?)",ready!="Unknown"}\[(\d+)s\]$', promql)
+            assert selected and at is not None
+            return [
+                {
+                    "metric": {"name": name, "ready": ready},
+                    "values": [
+                        [t, "1"]
+                        for t, state in reports
+                        if state == ready and at - int(selected[2]) < t <= at
+                    ],
+                }
+                for name, reports in self.readiness.items()
+                if name in selected[1].split("|")
+                for ready in ("True", "False")
             ]
         if promql.startswith("homelab:pod_service:info"):
             return [

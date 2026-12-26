@@ -14,7 +14,9 @@ notification-controller posts as `flux/soak`. In order, it:
    verifies both artifacts' cosign signatures against the `promote` workflow's identity, so this
    script verifies none. An unverified, unread or malformed file widens the scope to the fleet;
 3. waits until every Kustomization in the set reads Ready with `lastAppliedOriginRevision`
-   naming R, and fails naming each one still pending at the deadline.
+   naming R, and fails naming each one still pending at the deadline. Once only dependents are
+   pending, it stops waiting for each one that was failing before R (`soak_prior.py`) and prints
+   it as advisory. A dependent is in the set through its `dependsOn` chain alone.
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
@@ -67,7 +69,7 @@ from soak_pods import (
     samples_by_pod,
     sidecar_names,
 )
-from soak_prior import prior_loop
+from soak_prior import failing_before, prior_loop
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
 from soak_stores import FLUX_NAMESPACE, first_store, stored_after, stores
 from tag_kinds import split_kind  # pyright: ignore[reportMissingImports]
@@ -157,7 +159,17 @@ class Artifact:
 
 @dataclass(frozen=True)
 class Scope:
+    """What R changed.
+
+    Attributes:
+        kustomizations: the changed set, less the soak itself.
+        dependents: those of `kustomizations` that R changed only through their `dependsOn` chain.
+        services: the flux-owned services `kustomizations` belong to.
+        widened: why the scope is the whole fleet, or "".
+    """
+
     kustomizations: frozenset[str]
+    dependents: frozenset[str]
     services: frozenset[str]
     widened: str = ""
 
@@ -262,7 +274,7 @@ def scope_of(inputs: Inputs, digests: tuple, kustomizations: list) -> Scope:
     changed = changed_set(new, old, depends_on, suspended)
     names = changed.names - {SOAK}
     services = {split_kind(name)[0] for name in names} & set(inputs.services)
-    return Scope(frozenset(names), frozenset(services), unread)
+    return Scope(frozenset(names), names - changed.direct, frozenset(services), unread)
 
 
 def pending(kustomizations: list, names: Iterable[str], revision: str) -> list[str]:
@@ -311,25 +323,46 @@ def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
     return min([*stamps, *(at for at in found if at is not None)])
 
 
-def await_ready(reads: Reads, inputs: Inputs, digests: tuple, deadline: float) -> Scope:
-    """The settled scope, once it and the root all read Ready at R.
+def await_ready(
+    reads: Reads,
+    inputs: Inputs,
+    digests: tuple,
+    deadline: float,
+    failing: Callable[[Collection[str]], frozenset[str]],
+) -> tuple[Scope, list[str]]:
+    """The settled scope, once it and the root all read Ready at R, less the excused names.
+
+    The second value lists the excused: each dependent that does not read Ready at R and was
+    failing before R. `promote.py verify` excuses a dependent on the same terms, and neither
+    excuses a name whose own footprint R moved.
 
     `digests.json` keys no reserved-suffix name, so the live list decides those. It holds a
     name R removes until the root prunes it and lacks a name R adds until the root applies
     it, so a scope is final only once the root reads Ready at R.
 
+    Args:
+        failing: those of the names it is given that were failing before R. It is called at most
+            once, when only dependents are pending.
+
     Raises:
         SoakError: the deadline passed, or `homelab` stopped holding R.
     """
     logged: list[str] = []
+    prior: frozenset[str] | None = None
     while True:
         kustomizations = retry_transient(
             reads, deadline, lambda: reads.api(KUSTOMIZATIONS)["items"]
         )
         scope = scope_of(inputs, digests, kustomizations)
         left = pending(kustomizations, scope.kustomizations | {ROOT}, inputs.revision)
+        excused: list[str] = []
+        if left and scope.dependents.issuperset(left):
+            if prior is None:
+                prior = failing(left)
+            excused = [name for name in left if name in prior]
+            left = [name for name in left if name not in prior]
         if not left:
-            return scope
+            return scope, excused
         if reads.clock() >= deadline:
             raise SoakError(
                 f"Kustomizations not Ready at R by the deadline: {', '.join(left)}"
@@ -638,9 +671,24 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     )
     if scope.widened:
         print(f"soak: scope widened to the fleet: {scope.widened}", file=sys.stderr)
+    # A widened scope means `last-good` or R could not be compared, so it vouches for nothing.
+    base = (
+        "" if scope.widened else sources[BASE_SOURCE]["status"]["artifact"]["revision"]
+    )
+
+    def failing(names: Collection[str]) -> frozenset[str]:
+        t0 = bound_t0(reads, inputs, artifact)
+        return retry_transient(
+            reads, deadline, lambda: failing_before(reads, names, t0, base)
+        )
+
     verdict = Verdict()
     if scope.services:
-        scope = await_ready(reads, inputs, digests, deadline)
+        scope, excused = await_ready(reads, inputs, digests, deadline, failing)
+        verdict.advisories.update(
+            (f"Kustomization {name} is not Ready, and was failing before R", None)
+            for name in excused
+        )
     if not scope.services:
         print("soak: R changes no service; nothing to judge")
         return verdict
@@ -662,11 +710,6 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     if until > reads.clock():
         reads.sleep(until - reads.clock())
     verdict.judged = sorted(scope.services)
-
-    # A widened scope means `last-good` or R could not be compared, so it vouches for nothing.
-    base = (
-        "" if scope.widened else sources[BASE_SOURCE]["status"]["artifact"]["revision"]
-    )
 
     def read_alerts() -> list[Alert]:
         def read() -> list[Alert]:

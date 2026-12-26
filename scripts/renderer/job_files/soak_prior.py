@@ -1,16 +1,19 @@
-"""Whether a container that restarted in a pod R created was crash-looping before R, unchanged by R.
+"""Which faults predate R, so the soak does not blame R for them.
 
-`flux_soak.judge_pods` asks this of each restart it would fail. Only a Deployment's container can
-be answered for: the soak reads the old pod template from its ReplicaSet, and its RBAC reads no
-ControllerRevision. `flux_soak.py` imports it, and the soak ConfigMap carries it beside that script.
+`prior_loop` answers for a container that restarted in a pod R created, and `flux_soak.judge_pods`
+asks it of each restart it would fail. Only a Deployment's container can be answered for: the soak
+reads the old pod template from its ReplicaSet, and its RBAC reads no ControllerRevision.
+`failing_before` answers for a Kustomization that does not read Ready at R. `flux_soak.py` imports
+both, and the soak ConfigMap carries this module beside that script.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
+from k8s_conditions import ConditionStatus  # pyright: ignore[reportMissingImports]  # the Job stages it beside this file
 from soak_pods import WorkloadPod, controller_of
 from soak_reads import Reads, parse_time
-from soak_stores import stores
+from soak_stores import FLUX_NAMESPACE, stores
 
 # Containers seen in back-off, each with its pod's controller. kubelet resets a back-off once the
 # container runs for 10 minutes, so 11 minutes reach the last back-off of a loop and no older one.
@@ -20,6 +23,12 @@ LOOPS = (
     "max by (namespace, pod, owner_name) "
     '(last_over_time(kube_pod_owner{owner_is_controller="true"}[11m]))'
 )
+
+# How far back a Kustomization's last settled report may lie. It reads Unknown while its health
+# checks run, so this must exceed the longest `timeout` of any but the soak's.
+SETTLED_REACH_SECONDS = 10800
+# How long before T0 `homelab` may have left the base, when no revision since has passed.
+BASE_REACH_SECONDS = 86400
 
 
 class Prior(NamedTuple):
@@ -143,3 +152,49 @@ def prior_loop(
         else:
             return Prior(True, f"{name} was crash-looping before R")
     return Prior(False, whys[0])
+
+
+def _settled_failing(reads: Reads, names: Collection[str], at: float) -> frozenset[str]:
+    """Those of `names` whose last report at `at` that read Ready True or False read False."""
+    series = reads.query(
+        'gotk_resource_info{customresource_kind="Kustomization",'
+        f'exported_namespace="{FLUX_NAMESPACE}",name=~"{"|".join(sorted(names))}",'
+        f'ready!="{ConditionStatus.UNKNOWN}"}}[{SETTLED_REACH_SECONDS}s]',
+        at,
+    )
+    last: dict[str, tuple[float, str]] = {}
+    for s in series:
+        name, ready = s["metric"]["name"], s["metric"].get("ready", "")
+        for stamp, _ in s["values"]:
+            last[name] = max(last.get(name, (0.0, "")), (float(stamp), ready))
+    return frozenset(
+        name for name, (_, ready) in last.items() if ready == ConditionStatus.FALSE
+    )
+
+
+def failing_before(
+    reads: Reads, names: Collection[str], t0: float, base: str
+) -> frozenset[str]:
+    """The Kustomizations of `names` that were failing at `t0` and when `homelab` last held `base`.
+
+    The second instant leaves out a failure that a revision which never passed introduced.
+
+    Args:
+        base: the artifact revision `last-good` held when the soak started.
+
+    Raises:
+        SoakError: a read failed, a TransientError when a retry may succeed.
+    """
+    # `prod` and `last-good` name one artifact by the same digest, each behind its own tag.
+    digest = base.partition("@")[2]
+    held = [
+        float(at)
+        for s in reads.query(f"{stores('homelab')}[{BASE_REACH_SECONDS}s]", t0)
+        if s["metric"].get("revision", "").partition("@")[2] == digest
+        for at, _ in s["values"]
+    ]
+    if not held:
+        return frozenset()
+    return _settled_failing(reads, names, t0) & _settled_failing(
+        reads, names, max(held)
+    )
