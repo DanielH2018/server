@@ -17,7 +17,7 @@ from dataclasses import replace
 import pytest
 
 from deploy_tools import forge
-from deploy_tools.changed_set import changed_set
+from deploy_tools.changed_set import UNCLASSIFIED, changed_set
 from deploy_tools.promote_lib import wait as promote_wait
 from deploy_tools.promote_lib import wait_reads
 from deploy_tools import flux_host
@@ -170,6 +170,54 @@ def test_a_suspended_tag_outside_the_prs_services_does_not_end_the_wait():
     entry = {"own": "own-x", "footprint": "x", "suspended": True}
     sim = Sim(published={M: {"texbrain": entry}, P: {"texbrain": entry}})
     assert sim.wait(services=("bento-pdf",)).verdict == "settled"
+
+
+_BEFORE = digests(sonarr="1", texbrain="1")
+_AT_M = digests(sonarr="2", texbrain="2")
+_WITHOUT_TEXBRAIN = digests(sonarr="2")
+
+
+def _without_texbrain(applied: object, at_m: object = _AT_M) -> Sim:
+    """M changes sonarr and texbrain; D, whose `digests.json` is `applied`, runs sonarr alone."""
+    return Sim(polls=[at(D, "sonarr")], published={P: _BEFORE, M: at_m, D: applied})
+
+
+def test_a_service_the_applied_bundle_no_longer_lists_is_not_waited_on():
+    # fact: docs/deploy/landing/landing.md#Which landings wait on promotion
+    sim = _without_texbrain(_WITHOUT_TEXBRAIN)
+    result = sim.wait(services=("sonarr", "texbrain"))
+    assert (result.verdict, result.revision, sim.sleeps) == ("settled", D, 0)
+    assert (result.tags, result.moved) == (("sonarr",), ("sonarr",))
+    assert "2 Kustomizations" in result.detail and "texbrain" in result.detail
+
+
+def test_a_removed_service_is_not_waited_on_when_the_set_widened():
+    unclassified = {**_AT_M, UNCLASSIFIED: {"own": "x", "footprint": "x"}}
+    result = _without_texbrain(_WITHOUT_TEXBRAIN, at_m=unclassified).wait(services=())
+    assert result.verdict == "settled" and result.widened
+    assert result.tags == ("sonarr",)
+
+
+def test_a_removed_service_waits_for_a_promotion_to_cover_the_merge():
+    sim = _without_texbrain(_WITHOUT_TEXBRAIN)
+    sim.polls = [at(P, "sonarr"), at(D, "sonarr")]
+    assert (sim.wait(services=()).verdict, sim.sleeps) == ("settled", 1)
+
+
+@pytest.mark.parametrize(
+    "applied",
+    [
+        _AT_M,
+        None,
+        forge.ForgeError("ghcr timed out"),
+        {"sonarr": "not an object"},
+    ],
+    ids=["listed", "unpublished", "unreadable", "malformed"],
+)
+def test_an_absent_service_stays_pending_unless_the_applied_bundle_omits_it(applied):
+    result = _without_texbrain(applied).wait(services=())
+    assert (result.verdict, result.cause) == ("gave-up", "promote-timeout")
+    assert result.tags == ("sonarr", "texbrain")
 
 
 def test_no_promotion_within_the_timeout_gives_up():

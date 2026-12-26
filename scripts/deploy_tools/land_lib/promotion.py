@@ -153,8 +153,9 @@ def changed_set_line(tags: Sequence[str], named: list[str], widened: bool) -> st
 def wait_on_promotion(ln: Landing) -> None:
     """Wait until a promotion covers the merge commit; return on `settled`, else end the landing.
 
-    The changed set's tags join `flux_tags`, so the health gate and the ledger read what the
-    promotion applied rather than what the PR's paths named.
+    `flux_tags` becomes `WaitResult.tags`, so the health gate and the ledger read what the
+    promotion applied rather than what the PR's paths named. A tag the applied bundle no longer
+    lists is gone from it, one `--tags` named included.
     """
     pr, sha = ln.opts.pr, ln.merge_sha
     named = f" ({','.join(ln.flux_tags)})" if ln.flux_tags else ""
@@ -171,7 +172,7 @@ def wait_on_promotion(ln: Landing) -> None:
         ln.give_up_slot,
         ln.transitions.counter(KUSTOMIZATIONS),
     )
-    ln.flux_tags += [t for t in _flux_owned(ln, result.tags) if t not in ln.flux_tags]
+    ln.flux_tags = _flux_owned(ln, result.tags)
     ln.moved_tags, ln.widened = list(result.moved), result.widened
     # Before any `finish` below, so a failed landing's ledger line names the changed set.
     ln.ledger.tags_label = ",".join(ln.flux_tags)

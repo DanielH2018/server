@@ -197,7 +197,10 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         "--since", default="", help="pre-merge SHA, for the truncated-list fallback"
     )
     parser.add_argument(
-        "--tags", default="", help="skip derivation; comma-separated deploy tags"
+        "--tags",
+        default="",
+        help="comma-separated deploy tags to gate beside the promotion's changed set, in "
+        "place of the tags the PR's paths derive",
     )
     parser.add_argument(
         "--ci-timeout",

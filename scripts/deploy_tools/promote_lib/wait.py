@@ -11,6 +11,11 @@ the operator's view.
   is missing or unreadable widens the set to every name. `sha-<M>` is usually not published
   yet when the wait starts, so until it is, the set is every name and the read repeats each
   poll.
+- It leaves out an expected name the cluster lacks once `homelab` has settled on R and R's own
+  `digests.json` does not list the name: a commit after M removed that service, so its
+  Kustomization never returns. A name R lists and the cluster lacks stays pending, as does every
+  absent name while R's file is missing, unreadable or malformed. A removed tag leaves
+  `WaitResult.tags` too, so the gate never asks about it.
 - The deploy tags of that changed set, joined with `--services`, are the PR's tags: the
   annotation names them, and `WaitResult.tags` hands them to the landing's health gate.
   `land.sh` derives no k8s tag from paths since D6.12, so the changed set alone names them.
@@ -97,6 +102,7 @@ from deploy_tools.changed_set import (
     SOAK,
     ChangedSet,
     changed_set,
+    footprints,
     suspended_changed,
     suspended_tags,
 )
@@ -169,7 +175,7 @@ class WaitReads:
     """Every fact `land_wait` reads, one callable each.
 
     A read raises one of READ_ERRORS when it fails. `land_wait` keeps waiting on any such
-    failure, except a failed digests read, which widens the set.
+    failure, except a failed digests read of M or its ancestor, which widens the set.
 
     Attributes:
         hold: DEPLOY_HOLD's value, or None when the variable does not exist.
@@ -226,7 +232,8 @@ class WaitResult:
         widened: why the set was every name, or "" when the digests decided it.
         suspended: the PR's tags suspended at M, which the wait left out.
         tags: the PR's tags, `services` joined with the changed set's own (`changed_tags`),
-            as the last poll read them. Every flux-owned tag when the set widened.
+            as the last poll read them, less any the applied bundle no longer lists. Every
+            flux-owned tag when the set widened.
         moved: the tags of the changed set whose own render moved, beside `settled`. A tag of
             `tags` outside it, `services` aside, joined through a `dependsOn` chain. Empty when
             the set widened, because then no digest says what moved.
@@ -342,6 +349,9 @@ class _Expected:
         self._new: object | None = None
         self._old: object | None = None
         self._why = f"sha-{merge} is not published yet"
+        # The last R whose `digests.json` was read, and the names it lists.
+        self._applied = ""
+        self._listed: frozenset[str] = frozenset()
 
     def _read(self) -> None:
         try:
@@ -370,6 +380,28 @@ class _Expected:
         """The tags of `services` suspended at M, less any M changed while suspended."""
         raced = suspended_changed(self._old, self._new)
         return sorted(suspended_tags(self._new) & set(services) - set(raced))
+
+    def removed(self, revision: str, absent: set[str]) -> tuple[set[str], str]:
+        """The names of `absent` that R's bundle does not list, and a note on a failed read.
+
+        Args:
+            revision: R, the commit `homelab` settled on, or "" before it has.
+            absent: the expected names the cluster does not list.
+        """
+        if not revision or not absent:
+            return set(), ""
+        if revision != self._applied:
+            try:
+                listed = footprints(self._reads.digests(revision))
+            except READ_ERRORS as err:
+                return set(), f"; {revision[:8]}'s {DIGESTS_FILE}: {err}"
+            if listed is None:
+                return (
+                    set(),
+                    f"; {revision[:8]}'s {DIGESTS_FILE} is missing or malformed",
+                )
+            self._applied, self._listed = revision, frozenset(listed)
+        return absent - self._listed, ""
 
     def changes(self, items: list[dict]) -> ChangedSet:
         """The changed set against the Kustomizations `items` lists, `ROOT` excluded."""
@@ -490,6 +522,11 @@ def land_wait(
                 n for n in cs.names if split_kind(n)[0] not in paused and n != SOAK
             } | {ROOT}
             pending, revision = _pending(reads, merge, items, names)
+            absent = names - {_name(item) for item in items}
+            removed, unread = expected.removed(revision, absent)
+            names -= removed
+            pending = [(name, why) for name, why in pending if name not in removed]
+            tags = [tag for tag in tags if tag not in removed]
             on_ready(len(names) - len(pending), len(names))
             waiting = grouped(pending, noun="Kustomization")
             if SOAK in cs.names:
@@ -519,16 +556,23 @@ def land_wait(
                 # A PR that moved no bundle tag deployed nothing, so it marks no dashboard.
                 if tags:
                     annotate_promotion(reads.annotate, tags, revision)
+                gone = (
+                    f"; its bundle no longer lists {', '.join(sorted(removed))}"
+                    if removed
+                    else ""
+                )
                 return WaitResult(
                     WaitVerdict.SETTLED,
-                    detail=f"{len(names)} Kustomizations applied {revision[:8]}",
+                    detail=f"{len(names)} Kustomizations applied {revision[:8]}{gone}",
                     revision=revision,
                     widened=widened,
                     suspended=tuple(paused),
                     tags=tuple(tags),
-                    moved=() if cs.widened else tuple(sorted(changed_tags(cs.direct))),
+                    moved=()
+                    if cs.widened
+                    else tuple(sorted(changed_tags(cs.direct - removed))),
                 )
-            line = f"waiting on {waiting}"
+            line = f"waiting on {waiting}{unread}"
             if widened:
                 line += f" (every name: {widened})"
         try:
