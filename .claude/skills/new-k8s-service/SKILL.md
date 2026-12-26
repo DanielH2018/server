@@ -213,7 +213,7 @@ what gates the apply. Limits specific to a *brand-new* service:
 - A routed service has no ingress probe until Flux applies `observability`, because the blackbox
   targets render in that role. A new routed entry changes that render, so the promotion that
   carries the entry applies both tags. A gate run before Prometheus loads the target skips the
-  probe half with a note, so re-run the gate once `observability` reads Ready.
+  probe half with a note, so re-run the gate once `observability-verify` reads Ready.
 
 `docs/deploy/deploying.md` has what each check before a merge catches.
 

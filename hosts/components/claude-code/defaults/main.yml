@@ -379,11 +379,3 @@ claude_code_dotfiles_mirror_repo: https://github.com/DanielH2018/dotfiles.git
 # and refuse to start without it. False drops the timer, its unit, the code and the config from
 # the next package version, and keeps what was last published.
 claude_code_config_render_enabled: false
-
-# homelab-claude-weekly-summary.timer runs files/claude_weekly_summary.py as root every Monday
-# at 09:00 UTC. Each run posts to the alerts webhook one summary of the previous ISO week's
-# triage runs and Renovate ticks: counts, cost, denials, and each run that acted or needs a
-# look. It only reads the run records. True only in hosts/daniel-box/vars.yml, where triage and the
-# Renovate agent ship. False drops the timer, its units and the config from the next package
-# version, and keeps the posted-week record.
-claude_code_weekly_summary_enabled: false

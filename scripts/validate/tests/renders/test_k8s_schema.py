@@ -379,6 +379,21 @@ def test_each_crd_version_is_checked_against_its_own_schema(tmp_path):
     assert crd_schema_error(_widget("v3"), roles) is NO_SCHEMA
 
 
+def test_an_object_on_a_deprecated_crd_version_is_flagged(tmp_path):
+    roles = _roles_defining_widget(tmp_path, v1=_OPEN_WIDGET, v2=_OPEN_WIDGET)
+    manifest = roles / "widgets" / "files" / "upstream" / "crds.yaml"
+    old = '{"name": "v1", '
+    text = manifest.read_text()
+    assert text.count(old) == 1
+    warning = '"deprecated": true, "deprecationWarning": "upgrade to v2", '
+    manifest.write_text(text.replace(old, old + warning))
+    assert (
+        crd_schema_error(_widget("v1"), roles)
+        == "apiVersion example.com/v1 of Widget: upgrade to v2"
+    )
+    assert crd_schema_error(_widget("v2"), roles) is None
+
+
 def test_a_crd_schema_that_is_no_schema_is_flagged(tmp_path):
     roles = _roles_defining_widget(tmp_path, v1={"type": 7})
     err = crd_schema_error(_widget(), roles)

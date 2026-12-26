@@ -60,7 +60,7 @@ groups:
       # services that hold connections open: headlamp (Kubernetes watch streams), home-assistant and
       # uptime-kuma (websocket UIs). It also exempts loki-homelab-monitoring, Loki's query route,
       # where a search over days of logs is slow by nature. Loki's push route stays measured,
-      # because a slow push delays the other hosts' logs. bazarr and prowlarr are not exempt,
+      # because a slow push delays the other hosts' logs. prowlarr is not exempt,
       # because the user waits for an *arr indexer search. The regex matches `homelab-<name>-`,
       # never the full label, because the hash after it moves when an IngressRoute is renamed.
       # DECIDED: over 5% of requests past the 5.0s bucket, at least 3 slow requests in the 300s

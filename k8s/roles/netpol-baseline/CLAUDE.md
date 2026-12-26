@@ -117,7 +117,7 @@ needs, decides which one.
     authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
     through `edge.networkpolicy` by that role's builder.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they
-    admit callers to. sonarr's, radarr's, prowlarr's, bazarr's and qbittorrent's caller lists
+    admit callers to. sonarr's, radarr's, prowlarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
 
 **A policy change and the workload change it fences can land in one PR.** Flux applies

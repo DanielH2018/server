@@ -62,7 +62,6 @@ LISTED = {
     "claude-otel-health": Listed(BOX, 1500),
     "claude-pipeline-timeline": Listed(BOX, 174900),
     "claude-update": Listed(NODES, 612000),
-    "claude-weekly-summary": Listed(BOX, 608400),
     "claude-worktree-sweep": Listed(NODES, 1213500),
     "disk-health": Listed(BOX, 1500, "critical"),
     "docs-refresh": Listed(BOX, 46800),

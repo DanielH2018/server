@@ -18,8 +18,7 @@ firewall is active, so the seed installs an active stand-in `ufw`, and an `iptab
 loopback accept the arm's last step reads. The stand-in keeps its rules in a JSON file and replays
 the ufw 0.36.2-6 behaviour docs/deploy/host-packages.md records. The real ufw would not do here: enabling
 it in the container broke the container's DNS, and every later apt fetch failed to resolve (run
-41147933421). The package also edits /etc/postfix/main.cf and restarts postfix, which the
-container lacks, so a stub unit and an empty main.cf stand in.
+41147933421).
 
 H7.58 adds one. The package's wireguard.conf restarts systemd-modules-load.service, which the image
 masks so that no case loads a module into the runner's kernel. A stub unit replaces the mask.
@@ -126,9 +125,7 @@ def seed_pi_host(c: Container) -> None:
         f"printf '{WIREGUARD_DROPIN}'"
         " > /etc/systemd/system/homelab-wireguard.service.d/10-test.conf"
     )
-    c.ok(f"printf '{AUDITD_STUB}' > /etc/systemd/system/postfix.service")
     c.ok(f"rm -f {MODULES_UNIT} && printf '{AUDITD_STUB}' > {MODULES_UNIT}")
-    c.ok("mkdir -p /etc/postfix && touch /etc/postfix/main.cf")
     c.ok(
         "mountpoint -q /sys/kernel/security"
         " || mount -t securityfs securityfs /sys/kernel/security"

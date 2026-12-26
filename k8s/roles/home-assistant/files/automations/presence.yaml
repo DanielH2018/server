@@ -38,10 +38,6 @@
                 message: "Turned off bedroom {{ on_label }} (you're away)"
                 tag: bedroom_away
                 alert_class: away_only
-                # One-tap undo for a false-away (GPS jitter while you're actually home).
-                actions:
-                  - action: BEDROOM_AWAY_TURN_ON
-                    title: Turn back on
 
 # Never forces lights on: they re-check only if the FP300 shows presence and manual-off is clear.
 - id: bedroom_arrive_home
@@ -53,8 +49,7 @@
       entity_id: person.daniel
       to: "home"
   action:
-    # Clear the away "Left on" note: arriving home makes its undo moot. Dismissing an absent id does
-    # nothing.
+    # Clear the away "Left on" note. Dismissing an absent id does nothing.
     - service: persistent_notification.dismiss
       data:
         notification_id: bedroom_away

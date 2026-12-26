@@ -1,8 +1,8 @@
-"""observability's verify Job: its script fails an unpinned OTLP hostPort.
+"""observability's verify Job: an unpinned OTLP hostPort or an unloaded config fails it.
 
-The script tests run the Job's entry point with a stand-in for the API read. The render tests render
-the tree through `render_tag`, so the Job is checked as Flux receives it in
-`observability-verify`, and render a copy with the collector edited for the rename test.
+The script tests run the Job's entry point with stand-ins for the two reads. The render tests
+render the tree through `render_tag`, so the Job is checked as Flux receives it in
+`observability-verify`, and render copies with one input edited for the rename tests.
 
 Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 """
@@ -32,7 +32,10 @@ ENV = {
     "OTLP_DAEMONSET": "otel-collector",
     "OTLP_HOST_IP": "127.0.0.1",
     "OBSERVABILITY_RENDER_DIGEST8": "abcd1234",
+    "PROMETHEUS_CONFIG_MARKER": "config_digest_00000new",
 }
+NEW = f"regex: {ENV['PROMETHEUS_CONFIG_MARKER']}\n"
+OLD = "regex: config_digest_00000old\n"
 
 
 def _daemonset(*ports: dict) -> dict:
@@ -55,7 +58,9 @@ def _reader(daemonset: dict):
 
 def _main(read) -> int:
     """Run the Job's entry point as its `__main__` block does, reading through `read`."""
-    run = functools.partial(observability_verify.run, read=read)
+    run = functools.partial(
+        observability_verify.run, read=read, prometheus=lambda: (NEW, True)
+    )
     return flux_job_verify.main(
         "observability-verify", observability_verify.__doc__, run, [], ENV
     )
@@ -100,6 +105,62 @@ def test_an_api_error_fails_the_read():
         observability_verify.read_daemonset("ns", "x", Forbidden("https://api", "t"))
 
 
+def _await(*answers: tuple[str, bool] | Exception) -> tuple[str, int]:
+    """`await_config` against a Prometheus that gives `answers` in turn, then the last one.
+
+    Time moves only in the script's own sleeps. Returns the report and the reads it took.
+    """
+    reads, now = [], [0.0]
+
+    def read():
+        reads.append(1)
+        answer = answers[min(len(reads), len(answers)) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    report = observability_verify.await_config(
+        read,
+        ENV["PROMETHEUS_CONFIG_MARKER"],
+        sleep=lambda seconds: now.__setitem__(0, now[0] + seconds),
+        clock=lambda: now[0],
+    )
+    return report, len(reads)
+
+
+@pytest.mark.parametrize(
+    "before",
+    [(OLD, True), (OLD, False), OSError("refused"), KeyError("data")],
+    ids=["old-config", "old-failure", "no-answer", "not-ready"],
+)
+def test_a_good_config_passes_once_it_is_loaded(before):
+    """None of these states fails early: each is what the pod shows before kubelet syncs."""
+    report, reads = _await(before, before, (NEW, True))
+    assert report.startswith("loaded: ")
+    assert reads == 4
+
+
+@pytest.mark.parametrize(
+    ("answer", "state"),
+    [
+        ((OLD, True), "does not hold the marker and the last reload succeeded"),
+        ((OLD, False), "does not hold the marker and the last reload failed"),
+        ((NEW, False), "holds the marker and the last reload failed"),
+        (OSError("refused"), "did not answer"),
+    ],
+    ids=["old-success-alone", "refused-config", "refused-part", "down"],
+)
+def test_a_config_that_never_loads_fails(answer, state):
+    with pytest.raises(flux_job_verify.Failed, match=state):
+        _await(answer)
+
+
+def test_one_passing_read_before_the_result_is_recorded_is_not_enough():
+    """The new config shows before the reload's result does, so the next read decides."""
+    with pytest.raises(flux_job_verify.Failed, match="last reload failed"):
+        _await((NEW, True), (NEW, False))
+
+
 @pytest.fixture(scope="module")
 def stubs(tmp_path_factory):
     path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
@@ -107,20 +168,33 @@ def stubs(tmp_path_factory):
     return load_stubs(path)
 
 
-def _flipped_copy(roles: Path, stubs, edit_collector=False) -> cluster.RenderedTag:
-    """Render a copy of the role, with the collector edited when asked.
+# One input of each check, as (file under the role, text, replacement).
+_EDITS = {
+    "collector": (
+        "builder_lib/telemetry.py",
+        '_probe("/", "health", 15, 30)',
+        '_probe("/", "health", 15, 31)',
+    ),
+    "prometheus": (
+        "templates/config/prometheus.yml.j2",
+        "evaluation_interval: 15s",
+        "evaluation_interval: 20s",
+    ),
+}
+
+
+def _flipped_copy(roles: Path, stubs, edit: str | None = None) -> cluster.RenderedTag:
+    """Render a copy of the role, with one of `_EDITS` applied when asked.
 
     The origin-pull Secret reads traefik's CA from the role beside the copy.
     """
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     (roles / "traefik").symlink_to(K8S_ROLES / "traefik")
-    if edit_collector:
-        builder = roles / TAG / "builder_lib" / "telemetry.py"
-        probe = '_probe("/", "health", 15, 30)'
-        assert probe in builder.read_text()
-        builder.write_text(
-            builder.read_text().replace(probe, probe.replace("30", "31"))
-        )
+    if edit:
+        name, old, new = _EDITS[edit]
+        path = roles / TAG / name
+        assert old in path.read_text()
+        path.write_text(path.read_text().replace(old, new))
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 
@@ -186,6 +260,20 @@ def test_the_flipped_job_fails_on_the_collector_with_its_pin_removed(
         observability_verify.check(ds, _env_of(_job(flipped))["OTLP_HOST_IP"])
 
 
+def test_the_job_waits_for_the_marker_the_rendered_config_carries(flipped, flipped_tag):
+    env = _env_of(_job(flipped))
+    (config,) = [
+        doc["data"]["prometheus.yml"]
+        for doc in _docs(flipped_tag.files)
+        if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == "prometheus-config"
+    ]
+    assert f"regex: {env['PROMETHEUS_CONFIG_MARKER']}\n" in config
+    assert "config_digest_unset" not in config
+    assert _job(flipped)["spec"]["activeDeadlineSeconds"] > (
+        observability_verify.RELOAD_WAIT_SECONDS
+    )
+
+
 def test_the_role_grants_get_on_the_collector_alone(flipped):
     (role,) = [doc for doc in flipped if doc["kind"] == "Role"]
     assert role["rules"] == [
@@ -214,16 +302,13 @@ def test_the_flipped_job_runs_the_shared_python_image(flipped):
     assert container["image"] == shared_vars()["k8s_python_image"]
 
 
-def test_a_collector_only_change_renames_the_job(stubs, tmp_path):
-    """The DaemonSet is what the Job reads, so editing it alone makes Flux run the Job again."""
+@pytest.mark.parametrize("edit", sorted(_EDITS))
+def test_a_change_to_what_the_job_checks_renames_it(stubs, tmp_path, edit):
+    """Flux runs a Job again only under a new name."""
     names = [
-        _job(
-            _docs(
-                _flipped_copy(tmp_path / str(n), stubs, edit_collector=edit).kinds[
-                    VERIFY
-                ]
-            )
-        )["metadata"]["name"]
-        for n, edit in enumerate((False, True))
+        _job(_docs(_flipped_copy(tmp_path / str(n), stubs, applied).kinds[VERIFY]))[
+            "metadata"
+        ]["name"]
+        for n, applied in enumerate((None, edit))
     ]
     assert names[0] != names[1]

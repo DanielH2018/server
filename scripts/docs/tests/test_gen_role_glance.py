@@ -51,7 +51,7 @@ def test_image_vars_reads_the_role_defaults_then_a_shared_pin_its_builder_names(
 
 
 def test_image_vars_follows_a_shared_builder_function_to_the_pin_it_reads(tmp_path):
-    """`servarr.deployment` reads exportarr's pin through `exportarr`; bazarr calls neither."""
+    """`servarr.deployment` reads exportarr's pin through `exportarr`."""
     pins = {"k8s_exportarr_image": "e:1", "k8s_wireguard_image": "w:1"}
     builder = tmp_path / "builder.py"
     builder.write_text("servarr.deployment(ctx)\n")

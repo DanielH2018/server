@@ -228,16 +228,6 @@ General shape: regenerate the credential **in the app**, then take the steps of 
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
 - `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
-  **Bazarr is a consumer of `sonarr_api_key` and `radarr_api_key` that no deploy reaches**, so
-  `consumers.OUTSIDE_THE_TREE` lists both, and a landing that rotates either ends
-  `needs-manual-apply`. It stores both in its own config on the `bazarr-config` PVC,
-  entered through its UI, so there is no template holding them and no redeploy that updates them. After rotating either key,
-  set it in Bazarr → Settings → Sonarr → API Key and Settings → Radarr → API Key, then restart
-  Bazarr from System → Restart. The restart is required, not cosmetic: Bazarr's SignalR client
-  raises `UnAuthorizedHubError` and its thread exits, so it does not retry on a key change alone.
-  Missing this on 2026-08-29 left Bazarr reconnecting in a loop that leaked 173 MiB → its 1Gi cap
-  in 90 minutes and OOM-killed it; the only visible signal was the "k3s Container OOM" monitor,
-  which self-clears one hour after the kill while subtitle fetching stays silently broken.
 - **Other apps store copies in their own settings, and no deploy reaches those copies either.**
   `consumers.OUTSIDE_THE_TREE` lists each one below, so a landing that rotates the key ends
   `needs-manual-apply`. The hand step follows each copy.
@@ -363,13 +353,6 @@ Examples:
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
 
 - `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
-- `google_assistant_service_account`: create a new JSON key for the service account in the
-  Google Cloud console, then give the whole downloaded file to `secret.py set` on its stdin. The
-  value is multi-line, so it has a Secret of its own, `home-assistant-google-sa`, which
-  `k8s/roles/home-assistant/builder.py:google_sa_secret` writes. A rotation changes
-  that one small Secret, and Flux applies it once the change lands. Delete the old key in the
-  console only after HA has restarted on the new one. `google_assistant_project_id` changes
-  only with a new Google project.
 - The machine keys, the `ubuntu` user's `id_ed25519` on daniel-box and on daniel-server, are
   not in SOPS. To rotate one, generate the new keypair on its node and commit the public half
   as that node's `ssh_machine_key` in `hosts/<node>/vars.yml`. Each host the key logs in to
@@ -477,13 +460,6 @@ the old credential still works. The registry marks them `source: record`.
 - `authelia_password` — the role renders the digest `authelia_password_argon2`, never this
   plaintext, so a changed `authelia_password` is inert on its own. A rotation mints the new
   digest and stores both, as *Authelia user passwords* above describes.
-- `bazarr_api_key` — the tree holds two readers and no writer:
-  `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets` and the
-  `bazarr-providers-check` Secret (`k8s/roles/bazarr/builder.py:providers_check_secret`).
-  Regenerate it in Bazarr's Settings → General, store the new value, then land the PR, which
-  deploys monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
-  HTTP 401 that reads as a monitoring fault, and leaves the daily providers check Failed on
-  the same 401.
 - `promote_token` — the GitHub `PROMOTE_TOKEN` repository secret holds the credential: a
   fine-grained token on DanielH2018/server and DanielH2018/dotfiles with Variables read and write, minted on the
   operator's account with a 90-day expiry. Nothing in the tree reads the SOPS copy; it exists

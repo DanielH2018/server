@@ -257,12 +257,13 @@ Two timers from the same survey are not exempt:
 
 ## Scrape-target rules and their inhibits
 
-Each `ScrapeTargetDown` rule has a `ScrapeTargetFlapping` twin with
-the same job matcher and `service`. It pages a target that failed more than 30% of its scrapes
-over 30 minutes and went down at least twice, with no 11-minute window of the 30 failing every
-scrape. That is the flapping case the per-series 10-minute hold
-never fires on (#6626). `tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two
-sets equal.
+`ScrapeTargetDown` and `ScrapeTargetFlapping` each read every target, and both take their
+`service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
+failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
+11-minute window of the 30 failing every scrape. That is the flapping case the per-series
+10-minute hold never fires on (#6626).
+`tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two alerts to one mute and
+one service join.
 
 - `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
   `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
@@ -270,7 +271,7 @@ sets equal.
 - `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
   `instance`, so a dead Flux controller pages once, as a critical
   (`tests/services/alertmanager/test_alertmanager_flux_inhibit.py`).
-- `AutofixBridgeDown` holds the `ScrapeTargetDown` rule for the same job through an inhibit in
+- `AutofixBridgeDown` holds back `ScrapeTargetDown` for the same job through an inhibit in
   `alertmanager.yml.j2`, so one dead exporter pages once.
 
 ## Which rule file holds which rules
@@ -386,8 +387,9 @@ A new group of warnings waits 15 minutes before its first Discord message, so a 
 clears inside that time posts nothing. A critical keeps
 the root `group_wait`, with one exception: `IngressProbeFailedCritical` waits two minutes longer, so
 a probe that recovers in that time posts nothing. The wait is Alertmanager's and not the rule's
-`for:`, because the deploy soak takes its length from the longest such `for:`. A warning that joins a group already open goes
-out at that group's next flush, one `group_interval` later at most.
+`for:`, because the deploy soak waits on a pending alert for as long as the longest such `for:`.
+A warning that joins a group already open goes out at that group's next flush, one
+`group_interval` later at most.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
 holds the wait.
 
@@ -436,14 +438,14 @@ fail a rule file that differs from its table. The generator refuses to render wh
 inventory host has no host-table entry, so every host pages for its reconcile and its updates.
 `docs/deploy/host-packages.md` is the runbook for both pages.
 
-## A new scrape job needs a line in exactly one `ScrapeTargetDown` rule
+## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
-`files/rules/scrape-targets.yaml` gives each rule a literal `service`, because a static scrape
-job has no other source for it. The last rule catches a job that none of the others names, with
-`service="unmapped"`. `tests/services/alert_rules/test_scrape_target_rule_jobs.py` fails until every
-rendered job is in exactly one named rule. *Scrape-target rules and their inhibits*, earlier on
-this page, covers each rule's `ScrapeTargetFlapping` twin and the inhibits that make one dead
-exporter page once.
+That recording rule in `files/rules/scrape-targets.yaml` maps each scrape job to the service that
+owns it, because a static scrape job has no other source for one. Its last line catches a job that
+no other line names, with `service="unmapped"`.
+`tests/services/alert_rules/test_scrape_target_rule_jobs.py` fails until every rendered job is on
+exactly one line. *Scrape-target rules and their inhibits*, earlier on this page, covers the two
+alerts that read the mapping and the inhibits that make one dead exporter page once.
 
 ## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
 
@@ -468,11 +470,13 @@ A1 has no Alertmanager inhibit on
 pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
 neither `job` nor `instance`, and a dead exporter also pages through them.
 
-## A new routed entry rolls Prometheus, because `blackbox-ingress` renders one target per entry
+## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
 The job is hand-written in `k8s/roles/observability/templates/config/prometheus.yml.j2` and renders one target per entry the
 `ingress_probe_targets` filter yields. An entry opts out with `probe: false`. A new routed
-entry therefore changes `prometheus.yml` and rolls Prometheus.
+entry therefore changes `prometheus.yml`, which Prometheus reloads without a restart. The
+`observability-verify` Job fails the deploy when the running config does not take the edit
+(`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
 `tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the filter's
 output.
 

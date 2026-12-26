@@ -1,6 +1,6 @@
 """What fills daniel-pi's 128 MB log2ram tmpfs, and what rotates it.
 
-The caps on the journal, pacct, auditd and sysstat must keep the SD copy under log2ram's boot
+The caps on the journal, pacct and auditd must keep the SD copy under log2ram's boot
 guard, and logrotate must read and run each stanza that keeps pacct and log2ram.log bounded.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py
@@ -59,7 +59,6 @@ def journal_caps(text: str) -> tuple[float, float, float]:
 # Each budget counts today's file beside the kept ones.
 PACCT_MB_PER_DAY = 28
 PACCT_GZIP_RATIO = 0.2
-SYSSTAT_MB_PER_DAY = 1.4
 UNCAPPED_REST_MB = 8
 JOURNAL_ACTIVE_FILES = 2  # system.journal and user-1000.journal
 
@@ -87,8 +86,7 @@ def sd_copy_worst_mb(package: host_mode.Package) -> float:
     audit = int(_edit_value(package, AUDITD_CONF, "max_log_file")) * int(
         _edit_value(package, AUDITD_CONF, "num_logs")
     )
-    days = int(_edit_value(package, "/etc/sysstat/sysstat", "HISTORY")) + 1
-    return journal + pacct + audit + days * SYSSTAT_MB_PER_DAY + UNCAPPED_REST_MB
+    return journal + pacct + audit + UNCAPPED_REST_MB
 
 
 def test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard(package):

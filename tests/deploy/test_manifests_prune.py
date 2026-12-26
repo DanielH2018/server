@@ -78,7 +78,7 @@ def test_the_label_lands_on_metadata_and_nowhere_else() -> None:
 def test_every_armed_render_carries_the_label() -> None:
     """The selector filters the apply, so an unlabelled document would stop being applied.
 
-    bazarr's claim and maintainerr's default Service are the named members.
+    sonarr's claim and maintainerr's default Service are the named members.
     """
     seen = set()
     own = [
@@ -96,6 +96,6 @@ def test_every_armed_render_carries_the_label() -> None:
         for doc in docs:
             assert doc["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"
     assert {
-        ("bazarr", "claim-bazarr-config.yaml"),
+        ("sonarr", "claim-sonarr-config.yaml"),
         ("maintainerr", "service.yaml"),
     } <= seen

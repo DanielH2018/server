@@ -100,6 +100,7 @@ def test_a_run_with_no_diagnosis_says_so_and_links_the_report(tmp_path) -> None:
 
 
 def test_session_text_stays_inside_code_spans() -> None:
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     page = _page(_hostile_record())
     assert len(page) < 1600
     assert page.encode()

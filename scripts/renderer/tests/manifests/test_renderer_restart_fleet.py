@@ -117,12 +117,13 @@ DASHBOARDS = "grafana-dashboards.yaml"
 def _observability_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
     """observability's restart values, and its rendered directory.
 
-    `edit` adds a board to one dashboard ConfigMap and a rule file to `prometheus-rules`.
+    `edit` adds a key to one dashboard ConfigMap, to `prometheus-rules` and to
+    `prometheus-config`.
     """
     keys = secret_store.names()
     (tag,) = render_placeholders(["observability"], keys).tags
     if edit:
-        for name in (DASHBOARDS, "prometheus-rules.yaml"):
+        for name in (DASHBOARDS, "prometheus-rules.yaml", "prometheus.yaml"):
             tag.files[name] = _edit(
                 tag.files[name], "\ndata:\n", '\ndata:\n  edit.json: "{}"\n'
             )
@@ -135,7 +136,7 @@ def _observability_values(edit: bool) -> tuple[dict[str, str], dict[str, str]]:
     return values, tag.files
 
 
-def test_a_board_or_rule_edit_moves_no_restart_value():
+def test_a_board_rule_or_scrape_config_edit_moves_no_restart_value():
     """Grafana and Prometheus re-read these ConfigMaps in place."""
     # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     before, base = _observability_values(edit=False)
@@ -143,5 +144,6 @@ def test_a_board_or_rule_edit_moves_no_restart_value():
     assert DASHBOARDS in base
     assert edited[DASHBOARDS] != base[DASHBOARDS]
     assert edited["prometheus-rules.yaml"] != base["prometheus-rules.yaml"]
+    assert edited["prometheus.yaml"] != base["prometheus.yaml"]
     assert set(before) == OBSERVABILITY_STAMPED
     assert after == before

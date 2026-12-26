@@ -143,7 +143,7 @@ sudo /usr/lib/homelab/aide-check
 sudo mv /var/lib/aide/aide.db.held /var/lib/aide/aide.db
 ```
 
-The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/aide-check` again. That run scans the whole filesystem, so it takes about an hour.
+The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/aide-check` again. That run scans the whole filesystem and takes a few minutes: 2 on daniel-box and 3 on daniel-server in December 2026.
 
 **Check for findings:**
 
@@ -204,36 +204,6 @@ sudo tail -f /var/log/audit/audit.log
 ```
 
 Each result shows the user, process, timestamp, and whether the action succeeded.
-
----
-
-## sysstat
-
-**What it does:** Collects system performance data on a schedule (CPU, memory, I/O, network) and stores historical records. Not a security tool directly, but useful for spotting anomalies — for example, unexpected I/O at 3 AM may indicate something scanning the disk.
-
-**Check historical data:**
-
-```bash
-# CPU usage history for today
-sar -u
-
-# Memory history
-sar -r
-
-# Disk I/O history
-sar -d
-
-# Network history
-sar -n DEV
-
-# Narrow to a time range
-sar -u 08:00:00 10:00:00
-
-# Query a past date (replace DD with day number)
-sar -u -f /var/log/sysstat/saDD
-```
-
-Historical data is stored in `/var/log/sysstat/`.
 
 ---
 
@@ -301,7 +271,6 @@ sudo unattended-upgrade --dry-run --debug
 | `RkhunterScanFailed` | `sudo journalctl -t rkhunter-check --since -7d` and `/var/log/rkhunter.log` |
 | `AideCheckFailed` | `sudo journalctl -t aide-check --since -7d` |
 | Unusual commands run as root | `sudo lastcomm` |
-| Unusual I/O or CPU activity | `sar -d` / `sar -u` |
 | Failed SSH logins | `sudo grep -E 'Failed\|Invalid user\|Connection closed by authenticating' /var/log/auth.log` |
 | Auto-patch history | `sudo grep Install /var/log/unattended-upgrades/unattended-upgrades.log` |
 | Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove\|dpkg-purge' /var/log/syslog` |

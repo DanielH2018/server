@@ -1439,11 +1439,11 @@ tests:
         exp_alerts:
           - exp_labels: {check: pi-watchdog-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
             exp_annotations:
-              summary: 'daniel-pi: watchdog.service is not active.'
+              summary: 'daniel-pi: the watchdog daemon is stopped, or it rebooted the board.'
               description: >-
-                watchdog.service on daniel-pi has not been active for 30 minutes, so only
-                wd_keepalive can feed the hardware watchdog, and its start can fail.
-                Run `sudo systemctl start watchdog` on daniel-pi.
+                Either watchdog.service on daniel-pi has not been active for 30 minutes, or the daemon
+                rebooted the board in the last day. Run `grep watchdog-health
+                /var/log/pi-health/health.log | tail -1` on daniel-pi to read which, and the reason.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
       - eval_time: 46m
         alertname: PiWatchdogFailed

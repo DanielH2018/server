@@ -5,7 +5,7 @@
 # mechanism its owner allows:
 #
 # - conffiles, so the line arm: /etc/default/zramswap (zram-tools),
-#   /etc/watchdog.conf (watchdog), /etc/log2ram.conf (log2ram), /etc/sysstat/sysstat (sysstat),
+#   /etc/watchdog.conf (watchdog), /etc/log2ram.conf (log2ram),
 #   /etc/logrotate.d/acct (acct), /etc/audit/auditd.conf (auditd);
 # - unowned, so the line arm: /boot/firmware/config.txt, /etc/locale.gen (written by locales'
 #   postinst) and /etc/hosts (the latter is in pi-resolver);
@@ -116,7 +116,6 @@ lines:
   - {path: /etc/watchdog.conf, line: "max-load-1 = 0", regexp: '^#?max-load-1\s*=', activate: "try-restart:watchdog.service"}
   - {path: /etc/watchdog.conf, line: "max-load-5 = 0", regexp: '^#?max-load-5\s*=', activate: "try-restart:watchdog.service"}
   - {path: /etc/watchdog.conf, line: "max-load-15 = 0", regexp: '^#?max-load-15\s*=', activate: "try-restart:watchdog.service"}
-  - {path: /etc/sysstat/sysstat, line: "HISTORY=2", regexp: '^#?HISTORY='}
   # acct keeps pacct, an uncompressed pacct.0 and N-1 gzipped generations. The packaged lines are
   # tab-indented, and a regexp that missed one would append its line after the stanza's `}`.
   - {path: /etc/logrotate.d/acct, line: "\trotate 3", regexp: '^\s*rotate\s'}

@@ -23,7 +23,7 @@ def _soak_failed(tmp_path) -> None:
 def test_a_merged_failed_soak_clears_once_last_good_passes_its_merge_is_clean(
     tmp_path, request
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     build = request.getfixturevalue("make_app")
     _soak_failed(tmp_path)
     app = _left_app(build, {"76": "MERGED"}, 0, last_good_ago=300)
@@ -43,7 +43,8 @@ def test_a_merged_failed_soak_clears_once_last_good_passes_its_merge_is_clean(
 def test_a_merged_failed_soak_keeps_its_flag_until_last_good_passes_its_merge_is_flagged(
     tmp_path, request, green, last_good_ago, held
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     build = request.getfixturevalue("make_app")
     _soak_failed(tmp_path)
     app = _left_app(

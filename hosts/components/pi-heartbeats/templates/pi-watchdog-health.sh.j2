@@ -12,8 +12,11 @@
 # hands the device to it can fail. Nothing looks wrong from outside, and only the unit's state
 # shows it.
 #
-# Prometheus reads the textfile. CheckFailed reports a daemon that stays
-# stopped, and CheckNotReporting fires when the verdict goes stale.
+# A daemon that reboots the board is active again after the boot. So for a day after that reboot
+# this reports down with the daemon's own reason, read from the file homelab-pi-watchdog-log writes.
+#
+# Prometheus reads the textfile. PiWatchdogFailed reports a verdict that stays
+# down, and CheckNotReporting fires when the verdict goes stale.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -30,8 +33,14 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 
 # is-active exits non-zero for every state but active, so its stdout carries the state.
 STATE=$(systemctl is-active watchdog.service 2>/dev/null)
-if [ "$STATE" = "active" ]; then
+# The daemon logs this line only when it is about to reset the board. A line starts with its time.
+REBOOT=$(grep 'shutting down the system' /var/lib/pi-health/watchdog.log 2>/dev/null | tail -n 1)
+REBOOT_AGE=86400
+[ -n "$REBOOT" ] && REBOOT_AGE=$(( $(date +%s) - $(date -d "${REBOOT%% *}" +%s) ))
+if [ "$STATE" = "active" ] && [ "$REBOOT_AGE" -ge 86400 ]; then
   STATUS=up;   MSG="watchdog.service is active"
+elif [ "$STATE" = "active" ]; then
+  STATUS=down; MSG="the watchdog daemon rebooted the board: ${REBOOT}"
 else
   STATUS=down; MSG="watchdog.service is ${STATE:-unreadable}, so only wd_keepalive can feed the hardware watchdog — run: sudo systemctl start watchdog"
 fi

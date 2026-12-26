@@ -58,7 +58,7 @@ def test_a_postgres_directory_that_does_not_start_fails_the_drill(
 
 def test_a_started_postgres_directory_passes_and_is_reported(tmp_path: Path) -> None:
     run = harness(tmp_path, [PVC])
-    log = _probe_log("postgres ok pgdata: pg_class=415", checked=1, bad=0)
+    log = _probe_log("postgres ok pgdata: pg_class=415 blocks=2900", checked=1, bad=0)
     proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
     assert proc.returncode == 0, proc.stderr
     assert "postgres_ok=1" in proc.stdout, proc.stdout
@@ -155,7 +155,7 @@ def test_a_snapshot_with_a_stale_pid_file_starts_and_answers_the_catalog() -> No
     proc = _run_in_image("printf '1\\n/drill/pgdata\\n' >/drill/pgdata/postmaster.pid")
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
-    assert re.fullmatch(r"postgres ok pgdata: pg_class=\d+", lines[0]), lines
+    assert re.fullmatch(r"postgres ok pgdata: pg_class=\d+ blocks=\d+", lines[0]), lines
     assert lines[1:] == ["postgres_checked=1 postgres_bad=0"]
 
 
@@ -167,6 +167,39 @@ def test_a_directory_that_lost_a_marker_is_checked_and_reads_bad(lost: str) -> N
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
     assert lines[0].startswith("postgres bad pgdata: "), lines
+    assert lines[1:] == ["postgres_checked=1 postgres_bad=1"]
+
+
+# The largest file of the `postgres` database, whose pages the catalog query never reads.
+_UNREAD_TABLE = "$(ls -S /drill/pgdata/base/5/* | head -n 1)"
+
+
+@pytest.mark.image
+@pytest.mark.usefixtures("docker_available")
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        pytest.param(
+            f"printf damage | dd of={_UNREAD_TABLE} bs=1 seek=12288 conv=notrunc",
+            "checksum verification failed",
+            id="damaged-page",
+        ),
+        pytest.param(
+            "gosu postgres pg_checksums --disable -D /drill/pgdata",
+            "data checksums are not enabled",
+            id="no-checksums",
+        ),
+    ],
+)
+def test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad(
+    mutate: str, reason: str
+) -> None:
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
+    proc = _run_in_image(f"{mutate} >/dev/null 2>&1")
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert lines[0].startswith("postgres bad pgdata: pg_checksums: error: "), lines
+    assert reason in lines[0], lines
     assert lines[1:] == ["postgres_checked=1 postgres_bad=1"]
 
 

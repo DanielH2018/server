@@ -568,7 +568,6 @@ extraPaths = [
   ".claude/hooks",
   "k8s/roles/autofix-bridge/files",
   "k8s/roles/configarr/files",
-  "k8s/roles/bazarr/files",
   "k8s/roles/qbittorrent/files",
   "k8s/roles/pihole/files",
   "k8s/roles/lidarr/files",

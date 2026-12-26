@@ -59,9 +59,8 @@ below. Nothing else here is built. The milestone is
 Each fact names the symbol that holds it. The code read is master at the PR that rewrote
 this section.
 
-- **Size.** `land_lib/` holds 49 modules and 13,378 lines, `land_lib/core/` 6 more modules
-  and 1,773 lines, and `land.py` 501. The pre-merge half is the largest: `turn` 791 lines,
-  `batch` 671, `merge` 662, `slots` 624, `stale_base` 397 and `stall` 321.
+- **Size.** The pre-merge half is the largest: `turn`, `batch`, `merge` and `slots`, then
+  `stale_base` and `stall`.
 - **The merge wait's state is one record, and the turn's state is still spread out.**
   `LandingState` holds the merge wait, `in_turn` included, and `merge.await_merge` only
   carries out the actions `landing_machine.step` returns. `Landing` still carries the turn's
@@ -757,10 +756,10 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
    waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
    alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
-   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. The rest
-   of W is the `for:` every service shares, 120 s, and one 60 s scrape. A deploy runs after the
-   merge, so a shorter soak frees no turn time, and it weakens a
-   safety check. It ranks last, and it waits for a new measurement.
+   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. On
+   2026-12-25 the operator ruled that W is 90 s, with the same cost from 90 s on. What is left of
+   W is one 60 s scrape and two 15 s evaluations. A deploy runs after the merge, so a shorter
+   soak frees no turn time, and it weakens a safety check. It ranks last, and it waits for a new measurement.
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
    that every edit is serial (`promote_lib/serial.py`, `DECIDED:`). Each such edit costs a
    promotion of its own. Nothing measured since reopens that ruling.
@@ -794,7 +793,7 @@ operator's ruling of 2026-11-06. `probe.py landing` reads its API. The page read
 landing's state record, described below, and the turn and slot locks. It shows the
 landings of both hosts in queue order, each with its state, its time in that state and its
 progress. Its log viewer still groups a log's lines by their `== N/M` step headers, but no
-state comes from a log sentence. `hosts/components/deploy-ui/CLAUDE.md`, *Landing queue*, has
+state comes from a log sentence. `docs/deploy/landing/deploy-page.md`, *Landing queue*, has
 the rules.
 
 ### One state record for each live landing
@@ -831,7 +830,7 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   `regraded_by` map names each verdict that a later landing of the same tags settles, to the
   verdict that landing ends with: `unhealthy` to `settled` (`outcome.REGRADED_BY`). The
   deploy UI's *Needs attention* rule matches a row against these three and copies no cause,
-  verdict or `next` token (`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*). The
+  verdict or `next` token (`docs/deploy/landing/deploy-page.md`, *Needs attention*). The
   uid in the name is the writer's: the directory is
   sticky, so no user can replace a record another user left, and a PR landed by both
   `ubuntu` and `claude` has one record from each. The reader takes the newest `since`.
@@ -879,7 +878,7 @@ does not depend on Loki to show a landing that is deploying Loki.
   ([#10577](https://github.com/DanielH2018/server/issues/10577)): one row for each open
   change, with its stage and its state within the stage, each read from the tool that owns
   the stage. This is the live half of the read model, and `pipeline_timeline.py` is the
-  half that looks back. `hosts/components/deploy-ui/CLAUDE.md`, *Changes*, has the rules. The
+  half that looks back. `docs/deploy/landing/deploy-page.md`, *Changes*, has the rules. The
   stages are implementation, review, waiting to land, landing, deploying and ended, and a
   landing's record splits at the merge: `merged` and the states after it are deploying.
 
@@ -890,7 +889,7 @@ does not depend on Loki to show a landing that is deploying Loki.
 - The page renders a state it does not know by its raw name, so a landing on newer code is
   never blank.
 - The phase stops coming from log sentences, and that derivation is deleted.
-- `hosts/components/deploy-ui/CLAUDE.md` changes in the PR that changes the page.
+- `docs/deploy/landing/deploy-page.md` changes in the PR that changes the page.
 - **HISTORY —** until 2026-12-03 the deploy UI's *Open pull requests* table carried a `land`
   button, which ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone
   already merged, so it could not land an open one, and the operator ruled to remove it.

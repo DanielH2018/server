@@ -350,6 +350,22 @@ def test_scrape_seconds_matches_the_kube_state_metrics_job():
     assert soak.prometheus_seconds(match.group(1)) == soak.SCRAPE_SECONDS
 
 
+@pytest.mark.parametrize("job", ["blackbox-ingress", "blackbox-extra"])
+def test_a_probe_failing_from_the_first_second_is_pending_when_w_ends(job):
+    """The probes behind the two critical rules that every service's soak reads."""
+    text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
+    section = re.search(rf"job_name: {job}\n(.*?)\n  - job_name:", text, re.DOTALL)
+    assert section, f"the {job} scrape job moved"
+    interval = re.search(r"scrape_interval: (\S+)", section.group(1))
+    timeout = re.search(r"scrape_timeout: (\S+)", section.group(1))
+    assert interval, f"{job} names no scrape_interval"
+    # Prometheus's own default `scrape_timeout` is 10s.
+    lag = soak.prometheus_seconds(interval.group(1)) + (
+        soak.prometheus_seconds(timeout.group(1)) if timeout else 10
+    )
+    assert lag + soak.EVAL_SECONDS <= soak.SCRAPE_AND_EVAL_SECONDS
+
+
 def test_eval_seconds_matches_every_rule_group():
     text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
     match = re.search(r"^  evaluation_interval: (\S+)$", text, re.MULTILINE)

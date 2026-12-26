@@ -27,7 +27,7 @@ from _land_turn_fakes import OPEN
 def test_a_remote_landing_whose_verdict_is_logged_after_its_record_reads_ended_is_flagged(
     tmp_path,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     records = tmp_path / line.DIR.name
     landing(records, "60", "daniel-server", [(State.PROMOTING, NOW - 900)])
     landing(records, "61", "daniel-server", [(State.QUEUED, NOW - 800)])
@@ -64,7 +64,7 @@ def test_a_remote_landing_whose_verdict_is_logged_after_its_record_reads_ended_i
 def test_a_verdict_log_that_cannot_be_read_leaves_the_landing_unknown_is_flagged(
     tmp_path,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     landing(
         tmp_path / line.DIR.name,
         "63",
@@ -98,7 +98,7 @@ def _ended(tmp_path) -> list[tuple[str, str]]:
 
 
 def test_a_rerun_stopped_at_its_first_read_leaves_the_earlier_ending_standing(tmp_path):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     records = tmp_path / line.DIR.name
     landing(records, "999", "daniel-box", [(State.GRADING, NOW - 400)]).end(
         Verdict.UNHEALTHY, Ending(next=Next.OPERATOR)

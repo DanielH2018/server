@@ -1,11 +1,4 @@
-# System and process accounting: sysstat and acct, with `ENABLED="true"` set in
-# /etc/default/sysstat.
-#
-# /etc/default/sysstat belongs to no package (sysstat's postinst writes it), so it takes the line
-# arm. sysstat.service reads it on start, so a changed line restarts the service. Both Debian
-# packages enable their service on install, so the component ships no enable link.
+# Process accounting: acct. The Debian package enables its service on install, so the component ships
+# no enable link.
 depends:
-  - sysstat
   - acct
-lines:
-  - {path: /etc/default/sysstat, line: 'ENABLED="true"', regexp: '^ENABLED=', activate: "try-restart:sysstat.service"}

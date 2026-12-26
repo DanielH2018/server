@@ -199,13 +199,6 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             state("22:35", SLEEP_MODE, "on"),
         ],
     ),
-    "a late alarm puts the wind-down after midnight": lambda: (
-        "the_bedtime_prompt_comes",
-        [
-            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 9, 30, tzinfo=ZONE)),
-            *DAYS["the_bedtime_prompt_comes"][0],
-        ],
-    ),
     "a second wake opens while the lights are still at full": lambda: (
         "a_wake_starts_gently",
         [
@@ -234,16 +227,6 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             light("07:30:01", 60),
         ],
     ),
-    "the bedtime prompt's button starts the fade": lambda: (
-        "a_hand_set_level_is_kept",
-        [
-            person("18:00", "room"),
-            light("18:01", 35),
-            act("22:00", "tap", "BEDROOM_START_BEDTIME"),
-            light("22:05", 30),
-            light("22:30", 3),
-        ],
-    ),
     "the dial turns the lights while the fan stands still": lambda: (
         "a_hand_set_fan_is_kept",
         [act("10:00", "dial", "dial_rotate_left_step"), fan("11:00", 4)],
@@ -264,9 +247,27 @@ EXCUSED: dict[str, Callable[[], tuple[str, list[Row]]]] = {
             push("10:12", HOT, "Bedroom temp is 95"),
         ],
     ),
+    "the phone comes home before the occupancy alarm's wait is over": lambda: (
+        "someone_in_an_empty_house_raises_an_alarm",
+        [
+            *DAYS["someone_in_an_empty_house_raises_an_alarm"][0],
+            reads("12:03", TRACKER, "home"),
+        ],
+    ),
+    "the room empties before the occupancy alarm's wait is over": lambda: (
+        "someone_in_an_empty_house_raises_an_alarm",
+        [
+            *DAYS["someone_in_an_empty_house_raises_an_alarm"][0],
+            reads("12:03", PRESENCE, "off"),
+        ],
+    ),
     "VOC is high but not severe": lambda: (
         "a_crossed_limit_always_alerts",
         [reads("10:00", AIR + "voc_index", 260)],
+    ),
+    "CO2 is high but not severe": lambda: (
+        "a_crossed_limit_always_alerts",
+        [reads("10:00", AIR + "carbon_dioxide", 1300)],
     ),
     "the phone has no internet": lambda: (
         "a_crossed_limit_always_alerts",

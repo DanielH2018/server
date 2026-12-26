@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dev.fanout_lib.brief import lands
+from dev.fanout_lib.hook_proof import hook_problem, refusal
 from dev.fanout_lib.launch import (
     PROMPTS_OFF,
     REVIEW_RUNTIME_MAX_S,
@@ -93,6 +94,7 @@ class BatchRun:
         base_check: which new tests pass without the PR's code changes; tests script it.
         sleep: the pause between CI waits that ended without a verdict; tests pass a fake.
         now: the UTC time a saved record's file name carries; tests pass a fake.
+        prove: why a `claude` command line would run without its hooks; tests pass a fake.
     """
 
     def __init__(
@@ -108,6 +110,7 @@ class BatchRun:
         base_check: Callable[..., BaseCheck] = unproven_tests,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        prove: Callable[[list[str]], str] = hook_problem,
     ) -> None:
         self.worktree = worktree
         self.batch = batch
@@ -121,6 +124,7 @@ class BatchRun:
         self.base_check = base_check
         self.sleep = sleep
         self.now = now
+        self.prove = prove
         self.anti_patterns = anti_patterns()
         self.record = Record(batch)
         self._saved: Path | None = None
@@ -202,18 +206,8 @@ class BatchRun:
         (fanout / "stop-blocks").write_text("0\n")
         wait_for_update(self.sleep)
         started = self.clock()
-        proc = self.run(labelled(argv, otel_attributes(self.batch, name)), stdin)
-        try:
-            report = json.loads(proc.stdout)
-        except json.JSONDecodeError:
-            report = {}
-        if not isinstance(report, dict) or not report:
-            report = {
-                "type": "result",
-                "is_error": True,
-                "subtype": f"no report (exit {proc.returncode})",
-                "result": proc.stderr.strip()[-2000:],
-            }
+        problem = self.prove(argv)
+        report = refusal(problem) if problem else self._session(name, argv, stdin)
         (fanout / f"{name}.json").write_text(json.dumps(report))
         phase = Phase(name, report)
         cost = phase.cost
@@ -234,6 +228,22 @@ class BatchRun:
             len(denials) if isinstance(denials, list) else 0
         )
         return phase
+
+    def _session(self, name: str, argv: list[str], stdin: str) -> dict:
+        """The report `claude` printed for phase `name`, or a failed one when it printed none."""
+        proc = self.run(labelled(argv, otel_attributes(self.batch, name)), stdin)
+        try:
+            report = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            report = {}
+        if isinstance(report, dict) and report:
+            return report
+        return {
+            "type": "result",
+            "is_error": True,
+            "subtype": f"no report (exit {proc.returncode})",
+            "result": proc.stderr.strip()[-2000:],
+        }
 
     def _read_at(self, rev: str, path: str) -> str | None:
         """`path` as commit `rev` holds it, or None when it has no such file."""

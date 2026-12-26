@@ -78,7 +78,6 @@ render_secrets:
       N8N_API_KEY: n8n_api_key
       SONARR_API_KEY: sonarr_api_key
       RADARR_API_KEY: radarr_api_key
-      BAZARR_API_KEY: bazarr_api_key
       PROWLARR_API_KEY: prowlarr_api_key
       B2_PROBE_KEY_ID: longhorn_b2_key_id
       DISCORD_WEBHOOK_URL: monitor_discord_webhook_url

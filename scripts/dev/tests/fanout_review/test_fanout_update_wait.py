@@ -34,7 +34,10 @@ def test_a_plain_batch_starts_once_the_update_ends(update_lock):
         os.close(update_lock)
 
     telemetry.main(
-        ["1345", "claude", "-p"], lambda *_: events.append("start"), sleep=sleep
+        ["1345", "claude", "-p"],
+        lambda *_: events.append("start"),
+        sleep=sleep,
+        prove=lambda _: "",
     )
     assert events == ["wait", "start"]
 

@@ -3,7 +3,6 @@
 # moving a pin, regenerate it with `renovate_extract.py write <report>`.
 # manager	file	depName	datasource	digest	packageName
 dockerfile	k8s/roles/airflow/templates/Dockerfile.j2	apache/airflow	docker	digest	-
-dockerfile	k8s/roles/bazarr/templates/Dockerfile.j2	lscr.io/linuxserver/bazarr	docker	digest	-
 dockerfile	k8s/roles/code-server/templates/Dockerfile.j2	lscr.io/linuxserver/code-server	docker	digest	-
 dockerfile	k8s/roles/crowdsec/templates/Dockerfile.j2	crowdsecurity/crowdsec	docker	digest	-
 dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/homeassistant	docker	digest	-
