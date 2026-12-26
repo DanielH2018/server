@@ -12,8 +12,8 @@ that makes the trade-off. When an entry moves there, delete it here.
 ## container
 
 - qBittorrent must bind to `wg0`; its TCP healthcheck blind spot is known.
-- configarr's Anime profile scope is deliberately minimal: only 2 local custom formats are
-  managed, and the 52 bespoke ones are untouched.
+- configarr's Anime profile scope is deliberately minimal: it manages only its local custom
+  formats, and the 52 bespoke ones are untouched.
 - meili stays pinned until karakeep bumps its own pin.
 - The LSIO "unable to set CAP_SETFCAP" warning is cosmetic.
 - A doubled `$$` in a compose `healthcheck` or `command` is CORRECT (Compose `$` escaping),
