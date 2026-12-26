@@ -1,31 +1,18 @@
 """Guards on where a test file lives: under a `testpaths` entry, and in a `tests/` directory.
 
-`testpaths` is hand-enumerated — a handful of roots such as `tests`, `scripts`,
-`.claude/hooks` and `evals`, plus the `k8s/roles/*/tests` glob. Nothing derives it, so a
-test in a directory none of them reaches falls outside it silently. The tests
-are written, reviewed and committed; they pass when invoked directly; and `uv run pytest` never
-collects them. There is no error to read, because the suite reports the count it always
-reported.
+`testpaths` is hand-enumerated, so a test in a directory none of its entries reaches passes when
+invoked directly and is never collected by `uv run pytest`, with no error to read.
 
 The second guard keeps tests out of the directory holding the code they cover. A role's
-`files/` is what `role_file(...)` ships into a ConfigMap. The landing's test-only predicates,
-`role_paths.is_test_path` and `path_kinds.is_test_only_path`, recognise a `test_*.py` or
-`conftest.py` by name anywhere, but a suite's helper module such as `_fake_sources.py` matches
-no name pattern: only a `tests` directory on its path keeps `land.sh` from reading a change to
-it as one that deploys. `scripts/conftest.py` is the one deliberate exception, the shared
-conftest for the whole `scripts` testpath.
-
-CI's `pytest` job runs the whole suite on every PR with no file scope, so what `testpaths`
-reaches is the gap this module covers.
-
-Clean/flagged pairs below, per the repo rule that a new check ships with a proof it can go RED:
-a guard that matches everything and a guard that matches nothing are indistinguishable from the
-passing side alone.
+`files/` is what `role_file(...)` ships into a ConfigMap, and a suite's helper module such as
+`_fake_sources.py` matches no test-file name pattern: only a `tests` directory on its path keeps
+`land.sh` from reading a change to it as one that deploys.
 """
 
 import tomllib
 from pathlib import PurePosixPath
 
+import pytest
 from dev import pytest_shard
 from _helpers import REPO
 from lib.proc_testing import run
@@ -60,31 +47,23 @@ def test_repo_has_no_orphaned_test_files() -> None:
     )
 
 
-def test_a_test_file_outside_testpaths_is_flagged() -> None:
-    orphans = orphaned_test_files(
-        ["tests/test_a.py", "k8s/roles/newthing/files/test_b.py"],
-        ["tests"],
-    )
-    assert orphans == ["k8s/roles/newthing/files/test_b.py"]
-
-
-def test_a_sibling_sharing_a_name_prefix_is_flagged() -> None:
-    # `scripts` must not read as covering `scripts_extra/`; a `str.startswith` check fails only this
-    # test.
-    assert orphaned_test_files(["scripts_extra/test_a.py"], ["scripts"]) == [
-        "scripts_extra/test_a.py"
-    ]
-
-
-def test_a_glob_testpath_covers_role_tests_and_not_role_files() -> None:
-    orphans = orphaned_test_files(
-        [
-            "k8s/roles/newthing/tests/test_a.py",
-            "k8s/roles/newthing/files/test_b.py",
-        ],
-        ["k8s/roles/*/tests"],
-    )
-    assert orphans == ["k8s/roles/newthing/files/test_b.py"]
+@pytest.mark.parametrize(
+    ("covered", "orphan", "testpath"),
+    [
+        ("tests/test_a.py", "k8s/roles/new/files/test_b.py", "tests"),
+        ("scripts/test_a.py", "scripts_extra/test_b.py", "scripts"),
+        (
+            "k8s/roles/a/tests/test_a.py",
+            "k8s/roles/a/files/test_b.py",
+            "k8s/roles/*/tests",
+        ),
+    ],
+    ids=["another-directory", "a-sibling-sharing-a-name-prefix", "a-glob-entry"],
+)
+def test_a_test_file_outside_testpaths_is_flagged(
+    covered: str, orphan: str, testpath: str
+) -> None:
+    assert orphaned_test_files([covered, orphan], [testpath]) == [orphan]
 
 
 # Test-suite files that may sit outside a `tests/` directory, and why.

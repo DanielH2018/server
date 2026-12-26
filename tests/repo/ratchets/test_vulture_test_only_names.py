@@ -37,7 +37,6 @@ TEST_ONLY_NAMES = (
     ("scripts/lib/facts/citations.py", "node_citations"),
     ("scripts/lib/facts/citations.py", "line_numbered_citations"),
     ("scripts/lib/facts/citations.py", "guard_path_citations"),
-    ("scripts/lib/facts/citations.py", "macro_citations"),
     ("scripts/lib/facts/citations.py", "heading_pointers"),
     ("scripts/lib/facts/citations.py", "names_a_part"),
     ("scripts/lib/invocation_sites.py", "prek_hook_entries"),
@@ -58,9 +57,9 @@ def _tracked(*patterns: str) -> list[str]:
     return out.stdout.split()
 
 
-def _defines(path: str, name: str, root: Path = REPO) -> bool:
-    """Whether the module at `root/path` binds `name` anywhere: a def, a class or an assignment."""
-    module = root / path
+def _defines(path: str, name: str) -> bool:
+    """Whether the module at `path` binds `name` anywhere: a def, a class or an assignment."""
+    module = REPO / path
     if not module.is_file():
         return False
     for node in ast.walk(ast.parse(module.read_text())):
@@ -101,14 +100,12 @@ def _reason(entry: str, pyproject: Path = PYPROJECT) -> list[str]:
     return comment
 
 
-def _test_tree_names(
-    name: str, paths: list[str] | None = None, root: Path = REPO
-) -> bool:
+def _test_tree_names(name: str) -> bool:
     """Whether a file under a tests/ directory, other than this census, names `name` as a whole word."""
     word = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
     return any(
-        word.search((root / path).read_text())
-        for path in (_tracked("*.py") if paths is None else paths)
+        word.search((REPO / path).read_text())
+        for path in _tracked("*.py")
         if "/tests/" in f"/{path}" and path != CENSUS
     )
 
@@ -145,9 +142,7 @@ PYPROJECT_TEXT = """\
 [tool.vulture]
 ignore_names = [
   "bare_entry",
-  # A reason for the run below.
-  "reasoned_entry",
-  "run_mate",
+  # A reason for the entry below.
   "do_*",
 ]
 

@@ -1477,7 +1477,7 @@ it. One of two jobs runs it, depending on whether the commit needs an image buil
 code no token it lacked. The `promote-publishes-the-bundle-one-job-checked` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` holds the conditions that choose the path.
 
-The `promote-render-no-tag-branch-renders-the-shared-kinds` row of
+The `promote-render-tag-branch-writes-every-image-context` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
 `--shared-only` or `--all-images`.
 

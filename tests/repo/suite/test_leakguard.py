@@ -1,14 +1,7 @@
 """The leak guard's own red-proof.
 
-`tests/leakguard.py` fails any test that reaches the network, the cluster or the host.
-A guard is only ever observed passing, so per the repo's rule every rule here is an
-accept/reject pair: one input it must let through and one it must fail. A guard that fires on
-everything and one that fires on nothing are indistinguishable from the passing side alone.
-
-The two subprocess tests drive a real pytest run because that is the only thing that exercises
-the hook wiring — `pytest_runtest_setup` putting the stub dir on PATH and
-`pytest_runtest_teardown` failing the test that used it. Calling the helpers directly would
-prove the helpers work and say nothing about whether the plugin is loaded.
+Each rule of `tests/leakguard.py` has an input it must fail. The subprocess tests drive a real
+pytest run, because only that exercises the hook wiring.
 """
 
 import subprocess
@@ -115,7 +108,6 @@ def _run_child(
     tmp_path: Path,
     body: str,
     *,
-    plugin: bool = True,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     (tmp_path / "pytest.ini").write_text(_CHILD_INI)
@@ -126,7 +118,8 @@ def _run_child(
             sys.executable,
             "-m",
             "pytest",
-            *(["-p", "leakguard"] if plugin else []),
+            "-p",
+            "leakguard",
             "-p",
             "no:cacheprovider",
             # Each child body lists its tests in the order its case needs.
@@ -195,7 +188,7 @@ def test_the_test_after_a_flagged_one_runs_clean(tmp_path: Path) -> None:
 
 
 def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
-    """Reject case for the same pair: the exemption is the marker, not the whole run."""
+    """The exemption is the marker, not the whole run."""
     proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN)
     assert proc.returncode != 0, proc.stdout
     blamed = [
@@ -210,7 +203,7 @@ def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
 
 
 def test_an_unmarked_test_connecting_in_process_is_flagged(tmp_path: Path) -> None:
-    """Reject case for the same pair: the socket probe is lifted by the marker, not by the run.
+    """The socket probe is lifted by the marker, not by the run.
 
     Guards against the fix over-reaching — a flag left set after the exempt test would exempt
     every later test in the worker, which reads exactly like a pass.
@@ -308,7 +301,6 @@ def test_the_shim_set_still_covers_the_core_egress_binaries(binary: str) -> None
     assert binary in leakguard.SHIMMED_BINARIES
 
 
-# The same child without the plugin proves the assertion can fail.
 _HOOK_ENV = {
     "GIT_DIR": "/nonexistent/.git",
     "GIT_INDEX_FILE": "/nonexistent/.git/index",
@@ -332,7 +324,6 @@ def test_the_plugin_strips_the_git_hook_variables_before_any_test_runs(
 
 
 # The host path node_exporter scrapes, exported to the child as a careless caller would.
-# The child without the plugin is the red half: its first assert fails before the writer runs.
 _REAL_TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 _CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 

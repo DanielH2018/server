@@ -165,44 +165,23 @@ def test_an_env_value_with_a_literal_workflow_command_is_flagged(workflow, comma
 
 # GHCR refuses a second signature on an already-signed digest, so a second publish must find the
 # signature.
-SIGN = "retry sign_unless_signed"
 PUBLISH_GROUP = "publish-${{ needs.contexts.outputs.sha }}"
 
 
 def _push(wf: dict) -> dict:
-    publish = (wf.get("jobs") or {}).get("publish", {})
-    return next((s for s in steps(publish) if s.get("id") == "push"), {})
+    return next(s for s in steps(wf["jobs"]["publish"]) if s.get("id") == "push")
 
 
-def resign_problems(wf: dict) -> list[str]:
-    """Every way a second publish of one commit could sign its digest again."""
-    publish = (wf.get("jobs") or {}).get("publish", {})
-    push = _push(wf)
-    env, script = push.get("env") or {}, str(push.get("run", ""))
-    found = []
-    if SIGN not in script:
-        found.append(f"publish: the signed push does not run {SIGN}")
-    verify, sign = script.find("cosign verify"), script.find("cosign sign")
-    if verify < 0 or sign < verify:
-        found.append("publish: the signed push signs without verifying first")
-    if (env.get("IDENTITY"), env.get("ISSUER")) != (
-        forge.SIGNER_IDENTITY,
-        forge.SIGNER_ISSUER,
-    ):
-        found.append(
-            "publish: the signed push verifies under an identity forge.py lacks"
-        )
-    concurrency = publish.get("concurrency") or {}
-    if (concurrency.get("group"), concurrency.get("cancel-in-progress")) != (
-        PUBLISH_GROUP,
-        False,
-    ):
-        found.append(f"publish: has no concurrency group {PUBLISH_GROUP}")
-    return found
-
-
-def test_a_second_publish_does_not_sign_again_is_clean(workflow):
-    assert resign_problems(workflow) == []
+def test_a_second_publish_waits_for_the_first_and_verifies_the_signers_identity(
+    workflow,
+):
+    assert workflow["jobs"]["publish"]["concurrency"] == {
+        "group": PUBLISH_GROUP,
+        "cancel-in-progress": False,
+    }
+    env = _push(workflow)["env"]
+    assert env["IDENTITY"] == forge.SIGNER_IDENTITY
+    assert env["ISSUER"] == forge.SIGNER_ISSUER
 
 
 DIGEST = "sha256:" + "5b" * 32

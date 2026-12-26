@@ -4,22 +4,20 @@ Run: uv run pytest tests/repo/suite/test_xdist_width.py
 """
 
 import json
-import os
-import sys
 from pathlib import Path
 from dataclasses import dataclass
 
 import pytest
 
 import xdist_width
-from lib.proc_testing import run
+from _nested_pytest import run_nested_pytest
 
 # A literal, not `xdist_width.WEIGHTS_TABLE`, so these tests fail on behaviour rather than a missing
 # name.
 WEIGHTS_TABLE = "scripts/dev/suite_tables/pytest_shard_runner_weights.json"
 
 
-def _tree(root: Path, modules: int, weights: dict[str, float] | None = None) -> Path:
+def _tree(root: Path, modules: int) -> None:
     tests = root / "suite" / "tests"
     tests.mkdir(parents=True)
     for n in range(modules):
@@ -27,8 +25,7 @@ def _tree(root: Path, modules: int, weights: dict[str, float] | None = None) -> 
     (tests / "_helper.py").write_text("")
     table = root / WEIGHTS_TABLE
     table.parent.mkdir(parents=True)
-    table.write_text(json.dumps(weights or {"suite/tests/test_m0.py": 0.1}))
-    return tests
+    table.write_text(json.dumps({"suite/tests/test_m0.py": 0.1}))
 
 
 @dataclass
@@ -84,17 +81,8 @@ def test_an_explicit_n_above_the_session_ceiling_starts_only_the_ceiling(
     tmp_path, given, started
 ):
     """`pytest -n 8` under a ceiling of 4 ran 8 workers beside k3s on daniel-box."""
-    (tmp_path / "pytest.ini").write_text("[pytest]\n")
     (tmp_path / "test_one.py").write_text("def test_one():\n    pass\n")
-    done = run(
-        [sys.executable, "-m", "pytest", "-n", given, "-p", "xdist_width"]
-        + ["-p", "no:cacheprovider", "-c", str(tmp_path / "pytest.ini"), str(tmp_path)],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "PYTEST_XDIST_AUTO_NUM_WORKERS": "2",
-            "PYTHONPATH": str(Path(xdist_width.__file__).parent),
-        },
-    )
+    flags = ("-n", given, "-p", "xdist_width")
+    done = run_nested_pytest(tmp_path, *flags, PYTEST_XDIST_AUTO_NUM_WORKERS="2")
     assert done.returncode == 0, done.stdout + done.stderr
     assert started in done.stdout, done.stdout

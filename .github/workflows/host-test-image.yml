@@ -16,8 +16,9 @@ name: host-test-image
 # A red run on master reaches the operator through one GitHub issue, which
 # `scripts/dev/scheduled_report.py` opens on a red run and closes on the next green one.
 #
-# tests/repo/ci_workflows/test_host_test_image.py holds these jobs equal to ci.yml's build sites,
-# because the tag carries the release and the runner's architecture.
+# Keep these jobs equal to ci.yml's build sites, because the tag carries the release and the
+# runner's architecture. No test compares them: a site with no job here pulls no image and builds
+# from the Dockerfile on every run.
 
 on:
   schedule:

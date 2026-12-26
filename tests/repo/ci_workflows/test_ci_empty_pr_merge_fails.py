@@ -12,12 +12,8 @@ geometry rather than a branch with no commits: a branch off an older master carr
 commit, master carrying the same content from a separate commit, and a merge commit of the two
 checked out detached with `origin/master` set.
 
-The script runs with the step's own `env:` block, so a variable the step declares reaches it
-the way the runner supplies it. A `${{ }}` expression in that block is replaced by the value
-the runner resolves for a PR against master, rather than passed raw. The step calls
-`scripts/dev/pr_changed_files.sh` through `$GITHUB_WORKSPACE`, which on the runner is the
-checkout it stands in. Here it is this repository, so the scratch clone runs the live script
-without carrying a copy of it.
+The step calls `scripts/dev/pr_changed_files.sh` through `$GITHUB_WORKSPACE`, which is this
+repository here, so the scratch clone runs the live script without carrying a copy of it.
 
 Run: uv run pytest tests/repo/ci_workflows/test_ci_empty_pr_merge_fails.py
 """
@@ -26,25 +22,19 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _ci_conditions import ci_jobs
 from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import run
-
-CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
 STEP_ID = "changed"
 
 SCRIPT_MARKER = "would change no files"
 
 
-def scoping_step(workflow_text: str, job: str) -> dict:
-    workflow: dict = as_object(yaml_fast.safe_load(workflow_text), "ci.yml")
-    steps = workflow["jobs"][job]["steps"]
-    matches = [step for step in steps if step.get("id") == STEP_ID]
-    assert len(matches) == 1, f"expected one step with id={STEP_ID!r} in job {job!r}"
-    return matches[0]
+def scoping_step() -> dict:
+    [step] = [s for s in ci_jobs()["hooks"]["steps"] if s.get("id") == STEP_ID]
+    return step
 
 
 def checkout_merge_ref(repo: Path, branch: str) -> None:
@@ -53,26 +43,21 @@ def checkout_merge_ref(repo: Path, branch: str) -> None:
     git(repo, "merge", "-q", "--no-ff", "--no-edit", branch)
 
 
-def run_step(
-    repo: Path, tmp_path: Path, job: str = "hooks"
-) -> tuple[subprocess.CompletedProcess[str], str]:
-    """Run the extracted script as the runner would; return the process and $GITHUB_OUTPUT."""
-    step = scoping_step(CI_WORKFLOW.read_text(), job)
+def run_step(repo: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    """Run the extracted script with the step's own `env:`, resolved for a PR against master."""
+    step = scoping_step()
     script = step["run"]
     assert SCRIPT_MARKER in script
     runner_tmp = tmp_path / "runner_tmp"
     runner_tmp.mkdir(exist_ok=True)
-    output = tmp_path / "github_output"
-    output.write_text("")
     env = scrubbed_env()
     for key, value in (step.get("env") or {}).items():
         env[key] = "master" if "${{" in str(value) else str(value)
     env["BASE_REF"] = "master"
     env["RUNNER_TEMP"] = str(runner_tmp)
     env["GITHUB_WORKSPACE"] = str(REPO)
-    env["GITHUB_OUTPUT"] = str(output)
-    proc = run(["bash", "-c", script], cwd=repo, env=env)
-    return proc, output.read_text()
+    env["GITHUB_OUTPUT"] = str(tmp_path / "github_output")
+    return run(["bash", "-c", script], cwd=repo, env=env)
 
 
 @pytest.fixture
@@ -92,7 +77,7 @@ def test_a_pr_that_changes_a_file_passes(clone: Path, tmp_path: Path) -> None:
     commit(clone, "bump", **{"README.md": "bumped\n"})
     checkout_merge_ref(clone, "pr")
 
-    proc, _ = run_step(clone, tmp_path)
+    proc = run_step(clone, tmp_path)
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "changes 1 file(s)" in proc.stdout
@@ -110,7 +95,7 @@ def test_a_pr_whose_content_master_already_holds_fails(
     git(clone, "push", "-q", "origin", "master")
     checkout_merge_ref(clone, "pr")
 
-    proc, _ = run_step(clone, tmp_path)
+    proc = run_step(clone, tmp_path)
 
     assert proc.returncode != 0
     assert "::error::" in proc.stdout

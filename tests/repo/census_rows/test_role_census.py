@@ -1,8 +1,4 @@
-"""`role_dirs` returns real roles and skips a retired role's `__pycache__` shell.
-
-The census is what every guard reads `k8s/roles/` through, so its two edges, debris is skipped
-and an empty directory is not, need their own coverage rather than each caller's.
-"""
+"""`role_dirs` skips a retired role's debris, and an empty directory is not debris."""
 
 from _role_census import role_dirs
 

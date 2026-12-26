@@ -1,8 +1,8 @@
-"""ci.yml's `host_packages_build` render step, its build step and the hand-off it uploads.
+"""ci.yml's `host_packages_build` render step and its build step.
 
 The build step's shell runs here against a scratch render and a stub `nfpm`, so each test reads
-what a real run would do: every package of both sides packs at once, and a failing spec on
-either side fails the step with every log printed. The render step's shell runs in a repository
+what a real run would do: each side builds under its own version, and a failing spec on either
+side fails the step with every log printed. The render step's shell runs in a repository
 of three commits with a stub `uv`, to read which commit it takes as the base.
 
 Run: uv run pytest tests/repo/ci_workflows/test_host_package_build_step.py
@@ -11,13 +11,10 @@ Run: uv run pytest tests/repo/ci_workflows/test_host_package_build_step.py
 from pathlib import Path
 
 import pytest
-from _helpers import REPO
-from lib import yaml_fast
+from _ci_conditions import ci_jobs
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
-from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
-CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 RENDER_STEP = "Render every host package at the head and at the merge base"
 BUILD_STEP = "Build both renders with the pinned nfpm"
 # Sorted first in each side, so a failure here is followed by a spec that succeeds.
@@ -26,8 +23,7 @@ SPECS = (FIRST_SPEC, "b-second")
 
 
 def _step(name: str) -> dict:
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    steps = workflow["jobs"]["host_packages_build"]["steps"]
+    steps = ci_jobs()["host_packages_build"]["steps"]
     (step,) = [step for step in steps if step.get("name") == name]
     return step
 
@@ -80,13 +76,8 @@ def test_a_push_renders_its_green_base_and_runs_the_cases_when_it_has_none(
     assert git_out(temp / "base-tree", "rev-parse", "HEAD") == commits[base]
 
 
-def _build(
-    tmp_path: Path, broken: str | None, before_build: str = ""
-) -> tuple[int, str]:
-    """Run the build step with a stub nfpm that fails on `broken`'s first spec.
-
-    `before_build` is shell the stub runs ahead of everything else.
-    """
+def _build(tmp_path: Path, broken: str | None) -> tuple[int, str]:
+    """Run the build step with a stub nfpm that fails on `broken`'s first spec."""
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q")
@@ -106,7 +97,7 @@ def _build(
     )
     stubs = fake_bin(
         tmp_path / "bin",
-        nfpm=f'{before_build}\ncase "$PWD" in {fail} esac\necho "built $PWD version $HOMELAB_VERSION tmp $TMPDIR"\n',
+        nfpm=f'case "$PWD" in {fail} esac\necho "built $PWD version $HOMELAB_VERSION tmp $TMPDIR"\n',
     )
     result = run(
         ["bash", "-c", _step(BUILD_STEP)["run"]],

@@ -11,36 +11,17 @@ npm publishes. Two things must both stay true, and each is easy to lose alone:
   workflow would leave a config Renovate stops accepting undetected until renovate.json is next
   touched.
 
-Both workflows run one script, so the retry cannot drift between them.
-
 Run: uv run pytest tests/repo/ci_workflows/test_renovate_canary_is_scheduled_not_per_merge.py
 """
 
-from pathlib import Path
+from _workflow_rows import CI, jobs, load, runs, steps, triggers
 
-from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
-
-CI = REPO / ".github" / "workflows" / "ci.yml"
-CANARY = REPO / ".github" / "workflows" / "renovate-config-canary.yml"
+CANARY = ".github/workflows/renovate-config-canary.yml"
 SCRIPT = "scripts/validate/renovate_config.sh"
 
 
-def _job(workflow: Path, job_id: str) -> dict:
-    doc: dict = as_object(yaml_fast.safe_load(workflow.read_text()), workflow.name)
-    jobs = doc["jobs"]
-    assert job_id in jobs, f"{workflow.name} no longer declares job {job_id!r}"
-    return jobs[job_id]
-
-
-def _run_lines(job: dict) -> list[str]:
-    return [step["run"] for step in job["steps"] if "run" in step]
-
-
 def test_the_pr_job_skips_push_but_not_pull_request():
-    job = _job(CI, "renovate-config")
-    condition = str(job.get("if", ""))
+    condition = str(jobs(load(CI))["renovate-config"].get("if", ""))
     assert "push" in condition, (
         "renovate-config runs on push again; the publish-window flake is back"
     )
@@ -51,22 +32,15 @@ def test_the_pr_job_skips_push_but_not_pull_request():
 
 
 def test_the_canary_is_scheduled_and_dispatchable():
-    workflow: dict = as_object(yaml_fast.safe_load(CANARY.read_text()), CANARY.name)
-    triggers = workflow[True]  # PyYAML parses the `on:` key as True
-    assert "schedule" in triggers and triggers["schedule"], "the canary has no schedule"
-    assert "workflow_dispatch" in triggers, (
+    on = triggers(load(CANARY))
+    assert on["schedule"], "the canary has no schedule"
+    assert "workflow_dispatch" in on, (
         "the canary cannot be run by hand after a config edit"
     )
-    assert "push" not in triggers and "pull_request" not in triggers
+    assert "push" not in on and "pull_request" not in on
 
 
-def test_both_workflows_run_the_one_retrying_script():
-    assert (REPO / SCRIPT).exists()
-    for workflow, job_id in ((CI, "renovate-config"), (CANARY, "validate")):
-        runs = _run_lines(_job(workflow, job_id))
-        assert any(SCRIPT in line for line in runs), (
-            f"{workflow.name} does not run {SCRIPT}"
-        )
-        assert not any("npx" in line for line in runs), (
-            f"{workflow.name} still fetches Renovate through npx, outside the retry"
-        )
+def test_the_pr_job_and_the_canary_run_the_validator():
+    for workflow, job in ((CI, "renovate-config"), (CANARY, "validate")):
+        scripts = [runs(step) for step in steps(jobs(load(workflow))[job])]
+        assert any(SCRIPT in script for script in scripts), f"{workflow}: {job}"

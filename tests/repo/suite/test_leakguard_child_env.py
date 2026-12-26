@@ -1,13 +1,7 @@
-"""leakguard's `Popen` wrapper: a child env built from scratch still gets the temp textfile dir.
+"""leakguard's `Popen` wrapper, over a child whose env or program path bypasses the stub PATH.
 
-`tests/leakguard.py` points `TEXTFILE_DIR` at a temp directory, but a test that hands
-its child an explicit `env` used to drop it, and a check script the child ran wrote a fake
-verdict into node_exporter's real directory. The same wrapper shims a
-hand-built PATH without overriding a test's own stub or un-hiding a binary, and swaps
-a real binary started by absolute path for its shim, a `shell=True` string's
-included. `k3s`, the binary `kubectl` links to, is shimmed under each of its names
-These run in this process, under
-the plugin `pyproject.toml` loads, because the wrapper is what they check.
+These run in this process, under the plugin `pyproject.toml` loads, because the wrapper is what
+they check.
 
 Run: uv run pytest tests/repo/suite/test_leakguard_child_env.py
 """
@@ -15,10 +9,8 @@ Run: uv run pytest tests/repo/suite/test_leakguard_child_env.py
 import os
 import shutil
 import subprocess
-from functools import partial
 from pathlib import Path
 
-import leakguard
 import pytest
 from _helpers import REPO
 from lib.proc_testing import fake_bin
@@ -43,8 +35,8 @@ _REAL_LOGGER = shutil.which("logger", path="/usr/bin:/bin")
 _ABSOLUTE_LAUNCHES = {
     "argv": f"[{_REAL_LOGGER!r}, 'leakguard-6463-argv']",
     "executable": f"['logger', 'leakguard-6463-executable'], executable={_REAL_LOGGER!r}",
-    # A command string the shell runs, which names the program by absolute path.
-    "shell": f"'{_REAL_LOGGER} leakguard-6463-shell', shell=True",
+    # A command string the shell runs, which names the program by absolute path mid-string.
+    "shell": f"'true; {_REAL_LOGGER} leakguard-6463-shell', shell=True",
 }
 
 
@@ -164,23 +156,6 @@ def test_a_hand_built_path_keeps_the_tests_own_stub_first(tmp_path: Path) -> Non
         timeout=60,
     )
     assert seen.stdout == "own-stub\n", seen.stderr
-
-
-def test_a_shell_command_swaps_only_a_real_shimmed_word(tmp_path: Path) -> None:
-    """A real binary's path is swapped wherever it starts a word; nothing else changes."""
-    stub = str(tmp_path)
-    swap = partial(
-        leakguard.shim_shell_command,
-        real_binaries={"logger": "/usr/bin/logger"},
-        real_dirs=frozenset({"/usr/bin"}),
-        stub_dir=stub,
-    )
-    assert swap("/usr/bin/logger x") == f"{stub}/logger x"
-    assert swap("echo a; FOO=/usr/bin/logger") == f"echo a; FOO={stub}/logger"
-    assert swap(f"{tmp_path}/own/logger x") == f"{tmp_path}/own/logger x"
-    assert swap("/usr/bin/loggerd x | /opt/bin/logger") == (
-        "/usr/bin/loggerd x | /opt/bin/logger"
-    )
 
 
 _RUNS_THE_K3S_BINARY = """

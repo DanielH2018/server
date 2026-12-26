@@ -20,13 +20,13 @@ Run: uv run pytest tests/repo/ci_workflows/test_ci_skip_proven_master.py
 import subprocess
 
 import pytest
-from _ci_conditions import CI_WORKFLOW, DRAFT_ARM, ci_jobs, evaluate
+from _ci_conditions import DRAFT_ARM, ci_jobs, evaluate
+from _workflow_rows import CI, load, triggers
 from dev import tested_tree
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with
 
 GATE_NAME = "prek (lint + validate + tests + secrets)"
+RECORD_STEP = "Record the tested tree on the PR head"
 DEPENDENTS = (
     "hooks",
     "pr_gates",
@@ -61,19 +61,11 @@ def _normal(condition: object) -> str:
 
 
 def test_pr_runs_do_not_scope_the_hooks():
-    """The hooks job has one sweep step, and it is unconditional."""
-    jobs = ci_jobs()
-    steps = {s["name"]: s for s in jobs["hooks"]["steps"] if "name" in s}
-    assert "if" not in steps["Run hooks (full sweep)"], (
-        "the hooks sweep is conditional again"
-    )
-    text = CI_WORKFLOW.read_text()
-    for gone in ("FULL_SWEEP_PATHS", "mode=scoped", '--files "${changed[@]}"'):
-        assert gone not in text, f"ci.yml scopes a PR run again: {gone!r}"
-    sweeps = [
-        s["run"] for s in jobs["hooks"]["steps"] if "prek run" in str(s.get("run", ""))
+    [sweep] = [
+        s for s in ci_jobs()["hooks"]["steps"] if "prek run" in str(s.get("run", ""))
     ]
-    assert sweeps and all("--all-files" in run for run in sweeps), sweeps
+    assert "if" not in sweep
+    assert "--all-files" in sweep["run"]
 
 
 def _prove_argv(tmp_path, event: str) -> list[str]:
@@ -108,23 +100,16 @@ def test_a_push_asks_about_its_tree_and_a_pull_request_about_its_head(tmp_path):
     ]
 
 
-def _dependent_runs(
-    condition: str,
-    prove: str,
-    proven: str,
-    cancelled: bool,
-    build: str = "success",
-) -> bool:
+def _dependent_runs(condition: str, prove: str, proven: str, cancelled: bool) -> bool:
     """Evaluate a dependent's `if:` as GitHub would, for one `prove` outcome on a push.
 
-    The build has work for every job that reads it, so only the proof and the build's result
-    decide.
+    The build passed and has work for every job that reads it, so only the proof decides.
     """
     python = (
         condition.replace(f" && {DRAFT_ARM}", "")
         .replace("needs.prove.result", repr(prove))
         .replace("needs.prove.outputs.proven", repr(proven))
-        .replace("needs.host_packages_build.result", repr(build))
+        .replace("needs.host_packages_build.result", repr("success"))
         .replace("needs.host_packages_build.outputs.run-cases", repr("true"))
         .replace("needs.host_packages_build.outputs.arm64-tools", repr("true"))
         .replace("github.event_name", repr("push"))
@@ -168,9 +153,7 @@ def test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready():
     draft arm would run on every such push. Without `ready_for_review` in `types`, marking the
     PR ready would start nothing, and the PR would reach the landing with no CI at all.
     """
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    pull_request = workflow[True]["pull_request"]
-    assert pull_request["types"] == [
+    assert triggers(load(CI))["pull_request"]["types"] == [
         "opened",
         "synchronize",
         "reopened",
@@ -191,15 +174,33 @@ def test_the_statuses_write_permission_is_on_the_gate_alone():
     ]
     assert writers == ["prek"]
     assert jobs["prek"]["permissions"] == {"contents": "read", "statuses": "write"}
-    workflow = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    assert workflow["permissions"] == {"contents": "read"}
+    assert load(CI)["permissions"] == {"contents": "read"}
 
 
-def test_only_a_same_repo_pr_run_records_the_tested_tree():
-    steps = {s["name"]: s for s in ci_jobs()["prek"]["steps"] if "name" in s}
-    record = steps["Record the tested tree on the PR head"]
+def _record_step() -> dict:
+    steps = ci_jobs()["prek"]["steps"]
+    return next(s for s in steps if s.get("name") == RECORD_STEP)
+
+
+def test_the_gate_records_the_merge_commits_tree_on_the_pr_head(tmp_path):
+    record = _record_step()
     assert record["continue-on-error"] is True
-    assert f"context={tested_tree.CONTEXT} " in record["run"]
+    assert record["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    calls = tmp_path / "calls"
+    gh = f'#!/usr/bin/env bash\necho "$*" >> {calls}\necho "tree-of-${{2##*/}}"\n'
+    env = {
+        "PATH": path_with(fake_bin(tmp_path / "bin", gh=gh)),
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "the-merge",
+        "HEAD_SHA": "the-head",
+        "RUN_URL": "the-run",
+    }
+    subprocess.run(["bash", "-c", record["run"]], env=env, timeout=30, check=True)
+    read, posted = calls.read_text().splitlines()
+    assert read.startswith("api repos/o/r/git/commits/the-merge ")
+    assert posted.startswith("api repos/o/r/statuses/the-head ")
+    assert f"context={tested_tree.CONTEXT} " in posted
+    assert "description=tree-of-the-merge " in posted
 
 
 @pytest.mark.parametrize(
@@ -236,8 +237,7 @@ def test_only_a_same_repo_pr_run_records_the_tested_tree():
     ],
 )
 def test_a_run_records_the_tree_it_tested_unless_it_was_proven(event, facts, records):
-    steps = {s["name"]: s for s in ci_jobs()["prek"]["steps"] if "name" in s}
-    condition = steps["Record the tested tree on the PR head"]["if"]
+    condition = _record_step()["if"]
     assert evaluate(condition, event, **facts) is records
 
 

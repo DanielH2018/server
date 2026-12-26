@@ -1,49 +1,18 @@
 """Three source scanners over every tracked Python file, sharing one `git ls-files` census.
 
-Each rule below walks the same tree for a different hazard, so the census is listed once and
-each file is read once. The rules stay separate tests with separate non-vacuity floors and
-separate red-proof pairs: merging the walk must not merge the evidence that each rule can fail.
+1. No file walks from repo root with `.rglob(`, which descends into `.claude/worktrees/<name>/`:
+   a full checkout per live session, holding older copies of the same docs. `git ls-files`
+   answers with what the commit contains. An `rglob` under a narrower subdirectory is fine.
 
-1. No file walks from repo root with `.rglob(`.
-   Recurring-failure class 7 (docs/claude/review/failure-classes.md): "the execution context is not the
-   shell you developed in." A root-anchored `rglob` descends into `.claude/worktrees/<name>/` —
-   a full checkout per live session, holding OLDER copies of the same docs — so a guard judges
-   this commit against another session's history. `git ls-files` answers with what the commit
-   actually contains (see `_helpers.discover_docs`). Filtering the walk's results afterwards
-   still costs the walk: 69.7s on a host with 6.9M worktree files against 2s on CI, which the
-   docs-refresh cron recorded as a shard weight and CI then rejected. A tracked `.py` file
-   must not call `.rglob(` on `REPO`, `REPO_ROOT`, `repo_root`
-   or `repo`. Scoping an `rglob` under a narrower subdirectory (`ansible/rglob(...)`,
-   `ROLES.rglob(...)`) is fine: `.claude/worktrees/` sits at repo root, not under any of those.
+2. No test builds a fixture from the live clock. A test that stamps `time.time() - age` and hands
+   it to code that reads the clock itself asserts a distance measured across the suite's own
+   runtime. The deterministic form is a fixed epoch per module, handed to both sides.
 
-2. No test builds a fixture from the live clock.
-   A test that stamps its fixture `time.time() - age` and hands it to code that reads
-   `time.time()` itself asserts a distance measured across the suite's own runtime. The
-   distance is usually fine and occasionally straddles a threshold — an exact day count
-   crossing midnight, a "fresh" marker read after a slow collection, a `1.0 days ago` message
-   that rounds to `1.1`. Every function these tests exercise takes a `now` (or a `clock`), so
-   the deterministic form is a fixed epoch per module handed to both sides. A
-   subprocess-driven test is no exception: the Longhorn reader and reaper entry points take
-   `main(..., now=None)`, and their harnesses run them through a one-line `runpy` shim that
-   calls `main` with a fixed epoch — still a subprocess, still the real env parsing, but no
-   seam the cron's environment can reach. `SUBPROCESS_DRIVEN` is the list of files
-   still excused on that ground; it is empty, and the guard fails if a listed file stops
-   reading the clock, so it can only shrink.
-
-3. No test calls an argparse `main()` with no argv, because that argv is PYTEST'S.
-   With no argument, `parser.parse_args()` falls back to `sys.argv[1:]`. Inside a test that is
-   pytest's own command line, so any flag the entry point does not define exits its parser with
-   status 2 before the check under test runs. Under `uv run pytest`, xdist workers can carry an
-   argv the entry point happens to accept, so the failure shows only under
-   a serial `-n0` run.
-   The predicate is the hazard, not the call shape. Most zero-arg
-   `main()` calls in the tree are harmless — hook `main()`s read stdin,
-   `render_templates.main(argv, families)` takes an injected table. So a call is flagged only when
-   the resolved callee's `main` routes argv into `parse_args` — `parse_args()` bare,
-   `parse_args(argv)` for a parameter of `main`, or `parse_args(sys.argv[...])` — and the test
-   module neither passes argv nor patches `sys.argv`. Both remedies are accepted: `main([])`
-   (postflight) and `monkeypatch.setattr(sys, "argv", [...])`. No tracked test uses the second
-   since `fact_cache_guard` was deleted, so only a fixture below covers it.
+3. No test calls an argparse `main()` with no argv, because `parse_args()` then reads pytest's own
+   command line and exits 2 on any flag the entry point does not define. An xdist worker's argv
+   happens to be accepted, so the failure shows only under a serial `-n0` run. A call is flagged
+   only when the callee's `main` routes argv into `parse_args`. Both remedies are accepted:
+   `main([])`, and `monkeypatch.setattr(sys, "argv", [...])`.
 
 Run: uv run pytest tests/repo/ratchets/test_tracked_python_hazards.py
 """

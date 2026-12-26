@@ -1,50 +1,28 @@
 """The monkeypatch census's counter: which patches in a test module target a first-party module.
 
-`_ratchet.py` holds the allowlist comparisons both ratchets share; this module holds what only
-the monkeypatch ratchet needs, the AST reading that turns a test module into a count. The
-census that runs it over the tree is `_ratchet_census.py`, and its tests are
-`tests/repo/ratchets/test_ratchet_rules.py`.
+`_ratchet.py` holds the allowlist comparisons and `_ratchet_census.py` runs this over the tree.
 
 What the heuristic counts, and what it misses:
 
 - Counted: `monkeypatch.setattr(<name>, ...)` or `...(<a>.<b>, ...)` where the root name is
-  bound to a FIRST-PARTY module — one whose name matches a tracked `.py` file or the
+  bound to a FIRST-PARTY module: one whose name matches a tracked `.py` file or the
   directory that directly holds one. `sys`, `subprocess` and `urllib` are not counted: no
   seam can remove a patch on the standard library, so those entries could never reach zero.
 - Counted: a name assigned from `importlib.util.module_from_spec(...)` or
-  `importlib.import_module(...)`. That is how the hook and cluster-side tests reach a module
-  whose filename is not an identifier (`session-health.py`); 57 patches across five files
-  were invisible while only `import` statements were read.
-- Not counted: a parameter named after a conftest fixture that hands back a module. No
-  conftest in the tree has such a fixture.
+  `importlib.import_module(...)`, which is how a test reaches a module whose filename is not an
+  identifier (`session-health.py`).
 - Counted: the string-target form `monkeypatch.setattr("<mod>.<attr>", ...)`, when the first
-  dotted segment is a first-party module name. It is the object form's equal at runtime and
-  pins the same module name into the test, so counting one and not the other selected a
-  spelling rather than a design: one test module patched
-  first-party internals fourteen times and measured 0, and on 2026-09-05 an implementer chose
-  the string form there because it was the form the ratchet did not see. The string carries
-  the module's own dotted name rather than a local alias, so its root is matched against the
-  first-party names directly and not against what the test imported. `"subprocess.run"` stays
-  out for the same reason a patch on `sys` does.
+  dotted segment is a first-party module name.
 - Counted: an assignment whose target is an attribute chain rooted at a first-party module
-  name, `mod.attr = double` or `mod.sub.attr = double`, plain, augmented, annotated or inside a
-  tuple target. It does what `monkeypatch.setattr` does and pins the same name into the test,
-  with less safety: an exception between the save and the `try` leaks the double into later
-  tests (#3670).
-  An assignment inside a `finally:` block is not counted, because that is the restore half of
-  the same patch. The root is resolved the way the object form of `monkeypatch.setattr` is,
-  so `cfg.X = 1` on a local object and `sys.argv = []` on the standard library stay out.
+  name, plain, augmented, annotated or inside a tuple target. One inside a `finally:` block is
+  not counted, because that is the restore half of the same patch.
 - Not counted: a receiver spelled anything but `monkeypatch`, a `setattr(mod, "x", v)` call,
-  and `delattr`/`setitem`/`setenv`/`chdir`. A restore written outside a `finally:` block
-  counts as a second patch.
-- Not counted: a patch on an imported class or function, unless its name happens to match a
-  first-party module name. Restricting roots to module names is what keeps the standard
-  library out, and an import statement does not say which kind of object it binds.
+  `delattr`/`setitem`/`setenv`/`chdir`, a parameter named after a fixture that hands back a
+  module, and a patch on an imported class or function, unless its name happens to match a
+  first-party module name. A restore outside a `finally:` block counts as a second patch.
 - Over-counted: `import_module("json")` would count, because the argument is not resolved.
-  No test in this tree does that.
 - Per file, so moving patches from a listed test module into a new one lowers one entry and
-  adds another while removing no patching. That is inherent in the one-line-per-file format;
-  a `# TOTAL n` line would conflict on every parallel PR. The added entry shows in the diff.
+  adds another while removing no patching. The added entry shows in the diff.
 """
 
 import ast

@@ -1,24 +1,9 @@
-"""Guards that pyright's hand-kept path lists still cover the repo.
+"""`[tool.pyright] include` reaches every tracked Python file.
 
-`[tool.pyright] include` decides which files the `pyright` prek hook checks, and `extraPaths`
-decides which imports resolve. Both are enumerated by hand, and both drift.
-
-This repo has no `__init__.py` files: a script reaches a sibling directory through the
-`sys.path` bootstrap `.claude/rules/python-layout.md` describes, and a role's test reaches its
-`files/` the same way. pytest is told by `[tool.pytest.ini_options] pythonpath` and pyright by
-`extraPaths`.
-
-The `include` gap is the quiet one: the hook passes no file names, so a file outside every
+The list is kept by hand, and the `pyright` prek hook passes no file names. A file outside every
 entry is neither checked nor reported, and the hook reads green.
 
-The `extraPaths` gaps are loud, as `reportMissingImports` on code that imports fine at runtime.
-They are guarded because the reflex fix is to silence the rule rather than add the path, and
-these tests name the path instead. Two shapes are covered: a `pythonpath` entry with no
-`extraPaths` twin, and a `testpaths` entry whose sibling `files/` is missing from `extraPaths`.
-
-The reverse is allowed: `extraPaths` carries `.claude/hooks` with no `pythonpath` twin.
-
-Clean/flagged pairs below, per the repo rule that a new check ships with a proof it can go RED.
+Run: uv run pytest tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py
 """
 
 import tomllib

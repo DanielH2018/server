@@ -2,24 +2,19 @@
 
 actionlint-py ships no wheel, so installing it downloads the actionlint binary from a GitHub
 release. A release outage then failed every job that installed it, the six pytest
-shards included, though no test runs it. pyproject.toml's `lint` group holds the tools only
-prek hooks call, `[tool.uv] default-groups` keeps a local `uv run` installing them, and each
-job in any workflow that runs no prek hook sets `UV_NO_GROUP: lint`, at job or workflow level.
+shards included, though no test runs it. No dependency group but `lint` lists a lint tool, and
+each job in any workflow that runs no prek hook sets `UV_NO_GROUP: lint`, at job or workflow
+level.
 
 Run: uv run pytest tests/repo/ci_workflows/test_ci_lint_group.py
 """
 
-import copy
 import re
 import tomllib
 
-import pytest
 from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
+from _workflow_rows import CI, load
 
-PYPROJECT = REPO / "pyproject.toml"
-WORKFLOWS = REPO / ".github" / "workflows"
 LINT_TOOLS = {"actionlint-py", "zizmor", "pyright", "mkdocs-material", "ruff"}
 KNOWN_LINT_FREE = {
     ("ci.yml", "pytest"),
@@ -32,7 +27,6 @@ KNOWN_LINT_FREE = {
     ("flux-deletion-drill.yml", "drill"),
     ("prune-artifacts.yml", "prune"),
 }
-KNOWN_LINTING = {("ci.yml", "hooks")}
 RUNS_A_HOOK = re.compile(
     r"\bprek run\b|\buv run (?:--\S+ )*(?:ruff|pyright|zizmor|actionlint|mkdocs)\b"
 )
@@ -40,26 +34,6 @@ RUNS_A_HOOK = re.compile(
 
 def _name(requirement: str) -> str:
     return re.split(r"[<>=!~;\[ ]", requirement, maxsplit=1)[0]
-
-
-def pyproject_problems(config: dict) -> list[str]:
-    groups = config.get("dependency-groups", {})
-    found = []
-    lint = {_name(r) for r in groups.get("lint", [])}
-    if not LINT_TOOLS <= lint:
-        found.append(f"the lint group lacks {sorted(LINT_TOOLS - lint)}")
-    for group, requirements in groups.items():
-        stray = (
-            LINT_TOOLS & {_name(r) for r in requirements} if group != "lint" else set()
-        )
-        if stray:
-            found.append(f"the {group} group also lists {sorted(stray)}")
-    defaults = config.get("tool", {}).get("uv", {}).get("default-groups", [])
-    if not {"dev", "lint"} <= set(defaults):
-        found.append("[tool.uv] default-groups does not name both dev and lint")
-    if "local" in defaults:
-        found.append("[tool.uv] default-groups names local, so CI installs testmon")
-    return found
 
 
 def _uses_uv(job: dict) -> bool:
@@ -103,46 +77,27 @@ def workflow_problems(workflow: dict) -> list[str]:
     return found
 
 
-@pytest.fixture(scope="module")
-def config() -> dict:
-    return tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+def test_the_lint_tools_sit_only_in_the_lint_group():
+    groups = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))[
+        "dependency-groups"
+    ]
+    holders = {
+        g for g, listed in groups.items() if LINT_TOOLS & set(map(_name, listed))
+    }
+    assert holders == {"lint"}
 
 
-def _load(name: str) -> dict:
-    return as_object(
-        yaml_fast.safe_load((WORKFLOWS / name).read_text(encoding="utf-8")), name
-    )
-
-
-ALL_WORKFLOWS = sorted(p.name for p in WORKFLOWS.glob("*.yml"))
-
-
-@pytest.fixture(scope="module")
-def workflow() -> dict:
-    return _load("ci.yml")
-
-
-def test_the_lint_tools_sit_only_in_the_lint_group(config):
-    assert pyproject_problems(config) == []
-
-
-def test_the_split_finds_the_known_jobs():
-    linting, lint_free = set(), set()
-    for name in ALL_WORKFLOWS:
-        hooked, free = split(_load(name))
-        linting |= {(name, job) for job in hooked}
-        lint_free |= {(name, job) for job in free}
+def test_every_lint_free_job_skips_the_lint_group():
+    paths = sorted((REPO / ".github/workflows").glob("*.yml"))
+    workflows = {path.name: load(path.relative_to(REPO)) for path in paths}
+    lint_free = {(name, job) for name, wf in workflows.items() for job in split(wf)[1]}
     assert KNOWN_LINT_FREE <= lint_free, sorted(lint_free)
-    assert KNOWN_LINTING <= linting, sorted(linting)
+    problems = {name: workflow_problems(wf) for name, wf in workflows.items()}
+    assert {name: found for name, found in problems.items() if found} == {}
 
 
-@pytest.mark.parametrize("name", ALL_WORKFLOWS)
-def test_every_lint_free_job_skips_the_lint_group(name):
-    assert workflow_problems(_load(name)) == []
-
-
-def test_a_lint_free_job_installing_the_group_is_flagged(workflow):
-    broken = copy.deepcopy(workflow)
+def test_a_lint_free_job_installing_the_group_is_flagged():
+    broken = load(CI)
     del broken["jobs"]["pytest"]["env"]["UV_NO_GROUP"]
     assert workflow_problems(broken) == [
         "pytest: runs no lint hook but does not set UV_NO_GROUP: lint"

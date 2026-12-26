@@ -144,95 +144,59 @@ def test_the_parser_rejects_a_duplicate_path():
         parse_allowlist("scripts/a.py 7\nscripts/a.py 8\n")
 
 
-def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
-    """The gap between a file and its entry is regrowth headroom nothing else reports."""
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 2}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "lower that line" in flagged[0]
+@pytest.mark.parametrize(
+    ("counts", "listed", "says"),
+    [
+        pytest.param({"a.py": 1}, {}, "seam", id="unlisted-patch"),
+        pytest.param({"a.py": 4}, {"a.py": 3}, "allowlisted max of 3", id="grew"),
+        pytest.param({"a.py": 2}, {"a.py": 3}, "lower that line", id="shrank"),
+        pytest.param({"a.py": 0}, {"a.py": 3}, "remove it from", id="none-left"),
+        pytest.param({}, {"a.py": 3}, "no tracked file", id="path-gone"),
+    ],
+)
+def test_each_disagreement_with_the_list_is_flagged(
+    counts: dict[str, int], listed: dict[str, int], says: str
+) -> None:
+    [flagged] = PATCHES.violations(counts, listed)
+    assert says in flagged
 
 
-def test_a_test_module_with_an_unlisted_module_patch_is_flagged():
-    flagged = PATCHES.violations({"scripts/tests/test_a.py": 1}, {})
-    assert len(flagged) == 1
-    assert "seam" in flagged[0]
+_RAISED = ({"a.py": 900}, {"a.py": 901})
+_ADDED: tuple[dict[str, int], dict[str, int]] = ({}, {"old.py": 900})
 
 
-def test_a_listed_test_module_that_grew_past_its_entry_is_flagged():
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 4}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "allowlisted max of 3" in flagged[0]
-
-
-def test_a_listed_test_module_with_no_patches_left_must_leave_the_allowlist():
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 0}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "remove it from" in flagged[0]
-
-
-def test_a_listed_path_that_no_longer_exists_is_flagged():
-    flagged = PATCHES.violations({}, {"scripts/tests/test_gone.py": 3})
-    assert len(flagged) == 1
-    assert "no tracked file" in flagged[0]
-
-
-def test_a_raised_entry_is_flagged():
-    flagged = raised_entries({"scripts/a.py": 900}, {"scripts/a.py": 901}, "list.txt")
-    assert len(flagged) == 1
-    assert "up from 900" in flagged[0]
-
-
-def test_adding_a_path_master_already_tracks_is_flagged():
-    flagged = raised_entries({}, {"scripts/old.py": 900}, "list.txt")
-    assert len(flagged) == 1
-    assert "added to list.txt" in flagged[0]
-
-
-def test_adding_a_path_master_does_not_track_is_clean():
-    """A renamed or brand-new file has to be able to enter the list."""
-    added = {"scripts/new.py": 900}
-    assert (
-        raised_entries({}, added, "list.txt", untracked_on_master=["scripts/new.py"])
-        == []
-    )
-
-
-def test_adding_a_path_is_clean_when_this_commit_changes_the_guard():
-    """A widened heuristic finds patches that were always there; they must be listable."""
-    added = {"scripts/old.py": 900}
-    assert raised_entries({}, added, "list.txt", guard_changed=True) == []
-
-
-def test_a_raised_entry_is_clean_when_this_commit_changes_the_guard():
-    """A widening finds patches that were always there in an already-listed file too.
-
-    The pair is `test_a_raised_entry_is_flagged` above: without a guard change, a rise fails.
-    """
-    clean = raised_entries(
-        {"scripts/a.py": 900}, {"scripts/a.py": 901}, "list.txt", guard_changed=True
-    )
-    assert clean == []
-
-
-def test_a_changed_guard_exempts_no_file_the_branch_edited():
-    """A comment edit to a guard file must not wave through growth in a module it touched.
-
-    The pairs are the two guard-change tests above, where the path was not edited.
-    """
-    flagged = raised_entries(
-        {"scripts/a.py": 900},
-        {"scripts/a.py": 901, "scripts/old.py": 900},
-        "list.txt",
-        guard_changed=True,
-        edited={"scripts/a.py", "scripts/old.py"},
-    )
-    assert len(flagged) == 2
-    assert "up from 900" in flagged[0] and "added to list.txt" in flagged[1]
+@pytest.mark.parametrize(
+    ("lists", "context", "says"),
+    [
+        pytest.param(_RAISED, {}, "up from 900", id="raised"),
+        pytest.param(_ADDED, {}, "added to list.txt", id="added-tracked-path"),
+        pytest.param(
+            _ADDED, {"untracked_on_master": ["old.py"]}, None, id="added-new-path"
+        ),
+        # A widened rule finds patches that were always there, listed or not.
+        pytest.param(_ADDED, {"guard_changed": True}, None, id="added-guard-changed"),
+        pytest.param(_RAISED, {"guard_changed": True}, None, id="raised-guard-changed"),
+        # A comment edit to a guard file waves through no growth in a file the branch edited.
+        pytest.param(
+            _RAISED,
+            {"guard_changed": True, "edited": {"a.py"}},
+            "up from 900",
+            id="raised-guard-changed-and-edited",
+        ),
+        pytest.param(
+            _ADDED,
+            {"guard_changed": True, "edited": {"old.py"}},
+            "added to list.txt",
+            id="added-guard-changed-and-edited",
+        ),
+    ],
+)
+def test_a_looser_list_is_flagged_unless_the_path_is_new_or_the_guard_changed(
+    lists: tuple[dict[str, int], dict[str, int]], context: dict, says: str | None
+) -> None:
+    flagged = raised_entries(*lists, "list.txt", **context)
+    assert len(flagged) == (says is not None)
+    assert says is None or says in flagged[0]
 
 
 def test_the_edited_read_raises_rather_than_returning_nothing(tmp_path):
@@ -247,12 +211,6 @@ _HELPERS_BEFORE = (
 )
 
 
-def test_an_edit_elsewhere_in_the_file_leaves_the_watched_function_unchanged():
-    """Many modules import `_helpers`; only `is_test_file` decides what the census reads."""
-    other_edit = _HELPERS_BEFORE.replace("X = 1", "X = 2\nY = 3")
-    assert not function_differs(_HELPERS_BEFORE, other_edit, CENSUS_DECIDER)
-
-
 def test_a_changed_function_body_is_a_changed_guard():
     widened = _HELPERS_BEFORE.replace(
         "return p.name.startswith('test_')",
@@ -260,6 +218,9 @@ def test_a_changed_function_body_is_a_changed_guard():
     )
     assert function_differs(_HELPERS_BEFORE, widened, CENSUS_DECIDER)
     assert function_differs(_HELPERS_BEFORE, "X = 1\n", CENSUS_DECIDER)
+    # Many modules import `_helpers`, so an edit elsewhere in it changes no guard.
+    elsewhere = _HELPERS_BEFORE.replace("X = 1", "X = 2\nY = 3")
+    assert not function_differs(_HELPERS_BEFORE, elsewhere, CENSUS_DECIDER)
 
 
 @pytest.mark.parametrize("census", [patch_counts, copy_counts], ids=["patch", "copy"])

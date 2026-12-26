@@ -63,7 +63,7 @@ host packages and their components under `hosts/` goes in `hosts/tests/`. The sh
   broken.
 - An ordering or flag rule over an operator-only runbook's section goes in a `RunbookRule`
   row of `tests/repo/census_rows/test_runbook_rules.py`: the doc, the heading, the unit, a selector, and
-  the strings it requires, the pattern it forbids or the step that must come first.
+  the strings it requires or the step that must come first.
 - `tests/_row_table.py` is the harness the tables share. A property over a second render is
   still a row: it passes that render as the row's `source` (`_prepull_property_rows.py`).
   One needing a long exemption list keeps its own file.

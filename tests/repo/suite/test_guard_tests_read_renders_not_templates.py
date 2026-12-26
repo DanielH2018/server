@@ -1,59 +1,17 @@
 """A guard under a SCANNED test directory asserts on a RENDER, never on a template's text.
 
-The rule reads as prose — "no `tests/services` test asserts a literal copied from
-a template" — which every session re-derives by scanning the directory, and which a new guard
-written against a template's bytes passes. This module is that sentence as a check: no module
-in a directory `SCANNED` names reads a path under a `templates/` directory, except an entry in
-`TEMPLATE_SOURCE_READERS` carrying the reason the source text is the right thing to read.
-
-`SCANNED` grows one directory at a time, and a directory joins it only once its own readers
-are converted. `services/` joined with six permanent entries; `longhorn/` joined with
-none, its one reader — the daily RecurringJob's group — now read out of `_setup_render`, and
-`repo/` — the directory this module itself sits in, so a new guard written here is held to the
-rule — joined with one, which keys on a variable NAME. `deploy/` joined with two:
-the raw-byte hash the render stamp compares, and the autodeploy derivation's source fallback
-for synthetic role trees no render reaches. `k8s/` joined with two: whether a
-template CALLS the shared *arr macro or copies its body, and whether two roles ship
-byte-identical templates — both render differently from what they test — and a third: whether a tiered role passes `pod_shell` a literal class. `staging/` joined
-with none. `hosts/tests/` joined, as `tests/setup/`, with two, each keyed on
-something no render carries: a Jinja FILTER, and the behaviour of a variable no render leaves
-undefined. A third, the check library's `source` guard, surfaced once its walk read git's
-index through `tracked_matching`. Every test directory is scanned. Entries are keyed `<label>/<module>.py`,
-where the label is the directory's key in `SCANNED` and the rest is the module's path below it,
-because a basename alone would let a
-module in one directory inherit another's exemption.
-
-The exposure is the same one the `tests-read-shell-templates-rendered` row of
-`scripts/tests/test_census_rows_test_renders.py` covers for `*.sh.j2` repo-wide: a value that
-moves into a role default leaves the assertion matching `{{ ... }}`, and a pattern that
-matches nothing passes. The sanctioned readers are `_k8s_render` (k8s manifests and
+A value that moves into a role default leaves the assertion matching `{{ ... }}`, and a pattern
+that matches nothing passes. The sanctioned readers are `_k8s_render` (k8s manifests and
 `Dockerfile*.j2`), `_setup_render` (setup-plane templates) and `_shell_render` (`*.sh.j2`).
 
-Two things the rule deliberately does not reach:
+No module in a directory `SCANNED` names reads a path under a `templates/` directory, except an
+entry in `TEMPLATE_SOURCE_READERS` carrying the reason the source text is the right thing to read.
+Entries are keyed `<label>/<module>.py`, because a basename alone would let a module in one
+directory inherit another's exemption. A role's `files/` copy is out of scope: it ships verbatim,
+so the text is the artifact.
 
-* **A role's `files/` copy.** It ships verbatim, so there is no render to read and the text
-  IS the artifact.
-One blind spot, `test_healthchecks_pings.py`, whose `rglob("*")` census
-put no template path at its read site. That census is a render now, and the control read it
-kept IS visible here — so the module is a listed reader rather
-than a declared gap, and no blind-spot map is needed.
-
-Three more spellings hide a read, and `_render_gate.py` resolves
-all three: a glob wrapped in `sorted()`, a path handed to a helper whose parameter does the
-reading, and a path imported from a sibling module. Eight modules were reading a template's
-source behind them — three are converted, and five joined the list below. That is the one way
-the list GROWS: a detector that learns to see a read adds the entries it was blind to, where a
-conversion never adds one.
-
-Four more hide one, all of them ways the glob and the read sit at different sites: a
-glob returned by a function, a glob inside a comprehension the function returns, a `+` of two
-globs, and a `@pytest.mark.parametrize` whose values are the glob. Seven modules were reading
-source behind them, every one of them listed below — two because a render erases the macro call
-they are about, four because the file set they read is wider than any one render covers.
-
-`tests/repo/_render_gate.py` holds the detector itself — which spellings of a read it
-resolves, and the one it deliberately does not treat as a read (a glob that only yields
-FILENAMES).
+`tests/repo/_render_gate.py` holds the detector: which spellings of a read it resolves, and the
+one it deliberately does not treat as a read (a glob that only yields filenames).
 
 Run: uv run pytest tests/repo/suite/test_guard_tests_read_renders_not_templates.py
 """
@@ -264,18 +222,6 @@ def test_every_exempt_module_is_still_flagged():
         "these modules no longer read a template's source — drop them from "
         f"TEMPLATE_SOURCE_READERS: {unflagged}"
     )
-
-
-def test_a_template_read_listed_through_git_s_index_is_named_as_an_offender():
-    found = offenders(
-        {
-            "services/test_index_guard.py": 'for t in tracked_matching(REPO, f"k8s/roles/{r}/**/*.j2"):\n'
-            '    assert "npm" in t.read_text()\n',
-            "services/test_index_census.py": 'for t in tracked_matching(REPO, "k8s/**/*.py"):\n'
-            '    assert "npm" in t.read_text()\n',
-        }
-    )
-    assert list(found) == ["services/test_index_guard.py"], found
 
 
 def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():

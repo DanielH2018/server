@@ -1,6 +1,6 @@
-"""The `pyright` prek hook fails a commit on a pyright error and passes one with a warning.
+"""The `pyright` prek hook fails a commit on a pyright error.
 
-Each test runs the hook's own `entry` from the repo root, so [tool.pyright] configures it, over
+The test runs the hook's own `entry` from the repo root, so [tool.pyright] configures it, over
 one scratch file. Pyright is in the `lint` group, which CI's pytest shards skip, so the
 `pyright-red-proof` prek hook runs this module in the hooks job instead.
 

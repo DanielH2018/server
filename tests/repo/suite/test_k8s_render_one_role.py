@@ -1,8 +1,4 @@
-"""`_k8s_render.rendered_role_texts` and `rendered_role_docs`: one role's part of the render.
-
-The routing case runs in a child process, because this process holds the shared render and a
-fresh one is the only place a role renders alone, as it does under the affected-test recorder.
-"""
+"""`_k8s_render.rendered_role_texts` and `rendered_role_docs`: one role's part of the render."""
 
 import _k8s_render
 from _k8s_render import rendered_docs, rendered_role_docs, rendered_texts

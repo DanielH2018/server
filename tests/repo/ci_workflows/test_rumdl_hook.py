@@ -1,6 +1,6 @@
-"""The `rumdl` prek hook reads every CLAUDE.md, fails on a lint error and allows a long line.
+"""The `rumdl` prek hook fails on a lint error in a CLAUDE.md.
 
-Each test runs the hook's own `entry` from the repo root, so [tool.rumdl] configures it, over
+The test runs the hook's own `entry` from the repo root, so [tool.rumdl] configures it, over
 one scratch CLAUDE.md. rumdl is in the `lint` group, which CI's pytest shards skip, so the
 `rumdl-red-proof` prek hook runs this module in the hooks job instead.
 

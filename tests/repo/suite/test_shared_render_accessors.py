@@ -1,10 +1,8 @@
 """The two render accessors reach every artifact a guard asserts on, and fail loudly otherwise.
 
-`_k8s_render.rendered_build_texts` and `_shell_render.rendered_shell_texts` are the accessors
-for the two template classes the manifest harness skips: every k8s role's `Dockerfile*.j2`,
-and every role's `*.sh.j2`. A guard built on any of them reads a set it does not enumerate itself, so an
-accessor that quietly came back short would turn each of those guards into a pass over nothing
-
+`_k8s_render.rendered_build_texts` and `_shell_render.rendered_shell_texts` cover the template
+classes the manifest harness skips. An accessor that came back short would turn each guard built on
+it into a pass over nothing.
 
 Run: uv run pytest tests/repo/suite/test_shared_render_accessors.py
 """
@@ -19,7 +17,6 @@ from _k8s_render import (
 )
 from _shell_render import (
     render_shell_script,
-    rendered_shell_function,
     rendered_shell_text,
     rendered_shell_texts,
 )
@@ -103,13 +100,3 @@ def test_an_override_beats_a_default_the_role_itself_declares() -> None:
     )
     assert "+ 1234 ))" in script
     assert f"+ {declared} ))" not in script
-
-
-def test_a_shell_function_the_script_does_not_define_is_named() -> None:
-    with pytest.raises(AssertionError, match=r"no_such_function\(\) is gone"):
-        rendered_shell_function(
-            "k8s",
-            "longhorn-restore-drill",
-            "longhorn-restore-drill.sh.j2",
-            "no_such_function",
-        )

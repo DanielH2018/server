@@ -1,9 +1,8 @@
 """The host_packages test image: when build-image.sh pulls the pin, builds, or publishes.
 
 `build-image.sh` runs from a copy of its directory against a stub `docker`, so each test writes
-its own image.pins and reads the argv a real run would pass. The census half holds the
-publisher's jobs equal to ci.yml's build sites: a site with no published image builds from the
-mirror on every run and nothing goes red.
+its own image.pins and reads the argv a real run would pass. Only
+the publisher pushes an image, and only from master.
 
 Run: uv run pytest tests/repo/ci_workflows/test_host_test_image.py
 """
@@ -14,13 +13,11 @@ import subprocess
 from pathlib import Path
 
 from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
+from _workflow_rows import CI, jobs, load, runs, steps
 from lib.proc_testing import fake_bin, run
 
 CONTEXT = REPO / "hosts" / "lib" / "tests" / "container"
-CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-PUBLISHER = REPO / ".github" / "workflows" / "host-test-image.yml"
+PUBLISHER = ".github/workflows/host-test-image.yml"
 IMAGE = "ghcr.io/danielh2018/homelab-host-test"
 DIGEST = "sha256:" + "ab" * 32
 
@@ -146,21 +143,19 @@ def test_a_publish_that_cannot_tell_whether_the_tag_exists_pushes_nothing(
     assert "503" in result.stderr
 
 
-def _build_lines(workflow: Path) -> list[tuple[dict, str]]:
+def _build_lines(workflow: str) -> list[tuple[dict, str]]:
     """Each (job, build-image.sh line) in a workflow."""
-    doc: dict = as_object(yaml_fast.safe_load(workflow.read_text()), workflow.name)
-    jobs: list[dict] = list(doc["jobs"].values())
     return [
         (job, line)
-        for job in jobs
-        for step in job.get("steps", [])
-        for line in step.get("run", "").splitlines()
+        for job in jobs(load(workflow)).values()
+        for step in steps(job)
+        for line in runs(step).splitlines()
         if "build-image.sh" in line
     ]
 
 
 def test_only_the_publisher_publishes_and_only_from_master() -> None:
     assert all("--publish" in line for _, line in _build_lines(PUBLISHER))
-    assert not any("--publish" in line for _, line in _build_lines(CI_WORKFLOW))
+    assert not any("--publish" in line for _, line in _build_lines(CI))
     publishers = [job for job, _ in _build_lines(PUBLISHER)]
     assert all(job["if"] == "github.ref == 'refs/heads/master'" for job in publishers)

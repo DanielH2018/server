@@ -13,12 +13,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
+from _workflow_rows import load
 from lib.proc_testing import fake_bin, run
 
-ACTION = REPO / ".github" / "actions" / "pytest-tools" / "action.yml"
+ACTION = ".github/actions/pytest-tools/action.yml"
 STEP = "Fail on a missing binary the suite skips without"
 # Skip-gated binaries that no CI leg is meant to have, each with why.
 ABSENT = {
@@ -72,10 +72,7 @@ def _test_module_texts() -> dict[str, str]:
 
 
 def _step() -> dict:
-    action: dict = as_object(
-        yaml_fast.safe_load(ACTION.read_text(encoding="utf-8")), "action.yml"
-    )
-    steps = action["runs"]["steps"]
+    steps = load(ACTION)["runs"]["steps"]
     return next(s for s in steps if s.get("name") == STEP)
 
 
@@ -103,16 +100,18 @@ def test_every_skip_gated_binary_is_required_or_named_absent():
     )
 
 
-def test_a_gate_on_an_unlisted_binary_is_flagged():
-    text = '@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")\n'
+@pytest.mark.parametrize(
+    "text",
+    [
+        '@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")\n',
+        'real = shutil.which("jq", path=p)\nif real is None:\n    pytest.skip("no jq")\n',
+    ],
+    ids=["mark", "imperative"],
+)
+def test_a_gate_on_an_unlisted_binary_is_flagged(text: str):
     assert unlisted(gated_binaries({"t/test_x.py": text}), frozenset()) == {
         "jq": {"t/test_x.py"}
     }
-
-
-def test_an_imperative_skip_gate_is_found():
-    text = 'real = shutil.which("rsync", path=p)\nif real is None:\n    pytest.skip("no rsync")\n'
-    assert gated_binaries({"t/test_x.py": text}) == {"rsync": {"t/test_x.py"}}
 
 
 def test_the_step_with_a_baseline_binary_missing_is_flagged(tmp_path):

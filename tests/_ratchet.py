@@ -1,62 +1,23 @@
-"""The two allowlist ratchets: the parser and the comparisons.
+"""The allowlist ratchets: the parser and the comparisons, as functions over mappings and strings.
 
-The monkeypatch counter is `tests/_ratchet_patches.py`. Everything here is a function over mappings and strings, with one exception:
-`Ratchet.allowlist()` reads the list file the dataclass points at. The census of the tree is
-`tests/_ratchet_census.py` and the reads of the merge base are in
-`tests/repo/ratchets/test_allowlist_ratchets.py`, which also holds the tests for all three.
-The counter's tests are `tests/repo/ratchets/test_ratchet_rules.py`.
+The one exception is `Ratchet.allowlist()`, which reads the list file the dataclass points at. The
+census of the tree is `tests/_ratchet_census.py`, the patch counter is `tests/_ratchet_patches.py`,
+and the reads of the merge base are in `tests/repo/ratchets/test_allowlist_ratchets.py`.
 
-A `monkeypatch` on a first-party module and a copied test are ratcheted the same way. The cap
-is 0 for both, an allowlist records what the files that already exceed it do today, and an
-entry may only fall or disappear. A file that grows past its entry fails, and so does one that
-drops to 0 while keeping its line — the list is a record of remaining work, so finishing the
-work deletes the line. A patch on a first-party module pins that module's name into a test, so
-a module carrying any has not got a seam yet, and `scripts/deploy_tools/land_lib/tools.py`
-with `scripts/deploy_tools/tests/_land_fakes.py` is the shape that replaces one.
+The cap is 0. An allowlist records what the files that already exceed it do today, and an entry may
+only fall or disappear. Two things enforce that. A count that differs from its own entry fails
+(`Ratchet.violations`). `raised_entries` then compares the lists with their merge base with
+`origin/master`, or a branch could grow a file and raise its own line in the same diff. It has two
+exemptions, both passed in by the caller that reads git:
 
-Two things enforce "only falls". A count over its own entry fails (`Ratchet.violations`).
-Beyond that, `raised_entries` diffs the lists as the working tree has them against their
-merge base with `origin/master`, or a branch could grow a file and raise its own line in the
-same diff. An added path fails there, and so does a raised entry, with two exemptions, both
-passed in as plain values by the caller that reads git:
+- A path the merge base does not track may be added, because it is a new or renamed file.
+- A changed guard lets a path be added and an entry rise, but only for a file the branch did not
+  itself edit. Widening the heuristic finds patches that were always there, and a file that was
+  always over has the content it has on the merge base.
 
-- A path the merge base does not track may be added. That is a new or renamed file, and a
-  rename would otherwise read as a deletion plus a forbidden addition.
-- A changed guard lets any path be added AND lets an entry rise, but only for a path the
-  branch did not itself edit. Widening the heuristic (as the `importlib` fix did) finds
-  patches that were always there, in files that already have an entry as well as in files
-  that do not, so both moves have to be possible in the branch that widens. A file that was
-  always over has the content it has on the merge base, so an edited one is excluded: without
-  that, a comment edit to a guard file would also wave through growth in any module the same
-  branch touched. The trigger is four files and one function: the whole of `_ratchet.py`, the whole
-  of `_ratchet_patches.py`, the whole of `_ratchet_census.py` — a widened census finds files
-  that were always over, the same way a widened heuristic does — the whole of the test
-  module, and only the text of `_helpers.is_test_file`. The census module is the loosest,
-  because a comment edit there also exempts every raise in a file the branch did not edit; it
-  is in the set because nothing else records what the lists are allowed to contain. `_helpers.py` is
-  the counter-example that fixes the width: 198 modules import it, so comparing all of it
-  would wave through a change that has nothing to do with the guard.
-
-What the monkeypatch heuristic counts, and what it misses, is in `_ratchet_patches.py`, beside
-the counter.
-
-# DECIDED: an entry has to MATCH its file, not merely bound it. This module said the
-opposite until 2026-09-05 -- a listed file could sit anywhere between its cap and its listed
-max, so that a one-line shrink would not force an allowlist edit. The
-gap that buys is regrowth headroom no check reports: three entries drifted during the
-module-split plan and every one was caught by a reviewer counting by hand.
-`Ratchet.violations` now flags `count < listed` too, naming the number to write. The cost is
-the one the old stance avoided -- a PR that shrinks a listed file edits its line -- and that is
-one line, in a sorted file, in the same PR that moved the number. Two PRs colliding there are
-two PRs already colliding in the file itself. Re-examined on 2026-09-28 and kept: 70
-commits touched a list in the 30 days to that date, 49 of them only lowering or deleting an
-entry, and bound semantics would have left every one of those 49 a silent regrowth headroom.
-What changed instead is that nobody writes the edit by hand -- `tighten` below is the fixer,
-`scripts/dev/tighten_ratchets.py --tighten` is the writer that runs it, and the
-`tighten-ratchet-allowlists` prek hook runs that on every commit touching Python.
-
-The census that feeds these functions is `tests/_ratchet_census.py`, and the tests
-for both are in `tests/repo/ratchets/test_allowlist_ratchets.py`.
+# DECIDED: an entry has to MATCH its file, not merely bound it.
+The gap a bound leaves is regrowth headroom no check reports. `tighten` below writes the edit, and
+the `tighten-ratchet-allowlists` prek hook runs it on every commit touching Python.
 """
 
 import ast
@@ -186,8 +147,8 @@ class Ratchet:
                     f"{rel}: 0 {self.unit} — remove it from {name}. The list records "
                     f"remaining work only."
                 )
-            # DECIDED: an entry has to MATCH its file, not merely bound it. The reasoning,
-            # and the stance this reversed, are in this module's docstring.
+            # DECIDED: an entry has to MATCH its file, not merely bound it, as
+            # this module's docstring says.
             elif count < listed:
                 found.append(
                     f"{rel}: {count} {self.unit}, under its allowlisted max of {listed} — "

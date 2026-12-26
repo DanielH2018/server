@@ -1,13 +1,4 @@
-"""Red-proof pairs for the patch counter in `tests/_ratchet_patches.py`.
-
-The counter is the half of the two ratchets with a heuristic in it: which names in a test
-module hold a first-party module, and therefore which `monkeypatch.setattr` calls and attribute assignments count. Every
-test here is a pure call on a source string, so each rule has one input it must count and one
-it must not.
-
-The caps, the allowlist comparisons and the census of the real tree are in
-`tests/repo/ratchets/test_allowlist_ratchets.py`; `_ratchet_patches.py`'s docstring is where
-the heuristic's blind spots are written down.
+"""The rules of the patch counter in `tests/_ratchet_patches.py`, each over a source string.
 
 Run: uv run pytest tests/repo/ratchets/test_ratchet_rules.py
 """

@@ -1,24 +1,24 @@
-"""A failed run ends on its failure, and `--github-report` names each failed test to CI.
+"""A failed run exits 1 and ends on its failure, and `--github-report` names each failed test to CI.
 
-Each run is a real pytest subprocess under `-n 2` over a scratch tree, with a bare `pytest.ini`
-so the repo's own `addopts` stay out, and `phase_timing` loaded beside the plugin so a second
-summary-printing plugin is in the run. `GITHUB_STEP_SUMMARY` points into the scratch tree, so
+`phase_timing` is loaded beside the plugin so a second summary-printing plugin is in the run, and
+`slot_gate` and `xdist_width` because each wraps `pytest_cmdline_main`: a wrapper that drops the
+exit status makes every red run exit 0. `GITHUB_STEP_SUMMARY` points into the scratch tree, so
 a CI run of these tests leaves the real job summary alone.
-The last two tests read the repo's own `pyproject.toml` and `ci.yml`, which wire both halves in.
 
 Run: uv run pytest tests/repo/suite/test_failure_report.py
 """
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 from _helpers import REPO
-from lib import yaml_fast
+from _nested_pytest import run_nested_pytest
+from lib import run_slots, yaml_fast
 from lib.json_types import as_object
 
 _MODULE = """
+import pytest
+
+
 def test_passes():
     pass
 
@@ -29,38 +29,31 @@ def test_compares():
 
 def test_fails_too():
     raise RuntimeError("boom")
+
+
+@pytest.fixture
+def broken():
+    raise RuntimeError("no fixture")
+
+
+def test_errors_in_setup(broken):
+    pass
 """
 
 
 def _run(tmp_path: Path, *args: str) -> tuple[str, Path]:
     (tmp_path / "test_scratch.py").write_text(_MODULE)
-    (tmp_path / "pytest.ini").write_text("[pytest]\n")
     summary = tmp_path / "summary.md"
     summary.write_text("### written by a test\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    env["PYTHONPATH"] = os.pathsep.join([str(REPO / "tests"), str(REPO / "scripts")])
-    env["GITHUB_STEP_SUMMARY"] = str(summary)
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-n",
-            "2",
-            "-p",
-            "no:cacheprovider",
-            "-p",
-            "phase_timing",
-            "-p",
-            "failure_report",
-            "--durations=0",
-            *args,
-        ],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
+    slots = tmp_path / "slots"
+    slots.mkdir()
+    plugins = ("slot_gate", "xdist_width", "phase_timing", "failure_report")
+    done = run_nested_pytest(
+        tmp_path,
+        *("-n", "2", "--durations=0"),
+        *(flag for plugin in plugins for flag in ("-p", plugin)),
+        *args,
+        **{"GITHUB_STEP_SUMMARY": str(summary), run_slots.DIR_ENV: str(slots)},
     )
     assert done.returncode == 1, done.stdout + done.stderr
     return done.stdout, summary
@@ -80,10 +73,12 @@ def test_github_report_annotates_each_failed_test_at_its_crash_line(tmp_path):
     annotations = [line for line in out.splitlines() if line.startswith("::error")]
     assert sorted(annotations) == sorted(
         [
-            "::error file=test_scratch.py,line=7,title=test_scratch.py%3A%3Atest_compares"
+            "::error file=test_scratch.py,line=10,title=test_scratch.py%3A%3Atest_compares"
             "::AssertionError: one is not two, nor three",
-            "::error file=test_scratch.py,line=11,title=test_scratch.py%3A%3Atest_fails_too"
+            "::error file=test_scratch.py,line=14,title=test_scratch.py%3A%3Atest_fails_too"
             "::RuntimeError: boom",
+            "::error file=test_scratch.py,line=19,title=test_scratch.py%3A%3Atest_errors_in_setup"
+            "::RuntimeError: no fixture",
         ]
     ), out
 
@@ -91,10 +86,13 @@ def test_github_report_annotates_each_failed_test_at_its_crash_line(tmp_path):
 def test_github_report_leads_the_job_summary_with_a_count_line(tmp_path):
     _, summary = _run(tmp_path, "--github-report")
     lines = summary.read_text().splitlines()
-    assert lines[0] == "**pytest: 2 failed, 1 passed**", lines
+    assert lines[0] == "**pytest: 2 failed, 1 error, 1 passed**", lines
     assert (
         "- `test_scratch.py::test_compares`: AssertionError: one is not two, nor three"
         in lines
+    )
+    assert (
+        "- `test_scratch.py::test_errors_in_setup`: RuntimeError: no fixture" in lines
     )
     assert lines[-1] == "### written by a test", lines
 

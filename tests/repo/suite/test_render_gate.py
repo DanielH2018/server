@@ -1,12 +1,7 @@
 """The render gate's detector, spelling by spelling: what counts as reading a template.
 
-`_render_gate.py` resolves a template path through nine spellings, and the gate it feeds —
-`test_guard_tests_read_renders_not_templates.py` — is only as good as that resolution. Each
-assertion below is one spelling a guard in this repo actually used; three of them hide the template path
-from a plain glob check, and four more split the glob from the read.
-
-The two negative tests matter as much: a hand-rolled render and a `tmp_path` fixture both read a
-template and neither is the thing the gate forbids.
+The gate `test_guard_tests_read_renders_not_templates.py` is only as good as the path resolution
+in `_render_gate.py`. Each flagged source is one spelling a guard in this repo used.
 
 Run: uv run pytest tests/repo/suite/test_render_gate.py
 """
@@ -53,11 +48,25 @@ FLAGGED_SPELLINGS = (
     '    return sorted(K8S_ROLES.glob("*/templates/*.j2"))\n\n\n'
     '@pytest.mark.parametrize("path", manifest_templates())\n'
     "def test_x(path):\n    path.read_text()\n",
+    # The files are listed through git's index rather than a glob.
+    'for t in tracked_matching(REPO, f"k8s/roles/{r}/**/*.j2"):\n    t.read_text()\n',
+)
+
+CLEAN_SOURCES = (
+    "from _k8s_render import rendered_texts\n"
+    'TEXT = rendered_texts("authelia")["config-secret.yaml.j2"]\nTEXT.count("x")\n',
+    # A role's `files/` copy ships verbatim: there is no render, so the text is the artifact.
+    'T = K8S_ROLES / "uptime-kuma/files/email-message.liquid"\nT.read_text()\n',
+    # A synthetic template the module wrote itself.
+    'tpl = tmp_path / "templates" / "x.j2"\ntpl.write_text("")\ntpl.read_text()\n',
+    # An inventory read is not a template read.
+    'HOST_VARS = REPO / "hosts"\nfor f in HOST_VARS.glob("*.yml"):\n    f.read_text()\n',
+    'for t in tracked_matching(REPO, "k8s/**/*.py"):\n    t.read_text()\n',
 )
 
 
 def test_a_template_source_read_is_flagged_in_each_spelling():
-    assert len(FLAGGED_SPELLINGS) >= 16, "a spelling was dropped from the corpus"
+    assert len(FLAGGED_SPELLINGS) >= 17, "a spelling was dropped from the corpus"
     for source in FLAGGED_SPELLINGS:
         assert template_source_reads(source) != [], source
 
@@ -95,32 +104,5 @@ def test_a_template_path_imported_from_a_sibling_module_is_flagged():
 
 
 def test_a_render_and_a_fixture_are_not_flagged():
-    assert (
-        template_source_reads(
-            "from _k8s_render import rendered_texts\n"
-            'TEXT = rendered_texts("authelia")["config-secret.yaml.j2"]\nTEXT.count("x")\n'
-        )
-        == []
-    )
-    # A role's `files/` copy ships verbatim: there is no render, so the text is the artifact.
-    assert (
-        template_source_reads(
-            'T = K8S_ROLES / "uptime-kuma/files/email-message.liquid"\nT.read_text()\n'
-        )
-        == []
-    )
-    # A synthetic template the module wrote itself.
-    assert (
-        template_source_reads(
-            'tpl = tmp_path / "templates" / "x.j2"\ntpl.write_text("")\ntpl.read_text()\n'
-        )
-        == []
-    )
-    # An inventory read is not a template read.
-    assert (
-        template_source_reads(
-            'HOST_VARS = REPO / "hosts"\n'
-            'for f in HOST_VARS.glob("*.yml"):\n    f.read_text()\n'
-        )
-        == []
-    )
+    for source in CLEAN_SOURCES:
+        assert template_source_reads(source) == [], source

@@ -30,36 +30,29 @@ def _step(job: str, name: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("event", "facts", "stacks"),
+    ("event", "facts", "stacks", "records"),
     [
-        ("pull_request", {"queue": True}, True),
-        ("pull_request", {}, False),
-        # A fork's run must not stack a head with the run's token in reach.
-        ("pull_request", {"queue": True, "same_repo": False}, False),
-        ("push", {"queue": True}, False),
-    ],
-    ids=["batch", "ordinary", "fork", "push"],
-)
-def test_only_a_batch_run_of_this_repository_stacks_its_members(event, facts, stacks):
-    assert evaluate(_step("pr_gates", STACK_STEP)["if"], event, **facts) is stacks
-
-
-@pytest.mark.parametrize(
-    ("event", "facts", "records"),
-    [
-        ("pull_request", {"queue": True}, True),
-        ("pull_request", {}, False),
-        # A fork's run has a read-only token, and its code must not hold a writing one.
-        ("pull_request", {"queue": True, "same_repo": False}, False),
-        ("pull_request", {"queue": True, "prove": "success", "proven": "true"}, False),
-        ("push", {"queue": True}, False),
-        ("pull_request", {"queue": True, "scope": "selected"}, True),
+        ("pull_request", {"queue": True}, True, True),
+        ("pull_request", {}, False, False),
+        # A fork's code must not run beside a token: the run's own, or one that writes.
+        ("pull_request", {"queue": True, "same_repo": False}, False, False),
+        ("push", {"queue": True}, False, False),
+        (
+            "pull_request",
+            {"queue": True, "prove": "success", "proven": "true"},
+            True,
+            False,
+        ),
+        ("pull_request", {"queue": True, "scope": "selected"}, True, True),
         # No leg reached its select step, so nothing says what the run tested.
-        ("pull_request", {"queue": True, "scope": ""}, False),
+        ("pull_request", {"queue": True, "scope": ""}, True, False),
     ],
-    ids=["batch", "ordinary", "fork", "proven", "push", "selected", "no-scope"],
+    ids=["batch", "ordinary", "fork", "push", "proven", "selected", "no-scope"],
 )
-def test_only_a_batch_run_of_this_repository_records_its_members(event, facts, records):
+def test_only_a_batch_run_of_this_repository_stacks_and_records_its_members(
+    event, facts, stacks, records
+):
+    assert evaluate(_step("pr_gates", STACK_STEP)["if"], event, **facts) is stacks
     assert evaluate(_step("prek", POST_STEP)["if"], event, **facts) is records
 
 

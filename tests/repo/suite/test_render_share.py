@@ -1,65 +1,20 @@
 """`render_share` computes a shared render once per pytest run, and only for that run.
 
 Run: uv run pytest tests/repo/suite/test_render_share.py
-
-The two-process tests use real subprocesses, because the claim is about separate interpreters
-taking one `flock`. The last one drives a real `-n 2` pytest run, because only that
-exercises the plugin hooks: the controller reserving the run id, and deleting the directory
-after the workers finish.
 """
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 import render_share
+from _nested_pytest import run_nested_pytest
 
 TESTS = Path(render_share.__file__).parent
-
-# Without the lock both overlapping children would compute.
-_CHILD = """
-import sys, time
-sys.path.insert(0, sys.argv[1])
-import render_share
-
-def compute():
-    with open(sys.argv[2], "a") as counter:
-        counter.write("computed\\n")
-    time.sleep(1)
-    return {"answer": 42}
-
-assert render_share.shared_value(["fleet"], compute) == {"answer": 42}
-"""
 
 
 def _computed(counter: Path) -> int:
     return len(counter.read_text().splitlines()) if counter.exists() else 0
-
-
-def _run_pair(tmp_path: Path, env_extra: dict[str, str], source: str = _CHILD) -> int:
-    """How many times two overlapping children computed, over every key."""
-    script = tmp_path / "child.py"
-    script.write_text(source)
-    counter = tmp_path / "counter"
-    env = {k: v for k, v in os.environ.items() if k != render_share.RUN_ID_ENV}
-    env.update(TMPDIR=str(tmp_path), **env_extra)
-    argv = [sys.executable, "-I", str(script), str(TESTS), str(counter)]
-    children = [subprocess.Popen(argv, env=env) for _ in range(2)]
-    try:
-        assert [child.wait(timeout=60) for child in children] == [0, 0]
-    finally:
-        # An unreaped Popen warns from its deallocator, which fails whichever test runs then.
-        for child in children:
-            child.kill()
-            child.wait()
-    return _computed(counter)
-
-
-def test_two_processes_with_no_run_id_each_compute_their_own(tmp_path):
-    assert _run_pair(tmp_path, {}) == 2
 
 
 def test_a_build_that_raises_publishes_nothing_and_does_not_escape(tmp_path):
@@ -107,6 +62,8 @@ def test_with_no_run_id_one_process_computes_once_and_copies_each_call(
     tmp_path, monkeypatch
 ):
     monkeypatch.delenv(render_share.RUN_ID_ENV, raising=False)
+    # A fixed directory here would serve a render an earlier run left behind.
+    assert render_share.run_root() is None
     calls = []
 
     def compute():
@@ -142,20 +99,10 @@ def test_a_real_xdist_run_computes_once_and_leaves_no_directory(tmp_path):
         (tmp_path / name).write_text(
             _MODULE.format(tests=str(TESTS), counter=str(counter))
         )
-    (tmp_path / "pytest.ini").write_text("[pytest]\n")
     scratch = tmp_path / "tmp"
     scratch.mkdir()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    env["TMPDIR"] = str(scratch)
-    env["PYTHONPATH"] = str(TESTS)
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-n", "2", "-p", "render_share", "-q"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    flags = ["-n", "2", "-p", "render_share", "-q"]
+    done = run_nested_pytest(tmp_path, *flags, TMPDIR=str(scratch))
     assert done.returncode == 0, done.stdout + done.stderr
     assert _computed(tmp_path / "counter") == 1
     assert list(scratch.glob("homelab-pytest-share-*")) == []
@@ -195,18 +142,7 @@ def test_a_module_that_edits_the_k8s_render_in_place_is_named_and_later_modules_
     (tmp_path / "test_a_reads.py").write_text(_READS)
     (tmp_path / "test_b_edits.py").write_text(_EDITS)
     (tmp_path / "test_c_reads.py").write_text(_READS)
-    (tmp_path / "pytest.ini").write_text("[pytest]\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    env["PYTHONPATH"] = str(TESTS)
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-p", "render_share", "-p", "no:randomly"]
-        + ["-p", "no:cacheprovider", "-q", "-rE"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    done = run_nested_pytest(tmp_path, "-p", "render_share", "-q", "-rE")
     errors = [
         line.split(" - ")[0]
         for line in done.stdout.splitlines()

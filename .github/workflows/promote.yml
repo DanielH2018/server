@@ -126,8 +126,8 @@ permissions: {}
 env:
   # Every `uv run` here installs pyproject.toml's [project] dependencies and skips both default
   # groups, so an unreachable tool download (actionlint-py's build) cannot block a
-  # promotion. UV_NO_DEV drops only `dev`. The promote-env-installs-no-default-group row
-  # of tests/repo/census_rows/test_census_rows_workflows.py fails a workflow without them.
+  # promotion. UV_NO_DEV drops only `dev`. test_promote_runtime_imports.py and
+  # test_ci_lint_group.py in tests/repo/ci_workflows/ fail a workflow without them.
   UV_NO_DEV: "1"
   UV_NO_GROUP: lint
   # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env so

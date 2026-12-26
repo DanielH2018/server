@@ -14,12 +14,9 @@ import os
 from pathlib import Path
 
 import pytest
-from _helpers import REPO
-from lib import yaml_fast
-from lib.json_types import as_object
+from _workflow_rows import CI, load
 from lib.proc_testing import run
 
-CI = REPO / ".github" / "workflows" / "ci.yml"
 BUILD, ARM64 = "host_packages_build", "host_tools_arm64"
 OUTPUT = "${{ steps.arm64.outputs.built }}"
 ARTIFACT = "homelab-tools-arm64"
@@ -47,7 +44,7 @@ def gate_problems(wf: dict) -> list[str]:
 
 @pytest.fixture(scope="module")
 def workflow() -> dict:
-    return as_object(yaml_fast.safe_load(CI.read_text(encoding="utf-8")), "ci.yml")
+    return load(CI)
 
 
 def test_a_failed_download_fails_the_arm64_job_is_clean(workflow):
