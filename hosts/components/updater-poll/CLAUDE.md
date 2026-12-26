@@ -20,8 +20,9 @@
   homelab-updater.timer instead of repeating at every poll. It skips, without recording, while
   homelab-updater.timer is masked or while homelab-updater,
   homelab-reconcile, homelab-reconcile-wait, apt-daily or apt-daily-upgrade is running (a oneshot
-  reads `activating` while it runs). The updater's own hold (docs/deploy/host-packages.md) still
-  refuses an install. The poll does not avoid man-db's 01:00 to 03:00 window on the Pi, which the
+  reads `activating` while it runs). The poll starts the updater on a held host too, where the
+  updater tries a newer host package once and refuses every other install
+  (docs/deploy/host-packages.md, *What a held host still installs*). The poll does not avoid man-db's 01:00 to 03:00 window on the Pi, which the
   daily fire was placed after: it only fires the updater on a publish, and man-db holds no dpkg
   lock.
 - **Required evidence, every cycle:** a notice line in the journal for every start and failed

@@ -1125,9 +1125,10 @@ was, and each one leaves a different state:
 - `soak-failed`: Flux applied revision R and R's soak then failed, so the change is
   live and `promote`'s verify holds it.
 - `reconcile-held`: a host the landing waited on reads `homelab_host_reconcile_ok` 0. Its failed
-  reconcile holds every update, the package of this merge included, until the operator fixes the
-  cause and runs the `homelab-updater --clear-hold` command the detail names (*Waiting for a
-  host to apply its package*).
+  reconcile holds the host with this merge installed, or the host was held on an older version and
+  this merge did not end the hold. A PR whose host package reconciles ends it, and so does the
+  `homelab-updater --clear-hold` command the detail names (*Waiting for a host to apply its
+  package*).
 
 ## The health gate
 
@@ -1328,12 +1329,17 @@ host it did not wait on.
 Step 5, `host_wait.wait_for_hosts`, queries Prometheus on loopback and then on the ClusterIP.
 A host settles when `homelab_host_applied_info` equals or descends from the merge commit and
 `homelab_host_reconcile_ok` is 1. A host the merge reaches only through a shared package settles
-on `homelab_package_installed_info` instead, which `homelab-updater` writes for each other
+on `homelab_package_installed_info` instead, which `homelab-updater` writes for each
 `homelab-*` package `dpkg` holds: each such package's `sha` must equal or descend from the merge.
 The builder rebuilds only the packages whose render changed, so the host package's applied
-version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000). A `homelab_host_reconcile_ok` of 0 ends the landing
-`deploy-failed` with cause `reconcile-held` and `next=operator`, and names the host's
-`homelab-updater --clear-hold` command. The step queries
+version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000).
+
+A `homelab_host_reconcile_ok` of 0 ends the landing `deploy-failed` with cause `reconcile-held`
+and `next=operator`, and names the host's `homelab-updater --clear-hold` command. It ends at once
+when the installed host package covers the merge, or when the merge reaches the host only through
+a shared package. A host held on an older version of its package tries this merge once
+(`docs/deploy/host-packages.md`, *What a held host still installs*), so the landing waits for that
+try up to the host's deadline. The step queries
 once before it waits, so a host that already settled never delays the landing.
 
 It ends `deferred` in three cases:

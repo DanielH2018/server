@@ -833,7 +833,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The version dpkg holds of each installed homelab-* package beyond the host package (homelab_package_installed_info, written by homelab-updater). Compare a package's sha with the builder's published sha: a host whose homelab-tools lags the repository is held or failing, and the landing settles such a host through this series.",
+      "description": "The version dpkg holds of each installed homelab-* package (homelab_package_installed_info, written by homelab-updater). Compare a package's sha with the builder's published sha: a host whose homelab-tools lags the repository is held or failing, and the landing settles such a host through this series.",
       "fieldConfig": {
         "defaults": {
           "custom": {
