@@ -29,9 +29,9 @@ page that a failed run opens. This file holds the rules and the design for the c
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
 - `homelab-builder.service` and `homelab-builder.timer` (every 2 minutes),
   `homelab-repo-sign.service` and `homelab-apt-repo.service`. The package's own enable links live under `/usr/lib/systemd/system`.
-- Two ufw rules, one per peer's `server_ip`, on port 8791. The rule admits the two peer hosts and
-  every pod on daniel-server, because flannel masquerades a pod's traffic to an address outside the
-  pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
+- Three ufw rules, one each for the `server_ip` of daniel-server, daniel-pi and daniel-pi5, on port
+  8791. They admit the three peer hosts and every pod on daniel-server and daniel-pi5, because
+  flannel masquerades a pod's traffic to an address outside the pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
   packages, and nothing at L3 tells the host apart from its pods.
 
 **The builder's token is a credential.** The unit's `LoadCredential=` line puts it in the

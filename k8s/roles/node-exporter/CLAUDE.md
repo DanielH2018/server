@@ -1,4 +1,4 @@
-# node-exporter — Prometheus host metrics, both nodes
+# node-exporter — Prometheus host metrics, daniel-box and daniel-server
 
 Prometheus `node_exporter` as a DaemonSet
 (`k8s/roles/node-exporter/builder.py:daemonset`).
@@ -11,7 +11,9 @@ Prometheus `node_exporter` as a DaemonSet
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Runs on:** both k3s nodes (DaemonSet, no `nodeSelector`).
+- **Runs on:** daniel-box and daniel-server (DaemonSet, no `nodeSelector`). daniel-pi5's taint
+  keeps the DaemonSet off, and that host runs its own exporter from its package
+  (`hosts/components/pi-node-exporter/`).
 - **`hostNetwork: true`, `hostPID: true`** — required so `node_*` describes the node
   (interfaces, `/proc`) rather than a pod netns; the standard node-exporter posture.
 - **Mounts:** `/proc`, `/sys`, `/` (as `/rootfs`), all **read-only** `hostPath` — no write
