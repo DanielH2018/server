@@ -67,7 +67,8 @@ def test_the_list_carries_each_check_with_its_severity_own_rule_and_deadline(hos
         # A second check of the same timer reads the first one's schedule and deadline.
         "bea": SHARED | {"own_rule": "BeatFailed"},
     }
-    assert _series(_render(hosts, checks)) == [
+    script = SCRIPT + 'recheck_if_down "$SUCCESS"\n'
+    assert _series(_render(hosts, checks, script=script)) == [
         'homelab_check_expected_deadline_seconds{check="bea",severity="warning",'
         'own_rule="BeatFailed"} 900',
         'homelab_check_expected_deadline_seconds{check="beat",severity="critical"} 900',

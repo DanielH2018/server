@@ -115,7 +115,8 @@ with mains on, such as on a battery that is recharging, raises nothing.
 The lowest runtime the UPS reported in the 23 days to 2026-12-25 was 765 s, so 480 leaves 285 s
 for the poweroffs. The slowest poweroff on record took about 184 s, and the unmounts and the
 UPS signalling add up to 47 s. `hosts/tests/host_config/test_nut_host_secondary.py` asserts
-the delay stays inside that band while a host beyond `ups_host` is armed.
+the delay stays inside that band while a host beyond `ups_host` is armed. It also holds
+`UPSRuntimeLow` at or above the delay plus those 231 s, so raise that alert with the delay.
 
 **Pinned ClusterIP.** The Service pins `spec.clusterIP`, because daniel-box's package
 renders the address literally into `upsmon.conf`. A Service recreate keeps the address. Both

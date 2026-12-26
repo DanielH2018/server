@@ -78,9 +78,18 @@ def test_a_builder_roles_route_is_read_from_what_its_builder_writes(tmp_path):
 
 
 def test_a_builder_roles_own_middlewares_are_read_from_its_render():
-    """karakeep's builder passes `csp-karakeep` to the default routes, and karma's nothing."""
-    assert rf.extra_middlewares(K8S_ROLES / "karakeep") == ("csp-karakeep",)
-    assert rf.extra_middlewares(K8S_ROLES / "karma") == ()
+    """karakeep's builder passes `csp-karakeep` to both routes, and vault-mcp's to one."""
+    assert rf.extra_middlewares(K8S_ROLES / "karakeep") == {"csp-karakeep": True}
+    assert rf.extra_middlewares(K8S_ROLES / "vault-mcp") == {
+        "vault-mcp-anthropic-only": False
+    }
+    assert rf.extra_middlewares(K8S_ROLES / "karma") == {}
+
+
+def test_a_lan_only_entry_has_no_open_path():
+    entry = k8s_entries()["navidrome"]
+    assert rf.open_paths(entry) == ("/rest/",)
+    assert rf.open_paths({**entry, "public_route": False}) == ()
 
 
 def test_the_entrys_opt_out_makes_a_public_route_lan_only():

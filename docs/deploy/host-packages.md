@@ -26,13 +26,14 @@ This page holds the procedures an operator runs when the pipeline stops or must 
    signed `Release` carries `Valid-Until` seven days after its `Date`, and the signer re-signs
    the unchanged tree once its `Date` is 24 hours old.
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
-   `homelab-updater-poll.timer` asks it for a changed index, every minute on daniel-box and
-   daniel-server and every 15 minutes on daniel-pi, and starts `homelab-updater.service` once
-   per new version of a package the host installs (`hosts/components/updater-poll/`). The updater
-   installs the newest versions and runs reconcile.
+   `homelab-updater-poll.timer` asks it for a changed index, every minute on daniel-box,
+   daniel-server and daniel-pi5 and every 15 minutes on daniel-pi, and starts
+   `homelab-updater.service` once per new version of a package the host installs
+   (`hosts/components/updater-poll/`). The updater installs the newest versions and runs
+   reconcile.
 4. `homelab-updater.timer` starts the same service on its own schedule, every 5 minutes on
-   daniel-box and daniel-server and once a day on daniel-pi. It is the fallback for a poll that
-   did not start the updater, and it retries an updater run that failed.
+   daniel-box, daniel-server and daniel-pi5 and once a day on daniel-pi. It is the fallback for a
+   poll that did not start the updater, and it retries an updater run that failed.
 
 The builder's state is `/var/lib/homelab-builder/state.json`. Its `last_built` key names the
 commit it last built. `/var/lib/homelab-builder/published/` holds the render of each package as
@@ -63,6 +64,10 @@ lists.
   files. Since H6.4a the package owns files that `k3s.service`'s `ExecStart` names, and removing it deletes them.
   daniel-server's package does not ship `k3s-restart` yet, so a k3s-agent restart there stays a
   hand step.
+- `homelab-daniel-pi5` ships reconcile, the secrets unit, the k3s agent's host half
+  (`hosts/components/k3s-agent/`) and its own node exporter
+  (`hosts/components/pi-node-exporter/`). It ships no `k3s-gates`, so the operator
+  [upgrades its k3s by hand](../recovery/upgrades/k3s-upgrade.md#upgrade-daniel-pi5-by-hand).
 
 ## The restart contract
 
@@ -292,7 +297,8 @@ before an enable of UFW applies it.
   unit drop-in names. Never ship the owned path, because `dpkg` then refuses the unpack and every
   later update stops. Never divert it (ADR-0029).
 - **The arms delete nothing they did not record.** The users arm expires a user that leaves the
-  list with `usermod --expiredate 1` and never deletes one. The libvirt arm removes only a name
+  list with `usermod --expiredate 1` and never deletes one, and clears the date when a later
+  list declares the user again. The libvirt arm removes only a name
   its own record holds, so libvirt's `default` network is never touched. The line arm never
   removes a line. Removing a user's home, or a line, is an operator step.
 - **An empty declaration is a floor.** A revert to a version that declares no users, or no
@@ -603,7 +609,7 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
     `tests/repo/docs/test_lan_facts_have_one_source.py::test_the_bootstrap_pin_is_the_committed_keyrings_key`
     fails until the two match. Copy the new private key into the break-glass kit, as
     [the break-glass doc](../recovery/break-glass.md) describes.
-1. Delete the old key from the signer's home, because the role's apply refuses a home that
+1. Delete the old key from the signer's home, because `builder-fingerprint` refuses a home that
    holds more than one key. Then stop the agent the commands started:
 
     ```bash
@@ -612,8 +618,8 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
     sudo -u homelab-signer gpgconf --homedir /var/lib/homelab-signer/gnupg --kill gpg-agent
     ```
 
-    Until the apply in the step after next, the signer has no key to sign with. A re-sign
-    that falls due before then fails, and pages once with `sign`.
+    Until the builder's next run rewrites `archive-key.fpr`, the signer has no key to sign with.
+    A re-sign that falls due before then fails, and pages once with `sign`.
 1. Merge the PR. A merge applies nothing under `hosts/`: the builder and the updater do.
 1. Let the builder rewrite `/etc/homelab-builder/archive-key.fpr`. Its `ExecStartPre=+` script
    `builder-fingerprint` writes the file from the signer's GnuPG home on every run, so no
@@ -1136,7 +1142,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
 
     In the same step, name the host in two more places. The renderer reads the inventory, and
     `bootstrap-host.sh` refuses a host that `HOSTS` does not list:
-    - copy `hosts/_example/vars.yml` to `<host>.yml`, which makes it an
+    - copy `hosts/_example/vars.yml` to `hosts/<host>/vars.yml`, which makes it an
       inventory host;
     - add the host to `HOSTS` in `hosts/bootstrap-host.sh`.
 1. **Operator-only:** create the age key and read its public key. Run the script from the PR
@@ -1635,7 +1641,8 @@ Those lines would otherwise inflate the denial count the upgrade procedure reads
 ## The signer's page
 
 `homelab-repo-sign.service` pages once per new failure through
-`homelab-alert@homelab-repo-sign.service`. A repeat of the same failure exits 0, so the page does not
+`homelab-alert@homelab-repo-sign.service`. A failure other than a refusal runs again after a
+minute, and pages only when that run fails too. A repeat of the same failure exits 0, so the page does not
 repeat every 2 minutes. Read `journalctl -u homelab-repo-sign` for the reason:
 
 - **`refused staged/`.** A staged entry broke the refusal rule. It was a package not named
@@ -1665,7 +1672,8 @@ such as a full disk while writing the metric, keeps them, because the live index
 
 ## The builder's pages
 
-The builder pages once per new failure through `homelab-alert@homelab-builder.service`.
+The builder pages once per new failure through `homelab-alert@homelab-builder.service`, after a
+second run a minute later fails too.
 `HostPackageBuilderStalled` (monitor-bridge's `host_packages` row) pages on a condition that
 persists, in two cases:
 

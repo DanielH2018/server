@@ -166,8 +166,8 @@ The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy
 ## What Flux follows
 
 `k8s/roles/flux/builder.py:sync` writes the OCIRepository `homelab` on `prod`, the OCIRepository
-`last-good`, the root Kustomization `homelab`, and the Providers and Alerts that post commit
-statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each object.
+`last-good`, the root Kustomization `homelab`, and the Provider and Alert that post commit
+statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 - **It is a deferred file, applied after the CRDs.** The renderer writes it into
   `cluster/flux-deferred/`, and the Kustomization `flux-deferred` depends on `flux`, so the
@@ -186,8 +186,7 @@ statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each o
 
 `flux_verify_drill: true` renders a second OCIRepository, `verify-drill`, which follows the
 unsigned tag that a `verify_drill` dispatch of `promote` pushes. It must read Ready=False with
-a verification error. The `deploy-errors` Alert does not name it, so it posts nothing to
-Discord (`tests/k8s/flux/test_flux_sync.py::test_deploy_errors_names_no_drill_source`). The way out
+a verification error. The way out
 is the lever set back to `false`: the render drops the document
 (`tests/k8s/flux/test_flux_sync.py::test_verify_drill_renders_only_while_its_lever_is_on`), and
 `flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the

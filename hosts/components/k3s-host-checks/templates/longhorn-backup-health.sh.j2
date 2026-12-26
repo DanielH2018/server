@@ -154,6 +154,7 @@ fi
 
 # Textfile before the ping: the verdict must not wait on the network. A failed write logs and the
 # ping still runs.
+recheck_if_down "$STATUS"
 SUCCESS=0
 [[ "$STATUS" == "up" ]] && SUCCESS=1
 # One series per problem class on a down verdict, so a second problem opens its own alert.
@@ -194,6 +195,6 @@ if [[ -n "$HC_PING_KEY" ]]; then
   # `-fs` without `-S`, stderr discarded: `--retry` warnings would be cron-mailed from a successful
   # run.
   # The `||` line below reports a real failure.
-  curl -fs --max-time 10 --retry 3 --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
+  curl -fs --max-time 10 --retry 5 --retry-delay 10 --retry-all-errors --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
     || echo "healthchecks ping failed (status=${STATUS})" >&2
 fi

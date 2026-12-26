@@ -5,6 +5,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+import pytest
 from dags.homelab_warehouse import freshness as fr
 
 TODAY = date(2026, 11, 21)
@@ -47,6 +48,28 @@ def test_a_fresh_warehouse_pings_success_and_a_stale_one_pings_fail():
             b"ha_daily_rollup: newest passed day none",
         ),
     ]
+
+
+def test_a_stale_warehouse_pages_on_the_last_try_only():
+    sent = []
+
+    def opener(request: urllib.request.Request, timeout):
+        sent.append(request.full_url)
+        return open("/dev/null", "rb")
+
+    def attempt(number: int, stale: list[str]) -> None:
+        fr.report("k3y", stale, try_number=number, max_tries=3, opener=opener)
+
+    for number in (1, 2, 3):
+        with pytest.raises(fr.WarehouseStale, match="ha_daily_rollup"):
+            attempt(number, ["ha_daily_rollup: newest passed day none"])
+    assert sent == []
+
+    attempt(4, ["ha_daily_rollup: newest passed day none"])
+    attempt(2, [])
+
+    check = "https://hc-ping.com/k3y/airflow-warehouse-fresh"
+    assert sent == [f"{check}/fail", check]
 
 
 def test_only_the_shared_job_schedules_a_daily_interval():

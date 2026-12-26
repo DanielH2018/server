@@ -93,9 +93,6 @@ listed here.
   weekly zip instead: the `lidarr-backups` claim, mounted at `/config/Backups`, takes the
   Saturday shard, about 45 MB a week. Moving the claim off the weekly tier strands its
   existing B2 backups under no retain, so the operator deletes its BackupVolume by hand.
-- `tdarr-server`, `tdarr-configs`: `transcode_cache/` and the logs were already an emptyDir.
-  The `Backups/` zips are diverted.
-- `scrutiny-web-config`: clean.
 - `valheim-config`: added after the original doc on 2026-08-13 (password to SOPS recovery), and it
   holds the world saves. The image's hourly world zips were diverted to the nobackup
   `valheim-server` claim on 2026-09-02 (`BACKUPS_DIRECTORY`); see *The storage cap is a second
@@ -169,7 +166,7 @@ Two consequences that are easy to get backwards:
   after the tier goes live — not on its first run. Until then its block count only grows.
 - **Backups left by a previous tier are unowned, not queued.** When a volume moved from the
   `default` group to a weekday shard, `daily-backup` stopped selecting it and can never prune
-  those backups again. No `retain` value governs them — `retain: 14` on the daily job is
+  those backups again. No `retain` value governs them — the daily job's `retain` is
   irrelevant, because the job never runs against that volume.
   `scripts/backup/longhorn_reap.py backups` is their only owner, and its safety floor means it can only clear them once the volume has
   weekly backups of its own.

@@ -57,7 +57,7 @@ def test_the_service_runs_in_the_tree_lock_with_the_shared_ci_gate(package):
     )
     assert f"{LIB}/checkout_sync.py\n" in service
     assert "SuccessExitStatus=75\n" in service
-    assert "OnFailure=homelab-alert@%n.service\n" in service
+    assert "OnFailure=homelab-retry@%n.service\n" in service
     assert (
         "LoadCredential=github_token:/run/credstore/homelab_builder_github_token\n"
         in service

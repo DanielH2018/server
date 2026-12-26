@@ -42,7 +42,9 @@ State, all under `SIGNER_DIR` (`/var/lib/homelab-signer`):
 
 Exit codes: 0 when the run published, re-signed, had nothing to do, was held, or failed for
 the same reason as the run before it; 1 on a new refusal or a new failure, which
-`OnFailure=homelab-repo-sign-alert.service` pages once. The reasons are `refused` (keyed by
+`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. As a script, a new failure
+runs once more a minute later, and the exit is 1 only when that run fails too; a refusal
+exits 1 at once. The reasons are `refused` (keyed by
 the set's chosen SHA), `key`, `index`, `sign`, `staged` (it is not a plain directory) and
 `io`, a filesystem or tool error.
 
@@ -72,7 +74,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.append("/usr/lib/homelab")
-from host_lib import ERR, write_textfile
+from host_lib import ERR, exit_confirmed, write_textfile
 from host_lib import log as host_log
 
 HOLD = "/etc/homelab-builder/hold"
@@ -626,4 +628,5 @@ if __name__ == "__main__":
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print((__doc__ or "").strip())
         sys.exit(0)
-    sys.exit(Signer().main())
+    # A refusal empties staged/, so a second run would find nothing wrong and page nobody.
+    sys.exit(exit_confirmed(Signer, events=("refused",)))

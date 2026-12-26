@@ -30,7 +30,7 @@ ROLE_CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
 # A rename fails loudly rather than leaving the harness running `main` against a real libvirt.
-ENTRYPOINT = 'trap teardown EXIT\nmain "$@"'
+ENTRYPOINT = 'main "$@"'
 
 
 def _all_vars():
@@ -183,8 +183,8 @@ def run_fence(
     """
     body = rendered_orchestrator()
     assert body.rstrip().endswith(ENTRYPOINT), (
-        f"{ORCHESTRATOR.name} no longer ends with {ENTRYPOINT!r}. The harness strips those two "
-        f"lines to source the script; without the strip it would run a real drill."
+        f"{ORCHESTRATOR.name} no longer ends with {ENTRYPOINT!r}. The harness strips that "
+        f"line to source the script; without the strip it would run a real drill."
     )
     orch = tmp_path / "etcd-restore-drill-vm"
     assert CHECK_LIB in body, f"{ORCHESTRATOR.name} no longer sources {CHECK_LIB}"

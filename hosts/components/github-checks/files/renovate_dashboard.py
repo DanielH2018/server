@@ -43,7 +43,7 @@ from github_rest import (
     github_token,
     text_or,
 )
-from host_lib import atomic_write, log, write_check_textfile
+from host_lib import atomic_write, log, recheck_if_down, write_check_textfile
 from renovate_identity import BOT_LOGIN
 
 RUNNING = "renovate-running"
@@ -169,18 +169,22 @@ def main(
     args = parser.parse_args(argv)
     started = time.time()
     now = started if now is None else now
-    try:
+    state = args.state_dir / "lookups.json"
+
+    def read() -> tuple[Verdict, Verdict, dict[str, float]]:
         dashboard = find_dashboard(fetch(args.repo))
+        lookups, first_seen = judge_lookups(dashboard, read_first_seen(state), now)
+        return judge_running(dashboard, now), lookups, first_seen
+
+    try:
+        running, lookups, first_seen = recheck_if_down(
+            read, lambda reading: reading[0].ok and reading[1].ok
+        )
     except (OSError, ValueError, http.client.HTTPException) as exc:
         log(f"no verdict: could not read the dashboard: {exc}")
         return 0
-    state = args.state_dir / "lookups.json"
-    lookups, first_seen = judge_lookups(dashboard, read_first_seen(state), now)
     atomic_write(str(state), json.dumps(first_seen, sort_keys=True))
-    for check, verdict in (
-        (RUNNING, judge_running(dashboard, now)),
-        (LOOKUPS, lookups),
-    ):
+    for check, verdict in ((RUNNING, running), (LOOKUPS, lookups)):
         log(f"check={check} status={'up' if verdict.ok else 'down'} {verdict.why}")
         write_check_textfile(
             args.textfile_dir / f"{check}.prom",

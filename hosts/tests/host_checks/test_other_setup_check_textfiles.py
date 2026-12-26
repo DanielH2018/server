@@ -257,7 +257,7 @@ def _run_list_only_verdict(tmp_path, exit_code, exit_status, *, writable=True):
     code, the textfile directory); `writable=False` removes that directory first.
     """
     unit = host_mode.render_host("daniel-box").files[LIST_ONLY_UNIT][0].decode()
-    assert "\nExecStart=-/usr/lib/homelab/etcd-restore-drill " in unit
+    assert "\nExecStart=-/bin/sh -c '/usr/lib/homelab/etcd-restore-drill " in unit
     [line] = [raw for raw in unit.splitlines() if raw.startswith("ExecStopPost=")]
     argv = shlex.split(
         line.removeprefix("ExecStopPost=").replace("%%", "%").replace("$$", "$")

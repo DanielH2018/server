@@ -253,8 +253,9 @@ the catalogue of what each DAG loads.
   `check_day`'s `record_in`, so the one ledger survives a lost store, and a store outage names
   each sports DAG in the `/fail` ping. At 06:00 UTC `warehouse_freshness` pings the
   `airflow-warehouse-fresh` check, or its `/fail` naming each DAG with no passed record for
-  yesterday, and Healthchecks.io also alerts when no ping
-  comes. A new warehouse DAG joins
+  yesterday. It reads the ledger four times, 5 minutes apart, before it sends the `/fail`
+  (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:report`). Healthchecks.io also
+  alerts when no ping comes. A new warehouse DAG joins
   `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`;
   `k8s/roles/airflow/tests/test_freshness.py::test_every_dag_that_records_its_check_is_watched`
   fails until it does. To find what missed a day, read the ping's body in the Healthchecks.io

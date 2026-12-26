@@ -148,7 +148,7 @@ not a hand-run `cscli bouncers add`.
 > **Adding a new service**, **secrets**, and **deploy flow** are documented once in the
 > repo-root `CLAUDE.md` and `README.md` and the
 > `new-k8s-service` skill — not duplicated here. **Backups** are Longhorn's since the
-> 2026-08-10 consolidation (nightly PVC backups to B2 —
+> 2026-08-10 consolidation (daily volume backups to Cloudflare R2, weekly ones to Backblaze B2 —
 > `docs/archive/k3s-migration/backup-consolidation-longhorn.md`).
 
 Router port-forwarding, Cloudflare DNS and the other off-box prerequisites are in §9.
@@ -174,8 +174,9 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    start. Either paste the SOPS value into each app's Settings → General, or stop the
    container and write it into `config.xml`'s `<ApiKey>`. Skip this and every consumer 401s
    against a service that reports healthy.
-2. **Home Assistant onboarding**, then mint four long-lived tokens (Profile → Security) for
-   `monitor_bridge_ha_token`, `homepage_ha_token`, `prometheus_ha_token`, `claude_ha_token`.
+2. **Home Assistant onboarding**, then mint five long-lived tokens (Profile → Security) for
+   `monitor_bridge_ha_token`, `homepage_ha_token`, `prometheus_ha_token`, `claude_ha_token` and
+   `airflow_ha_token`.
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
 3. **Authelia**, on a genuinely fresh install: generate the OIDC HMAC secret, client password

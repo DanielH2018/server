@@ -4,7 +4,7 @@
 # nothing downloads nothing.
 [Unit]
 Description=Give the {{ claude_code_agent_user }} agent user its homelab-ui browser, or take it back
-OnFailure=homelab-alert@%n.service
+OnFailure=homelab-retry@%n.service
 # It writes into the home homelab-claude-agent.service sets up, and it downloads.
 Wants=network-online.target homelab-claude-agent.service
 After=network-online.target homelab-claude-agent.service

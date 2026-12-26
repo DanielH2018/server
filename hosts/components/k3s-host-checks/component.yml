@@ -78,3 +78,6 @@ checks:
     on_calendar: "Mon *-*-* 10:20:00"
     deadline_s: 691200
     about: The weekly etcd drill's off-box leg. Down means the R2 credentials, the listing, the download or restore gate 3 failed.
+# How these take a second reading before they page (host_retries.py).
+second_reading:
+  homelab-etcd-restore-drill.service: ExecStart= runs a failed drill again, and the second result is the verdict.

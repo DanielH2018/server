@@ -14,6 +14,21 @@
 #
 # After a change, `apt-config dump` must still list -security under Allowed-Origins and the extras
 # under Origins-Pattern. No daemon reads these files at start, so no file carries `activate:`.
+#
+# Ubuntu's job hides its own failures. The drop-in removes the known cause, a clash with
+# homelab-updater over the package lock, and homelab-apt-stamps reports any other.
 files:
   - {src: templates/20auto-upgrades, dst: /etc/apt/apt.conf.d/20auto-upgrades}
   - {src: templates/52unattended-upgrades-local.j2, dst: /etc/apt/apt.conf.d/52unattended-upgrades-local}
+  - {src: units/apt-after-updater.conf, dst: /usr/lib/systemd/system/apt-daily.service.d/60-homelab-after-updater.conf}
+  - {src: units/apt-after-updater.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.service.d/60-homelab-after-updater.conf}
+  - {src: templates/apt-stamps-check.sh.j2, dst: /usr/lib/homelab/apt-stamps-check, mode: "0755"}
+  - {src: units/homelab-apt-stamps.service, dst: /usr/lib/systemd/system/homelab-apt-stamps.service}
+enable:
+  homelab-apt-stamps.timer: timers.target
+checks:
+  apt-stamps:
+    timer: homelab-apt-stamps.timer
+    on_calendar: "hourly"
+    deadline_s: 10800
+    about: Reads when Ubuntu's update job last worked. Down means no package list or no security update for days. `journalctl -t apt-stamps` names which.

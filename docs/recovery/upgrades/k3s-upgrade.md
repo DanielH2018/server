@@ -21,16 +21,19 @@ compares the full tag. `test_renovate_k3s_cap_follows_the_schema` holds the cap 
 the schema.
 
 The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, moved there from
-`hosts/components/k3s-server/defaults/main.yml` by H6.1b. The `setup/k3s` tasks read it with `include_vars`.
-It covers daniel-box and daniel-server.
+`hosts/components/k3s-server/defaults/main.yml` by H6.1b. It covers daniel-box and daniel-server.
 The system-upgrade-controller (SUC) writes the version of each. Its `k3s-server` Plan selects
 daniel-box since H6.3c, and its `k3s-agent` Plan selects daniel-server since H6.3d. Each Plan
-replaces its node's binary. `server.yml` and `agent.yml` install k3s on a fresh host only. The installer is `install.sh` from that same release tag,
-fetched with `checksum:` against `k3s_install_script_sha256` in the same file — so a bump has a
-second literal to finish, and a wrong one fails the download rather than the install:
+replaces its node's binary.
+
+`hosts/bootstrap-host.sh` installs k3s on a fresh host only. It holds a copy of the version, the
+installer's URL and its sha256, and `hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py` holds
+the copy equal to those defaults. The installer is `install.sh` from that same release tag. A wrong
+sha256 stops the script before the installer runs. So a bump has a second literal to finish by
+hand. Refresh the default with this command, then copy the value into `hosts/bootstrap-host.sh`:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/k3s-io/k3s/<new tag>/install.sh" | sha256sum
+uv run python scripts/validate/asset_pins.py --refresh k3s-io/k3s
 ```
 
 ## Sequence at a glance

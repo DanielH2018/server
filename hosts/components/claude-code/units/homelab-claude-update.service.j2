@@ -14,7 +14,7 @@ Environment=CLAUDE_UPDATE_AFTER={{ claude_code_update_after }}
 Environment="CLAUDE_UPDATE_PROM_URLS={{ claude_code_triage_prom_urls | join(' ') }}"
 {% endif %}
 # The script gives up before this, so a hung download still leaves a verdict.
-TimeoutStartSec=5min
+TimeoutStartSec=11min
 ExecStart=/usr/lib/homelab/claude-update
 {% if claude_code_agent_user_enabled %}
 # The + runs it as root, which alone reads one user's launcher and starts the other's.

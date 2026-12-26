@@ -117,9 +117,9 @@ the lab is down. *The offline vault export* below is the operator's export routi
 
 5. **Console logins for the lab's third-party accounts.** Cloudflare (the domain's
    registrar and DNS host, plus R2 and Workers), Backblaze B2, GitHub, Healthchecks.io,
-   Uptime Robot, Discord, the Gmail account Alertmanager sends from, Mullvad, ForwardEmail
-   and Bitwarden's push relay. Losing the Cloudflare login loses the domain and its DNS
-   together. These are third-party account credentials, not SOPS secrets — they live in the
+   Uptime Robot, Discord, the Gmail account Alertmanager sends from, Mullvad, ForwardEmail,
+   Bitwarden's push relay, Anthropic, Riot, Soulseek and Spotify. Losing the Cloudflare login
+   loses the domain and its DNS together. These are third-party account credentials, not SOPS secrets — they live in the
    password manager only. [External dependencies](../edge/external-dependencies.md#accounts)
    says what each account carries. `docs/reference/secrets.md`'s `external` tier tracks *rotation dates* for the
    tokens SOPS holds (the Cloudflare DNS token, webhook URLs, and similar), not the console
@@ -137,6 +137,9 @@ the lab is down. *The offline vault export* below is the operator's export routi
    way in when the cluster's endpoint is down. The operator confirmed that forward on
    2026-12-16. If the Pi is rebuilt, the forward's destination must match `server_ip` in
    `hosts/daniel-pi/vars.yml`.
+   Both VPNs find the house by one internet name, `wireguard.<domain>`, and only the cluster
+   updates that name. If both servers are off and the internet provider changes the house's
+   address, neither VPN works from outside until a server is running again.
    Source: `docs/edge/wireguard-private-homelab-access.md` ("Server-side networking"), and
    [External dependencies](../edge/external-dependencies.md#router) for every forward.
 
@@ -490,6 +493,13 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
    [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), once daniel-box
    serves its package repository. The agent joins with the token (item 2).
 1. Rebuild daniel-pi by *Scenario: daniel-pi must be rebuilt from a blank SD card* below.
+1. Rebuild daniel-pi5 after the other hosts. It can wait, because it runs only second copies of
+   services and holds no data. Run `hosts/bootstrap-host.sh daniel-pi5 --until 3`, which creates a
+   fresh host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
+   re-encrypt its files and merge them, as step 5 of *Scenario: daniel-pi must be rebuilt from a
+   blank SD card* does for daniel-pi. Then run the script to the end with `K3S_URL` and the token
+   (item 2), which joins it as an agent.
+   [Adding a host](../deploy/host-packages.md#adding-a-host) shows the same order.
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
@@ -543,7 +553,8 @@ Every step that writes is **operator-only**. An agent can run the reads.
    Delete the recovery key from any other machine once the new daniel-box decrypts on its own.
 1. Rejoin daniel-server with the agent commands under *daniel-server (the agent) must then rejoin*
    in [Restoring](k3s-etcd-restore.md#restoring). They remove the agent's old client certificates and
-   leave its disk alone. `kubectl get nodes` must then show both nodes Ready.
+   leave its disk alone. Rejoin daniel-pi5 with the same commands. `kubectl get nodes` must then
+   show all three nodes Ready.
 1. Let Longhorn find the replicas. Wait until
    `kubectl -n longhorn-system get nodes.longhorn.io daniel-server` reads Ready, then read the
    volumes with `kubectl -n longhorn-system get volumes.longhorn.io`. The replicas on the dead
@@ -1169,7 +1180,8 @@ even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
 
 No part of normal operation runs on your own machine. daniel-box builds every host's package,
 and `promote` and Flux apply the cluster. If your own working machine is what's gone, the lab
-itself needs nothing done to it.
+itself needs nothing done to it. If the machine was lost or stolen, first follow
+[A lost phone, tablet or computer](lost-device.md).
 
 1. SSH into daniel-box directly using credentials from the password manager — it holds
    its own age key and its own checkout, so you can work from there without rebuilding

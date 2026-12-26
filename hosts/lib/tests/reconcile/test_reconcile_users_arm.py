@@ -228,15 +228,48 @@ def test_a_user_that_leaves_the_list_is_expired_and_never_deleted(node):
     )
 
 
-def test_a_user_declared_again_leaves_the_expired_record(node):
+def declared_again_after_expiry(node: Node) -> None:
     two_users_then_one(node)
     assert node.run().returncode == 0
     declare(node, CLAUDE, BOT)
 
+
+def test_a_user_declared_again_has_its_expiry_cleared_and_leaves_the_record(node):
+    declared_again_after_expiry(node)
+
     result = node.run()
 
     assert result.returncode == 0, result.stderr
+    assert [c["argv"] for c in node.calls("usermod")] == [
+        ["usermod", "--expiredate", "", "bot"]
+    ]
+    assert node.state["expired"] == []
     assert node.applied()["users"] == {"names": ["bot", "claude"], "expired": []}
+
+
+def test_a_failed_clear_fails_the_run_and_the_next_run_tries_again(node):
+    declared_again_after_expiry(node)
+    node.state["fail_usermod"] = True
+
+    failed = node.run()
+
+    assert failed.returncode == 1
+    assert node.applied()["users"] == {"names": ["bot", "claude"], "expired": ["bot"]}
+    node.state["fail_usermod"] = False
+    assert node.run().returncode == 0
+    assert node.state["expired"] == []
+    assert node.applied()["users"]["expired"] == []
+
+
+def test_a_faulted_user_declared_again_stays_expired_and_recorded(node):
+    declared_again_after_expiry(node)
+    node.state["users"]["bot"] = 999
+
+    result = node.run()
+
+    assert result.returncode == 1
+    assert node.calls("usermod") == []
+    assert node.applied()["users"]["expired"] == ["bot"]
 
 
 def test_a_user_that_left_the_list_and_is_gone_is_dropped_without_usermod(node):

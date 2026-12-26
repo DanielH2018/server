@@ -74,8 +74,8 @@ environment writes there.
 
 A child given an environment built from scratch inherits nothing, so the plugin also wraps
 `subprocess.Popen.__init__`. Every launch that passes `env=` gets each `CARRIED_VARS` entry
-it does not set itself: `TEXTFILE_DIR`, and `LEAKGUARD_CALLS` so a shim the child reaches
-records the call.
+it does not set itself: `TEXTFILE_DIR`, `LEAKGUARD_CALLS` so a shim the child reaches
+records the call, and the two recheck variables below.
 The wrapper covers `subprocess.run`, `Popen`, `lib.proc_testing.run` and
 asyncio's subprocesses alike, because all of them construct a `Popen`. A test that sets its
 own `TEXTFILE_DIR` keeps it.
@@ -101,6 +101,13 @@ hides this stub directory the same way, and the `scripts-append-to-path-rather-t
 row refuses it. A script that replaces `PATH` outright drops the stub directory, and
 the `scripts-keep-the-inherited-path-or-say-why` row refuses that unless an `allow` entry says
 how each test that runs the script keeps its stubs first.
+
+## A check script takes one reading, at once
+
+A check that reads down waits a minute and reads again (`recheck_if_down`). `pytest_configure`
+sets `HOMELAB_RECHECK=1`, so a script's first verdict stands, and `HOMELAB_RECHECK_S=0`, so
+`host_lib`'s second reading waits for nothing. A test of the second reading passes its own
+`HOMELAB_RECHECK=""`.
 
 ## What is deliberately NOT shimmed
 
@@ -225,7 +232,12 @@ def strip_env(environ, names) -> list[str]:
 
 # What the `Popen` wrapper copies into an explicit child `env` that lacks them, so a from-scratch
 # child still writes its textfile under the stub dir and records a shim call.
-CARRIED_VARS = ("TEXTFILE_DIR", "LEAKGUARD_CALLS")
+CARRIED_VARS = (
+    "TEXTFILE_DIR",
+    "LEAKGUARD_CALLS",
+    "HOMELAB_RECHECK",
+    "HOMELAB_RECHECK_S",
+)
 
 
 def carry_vars(env, environ) -> dict[str, str]:
@@ -504,6 +516,8 @@ def pytest_configure(config: pytest.Config) -> None:
     textfile_dir = stub_dir / "textfile"
     textfile_dir.mkdir()
     os.environ["TEXTFILE_DIR"] = str(textfile_dir)
+    os.environ["HOMELAB_RECHECK"] = "1"
+    os.environ["HOMELAB_RECHECK_S"] = "0"
     # lib.github_rest loads the host's installed gh_quota.py, which can predate its PYTEST_VERSION rule.
     os.environ["GH_QUOTA_MODE"] = "off"
 

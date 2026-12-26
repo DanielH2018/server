@@ -15,6 +15,8 @@ has_rsyslog: false
 # Created by hosts/bootstrap-host.sh before its apt steps.
 pi_swapfile_path: /swapfile
 pi_swapfile_size: 1G
+# One weekly run (pi-tuning's apt-daily-upgrade.timer drop-in) plus two days.
+unattended_upgrades_max_age_days: 9
 # The poll's memory peak is weighed against this interval in docs/hosts/pi-host-tuning-record.md,
 # *Updater poll memory peak*.
 updater_poll_interval: 15min

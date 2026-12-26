@@ -35,12 +35,15 @@
 #      dir; the agent guest gets no R2 credential
 #   7. start the agent, run the guest-side script; pull restore.log, server.log and the agent's
 #      journal out as evidence
-#   8. destroy the guests and delete their disks — also from the EXIT trap, pass or fail
+#   8. destroy the guests and delete their disks — also from the EXIT trap, pass or fail,
+#      which only a run that holds the lock sets
 #   9. stamp on success, write the verdict, log it unconditionally
 # Evidence (the drill's stdout, k3s's logs and the fence leg's report) is the only thing that
 # outlives a run, under LOG_ROOT/<utc-run-id>/, and it is pruned at LOG_RETENTION_DAYS. The
 # restored etcd database, the token copies and the R2 credentials live on the guests' disks, which
 # step 8 deletes.
+#
+# A monthly drill that fails runs once more a minute later, and the second result is the verdict.
 #
 # Exit 0 = the drill's verdict was written, passed or failed; the syslog line says which.
 # Non-zero = it could not be written. A rehearsal writes no verdict, so it exits non-zero when it
@@ -238,6 +241,14 @@ teardown() {
 # A DOWN is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
 # A rehearsal has only its exit code to report through.
 fail() {
+  if [[ "${REHEARSE:-0}" != 1 ]]; then
+    log "failed: $*"
+    # The second drill takes the lock itself, and builds its guests afresh. A run that holds the
+    # lock tears down before releasing it: after that, the guests may be another run's.
+    if [[ -n "$(trap -p EXIT)" ]]; then teardown; trap - EXIT; fi
+    exec 9>&-
+    recheck_if_down "down"
+  fi
   report down "$*" || exit 1
   exit "${REHEARSE:-0}"
 }
@@ -706,6 +717,8 @@ main() {
 
   exec 9>"$LOCK"
   flock -n 9 || fail "another run holds $LOCK"
+  # Set only under the lock: the guests and disks teardown names are the lock holder's.
+  trap teardown EXIT
 
   # Group-readable by the deploy user: the evidence carries no credential, since the token and R2
   # env never leave the guest.
@@ -844,5 +857,4 @@ main() {
   fail "full restore drill FAILED (exit $rc): ${reason:-see $LOG_DIR/drill.out} snapshot=${snapshot:-unknown} fence=${FENCE_VERDICT}"
 }
 
-trap teardown EXIT
 main "$@"

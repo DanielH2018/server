@@ -219,9 +219,6 @@ not a bridge-placement problem. Don't go looking for the old `monitoring`-networ
 ## Notes
 - You still authenticate everywhere: WireGuard keypair + Authelia one_factor on `.local`.
   Nothing is exposed unauthenticated.
-- The Mullvad `/32` whitelist on the homelab WAF stays as a fallback. Once the
-  private path is habitual it can be removed (a WAF improvement) — coordinate with the
-  homelab operator before doing so.
 - This adds a private path; it changes nothing about the public path's security.
 
 ## Retired: the server's bcrypt admin auth

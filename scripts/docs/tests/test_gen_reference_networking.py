@@ -28,6 +28,7 @@ def _make(tmp_path):
           - name: karakeep
             hostname: karakeep
             auth_tier: one_factor
+            bridge_bypass_prefixes: [/api/v1/]
           - name: media-volume
         """)
     )
@@ -85,6 +86,13 @@ def test_a_public_route_names_both_tiers(tmp_path):
     inventory, roles = _make(tmp_path)
     rows = {r["name"]: r for r in g.build_rows(inventory, roles)}
     assert rows["sonarr"]["route"] == "sonarr.<domain> · sonarr.local.<domain>"
+
+
+def test_a_path_that_skips_the_login_is_named_beside_it(tmp_path):
+    inventory, roles = _make(tmp_path)
+    rows = {r["name"]: r for r in g.build_rows(inventory, roles)}
+    assert "`authelia` (not on public `/api/v1/`)" in rows["karakeep"]["middlewares"]
+    assert "not on public" not in rows["sonarr"]["middlewares"]
 
 
 def test_authelia_middleware_comes_from_the_inventory(tmp_path):

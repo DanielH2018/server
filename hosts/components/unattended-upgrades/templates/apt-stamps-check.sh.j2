@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Check that Ubuntu's own update job still works, by the age of the two stamps it touches, and
+# write the verdict to the node_exporter textfile.
+#
+# Usage: apt-stamps-check.sh
+# homelab-apt-stamps.timer runs it every hour on every host. It writes check `apt-stamps` with
+# success 1 when both stamps are young enough, and 0 when one is too old or missing. It prints
+# each stamp that fails, so `journalctl -t apt-stamps` names it. It exits non-zero only when the
+# textfile write fails. Running it by hand is safe and does what the timer does.
+#
+# WHY. /usr/lib/apt/apt.systemd.daily ends as a success when the package lock is taken, when the
+# list download fails and when unattended-upgrade fails, so SystemdUnitsFailed never sees any of
+# them. It touches update-stamp only after a good list download, and upgrade-stamp only after a
+# good upgrade run. update-success-stamp is no use here: every `apt-get update` touches it, the
+# homelab updater's included.
+set -uo pipefail
+
+case "${1:-}" in
+  -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  "") ;;
+  *) echo "usage: apt-stamps-check.sh" >&2; exit 64 ;;
+esac
+
+# shellcheck source=/dev/null
+source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
+  echo "homelab-check-lib.sh missing — install the host package" >&2
+  exit 1
+}
+
+DEADLINE_S={{ checks["apt-stamps"].deadline_s }}
+UPDATE_MAX_DAYS=3
+UPGRADE_MAX_DAYS={{ unattended_upgrades_max_age_days }}
+
+STAMP_DIR=${STAMP_DIR:-/var/lib/apt/periodic}
+NOW=$(date +%s)
+
+SUCCESS=1
+check_stamp() {
+  local name=$1 max_days=$2 touched
+  if ! touched=$(stat -c %Y "$STAMP_DIR/$name" 2>/dev/null); then
+    echo "$name is missing: the job has never finished on this host"
+    SUCCESS=0
+  elif ((NOW - touched > max_days * 86400)); then
+    echo "$name is $(((NOW - touched) / 86400)) days old, over the limit of $max_days"
+    SUCCESS=0
+  fi
+}
+check_stamp update-stamp "$UPDATE_MAX_DAYS"
+check_stamp upgrade-stamp "$UPGRADE_MAX_DAYS"
+recheck_if_down "$SUCCESS"
+
+# An old stamp is the verdict: exiting 1 would make SystemdUnitsFailed page the same cause twice.
+write_check_textfile apt-stamps "$SUCCESS" "$NOW" "$DEADLINE_S" || {
+  echo "textfile write failed" >&2
+  exit 1
+}

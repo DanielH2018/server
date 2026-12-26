@@ -47,9 +47,9 @@
 #
 # THE EXIT CODE REACHES HEALTHCHECKS.IO. The pruner exits 1 when a removal or a
 # branch deletion failed. `$rc` on the ping URL is Healthchecks.io's exit-status
-# endpoint: 0 is a success ping and anything else is a failure, so a failed sweep pages at once
-# and a sweep that never ran pages on silence. The key arrives as the systemd credential
-# `healthchecks_ping_key`, which the unit imports from /run/credstore.
+# endpoint: 0 is a success ping and anything else is a failure, so a sweep that failed
+# twice, a minute apart, pages at once and a sweep that never ran pages on silence. The key arrives
+# as the systemd credential `healthchecks_ping_key`, which the unit imports from /run/credstore.
 # Without a key the script sends no ping. The agent's unit imports no key, so the agent never
 # holds it, and that unit pages through OnFailure= instead. The check is named for the host:
 # `<host>-worktree-sweep`.
@@ -60,6 +60,12 @@ for arg in "$@"; do
     -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
   esac
 done
+
+# shellcheck source=/dev/null
+source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
+  echo "homelab-check-lib.sh missing — install the host package" >&2
+  exit 1
+}
 
 cd "$HOME/server" || exit 1
 # PATH explicitly: the unit's environment inherits neither /usr/local/bin nor the user's
@@ -116,9 +122,10 @@ elif [[ $prune_rc -ne 0 ]]; then
 else
   echo "uv cache: ${pruned##*$'\n'}"
 fi
+recheck_if_down "$((rc == 0))"
 key=""
 if [[ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/healthchecks_ping_key" ]]; then
   key="$(<"$CREDENTIALS_DIRECTORY/healthchecks_ping_key")"
 fi
-[ -n "$key" ] && curl -fs -m 10 --retry 3 "https://hc-ping.com/$key/$(hostname -s)-worktree-sweep/$rc" >/dev/null 2>&1
+[ -n "$key" ] && curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "https://hc-ping.com/$key/$(hostname -s)-worktree-sweep/$rc" >/dev/null 2>&1
 exit "$rc"

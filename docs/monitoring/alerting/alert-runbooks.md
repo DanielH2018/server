@@ -109,12 +109,16 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 ### `DiscordDeliveryFailing`
 
-One of the two Discord webhooks (Alertmanager, `gitops-deploy`) no longer
-resolves, or the Gmail SMTP backstop login failed.
+One of the two Discord webhooks no longer resolves, or the Gmail SMTP backstop login failed.
+One webhook is Alertmanager's. The other is the one the log calls `GitOps/Renovate`
+(`discord_alert_webhook`), which carries Flux errors, promotion holds, host job failures and
+Renovate digests.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
-  redeploy its consumer.
+  redeploy its consumer. A host gets the value through its package. For `discord_alert_webhook`,
+  also set GitHub's `DEPLOY_DISCORD_WEBHOOK` copy by hand, as
+  [Secret rotation](../../deploy/secret-rotation.md) says.
 
 ### `DomainRegistrationExpiring`
 
@@ -227,13 +231,14 @@ healthy.
 ### `TraefikIngressAddressNotPinned`
 
 The traefik Service does not hold the reserved ingress VIP, or Prometheus has no
-kube-state-metrics scrape job. Cloudflare's origin, the router's port-forward and the LAN DNS
-all hardcode that VIP, so a Service on an auto-assigned address serves nothing those clients
-dial, behind a Ready pod.
+kube-state-metrics scrape job. The LAN DNS answers with that VIP, so a Service on an
+auto-assigned address fails every `.local.` name, behind a Ready pod. Public names keep working,
+because the router forwards to daniel-box's own address, which the same Service also holds.
 
 - MetalLB does not re-evaluate an existing allocation, so editing the pinned address does not
   move the Service.
-- Delete the Service. The next apply of traefik re-creates it with a fresh allocation.
+- Delete the Service. The next apply of traefik re-creates it with a fresh allocation. Until
+  then the public names are down too, because one Service holds both addresses.
 - The same rule exists for the mosquitto-lan, jellyfin-lan and pihole-dns Services, each with
   its own pinned address.
 
@@ -244,7 +249,7 @@ Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its hos
 ### `CheckFailed` and `CheckNotReporting`
 
 These two rules watch every check a host package lists. `CheckFailed` fires when a check's last
-verdict is down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
+verdict is down, which means two readings a minute apart were both down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
 Prometheus, so nothing watches what the check watches. The `check` label names the check, and the
 description says what it does. A check with more to say has a heading below.
 
@@ -259,6 +264,20 @@ description says what it does. A check with more to say has a heading below.
   `/var/lib/node-exporter-textfile/homelab-expected-checks.prom` is missing on the host.
 - A check whose timer the package stops shipping leaves the list with that install. If its `.prom`
   file stays, `HostCheckOverdue` fires once the file is past its deadline. Delete the file.
+
+#### `apt-stamps`
+
+Down means Ubuntu's own update job has not finished well for days, so the host may be missing
+security fixes. The job hides its own failures, and this check reads the date stamps it leaves in
+`/var/lib/apt/periodic`.
+
+- Run `journalctl -t apt-stamps` on the host to read which stamp is old. `update-stamp` is the
+  download of the package lists, and `upgrade-stamp` is the install.
+- For `update-stamp`, run `sudo apt-get update` and read its errors.
+- For `upgrade-stamp`, run `sudo unattended-upgrade --dry-run --debug`, and read
+  `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- After the repair, run `sudo systemctl start apt-daily.service apt-daily-upgrade.service`. The
+  next hourly check resolves the alert.
 
 #### `checkout-sync`
 
@@ -407,7 +426,7 @@ Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` i
 
 ### `HostDiskFull`
 
-A host filesystem is over 90% full.
+A host filesystem has been over 90% full for 2 minutes.
 
 - Read `df -h` on the host, then `du -xh --max-depth=1` on the mount.
 - Longhorn stops scheduling replicas on a node at 75%, so a node root this full already
@@ -469,7 +488,8 @@ writes it on every run, so either its textfile never arrived or the timer stoppe
 ### `SystemdUnitsFailed`
 
 A warning. The host's `systemd-units` check found a system unit in the failed state, and the
-alert fires once per failed unit.
+alert fires once per failed unit. For an Ubuntu timer job, or a unit that carries
+`X-HomelabRerun=yes`, the check has already started it a second time, and that run failed too.
 
 - Read `systemctl status <unit>` and `journalctl -u <unit> -b` on the host, and fix the cause.
 - `systemctl reset-failed <unit>`, or a clean run of the unit, clears the state. The next
@@ -477,7 +497,8 @@ alert fires once per failed unit.
 - A summary that names no unit means the host wrote no `homelab_systemd_unit_failed` series.
   Either `systemctl` could not list the units (`journalctl -t systemd-units`), or the host's
   package predates the per-unit series. Run `systemctl --failed` on the host.
-- A unit that names `OnFailure=homelab-alert@%n.service`, or its own
+- A unit that names `OnFailure=homelab-retry@%n.service`, which runs the unit once more before it
+  pages, or `OnFailure=homelab-alert@%n.service`, or its own
   `homelab-<name>-alert.service` such as `homelab-claude-triage-poll-alert.service`, pages
   Discord through that hook first. Once the hook delivers, the check labels the unit's
   series `paged_by="homelab-alert"`, and Alertmanager sends this alert to its `blackhole`
@@ -805,10 +826,14 @@ The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 
 
 ### `UPSRuntimeLow`
 
-The UPS estimates under 5 minutes of runtime (`UPS_RUNTIME_MIN_S`) on a full charge, for 10
-minutes. The battery has aged.
+The UPS has estimated under 720 seconds of runtime for 10 minutes, with mains power on. A clean
+stop of both nodes can take 711: 480 on battery (`nut_onbatt_shutdown_delay`), then up to 231 for
+both nodes to power off. A power cut could therefore empty the battery first.
 
-- Plan a battery replacement.
+- After a recent power cut, the battery is recharging. Read the estimate again once the charge is
+  back at 100%.
+- Read `network_ups_tools_ups_load`. The estimate falls as the load rises, so stop what is busy.
+- With a full charge and a normal load, the battery has aged. Plan a replacement.
 
 ### `UPSReplaceBattery`
 
@@ -975,7 +1000,16 @@ fine.
 The etcd database is near its 2 GiB quota. At the quota etcd rejects every write and the
 control plane stops.
 
-- Compact etcd and run `etcdctl defrag` on daniel-box, or raise `--etcd-arg=quota-backend-bytes`.
+1. On daniel-box, run `sudo systemctl restart k3s`. The control plane stops briefly. At start,
+   etcd shrinks its database file when at least 100 MB can be freed, and k3s clears the no-space
+   alarm. Clearing that alarm is read from the k3s source and is untested.
+1. Read the size again with
+   `uv run python scripts/diagnostics/probe.py metric 'max(apiserver_storage_size_bytes)'`.
+1. If the size stays high, the space is live data. Find what writes so much, or raise
+   `--etcd-arg=quota-backend-bytes` in `hosts/components/k3s-server/component.yml`. Change the
+   number in the alert rule with it, because
+   `hosts/tests/k3s/test_etcd_quota_and_its_monitor_agree.py` holds the two equal.
+
 - `docs/recovery/k3s-etcd-restore.md` holds the restore procedure if the control plane is already down.
 
 ## Nodes

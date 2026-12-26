@@ -43,6 +43,9 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
         ],
         "enable": {"homelab-beat.timer": "timers.target"},
         "units": {"homelab-beat.service": {"policy": "manual"}},
+        "one_failure_pages": {
+            "homelab-beat.service": "The spec under test has no retry."
+        },
         "legacy": [
             {"path": "/usr/local/bin/beat.sh"},
             {"cron": "Beat heartbeat", "user": "{{ sys_user }}"},

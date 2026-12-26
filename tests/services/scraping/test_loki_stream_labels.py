@@ -478,6 +478,7 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
 # and never fire.
 _SILENCE_RULES = {
     "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog", "host_authlog"},
+    "homelab-logs.yaml LokiSecurityLogSilent": {"k8s_audit", "host_authlog"},
     "homelab-logs.yaml LokiPodLogsSilent": {"cluster_pods"},
     "homelab-logs.yaml LokiPiLogsSilent": {"pi_health"},
     # One per cloudflare-ddns Deployment, each on the cluster pod stream.
@@ -567,11 +568,25 @@ def _hosts_without_their_own_arm(expr: str, hosts: set[str]) -> set[str]:
     return hosts - alone
 
 
-def test_the_host_silence_rule_judges_each_host_alone_is_clean():
+@pytest.mark.parametrize("rule", ["LokiHostLogsSilent", "LokiSecurityLogSilent"])
+def test_a_host_silence_rule_judges_each_host_alone_is_clean(rule):
     hosts = _cluster_hosts()
     assert {"daniel-box", "daniel-server"} <= hosts
-    expr = _loki_rule_exprs()["homelab-logs.yaml LokiHostLogsSilent"]
+    expr = _loki_rule_exprs()[f"homelab-logs.yaml {rule}"]
     assert not _hosts_without_their_own_arm(expr, hosts)
+
+
+def test_the_security_log_rule_judges_each_log_alone():
+    """One selector over both logs stays non-empty while either still ships."""
+    expr = _loki_rule_exprs()["homelab-logs.yaml LokiSecurityLogSilent"]
+    for selector in _stream_selectors(expr):
+        jobs = {
+            role
+            for role in ("k8s_audit", "host_authlog", "host_syslog")
+            for host in _cluster_hosts()
+            if _selector_matches(selector, {**OWNER[role], "machine": host})
+        }
+        assert len(jobs) == 1, selector
 
 
 def test_one_selector_over_both_hosts_is_flagged():

@@ -95,6 +95,7 @@ fi
 # Unconditional: the durable record of the verdict message, which Loki keeps.
 # NOTICE, not INFO: journald caps MaxLevelStore=notice, dropping info lines before rsyslog.
 echo "status=${STATUS} ${MSG}" >&2
+recheck_if_down "$STATUS"
 
 # The textfile carries the verdict. A failed write logs.
 SUCCESS=0

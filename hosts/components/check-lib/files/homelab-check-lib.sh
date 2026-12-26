@@ -10,6 +10,26 @@
 # process to its unit, so `journalctl -u` loses the line. The unit's stream keeps stderr under its
 # SyslogIdentifier, and its SyslogLevel=notice keeps it past journald's MaxLevelStore=notice.
 
+# The sourcing script's own arguments, for recheck_if_down's second run.
+CHECK_ARGS=("$@")
+
+# Take a check's reading a second time before a down verdict leaves the script.
+#
+# Call it once the verdict is known and before the first thing that reports it: the textfile write
+# and any /fail ping. On `up` it returns. On the first `down` it waits HOMELAB_RECHECK_S seconds
+# (60 unless set), runs the whole script again as a child and exits with the child's code, so the
+# second run alone reports. The child's own call returns, so a lasting fault is reported one wait
+# later. The script must be safe to run twice, and must have released any lock it holds.
+# Arguments: the verdict, `up` or `1`, `down` or `0`.
+recheck_if_down() {
+  case "$1" in up | 1) return 0 ;; esac
+  [ -z "${HOMELAB_RECHECK:-}" ] || return 0
+  echo "first reading down; reading again in ${HOMELAB_RECHECK_S:-60}s" >&2
+  sleep "${HOMELAB_RECHECK_S:-60}"
+  HOMELAB_RECHECK=1 "$BASH" "$0" "${CHECK_ARGS[@]}"
+  exit $?
+}
+
 # Fails OPEN: an unreadable /proc/uptime returns non-zero, so the caller runs its check.
 boot_grace_active() {
   local grace="$1" up

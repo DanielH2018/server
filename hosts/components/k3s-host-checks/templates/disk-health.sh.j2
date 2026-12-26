@@ -67,6 +67,7 @@ SUCCESS=0
 VERDICT_TS=$(date +%s)
 
 echo "status=${STATUS} ${MSG}" >&2
+recheck_if_down "$STATUS"
 
 # mktemp's suffix never ends in .prom, so node_exporter skips a half-written file;
 # `mv` replaces the old one in one step. A failed write logs and the ping still runs.
@@ -106,6 +107,6 @@ if [[ -n "$HC_PING_KEY" ]]; then
   HC_URL="https://hc-ping.com/${HC_PING_KEY}/daniel-box-disk-health"
   [[ "$STATUS" == "up" ]] || HC_URL="${HC_URL}/fail"
   # No `-S`, stderr discarded — see longhorn-backup-health.sh.j2.
-  curl -fs --max-time 10 --retry 3 --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
+  curl -fs --max-time 10 --retry 5 --retry-delay 10 --retry-all-errors --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
     || echo "healthchecks ping failed (status=${STATUS})" >&2
 fi

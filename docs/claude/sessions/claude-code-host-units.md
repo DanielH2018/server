@@ -19,7 +19,8 @@ updates it.
   variable. `defaults/main.yml` gives the packaged names of the Remote Control host and the
   cgroup metrics unit, and the two failure pages theirs:
   `claude_code_rc_alert_unit` is `homelab-claude-rc-alert.service`, and
-  `claude_code_sync_alert_unit` is `homelab-alert@%n.service`. Two instanced alerts keep their names,
+  `claude_code_sync_alert_unit` is `homelab-retry@%n.service`, which runs the unit once more and
+  pages through `homelab-alert@` when it fails again. Two instanced alerts keep their names,
   `claude-stop-alert@` and `fanout-alert@`, because the dotfiles hook and the fan-out tooling
   start them by name.
 - **The agent user is declared to the users arm** in each host's `package.yml`, at uid 900 on
@@ -354,8 +355,8 @@ two steps of one unit.
   that cannot take it exclusive defers to the next run
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_session_holding_the_config_defers_the_publish_and_keeps_its_file`).
 - **Evidence:** a `status=` line for each step under `journalctl -t claude-config-render`.
-  `/var/lib/homelab-claude-config/current/source.json` names the published commit. A failed
-  run pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
+  `/var/lib/homelab-claude-config/current/source.json` names the published commit. A run
+  that fails twice pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
   stopped (`CheckNotReporting`). A deferred publish exits 0 and still writes the
   file, so the file says the timer runs, not that the newest tag is published.
 - **Next-run review:** after a refused or long-deferred publish, compare `source.json` with
@@ -389,7 +390,8 @@ two steps of one unit.
   takes the host out of the two alert rules' `hosts:`.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
-- **Abort valves:** `claude update` gets 240 seconds, inside the unit's 5-minute limit. After a
+- **Abort valves:** `claude update` gets 240 seconds, and one run ends inside 5 minutes. A failed
+  run is followed by one more a minute later, and the unit's 11-minute limit fits both. After a
   failure, a timeout or a version that does not start, the script points the operator's launcher
   back at the version it found
   (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
@@ -679,8 +681,8 @@ week. A host that lists the `claude-code` component lists
   pruner reads them, and the holders socket for the processes inside a tree.
 - **Abort valves:** the pruner's own, as for the operator's sweep.
 - **Evidence:** `journalctl -u homelab-claude-worktree-sweep` holds the `--brief` lines. The
-  unit imports no Healthchecks.io key, so the agent never holds it: a failed run pages through
-  `homelab-alert@`, and `claude-worktree-sweep.prom` pages a timer that stopped.
+  unit imports no Healthchecks.io key, so the agent never holds it: a sweep that
+  fails twice pages through `homelab-alert@`, and `claude-worktree-sweep.prom` pages a timer that stopped.
 - **Next-run review:** after a `homelab-alert@` page, read the unit's `--brief` lines and
   check that no removed worktree held unlanded work before the next run.
 
@@ -788,8 +790,8 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 - **Abort valves:** the unit's `TimeoutStartSec=30min`. A pull that fails warns and joins the
   copy the last pull left, so a server down for maintenance costs no snapshot. A failed `gh`
   read fails the unit and pages.
-- **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a failure
-  pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
+- **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a run
+  that fails twice pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
   timer that stopped (`CheckNotReporting`, a 174900-second deadline).
 - **Next-run review:** after a failed run, read the journal summary before the window runs
   out. A run must succeed within `claude_code_pipeline_timeline_days` minus one days, or the

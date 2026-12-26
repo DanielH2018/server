@@ -228,11 +228,14 @@ General shape: regenerate the credential **in the app**, then take the steps of 
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
 - `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
-- **Other apps store copies in their own settings, and no deploy reaches those copies either.**
-  `consumers.OUTSIDE_THE_TREE` lists each one below, so a landing that rotates the key ends
-  `needs-manual-apply`. The hand step follows each copy.
+- **Other apps store copies in their own settings.** No deploy reaches those copies, except
+  Prowlarr's application keys. `consumers.OUTSIDE_THE_TREE` lists the keys of the other copies,
+  so a landing that rotates one ends `needs-manual-apply`. Each entry below says what to do.
   - Prowlarr holds `sonarr_api_key`, `radarr_api_key` and `lidarr_api_key` in its application
-    entries. After rotating one, set it in Prowlarr → Settings → Apps → that app → API Key.
+    entries. The `prowlarr-app-keys` job updates those entries by itself, so Prowlarr needs no
+    hand step.
+  - Maintainerr keeps its own copy of `sonarr_api_key` and `radarr_api_key`. After rotating
+    either, change it by hand on Maintainerr's Settings page.
   - Sonarr, Radarr and Lidarr hold `prowlarr_api_key` in every indexer Prowlarr synced to
     them. After rotating it, run Prowlarr → Settings → Apps → Sync App Indexers. Then check
     that `probe.py arr <app> indexerstatus` reports no failing indexer in each app.

@@ -366,3 +366,14 @@ lines:
     marker: "# {mark} homelab claude-code — fleet oom_score_adj"
     block: |
       # /etc/zsh/zshenv writes the score.
+
+# How these take a second reading before they page (host_retries.py).
+second_reading:
+  homelab-claude-rc.service: Its alert unit waits a minute and pages only if the host has not stayed up.
+  homelab-claude-triage-poll.service: Its alert unit runs the poll again and pages only if that run fails.
+# These page on their first failure (host_retries.py).
+one_failure_pages:
+  homelab-claude-land@.service: A landing merges and deploys, and land.sh retries its own reads.
+  homelab-claude-restart@.service: A second run would restart the workload twice.
+  claude-triage@.service: A second run would start a second paid session for one episode.
+  homelab-claude-triage-session.service: The session of that run, which a second run would pay for again.
