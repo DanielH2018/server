@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-26 23:56 UTC
+generated_sha: 312ad1381
 ---
 
 ??? note "Generated page: how to change it"
@@ -489,7 +489,7 @@ generated_sha: b8aa4d86c
 | pytest itself exports PYTEST_VERSION; `-o addopts=""` or `-p no:<plugin>` drops a plugin that sets GH_QUOTA_MODE. | `hosts/components/gh-quota/files/gh_quota.py` | 2026-11-27 |
 | no check reports an update stuck in Pending Status Checks, or a PR Renovate closed unmerged while its dashboard still lists the update (operator ruling 2026-12-25). | `hosts/components/github-checks/component.yml` | 2026-12-26 |
 | this script RECONCILES, where its sibling github-ruleset-drift.sh only alerts. A human changes the ruleset on purpose, while the limit changes without one only by expiring, so re-applying it overrides no decision. | `hosts/components/github-checks/templates/github-interaction-limit.sh.j2` | 2026-12-25 |
-| a fork's pull request waits for approval before any workflow runs, whoever opened it, because a runner pod takes a job from any workflow run in this repo ([Heavy CI Jobs May Run in the Cluster](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)). | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` | 2026-11-13 |
+| a fork's pull request waits for approval before any workflow runs, whoever opened it, so no stranger's code runs in this repo's CI unseen ([No Self-Hosted CI Runner](../adr/0054-ci-gets-no-self-hosted-runner.md)). | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` | 2026-11-13 |
 | no host runs fail2ban, because it found nothing to act on. A host that installed it keeps the package, whose own jail.d would configure the unit at its next start, so the drop-in's condition never holds. Delete the drop-in only once no host has the package. | `hosts/components/host-hardening/component.yml` | 2026-12-25 |
 | a page the hook's ExecCondition= rate limit skipped mutes SystemdUnitsFailed like a delivered one. The skip proves a delivery inside the window, and counting it as unpaged would flip the label and page twice for a unit that re-fails each tick. | `hosts/components/host-maintenance/templates/systemd-units-check.sh.j2` | 2026-11-20 |
 | a conffile the repo edits gets no exemption. Its copy is how a host shows that the package stopped reading the edited setting; dpkg writes one only when the packaged file changes. | `hosts/components/host-maintenance/templates/ucf-dist-check.sh.j2` | 2026-11-25 |
@@ -558,8 +558,8 @@ generated_sha: b8aa4d86c
 | the landing's code is compared with master here, once, and not again before a member's merge. Until the last member merges, master moves only by this batch's own merges, so a member merges under the code and the policy that admitted it. | `scripts/deploy_tools/land_lib/batch_members.py` | 2026-11-29 |
 | before the merge, a stale checkout re-runs the landing from a fresh checkout of | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-20 |
 | after the merge, a stale checkout hands the grading to a fresh checkout without | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-14 |
-| a ready head master moved past while it waited gives the turn back and rejoins the line as a draft (the operator, 2026-11-15): merged as it stands, master sweeps in full. | `scripts/deploy_tools/land_lib/core/landing_machine.py` | 2026-11-28 |
-| 6. The operator set it on 2026-11-15: on 2026-11-14, 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-02 |
+| a ready head master moved past while it waited gives the turn back and rejoins the line as a draft (the operator, 2026-11-15; docs/deploy/ci/ci-throughput.md, *What happens to a ready pull request at its turn*): merged as it stands, master sweeps in full. | `scripts/deploy_tools/land_lib/core/landing_machine.py` | 2026-11-28 |
+| 6. The operator set it on 2026-11-15 (docs/deploy/ci/ci-throughput.md, *The limit on live landings*): 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-26 |
 | 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more PRs stood in line. A larger batch is red more often, and a red batch splits; lower it from the red-batch rate. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-25 |
 | one hour, the most a bulk landing yields to single-task landings that asked after it, which bounds its wait however many of them arrive. Raise it if single-task sessions still wait on bulk ones; lower it if bulk landings are kept waiting. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-11 |
 | the tip may hold a role change `promote` has not applied yet, and the gate then | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-11-09 |
@@ -846,9 +846,9 @@ generated_sha: b8aa4d86c
 | BLE001 and ARG005 stay off. A lambda with an unused argument is a callback, and the blind excepts outside tests sit at boundaries built not to crash, such as the hooks and the monitor-bridge checks. ([Checks for Dead and Copied Code](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md)) | `pyproject.toml` | 2026-12-25 |
 | `git ls-files`, not `rglob`. | `tests/_helpers.py` | 2026-12-25 |
 | shared docs, not deep copies. Every copy would spend part of what the cache saves. A test that needs to mutate a doc must copy it itself; `render_share` enforces the rule through `mutated()`. | `tests/_k8s_render.py` | 2026-12-25 |
-| an entry has to MATCH its file, not merely bound it. This module said the | `tests/_ratchet.py` | 2026-09-05 |
+| an entry has to MATCH its file, not merely bound it. | `tests/_ratchet.py` | 2026-12-26 |
 | a changed guard may RAISE an entry, not only add one, because a widening finds patches that were always there in files that already have a line. A file the branch edited gets no exemption. | `tests/_ratchet.py` | 2026-12-25 |
-| an entry has to MATCH its file, not merely bound it. The reasoning, and the stance this reversed, are in this module's docstring. | `tests/_ratchet.py` | 2026-09-05 |
+| an entry has to MATCH its file, not merely bound it, as this module's docstring says. | `tests/_ratchet.py` | 2026-12-26 |
 | the string form counts, resolved against `first_party` rather than `bound`, because it is the object form's equal at runtime and holds the module's own dotted name. | `tests/_ratchet_patches.py` | 2026-12-25 |
 | keep each module's hits, not its tree, because holding every tree costs hundreds of MiB per process, and the hits are a few strings per module. | `tests/_row_table.py` | 2026-12-25 |
 | the class is accepted for the services whose regression is cheap, and fenced by the auto-deploy denylist for the ones whose regression is not, because an image that publishes no version tag has no better pin. | `tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py` | 2026-09-10 |
