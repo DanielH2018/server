@@ -365,8 +365,10 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   without the poller
   (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_the_daily_cap_stops_a_run_before_any_session_starts`).
 - **Evidence:** the record and transcript under `/var/lib/claude-triage-ctl/state/runs/`, the report
-  under `/a/<host>-claude-triage/`, and a Discord page for every run. `ClaudeTriageNotDiagnosing` covers
-  a run that finds nothing, because that run still exits 0.
+  under `/a/<host>-claude-triage/`, and a Discord page for every run. Keep each field the session wrote
+  in a code span there, so that it holds no link and no mention
+  (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_session_text_stays_inside_code_spans`).
+  `ClaudeTriageNotDiagnosing` covers a run that finds nothing, because that run still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records.
 
 ## Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
