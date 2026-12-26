@@ -44,12 +44,9 @@ def _sleeper(cwd: Path):
         proc.wait()
 
 
-def _tree(branch="worktree-x", locked=False):
-    return Worktree(path="/w", head="abc", branch=branch, locked=locked)
-
-
 def test_an_unmerged_tree_is_kept():
-    assert classify(_tree(), merged=False, dirty=False) == (
+    tree = Worktree(path="/w", head="abc", branch="worktree-x", locked=False)
+    assert classify(tree, merged=False, dirty=False) == (
         KEEP,
         "worktree-x not merged",
     )

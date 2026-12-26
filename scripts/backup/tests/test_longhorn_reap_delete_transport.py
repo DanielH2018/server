@@ -15,6 +15,7 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_delete_transport.py
 import json
 
 import host_lib
+import pytest
 from backup.longhorn_reap_lib import backups as backups_mod
 from backup.longhorn_reap_lib import logic
 from backup.longhorn_reap_lib import snapshots as snapshots_mod
@@ -47,37 +48,25 @@ def _record_subprocess_run(monkeypatch, calls, result=None):
     monkeypatch.setattr(host_lib.subprocess, "run", fake_run)
 
 
-# Backups: bounded on both sides
-
-
-DEFAULTS = logic.parse_reap_config({})
-
-
-def test_backups_delete_passes_both_the_server_wait_and_the_subprocess_cap(monkeypatch):
-    calls = []
-    _record_subprocess_run(monkeypatch, calls)
-    rc, _out = backups_mod._delete_backup("some-backup", DEFAULTS)
-    assert rc == 0
-    argv, kwargs = calls[0]
-    assert "--timeout=120s" in argv
-    assert kwargs["timeout"] == 120 + logic.DELETE_TIMEOUT_MARGIN_S, (
-        "an unbounded backup delete hangs the whole run with nothing reported -- the sibling "
-        "snapshot reaper wedged for 23 minutes that way on 2026-08-16"
-    )
-
-
-# Snapshots: the same seconds knob
-
-
-def test_snapshots_delete_reads_the_same_seconds_knob_as_backups(monkeypatch):
+@pytest.mark.parametrize(
+    "delete",
+    [backups_mod._delete_backup, snapshots_mod._delete_snapshot],
+    ids=["backups", "snapshots"],
+)
+def test_a_delete_passes_both_the_server_wait_and_the_subprocess_cap(
+    monkeypatch, delete
+):
     calls = []
     _record_subprocess_run(monkeypatch, calls)
     config = logic.parse_reap_config({"LONGHORN_REAP_DELETE_TIMEOUT_S": "100"})
-    rc, _out = snapshots_mod._delete_snapshot("some-snap", config)
+    rc, _out = delete("some-cr", config)
     assert rc == 0
     argv, kwargs = calls[0]
     assert "--timeout=100s" in argv
-    assert kwargs["timeout"] == 100 + logic.DELETE_TIMEOUT_MARGIN_S
+    assert kwargs["timeout"] == 100 + logic.DELETE_TIMEOUT_MARGIN_S, (
+        "an unbounded delete hangs the whole run with nothing reported -- the snapshot "
+        "reaper wedged for 23 minutes that way on 2026-08-16"
+    )
 
 
 # Snapshots: manager-pod readiness

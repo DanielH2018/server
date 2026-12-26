@@ -12,14 +12,8 @@ while it printed `Home Assistant config OK`. The answer must carry the first lin
 entry point's docstring, which `lib.cli_help.answer_help` prints, or a `usage:` line, which
 argparse prints. A shell script's docstring is its leading comment block.
 
-WHAT COUNTS AS AN ENTRY POINT. `lib.script_classify.classify` reads the tree for how each
-script is reached, and everything it does not call a library is one. A Python module with no
-`if __name__ == "__main__"` guard cannot be run at all, and the classifier calls every one
-of those a library -- through the importing package's own directory, through a relative import,
-or by naming the tests that are its only importers. The reverse does not hold. The classifier
-also calls a module a library once another script imports it, guard or not, and
-`ha_state_model.py`, `await_ci.py` and `fanout.py` are each imported and run directly. So a
-library with its own `__main__` guard counts as an entry point too.
+WHAT COUNTS AS AN ENTRY POINT. Every shell script, and every Python module with its own
+`if __name__ == "__main__"` guard, whether or not another script also imports it.
 
 RUNTIME. Each script runs under this interpreter, not under `uv run` -- one `uv run` per entry
 point cost a minute and a half where direct invocation costs ten seconds, over a census this
@@ -46,12 +40,8 @@ import pytest
 from lib.repo_paths import REPO, SCRIPTS
 from lib.script_classify import _has_main_guard, by_name, file_text
 
-# Non-vacuity: the census reads the tree, so a classifier change or a directory move can empty
-# it, and `all(...)` over nothing passes. The first five are the shapes the census must keep --
-# a shell shim, a Python gate, an adhoc tool, a scheduled generator, and the one whose
-# `--help` answer was the reason for the test. The next three are imported by other scripts
-# and also run directly, so the classifier calls them libraries; they are here so the
-# `__main__`-guard half of `_entry_points` cannot lose them silently.
+# A shell shim, a Python gate, an adhoc tool and a scheduled generator, then three modules
+# that other scripts import and that also run directly.
 MUST_FIND = frozenset(
     {
         "land.sh",
@@ -77,10 +67,7 @@ _GUARD_LINE = re.compile(r"^if[\s(]+__name__\b", re.M)
 def _entry_points():
     """`{name: path}` for every catalogued, runnable entry point under `scripts/`.
 
-    The parametrize needs these names at collection, so this reads no import graph: a Python
-    module is runnable when it has its own `__main__` guard, and every shell script is
-    runnable. `test_the_census_agrees_with_the_classifier` holds the answer equal to
-    `classify`'s, which costs seconds and so runs at test time.
+    The parametrize needs these names at collection, so this reads no import graph.
     """
     entry_points = {}
     for name, path in by_name(SCRIPTS).items():
@@ -186,6 +173,14 @@ def test_the_entry_point_answers_help_with_exit_zero(name):
         f"{name} --help prints its header with the `#` markers still on: {marked[:3]}. "
         "Strip them in the awk, as `scripts/validate/vale.sh` does."
     )
+
+
+def test_a_jobs_output_is_not_a_help_answer(tmp_path):
+    script = tmp_path / "check.py"
+    script.write_text('"""Check the templates.\n\nMore."""\n')
+    assert _answers_help("Check the templates.\n\nMore.\n", script)
+    assert _answers_help("usage: check.py [-h]\n", script)
+    assert not _answers_help("4 template(s) checked, 0 failure(s).\n", script)
 
 
 # cc-wait's repo probes: the one exit that is not 0

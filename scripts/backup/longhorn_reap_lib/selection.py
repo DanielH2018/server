@@ -24,8 +24,8 @@ A stranded chain's members may be labelled or unlabelled (a seed on a deleted vo
 migration's own debris), so `select_migrated_chain` must not be written as a filter over
 `BackupClassification.orphaned`: that list is the LABELLED half, and deriving from it would
 narrow the set it selects while reading as a refactor. ENFORCED:
-scripts/backup/tests/test_longhorn_reap_selectors.py
-::test_migrated_chain_takes_the_unlabelled_strand_classify_backups_cannot_see
+scripts/backup/tests/test_longhorn_reap_properties.py
+::test_a_chain_selection_that_does_not_refuse_strands_no_live_volume
 
 THREE DIFFERENT FLOORS, not one. The strays reaper's FLOOR 1 asks whether THIS volume's current
 tier has produced a backup. migrated-chain asks whether a DIFFERENT volume -- the replacement

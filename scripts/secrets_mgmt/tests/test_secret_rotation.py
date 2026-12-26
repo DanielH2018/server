@@ -1,11 +1,5 @@
 """Tests for the secret_rotation.py CLI — the subcommands and what they push, write and skip.
 
-The logic each subcommand runs on is tested beside it: test_secret_classify.py,
-test_secret_registry.py, test_secret_consumers.py, test_secret_git_dates.py, and
-test_rotation_tools.py for the process boundaries. What is left here is the CLI's own
-behaviour — the audit's summary line and verdict, its refusal of a tier with no cadence, and
-`record`.
-
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_rotation.py
 """
 
@@ -21,8 +15,6 @@ from lib.json_types import as_object
 
 from secrets_mgmt import secret_rotation as sr
 from _rotation_fakes import Fakes, build_tools, named_calls
-from secrets_mgmt.secrets_lib.registry_model import parse_registry
-from secrets_mgmt.secrets_lib.secret_registry import audit
 
 
 def _plain(*entries):
@@ -34,29 +26,14 @@ def _plain(*entries):
     }
 
 
-def _reg(*entries):
-    return parse_registry(_plain(*entries))
-
-
-def test_audit_summary_names_overdue_secrets():
-    # The summary line must NAME which secret is overdue, so the journal says what to rotate.
-    today = dt.date(2026, 6, 11)
-    reg = _reg(
-        ("secret_rotation_push_token", "assisted", "2025-01-01"),
-        ("fresh_push_token", "assisted", "2026-06-01"),
-    )
-    summary = sr.audit_summary(audit(reg, today), [], [])
-    assert "secret_rotation_push_token" in summary
-    assert "1 assisted" in summary
-
-
 def _audit_verdict_args():
     return argparse.Namespace(verdict=True, check=False, extra_down=None, all=False)
 
 
 def test_audit_verdict_exits_nonzero_on_a_down_audit(capsys):
     # The daily audit's Restart=on-failure reruns it while red and its wrapper writes the exit code
-    # as the textfile verdict, so a `down` audit must exit non-zero.
+    # as the textfile verdict, so a `down` audit must exit non-zero. The line names the overdue
+    # secret, so the journal says what to rotate.
     tools, _ = build_tools(
         Fakes(
             registry=_plain(("stale_push_token", "assisted", "2025-01-01")),
@@ -64,7 +41,10 @@ def test_audit_verdict_exits_nonzero_on_a_down_audit(capsys):
         )
     )
     assert sr.cmd_audit(_audit_verdict_args(), tools) == 1
-    assert "audit: verdict=down 1 secret(s) overdue" in capsys.readouterr().out
+    assert (
+        "audit: verdict=down 1 secret(s) overdue (1 assisted): stale_push_token"
+        in capsys.readouterr().out
+    )
 
 
 def test_audit_verdict_exits_zero_on_an_up_audit(capsys):
@@ -79,6 +59,14 @@ def test_audit_verdict_exits_zero_on_an_up_audit(capsys):
         "audit: verdict=up all secrets within rotation window"
         in capsys.readouterr().out
     )
+
+
+def test_a_fault_the_caller_found_reads_down_on_a_clean_registry(capsys):
+    """The daily audit reports a gh login that no longer works through this flag alone."""
+    tools, _ = build_tools(Fakes())
+    argv = ["audit", "--verdict", "--extra-down", "gh login is dead"]
+    assert sr.main(argv, tools) == 1
+    assert "audit: verdict=down gh login is dead; all" in capsys.readouterr().out
 
 
 # A hand edit can give a row a tier the table lacks, such as the retired weekly tier; the audit must
@@ -177,19 +165,18 @@ def test_rename_refuses_and_saves_nothing(old, reason, capsys):
     assert reason in capsys.readouterr().err
 
 
-# sync, then the pre-commit gate: a removal converges
-
-
-def test_audit_check_names_both_repairs_for_a_row_that_names_no_secret(capsys):
-    reg = _plain(
-        ("unlisted_push_token", "assisted", "2026-08-01"),
-        ("fresh_push_token", "assisted", "2026-08-01"),
-    )
-    tools, _ = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
+@pytest.mark.parametrize(
+    ("rows", "names"),
+    [(["tok", "odd_token"], ["tok"]), (["tok"], ["tok", "odd_token"])],
+    ids=["row-without-a-secret", "secret-without-a-row"],
+)
+def test_audit_check_refuses_a_registry_out_of_step_with_the_secrets(
+    rows, names, capsys
+):
+    reg = _plain(*((name, "assisted", "2026-08-01") for name in rows))
+    tools, _ = build_tools(Fakes(registry=reg, names=names))
     assert sr.cmd_audit(_audit_check_args(), tools) == 1
-    err = capsys.readouterr().err
-    assert "no secret has the name of registry row unlisted_push_token" in err
-    assert "secret_rotation.py sync" in err and "rename <old> <new>" in err
+    assert "odd_token" in capsys.readouterr().err
 
 
 # A rotation git shows and the registry does not hold

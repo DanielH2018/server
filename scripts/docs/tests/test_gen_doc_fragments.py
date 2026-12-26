@@ -9,7 +9,6 @@ than resolving through a re-export.
 import re
 from pathlib import Path
 
-
 from docs import fragment_renderers as renderers
 from docs import gen_doc_fragments as g
 from secrets_mgmt.rotation_tools import load_registry
@@ -100,6 +99,7 @@ def test_longhorn_tiers_says_when_backups_are_disarmed():
     )
 
 
-def test_a_second_run_writes_nothing(tmp_path):
-    assert g.write_fragments(tmp_path) == list(g.FRAGMENTS)
-    assert g.write_fragments(tmp_path) == []
+def test_fix_exits_1_once_then_0(tmp_path):
+    """The prek hook stops the commit on the 1, and the re-run must let it through."""
+    argv = ["--fix", "--out-dir", str(tmp_path)]
+    assert [g.main(argv), g.main(argv)] == [1, 0]

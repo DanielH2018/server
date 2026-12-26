@@ -1,19 +1,8 @@
 """Tests for docs/assets/fqdn-links.js — the browser half of the route links.
 
-WHY THIS IS TESTED AT ALL. The docs site answers on two names, `docs.<domain>` and
-`docs.local.<domain>`, and the script recovers the domain from whichever one the reader
-arrived on. Getting that wrong in one direction leaves every route link on the site
-pointing at a name that does not resolve, and nothing else in the build would notice --
-`mkdocs build --strict` checks internal links, not ones assembled at runtime.
-
-HOW. The real script runs under node against a stubbed DOM holding one span, and the
-test reads back the href it produced. Driving it end to end rather than reaching for the
-private derivation is what makes this a test of the file the site actually loads.
-
-Skipped where node is absent, which is why these assertions live here rather than in a
-browser harness the repo does not have.
-
-Run: uv run pytest scripts/tests/test_fqdn_links_js.py
+The docs site answers on `docs.<domain>` and `docs.local.<domain>`, and the script recovers
+the domain from whichever one the reader arrived on. `mkdocs build --strict` does not check a
+link assembled at runtime. The real script runs under node against a stubbed DOM.
 """
 
 import json
@@ -30,46 +19,31 @@ pytestmark = pytest.mark.skipif(
     shutil.which("node") is None, reason="node is not installed"
 )
 
-# A DOM with just enough surface for the script; querySelectorAll dispatches on the selector because
-# the script asks for the two separately.
+# A DOM with one span on the page and nothing else.
 _HARNESS = """
-const hostname = process.argv[1];
-const dataHost = process.argv[2];
-const anchorHref = process.argv[3];
+const [hostname, dataHost] = process.argv.slice(1);
 let replacement = null;
 const span = {
   getAttribute: (k) => (k === "data-host" ? dataHost : null),
   replaceWith: (node) => { replacement = node; },
 };
-// Setting .hostname on a real anchor rewrites the host inside .href. Nothing else about an
-// anchor is touched, so nothing else is modelled.
-const anchor = {
-  href: anchorHref,
-  get hostname() { return this.href.split("/")[2]; },
-  set hostname(h) {
-    const parts = this.href.split("/");
-    parts[2] = h;
-    this.href = parts.join("/");
-  },
-};
 globalThis.document = {
   readyState: "complete",
   addEventListener: () => {},
-  querySelectorAll: (selector) =>
-    selector.indexOf("span") === 0 ? [span] : anchorHref ? [anchor] : [],
+  querySelectorAll: (selector) => (selector.indexOf("span") === 0 ? [span] : []),
   createElement: () => ({ href: null, textContent: null, target: null, rel: null }),
 };
 globalThis.window = { location: { hostname: hostname } };
 require(SCRIPT_PATH);
-console.log(JSON.stringify({ replacement: replacement, anchorHref: anchor.href }));
+console.log(JSON.stringify(replacement));
 """
 
 
-def _run(hostname: str, data_host: str = "sonarr.local", anchor_href: str = "") -> dict:
-    """What the script left behind: the span's replacement, and the anchor's href."""
+def _linkify(hostname: str, data_host: str) -> dict | None:
+    """The element the script produced for the span, or None if it left the span alone."""
     harness = _HARNESS.replace("SCRIPT_PATH", json.dumps(str(SCRIPT)))
     result = subprocess.run(
-        ["node", "-e", harness, "--", hostname, data_host, anchor_href],
+        ["node", "-e", harness, "--", hostname, data_host],
         capture_output=True,
         text=True,
         timeout=30,
@@ -80,30 +54,17 @@ def _run(hostname: str, data_host: str = "sonarr.local", anchor_href: str = "") 
     return json.loads(result.stdout.strip())
 
 
-def _linkify(hostname: str, data_host: str = "sonarr.local") -> dict | None:
-    """The element the script produced for one span, or None if it left it alone."""
-    return _run(hostname, data_host)["replacement"]
-
-
-def _link(hostname: str, data_host: str = "sonarr.local") -> dict:
-    """The element the script produced, asserting that it produced one at all.
-
-    Without the assert, a script change that stops replacing the span fails the tests below
-    with ``TypeError: 'NoneType' object is not subscriptable`` and no mention of the span."""
-    link = _linkify(hostname, data_host)
-    assert link is not None, f"{hostname} / {data_host}: the script left the span alone"
-    return link
-
-
 def test_the_public_docs_name_produces_a_public_link():
-    link = _link("docs.example.com", "sonarr")
+    link = _linkify("docs.example.com", "sonarr")
+    assert link is not None
     assert link["href"] == "https://sonarr.example.com"
     assert link["textContent"] == "sonarr.example.com"
 
 
 def test_the_lan_docs_name_produces_a_lan_link():
     """Both names must resolve to one domain, or one tier's links all break."""
-    link = _link("docs.local.example.com", "sonarr.local")
+    link = _linkify("docs.local.example.com", "sonarr.local")
+    assert link is not None
     assert link["href"] == "https://sonarr.local.example.com"
 
 

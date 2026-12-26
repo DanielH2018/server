@@ -161,7 +161,7 @@ def test_changed_units_refuses_an_unresolvable_ref(tmp_path):
         changed_units(repo, "origin/master")
 
 
-# Two sentences that described daniel-stage after it was retired. Both sections graded IN, because no atom they cite had moved.
+# Each section names the retired host in one position: backticked, bare, after `target=`, before a period, bold.
 _K3S_PRE_FIX = """# `setup/k3s` — the host plane
 
 The role that turns a host into a k3s node. `daniel-box` is
@@ -172,6 +172,15 @@ would push to prod's Kuma and B2.
 _DEPLOY_UI_PRE_FIX = """## At a glance
 Authelia policy: `auth_tier: two_factor` on the containers_list entry.
 Kept out of `STAGING_SUBSET`: daniel-stage has no daemon to route to.
+
+## Deploy
+Run it with `-e target=daniel-stage`.
+
+## Host
+It runs on daniel-stage.
+
+## Gone
+**daniel-stage** is gone.
 """
 
 
@@ -205,16 +214,9 @@ def test_retired_host_is_flagged(tmp_path):
     assert _host_findings(tmp_path, **docs) == {
         ("k3s/CLAUDE.md#`setup/k3s` — the host plane", "daniel-stage", False),
         ("deploy-ui/CLAUDE.md#At a glance", "daniel-stage", False),
-    }
-
-
-@pytest.mark.parametrize(
-    "line",
-    ["run it on daniel-stage.", "`-e target=daniel-stage`", "**daniel-stage** is gone"],
-)
-def test_retired_host_in_any_host_position_is_flagged(tmp_path, line):
-    assert _host_findings(tmp_path, **{"CLAUDE.md": f"## A\n{line}\n"}) == {
-        ("CLAUDE.md#A", "daniel-stage", False)
+        ("deploy-ui/CLAUDE.md#Deploy", "daniel-stage", False),
+        ("deploy-ui/CLAUDE.md#Host", "daniel-stage", False),
+        ("deploy-ui/CLAUDE.md#Gone", "daniel-stage", False),
     }
 
 
@@ -228,29 +230,17 @@ def test_live_hosts_and_host_shaped_identifiers_are_clean(tmp_path):
     assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
 
 
-_ZOT = "k8s/roles/zot"
-
-
-def _version_findings(tmp_path, doc, **files):
-    """``version-as-fact`` details for a zot-role doc, beside the REAL zot defaults."""
-    repo = _repo(tmp_path, "## A\nnothing\n")
-    for rel, text in {
-        f"{_ZOT}/defaults/main.yml": (REPO / _ZOT / "defaults/main.yml").read_text(),
-        f"{_ZOT}/CLAUDE.md": doc,
-        **files,
-    }.items():
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text(text)
-    git(repo, "add", "-A")
-    found = [f for f in lint_sections(repo, None) if f.rule == "version-as-fact"]
-    assert all(f.warn for f in found)
-    return [f.detail for f in found]
-
-
 def test_stale_image_tag_is_a_warning(tmp_path):
-    """A title sentence naming a zot release the pin has moved past."""
-    doc = "# zot\n\nA `ghcr.io/project-zot/zot:v1.0.0` that caches images.\n"
-    [detail] = _version_findings(tmp_path, doc)
-    assert detail.startswith(
+    """A title sentence naming a zot release the REAL pin has moved past."""
+    repo = _repo(
+        tmp_path, "# zot\n\nA `ghcr.io/project-zot/zot:v1.0.0` that caches images.\n"
+    )
+    defaults = "k8s/roles/zot/defaults/main.yml"
+    (repo / defaults).parent.mkdir(parents=True)
+    (repo / defaults).write_text((REPO / defaults).read_text())
+    git(repo, "add", "-A")
+    [found] = [f for f in lint_sections(repo, None) if f.rule == "version-as-fact"]
+    assert found.warn
+    assert found.detail.startswith(
         "`ghcr.io/project-zot/zot:v1.0.0` is stale: `zot_k8s_image` in "
     )

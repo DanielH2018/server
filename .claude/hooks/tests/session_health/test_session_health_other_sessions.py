@@ -1,69 +1,42 @@
 #!/usr/bin/env python3
-"""Tests for the SessionStart hook's other-live-sessions and unlabelled-worktree lines.
-
-They share the `run` seam that `other_live_sessions` and `unlabelled_worktree_lines` take.
+"""Tests for the SessionStart hook's other-live-sessions lines.
 
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
 import subprocess
 import types
 
+from _session_health import hook as _mod
 from lib.proc_testing import live_session_lock
-
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
 
 
 def _result(stdout, returncode=0):
     return types.SimpleNamespace(stdout=stdout, stderr="", returncode=returncode)
 
 
-_OTHER_WORKTREE_PORCELAIN = (
-    "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n"
-    "worktree /repo/.claude/worktrees/other\nHEAD bbb\nbranch refs/heads/feature\n"
-    f"locked {live_session_lock()}\n\n"
-)
+def _porcelain(*names):
+    return "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n" + "".join(
+        f"worktree /repo/.claude/worktrees/{name}\nHEAD bbb\nbranch refs/heads/{name}\n"
+        f"locked {live_session_lock()}\n\n"
+        for name in names
+    )
 
 
-def _fake_run_for_other_sessions(diff_stdout):
-    def fake(cmd, *_args, **_kwargs):
-        if cmd[:2] == ["git", "worktree"]:
-            return _result(_OTHER_WORKTREE_PORCELAIN)
-        return _result("" if "status" in cmd else diff_stdout)
-
-    return fake
-
-
-# Pins "(+ uncommitted)" to `lib.git.git_dirty`'s answer.
-def test_other_live_sessions_dirty_marker_follows_lib_git():
-    def scan(git_dirty):
-        run = _fake_run_for_other_sessions("file.py\n")
-        return _mod.other_live_sessions("/repo", run=run, git_dirty=git_dirty)[0]
-
-    assert "(+ uncommitted)" in scan(lambda *a, **k: True)
-    assert "(+ uncommitted)" not in scan(lambda *a, **k: False)
-
-    def boom(*a, **k):
+def test_a_tree_git_refuses_to_judge_is_still_listed():
+    # git refuses a `status` in a tree another user owns.
+    def refused(*a, **k):
         raise subprocess.CalledProcessError(128, ["git", "status"])
 
-    assert "(+ uncommitted)" not in scan(boom)
+    def run(cmd, *_a, **_k):
+        return _result(_porcelain("theirs") if cmd[:2] == ["git", "worktree"] else "")
+
+    lines = _mod.other_live_sessions("/repo", run=run, git_dirty=refused, show_all=True)
+    assert lines == ["  • theirs — no commits yet"]
 
 
 def test_only_a_session_sharing_a_path_gets_its_own_line():
-    porcelain = "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n" + "".join(
-        f"worktree /repo/.claude/worktrees/{name}\nHEAD bbb\nbranch refs/heads/{name}\n"
-        f"locked {live_session_lock()}\n\n"
-        for name in ("near", "far", "empty")
-    )
+    porcelain = _porcelain("near", "far", "empty")
     diffs = {
         "/repo": "shared.py\nmine.py\n",
         "/repo/.claude/worktrees/near": "shared.py\ntheirs.py\n",
@@ -87,11 +60,7 @@ def test_only_a_session_sharing_a_path_gets_its_own_line():
 
 
 def test_uncommitted_edits_on_both_sides_count_as_overlap():
-    porcelain = "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n" + "".join(
-        f"worktree /repo/.claude/worktrees/{name}\nHEAD bbb\nbranch refs/heads/{name}\n"
-        f"locked {live_session_lock()}\n\n"
-        for name in ("near", "far")
-    )
+    porcelain = _porcelain("near", "far")
     statuses = {
         "/repo": " M CLAUDE.md\n",
         "/repo/.claude/worktrees/near": " M CLAUDE.md\n",

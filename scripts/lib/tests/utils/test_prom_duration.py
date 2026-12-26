@@ -9,7 +9,7 @@ _ORACLE = re.compile(r"(\d+y)?(\d+w)?(\d+d)?(\d+h)?(\d+m)?(\d+s)?(\d+ms)?", re.A
 
 
 def test_a_compound_duration_sums_its_components():
-    assert prom_duration.seconds("1h30m") == 5400
+    assert prom_duration.seconds("1w2d3h4m5s") == 788645
 
 
 def test_milliseconds_and_years_are_units():

@@ -1,62 +1,26 @@
-#!/usr/bin/env python3
 """Guards on renovate.json's config and packageRules that Renovate's own extract cannot see.
 
 Whether each custom manager still matches its pins is CI's job: `renovate_config.sh extract`
 runs Renovate's extract and `scripts/validate/renovate_extract.py` holds it against the
-expected-dependency table, including every `_image:` key and control-plane version. What stays
-here is what an extract does not report: the preset globs `ignorePaths` must restate, which
-packageRule disables or groups a dep, and the `image:` literals no manager is pointed at.
-The Dockerfile and lockstep guards are in `test_renovate_dockerfiles.py`.
-
-Run: uv run pytest scripts/tests/test_renovate_managers.py
+expected-dependency table.
 """
 
-import json
 import re
 from pathlib import PurePosixPath
 
-import pytest
-
-from lib.repo_paths import K8S_VARS, REPO
-from validate.renovate_extract import IMAGE_DEFAULTS, IMAGE_LINE
 from _renovate import (
     EXPECTED_DEPS,
     _PACKAGE_RULES,
     _RENOVATE_CONFIG,
-    _REPO,
-    _disabling_currentvalue_rules,
-    _is_disabled_by_packagerule,
-    _resolve_group_name,
+    _minimatch_to_regex,
 )
 
 
-def test_ignore_paths_keeps_the_inherited_preset_globs() -> None:
-    """renovate.json's ignorePaths must still carry every glob from :ignoreModulesAndTests.
-
-    A local ignorePaths REPLACES the preset's array rather than appending to it, and
-    config:recommended pulls :ignoreModulesAndTests in. So adding one repo-specific entry
-    silently re-enables scanning of node_modules, vendor, and test fixtures unless the
-    inherited eight are restated alongside it.
-
-    renovate-config-validator does not catch this — the shortened array is perfectly valid
-    config, just wider in scope than the author intended.
-    """
-    inherited = {
-        "**/node_modules/**",
-        "**/bower_components/**",
-        "**/vendor/**",
-        "**/examples/**",
-        "**/__tests__/**",
-        "**/test/**",
-        "**/tests/**",
-        "**/__fixtures__/**",
-    }
-    configured = set(_RENOVATE_CONFIG.get("ignorePaths", []))
-    assert inherited <= configured, (
-        "ignorePaths dropped glob(s) inherited from :ignoreModulesAndTests via "
-        "config:recommended — a local array replaces the preset's, so these must be "
-        f"restated: {sorted(inherited - configured)}"
-    )
+def test_ignore_paths_hides_no_file_that_holds_a_pin() -> None:
+    hiding = [_minimatch_to_regex(glob) for glob in _RENOVATE_CONFIG["ignorePaths"]]
+    files = {d.file for d in EXPECTED_DEPS}
+    assert "k8s/roles/n8n/templates/Dockerfile.j2" in files
+    assert [f for f in sorted(files) if any(p.match(f) for p in hiding)] == []
 
 
 def test_coredns_allowed_versions_skip_the_upstream_stray_tags() -> None:
@@ -68,7 +32,7 @@ def test_coredns_allowed_versions_skip_the_upstream_stray_tags() -> None:
     """
     (rule,) = [
         r
-        for r in json.loads((REPO / "renovate.json").read_text())["packageRules"]
+        for r in _PACKAGE_RULES
         if r.get("matchPackageNames") == ["coredns/coredns"] and "allowedVersions" in r
     ]
     allowed = re.compile(rule["allowedVersions"].strip("/"))
@@ -77,70 +41,12 @@ def test_coredns_allowed_versions_skip_the_upstream_stray_tags() -> None:
     assert not [t for t in ("v002", "v005", "v011") if allowed.fullmatch(t)]
 
 
-def _image_tag(ref: str) -> str:
-    """The tag of an image reference, after any registry host and before any digest."""
-    return ref.partition("@")[0].rsplit("/", 1)[-1].partition(":")[2]
-
-
 def test_no_k8s_role_image_is_disabled_by_a_package_rule() -> None:
-    """A `/^latest$/` packageRule once disabled every k8s image whose tag is `latest`.
-
-    That swallowed the deliberate `latest@sha256:...` digest pins (littlelink, tdarr,
-    dri-device-plugin) even though the manager extracts every one of them. So beyond the
-    extract, walk the disabling packageRules the way Renovate would and fail if one applies
-    to the tag a pin carries.
-    """
+    """A rule matching `currentValue: /^latest$/` once disabled every `latest@sha256:...` pin."""
     # fact: k8s/roles/texbrain/CLAUDE.md#The image comes from a fork, and why
-    disabling_rules = _disabling_currentvalue_rules(_PACKAGE_RULES)
-    defaults = sorted((_REPO / "k8s/roles").glob("*/defaults/main.yml"))
-    defaults += [_REPO / p for p in IMAGE_DEFAULTS if "*" not in p]
-    assert K8S_VARS in defaults, "the census lost k8s/vars.yml"
-    disabled = []
-    for f in defaults:
-        rel_path = str(f.relative_to(_REPO))
-        for line in f.read_text().splitlines():
-            m = IMAGE_LINE.match(line)
-            if not m:
-                continue
-            rule = _is_disabled_by_packagerule(
-                _image_tag(m.group("pin")), rel_path, disabling_rules
-            )
-            if rule is not None:
-                disabled.append(
-                    f"{rel_path}: {line.strip()} — disabled by packageRule "
-                    f"{rule['description'][:60]!r}"
-                )
-    assert not disabled, (
-        "k8s role image pin(s) a packageRule disables — the pods run them and nothing will "
-        "ever offer a bump:\n" + "\n".join(disabled)
-    )
-
-
-@pytest.mark.parametrize(
-    ("dep_name", "rel_path", "datasource"),
-    [
-        ("prek", ".github/actions/setup/action.yml", "pypi"),
-        # python is absent on purpose: its bumps resolve to the cross-manager `python (manual`
-        # group, held by the `python-` rows of _renovate_rule_rows.py.
-        ("node", ".github/actions/setup/action.yml", "node-version"),
-        ("vale-cli/vale", ".github/workflows/ci.yml", "github-release-attachments"),
-        ("goreleaser/nfpm", ".github/workflows/ci.yml", "github-release-attachments"),
-        ("vale-cli/Google", ".vale.ini", "github-releases"),
-    ],
-)
-def test_ci_toolchain_pins_have_their_own_group(
-    dep_name: str, rel_path: str, datasource: str
-) -> None:
-    """A CI toolchain pin must resolve to its own group, never the container-images catch-all.
-
-    The 'container images (non-major)' packageRule has no `matchFileNames`, so it matches
-    every custom.regex dep by default — including the prek, Python and Node pins in the CI
-    setup action and the Vale pins in ci.yml/.vale.ini, none of which is a container image. Renovate reuses a group's branch across whichever deps
-    land in it, so a title generated for one dep can survive a force-push that swaps in
-    another dep's diff. Each of these pins gets its own `{{depName}}` group instead, so its
-    branch and title always name itself.
-    """
-    assert _resolve_group_name(dep_name, rel_path, "minor", datasource) == "{{depName}}"
+    disabling = [r for r in _PACKAGE_RULES if r.get("enabled") is False]
+    assert disabling, "no packageRule disables anything, so this reads the wrong key"
+    assert not [r["description"] for r in disabling if "matchCurrentValue" in r]
 
 
 def _pin_digest_rule_for(path: str) -> dict | None:

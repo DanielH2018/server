@@ -1,55 +1,21 @@
 #!/usr/bin/env python3
 """Tests for the block-protected-bash PreToolUse guard.
 
-Every rule is a `..._is_flagged` / `..._is_clean` pair. A guard that fires on everything and
-one that fires on nothing are indistinguishable from the passing side alone, so each arm here
-carries the input it must act on AND the near miss it must leave alone.
-
-The flagged write cases are an in-place `sed`, a heredoc redirect and a `tee`.
+Two properties hold every write shape, once around a protected file and once around an ordinary
+one. The examples are the cases they do not reach.
 
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_protected_bash.py
 """
 
-import importlib.util
-import io
-import json
-import os
-import sys
-
 import pytest
+from _hook_testing import bash_call, load_hook
 from hypothesis import given
 from hypothesis import strategies as st
+from lib.repo_paths import REPO
 
-_HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_REPO = os.path.dirname(os.path.dirname(_HERE))
-sys.path.insert(0, _HERE)  # block-protected-bash.py imports _hook_common
+_REPO = str(REPO)
+_mod = load_hook("block-protected-bash")
 
-
-def _load(name):
-    spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), os.path.join(_HERE, f"{name}.py")
-    )
-    assert spec and spec.loader, "spec_from_file_location found no loader"
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_mod = _load("block-protected-bash")
-
-# Arm 1: writes to a protected file
-
-# Paths that exist in this repo and that classify() rejects. A secret's file is detected by
-# CONTENT (its SOPS integrity MAC), docs/reference/ by the generated_from: banner.
-FLAGGED_WRITES = [
-    "sed -i s/a/b/ secrets/values/sonarr_api_key.sops.env",
-    "cat > docs/assets/generated/critical-memory-p95.json <<EOF",
-    "tee docs/reference/services.md",
-    "echo x >> secrets/values/sonarr_api_key.sops.env",
-    "perl -pi -e s/a/b/ secrets/values/sonarr_api_key.sops.env",
-]
-
-# Near misses, each one token from a case above: host_vars and group_vars are plaintext.
 CLEAN_WRITES = [
     "echo x > /tmp/scratch.txt",
     "sed -i s/a/b/ README.md",
@@ -81,29 +47,11 @@ def test_a_write_into_another_checkouts_generated_tree_is_flagged(tmp_path):
     assert "docs/reference/services.md" in reason
 
 
-def _run_main(monkeypatch, capsys, payload):
-    monkeypatch.setattr(_mod.sys, "stdin", io.StringIO(json.dumps(payload)))
-    assert _mod.main() == 0
-    out = capsys.readouterr().out.strip()
-    return json.loads(out)["hookSpecificOutput"] if out else None
-
-
-def test_a_payload_with_cwd_does_not_read_the_process_cwd(
-    monkeypatch, capsys, tmp_path
-):
-    """The near miss: a `cwd` in the payload wins, and the same relative path names nothing
-    protected there, so the process cwd being the repo must not leak into the verdict."""
-    monkeypatch.chdir(_REPO)
-    out = _run_main(
-        monkeypatch,
-        capsys,
-        {
-            "tool_name": "Bash",
-            "tool_input": {"command": FLAGGED_WRITES[0]},
-            "cwd": str(tmp_path),
-        },
-    )
-    assert out is None
+def test_a_payload_with_cwd_does_not_read_the_process_cwd(monkeypatch, tmp_path):
+    """The same relative path names nothing protected below the payload's `cwd`."""
+    monkeypatch.chdir(REPO)
+    call = bash_call("sed -i s/a/b/ secrets/values/sonarr_api_key.sops.env", tmp_path)
+    assert _mod.decision(call) is None
 
 
 _WRITERS = (

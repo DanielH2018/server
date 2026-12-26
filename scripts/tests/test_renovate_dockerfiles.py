@@ -4,10 +4,7 @@ Every Dockerfile is Renovate-visible, no base image floats, and the pins that ex
 move in lockstep.
 
 A Dockerfile Renovate cannot see ages silently, and a `FROM` without a tag or digest is rebuilt
-against whatever upstream pushed last. The lockstep guards cover n8n (two Dockerfiles),
-shellcheck-py (prek.toml and pyproject.toml), and the Python and Node versions (`.python-version`
-and every copy in the workflows and the CI setup action), each of which Renovate bumps as separate
-PRs.
+against whatever upstream pushed last. The lockstep guard covers n8n's two Dockerfiles.
 
 Run: uv run pytest scripts/tests/test_renovate_dockerfiles.py
 """
@@ -140,9 +137,6 @@ def test_n8n_base_pins_in_lockstep() -> None:
     digests necessarily DIFFER — they are two different images. What has to match is the
     channel each one follows, because that is what decides they describe the same release.
     The check reads the same way for a plain version pin, so it survives a move back to one.
-
-    The same shape as test_shellcheck_py_pins_in_lockstep below, and for the same reason: a
-    grouping rule expresses intent, only a test enforces it.
     """
     root = _REPO / "k8s/roles/n8n/templates"
     app = re.search(

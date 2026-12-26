@@ -1,9 +1,7 @@
 """Tests for `_claude_worktree.py`, the bootstrap onto the deployed `claude_worktree` module.
 
 `lib.worktrees` imports the library through it. What has to hold: a missing deploy, or one
-older than this repo was written for, raises rather than falling back to a stale copy; and
-the env var names the copy that gets imported. CI links a pinned dotfiles checkout into the
-deployed path, so every test here runs there too.
+older than this repo was written for, raises rather than falling back to a stale copy.
 
 Run: uv run pytest scripts/lib/tests/script_census/test_claude_worktree_import.py
 """
@@ -12,9 +10,6 @@ import os
 import sys
 from pathlib import Path
 
-# The bootstrap, imported rather than read out of sys.modules, so a host or runner with no
-# deploy fails collection here with the bootstrap's own message.
-from lib import _claude_worktree
 from lib.proc_testing import run
 
 SCRIPTS = Path(__file__).resolve().parents[3]

@@ -1,6 +1,6 @@
-"""Tests for `tree_consumers` in scripts/secrets_mgmt/consumers.py, over fixture trees.
+"""Which secrets a host reads, by `consumers.tree_keys` over a fixture tree.
 
-`tests/k8s/workloads/test_secret_consumer_census.py` covers it over the live tree.
+`tests/k8s/workloads/test_secret_consumer_census.py` covers `consumers` over the live tree.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_consumers.py
 """

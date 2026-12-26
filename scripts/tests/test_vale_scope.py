@@ -82,19 +82,12 @@ def vale_hook_regex() -> str:
 def test_the_hook_regex_covers_every_vale_ini_section():
     pattern = re.compile(vale_hook_regex())
     scoped = vale_scoped_paths()
+    assert {"docs/sample.md", "docs/adr/sample.md"} <= set(scoped), scoped
     missed = [path for path in scoped if not pattern.match(path)]
     assert not missed, (
         f"in .vale.ini but never handed to Vale by the prek hook: {missed}. "
         f"Add them to `files:` in prek.toml, or the pages lint clean by never being linted."
     )
-
-
-def test_the_scope_is_not_empty():
-    """A .vale.ini that parses to nothing would make the test above vacuously true."""
-    scoped = vale_scoped_paths()
-    assert scoped, "no sections parsed out of .vale.ini — has the syntax moved?"
-    assert "docs/sample.md" in scoped, scoped
-    assert "docs/adr/sample.md" in scoped, scoped
 
 
 def test_the_hook_regex_matches_the_documents_on_disk():

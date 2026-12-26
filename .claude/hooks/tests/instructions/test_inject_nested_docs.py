@@ -109,33 +109,35 @@ def test_an_inline_interpreter_counts_as_a_write(repo):
     assert ".claude/rules/ansible.md" in [d for d, _ in chosen]
 
 
-def test_a_glob_under_the_role_resolves_to_its_directory(repo):
-    _, chosen = _build(repo, "grep -l kind k8s/roles/foo/templates/*.j2")
-    assert (
-        "k8s/roles/foo/CLAUDE.md",
-        "k8s/roles/foo/templates",
-    ) in chosen
+@pytest.mark.parametrize(
+    ("command", "trigger"),
+    [
+        pytest.param(
+            "grep -l kind k8s/roles/foo/templates/*.j2",
+            "k8s/roles/foo/templates",
+            id="glob-reads-as-its-directory",
+        ),
+        pytest.param(
+            "head -3 '{repo}/k8s/roles/foo/templates/deployment.yaml.j2'",
+            "k8s/roles/foo/templates/deployment.yaml.j2",
+            id="quoted-absolute-path",
+        ),
+        pytest.param(
+            "git show origin/master:k8s/roles/foo/templates/deployment.yaml.j2",
+            "k8s/roles/foo/templates/deployment.yaml.j2",
+            id="git-ref-stripped",
+        ),
+    ],
+)
+def test_each_spelling_of_a_role_path_is_flagged(repo, command, trigger):
+    _, chosen = _build(repo, command.format(repo=repo))
+    assert ("k8s/roles/foo/CLAUDE.md", trigger) in chosen
 
 
 def test_a_rule_glob_selects_its_rule_and_not_another_path(repo):
     _, chosen = _build(repo, "sed -i s/a/b/ secrets/values/a.sops.env")
     assert [d for d, _ in chosen] == [".claude/rules/ansible.md"]
     assert _build(repo, "cat k8s/plain.txt", session="other") == ("", [])
-
-
-def test_an_absolute_path_is_flagged(repo):
-    target = repo / "k8s" / "roles" / "foo" / "templates" / "deployment.yaml.j2"
-    _, chosen = _build(repo, f"head -3 '{target}'")
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
-
-
-def test_a_git_show_ref_path_is_flagged(repo):
-    """`git show <ref>:<path>` names the path only after the ref is stripped."""
-    _, chosen = _build(
-        repo,
-        "git show origin/master:k8s/roles/foo/templates/deployment.yaml.j2",
-    )
-    assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
 
 
 def test_a_path_outside_any_checkout_is_clean(repo, tmp_path):

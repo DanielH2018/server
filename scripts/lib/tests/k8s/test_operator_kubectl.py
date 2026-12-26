@@ -56,13 +56,13 @@ def test_a_failed_call_raises_with_its_cause(run, message):
         runner("/etc/k3s.yaml", "/bin/kubectl", run=run)("get", "pods")
 
 
-def _for_mode(apply: bool, run: Run, readable: bool = True):
+def _for_mode(apply: bool, run: Run):
     return for_mode(
         apply,
         "scripts/x.py --apply",
         tool=lambda: "/bin/kubectl",
         kubeconfig=lambda: Path("/home/u/config"),
-        readable=lambda _: readable,
+        readable=lambda _: True,
         run=run,
     )
 

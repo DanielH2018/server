@@ -1,48 +1,15 @@
-"""The SessionStart banner runs its probes at once, under one total deadline.
+"""The SessionStart banner runs its probes at once, under one total deadline."""
 
-Every probe is a fake passed through main()'s keyword seams, for the reason
-`test_session_health.py`'s `_run_main` gives.
-"""
-
-import importlib.util
 import json
-import os
 import subprocess
 import sys
 import threading
 import types
-from pathlib import Path
 
+from _hook_testing import HOOKS
+from _session_health import hook as _mod
+from _session_health import quiet_probes
 from lib.proc_testing import live_session_lock
-
-sys.path.insert(
-    0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-)
-from _hook_common import parse_payload
-
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health_deadline", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
-
-
-def _probes(**overrides):
-    probes = {
-        "read_payload": lambda: parse_payload({"source": "startup"}),
-        "target_problems": lambda: [],
-        "master_moved_problems": lambda: [],
-        "dirty_primary_problems": lambda: [],
-        "other_live_sessions": lambda cwd: [],
-        "unlabelled_worktree_lines": lambda cwd: [],
-        "stale_worktree_lines": lambda repo: [],
-        "remote_fanout_lines": lambda: [],
-    }
-    probes.update(overrides)
-    return probes
 
 
 def test_the_probes_run_at_the_same_time(capsys):
@@ -58,7 +25,7 @@ def test_the_probes_run_at_the_same_time(capsys):
         barrier.wait()
         return ["  old-thing — worktree-old-thing merged"]
 
-    probes = _probes(
+    probes = quiet_probes(
         target_problems=target_problems, stale_worktree_lines=stale_worktree_lines
     )
     assert _mod.main(**probes) == 0
@@ -74,7 +41,7 @@ def test_a_probe_past_the_deadline_is_named_and_the_rest_still_print(capsys):
         never.wait()
         return ["  never printed"]
 
-    probes = _probes(
+    probes = quiet_probes(
         target_problems=lambda: ["  ✗ target loki [loki:3100] down"],
         stale_worktree_lines=hung,
     )
@@ -92,7 +59,7 @@ def test_a_probe_whose_subprocess_timed_out_is_named(capsys):
     def stale_worktree_lines(repo):
         raise subprocess.TimeoutExpired("prune-worktrees.py", 5)
 
-    assert _mod.main(**_probes(stale_worktree_lines=stale_worktree_lines)) == 0
+    assert _mod.main(**quiet_probes(stale_worktree_lines=stale_worktree_lines)) == 0
     operator = json.loads(capsys.readouterr().out)["systemMessage"]
     assert "the removable-worktree survey timed out after 5s, skipped" in operator
 
@@ -132,9 +99,7 @@ def test_a_hung_worktree_costs_its_own_session_line_only():
 
 
 def test_the_total_deadline_fits_inside_the_hook_budget():
-    settings = json.loads(
-        Path(_HOOK).parent.parent.joinpath("settings.json").read_text(encoding="utf-8")
-    )
+    settings = json.loads(HOOKS.with_name("settings.json").read_text(encoding="utf-8"))
     budgets = [
         hook["timeout"]
         for group in settings["hooks"]["SessionStart"]
@@ -162,7 +127,7 @@ print(keep_where(["hung", "dead"], lambda t: time.sleep(60) if t == "hung" else 
 def test_a_hung_lock_check_keeps_its_tree_and_never_holds_the_exit():
     # A worker the interpreter joins at exit would hold this process for the full 60s.
     proc = subprocess.run(
-        [sys.executable, "-c", _HUNG_LOCK_CHECK, str(Path(_HOOK).parent)],
+        [sys.executable, "-c", _HUNG_LOCK_CHECK, str(HOOKS)],
         capture_output=True,
         text=True,
         timeout=20,

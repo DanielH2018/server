@@ -1,4 +1,4 @@
-"""``citations.tracked_files``: the whole index, or only the paths its pathspecs match."""
+"""``citations.tracked_files``: only the paths its pathspecs match, in every batch."""
 
 from lib.facts.citations import tracked_files
 from lib.git_testing import git, init_repo

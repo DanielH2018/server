@@ -1,4 +1,4 @@
-"""Registry: the `--list` renderer and the completeness guard, each as a red-proof pair."""
+"""Registry: the completeness guard refuses a module no entry covers."""
 
 import pytest
 

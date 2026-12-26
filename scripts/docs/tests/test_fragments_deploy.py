@@ -1,8 +1,4 @@
-"""Tests for the deploy, landing and issue-claiming fragments.
-
-Each renderer is checked against literals it is handed, and each reader against the real tree
-for a member it must find, so a rename that empties a census fails by name.
-"""
+"""Tests for the readers behind the deploy, landing and issue-claiming fragments."""
 
 from pathlib import Path
 

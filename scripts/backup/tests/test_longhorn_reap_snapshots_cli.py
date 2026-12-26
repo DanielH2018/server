@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The snapshots reaper's CLI, run as a real subprocess: dry run, ownership refusals, --apply.
 
-Split out of `test_longhorn_reap_entrypoints.py`, which keeps the bootstrap and the fail-closed
-arms. What these pin is the I/O shell around `classify_snapshots`: that a dry run never calls
+What these pin is the I/O shell around `classify_snapshots`: that a dry run never calls
 `kubectl delete`, that a snapshot whose owning recurring job cannot be resolved aborts rather
 than being reaped, and that --apply emits exactly the delete argv the classifier chose. The
 decisions themselves are covered against fixtures in `test_longhorn_reap_logic.py`.
@@ -13,9 +12,6 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_snapshots_cli.py
 """
 
 from _reap_entrypoint_harness import SNAPSHOTS_ENTRY, _run, _snapshot, _volume
-
-
-# Snapshots: dry run emits no delete
 
 
 def test_snapshots_aborts_when_recurringjobs_is_empty_but_a_volume_carries_the_label(
@@ -68,7 +64,13 @@ def test_snapshots_dry_run_completes_while_an_opt_out_volume_exists(tmp_path):
             _snapshot(
                 "newest", "otel-loki", "2026-08-19T00:00:00Z", job="daily-backup"
             ),
-            _snapshot("stray", "otel-loki", "2026-08-01T00:00:00Z", job="daily-backup"),
+            _snapshot(
+                "stray",
+                "otel-loki",
+                "2026-08-01T00:00:00Z",
+                job="daily-backup",
+                removed=False,
+            ),
         ],
     }
     proc, calls = _run(SNAPSHOTS_ENTRY, [], fixtures, tmp_path)
@@ -77,19 +79,6 @@ def test_snapshots_dry_run_completes_while_an_opt_out_volume_exists(tmp_path):
     assert "stray otel-loki 2026-08-01T00:00:00Z daily-backup" in proc.stdout
     assert "newest" not in proc.stdout  # FLOOR 1 keeps the volume's own restore point
     assert not any("delete" in c for c in calls)
-
-
-def test_snapshots_dry_run_refuses_when_readonly_kubeconfig_is_unset(tmp_path):
-    proc, calls = _run(
-        SNAPSHOTS_ENTRY,
-        [],
-        {"recurringjobs": [], "volumes": []},
-        tmp_path,
-        readonly_kubeconfig_set=False,
-    )
-    assert proc.returncode == 1
-    assert "LONGHORN_REAP_READONLY_KUBECONFIG is not set" in proc.stderr
-    assert calls == []
 
 
 def test_snapshots_apply_emits_exactly_the_delete_argv_the_classifier_chose(

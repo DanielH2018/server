@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for the Longhorn backup-tier half of scripts/docs/catalog_lib/catalog_backup.py.
 
-Fixture-driven like test_service_catalog.py (the synthetic repo is `_catalog_fixtures`),
-with one deliberate exception at the end that reads the real roles.
+Fixture-driven like test_service_catalog.py (the synthetic repo is `_catalog_fixtures`), except
+the two that name a member of the real roles.
 Run: uv run pytest scripts/docs/tests/test_catalog_backup.py
 """
 
@@ -232,13 +232,7 @@ def test_a_pvc_a_builder_writes_is_in_the_backup_catalog(tmp_path):
 
 
 def test_claim_index_reads_the_real_tree_for_each_declaration_shape():
-    """The one test here that reads the real roles, on purpose.
-
-    Every fixture above hands the parser a shape it already matches. CLAUDE.md's rule for a
-    check that finds its subject by pattern is a named member it must find: one claim per
-    declaration shape the tree still uses, so a task walk that stops matching names the
-    claim it lost rather than moving a count.
-    """
+    """One claim per declaration shape the tree uses, so a walk that stops matching names it."""
     index = claim_index(K8S_ROLES)
     expected = {
         "media-data": "media-local",  # k8s_claims entry, media-volume

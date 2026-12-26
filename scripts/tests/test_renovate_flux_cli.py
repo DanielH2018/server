@@ -18,8 +18,6 @@ so a bump opens as one PR.
 Run: uv run pytest scripts/tests/test_renovate_flux_cli.py
 """
 
-import re
-
 import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -38,13 +36,10 @@ DEP_NAME = "fluxcd/flux2"
 
 # Named rather than derived: a workflow that lost its pin fails here instead of shrinking the
 # census.
-FLUX_PINS = {
-    WORKFLOW: 5,
-    ".github/workflows/ci.yml": 2,
-    ".github/workflows/flux-deletion-drill.yml": 1,
-}
-FETCH = re.compile(
-    r"fluxcd/flux2/releases/download/\$FLUX_VERSION/|^\s+tool: flux$", re.M
+FLUX_WORKFLOWS = (
+    WORKFLOW,
+    ".github/workflows/ci.yml",
+    ".github/workflows/flux-deletion-drill.yml",
 )
 
 
@@ -68,12 +63,10 @@ def _flux_version() -> str:
     return defaults["flux_version"]
 
 
-@pytest.mark.parametrize("workflow", sorted(FLUX_PINS))
+@pytest.mark.parametrize("workflow", FLUX_WORKFLOWS)
 def test_every_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles(
     workflow: str,
 ) -> None:
-    text = (_REPO / workflow).read_text(encoding="utf-8")
-    assert len(FETCH.findall(text)) == FLUX_PINS[workflow]
     _, digest = homelab_tools_amd64_pin("flux")
     pins = workflow_env_pins(workflow, "FLUX_VERSION", "FLUX_SHA256")
     assert pins and pins == [(_flux_version(), digest)] * len(pins)

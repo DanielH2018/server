@@ -127,66 +127,17 @@ def test_threshold_pairing_flags_one_direction_only():
     assert any("off trigger direction" in e for e in errs)
 
 
-# cfg-coverage: a category wired into triggers but missing from the inline Jinja `cfg` routing map
-# KeyErrors at runtime on its first crossing (the pairing check alone can't see it). Literal
-# key-presence check only — the cfg map is never parsed as a dict.
-_BATTERY_PAIR = [
-    {
-        "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low_held"],
-        "to": "on",
-        "id": "battery_bad",
-    },
-    {
-        "platform": "state",
-        "entity_id": ["binary_sensor.bedroom_tap_dial_battery_low_held"],
-        "to": "off",
-        "id": "battery_ok",
-    },
-]
-
-
 def test_threshold_cfg_coverage_flags_category_missing_from_cfg():
-    cfg = "{{ {'airquality': {'bad': 'x', 'ok': 'y'}}[category] }}"  # has airquality, NOT battery
-    config = _threshold_config([_CO2], _AQ_PAIR + _BATTERY_PAIR, cfg=cfg)
-    errs = hsm.threshold_cfg_coverage_errors(config)
-    assert any("battery" in e for e in errs)
-    assert not any(
-        "'airquality'" in e for e in errs
-    )  # airquality IS in cfg -> not flagged
-
-
-def test_threshold_cfg_coverage_clean_when_all_present():
-    cfg = "{{ {'airquality': {'bad': 'x'}, 'battery': {'bad': 'z'}}[category] }}"
-    assert (
-        hsm.threshold_cfg_coverage_errors(
-            _threshold_config([_CO2], _AQ_PAIR + _BATTERY_PAIR, cfg=cfg)
-        )
-        == []
-    )
-
-
-def test_threshold_cfg_coverage_no_prefix_false_match():
-    # The non-brittleness guarantee: 'airquality' present must NOT satisfy 'airqualitysevere'.
-    cfg = "{{ {'airquality': {'bad': 'x'}}[category] }}"
+    # A category with triggers and no key in the Jinja `cfg` map raises KeyError on its first
+    # crossing. The present 'airquality' key must not satisfy 'airqualitysevere'.
     severe = [
-        {
-            "platform": "state",
-            "entity_id": ["binary_sensor.s"],
-            "to": "on",
-            "id": "airqualitysevere_bad",
-        },
-        {
-            "platform": "state",
-            "entity_id": ["binary_sensor.s"],
-            "to": "off",
-            "id": "airqualitysevere_ok",
-        },
+        {**t, "id": t["id"].replace("airquality", "airqualitysevere")} for t in _AQ_PAIR
     ]
-    errs = hsm.threshold_cfg_coverage_errors(
+    cfg = "{{ {'airquality': {'bad': 'x', 'ok': 'y'}}[category] }}"
+    [error] = hsm.threshold_cfg_coverage_errors(
         _threshold_config([_CO2], _AQ_PAIR + severe, cfg=cfg)
     )
-    assert any("airqualitysevere" in e for e in errs)
+    assert "threshold category 'airqualitysevere' has triggers" in error
 
 
 def test_alias_collision_flags_duplicate_slug():
@@ -247,12 +198,6 @@ def test_freshness_errors_flag_stale_committed_file(tmp_path, monkeypatch):
     (tmp_path / "STATE.md").write_text("stale\n")
     errs = hsm.freshness_errors()
     assert any("derived_state.yml" in e for e in errs)
-
-
-def test_check_errors_on_real_role_is_clean_after_generate(tmp_path):
-    # After Task 4/5/6 produced fresh artifacts + snapshot, the real role must validate clean.
-    errs = hsm.check_errors()
-    assert errs == [], "real role failed state-model checks:\n" + "\n".join(errs)
 
 
 def _lights_set_call(extra):

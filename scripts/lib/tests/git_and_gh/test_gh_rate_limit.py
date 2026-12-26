@@ -21,15 +21,13 @@ GRAPHQL = "GraphQL: API rate limit already exceeded for user ID 41801780."
 NOW = 1_000_000.0
 
 
-def _run_answering(reset, remaining=0):
-    """`gh api rate_limit` answering one quota, as its `--jq` filter asks for it."""
+def _run_answering(remaining=0, **resets):
+    """`gh api rate_limit` answering for each quota in `resets`, as the `--jq` filter names it."""
 
     def run(argv, **_kwargs):
-        assert argv[:3] == ["gh", "api", "rate_limit"]
-        jq = argv[argv.index("--jq") + 1]
-        quota = {"remaining": remaining, "reset": reset}
-        out = str(reset) if jq.endswith(".reset") else json.dumps(quota)
-        return subprocess.CompletedProcess(argv, 0, out + "\n", "")
+        name = argv[argv.index("--jq") + 1].removeprefix(".resources.")
+        quota = json.dumps({"remaining": remaining, "reset": resets[name]})
+        return subprocess.CompletedProcess(argv, 0, quota + "\n", "")
 
     return run
 
@@ -45,47 +43,25 @@ def test_other_refusals_are_not_rate_limits(why):
 
 
 def test_the_quota_waits_until_its_reset():
-    got = gh_rate_limit.refusal_wait(
-        PRIMARY, _run_answering(int(NOW) + 600), lambda: NOW
-    )
+    run = _run_answering(core=int(NOW) + 600)
+    got = gh_rate_limit.refusal_wait(PRIMARY, run, lambda: NOW)
     assert got == gh_rate_limit.Wait(602, "core")
 
 
 def test_an_unreadable_reset_waits_the_fallback():
-    got = gh_rate_limit.refusal_wait(
-        PRIMARY, _run_answering("not a number"), lambda: NOW
-    )
+    run = _run_answering(core="not a number")
+    got = gh_rate_limit.refusal_wait(PRIMARY, run, lambda: NOW)
     assert got.seconds == gh_rate_limit.UNKNOWN_RESET_WAIT_S
 
 
 def test_a_graphql_refusal_waits_for_the_graphql_reset():
-    """GraphQL's quota resets apart from core's, so its 403 waits on its own reset."""
-    resets = {"core": int(NOW) + 3000, "graphql": int(NOW) + 100}
-
-    def run(argv, **_kwargs):
-        assert argv[:3] == ["gh", "api", "rate_limit"]
-        jq = argv[argv.index("--jq") + 1] if "--jq" in argv else ""
-        resources = {
-            name: {"remaining": 0, "reset": reset} for name, reset in resets.items()
-        }
-        if jq.endswith(".reset"):
-            out = str(resets["graphql" if "graphql" in jq else "core"])
-        elif jq.startswith(".resources."):
-            out = json.dumps(resources[jq.removeprefix(".resources.")])
-        elif jq == ".resources":
-            out = json.dumps(resources)
-        else:
-            out = json.dumps({"resources": resources})
-        return subprocess.CompletedProcess(argv, 0, out + "\n", "")
-
-    why = "GraphQL: API rate limit exceeded for user ID 41801780."
-    assert gh_rate_limit.refusal_wait(why, run, lambda: NOW) == gh_rate_limit.Wait(
-        102, "graphql"
-    )
+    run = _run_answering(core=int(NOW) + 3000, graphql=int(NOW) + 100)
+    got = gh_rate_limit.refusal_wait(GRAPHQL, run, lambda: NOW)
+    assert got == gh_rate_limit.Wait(102, "graphql")
 
 
 def test_a_refusal_in_primary_words_with_quota_left_waits_as_a_secondary_limit():
-    run = _run_answering(int(NOW) + 3000, remaining=4595)
+    run = _run_answering(remaining=4595, graphql=int(NOW) + 3000)
     got = gh_rate_limit.refusal_wait(GRAPHQL, run, lambda: NOW)
     assert got == gh_rate_limit.Wait(gh_rate_limit.SECONDARY_WAIT_S)
 

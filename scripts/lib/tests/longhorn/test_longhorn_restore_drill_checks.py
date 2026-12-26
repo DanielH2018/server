@@ -69,14 +69,17 @@ def test_restore_coverage_grace_is_per_candidate_from_its_own_join_marker():
     assert "pvc-new" not in problem[1]
 
 
-def test_restore_coverage_a_recent_success_stamp_clears_a_stale_join():
-    coverage_days = 3 + 5
-    seen = {"pvc-1": NOW - (coverage_days + 1) * DAY}
-    success = {"pvc-1": str(int(NOW - HOUR))}
-    assert (
-        logic.check_restore_coverage(["pvc-1", "pvc-2", "pvc-3"], seen, success, NOW, 5)
-        is None
-    )
+def test_restore_coverage_a_success_clears_a_stale_join_only_inside_the_window():
+    """A volume that passed one drill long ago is not proven forever."""
+    seen = {"pvc-1": NOW - 9 * DAY}  # three candidates and a slack of 5 make 8 days
+
+    def judge(success_age_s: float) -> tuple[int, str] | None:
+        success = {"pvc-1": str(int(NOW - success_age_s))}
+        candidates = ["pvc-1", "pvc-2", "pvc-3"]
+        return logic.check_restore_coverage(candidates, seen, success, NOW, 5)
+
+    assert judge(HOUR) is None
+    assert judge(9 * DAY) == (3, "volume(s) not restore-proven in 8d: pvc-1")
 
 
 def test_restore_drill_oversize_is_flagged_naming_each_excluded_volume():

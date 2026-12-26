@@ -15,14 +15,6 @@ from lib.k8s_context import resolve_vars
 from lib.render_guard import StrictChainableUndefined
 
 
-# resolve_vars: values nested inside lists and dicts
-#
-# Ansible expands `{{ ... }}` wherever a string sits inside a variable's value, not only when
-# the whole value IS a string. Scanning top-level strings alone leaves a list-valued variable
-# unexpanded, and it renders literal `{{ ... }}` into YAML. `traefik_k8s_watched_namespaces` is
-# the live case: a YAML list looped over by both rbac.yaml.j2 and static-config.yaml.j2.
-
-
 def test_resolve_vars_expands_through_a_list_of_dicts():
     """An expression inside a list of mappings: the nesting is two levels, not one."""
     resolved = resolve_vars(
@@ -32,39 +24,13 @@ def test_resolve_vars_expands_through_a_list_of_dicts():
 
 
 def test_resolve_vars_leaves_a_brace_free_value_alone():
-    """The accepting half: a brace-free value is left alone.
-
-    Expansion must not rewrite values that held no template, and must not coerce non-strings. A
-    recursive walk that stringified as it went would pass the three tests above and quietly turn
-    every int and bool in the inventory into text.
-    """
+    """A walk that stringified as it went would turn every int and bool into text."""
     values = {"ports": [80, 443], "on": True, "names": ["homelab"], "nested": {"n": 1}}
     assert resolve_vars(dict(values), {}) == values
 
 
-# resolve_vars: a whole-value alias keeps the aliased variable's own type
-#
-# Ansible returns a role default that is nothing but `"{{ other_var }}"` as `other_var`'s own
-# type, list included. `.render()` alone cannot reproduce that: Jinja always renders to text, so
-# a list-valued alias would come back as the characters of its Python repr, and a `{% for %}`
-# loop over it would iterate one character at a time.
-
-
-# resolve_vars: the `bool` filter a variable value reaches for
-#
-# A group_vars value may read `"{{ ... | bool }}"`; a bare Jinja env has no `bool`, so
-# expansion registers a shim. The shim is the one every render guard in scripts/lib shares.
-# This pair checks the string/boolean divergence the filter exists for.
-
-
 def test_resolve_vars_bool_filter_reads_the_string_false_as_false():
     assert resolve_vars({"flag": "{{ raw | bool }}"}, {"raw": "false"})["flag"] is False
-
-
-# resolve_vars: an undefined name inside a value
-#
-# homelab-render resolves with a strict class, because the default turns an undefined name
-# into `STUB` inside text and into None as a whole value, and either reaches a manifest.
 
 
 def test_resolve_vars_by_default_renders_an_undefined_name_as_stub_or_none_is_clean():
@@ -80,8 +46,6 @@ def test_resolve_vars_under_a_strict_class_raises_on_an_undefined_name_is_flagge
         resolve_vars({"v": value}, {}, undefined_cls=StrictChainableUndefined)
 
 
-# resolve_vars: the trailing newline of a value rendered as text
-#
 # ansible-core resolves a var through `AnsibleEnvironment`, whose `keep_trailing_newline` is
 # False, then pads the result as `TemplateEngine._post_render_mutation` does: newlines are added
 # only until it ends in as many as the source. `resolve_vars` renders through `make_env`, which
@@ -151,12 +115,6 @@ def test_resolve_vars_reads_a_default_through_the_search_test():
     assert resolve_vars(raw, raw, undefined_cls=StrictChainableUndefined)["v4"] == [
         "104.16.0.0/13"
     ]
-
-
-# resolve_vars: one compile per distinct string
-#
-# A render resolves every inventory value once per role and pass, through a per-key fallback,
-# so the same strings reach `resolve_vars` thousands of times.
 
 
 def test_resolve_vars_keeps_each_undefined_class_for_a_string_both_have_compiled():

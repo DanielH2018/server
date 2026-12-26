@@ -6,22 +6,13 @@ These tests share one subject and one seam (`git`).
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
 import subprocess
 import sys
 import types
 
 import pytest
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+from _session_health import hook as _mod
 
 
 def _result(stdout, returncode=0):
@@ -71,7 +62,7 @@ def test_master_moved_leaves_a_timeout_for_the_banner_to_name():
 def test_master_moved_reports_a_broken_import_rather_than_going_quiet(monkeypatch):
     """An ImportError says so instead of dropping the section.
 
-    The git READ still fails silently (the six tests above); only the import is loud, the way
+    Only the import is loud, the way
     `other_live_sessions` is. `sys.modules[name] = None` is what makes `from lib.git import
     git` raise ImportError after the module has already been imported for real.
     """

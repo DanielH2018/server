@@ -9,25 +9,19 @@ push, a PR comment.
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_protected_bash_read_only.py
 """
 
-import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, load_hook
 from _row_table import Census, Subject, check, proof_problems, tracked
+from lib.repo_paths import REPO
 
-_HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_REPO = os.path.dirname(os.path.dirname(_HERE))
-sys.path.insert(0, _HERE)  # block-protected-bash.py imports _hook_common
-
-_spec = importlib.util.spec_from_file_location(
-    "block_protected_bash", os.path.join(_HERE, "block-protected-bash.py")
-)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_REPO = str(REPO)
+_mod = load_hook("block-protected-bash")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from hooklib import read_only_commands  # noqa: E402  (after the path insert)
 from hooklib.read_only_agents import read_only_agents, read_only_reason  # noqa: E402  (the same)
@@ -44,10 +38,7 @@ MUST_BE_READ_ONLY = {
 
 
 def _payload(command, agent="skeptic"):
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": _REPO}
-    if agent:
-        payload["agent_type"] = agent
-    return parse_payload(payload).bash()
+    return bash_call(command, **({"agent_type": agent} if agent else {}))
 
 
 FLAGGED = [
@@ -123,6 +114,8 @@ FLAGGED = [
     "ssh daniel-server -o ProxyCommand='rm x' true",
     # The redirect check runs before the command allowlist, so an allowed ghread cannot bypass it.
     "ghread pr list --state open > CLAUDE.md",
+    "ghread run logs 4567 --failed --out CLAUDE.md",
+    "ghread pr diff 12 --out=/home/ubuntu/server/CLAUDE.md",
 ]
 
 CLEAN = [
@@ -173,19 +166,6 @@ def test_a_read_only_agents_write_is_flagged(command):
     verdict = _mod.decision(_payload(command))
     assert verdict and verdict[0] == "deny", f"should deny: {command}"
     assert "`skeptic` is read-only" in verdict[1]
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "ghread run logs 4567 --failed --out CLAUDE.md",
-        "ghread pr diff 12 --out=/home/ubuntu/server/CLAUDE.md",
-    ],
-)
-def test_a_ghread_out_outside_scratch_is_flagged(command):
-    verdict = _mod.decision(_payload(command))
-    assert verdict and verdict[0] == "deny", f"should deny: {command}"
-    assert "writes `ghread --out`" in verdict[1]
 
 
 @pytest.mark.parametrize("command", CLEAN)

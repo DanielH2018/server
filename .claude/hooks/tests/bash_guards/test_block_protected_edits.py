@@ -14,23 +14,15 @@ editable, so the guard keys off the file's actual `ENC[AES256_GCM` markers.
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
+import io
+import json
 import os
 import sys
 
+from _hook_testing import load_hook
 from lib.repo_paths import REPO as REPO_PATH
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "block-protected-edits.py",
-)
-sys.path.insert(
-    0, os.path.dirname(_HOOK)
-)  # block-protected-edits.py imports _hook_common
-_spec = importlib.util.spec_from_file_location("block_protected_edits", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("block-protected-edits")
 classify = _mod.classify
 is_sops_encrypted = _mod.is_sops_encrypted
 find_repo_root = _mod.find_repo_root
@@ -164,3 +156,24 @@ def test_allows_edits_to_hand_written_docs():
         "docs/archive/README.md",
     ):
         assert classify(path, REPO) is None, f"should ALLOW: {path}"
+
+
+def _run_main(monkeypatch, capsys, file_path) -> dict | None:
+    payload = {"tool_name": "Edit", "tool_input": {"file_path": str(file_path)}}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert _mod.main() == 0
+    out = capsys.readouterr().out
+    return json.loads(out)["hookSpecificOutput"] if out else None
+
+
+def test_the_registered_guard_denies_an_edit_of_an_encrypted_file_only(
+    tmp_path, monkeypatch, capsys
+):
+    encrypted = tmp_path / "secrets.yml"
+    encrypted.write_text(SOPS_TEXT)
+    out = _run_main(monkeypatch, capsys, encrypted)
+    assert out is not None and out["permissionDecision"] == "deny"
+    assert out["permissionDecisionReason"].startswith("[block-protected-edits] ")
+    plain = tmp_path / "vars.yml"
+    plain.write_text(PLAINTEXT_HOST_VARS)
+    assert _run_main(monkeypatch, capsys, plain) is None

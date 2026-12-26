@@ -1,4 +1,4 @@
-"""The shared gh runner: prompts and the update notifier are off, JSON is parsed."""
+"""The shared gh runner: prompts and the update notifier are off, and each call is counted."""
 
 import json
 import shutil

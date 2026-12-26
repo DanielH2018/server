@@ -3,25 +3,16 @@
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_batch_push_properties.py
 """
 
-import importlib.util
 import os
 import re
-import sys
 from unittest import mock
 
+from _hook_testing import load_hook
 from hypothesis import given
 from hypothesis import strategies as st
 from lib.worktree_owner import WORKTREE_PREFIX_ENV, branch_prefix
 
-_HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HOOKS)  # the arm imports _hook_common
-
-_spec = importlib.util.spec_from_file_location(
-    "block_batch_push", os.path.join(_HOOKS, "block-batch-push.py")
-)
-assert _spec and _spec.loader
-arm = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(arm)
+arm = load_hook("block-batch-push")
 
 _BATCH = st.from_regex(
     r"(?:[a-z][a-z-]{0,12}-)?[0-9]{1,6}(?:-[0-9]{1,6}){0,2}", fullmatch=True

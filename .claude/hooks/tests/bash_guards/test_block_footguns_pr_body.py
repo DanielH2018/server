@@ -6,23 +6,13 @@ the first, which reads this repo's real template.
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
-import sys
 from pathlib import Path
 
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, load_hook
+from lib.repo_paths import REPO
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "block-footguns.py",
-)
-sys.path.insert(0, os.path.dirname(_HOOK))
-_spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("block-footguns")
 
 _FULL = "## What changed\n\nCloses #1\n\n## Verification\n\nran it\n"
 _PARTIAL = "## What changed\n\nCloses #1\n"
@@ -45,7 +35,7 @@ def _verdict(command: str, cwd: Path) -> str | None:
 
 
 def test_this_repos_template_carries_the_headings_the_rule_needs():
-    headings = _mod.template_headings(Path(_HOOK).resolve().parents[2])
+    headings = _mod.template_headings(REPO)
     assert {"What changed, and why", "Verification"} <= set(headings)
 
 
@@ -119,9 +109,5 @@ def test_this_repo_named_by_flag_is_still_judged(repo):
 
 
 def test_the_payload_cwd_reaches_the_rule(repo):
-    payload = {
-        "tool_name": "Bash",
-        "tool_input": {"command": "gh pr create --title t --body-file partial.md"},
-        "cwd": str(repo),
-    }
-    assert _mod.decision(parse_payload(payload).bash())[0] == "deny"
+    call = bash_call("gh pr create --title t --body-file partial.md", repo)
+    assert _mod.decision(call)[0] == "deny"

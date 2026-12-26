@@ -16,7 +16,6 @@ from lib.render_guard import (
     load_yaml,
     k8s_services,
     k8s_services_at,
-    service_tags_at_or_none,
 )
 from lib.inventory_lists import host_vars_file
 from lib.container_entry import ContainerEntryError
@@ -40,12 +39,10 @@ def _tags_repo(tmp_path: Path, *texts: str) -> list[str]:
     ]
 
 
-def test_an_unnamed_entry_at_the_ref_is_none_rather_than_dropped(tmp_path):
-    """A malformed service list at the ref is a damaged read, so the caller reads the tree."""
-    shas = _tags_repo(tmp_path, _WITHOUT, _WITH + "  - port: 1\n")
+def test_an_unnamed_entry_at_the_ref_raises_rather_than_being_dropped(tmp_path):
+    [sha] = _tags_repo(tmp_path, _WITH + "  - port: 1\n")
     with pytest.raises(ContainerEntryError, match="item 2 has no `name`"):
-        k8s_services_at(shas[1], tmp_path)
-    assert service_tags_at_or_none(shas[1], tmp_path) is None
+        k8s_services_at(sha, tmp_path)
 
 
 def test_k8s_services_at_a_ref_reads_the_entries_of_that_commit(tmp_path):

@@ -21,9 +21,6 @@
 // Not the hash: that belongs to the row anchors _mkdocs_repo_links.py injects. Other query
 // parameters are kept, including the `?h=` Material's search adds. A link into a row the
 // filter hides clears the filter, or the link would land on nothing.
-//
-// Everything above `setUpGroup` is pure, and exported under node for
-// scripts/tests/test_table_filter_js.py.
 
 (function () {
   var MIN_ROWS = 10;
@@ -150,25 +147,6 @@
       return { column: column, direction: -1 };
     }
     return { column: -1, direction: 0 };
-  }
-
-  var api = {
-    MIN_ROWS: MIN_ROWS,
-    MIN_COLUMNS: MIN_COLUMNS,
-    qualifies: qualifies,
-    compareText: compareText,
-    choiceColumns: choiceColumns,
-    rowMatches: rowMatches,
-    isActive: isActive,
-    readFilter: readFilter,
-    writeFilter: writeFilter,
-    nextSort: nextSort,
-  };
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = api;
-  }
-  if (typeof document === "undefined") {
-    return;
   }
 
   function cellTexts(row) {

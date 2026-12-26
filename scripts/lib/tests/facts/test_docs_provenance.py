@@ -21,14 +21,6 @@ from lib.json_types import as_object
 FIXED = dt.datetime(2026, 8, 24, 14, 30, tzinfo=dt.timezone.utc)
 
 
-def test_banner_carries_the_timestamp():
-    banner = generated_banner(
-        "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
-    )
-    assert "2026-08-24" in banner
-    assert "14:30" in banner
-
-
 def test_banner_frontmatter_parses_as_yaml():
     banner = generated_banner(
         "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
@@ -37,6 +29,7 @@ def test_banner_frontmatter_parses_as_yaml():
     meta: dict = as_object(yaml_fast.safe_load(body), "banner frontmatter")
     assert meta["generated_from"] == "scripts/docs/service_catalog.py"
     assert meta["generated_sha"] == "abc1234"
+    assert str(meta["generated_at"]).startswith("2026-08-24 14:30")
 
 
 def test_head_sha_ignores_an_inherited_git_dir(tmp_path, monkeypatch):

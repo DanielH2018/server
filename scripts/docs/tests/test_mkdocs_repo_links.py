@@ -1,10 +1,4 @@
-"""The repo-path link hook, and the thing that can break it silently.
-
-`mkdocs build --strict` validates markdown links while rendering; `on_page_content` runs
-after that, so nothing upstream checks a single href this hook emits. These tests are the
-gate, and they carry the two halves that must agree: the anchors injected into the Scripts
-page, and the links pointed at them.
-"""
+"""The repo-path link hook anchors every script row, which `mkdocs build --strict` never checks."""
 
 import markdown
 import pytest
@@ -13,12 +7,7 @@ import yaml
 from docs import _mkdocs_repo_links as hook
 from lib.repo_paths import REPO
 
-DOCS = REPO / "docs"
-SCRIPTS_MD = DOCS / "reference/scripts.md"
-
-# mkdocs excludes these two, so the real index holds no key for them; a link to an unbuilt page
-# would 404.
-_EXCLUDED = ("superpowers/", "adr/template.md")
+SCRIPTS_MD = REPO / "docs/reference/scripts.md"
 
 
 def _markdown_extensions() -> list[str]:
@@ -45,16 +34,6 @@ def _render(text: str) -> str:
 @pytest.fixture(scope="module")
 def paths() -> set[str]:
     return hook.script_paths(SCRIPTS_MD.read_text())
-
-
-@pytest.fixture(scope="module")
-def index(paths: set[str]) -> dict[str, tuple[str, str]]:
-    doc_uris = {
-        path.relative_to(DOCS).as_posix()
-        for path in DOCS.rglob("*.md")
-        if not path.relative_to(DOCS).as_posix().startswith(_EXCLUDED)
-    }
-    return hook.build_index(doc_uris, paths, hook.ambiguous_basenames(REPO, paths))
 
 
 def test_every_script_on_the_page_is_read_off_it(paths: set[str]) -> None:

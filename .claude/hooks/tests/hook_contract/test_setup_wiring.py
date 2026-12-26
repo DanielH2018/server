@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """Integrity tests for the .claude/ setup wiring.
 
-Catches the class of silent breakage where a reference drifts away from its target:
-a hook command in settings.json points at a renamed script, a skill tells Claude to run a probe.py subcommand that no longer
-exists, or a skill/agent is missing the frontmatter it needs to load. None of these
-surface at runtime — the hook just stops firing, or the agent silently fails to load.
-
-Paths are checked RELATIVE TO THE REPO ROOT (derived from this file), not the absolute
-paths baked into settings.json, so the suite is correct regardless of where the repo is
-checked out (local `/home/ubuntu/server` vs CI `/home/runner/work/...`).
+A skill can tell Claude to run a probe.py subcommand that no longer exists, and a skill or agent
+can lack the frontmatter it needs to load. Neither surfaces at runtime.
 
 Run: uv run pytest .claude/hooks/tests/hook_contract/test_setup_wiring.py
 """

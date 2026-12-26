@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from lib._claude_worktree import REQUIRED_INTERFACE
 from lib.proc_testing import write_exec
 
 sys.path.insert(
@@ -51,6 +52,10 @@ def _survey(started):
         start=lambda argv, cwd: started.append((argv, cwd)),
         clock=lambda: EPOCH,
     )
+
+
+def test_the_banner_requires_the_interface_the_library_does():
+    assert worktree_lines.PRUNER_INTERFACE == REQUIRED_INTERFACE
 
 
 def test_a_fresh_survey_is_read_without_starting_a_refresh(cache):

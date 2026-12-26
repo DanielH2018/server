@@ -1,10 +1,10 @@
 """`lib.worktrees.classify` over every combination of worktree state a porcelain listing can hold.
 
-A worktree that is dirty, or locked by a live owner, is never REMOVABLE. Making a tree dirty or
-live-locked never moves it toward REMOVABLE. A merged, clean tree on a branch with no live lock
-is REMOVABLE, so the two properties above cannot pass by classing everything KEEP. The trees come
-from `git worktree list --porcelain` text, so detached, locked and prunable entries are in the
-draw. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+A worktree that is dirty, or locked by a live owner, is never REMOVABLE. A merged, clean tree on
+a branch with no live lock is, so the first property cannot pass by classing everything KEEP.
+The trees come from `git worktree list --porcelain` text, so detached, locked and prunable
+entries are in the draw. The property tests run under the profile
+`tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/lib/tests/git_and_gh/test_worktrees_classify_properties.py
 """

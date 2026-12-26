@@ -137,13 +137,8 @@ PAGE = """\
 
 
 def test_a_display_name_without_a_bullet_is_reported():
-    missing, _ = title_drift(PAGE, {"Root Disk", "Memory"})
-    assert missing == {"Memory"}
-
-
-def test_a_bullet_for_a_check_absent_from_checks_is_reported():
-    _, extra = title_drift(PAGE, {"Root Disk"})
-    assert extra == {"Gone Check"}
+    """And a bullet for a check the table lacks is reported beside it."""
+    assert title_drift(PAGE, {"Root Disk", "Memory"}) == ({"Memory"}, {"Gone Check"})
 
 
 def test_every_live_check_has_a_bullet_and_every_bullet_a_live_check():

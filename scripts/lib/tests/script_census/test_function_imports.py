@@ -7,23 +7,12 @@ import, but an import inside a subcommand never runs under `--help`. One shape:
 `diagnostics.probe_ha` resolved; what failed was probe_ha's own top-level `import probe_core`.
 So the check imports and executes each function-local import, transitively.
 
-THE CONTRACT these tests hold `lib.function_imports` to:
-
-- `check(path, *, scripts_root=SCRIPTS, exemptions=EXEMPTIONS) -> list[Finding]` loads `path`
-  by dotted name with only `scripts_root` on the path.
-- `Finding` has `file` (posix path relative to `scripts_root.parent`), `function` (the
-  enclosing function's name), `module` (`ImportFrom.module` for a `from` import, the dotted
-  name for a plain one, so `from ha_state_checks import check_errors` is `ha_state_checks`) and
-  `kind`:
-  `"broken"` for an import that raised, `"stale-exemption"` for an exemption whose import is
-  no longer in that function.
-- `EXEMPTIONS`: `{(file, function, module): reason}`, keyed the same way as a `Finding`.
-- `ENTRY_POINTS`: the entry-point paths the check covers, stated in the module.
-
 Run: uv run pytest scripts/lib/tests/script_census/test_function_imports.py
 """
 
 from pathlib import Path
+
+from lib.function_imports import ENTRY_POINTS, check
 
 
 def _write(root: Path, rel: str, text: str) -> Path:
@@ -39,8 +28,6 @@ def _keys(findings) -> set[tuple[str, str, str, str]]:
 
 def test_a_break_two_hops_below_a_resolvable_import_is_flagged(tmp_path):
     """`find_spec("fx_tools.fx_helper")` succeeds here; only executing the chain reaches the break."""
-    from lib.function_imports import check
-
     scripts = tmp_path / "scripts"
     _write(scripts, "fx_tools/fx_helper.py", "from fx_tools import fx_middle\n")
     _write(scripts, "fx_tools/fx_middle.py", "import fx_module_that_does_not_exist\n")
@@ -50,69 +37,55 @@ def test_a_break_two_hops_below_a_resolvable_import_is_flagged(tmp_path):
         '"""Tool."""\n\n\ndef run():\n    from fx_tools import fx_helper\n\n'
         '    return fx_helper\n\n\nif __name__ == "__main__":\n    run()\n',
     )
-    findings = check(entry, scripts_root=scripts, exemptions={})
+    findings = check(entry, scripts_root=scripts)
     assert _keys(findings) == {
         ("scripts/fx_tools/fx_tool.py", "run", "fx_tools", "broken")
     }
 
     _write(scripts, "fx_tools/fx_middle.py", "import json\n")
-    assert check(entry, scripts_root=scripts, exemptions={}) == []
-
-
-def _sibling_tree(tmp_path: Path, *, function: str = "run", pad: int = 0) -> Path:
-    """`fx_pkg/fx_mod.py` imports its sibling bare inside `function`.
-
-    `pad` adds comment lines above the function, to move the import without changing it.
-    """
-    scripts = tmp_path / "scripts"
-    _write(scripts, "fx_pkg/fx_sibling.py", "X = 1\n")
-    _write(
-        scripts,
-        "fx_pkg/fx_mod.py",
-        '"""Module."""\n'
-        + "# padding\n" * pad
-        + f"\n\ndef {function}():\n    import fx_sibling\n\n    return fx_sibling.X\n\n\n"
-        f'if __name__ == "__main__":\n    {function}()\n',
-    )
-    return scripts
-
-
-MOD_KEY: tuple[str, str, str] = ("scripts/fx_pkg/fx_mod.py", "run", "fx_sibling")
+    assert check(entry, scripts_root=scripts) == []
 
 
 def test_a_bare_sibling_import_is_flagged_though_a_by_path_run_would_resolve_it(
     tmp_path,
 ):
-    from lib.function_imports import check
-
-    scripts = _sibling_tree(tmp_path)
-    mod = scripts / "fx_pkg" / "fx_mod.py"
-    assert _keys(check(mod, scripts_root=scripts, exemptions={})) == {
-        (*MOD_KEY, "broken")
+    scripts = tmp_path / "scripts"
+    _write(scripts, "fx_pkg/fx_sibling.py", "X = 1\n")
+    mod = _write(
+        scripts,
+        "fx_pkg/fx_mod.py",
+        "def run():\n    import fx_sibling\n\n    fx_sibling.X\n",
+    )
+    assert _keys(check(mod, scripts_root=scripts)) == {
+        ("scripts/fx_pkg/fx_mod.py", "run", "fx_sibling", "broken")
     }
 
 
-# Exemptions: keyed by file, function and module, and refused once stale
+def test_a_module_whose_top_level_raises_is_reported_unloadable(tmp_path):
+    scripts = tmp_path / "scripts"
+    mod = _write(
+        scripts,
+        "fx_pkg/fx_mod.py",
+        "raise RuntimeError('boom')\n\n\ndef run():\n    import json\n",
+    )
+    findings = check(mod, scripts_root=scripts)
+    assert [f.kind for f in findings] == ["unloadable"]
+    assert "boom" in findings[0].detail
 
 
-# Non-vacuity: `ha_state_model.py` is the #674 module and the classifier calls it a library
-# so a census borrowed from `--help` would lose it.
+# `ha_state_model.py` is a module other scripts also import.
 MUST_COVER = frozenset(
     {"ha_state_model.py", "validate_ha_config.py", "longhorn_reap.py", "probe.py"}
 )
 
 
 def test_the_entry_point_set_names_the_modules_it_is_measured_against():
-    from lib.function_imports import ENTRY_POINTS
-
     names = {Path(p).name for p in ENTRY_POINTS}
     assert MUST_COVER <= names, sorted(MUST_COVER - names)
     assert len(names) >= 60, len(names)  # the --help census held 72 .py entry points
 
 
 def test_every_entry_point_function_local_import_executes():
-    from lib.function_imports import ENTRY_POINTS, check
-
     findings = []
     for path in sorted(ENTRY_POINTS):
         findings += check(Path(path))

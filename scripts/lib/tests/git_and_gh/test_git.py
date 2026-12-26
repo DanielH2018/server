@@ -15,41 +15,19 @@ from lib.git import (
     pathspec_batches,
     tracked_matching,
 )
-from lib.proc_testing import run
+from lib.git_testing import commit, init_repo
 
 
-def _init_repo(path):
-    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "HOME": str(path), "PATH": "/usr/bin:/bin"}
-    run(["git", "init", "-q", "-b", "master", str(path)], check=True, env=env)
-    (path / "a.txt").write_text("a\n")
-    run(["git", "add", "a.txt"], cwd=path, check=True, env=env)
-    run(
-        [
-            "git",
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.com",
-            "commit",
-            "-q",
-            "-m",
-            "init",
-            "--no-gpg-sign",
-        ],
-        cwd=path,
-        check=True,
-        env=env,
-    )
+def _repo(path, **files):
+    init_repo(path)
+    commit(path, "init", **{"a.txt": "a\n"}, **files)
+    return path
 
 
 def test_an_inherited_git_dir_does_not_redirect_the_call(tmp_path, monkeypatch):
     """The hook case: GIT_DIR points elsewhere, and cwd must still win."""
-    other = tmp_path / "other"
-    other.mkdir()
-    _init_repo(other)
-    mine = tmp_path / "mine"
-    mine.mkdir()
-    _init_repo(mine)
+    other = _repo(tmp_path / "other")
+    mine = _repo(tmp_path / "mine")
     (mine / "b.txt").write_text("b\n")
     monkeypatch.setenv("GIT_DIR", str(other / ".git"))
     monkeypatch.setenv("GIT_WORK_TREE", str(other))
@@ -57,13 +35,13 @@ def test_an_inherited_git_dir_does_not_redirect_the_call(tmp_path, monkeypatch):
 
 
 def test_check_true_raises_on_a_bad_ref(tmp_path):
-    _init_repo(tmp_path)
+    _repo(tmp_path)
     with pytest.raises(subprocess.CalledProcessError):
         git("rev-parse", "--verify", "no-such-ref", cwd=tmp_path)
 
 
 def test_a_modified_tracked_file_is_flagged(tmp_path):
-    _init_repo(tmp_path)
+    _repo(tmp_path)
     (tmp_path / "a.txt").write_text("changed\n")
     assert git_dirty(tmp_path) is True
     # Still dirty with untracked excluded: the change is to a TRACKED file.
@@ -77,14 +55,14 @@ def test_an_untracked_file_is_flagged_only_when_untracked_files_count(tmp_path):
     a job that commits a known set of files wants the other answer, so that an operator's unrelated
     scratch file does not make it skip its run.
     """
-    _init_repo(tmp_path)
+    _repo(tmp_path)
     (tmp_path / "scratch.txt").write_text("scratch\n")
     assert git_dirty(tmp_path) is True
     assert git_dirty(tmp_path, include_untracked=False) is False
 
 
 def test_paths_scope_the_question(tmp_path):
-    _init_repo(tmp_path)
+    _repo(tmp_path)
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "b.txt").write_text("b\n")
     assert git_dirty(tmp_path, paths=["sub"]) is True
@@ -124,22 +102,15 @@ def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
 
 
 def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_path):
-    _init_repo(tmp_path)
     kept = ("roles/a/x.py", "roles/a/unittests/y.py", "roles/a/tests.py")
-    for rel in (*kept, "roles/a/tests/z.py", "tests/w.py"):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("t\n")
-        git("add", rel, cwd=tmp_path)
+    _repo(tmp_path, **dict.fromkeys((*kept, "roles/a/tests/z.py", "tests/w.py"), "t\n"))
     found = tracked_matching(tmp_path, "**/*.py", skip_dirs=("tests",))
     assert found == sorted(tmp_path / rel for rel in kept)
 
 
 def test_a_skipped_name_in_the_globs_own_directory_leaves_nothing(tmp_path):
-    _init_repo(tmp_path)
     rel = "roles/tests/fixtures/x.py"
-    (tmp_path / rel).parent.mkdir(parents=True)
-    (tmp_path / rel).write_text("t\n")
-    git("add", rel, cwd=tmp_path)
+    _repo(tmp_path, **{rel: "t\n"})
     assert tracked_matching(tmp_path, "roles/tests/**/*.py") == [tmp_path / rel]
     assert tracked_matching(tmp_path, "roles/tests/**/*.py", skip_dirs=("tests",)) == []
 

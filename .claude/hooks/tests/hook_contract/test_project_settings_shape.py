@@ -1,8 +1,7 @@
 """Guards the shape of this repo's checked-in `.claude/settings.json`.
 
 A `permissions.allow` entry here is a standing grant carried by the repository, so it
-reaches every operator who opens the repo rather than only the person who wrote it. Two
-properties are worth holding still, and neither is visible from reading the file:
+reaches every operator who opens the repo rather than only the person who wrote it.
 
 Every allowed `kubectl` verb must be read-only. Write verbs here would be inert, because
 the cluster credential is a read-only ServiceAccount and RBAC refuses every one of them,
@@ -13,15 +12,7 @@ classifier, and a widened credential is exactly the change that would make the g
 here having changed. Ansible is the write path to this cluster; see
 docs/claude/claude-shell-permissions.md.
 
-A `Bash()` rule here cannot narrow a verb by flag. `Bash(kubectl apply --prune*)` fired
-neither as an `ask` nor as a `deny` in the OTEL `tool_decision` stream. So a rule that
-reads like a flag-level guard is a guarantee that is not there. (The chezmoi-managed
-user-level rules that carry an interior `*` are the exception: Claude Code matches those
-against the whole command. This file's rules are plain verb prefixes.)
-
-Each test below is a pair: one input the rule must reject and one it must accept. A shape
-guard that fires on everything and one that fires on nothing look identical from the
-passing side.
+A disabled plugin reaches every operator too, so each one is named here with its reason.
 """
 
 import json

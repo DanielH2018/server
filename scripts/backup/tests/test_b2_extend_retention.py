@@ -86,6 +86,10 @@ def test_a_file_lock_bucket_with_no_default_has_every_object_but_a_lock_file_loc
     code, out, _ = _run(transport, capsys)
     until_ms = (NOW + 7 * 86400) * 1000
     assert code == 0
+    assert transport.calls[2] == (
+        "b2_list_file_names",
+        {"bucketId": "bid", "prefix": PREFIX, "maxFileCount": 1000},
+    )
     assert transport.updates() == [
         {
             "fileName": name,
@@ -96,15 +100,6 @@ def test_a_file_lock_bucket_with_no_default_has_every_object_but_a_lock_file_loc
     ]
     assert out.startswith("b2-retention: extended 2 of 2 objects to 2027-01-22T")
     assert out.endswith("0 gone, 3 Class C")
-
-
-def test_the_listing_is_scoped_to_the_backupstore_volumes():
-    transport = FakeTransport(_auth(), _bucket(), _listing())
-    sweep.run(B2Session("k", "s", transport=transport), NOW)
-    assert transport.calls[-1] == (
-        "b2_list_file_names",
-        {"bucketId": "bid", "prefix": PREFIX, "maxFileCount": 1000},
-    )
 
 
 def test_a_key_without_write_file_retentions_is_blocked_on_a_locked_bucket(capsys):

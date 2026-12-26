@@ -1,25 +1,20 @@
 """Tests for the role "At a glance" generator: the facts, the in-place writer, and the gate.
 
-The gate is the one that matters day to day: `test_every_deployed_role_block_matches_what_the_
-generator_writes_now` fails the moment a role's defaults, templates, tasks, playbook entry or
-`containers_list` entry move without the block being regenerated. Each shape has its own
-red-proof pair over a fixture role under `tmp_path`, and a non-vacuity pin naming members its
-census must find.
+The gate is `test_every_deployed_role_block_matches_what_the_generator_writes_now`: it fails
+when a role's sources move without the block being regenerated.
 """
 
-from pathlib import Path
+import shutil
 
 import pytest
 import yaml
 
 from docs import gen_role_glance as g
 from lib.estate import Inventory
-from lib.repo_paths import BUILDER_FILE
 
 KNOWN_SERVICES = frozenset(
     {"sonarr", "traefik", "authelia", "home-assistant", "pihole"}
 )
-# H5.9 moved wg-easy, the last Pi service, into the host package, so no Pi role takes a block.
 
 
 @pytest.mark.parametrize(
@@ -107,40 +102,55 @@ def test_the_gate_covers_the_known_services():
     assert KNOWN_SERVICES <= names, sorted(KNOWN_SERVICES - names)
 
 
-def _copy_role(name: str, roles: Path) -> Path:
-    """`roles/<name>` with the real role's defaults, templates, tasks, builder and doc copied in."""
-    src = g.K8S_ROLES / name
-    dst = roles / name
-    for sub in ("defaults", "templates", "tasks"):
-        if not (src / sub).is_dir():
-            continue
-        (dst / sub).mkdir(parents=True)
-        for path in (src / sub).glob("*"):
-            if path.is_file():
-                (dst / sub / path.name).write_text(path.read_text())
-    for file in ("CLAUDE.md", BUILDER_FILE):
-        if (src / file).is_file():
-            (dst / file).write_text((src / file).read_text())
-    return dst
+def _estate_of(tmp_path, entry):
+    """An estate whose service list holds `entry` alone."""
+    services = tmp_path / "services.yml"
+    services.write_text(yaml.safe_dump({"containers_list": [entry]}))
+    return g.Estate(Inventory(services=services))
 
 
 def test_a_hand_edited_block_is_flagged(tmp_path):
     """The gate's rejecting half: a copy of sonarr is clean, and one changed value makes it stale."""
-    entry = g.Estate().k8s_entries()["sonarr"]
-    dst = _copy_role("sonarr", tmp_path / "roles")
-    _copy_role("volume-claim", tmp_path / "roles")
-    _copy_role("media-volume", tmp_path / "roles")
-    services = tmp_path / "services.yml"
-    services.write_text(yaml.safe_dump({"containers_list": [entry]}))
-    estate = g.Estate(Inventory(services=services))
-    roles = dst.parent
+    estate = _estate_of(tmp_path, g.Estate().k8s_entries()["sonarr"])
+    roles = tmp_path / "roles"
+    for name in ("sonarr", "media-volume"):
+        shutil.copytree(g.K8S_ROLES / name, roles / name)
     assert g.stale_k8s_docs(write=False, estate=estate, k8s_roles=roles) == []
 
-    doc = (dst / "CLAUDE.md").read_text()
+    page = roles / "sonarr" / "CLAUDE.md"
+    doc = page.read_text()
     assert "`land.sh --tags=sonarr`" in doc
-    (dst / "CLAUDE.md").write_text(
-        doc.replace("`land.sh --tags=sonarr`", "`land.sh --tags=sonar`", 1)
-    )
+    page.write_text(doc.replace("`land.sh --tags=sonarr`", "`land.sh --tags=sonar`", 1))
     assert g.stale_k8s_docs(write=False, estate=estate, k8s_roles=roles) == [
         "k8s/sonarr"
     ]
+
+
+def test_a_flux_owned_role_swaps_only_its_built_image_for_ghcr(tmp_path):
+    """valheim pins an upstream server image beside the mods image it builds.
+
+    The entry carries no `owner`, so a service-list entry alone must select the GHCR repository.
+    """
+    entry = dict(g.Estate().k8s_entries()["valheim"])
+    entry.pop("owner", None)
+    roles = tmp_path / "roles"
+    shutil.copytree(g.K8S_ROLES / "valheim", roles / "valheim")
+    g.stale_k8s_docs(write=True, estate=_estate_of(tmp_path, entry), k8s_roles=roles)
+    doc = (roles / "valheim" / "CLAUDE.md").read_text()
+    block = " ".join(doc.split(g.END)[0].split(g.BEGIN)[-1].split())
+    images = block.split("**Images:**")[1].split("- **")[0]
+    assert "`ghcr.io/community-valheim-tools/valheim-server`" in images
+    assert f"`{g.GHCR}/valheim`" in images
+
+
+def test_the_committed_blocks_name_a_tier_from_each_list():
+    """Non-vacuity: a resolver that stopped matching would print `unknown` everywhere and pass."""
+    # `render_block` wraps a long Claims line, so read each doc with its whitespace folded.
+    sonarr = " ".join((g.K8S_ROLES / "sonarr" / "CLAUDE.md").read_text().split())
+    crowdsec = " ".join((g.K8S_ROLES / "crowdsec" / "CLAUDE.md").read_text().split())
+    assert "`sonarr-config` (weekly -> B2 (default target))" in sonarr
+    assert "`media-data` (not Longhorn (media-local))" in sonarr
+    assert (
+        "`crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))"
+        in crowdsec
+    )

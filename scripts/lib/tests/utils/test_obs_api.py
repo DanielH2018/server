@@ -1,14 +1,11 @@
 """obs_api: the Prometheus/Loki client probe.py, postflight and homelab-mcp share.
 
 The URL builders keep their tests in test_probe.py. What lives here
-is what only homelab-mcp's copy exercises: the trailing window, the urllib transport, and the
-import that has to succeed with no `scripts/` on the path.
+is what only homelab-mcp's copy exercises: the trailing window, and the import
+that has to succeed with no `scripts/` on the path.
 """
 
-import json
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -29,28 +26,6 @@ def test_trailing_window_ends_at_now_and_spans_the_request():
 def test_trailing_window_rejects_a_nonpositive_span(seconds):
     with pytest.raises(ValueError, match="window must be positive"):
         obs_api.trailing_window_ns(seconds, NOW)
-
-
-@pytest.fixture
-def server():
-    """A loopback HTTP server: `/ok` answers JSON, anything else a 500."""
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            ok = self.path.startswith("/ok")
-            body = json.dumps({"path": self.path}).encode() if ok else b"boom"
-            self.send_response(200 if ok else 500)
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format, *args):
-            pass
-
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{httpd.server_address[1]}"
-    httpd.shutdown()
-    httpd.server_close()
 
 
 def _import_flat(directory: Path):

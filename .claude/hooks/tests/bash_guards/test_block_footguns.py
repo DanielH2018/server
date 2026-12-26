@@ -1,31 +1,16 @@
 #!/usr/bin/env python3
 """Tests for the footgun PreToolUse guard.
 
-Each rule is an accept/reject pair: the command it must refuse, and the near-miss it must let
-through. A guard that fires on everything and one that fires on nothing are indistinguishable
-from the passing side alone.
+`test_block_footguns_wrappers.py` holds one refused command per rule. The cases here are the
+spellings and near misses that table does not reach.
 
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
-import sys
-
 import pytest
+from _hook_testing import load_hook
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "block-footguns.py",
-)
-_REPO = os.path.dirname(os.path.dirname(os.path.dirname(_HOOK)))
-sys.path.insert(0, os.path.dirname(_HOOK))
-_spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
-
-from _hook_common import Unsplittable  # noqa: E402  (after the path insert)
+_mod = load_hook("block-footguns")
 
 
 def test_a_remote_non_git_command_is_clean():
@@ -44,27 +29,9 @@ def test_an_unreadable_command_naming_no_rule_binary_is_left_alone():
     assert _mod.decide("echo 'oops") == (None, None)
 
 
-def test_every_rule_binary_reaches_a_rule():
-    """The gate is a hand-written list beside `_RULES`; this is what keeps a rule added with a
-    new binary from being an `ask` the gate never opens. Each name here must be the command
-    word of something `problem` denies."""
-    denied_by = {
-        "kubectl": "kubectl rollout restart deploy/x",
-        "ssh": "ssh daniel-pi 'git status'",
-        "gh": "gh issue create --title x",
-        "ab": "ab -n 100 https://sonarr.daniel-hunter.com/",
-        "flux": "flux tag artifact oci://ghcr.io/o/a:sha-1 --tag prod",
-        "crane": "crane tag ghcr.io/o/a:sha-1 prod",
-        "oras": "oras tag ghcr.io/o/a:sha-1 prod",
-    }
-    assert set(denied_by) <= _mod._RULE_BINARIES
-    for name, command in denied_by.items():
-        assert _mod.problem(command), f"{name!r} is in the gate but denies nothing"
-
-
 def _missing_segmenter(command):
     """The half-deployed host's splitter: hook code present, `claude_guard` not yet applied."""
-    raise Unsplittable("segmenter-missing", "not deployed")
+    raise _mod.Unsplittable("segmenter-missing", "not deployed")
 
 
 def test_a_missing_segmenter_asks_for_a_rule_shaped_command():
@@ -124,27 +91,6 @@ def test_a_typed_pyright_is_sent_to_the_test_slots(command):
 )
 def test_a_slotted_pyright_or_a_mention_of_it_is_clean(command):
     assert _mod.problem(command) is None
-
-
-def test_leading_keywords_are_stripped_but_later_ones_are_not():
-    from _hook_common import strip_shell_keywords
-
-    stage = ["until", "!", "pgrep", "-f", "x;", "do", "sleep", "15;", "done"]
-    assert strip_shell_keywords(stage) == [
-        "pgrep",
-        "-f",
-        "x;",
-        "do",
-        "sleep",
-        "15;",
-        "done",
-    ]
-
-
-def test_stripping_a_stage_that_is_all_keywords_is_empty_not_an_error():
-    from _hook_common import strip_shell_keywords
-
-    assert strip_shell_keywords(["until", "!"]) == []
 
 
 def test_a_gh_issue_create_aimed_at_another_repo_names_findings_open_repo():

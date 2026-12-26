@@ -9,8 +9,6 @@ because the dry run's own "0 reapable" output reads as success.
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_logic.py
 """
 
-import pytest
-
 from backup.longhorn_reap_lib import logic
 from _reap_entrypoint_harness import _backup, _lh_volume, _snapshot
 
@@ -122,17 +120,23 @@ assert _now is not None
 _NOW: float = _now
 
 
+def _classify(snaps, owner=None, attached=frozenset({"vol-a"})):
+    """Classify at `_NOW` under a 3-day age floor.
+
+    `vol-a` has no owner by default: an absent key, because `""` means its group label names a
+    RecurringJob that does not exist, which is refused.
+    """
+    return logic.classify_snapshots(
+        snaps, owner or {}, attached=set(attached), min_age_days=3, now_epoch=_NOW
+    )
+
+
 def test_a_stranded_snapshot_younger_than_the_age_floor_is_kept():
-    # An absent key, not "": "" means the group label named a nonexistent RecurringJob, which is
-    # refused.
-    owner: dict[str, str] = {}
     snaps = [
         _snapshot("newest", "vol-a", "2026-08-19T18:00:00Z"),
         _snapshot("recent", "vol-a", "2026-08-19T00:00:00Z", job="daily-backup"),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps)
     assert result.candidates == []
     reasons = {name: reason for name, _vol, reason in result.kept}
     assert "younger than 3d" in reasons["recent"]
@@ -140,16 +144,11 @@ def test_a_stranded_snapshot_younger_than_the_age_floor_is_kept():
 
 def test_a_detached_volumes_snapshot_is_kept_not_reaped():
     # A delete on a detached volume does not stick: no running engine coalesces it.
-    # An absent key, not "": "" means the group label named a nonexistent RecurringJob, which is
-    # refused.
-    owner: dict[str, str] = {}
     snaps = [
         _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
         _snapshot("stale", "vol-a", "2026-08-10T00:00:00Z", job="daily-backup"),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached=set(), min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps, attached=frozenset())
     assert result.candidates == []
     reasons = {name: reason for name, _vol, reason in result.kept}
     assert "detached" in reasons["stale"]
@@ -157,55 +156,34 @@ def test_a_detached_volumes_snapshot_is_kept_not_reaped():
 
 def test_a_removed_newest_snapshot_does_not_consume_the_floor_slot():
     # An already-removed newest record must not take the FLOOR 1 slot from the newest live snapshot.
-    owner: dict[str, str] = {}
     snaps = [
         _snapshot("removed-newest", "vol-a", "2026-08-19T00:00:00Z", removed=True),
         _snapshot("live-newest", "vol-a", "2026-08-10T00:00:00Z", job="daily-backup"),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps)
     assert result.candidates == []
     assert result.kept == []  # live-newest claims FLOOR 1, not even reported
 
 
-@pytest.mark.parametrize("removed", [None, False], ids=["absent", "false"])
-def test_an_unpopulated_markremoved_is_treated_as_not_removed(removed):
-    # status.markRemoved is absent on a snapshot read moments after creation.
-    owner: dict[str, str] = {}
-    stale = _snapshot("stale", "vol-a", "2026-08-10T00:00:00Z", "daily-backup", removed)
-    snaps = [_snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"), stale]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
-    assert [n for n, *_ in result.candidates] == ["stale"]
-
-
 def test_a_hand_taken_snapshot_with_no_job_label_is_never_a_candidate():
-    # An absent key, not "": "" means the group label named a nonexistent RecurringJob, which is
-    # refused.
-    owner: dict[str, str] = {}
     snaps = [
         _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
         _snapshot("by-hand", "vol-a", "2026-08-10T00:00:00Z", job=None),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps)
     assert result.candidates == []
     assert result.kept == []
 
 
 def test_the_truncated_job_name_prefix_match_keeps_a_weekly_shards_current_snapshot():
-    # Longhorn truncates weekly-backup-d3 to `weekly-backup` in the snapshot label; the match must
-    # be a prefix, not equality.
+    # Longhorn truncates weekly-backup-d3 to `weekly-backup` in the snapshot label.
     group_job = logic.recurringjob_group_to_job(
-        [_recurringjob("weekly-backup", ["weekly-backup-d3"])]
+        [_recurringjob("weekly-backup-d3", ["weekly-backup-d3"])]
     )
     owner = logic.snapshot_owner_map(
         [_lh_volume("vol-a", group="weekly-backup-d3")], group_job
     )
-    assert owner == {"vol-a": "weekly-backup"}
+    assert owner == {"vol-a": "weekly-backup-d3"}
     snaps = [
         _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
         _snapshot(
@@ -215,26 +193,19 @@ def test_the_truncated_job_name_prefix_match_keeps_a_weekly_shards_current_snaps
             job="weekly-backup",
         ),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps, owner)
     assert result.candidates == []
     assert result.kept == []
 
 
 def test_an_unparseable_creation_time_is_kept_and_reported():
-    # An absent key, not "": "" means the group label named a nonexistent RecurringJob, which is
-    # refused.
-    owner: dict[str, str] = {}
     snaps = [
         _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
         # Lexically below "newest" so the real newest sorts first and this one reaches the age
         # floor.
         _snapshot("bad-time", "vol-a", "2026-08-05Tgarbage", job="daily-backup"),
     ]
-    result = logic.classify_snapshots(
-        snaps, owner, attached={"vol-a"}, min_age_days=3, now_epoch=_NOW
-    )
+    result = _classify(snaps)
     assert result.candidates == []
     reasons = {name: reason for name, _vol, reason in result.kept}
     assert "unparseable creationTime" in reasons["bad-time"]

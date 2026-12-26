@@ -113,7 +113,7 @@ def test_the_pattern_rejects_a_root_anchored_rglob_and_accepts_a_scoped_one():
 
 # Rule 2: no live clock in a test
 
-# An entry needs a reason the `runpy` shim in `_reap_entrypoint_harness.py` does not cover.
+# An entry needs a reason why the program it drives cannot take a `now` argument.
 SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
     {
         # Its Valid-Until tests use the live clock: the judge is a real `apt-get update`, which

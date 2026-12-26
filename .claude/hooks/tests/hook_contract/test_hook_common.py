@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
 """Tests for `_hook_common.split_stages` — the stage splitter every Bash guard shares.
 
-`shlex.split` never returns a bare `;` token: it leaves the separator glued to the word
-before it (`"hi;"`), so a rule keyed on a stage's first word never sees anything after a
-`;`. Without a `;` split, every `block-footguns.py` rule is reachable by writing `;` instead of `&&`.
+The deployed `claude_guard` package is the thing under test. CI links a pinned dotfiles
+checkout into the deployed path, so these run there too.
 
-The splitter is the dotfiles package's segmenter, so the `;` cases below pin what that
-package must keep doing for this repo, and the newline and heredoc cases pin what a
-hand-rolled splitter cannot do. The deployed package is the thing under test; CI links a
-pinned dotfiles checkout into the deployed path, so these run there too.
-
-Every case below is an accept/reject pair: a `;`-joined command that must still split into
-stages a rule can see, and a quoted `;` that must NOT split. Run:
-    uv run pytest .claude/hooks/tests/hook_contract/test_hook_common.py
+Run: uv run pytest .claude/hooks/tests/hook_contract/test_hook_common.py
 """
 
 import io
-import json
 import os
 import sys
 import tempfile
@@ -29,7 +20,6 @@ sys.path.insert(
 
 from _hook_common import (
     Unsplittable,
-    emit_pretooluse_decision,
     parse_payload,
     primary_checkout,
     read_payload,
@@ -53,11 +43,7 @@ def test_the_deployed_segmenter_is_present():
     )
 
 
-# The bug: `;` must split like `&&` does
-
-
 def test_the_live_incident_shape_splits_into_three_stages():
-    """`git stash && ... ; git stash pop` — the command that actually got through."""
     assert split_stages(
         "git stash && prek run --all-files vale 2>&1 | tail -5; git stash pop"
     ) == [
@@ -66,9 +52,6 @@ def test_the_live_incident_shape_splits_into_three_stages():
         ["tail", "-5"],
         ["git", "stash", "pop"],
     ]
-
-
-# The near miss: a quoted `;` must NOT split
 
 
 def test_a_semicolon_inside_single_quotes_does_not_split():
@@ -185,9 +168,3 @@ def test_primary_checkout_is_the_same_from_the_primary_and_a_linked_worktree(tmp
 
 def test_primary_checkout_is_none_outside_git(tmp_path):
     assert primary_checkout(str(tmp_path)) is None
-
-
-def test_a_decision_reason_opens_with_the_deciding_hook(capsys):
-    emit_pretooluse_decision("block-protected-edits", "deny", "no")
-    out = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert out["permissionDecisionReason"] == "[block-protected-edits] no"

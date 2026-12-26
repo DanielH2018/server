@@ -7,57 +7,18 @@ itself rendered for another session, so the parser reads the hook's real output 
 Run: uv run pytest .claude/hooks/tests/instructions/test_inject_nested_docs_transcript.py
 """
 
-import importlib.util
 import json
-import os
-import sys
-import tempfile
 
-import pytest
+import test_inject_nested_docs as base
+import test_inject_nested_docs_budget as budget
 
-_HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HERE)
-
-from _hook_common import (  # noqa: E402  (after the path insert)
-    INSTRUCTIONS_LOG_ENV,
-    append_instructions_row,
-    parse_payload,
-)
-
-
-def _load(name):
-    spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), os.path.join(_HERE, f"{name}.py")
-    )
-    assert spec and spec.loader, "spec_from_file_location found no loader"
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_mod = _load("inject-nested-docs")
-_health = _load("session-health")
+# Bound by assignment so test arguments naming it do not trip F811.
+repo = base.repo
+_mod, parse_payload = base._mod, base.parse_payload
+_health = base._load("session-health")
 
 ROLE = "k8s/roles/foo/CLAUDE.md"
 READ = "cat k8s/roles/foo/templates/deployment.yaml.j2"
-POINTER_RULE = '---\npaths:\n  - "docs/**"\n---\n\n# Generated docs\n'
-
-
-@pytest.fixture
-def repo(tmp_path, monkeypatch):
-    root = tmp_path / "repo"
-    (root / ".git").mkdir(parents=True)
-    (root / "CLAUDE.md").write_text("# root\n")
-    (root / "k8s/roles/foo/templates").mkdir(parents=True)
-    (root / ROLE).write_text("This role's rules.\n")
-    (root / "k8s/roles/foo/templates/deployment.yaml.j2").write_text("kind: x\n")
-    (root / "docs").mkdir()
-    (root / "docs/page.md").write_text("# Page\n")
-    (root / ".claude/rules").mkdir(parents=True)
-    (root / ".claude/rules/generated-docs.md").write_text(POINTER_RULE)
-    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
-    monkeypatch.setenv(INSTRUCTIONS_LOG_ENV, str(tmp_path / "instructions.log"))
-    return root
 
 
 def _injection(repo, command, uuid="u-inject"):
@@ -130,6 +91,7 @@ def test_a_block_after_the_forks_cut_is_flagged(repo, tmp_path):
 
 def test_an_inherited_pointer_still_lets_a_write_inline_the_rule(repo, tmp_path):
     rule = ".claude/rules/generated-docs.md"
+    budget._add_docs_page(repo)
     transcript = _write(
         tmp_path / "proj/sess-new.jsonl", [_injection(repo, "grep x docs/page.md")]
     )
@@ -195,7 +157,7 @@ def test_a_subagents_compaction_leaves_its_parents_state(repo, tmp_path):
 
 
 def test_a_compaction_after_a_log_rotation_releases_the_doc(repo, tmp_path):
-    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
+    _mod.append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
     log = tmp_path / "instructions.log"
     log.rename(tmp_path / "instructions.log.1")
     _run_compact_hook(repo)

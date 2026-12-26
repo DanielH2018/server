@@ -46,7 +46,7 @@ and time reads (`states()`, `now()`) stay in the YAML caller and are passed in a
 
 1. Add/extend the macro in `custom_templates/fan.jinja` / `lighting.jinja` (or a new `*.jinja` —
    a new file also goes in `home_assistant_template_files` in `defaults/main.yml`; the validator fails until it does,
-   `scripts/home_assistant/tests/test_validate_ha_config.py::test_template_file_list_flags_unlisted_macro`).
+   `scripts/home_assistant/tests/test_validate_ha_config.py::test_automation_file_list_flags_unlisted_file`).
 2. Add a test in its subject's group under `tests/` (e.g. `climate/test_fan_macros.py`, `lighting/test_lighting_macros.py`) via the
    `jinja_harness.py` env
    (`k8s/roles/home-assistant/tests/harness/test_macro_coverage.py::test_every_macro_has_a_test`). **HA's `round` is banker's rounding** (`forgiving_round`, half-to-even)

@@ -83,6 +83,15 @@ def test_an_identifier_that_survives_elsewhere_is_clean(tmp_path):
     assert _vanished(repo) == []
 
 
+def test_a_name_the_base_added_after_the_fork_is_clean(tmp_path):
+    """Against the base's tip, a name only the base holds reads as removed by the branch."""
+    repo = _branch(tmp_path, doc="## Window\nSee `kuma_added_later`.\n")
+    git(repo, "checkout", "-q", "base")
+    commit(repo, "base moves on", **{_DEFAULTS: _OLD + "kuma_added_later: 1\n"})
+    git(repo, "checkout", "-q", "-")
+    assert _vanished(repo) == []
+
+
 def test_a_renovate_tag_bump_is_not_an_error(tmp_path):
     """A Renovate PR must not arrive red over documentation. Its versions are exempt."""
     doc = "## Image\nThe app runs `org/app:1.2-alpine`.\n"

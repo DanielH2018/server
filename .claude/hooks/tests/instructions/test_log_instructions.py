@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for where `instructions.log` goes: `_hook_common.instructions_log_path`.
+"""Tests for which file `_hook_common.instructions_log_path` lets an override name.
 
-`log-instructions.py` and `inject-nested-docs.py` both append through it. The fixture repo is
-built under tmp_path with a linked worktree, through `lib.git_testing`, so the caller's
-`GIT_*` variables and git config never reach it.
+`log-instructions.py` and `inject-nested-docs.py` both append through it.
 
 Run: uv run pytest .claude/hooks/tests/instructions/test_log_instructions.py
 """

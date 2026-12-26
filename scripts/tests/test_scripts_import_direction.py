@@ -237,26 +237,14 @@ _KNOWN = {
 }
 
 
-def test_a_facade_import_deferred_into_a_function_is_seen():
-    """The reject half: a LATE import inside a leaf."""
-    source = (
-        "def audit(reg):\n"
-        "    from secrets_mgmt.secret_rotation import TIER_DAYS\n"
-        "    return TIER_DAYS\n"
-    )
-    assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
-        "secrets_mgmt.secret_rotation"
-    }
-
-
 def test_every_import_form_of_the_facade_is_seen():
-    """`import x`, `import x as y`, `from x import y`, `from pkg import x` all weigh the same."""
     for source in (
         "import secrets_mgmt.secret_rotation\n",
         "import secrets_mgmt.secret_rotation as sr\n",
         "from secrets_mgmt.secret_rotation import TIER_DAYS\n",
         "from secrets_mgmt import secret_rotation\n",
         "import secret_rotation\n",  # the bare-sibling spelling
+        "def audit():\n    from secrets_mgmt.secret_rotation import TIER_DAYS\n",
     ):
         assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
             "secrets_mgmt.secret_rotation"

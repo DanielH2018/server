@@ -1,9 +1,4 @@
-"""mkdocs.yml navigation must point only at documents that exist.
-
-A nav entry naming a missing file makes `mkdocs build --strict` fail, but that
-failure arrives late and reads as a build error rather than a broken link. This
-asserts the same property directly against the tree.
-"""
+"""Every page under docs/ is linked from the mkdocs.yml nav or excluded on purpose."""
 
 from urllib.parse import urlparse
 
@@ -74,21 +69,10 @@ def _excluded(rel: str, patterns) -> bool:
 
 
 def test_every_doc_is_either_in_the_nav_or_explicitly_excluded():
-    """The whole tree, not just the top level.
+    """mkdocs serves an unlinked page and logs it at INFO, so `--strict` does not fail.
 
-    `test_nav_covers_every_toplevel_doc` globs `*.md` — one directory deep — which is the
-    scope of the change it shipped with. Everything in a SUBDIRECTORY is outside it, and
-    mkdocs builds and serves those pages regardless of the nav, logging an unlinked page at
-    INFO so `--strict` does not fail either.
-
-    A page must therefore be one of two things on purpose: linked, or named in
-    `exclude_docs`. Silence is not an option.
-
-    Note what this can and cannot bind. It walks the CHECKOUT, so the 11 gitignored
-    `superpowers/` pages are absent in CI and this passes over them vacuously -- their
-    protection is the `exclude_docs` entry itself, which applies wherever the site is built
-    from, including the host working tree the cron uses. This test keeps that entry honest
-    for everything tracked.
+    This walks the checkout, so the gitignored `superpowers/` pages are absent in CI; the next
+    test holds their `exclude_docs` entry.
     """
     config = _load_config()
     docs_dir = REPO / config.get("docs_dir", "docs")

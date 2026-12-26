@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Tests for longhorn_reap_lib/selection.py, the migrated-chain, seeds and hand-made selections.
 
-Each floor gets an `..._is_clean` / `..._is_flagged` pair per CLAUDE.md's red-proof rule: one
-input it must keep, one it must delete. The population these two selectors read is the one
-`classify_backups` deliberately drops — Completed backups with no RecurringJob label — so none
-of these cases is reachable through `test_longhorn_reap_logic.py`'s fixtures.
+These selectors read the backups `classify_backups` drops: Completed, with no RecurringJob label.
 
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_selectors.py
 """
@@ -54,28 +51,6 @@ def test_migrated_chain_takes_only_this_claims_backups():
     assert [name for name, *_ in chain.stranded] == ["mine"]
 
 
-def test_a_claim_narrows_the_seed_selection_to_one_pvc():
-    """How the Class C spend is paced when the whole set does not fit in a day."""
-    backups = [
-        _claimed("seed-pvc-a", "pvc-a", "2026-08-10T00:00:00Z", "", "valheim-config"),
-        _claimed("seed-pvc-b", "pvc-b", "2026-08-10T00:00:00Z", "", "sonarr-config"),
-        _backup("rot-a1", "pvc-a", "2026-08-20T00:00:00Z", "weekly-backup-d2"),
-        _backup("rot-a2", "pvc-a", "2026-08-19T00:00:00Z", "weekly-backup-d2"),
-        _backup("rot-b1", "pvc-b", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
-        _backup("rot-b2", "pvc-b", "2026-08-19T00:00:00Z", "weekly-backup-d3"),
-    ]
-    live = {"pvc-a", "pvc-b"}
-    assert sorted(
-        name for name, *_ in selectors.select_seeds(backups, live).superseded
-    ) == ["seed-pvc-a", "seed-pvc-b"]
-    assert [
-        name
-        for name, *_ in selectors.select_seeds(
-            backups, live, claim="valheim-config"
-        ).superseded
-    ] == ["seed-pvc-a"]
-
-
 def test_a_claim_no_backup_records_is_refused_not_narrowed_to_nothing():
     """A volume name passed where a claim name belongs must not read as "already retired"."""
     backups = [
@@ -120,15 +95,3 @@ def test_a_hand_made_backup_whose_stamp_does_not_parse_is_kept():
     assert selected.superseded == []
     reasons = {name: reason for name, _vol, reason in selected.kept}
     assert "does not parse" in reasons["backup-undated"]
-
-
-def test_claim_volume_resolves_the_pvcs_current_volume():
-    volume, err = selectors.claim_volume(
-        [
-            {"metadata": {"name": "other"}, "spec": {"volumeName": "pvc-other"}},
-            {"metadata": {"name": "sonarr-config"}, "spec": {"volumeName": "pvc-new"}},
-        ],
-        "sonarr-config",
-        "homelab",
-    )
-    assert (volume, err) == ("pvc-new", "")

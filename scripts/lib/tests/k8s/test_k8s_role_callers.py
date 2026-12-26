@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """`role_callers` — which k8s roles `lookup()` another role, read from the live tree.
 
-The consumer is `scripts/deploy_tools/land_lib/land_tags.py`: a helper role whose callers were ALL
-deployed is already applied, and reporting it as `needs-manual-apply` sends an operator to apply
-it by hand for nothing. A census that silently returned an empty map
-would suppress no note at all here, but the same map is what decides suppression — so the
-non-vacuity half below names the roles it must find rather than counting them.
+The repo guards read this map to hold each helper role to the roles that call it. An empty map
+would pass them all, so the live-tree test names the callers it must find.
 
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_role_callers.py
 """

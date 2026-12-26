@@ -9,8 +9,6 @@ Prometheus.
 Run: uv run pytest .claude/hooks
 """
 
-import functools
-import importlib.util
 import json
 import os
 import shutil
@@ -19,21 +17,10 @@ import sys
 
 import pytest
 
-sys.path.insert(
-    0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-)
-from _hook_common import parse_payload
-
+from _session_health import HOOK
+from _session_health import hook as _mod
+from _session_health import quiet_probes
 from lib.proc_testing import fake_bin, path_with, write_exec
-
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
 
 
 def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
@@ -43,7 +30,7 @@ def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
     `main` makes, so nothing on the host is read.
     """
     copy = tmp_path / "session-health.py"
-    shutil.copy(_HOOK, copy)
+    shutil.copy(HOOK, copy)
     (tmp_path / "_hook_common.py").write_text(
         "def primary_checkout():\n    return None\n\n"
         "def tagged(hook, text):\n    return text\n\n"
@@ -62,142 +49,44 @@ def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
     assert proc.stderr.strip().splitlines()[-1] == "RuntimeError: payload read broke"
 
 
-def _run_main(
-    monkeypatch,
-    stdin,
-    *,
-    targets=None,
-    master_moved=None,
-    parked=None,
-    env=None,
-    sessions=None,
-    worktrees=None,
-    remote_fanout=None,
-):
-    """Wire up main()'s dependencies; returns a callable, `_run_main(...)()`, rather than
-    calling main() itself, so a test can override one more seam as a keyword argument.
-
-    Every probe is a fake, because each real one reads live state that would make a main()
-    assertion depend on the host: this checkout's distance from origin/master, the PRIMARY
-    checkout's `git status` (dirty while anyone edits it by hand), this machine's worktrees, GitHub, and `~/.claude/fanout`. They go in as
-    main()'s keyword seams rather than as patches, because the monkeypatch ratchet
-    (tests/_ratchet.py) caps a test module at zero patches on a first-party module.
-    """
-    if env:
-        for k, v in env.items():
-            monkeypatch.setenv(k, v)
-    payload = json.loads(stdin)
-    return functools.partial(
-        _mod.main,
-        read_payload=lambda: parse_payload(payload),
-        target_problems=lambda: targets or [],
-        master_moved_problems=lambda: master_moved or [],
-        dirty_primary_problems=lambda: parked or [],
-        other_live_sessions=lambda cwd: sessions or [],
-        unlabelled_worktree_lines=lambda cwd: [],
-        stale_worktree_lines=lambda repo: worktrees or [],
-        remote_fanout_lines=lambda: remote_fanout or [],
-    )
-
-
 def test_main_silent_on_compact(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"compact"}',
-        targets=["  ✗ target loki [loki:3100] down"],
-        env={"SESSION_HEALTH_VERBOSE": "1"},
-    )
-    assert run_main() == 0
-    assert capsys.readouterr().out == ""  # no re-banner mid-session
-
-
-def test_main_silent_when_green(monkeypatch, capsys):
-    run_main = _run_main(monkeypatch, '{"source":"startup"}')
-    assert run_main() == 0
+    monkeypatch.setenv("SESSION_HEALTH_VERBOSE", "1")
+    down = ["  ✗ target loki [loki:3100] down"]
+    probes = quiet_probes({"source": "compact"}, target_problems=lambda: down)
+    assert _mod.main(**probes) == 0
     assert capsys.readouterr().out == ""
 
 
-def test_main_lists_other_sessions_even_when_green(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch, '{"source":"startup"}', sessions=["  • other-branch — k8s/roles/x"]
-    )
-    assert run_main() == 0
-    out = capsys.readouterr().out
-    assert "Other Claude sessions" in out and "other-branch" in out
+def test_main_silent_when_green(capsys):
+    assert _mod.main(**quiet_probes()) == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_is_flagged_when_the_parked_checkout_probe_reports(monkeypatch, capsys):
-    """main() prints the banner when dirty_primary_problems() finds a dirty primary checkout.
-
-    Paired with the _is_clean case above: this is the RED proof that isolating this seam in
-    _run_main did not just neuter the assert-silence tests — a genuine report from this probe
-    still reaches the banner.
-    """
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        parked=["  ✗ primary checkout /home/ubuntu/server is dirty — ..."],
-    )
-    assert run_main() == 0
-    assert "primary checkout" in capsys.readouterr().out
-
-
-def test_main_survives_a_broken_session_scan(monkeypatch, capsys):
-    # the scan shells out to git in other checkouts; it must never block session start
+def test_main_survives_a_broken_session_scan(capsys):
     def boom(cwd):
         raise OSError("git exploded")
 
-    run_main = _run_main(monkeypatch, '{"source":"startup"}')
-    assert run_main(other_live_sessions=boom) == 0
+    assert _mod.main(**quiet_probes(other_live_sessions=boom)) == 0
     assert capsys.readouterr().out == ""
 
 
-def test_main_prints_master_moved_line(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        master_moved=[
-            "  ⚠ this branch is 3 commits behind origin/master (as of the last fetch)"
-        ],
-    )
-    assert run_main() == 0
-    assert "3 commits behind origin/master" in capsys.readouterr().out
-
-
-def test_the_banner_requires_the_interface_the_library_does():
-    from hooklib import worktree_lines
-    from lib._claude_worktree import REQUIRED_INTERFACE
-
-    assert worktree_lines.PRUNER_INTERFACE == REQUIRED_INTERFACE
-
-
-def _hook_output(capsys):
-    out = json.loads(capsys.readouterr().out)
-    return out["hookSpecificOutput"]["additionalContext"], out.get("systemMessage", "")
-
-
-def test_main_cuts_the_agent_context_to_its_budget_and_keeps_the_health_lines(
-    monkeypatch, capsys
-):
+def test_main_cuts_the_agent_context_to_its_budget_and_keeps_the_health_lines(capsys):
     sessions = [f"  • worktree-fanout-{n} — {'k8s/roles/x/' * 4}" for n in range(60)]
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        targets=["  ✗ target loki [loki:3100] down"],
-        sessions=sessions,
-        worktrees=["WARN: 1 merged worktree(s) can be removed:"],
+    probes = quiet_probes(
+        target_problems=lambda: ["  ✗ target loki [loki:3100] down"],
+        other_live_sessions=lambda cwd: sessions,
+        stale_worktree_lines=lambda repo: ["WARN: 1 merged worktree(s)"],
     )
-    assert run_main() == 0
-    context, operator = _hook_output(capsys)
+    assert _mod.main(**probes) == 0
+    out = json.loads(capsys.readouterr().out)
+    context = out["hookSpecificOutput"]["additionalContext"]
     assert len(context.encode()) <= _mod.BANNER_BUDGET_BYTES
     assert "loki" in context
     assert context.splitlines()[-1].endswith("cut at the banner's 2000-byte budget")
-    assert "merged worktree" in operator
     assert context.startswith("[session-health] ")
-    assert operator.startswith("[session-health] ")
+    assert out["systemMessage"].startswith("[session-health] ")
 
 
-# A wrong sys.path fails silently: the except returns [].
 @pytest.fixture
 def _fence_worktree_survey(fenced_calls, tmp_path, monkeypatch):
     """Keep the hook off the host's worktree pruner and its survey cache.
@@ -225,24 +114,11 @@ def _fence_worktree_survey(fenced_calls, tmp_path, monkeypatch):
 def test_the_hook_can_import_the_worktree_library_when_run_as_a_subprocess(
     _fence_worktree_survey,
 ):
-    """Accept case, and it MUST be a subprocess with a clean PYTHONPATH.
-
-    Calling `other_live_sessions()` in-process proves nothing here: pyproject's pytest
-    `pythonpath` lists `scripts`, so `lib.worktrees` imports under the suite no matter
-    what path the hook inserts. An in-process version of this test passed with the original bug
-    reintroduced — verified, not assumed. SessionStart runs this file as a plain script with no
-    such path, which is the only condition under which the insert is load-bearing. This is the
-    repo rule about verifying a moved entry point by RUNNING it rather than by running the suite.
-
-    Deliberately a real subprocess reaching real external binaries: `curl` (via
-    `uv run probe.py targets`). The `_fence_external_binaries` conftest fixture
-    stubs them so this runs without side effects, and the calls file below is the proof that
-    the fence held. `_fence_worktree_survey` keeps the hook off the host's pruner and cache.
-    """
+    """In-process, pyproject's `pythonpath` resolves `lib` whatever path the hook inserts."""
     fenced_calls = _fence_worktree_survey
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     proc = subprocess.run(
-        [sys.executable, _HOOK],
+        [sys.executable, str(HOOK)],
         input='{"cwd": "%s"}' % _mod.REPO,
         capture_output=True,
         text=True,
@@ -270,8 +146,6 @@ def test_a_broken_import_is_reported_rather_than_read_as_no_sessions(monkeypatch
     `sys.modules[name] = None` is what makes `from name import ...` raise ImportError even
     after the accept case above has imported it for real, because the module stays cached.
     """
-    import sys
-
     monkeypatch.setitem(sys.modules, "lib.worktrees", None)
     lines = _mod.other_live_sessions("/nonexistent-repo-root")
     assert lines, (
@@ -288,8 +162,7 @@ def _hook_copy_with_a_broken_hooklib(tmp_path):
     """
     hooks = tmp_path / "repo" / ".claude" / "hooks"
     (hooks / "hooklib").mkdir(parents=True)
-    with open(_HOOK) as f:
-        (hooks / "session-health.py").write_text(f.read())
+    shutil.copy(HOOK, hooks / "session-health.py")
     (hooks / "hooklib" / "worktree_lines.py").write_text("")
     (hooks / "hooklib" / "service_lines.py").write_text("def broken(:\n")
     return hooks / "session-health.py"

@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
 """Tests for the SessionStart banner's remote fan-out lines.
 
-Covers `remote_fanout_lines()`, which reads `~/.claude/fanout/<run-id>.json` manifests so the banner can name a fan-out worktree that
-`git worktree list` cannot see because it was created on the other host.
+`remote_fanout_lines()` reads the run manifests, because `git worktree list` cannot see a
+worktree on another host.
 
 Run: uv run pytest .claude/hooks/tests/session_health/test_session_health_fanout.py
 """
 
-import importlib.util
 import json
-import os
 
-_HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_HOOK = os.path.join(_HOOKS, "session-health.py")
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+from _session_health import hook as _mod
 
 
 def test_remote_fanout_lines_skips_a_malformed_manifest_but_keeps_the_rest(tmp_path):

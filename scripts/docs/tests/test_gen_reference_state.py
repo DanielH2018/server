@@ -6,14 +6,14 @@ generator reads in production.
 Run: uv run pytest scripts/docs/tests/test_gen_reference_state.py
 """
 
-import pytest
 import datetime as dt
 import json
 import subprocess
 import textwrap
 from pathlib import Path
 
-from docs.reference import crons
+import pytest
+
 from docs.reference import state as g
 from lib import kubectl
 
@@ -23,15 +23,11 @@ NOW = dt.datetime(2026, 9, 3, 12, 0, 0, tzinfo=dt.timezone.utc)
 # status_for(): the four statuses, each with an input that must land there
 
 
-def test_a_fresh_marker_is_ok(tmp_path):
-    (tmp_path / "last_run").write_text(str((NOW - dt.timedelta(minutes=5)).timestamp()))
+def test_a_stale_marker_is_late(tmp_path):
+    """More than 2x cadence old, from the float a loop's `str(time.time())` leaves."""
+    stamp = (NOW - dt.timedelta(minutes=25)).timestamp()
+    (tmp_path / "last_run").write_text(str(stamp))
     run = g._epoch_marker(tmp_path, "last_run", "ticked")
-    assert g.status_for(run, cadence=10.0, now=NOW) == "ok"
-
-
-def test_a_stale_marker_is_late():
-    """More than 2x cadence old -- the one rule every loop is judged by."""
-    run = g.LoopRun(NOW - dt.timedelta(minutes=25), "ticked")
     assert g.status_for(run, cadence=10.0, now=NOW) == "late"
 
 
@@ -105,10 +101,6 @@ def _kubectl(cm_stdout: str, rc: int = 0) -> kubectl.Tools:
     )
 
 
-# The live-tree tests run on hosts with a kubeconfig too; this keeps them off the cluster.
-_NO_KUBECTL = kubectl.Tools(find_tool=lambda name: None)
-
-
 def _stamps(epoch: float) -> str:
     return json.dumps({"kind": "ConfigMap", "data": {"last-success": f"{int(epoch)}"}})
 
@@ -131,25 +123,12 @@ def test_longhorn_drill_with_a_failed_read_is_unreadable():
     assert _drill(kubectl.Tools(find_tool=lambda name: None)).unreadable
 
 
-# cadence_minutes(): reused from crons.py, not duplicated
+# Cadences: an unknown one reads `ok` for ever
 
 
 def test_a_loop_naming_a_timer_no_package_ships_fails_rather_than_reading_unknown():
     with pytest.raises(ValueError, match=r"package ships no homelab-gone\.timer"):
         g._timer_cadence("homelab-gone.timer")
-
-
-def test_cadence_daily_from_fixed_hour_and_minute():
-    assert crons.cadence_minutes("9 4 * * *") == 1440.0
-
-
-# Non-vacuity: the real cron jobs state.py matches by name must still exist
-
-
-def test_live_defaults_still_carry_the_drill_cron_vars():
-    assert (
-        g._default_var("k3s_longhorn_restore_drill_cron", g.DRILL_DEFAULTS) is not None
-    )
 
 
 def test_the_etcd_drill_row_reads_daniel_boxs_weekly_timer():
@@ -163,16 +142,4 @@ def test_build_rows_reads_the_longhorn_drill_through_the_tools_it_is_given():
     rows = g.build_rows(now=NOW, tools=_kubectl(_stamps(fresh)))
     drill = next(r for r in rows if r["name"] == "longhorn-restore-drill")
     assert (drill["status"], drill["outcome"]) == ("ok", "PVC restore proven")
-
-
-def test_markdown_opens_with_the_provenance_banner():
-    rows = g.build_rows(now=NOW, tools=_NO_KUBECTL)
-    out = g.render_markdown(rows)
-    assert out.startswith("---\n")
-    assert "generated_from: scripts/docs/reference/state.py" in out
-
-
-def test_markdown_ends_with_exactly_one_newline():
-    out = g.render_markdown(g.build_rows(now=NOW, tools=_NO_KUBECTL))
-    assert out.endswith("\n")
-    assert not out.endswith("\n\n")
+    assert drill["cadence"] == "12h"

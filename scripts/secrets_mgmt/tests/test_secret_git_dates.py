@@ -1,9 +1,7 @@
 """Tests for the git-derived rotation dates in scripts/secrets_mgmt/git_dates.py.
 
 The derivation runs over scratch repositories, so nothing here reads the real history or the
-encrypted store. The two halves that matter are which commits count as a rotation, and
-`advance_last_rotated`'s advance-only rule, which is what stops `sync` ever CREATING an
-overdue secret.
+encrypted store. What matters is which commits count as a rotation.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_git_dates.py
 """

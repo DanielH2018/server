@@ -176,9 +176,12 @@ def test_no_usable_snapshot_stops_before_the_scale_down(snapshots, capsys):
 
 
 def test_the_newest_snapshot_is_chosen_by_timestamp_not_name():
+    newest = snapshot(f"autodeploy-app-{SHA}-config-1", "2026-10-02T00:00:00Z")
+    # Longhorn has not written the field moments after it creates a snapshot.
+    del newest["status"]["markRemoved"]
     items = [
         snapshot(f"autodeploy-app-{SHA}-config-9", "2026-10-01T00:00:00Z"),
-        snapshot(f"autodeploy-app-{SHA}-config-1", "2026-10-02T00:00:00Z"),
+        newest,
     ]
     found = volume_revert.newest_snapshot(
         items, "pvc-1", volume_revert.snapshot_prefix("app", SHA, "app-config")

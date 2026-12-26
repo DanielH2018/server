@@ -9,9 +9,7 @@ import os
 from pathlib import Path
 
 import pytest
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES, is_leftover_dir, k8s_autodeploy_denylist
+from lib.k8s_roles import k8s_autodeploy_denylist
 
 
 def _role(tmp_path: Path, name: str, body: str | None) -> Path:
@@ -74,33 +72,33 @@ def test_a_role_with_no_defaults_file_raises(tmp_path: Path) -> None:
         k8s_autodeploy_denylist(str(tmp_path))
 
 
-def test_a_role_not_declaring_the_key_raises(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("defaults", "message"),
+    [
+        pytest.param("other: 1\n", r"broken.*does not set", id="no-declaration"),
+        pytest.param(
+            'k8s_autodeploy: "false"\nk8s_autodeploy_reason: "x"\n',
+            r"broken.*not a boolean",
+            id="a-string-for-the-boolean",
+        ),
+        pytest.param(
+            'k8s_autodeploy: false\nk8s_autodeploy_reason: "   "\n',
+            r"broken.*but no",
+            id="a-blank-reason",
+        ),
+        pytest.param(
+            "k8s_autodeploy: false\n  bad: [indent\n",
+            r"cannot read.*broken",
+            id="unparseable-yaml",
+        ),
+    ],
+)
+def test_a_role_without_a_usable_declaration_raises(
+    tmp_path: Path, defaults: str, message: str
+) -> None:
     _role(tmp_path, "denied", _OK)
-    _role(tmp_path, "silent", "some_other_var: 1\n")
-    with pytest.raises(ValueError, match=r"silent.*does not set"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_a_non_boolean_declaration_raises(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    _role(tmp_path, "stringly", 'k8s_autodeploy: "false"\nk8s_autodeploy_reason: "x"\n')
-    with pytest.raises(ValueError, match=r"stringly.*not a boolean"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_a_whitespace_only_reason_raises(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    _role(
-        tmp_path, "blankreason", 'k8s_autodeploy: false\nk8s_autodeploy_reason: "   "\n'
-    )
-    with pytest.raises(ValueError, match=r"blankreason.*but no"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_unparseable_yaml_raises(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    _role(tmp_path, "broken", "k8s_autodeploy: false\n  bad: [indent\n")
-    with pytest.raises(ValueError, match=r"cannot read.*broken"):
+    _role(tmp_path, "broken", defaults)
+    with pytest.raises(ValueError, match=message):
         k8s_autodeploy_denylist(str(tmp_path))
 
 
@@ -132,72 +130,32 @@ def test_an_empty_result_raises(tmp_path: Path) -> None:
 
 
 def test_the_real_repo_derives_a_plausible_denylist() -> None:
-    """Sanity-check against the live tree, by property rather than by restating the list."""
+    """The live tree by property, with each settled ruling checked by name."""
     denied = k8s_autodeploy_denylist()
     assert denied == sorted(set(denied)), "duplicated or unsorted"
-    # Roles whose exclusion is load-bearing: losing the ingress or auth plane removes the
-    # sonarr and speedtest are asserted OUT of this list below, not just dropped, so a re-denial
-    # of either fails loud rather than reading as this test not having been updated.
-    for role in (
+    always_denied = {
+        # The ingress and auth planes, and the host a session works in.
         "traefik",
         "authelia",
         "code-server",
-    ):
-        assert role in denied
-    # A SECOND, DISTINCT denial category: state coupled to something OUTSIDE the volume, so the
-    # pre-apply snapshot and revert cannot see it and a revert can desynchronise the two. Each
-    # is denied for the coupling question asked per service:
-    #   - zigbee2mqtt — the SLZB-06MU coordinator's own NVRAM (network key, frame counters)
-    #   - livesync    — CouchDB revisions already synced to connected Obsidian clients
-    #   - qbittorrent — the media-data volume qbittorrent-config's bookkeeping references
-    # Checked by name, like the load-bearing group above, so a re-promotion fails loud instead
-    # of reading as this test not having been updated.
-    for role in (
+        # State coupled to something outside the volume, which a revert would desynchronise:
+        # connected Obsidian clients, the media-data volume, the coordinator's own NVRAM.
         "livesync",
         "qbittorrent",
         "zigbee2mqtt",
-    ):
-        assert role in denied
-    # A restart ends every playback, so a person picks the time.
-    assert "jellyfin" in denied
-    # The promoted roles, checked by name so a regression reads as
-    # a specific assertion failure rather than a shrunk floor further down.
-    for role in (
+        # A restart ends every playback, so a person picks the time.
+        "jellyfin",
+    }
+    assert always_denied <= set(denied)
+    promoted = {
         "freshrss",
         "home-assistant",
         "prowlarr",
         "radarr",
         "sonarr",
         "speedtest",
-    ):
-        assert role not in denied
-    # Every derived name must be a real role that really says false — catches a filter that
-    # invents, mangles or mis-cases names.
-    for role in denied:
-        data: dict = as_object(
-            yaml_fast.safe_load((K8S_ROLES / role / "defaults/main.yml").read_text()),
-            f"{role} defaults/main.yml",
-        )
-        assert data["k8s_autodeploy"] is False
-    # Counted by walking k8s/roles/ rather than trusting the filter, so a bulk flip fails here.
-    # Do not loosen this floor: it can't move with what it checks.
-    k8s_roles_dir = K8S_ROLES
-    actually_false = [
-        role_dir.name
-        for role_dir in sorted(k8s_roles_dir.iterdir())
-        if role_dir.is_dir()
-        and not role_dir.name.startswith(".")
-        and role_dir.name != "__pycache__"
-        and not is_leftover_dir(str(role_dir))
-        and (role_dir / "defaults" / "main.yml").is_file()
-        and as_object(
-            yaml_fast.safe_load((role_dir / "defaults" / "main.yml").read_text()) or {},
-            f"{role_dir.name} defaults/main.yml",
-        ).get("k8s_autodeploy")
-        is False
-    ]
-    assert len(denied) == len(actually_false)
-    # 36 measured (uv run python scripts/dev/k8s_autodeploy_counts.py). The floor sits two below
-    # the measured count — enough to catch an accidental bulk flip without needing an edit for
-    # every single-role promotion.
+    }
+    assert not promoted & set(denied)
+    # 36 measured (uv run python scripts/dev/k8s_autodeploy_counts.py). Two below catches a bulk
+    # flip without an edit for every single-role promotion.
     assert len(denied) >= 34

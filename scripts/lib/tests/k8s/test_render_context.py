@@ -165,13 +165,16 @@ def test_a_group_var_reads_another_hosts_server_ip_through_hosts(tree):
 
 
 def test_hosts_carries_no_value_that_would_resolve_against_the_wrong_host(tree):
-    # The Pi's `ansible_host: "{{ server_ip }}"` would resolve against the rendered host's
-    # server_ip here, which no deploy does, so the layer holds the literal server_ip only.
+    # A Pi value holding Jinja would resolve against the rendered host's vars here, which no
+    # deploy does. Both keys are ones `hosts` carries, so only the filter can drop the second.
     template, inv = tree(
         {},
         hosts={
             "box": {"server_ip": "10.0.0.1"},
-            "pi": {"server_ip": "10.0.0.2", "ansible_host": "{{ server_ip }}"},
+            "pi": {
+                "server_ip": "10.0.0.2",
+                "ssh_host_ed25519_key": "{{ server_ip }}",
+            },
         },
         plane="k8s",
     )

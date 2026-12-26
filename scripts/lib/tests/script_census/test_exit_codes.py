@@ -75,7 +75,7 @@ def test_the_spine_holds_the_sysexits_values():
     assert (ec.OK, ec.FAILED, ec.USAGE_ERROR, ec.TEMP_FAIL) == (0, 1, 64, 75)
 
 
-def _declared_values(prefix):
+def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
     return {
         value
         for name, value in vars(ec).items()
@@ -99,6 +99,8 @@ def _declared_values(prefix):
         ("scripts/dev/renovate_branch_sweep.py", "RENOVATE_SWEEP_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
         ("scripts/renderer/shadow_diff.py", "SHADOW_"),
+        # `publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged.
+        ("scripts/deploy_tools/publish_pr.py", ("PUBLISH_", "UNLANDED_")),
     ],
 )
 def test_every_declared_code_has_a_contract_row(entry_point, prefix):
@@ -111,12 +113,6 @@ def test_every_declared_code_has_a_contract_row(entry_point, prefix):
     # Non-vacuity: a family with neither constants nor a row would compare two empty sets.
     assert rows, f"{entry_point} has no contract row"
     assert _declared_values(prefix) == rows
-
-
-def test_publish_prs_two_vocabularies_share_one_contract_row_set():
-    """`publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged, not doubled."""
-    rows = {code.value for code in ec.contract("scripts/deploy_tools/publish_pr.py")}
-    assert rows == _declared_values("PUBLISH_") | _declared_values("UNLANDED_")
 
 
 def test_every_contract_row_names_a_constant_that_exists():

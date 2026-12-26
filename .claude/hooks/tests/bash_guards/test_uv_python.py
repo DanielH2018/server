@@ -22,52 +22,18 @@ Two properties matter more than any single vector:
   `cd "$HOME/server" && pytest`, the most common multi-segment invocation in a worktree.
   Both directions are covered below.
 
-This is the fifth arm of `bash-pretool.py`, so the corpus calls `rewrite_command` directly and
-`test_the_dispatcher_emits_the_rewrite` covers the one thing that only the dispatcher can get
-wrong.
-
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_uv_python.py
 """
 
-import importlib.util
-import os
-import sys
-
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, load_hook
 
-HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, HOOKS)  # the sibling arms import _hook_common
-
-
-def _load(name):
-    spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), os.path.join(HOOKS, f"{name}.py")
-    )
-    assert spec and spec.loader, "spec_from_file_location found no loader"
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+arm = load_hook("uv-python")
 
 
-arm = _load("uv-python")
-
-
-def rewrite(command, tool_name="Bash", mode="default"):
-    """The arm's rewritten command for a PreToolUse payload, or None."""
-    call = parse_payload(
-        {
-            "tool_name": tool_name,
-            "tool_input": {"command": command},
-            "permission_mode": mode,
-        }
-    ).bash()
-    return arm.rewrite(call) if call else None
-
-
-# The fail-open posture
-#
-# A refusal is a None return, and None means the command stands.
+def rewrite(command, mode="default"):
+    """The arm's rewritten command, or None when the command stands."""
+    return arm.rewrite(bash_call(command, permission_mode=mode))
 
 
 @pytest.mark.parametrize(
@@ -257,10 +223,3 @@ def test_outside_auto_mode_a_standard_library_program_is_still_rewritten(command
 )
 def test_auto_mode_still_routes_what_the_host_cannot_be_shown_to_run(command):
     assert rewrite(command, mode="auto") is not None
-
-
-# Through the dispatcher
-#
-# Everything above drives the arm directly. These two cover the half only the dispatcher can
-# get wrong: that the rewrite reaches the emitted `hookSpecificOutput` at all, and that it
-# rides beside another arm's verdict rather than replacing it.

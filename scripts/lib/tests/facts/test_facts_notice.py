@@ -11,7 +11,6 @@ from lib.facts.notice import (
     Notice,
     Summary,
     Tree,
-    moved_sections,
     render,
     resolve_base,
     scan,
@@ -44,7 +43,7 @@ def _notice(tmp_path, base: dict, head: dict) -> list[Notice]:
     repo = init_repo(tmp_path)
     old = commit(repo, "base", **base)
     new = commit(repo, "head", **head)
-    return moved_sections(repo, old, new)
+    return scan(repo, old, new)[0]
 
 
 def _row(atom: str, form: str, kind: str, edited: bool = False) -> Notice:
@@ -241,9 +240,7 @@ def test_a_base_that_moved_on_after_the_fork_is_ignored(tmp_path):
     assert resolve_base(repo, "master", "feature") == fork
     assert scan(repo, fork, "feature")[0] == []
     # The other half: diffing from master's tip would have listed master's move.
-    assert moved_sections(repo, tip, "feature") == [
-        _row("a/b.py:PORT", "symbol", "moved")
-    ]
+    assert scan(repo, tip, "feature")[0] == [_row("a/b.py:PORT", "symbol", "moved")]
 
 
 _SUMMARY = Summary(894, 6, 41, "0123456789abcdef0123")

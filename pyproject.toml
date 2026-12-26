@@ -487,9 +487,9 @@ ignore_names = [
   # vulture does not read.
   "refresh_pending", "last_heartbeat",
   # Guard libraries: a guard under a tests/ directory is the designed caller.
-  # citations.py: FORMS is the grammar .claude/rules/facts.md cites; the rest feed
+  # citations.py: the guards that read a citation out of a line of prose.
   # test_documented_paths_exist.py, test_census_rows_text.py, test_failure_class_detectors.py.
-  "FORMS", "node_citations", "line_numbered_citations", "guard_path_citations",
+  "node_citations", "line_numbered_citations", "guard_path_citations",
   "macro_citations", "heading_pointers", "names_a_part",
   # invocation_sites.py: the sources test_invoker_paths_resolve.py walks.
   "prek_hook_entries", "workflow_run_steps", "systemd_exec_lines", "claude_settings_entries",

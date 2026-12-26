@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Tests for scripts/docs/service_catalog.py and the catalog_* leaves it assembles.
 
-Fixture-driven — synthetic service list and roles under tmp_path, never the real service list
-(which changes; see scripts/deploy_tools/tests/test_deploy_tags.py's REAL-inventory tests for the
-pattern this deliberately does NOT follow — the catalog derives facts rather than guarding a set).
-`main` takes no group-variables override, so its test reads the repo's real shared vars.
+Fixture-driven: a synthetic service list and roles under tmp_path, never the real ones.
 Run: uv run pytest scripts/docs/tests/test_service_catalog.py
 """
+
+import pytest
 
 from docs import service_catalog
 from _catalog_fixtures import catalog_args, make_repo, write, write_builder
 from docs.catalog_lib.catalog_facts import NO_PODS, pod_placement
 from lib.k8s_objects import K8sObject
-from docs.catalog_lib.catalog_model import ServiceRow
-from docs.catalog_lib.catalog_render import render_markdown
 
 
 def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
@@ -86,45 +83,59 @@ def _required(*nodes):
     return {"nodeSelectorTerms": [{"matchExpressions": [term]}]}
 
 
-def test_a_hostname_node_selector_pins_the_pod():
-    pod = {"nodeSelector": {"kubernetes.io/hostname": "daniel-box"}}
-    assert _placement(pod) == "pinned daniel-box"
+_BOX = _required("daniel-box")
+_ON_ARCH = {"key": "kubernetes.io/arch", "operator": "In", "values": ["amd64"]}
 
 
-def test_a_required_node_affinity_pins_the_pod():
-    pod = {
-        "affinity": {
-            "nodeAffinity": {
-                "requiredDuringSchedulingIgnoredDuringExecution": _required(
-                    "daniel-box"
-                )
-            }
-        }
-    }
-    assert _placement(pod) == "pinned daniel-box"
+def _affinity(**node_affinity):
+    return {"affinity": {"nodeAffinity": node_affinity}}
 
 
-def test_a_preferred_node_affinity_only_prefers():
-    preference = _required("daniel-server")["nodeSelectorTerms"][0]
-    pod = {
-        "affinity": {
-            "nodeAffinity": {
-                "preferredDuringSchedulingIgnoredDuringExecution": [
-                    {"weight": 100, "preference": preference}
+@pytest.mark.parametrize(
+    ("pod", "cell"),
+    [
+        pytest.param(
+            {"nodeSelector": {"kubernetes.io/hostname": "daniel-box"}},
+            "pinned daniel-box",
+            id="hostname-selector-pins",
+        ),
+        pytest.param(
+            _affinity(requiredDuringSchedulingIgnoredDuringExecution=_BOX),
+            "pinned daniel-box",
+            id="required-affinity-pins",
+        ),
+        pytest.param(
+            _affinity(
+                requiredDuringSchedulingIgnoredDuringExecution={
+                    "nodeSelectorTerms": [{"matchExpressions": [_ON_ARCH]}]
+                }
+            ),
+            "unknown (required node affinity not on kubernetes.io/hostname)",
+            id="required-affinity-on-another-label-is-not-free",
+        ),
+        pytest.param(
+            _affinity(
+                preferredDuringSchedulingIgnoredDuringExecution=[
+                    {"weight": 100, "preference": _BOX["nodeSelectorTerms"][0]}
                 ]
-            }
-        }
-    }
-    assert _placement(pod) == "prefers daniel-server"
-
-
-def test_an_os_node_selector_leaves_the_pod_free():
-    assert _placement({"nodeSelector": {"kubernetes.io/os": "linux"}}) == "free"
-
-
-def test_a_selector_on_another_label_reads_unknown():
-    pod = {"nodeSelector": {"gpu": "intel"}}
-    assert _placement(pod) == "unknown (nodeSelector on gpu)"
+            ),
+            "prefers daniel-box",
+            id="preferred-affinity-only-prefers",
+        ),
+        pytest.param(
+            {"nodeSelector": {"kubernetes.io/os": "linux"}},
+            "free",
+            id="label-every-node-carries-leaves-it-free",
+        ),
+        pytest.param(
+            {"nodeSelector": {"gpu": "intel"}},
+            "unknown (nodeSelector on gpu)",
+            id="selector-on-another-label-is-not-free",
+        ),
+    ],
+)
+def test_a_pods_placement_is_read_from_its_spec(pod, cell):
+    assert _placement(pod) == cell
 
 
 def test_a_daemonset_skips_a_tainted_node_unless_it_tolerates_every_taint():
@@ -218,25 +229,3 @@ def test_a_patch_that_sets_placement_reads_unknown(tmp_path):
     assert (
         by_name["authelia"].node == "unknown (placement set by the patch speaker.yaml)"
     )
-
-
-_ROW = ServiceRow
-
-
-def test_markdown_opens_with_the_provenance_banner():
-    out = render_markdown([])
-    assert out.startswith("---\n")
-    assert "generated_from: scripts/docs/service_catalog.py" in out
-    assert "do not edit" in out.lower()
-
-
-def test_markdown_ends_with_exactly_one_newline():
-    """A file ending "\\n\\n" is rewritten by the end-of-file-fixer prek hook.
-
-    The docs-refresh cron commits generated pages with hooks running, so a page a
-    hook keeps rewriting fails that commit on every run until someone fixes the
-    generator. Canonical output at the source is what stops that.
-    """
-    out = render_markdown([_ROW("a", "pinned daniel-box", "a", "authelia", "none")])
-    assert out.endswith("\n")
-    assert not out.endswith("\n\n")

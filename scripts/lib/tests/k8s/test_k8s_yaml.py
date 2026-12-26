@@ -79,23 +79,6 @@ data:
     assert error is not None, "duplicate key in embedded YAML accepted"
 
 
-DEPLOYMENT_WITH_CLAIM = """\
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: example
-spec:
-  template:
-    spec:
-      containers:
-        - name: example
-          image: example:latest
-      volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: {claim}
-"""
-
 PVC_DOC = """\
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -109,14 +92,10 @@ spec:
 """
 
 
-def test_find_pvc_names_reads_a_pvc_object():
+def test_find_pvc_names_reads_a_pvc_object_and_no_other_kind():
     doc = list(parse_docs(PVC_DOC.format(name="example-data")))[0]
     assert find_pvc_names(doc) == ["example-data"]
-
-
-def test_find_pvc_names_ignores_a_non_pvc_object():
-    doc = list(parse_docs(DEPLOYMENT_WITH_CLAIM.format(claim="x")))[0]
-    assert find_pvc_names(doc) == []
+    assert find_pvc_names({**doc, "kind": "Deployment"}) == []
 
 
 def test_find_claim_name_refs_finds_a_cronjob_nested_one_level_deeper():

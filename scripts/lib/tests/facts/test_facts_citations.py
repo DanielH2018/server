@@ -11,6 +11,7 @@ from lib.facts.citations import (
     mask_history,
     node_citations,
     parse_citations,
+    repo_citations,
     repo_docs,
     sections,
     spans,
@@ -29,74 +30,39 @@ beta text
 """
 
 
-def _cite(text):
-    cites, rejects = parse_citations(text)
-    assert len(cites) == 1 and not rejects, (cites, rejects)
-    return cites[0]
+_KUBECTL = "scripts/lib/kubectl.py"
+_TEST = "scripts/lib/tests/k8s/test_kubectl.py"
+_VARS = "hosts/daniel-box/vars.yml"
+_TAGS = "scripts/deploy_tools/land_lib/land_tags.py"
 
 
-def _reject(text):
-    cites, rejects = parse_citations(text)
-    assert len(rejects) == 1 and not cites, (cites, rejects)
-    return rejects[0]
-
-
-def test_path_file_is_clean():
-    c = _cite("see `scripts/lib/kubectl.py` for the gate")
-    assert c == Citation("path", "scripts/lib/kubectl.py", "scripts/lib/kubectl.py", "")
-
-
-def test_path_directory_keeps_trailing_slash():
-    c = _cite("under `k8s/roles/traefik/`")
-    assert c.form == "path" and c.path == "k8s/roles/traefik/"
-
-
-def test_symbol_is_clean():
-    c = _cite("`scripts/lib/kubectl.py:run` refuses")
-    assert c == Citation(
-        "symbol", "scripts/lib/kubectl.py:run", "scripts/lib/kubectl.py", "run"
-    )
-
-
-def test_yaml_dotted_key_is_clean():
-    c = _cite("`hosts/daniel-box/vars.yml:containers_list.0.name`")
-    assert c.form == "yaml" and c.selector == "containers_list.0.name"
-
-
-def test_test_node_is_clean():
-    c = _cite(
-        "ENFORCED by `scripts/lib/tests/k8s/test_kubectl.py::test_refuses_other_cluster`"
-    )
-    assert c.form == "test"
-    assert c.path == "scripts/lib/tests/k8s/test_kubectl.py"
-    assert c.selector == "test_refuses_other_cluster"
-
-
-def test_marker_is_clean():
-    c = _cite(
-        "`scripts/deploy_tools/land_lib/land_tags.py:DECIDED: name the changed keys`"
-    )
-    assert c.form == "marker"
-    assert c.selector == "name the changed keys"
+@pytest.mark.parametrize(
+    ("form", "span", "path", "selector"),
+    [
+        ("path", _KUBECTL, _KUBECTL, ""),
+        ("path", "k8s/roles/traefik/", "k8s/roles/traefik/", ""),
+        ("symbol", f"{_KUBECTL}:run", _KUBECTL, "run"),
+        ("yaml", f"{_VARS}:containers_list.0.name", _VARS, "containers_list.0.name"),
+        ("test", f"{_TEST}::test_refuses", _TEST, "test_refuses"),
+        ("marker", f"{_TAGS}:DECIDED: name the keys", _TAGS, "name the keys"),
+    ],
+    ids=["file", "directory-keeps-its-slash", "symbol", "yaml", "test", "marker"],
+)
+def test_each_citation_form_is_clean(form, span, path, selector):
+    cites = [Citation(form, span, path, selector)]
+    assert parse_citations(f"see `{span}` for it") == (cites, [])
 
 
 def test_file_line_range_is_flagged():
-    assert _reject("`CLAUDE.md:12-20`").reason == "file:line"
+    cites, (rejected,) = parse_citations("`CLAUDE.md:12-20`")
+    assert (cites, rejected.reason) == ([], "file:line")
 
 
-def test_bare_word_is_not_a_citation():
-    assert parse_citations("run `sops` then `--dry-run` and `kubectl apply`") == (
-        [],
-        [],
+def test_a_span_outside_the_grammar_is_not_a_citation():
+    text = (
+        "`sops`, `--dry-run`, `kubectl apply`, `docker-compose.yml`, `127.0.0.1:3100`"
     )
-
-
-def test_bare_filename_without_slash_is_not_a_citation():
-    assert parse_citations("`docker-compose.yml` is rendered") == ([], [])
-
-
-def test_host_port_is_not_a_citation():
-    assert parse_citations("listens on `127.0.0.1:3100`") == ([], [])
+    assert parse_citations(text) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -206,13 +172,9 @@ fenced code block:
     assert "# not a heading" in got[0].body
 
 
-def _init(tmp_path):
-    init_repo(tmp_path)
-
-
 def _cited_repo(tmp_path):
     """A repo whose `CLAUDE.md` cites one tracked and one untracked file in one section."""
-    _init(tmp_path)
+    init_repo(tmp_path)
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "x.txt").write_text("x\n")
     (tmp_path / "a" / "untracked.txt").write_text("y\n")
@@ -224,9 +186,6 @@ def _cited_repo(tmp_path):
 
 
 def test_repo_citations_keeps_a_tracked_path_citation(tmp_path):
-    # Imported here so the old tree fails this test, not the whole module's collection.
-    from lib.facts.citations import repo_citations
-
     by_unit = repo_citations(_cited_repo(tmp_path))
     assert [c.raw for c in by_unit["CLAUDE.md#Gate"]] == ["a/x.txt"]
     assert by_unit["CLAUDE.md#Style"] == []

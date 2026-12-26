@@ -3,36 +3,17 @@
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_batch_full_suite.py
 """
 
-import importlib.util
-import os
-import sys
-
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, batch_worktree, load_hook
 
-_HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HOOKS)  # the arm imports _hook_common
-
-_spec = importlib.util.spec_from_file_location(
-    "block_batch_full_suite", os.path.join(_HOOKS, "block-batch-full-suite.py")
-)
-assert _spec and _spec.loader
-arm = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(arm)
-
-
-def _launched(root):
-    """`root` with the brief `launch` writes into every batch worktree."""
-    (root / ".fanout").mkdir(parents=True)
-    (root / ".fanout" / "brief.md").write_text("brief\n")
-    return root
+arm = load_hook("block-batch-full-suite")
 
 
 @pytest.fixture
 def batch(tmp_path, monkeypatch):
     """A fan-out batch worktree with one small and one large test directory in it."""
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    root = _launched(tmp_path / ".claude" / "worktrees" / "fanout-5667")
+    root = batch_worktree(tmp_path, "fanout-5667")
     for name, count in (("small/tests", 3), ("big/tests", arm.MAX_MODULES + 1)):
         directory = root / name
         directory.mkdir(parents=True)
@@ -42,8 +23,7 @@ def batch(tmp_path, monkeypatch):
 
 
 def _decide(command, cwd):
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-    return arm.decision(parse_payload(payload).bash())
+    return arm.decision(bash_call(command, cwd))
 
 
 @pytest.mark.parametrize(
@@ -104,12 +84,12 @@ def test_a_session_worktree_whose_name_starts_with_fanout_is_not_a_batch(
 )
 def test_every_batch_name_shape_is_a_batch(tmp_path, monkeypatch, name):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    tree = _launched(tmp_path / ".claude" / "worktrees" / name)
+    tree = batch_worktree(tmp_path, name)
     assert _decide("uv run pytest -q", tree) is not None
 
 
 def test_the_agent_users_batch_and_the_project_dir_both_count(tmp_path, monkeypatch):
-    agent = _launched(tmp_path / ".claude" / "worktrees" / "claude+fanout-12")
+    agent = batch_worktree(tmp_path, "claude+fanout-12")
     assert _decide("uv run pytest", agent) is not None
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(agent))
     assert _decide("uv run pytest", tmp_path) is not None

@@ -7,26 +7,13 @@ and call a bypass notice a push that landed.
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
 import io
 import json
-import os
 import sys
 
+from _hook_testing import load_hook, parse_payload
 
-sys.path.insert(
-    0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-)
-from _hook_common import parse_payload
-
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "auto-mode-bridge.py",
-)
-_spec = importlib.util.spec_from_file_location("auto_mode_bridge", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("auto-mode-bridge")
 
 
 def failure(command="git push origin master", error="Exit code 1\nrefused"):

@@ -1,9 +1,5 @@
 """Tests for the injectable boundaries in scripts/secrets_mgmt/rotation_tools.py.
 
-These sat in test_secret_rotation.py while the functions did. They cover the seam module's
-own contracts — the registry file format and the cadence table it holds — so they moved with
-the code rather than staying beside the caller.
-
 Run: uv run pytest scripts/secrets_mgmt/tests/test_rotation_tools.py
 """
 
@@ -47,18 +43,5 @@ def test_a_malformed_row_fails_at_load_naming_the_row(tmp_path, row, named):
 
 
 def test_the_default_tier_table_is_the_one_secret_rotation_assigns():
-    """The cadence table is written out twice, and this holds the two VALUES equal.
-
-    `secret_rotation.TIER_DAYS` has to stay a literal there (gen_doc_fragments AST-reads it)
-    and `rotation_tools` may not import its own facade to reach it, so each file spells the
-    table out. Nothing else compares them: editing one cadence and not the other would ship a
-    tool whose audit and whose published page disagree.
-
-    It does NOT guard the literal FORM the fragment reader needs — an equal value spelled
-    `dict(DEFAULT_TIER_DAYS)` would pass here and break `gen_doc_fragments.py`, whose
-    `module_constant` runs `ast.literal_eval` over the assignment rather than importing the
-    module. The guard for that half is
-    `test_every_committed_fragment_matches_what_the_generator_writes_now`, which runs the
-    generator.
-    """
+    """`gen_doc_fragments` AST-reads the literal in `secret_rotation.py`, which imports this module."""
     assert RotationTools().tier_days == sr.TIER_DAYS

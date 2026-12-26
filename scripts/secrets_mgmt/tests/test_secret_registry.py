@@ -37,8 +37,6 @@ def _reg(*entries):
     )
 
 
-# Accept/reject pair: the second half proves the stagger-free formula piles up, so a stagger that
-# stopped applying would not read green.
 BATCH = ["mb_%d_push_token" % i for i in range(30)]
 ROTATED_ON = dt.date(2026, 9, 5)  # one commit changed every name in the batch
 
@@ -94,52 +92,38 @@ def test_audit_flags_overdue():
 
 
 def test_sync_adds_missing_and_preserves_existing():
+    """A name nothing recognises gets `assisted`, the tier whose audit asks for a rotation."""
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
-    added, _dropped = sync(reg, ["kept_push_token", "new_push_token"], today)
-    assert added == ["new_push_token"]
-    assert reg.entries["kept_push_token"].last_rotated == dt.date(
-        2026, 5, 5
-    )  # untouched
-    assert reg.entries["new_push_token"] == Entry("assisted", today)
+    new = ["new_app_password", "new_push_token"]
+    added, _dropped = sync(reg, ["kept_push_token", *new], today)
+    assert added == new
+    assert reg.entries == {
+        "kept_push_token": Entry("assisted", dt.date(2026, 5, 5)),
+        **dict.fromkeys(new, Entry("assisted", today)),
+    }
 
 
-def test_sync_preserves_a_manual_tier_override():
-    today = dt.date(2026, 6, 11)
-    # Operator downgraded a push token to ignore — sync must not reclassify it.
-    reg = _reg(("special_push_token", "ignore", None))
-    sync(reg, ["special_push_token"], today)
-    assert reg.entries["special_push_token"].tier == "ignore"
-
-
-def test_registry_drift_detects_missing_and_stale():
-    missing, stale = registry_drift({"a", "b"}, {"b", "c"})
-    assert missing == ["c"]
-    assert stale == ["a"]
-
-
-# `source: record`
-
-
-def test_sync_preserves_the_record_source_field():
-    """`sync` adds only what is missing, so a hand-set `source: record` survives every run."""
-    today = dt.date(2026, 6, 11)
+def test_sync_preserves_a_row_an_operator_edited():
     reg = parse_registry(
         {
             "entries": {
-                "recorded_key": {
-                    "tier": "assisted",
+                "key": {
+                    "tier": "pinned",
                     "last_rotated": "2026-01-01",
                     "source": "record",
                 }
             }
         }
     )
-    sync(reg, ["recorded_key", "new_push_token"], today)
-    assert reg.entries["recorded_key"].source == "record"
-    assert reg.entries["new_push_token"].source is None, (
-        "a freshly added entry must not be presumed a record"
-    )
+    sync(reg, ["key"], dt.date(2026, 6, 11))
+    assert reg.entries == {"key": Entry("pinned", dt.date(2026, 1, 1), "record")}
+
+
+def test_registry_drift_detects_missing_and_stale():
+    missing, stale = registry_drift({"a", "b"}, {"b", "c"})
+    assert missing == ["c"]
+    assert stale == ["a"]
 
 
 def test_the_live_registry_marks_exactly_the_two_record_keys():

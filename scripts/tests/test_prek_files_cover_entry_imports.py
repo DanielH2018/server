@@ -1,10 +1,8 @@
 """Each prek hook's `files` regex matches every in-repo module its Python entry imports.
 
-CI's PR run of prek checks only the changed files, so a hook runs only when a changed path
-matches its `files` regex. A module the entry imports that the regex misses can change alone
-and merge green with the hook skipped; master's full sweep catches it only after the merge
-(`.github/workflows/ci.yml`). The k8s manifest hook missed `lib/inventory_lists.py` and
-`lib/render_context.py` this way.
+A commit runs a hook only when a changed path matches its `files` regex. A module the entry
+imports that the regex misses can change alone and commit green, and CI's `prek run --all-files`
+fails the PR instead.
 
 The import closure is read from the source, transitively, resolving each import the way the
 importing file's runtime would: against its own directory and the `scripts/` ancestors a

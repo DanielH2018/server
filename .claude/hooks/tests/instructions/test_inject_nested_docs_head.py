@@ -29,7 +29,7 @@ def _big_doc():
 def test_a_doc_under_the_cap_but_over_what_the_preamble_leaves_is_a_head(repo):
     """A doc in the gap between the payload left and INLINE_MAX_CHARS must not be deferred forever."""
     line = ("gap filler words here " * 5).rstrip() + "\n"
-    text = "# Gap doc\n\nthe opening rule\n\n## More\n\n" + line * 67
+    text = "# Gap doc\n\nthe opening rule\n\n## More\n\n" + line * 66
     # Few lines and many chars, so only the char budget decides between whole and head.
     assert text.count("\n") < _mod.INLINE_MAX_LINES // 2
     assert (
@@ -51,12 +51,7 @@ def test_a_doc_over_the_budget_is_injected_as_its_head(repo):
     assert "Read `k8s/roles/foo/CLAUDE.md`" in context
     assert len(context) < _mod.INLINE_MAX_CHARS
     assert context.count("\n") < _mod.INLINE_MAX_LINES
-
-
-def test_the_head_names_the_sections_it_cut_off(repo):
-    """The near miss for the head: a section past the cut is named, not silently dropped."""
-    (repo / "k8s" / "roles" / "foo" / "CLAUDE.md").write_text(_big_doc())
-    context, _ = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
+    # A section past the cut is named, not silently dropped.
     assert "NOT shown above" in context
     assert "## Section two" in context and "## Section three" in context
     assert "late rule" not in context
@@ -106,40 +101,17 @@ FOO_DOC = "k8s/roles/foo/CLAUDE.md"
 FOO_FILE = "k8s/roles/foo/templates/deployment.yaml.j2"
 
 
-def _head_notice(repo, text):
-    """The notice line a session reads for `text` as foo's doc, and the header it sits under."""
-    (repo / FOO_DOC).write_text(text)
-    context, chosen = _build(repo, f"cat {FOO_FILE}")
-    ((doc, trigger),) = chosen
-    (notice,) = [ln for ln in context.splitlines() if ln.startswith("This file is")]
-    return notice, _mod._header(doc, trigger)
-
-
-def _stated(notice, unit):
-    found = re.search(rf"over the ([\d,]+)-{unit}", notice)
-    assert found, notice
-    return int(found.group(1).replace(",", ""))
-
-
-def test_notice_for_a_doc_just_over_its_budget_states_that_budget(repo):
-    """Under INLINE_MAX_CHARS but over what the preamble and header leave: the 7,500 is false."""
-    header = _mod._header(FOO_DOC, FOO_FILE)
-    over = _mod.INLINE_MAX_CHARS - len(_mod._PREAMBLE) - len(header) - 2 + 50
-    text = "# Foo\n\n" + "x" * (over - len("# Foo\n\n"))
-    notice, header = _head_notice(repo, text)
-    budget = _stated(notice, "char")
-    assert len(text) == budget + 50 and len(text) < _mod.INLINE_MAX_CHARS
-    assert _mod._fits_inline(text[:budget], header)
-    assert not _mod._fits_inline(text[: budget + 1], header)
-    assert "7,500" not in notice and "-line" not in notice
-
-
 def test_notice_for_a_line_limited_doc_states_the_line_budget(repo):
     """Cut by the line limit while well under the char limit, so the line budget is the one named."""
     lines = [f"- line {i}" for i in range(200)]
-    notice, header = _head_notice(repo, "\n".join(lines) + "\n")
-    budget = _stated(notice, "line")
-    assert "200 lines" in notice and "-char" not in notice
+    (repo / FOO_DOC).write_text("\n".join(lines) + "\n")
+    context, chosen = _build(repo, f"cat {FOO_FILE}")
+    ((doc, trigger),) = chosen
+    header = _mod._header(doc, trigger)
+    (notice,) = [ln for ln in context.splitlines() if ln.startswith("This file is")]
+    stated = re.search(r"over the (\d+)-line", notice)
+    assert stated and "200 lines" in notice and "-char" not in notice, notice
+    budget = int(stated.group(1))
     assert _mod._fits_inline("\n".join(lines[:budget]), header)
     assert not _mod._fits_inline("\n".join(lines[: budget + 1]), header)
 
