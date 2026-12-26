@@ -63,7 +63,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(homelab_check_success{job=~\"node|node-pi\"} == 0) or vector(0)",
+          "expr": "count(homelab_check_success{job=~\"node.*\"} == 0) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -126,7 +126,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((time() - homelab_check_last_run_timestamp_seconds{job=~\"node|node-pi\"}) > on (job, instance, origin, check) homelab_check_deadline_seconds{job=~\"node|node-pi\"}) or vector(0)",
+          "expr": "count((time() - homelab_check_last_run_timestamp_seconds{job=~\"node.*\"}) > on (job, instance, origin, check) homelab_check_deadline_seconds{job=~\"node.*\"}) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -189,7 +189,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(homelab_host_reconcile_ok{job=~\"node|node-pi\"} == 0) or vector(0)",
+          "expr": "count(homelab_host_reconcile_ok{job=~\"node.*\"} == 0) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -337,7 +337,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, check) (homelab_check_success{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, check) (homelab_check_success{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -348,7 +348,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, check) (time() - homelab_check_last_run_timestamp_seconds{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, check) (time() - homelab_check_last_run_timestamp_seconds{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -359,7 +359,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, check) (homelab_check_deadline_seconds{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, check) (homelab_check_deadline_seconds{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -370,7 +370,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, check) ((time() - homelab_check_last_run_timestamp_seconds{job=~\"node|node-pi\"}) / homelab_check_deadline_seconds{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, check) ((time() - homelab_check_last_run_timestamp_seconds{job=~\"node.*\"}) / homelab_check_deadline_seconds{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -578,7 +578,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin) (homelab_host_reconcile_ok{job=~\"node|node-pi\"})",
+          "expr": "max by (origin) (homelab_host_reconcile_ok{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -589,7 +589,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin) (time() - homelab_host_update_success_timestamp_seconds{job=~\"node|node-pi\"})",
+          "expr": "max by (origin) (time() - homelab_host_update_success_timestamp_seconds{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -600,7 +600,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin) (homelab_host_verify_mismatches{job=~\"node|node-pi\"})",
+          "expr": "max by (origin) (homelab_host_verify_mismatches{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -611,7 +611,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (origin) (homelab_host_reconcile_drift{job=~\"node|node-pi\"}) or 0 * max by (origin) (homelab_host_reconcile_ok{job=~\"node|node-pi\"})",
+          "expr": "sum by (origin) (homelab_host_reconcile_drift{job=~\"node.*\"}) or 0 * max by (origin) (homelab_host_reconcile_ok{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -622,7 +622,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count by (origin) (homelab_host_activation_pending{job=~\"node|node-pi\"}) or 0 * max by (origin) (homelab_host_reconcile_ok{job=~\"node|node-pi\"})",
+          "expr": "count by (origin) (homelab_host_activation_pending{job=~\"node.*\"}) or 0 * max by (origin) (homelab_host_reconcile_ok{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -693,7 +693,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, version, sha) (homelab_host_applied_info{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, version, sha) (homelab_host_applied_info{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -819,7 +819,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin, package, version, sha) (homelab_package_installed_info{job=~\"node|node-pi\"})",
+          "expr": "max by (origin, package, version, sha) (homelab_package_installed_info{job=~\"node.*\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -923,7 +923,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (origin) (homelab_host_reconcile_ok{job=~\"node|node-pi\"})",
+          "expr": "max by (origin) (homelab_host_reconcile_ok{job=~\"node.*\"})",
           "legendFormat": "{{origin}}",
           "refId": "A"
         }

@@ -404,7 +404,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "sum by (volume) (longhorn_snapshot_actual_size_bytes) — retained snapshots are what makes the nightly trim reclaim nothing even though old data is logically gone. This metric carries no pvc label, so the legend is the volume's PV UUID.",
+      "description": "sum by (volume) (longhorn_snapshot_actual_size_bytes) — retained snapshots are what makes the nightly trim reclaim nothing even though old data is logically gone. This metric carries no pvc label, so the query joins the claim's name from longhorn_volume_actual_size_bytes.",
       "fieldConfig": {
         "defaults": {
           "unit": "bytes"
@@ -428,9 +428,9 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "topk(8, sum by (volume) (longhorn_snapshot_actual_size_bytes))",
+          "expr": "topk(8, sum by (volume) (longhorn_snapshot_actual_size_bytes) * on (volume) group_left (pvc) max by (volume, pvc) (longhorn_volume_actual_size_bytes * 0 + 1))",
           "instant": true,
-          "legendFormat": "{{volume}}",
+          "legendFormat": "{{pvc}}",
           "refId": "A"
         }
       ],
@@ -781,7 +781,8 @@
         "defaults": {
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10
+            "fillOpacity": 10,
+            "spanNulls": 3600000
           },
           "unit": "decgbytes"
         },
@@ -901,7 +902,8 @@
         "defaults": {
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10
+            "fillOpacity": 10,
+            "spanNulls": 3600000
           },
           "unit": "short"
         },
@@ -952,7 +954,8 @@
         "defaults": {
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10
+            "fillOpacity": 10,
+            "spanNulls": 3600000
           },
           "unit": "decgbytes"
         },
@@ -1092,7 +1095,8 @@
         "defaults": {
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10
+            "fillOpacity": 10,
+            "spanNulls": 3600000
           },
           "unit": "short"
         },

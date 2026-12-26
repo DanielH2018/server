@@ -1014,7 +1014,7 @@
                 "type": "prometheus",
                 "uid": "EGdsQqhVk"
               },
-              "expr": "sum(increase(cs_bucket_created_total[$__interval])) by (name)",
+              "expr": "sum(increase(cs_bucket_instantiation_total[$__interval])) by (name)",
               "interval": "",
               "intervalFactor": 2,
               "legendFormat": "{{name}}",
