@@ -83,13 +83,11 @@ k3s_longhorn_snapshot_data_integrity: enabled
 k3s_longhorn_snapshot_data_integrity_cronjob: "0 0 */7 * *"
 
 # Whether a replica rebuild may skip a snapshot file when both copies hold the same stored checksum.
-# Upstream's default is true.
-# Quoted, because Longhorn reads "true" or "false" and a bare YAML false renders "False". To turn it
-# back on, set "true": under prune: false a removed Setting keeps its last value.
-# DECIDED: "false". Longhorn 1.13.0 could change a snapshot file and keep its old checksum
-# (longhorn/longhorn#14096), so a rebuild could skip a file that differs. Revisit once a snapshot
-# check on 1.13.1 has re-hashed every file and reported no mismatch.
-k3s_longhorn_fast_replica_rebuild: "false"
+# Quoted, because Longhorn reads "true" or "false" and a bare YAML true renders "True". To turn it
+# off, set "false": under prune: false a removed Setting keeps its last value.
+# Safe from v1.13.1, which clears a stored checksum when a merge changes the file, so a rebuild
+# copies that file in full. 1.13.0 kept the old checksum (longhorn/longhorn#14096).
+k3s_longhorn_fast_replica_rebuild: "true"
 
 # true attaches a detached volume in maintenance mode for the backup; without it such a
 # volume is silently skipped.
