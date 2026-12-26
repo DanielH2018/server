@@ -119,11 +119,10 @@ def deployment(ctx: Context) -> Manifest:
         # Read-only root: the init skips its PUID/PGID usermod, so the image bakes abc's ids
         # from the estate (templates/Dockerfile.j2). The torrents tree on media-data is owned
         # by the estate uid, mode 2775 and 2755, so abc must be that uid to write a download.
+        # KILL lets root's s6 signal abc: without it the pod runs out its whole grace.
         # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
         # Non-root mode would drop these six capabilities, but LSIO does not support it on a
         # read-only root.
-        #
-        # KILL lets root's s6 signal abc: without it the pod runs out its whole grace.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
