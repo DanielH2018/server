@@ -76,8 +76,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 
 ## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
 
-- Only `templates/config/secrets.yaml.j2` is rendered. The Google service account JSON has
-  its own Secret, which `builder.py:google_sa_secret` writes.
+- Only `templates/config/secrets.yaml.j2` is rendered.
 - After the apply, run the gates of `/ha-edit-automation` (`probe.py ha verify-automations`).
   `k8s/roles/home-assistant/docs/platform.md` has the deploy path and the Secret wiring.
 
@@ -102,4 +101,4 @@ because a role doc is loaded on every task in this directory whether it is neede
 | Threshold alerts, `bedroom_notify` routing, away-hold, UPS/sensor-offline alerts | [`k8s/roles/home-assistant/docs/alerts-and-notifications.md`](docs/alerts-and-notifications.md) |
 | Fan control, the YAML dashboard, outdoor AQI + window advisor | [`k8s/roles/home-assistant/docs/climate-and-air.md`](docs/climate-and-air.md) |
 | Playing made-up days, with restarts and lost replies, through the real automations | [`k8s/roles/home-assistant/docs/bedroom-simulator.md`](docs/bedroom-simulator.md) |
-| The tested macros, the scenario harness, `probe.py ha`, the state model, the entity-snapshot trap | [`k8s/roles/home-assistant/docs/testing-and-tooling.md`](docs/testing-and-tooling.md) |
+| The tested macros, `probe.py ha`, the state model, the entity-snapshot trap | [`k8s/roles/home-assistant/docs/testing-and-tooling.md`](docs/testing-and-tooling.md) |

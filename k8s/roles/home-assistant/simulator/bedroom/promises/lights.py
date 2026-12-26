@@ -24,7 +24,7 @@ from bedroom.trace import Span, Trace, overlap, without
 
 NIGHTLIGHT = 5.0  # percent
 # Buttons that start the bedtime fade, or that act on the fan.
-SETS_NO_LEVEL = ("button_2", "button_4", "BEDROOM_START_BEDTIME", "BEDROOM_BOOST_FAN")
+SETS_NO_LEVEL = ("button_2", "button_4")
 
 
 @rule("bedroom_absence_off's description; docs/lighting-and-presence.md")

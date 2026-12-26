@@ -93,6 +93,7 @@ def pins() -> dict:
 
 def test_the_template_pins_equal_the_defaults() -> None:
     """The host package reads the pins, so a changed default has to change them too."""
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     for name, var in PINNED.items():
         assert pins()[name] == defaults()[var], name
@@ -150,7 +151,7 @@ def test_the_config_carries_the_pins() -> None:
 
 
 def test_the_run_outlasts_the_session_and_the_restart_it_waits_for() -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     config = config_env({"claude_code_restart_enabled": True})
     broker = json.loads(
         render_component_text("claude-code", "claude-restart-config.json.j2")
@@ -168,7 +169,7 @@ def test_the_run_outlasts_the_session_and_the_restart_it_waits_for() -> None:
 
 
 def test_a_switched_off_broker_leaves_a_run_no_name_to_ask_for() -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
     off = {"claude_code_restart_enabled": False}
     assert json.loads(config_env(off)["RESTART_NAMES"]) == []
     prompt = render_component_text("claude-code", "claude-triage-prompt.txt.j2", off)
@@ -286,7 +287,7 @@ def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
 
 
 def test_the_poller_runs_as_the_controller() -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     text = re.sub(
         r"\\\n\s*",
         " ",
@@ -511,7 +512,7 @@ def test_the_session_shares_only_read_access_with_the_controller() -> None:
     """The session reads the clone, the toolchain and the exchange through its group; tmpfiles
     gives it no write on any of them. The runner recreates the exchange's out/ for each run, and
     the session's home is only the mountpoint of its per-run tmpfs."""
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     declared = tmpfiles(True)
     module = (
         template_env(ROLE / "templates")

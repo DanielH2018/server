@@ -1,4 +1,4 @@
-"""home-assistant's manifests: its config trees, its two Secrets, its Deployment and its routes."""
+"""home-assistant's manifests: its config trees, its Secret, its Deployment and its routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload, role_file
@@ -33,7 +33,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": configmaps(ctx),
         "deployment.yaml": [deployment(ctx)],
-        "google-sa-secret.yaml": [google_sa_secret(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "secret.yaml": [secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
@@ -71,35 +70,17 @@ def secret(ctx: Context) -> Manifest:
     }
 
 
-def google_sa_secret(ctx: Context) -> Manifest:
-    # Flux strips newlines from a substituted value, so no `${...}` placeholder can carry
-    # this JSON, and the Secret ships whole (`render_sops_manifests`). The field's name ends in
-    # no `.json`, because Flux would then decrypt the value as a JSON document.
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {
-            "name": "home-assistant-google-sa",
-            "namespace": ctx["k8s_namespace"],
-        },
-        "type": "Opaque",
-        "stringData": {
-            "google_service_account": ctx["google_assistant_service_account"]
-        },
-    }
-
-
 def _install_script() -> str:
-    """The config-install command: copy each tree from /cm and both Secrets from /sec.
+    """The config-install command: copy each tree from /cm and the Secret from /sec.
 
-    `install` only overwrites, so each swept directory is cleared of its pattern first. A
-    removed root file needs a manual delete on the claim.
+    `install` only overwrites, so each swept directory is cleared of its pattern first. The
+    root is not swept, so a removed root file gets a name in the `rm` lines.
     """
     lines = [
         "install -m 644 /cm/root/* /config/",
         "install -m 600 /sec/secrets.yaml /config/secrets.yaml",
-        "install -m 600 /sec/google_service_account /config/google_service_account.json",
-        "rm -f /config/automations.yaml /config/scripts.yaml",
+        "rm -f /config/automations.yaml /config/scripts.yaml /config/input_select.yaml",
+        "rm -f /config/google_service_account.json",
     ]
     for _, subdir, _, pattern in TREES:
         if pattern:
@@ -229,16 +210,9 @@ def deployment(ctx: Context) -> Manifest:
                             {"name": f"{name}-files", "configMap": {"name": name}}
                             for name, _, _, _ in TREES
                         ),
-                        # Both Secrets at /sec. The Google service account has a Secret
-                        # of its own because no Flux placeholder can carry it.
                         {
                             "name": "home-assistant-config-secrets",
-                            "projected": {
-                                "sources": [
-                                    {"secret": {"name": "home-assistant-secrets"}},
-                                    {"secret": {"name": "home-assistant-google-sa"}},
-                                ]
-                            },
+                            "secret": {"secretName": "home-assistant-secrets"},
                         },
                         {
                             "name": "home-assistant-config",

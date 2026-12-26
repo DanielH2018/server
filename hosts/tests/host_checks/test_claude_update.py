@@ -114,6 +114,7 @@ def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
 
 @pytest.mark.parametrize("update", FAILURES.values(), ids=FAILURES)
 def test_a_failed_update_keeps_the_version_it_found(tmp_path, update):
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     done, series, version = _run(tmp_path, update, new="exit 126\n")
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
@@ -168,7 +169,7 @@ def test_a_good_run_on_the_first_host_lets_the_update_run(tmp_path):
     "curl", [f"echo '{EMPTY}'\n", "exit 7\n"], ids=["no good run", "no answer"]
 )
 def test_without_a_good_run_on_the_first_host_nothing_changes(tmp_path, curl):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     done, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "not updated" in done.stderr
@@ -192,7 +193,7 @@ def _slot(host: str) -> time:
 
 
 def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     for host in ("daniel-box", "daniel-server"):
         assert "homelab-claude-update.timer" in package(host).enable_links()
         sunday = datetime.combine(date(2026, 12, 27), _slot(host), UTC)
@@ -205,6 +206,7 @@ def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
 
 
 def test_the_update_covers_the_copy_the_phone_host_runs():
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     update, phone = (
         re.findall(r"^User=(.+)$", shipped_text("daniel-box", f"{UNITS}/{unit}"), re.M)

@@ -105,8 +105,7 @@ Read 2026-09-28 (#2873), grouped by who owns the version:
   outright. Every plugin the pod loads is therefore named in git, at the version git names.
 
 Plugin CONFIGURATION is not in git and cannot be: Webhook's destination and the libraries Merge
-Versions merges live under `/config/data/plugins/configurations/` on this PVC. Same shape as bazarr's
-provider list.
+Versions merges live under `/config/data/plugins/configurations/` on this PVC.
 
 ## Plugin analyses that outlive their decision
 

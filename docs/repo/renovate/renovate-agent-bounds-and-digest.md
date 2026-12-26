@@ -521,9 +521,12 @@ traceback that says what broke. ENFORCED:
 `nothing-shipped-pushes-to-uptime-kuma` row of `tests/repo/census_rows/test_census_rows_text.py`.
 
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
-at the end of the run: a fast run followed by one that draws the full jitter and runs to the
-100-minute unit timeout spaces two verdicts 25h50m apart. `test_renovate_agent_unit.py` pins the
-deadline between that gap and two periods.
+at the end of the run. A fast run followed by one that draws the full 10-minute jitter leaves the
+second run almost four hours before the deadline passes. The runs of December 2026 took 1 to 15
+minutes. The unit timeout, `renovate_agent_unit_timeout`, is far longer, because it has to outlast
+a landing that waits on the soak. A run that long raises `HostCheckOverdue` while it is still
+going. `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_deadline_straddles_the_daily_period`
+pins the deadline between 26 and 48 hours.
 
 ## The denylist marker's own history
 

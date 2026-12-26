@@ -84,7 +84,7 @@ def test_a_landing_decides_its_lane_once():
 def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it(
     tmp_path,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     records = tmp_path / line.DIR.name
     for pr in ("10", "20"):
         _landing(records, pr, "daniel-box", [(State.QUEUED, NOW - 60)])

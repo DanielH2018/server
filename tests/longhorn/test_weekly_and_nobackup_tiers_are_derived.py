@@ -28,7 +28,6 @@ _REPLACED_WEEKLY = {
     "homelab/n8n-data": 0,
     "homelab/radarr-config": 2,
     "homelab/qbittorrent-config": 4,
-    "homelab/bazarr-config": 5,
     "homelab/valheim-stats-data": 1,
     "homelab/navidrome-data": 3,
     "homelab/tft-assistant-keep": 3,

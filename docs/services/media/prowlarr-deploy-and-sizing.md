@@ -51,7 +51,7 @@ works and the measurements behind flaresolverr's sizes.
   syncs, so the run lands before `ProwlarrAppSyncFailing` in
   `k8s/roles/observability/files/rules/arr-apps.yaml` reads it from the exportarr sidecar's
   `prowlarr_system_health_issues` series.
-- **A revert desyncs indexer IDs.** Unlike sonarr/radarr/bazarr/jellyfin, which self-heal a
+- **A revert desyncs indexer IDs.** Unlike sonarr/radarr/jellyfin, which self-heal a
   volume revert (rescan, re-download, existence check), Prowlarr pushes indexer config to the
   other *arr apps and they store Prowlarr-assigned IDs back.
 

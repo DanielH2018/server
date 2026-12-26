@@ -87,11 +87,6 @@ def _fan_app(home: Home, percentage: int) -> None:
     home.call_as_user("fan.set_percentage", fan)
 
 
-def _tap(home: Home, action: str) -> None:
-    if home.hass:
-        home.hass.bus.async_fire("mobile_app_notification_action", {"action": action})
-
-
 def _outdoors(home: Home, condition: str, temperature: float) -> None:
     home.room.weather = {"temperature": float(temperature)}
     home.room.read(WEATHER, condition)
@@ -111,7 +106,6 @@ ACTIONS: dict[str, Callable[..., None]] = {
         on=level > 0, level=level or home.room.fan["level"]
     ),
     "fan_app": _fan_app,
-    "tap": _tap,
     "window": lambda home, how: home.room.read(
         CONTACT, "on" if how == "open" else "off"
     ),

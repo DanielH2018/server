@@ -1,4 +1,4 @@
-"""What the fan, the purifier and an empty house promise."""
+"""What the fan and an empty house promise."""
 
 from collections.abc import Iterator
 
@@ -48,20 +48,17 @@ def leaving_home_turns_things_off(trace: Trace) -> Iterator[Finding]:
 
 @rule("bedroom_unexpected_occupancy's description")
 def someone_in_an_empty_house_raises_an_alarm(trace: Trace) -> Iterator[Finding]:
-    """Presence in the bedroom while the person is away sends an alert within two minutes."""
-    edges = [s for s in sensed(trace) if s.start > trace.start and s.seconds > 40]
+    """Presence in the bedroom for six minutes while the person is away sends an alert."""
     quiet = [*later(trace.down(), 6 * MINUTE), *trace.fault("offline:internet")]
-    for span in edges:
-        inside = [
-            a
-            for a in away(trace)
-            if a.start + 6 * MINUTE < span.start < a.end - 2 * MINUTE
-        ]
-        if not inside or overlap([Span(span.start, span.start + 2 * MINUTE)], quiet):
+    for span in sensed(trace):
+        wait = Span(span.start, span.start + 6 * MINUTE)
+        if span.start <= trace.start or span.end < wait.end or overlap([wait], quiet):
             continue
-        if not pushed(
-            trace, "unexpected_occupancy", span.start, span.start + 2 * MINUTE
+        if not any(
+            a.start + 6 * MINUTE < wait.start and wait.end < a.end for a in away(trace)
         ):
+            continue
+        if not pushed(trace, "unexpected_occupancy", wait.start, wait.end):
             yield span.start, "presence in the empty house raised no alarm"
 
 
@@ -71,7 +68,7 @@ def only_a_hand_sets_the_fan_override(trace: Trace) -> Iterator[Finding]:
     acts = [
         at
         for at, name, args in trace.acts()
-        if name in ("fan_remote", "fan_app", "tap", "dial")
+        if name in ("fan_remote", "fan_app", "dial")
     ]
     boots = started(trace)
     for at, old, new in trace.state("input_boolean.bedroom_fan_manual").changes():
@@ -194,27 +191,6 @@ def the_fan_hums_through_the_night(trace: Trace) -> Iterator[Finding]:
             yield (
                 span.start,
                 f"the fan is at level {trace.fan().at(span.start)} in sleep mode",
-            )
-
-
-@rule("bedroom_air_purifier_presence's description")
-def the_purifier_follows_the_person(trace: Trace) -> Iterator[Finding]:
-    """The purifier stops within 15 minutes of an empty room with clean air."""
-    running = trace.plug().spans(bool, trace.start)
-    nobody = without([Span(trace.start, trace.end)], later(sensed(trace), 0))
-    empty = overlap(running, nobody)
-    excused = [
-        *believed(trace, "binary_sensor.bedroom_purifier_hold", "on"),
-        *believed(trace, "binary_sensor.bedroom_pm2_5_high_held", "on"),
-        *believed(trace, "binary_sensor.bedroom_voc_high_held", "on"),
-        *later(trace.down(), 8 * MINUTE),
-        *later(trace.fault("offline:fp300", "zigbee"), 8 * MINUTE),
-    ]
-    for span in without(empty, excused):
-        if span.seconds > 15 * MINUTE:
-            yield (
-                span.start,
-                f"the purifier ran {span.seconds / MINUTE:.0f} min for nobody",
             )
 
 

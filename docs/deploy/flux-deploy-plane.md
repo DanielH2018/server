@@ -38,9 +38,9 @@ A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 whether the new controllers still deliver a whole secret byte for byte
 (*Secrets that ship whole* below).
 
-Flux 2.9 lists Kubernetes 1.34 to 1.36, and the cluster runs 1.37. The operator accepted
-that gap on 2026-10-12. Before each bump, check `gh release list -R fluxcd/flux2` for a
-release that lists the cluster's Kubernetes version.
+The notes of a Flux minor release list the Kubernetes versions it supports. Before each bump of
+Flux or of the k3s minor, check in `gh release view <tag> -R fluxcd/flux2` that the list holds
+the cluster's Kubernetes version.
 
 ## The `flux-system` fence
 
@@ -111,8 +111,8 @@ evaluations from 02:49:45Z to 02:53:45Z.
 
 ### The reconcile rate
 
-**Every Kustomization reconciles once per promotion, not once per 10-minute interval.** All
-125 Kustomizations follow the one `OCIRepository` `homelab`. Each `promote` run pushes
+**Every Kustomization reconciles once per promotion, not once per 10-minute interval.** They
+all follow the one `OCIRepository` `homelab`. Each `promote` run pushes
 `sha-<commit>` with the revision `master@sha1:<commit>`, so the digest changes even when the
 bundle does not. When `prod` moves, the Kustomize controller reconciles every Kustomization, and
 the reconcile restarts its 10-minute interval. The interval fires only when no promotion
@@ -247,7 +247,7 @@ series each, which the `deploy-pipeline` scrape job collects. The rules read fiv
 The sixth, `homelab_deploy_read_timestamp_seconds`, is the epoch second the cycle read that
 state. No rule reads it. The deploy page reads it beside
 `homelab_deploy_unpromoted_age_seconds`, the age it dates
-(`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*).
+(`docs/deploy/landing/deploy-page.md`, *Needs attention*).
 
 The seventh, `homelab_deploy_last_good_pushed_timestamp_seconds`, is the epoch second
 `last-good`'s commit was pushed to master. No rule reads it either. The deploy page reads it
@@ -846,7 +846,8 @@ of CI on master. It publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. While no
 `containers_list` entry was published, the bundle's root Kustomization is empty, so a
-move changes nothing in the cluster but the commit Flux reports. A promotion runs six jobs:
+move changes nothing in the cluster but the commit Flux reports. These are the
+main jobs of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
@@ -872,7 +873,7 @@ move changes nothing in the cluster but the commit Flux reports. A promotion run
    writes the hold and resets `prod`, unless the target changes a forward-only tag. Then it reads CI's green push runs on master, newest
    first. When the newest is for a commit newer than the target, `settle`
    dispatches `promote` again with `-f sha=<that commit>`. The job token makes the dispatch,
-   under `actions: write`, which `settle` alone holds. A run whose `tag` found `prod`
+   under `actions: write`, which only `settle` and `reconcile` hold. A run whose `tag` found `prod`
    already moved promotes nothing, and this dispatch is what promotes its commit.
 
 The repository variable `DEPLOY_HOLD` stops promotion. The value `none` means no hold, and any

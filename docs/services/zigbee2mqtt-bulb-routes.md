@@ -83,7 +83,7 @@ three bulbs for each UTC day, newest last. The time on each row is the end of th
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
-  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
+  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .set. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
 ```
 
 Ignore the newest row, because it is the day still in progress. The change worked when the three
@@ -101,3 +101,23 @@ uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --tim
 
 The counter order is `EmberCounterType` in zigbee-herdsman's
 [`ember/enums.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/v11.3.0/src/adapter/ember/enums.ts).
+
+## Check that the bulbs agree
+
+A failed command is not the same as a wrong light: the bulb often acted, and only its reply was
+lost. `automation.bedroom_bulb_check` therefore reads the three bulbs at 14 and 44 minutes past each
+hour while the lights are on, and logs whether they agree. This prints, for each UTC day, the
+share of checks in percent that found a bulb out of step with the others:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+  '100 * (sum(count_over_time({namespace="homelab",container="home-assistant"} |= "Bulb check: out of step" [1d])) or vector(0)) / sum(count_over_time({namespace="homelab",container="home-assistant"} |= "Bulb check: " [1d]))'
+```
+
+A read can fail too, and the check then compares the state Zigbee2MQTT last assumed. This counts the
+failed reads for each UTC day. A check sends three to each bulb:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .get. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
+```

@@ -298,6 +298,7 @@ def _pipeline(
     target=SERVER_TARGET,
     base_check=None,
     sleep=None,
+    prove=lambda argv: "",
 ):
     (tmp_path / ".fanout").mkdir(exist_ok=True)
     brief = render_brief(ISSUES, host, "1345", [], review=True)
@@ -314,5 +315,6 @@ def _pipeline(
         state_dir=tmp_path / "state",
         base_check=base_check or (lambda *_: BaseCheck()),
         sleep=sleep or (lambda _: None),
+        prove=prove,
     )
     return pipeline, run

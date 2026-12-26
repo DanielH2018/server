@@ -17,7 +17,7 @@ from renderer.template_filters.flux_components import flux_components
 from renderer.template_filters.service_tier import tier_priority_class
 
 SOURCE = "source.toolkit.fluxcd.io/v1"
-NOTIFICATION = "notification.toolkit.fluxcd.io/v1beta3"
+NOTIFICATION = "notification.toolkit.fluxcd.io/v1"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:

@@ -560,8 +560,7 @@ types it, in every directory. A
 
 - **Caps render for both users.** The component ships the login-slice cap for the operator's
   user ID 1000 while `claude_code_login_uids` names it. Each host's `package.yml` ships the same
-  cap for the agent's user ID, which it declares as a literal: 995 on daniel-server, 996 on
-  daniel-box. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
+  cap for the agent's user ID, which it declares as a literal: 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
   manager reads. Sessions started as either account carry the same `MemoryHigh`,
   `MemorySwapMax` and `PYTEST_XDIST_AUTO_NUM_WORKERS` as `claude-rc.service`, under the fleet
   bound on `user.slice`.
@@ -610,7 +609,7 @@ restarting, and leaves a report to read later. The four rulings:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
 `homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
 and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.
@@ -626,7 +625,7 @@ The build runs in slices, and each slice is exercised before the next starts:
 | 2 | The polling timer, first in a shadow mode that only logs what it would start | Built, and armed; see [The poller](#the-poller) |
 | 3 | The `claude-restart@` broker and its allowlist | Built. The allowlist holds `docs`, and a triage run asks for a restart through its result, which the runner hands to the broker; see [The restart allowlist](#the-restart-allowlist). |
 | 4 | A fix phase that opens a PR and lands it through `homelab-claude-land@` | Planned. It needs a visible agent account (#5126). |
-| 5 | A weekly summary | Planned. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
+| 5 | A weekly summary | Built, and running on daniel-box; see [the weekly summary's contract](claude-code-host-units.md#autonomous-role-contract-claude-weekly-summary-one-post-a-week-about-the-unattended-runs). It has no alive push, because `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
 
 ### The triage run
 

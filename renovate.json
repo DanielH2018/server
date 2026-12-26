@@ -815,7 +815,6 @@
         "docker"
       ],
       "matchPackageNames": [
-        "lscr.io/linuxserver/bazarr",
         "lscr.io/linuxserver/freshrss",
         "lscr.io/linuxserver/jellyfin",
         "lscr.io/linuxserver/speedtest-tracker"
@@ -943,13 +942,14 @@
       "automerge": false
     },
     {
-      "description": "Meilisearch (karakeep's search index) changes its on-disk DB format between MINOR versions and refuses to boot on an old database, so upgrades are manual: snapshot first, then flag or dump/restore. Own PR, no automerge, and outside the non-major group so it cannot block that bundle.",
+      "description": "Meilisearch (karakeep's search index) changes its on-disk DB format between MINOR versions and refuses to boot on an old database, so upgrades are manual: snapshot first, then flag or dump/restore. Own PR, no automerge, and outside the non-major group so it cannot block that bundle. DECIDED: held at 1.60.1 (operator ruling, 2026-12-25), because Karakeep 0.36.0 bundles and tests 1.55.0. Raise allowedVersions to the version a Karakeep release bundles once that is newer than 1.60.1. Digest updates of 1.60.1 still arrive.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "getmeili/meilisearch"
       ],
+      "allowedVersions": "<=1.60.1",
       "groupName": "meilisearch (manual upgrade \u2014 DB format migration; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [

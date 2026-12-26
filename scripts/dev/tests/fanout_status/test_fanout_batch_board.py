@@ -14,7 +14,7 @@ from _fanout_fakes import fake_tools, ok
 def test_board_reads_each_batch_from_its_host_and_blanks_a_host_that_times_out(
     tmp_path, capsys
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     box = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
     server = Batch("2", "daniel-server", "/w2", "worktree-fanout-2", "u2", [2], "t")
     save(Manifest("20260101T000010Z", "worktree-a", [box, server]), root=tmp_path)
@@ -55,7 +55,7 @@ def _board_row(tmp_path, capsys, props: str) -> dict:
 
 
 def test_board_names_a_batch_stalled_over_its_memory_high_is_flagged(tmp_path, capsys):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     gib = 1024**3
     row = _board_row(
         tmp_path,

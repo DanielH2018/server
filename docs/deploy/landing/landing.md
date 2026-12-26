@@ -1311,7 +1311,7 @@ One thing sits in the position of needing a hand:
   landing ends `settled`. The landing compares each changed file's ciphertext across the PR's own
   range, without decrypting, and names what is left
   (`scripts/secrets_mgmt/consumers.py:unapplied_keys`). That is a secret with a copy in
-  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as Bazarr's API keys, and a secret
+  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as the *arr API keys Prowlarr stores, and a secret
   no file reads. It reads the readers at the merge commit, so one that another PR merged first
   counts. Without a readable range the landing names no secret and ends `needs-manual-apply`. Run
   `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who reads it.

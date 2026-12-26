@@ -179,7 +179,7 @@ MEDIATOR_REASONS = {
         "wake",
         "off",
     },
-    "script.bedroom_fan_set": {"auto", "boost", "off"},
+    "script.bedroom_fan_set": {"auto", "off"},
 }
 
 
@@ -282,8 +282,10 @@ def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
 
 
 # Held sensors that send no alert on purpose; other automations read them. The DECIDED marker on
-# bedroom_threshold_alert's triggers has the reason.
-_HELD_WITHOUT_ALERT = frozenset({"binary_sensor.bedroom_voc_high_held"})
+# bedroom_threshold_alert's triggers has the reasons.
+_HELD_WITHOUT_ALERT = frozenset(
+    {"binary_sensor.bedroom_co2_high_held", "binary_sensor.bedroom_voc_high_held"}
+)
 
 
 def threshold_pairing_errors(config: dict) -> list[str]:

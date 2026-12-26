@@ -786,7 +786,7 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 
 - Check the mains supply. The summary carries the charge and the runtime left.
 - Two triggers raise FSD, and both nodes shut down at the first: `nut_onbatt_shutdown_delay`
-  (`k8s/roles/nut/defaults/main.yml`) of 300 seconds on battery, and a low battery while on
+  (`k8s/roles/nut/defaults/main.yml`) of 480 seconds on battery, and a low battery while on
   battery. The UPS reports a low battery at `battery.charge.low` or `battery.runtime.low`.
   Prometheus and Alertmanager go down with the nodes, so no later page arrives.
 

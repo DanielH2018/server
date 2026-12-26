@@ -40,13 +40,13 @@ def test_the_real_tree_keeps_its_known_opt_ins_and_excludes_the_comment_only_rol
 
 
 def test_the_opt_in_table_counts_its_rows():
-    body = s.render_snapshot_optin({"tdarr": ["tdarr-a", "tdarr-b"], "bazarr": ["b"]})
+    body = s.render_snapshot_optin({"tdarr": ["tdarr-a", "tdarr-b"], "sonarr": ["b"]})
     assert body == (
         "2 k8s roles declare `k8s_autodeploy_snapshot_pvcs` in their defaults.\n"
         "\n"
         "| Role | Claims snapshotted before an apply |\n"
         "|---|---|\n"
-        "| `bazarr` | `b` |\n"
+        "| `sonarr` | `b` |\n"
         "| `tdarr` | `tdarr-a`, `tdarr-b` |\n"
     )
 

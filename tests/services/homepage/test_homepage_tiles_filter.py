@@ -147,7 +147,7 @@ def test_caller_fences_skip_what_a_role_renders_itself():
         {
             "name": "sonarr",
             "port": 8989,
-            "netpol_from": ["bazarr"],
+            "netpol_from": ["prowlarr"],
             "netpol_role_owned": True,
         },
         {"name": "plain", "port": 1},
