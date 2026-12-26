@@ -197,7 +197,8 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["freshrss_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
+        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80. KILL lets root's s6 signal abc:
+        # without it the pod runs out its whole grace, and a host shutdown cuts off its volume.
         "securityContext": workload.hardened_security_context(
             add=[
                 "CHOWN",
@@ -205,6 +206,7 @@ def deployment(ctx: Context) -> Manifest:
                 "SETGID",
                 "FOWNER",
                 "DAC_OVERRIDE",
+                "KILL",
                 "NET_BIND_SERVICE",
             ],
         ),
