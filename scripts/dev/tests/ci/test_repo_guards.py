@@ -55,12 +55,26 @@ def test_the_validator_red_proof_census_runs_before_a_pr_opens():
         "scripts/validate/tests/pins/test_validate_asset_pins.py",
         "scripts/validate/tests/pins/test_validate_cluster_pins.py",
         "scripts/validate/tests/pins/test_validate_k3s_binary_sum.py",
+        "scripts/renderer/tests/bundle/test_renderer_standalone_map.py",
+        "scripts/tests/test_image_leg_paths_cover_test_imports.py",
+        "tests/services/alertmanager/test_alertmanager_routing.py",
     ],
 )
-def test_a_pin_module_that_reads_the_tree_runs_when_the_branch_affects_it(path):
-    """A moved release download turns a census red, and no test beside the workflow does."""
+def test_a_module_that_reads_the_tree_runs_when_the_branch_affects_it(path):
+    """A change elsewhere turns its list or census red, and no test beside that change does."""
     assert (REPO / path).is_file()
     assert repo_guards.affected_guards(Selection([path], False, "")) == (path,)
+
+
+def test_the_render_hook_pattern_tests_run_without_the_modules_render_tests():
+    module = "scripts/validate/tests/renders/test_validate_render_templates.py"
+    kept = repo_guards.affected_guards(Selection([module], False, ""))
+    assert kept == (
+        f"{module}::test_every_path_the_hook_matches_selects_a_family",
+        f"{module}::test_the_hook_matches_every_path_a_family_selects",
+    )
+    for node in kept:
+        assert f"def {node.split('::')[1]}(" in (REPO / module).read_text()
 
 
 def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds_it(
