@@ -12,6 +12,9 @@
 # The run that first finds a failure decides the label. It records the decision in
 # $STATE_DIRECTORY/paged-by, keyed by the boot ID and the unit's InactiveEnterTimestampMonotonic,
 # so later runs copy it for that same failure and decide again for a new one.
+# A failed job may get its second run here, once in 6 hours: an Ubuntu job that a timer starts, or
+# a homelab unit that carries X-HomelabRerun=yes. Neither may name an OnFailure= hook. The failure
+# stays in the verdict until the second run clears it, so a job that fails twice still pages.
 # A systemctl that cannot list the units writes 0. It exits non-zero only when the textfile write
 # fails.
 # Running it by hand is safe and does what the timer does.
@@ -80,8 +83,23 @@ hook_delivered() {
     ((${delivered_at:-0} > ${failed_at:-0}))
 }
 
+# Start the failed unit $1 again, once in 6 hours. $2 is its `systemctl show` output. Without its
+# marker file it starts nothing, or a job that outlasts one check would restart for ever.
+rerun_once() {
+  local marker="${STATE_DIR}/rerun/$1"
+  [[ -z $(prop OnFailure <<<"$2") ]] || return 0
+  if ! grep -qsx 'X-HomelabRerun=yes' "$(prop FragmentPath <<<"$2")"; then
+    [[ $1 != homelab-* && $(prop TriggeredBy <<<"$2") == *.timer* ]] || return 0
+  fi
+  [[ -z $(find "$marker" -mmin -360 2>/dev/null) ]] || return 0
+  mkdir -p "${STATE_DIR}/rerun" && touch "$marker" || return 0
+  echo "starting $1 again after its failure"
+  systemctl start --no-block "$1" || echo "cannot start $1" >&2
+}
+
+STATE_DIR="${STATE_DIRECTORY:-/var/lib/homelab-systemd-units}"
 # One line per failed unit: "<boot ID>:<InactiveEnterTimestampMonotonic> <paged|unpaged> <unit>".
-STATE_FILE="${STATE_DIRECTORY:-/var/lib/homelab-systemd-units}/paged-by"
+STATE_FILE="${STATE_DIR}/paged-by"
 PREVIOUS_STATE=$(cat "$STATE_FILE" 2>/dev/null)
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id)
 STATE=()
@@ -95,7 +113,7 @@ if ((COUNT > 0)); then
     "# TYPE homelab_systemd_unit_failed gauge"
   )
   while IFS= read -r unit; do
-    props=$(systemctl show -p OnFailure -p InactiveEnterTimestampMonotonic "$unit")
+    props=$(systemctl show -p OnFailure -p InactiveEnterTimestampMonotonic -p TriggeredBy -p FragmentPath "$unit")
     failure="${BOOT_ID}:$(prop InactiveEnterTimestampMonotonic <<<"$props")"
     decision=$(F="$failure" U="$unit" awk '$1 == ENVIRON["F"] && $3 == ENVIRON["U"] { print $2; exit }' <<<"$PREVIOUS_STATE")
     if [[ -z $decision ]]; then
@@ -103,6 +121,7 @@ if ((COUNT > 0)); then
       hook_delivered "$props" && decision=paged
     fi
     STATE+=("$failure $decision $unit")
+    rerun_once "$unit" "$props"
     escaped=${unit//\\/\\\\}
     escaped=${escaped//\"/\\\"}
     paged_by=""

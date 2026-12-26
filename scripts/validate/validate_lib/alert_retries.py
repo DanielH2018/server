@@ -5,7 +5,8 @@ its `for:` plus the `group_wait` of the route it posts through outlasts the read
 lasts `READING_S`, and longer when the expression keeps it in a window: `max_over_time(x[1h])`
 holds one sample for an hour. `absent_over_time` and `min_over_time` work the other way, because
 every sample of their window has to be bad, so their windows add nothing. A rule with no `for:` on
-a check's verdict or a failed Job is refused too, because that reading stands until the next run.
+a check's verdict is refused too, because that reading stands until the next run. A failed unit, Job
+or reconcile is one event that stands until something clears it, so no `for:` covers it.
 
 A rule that time does not cover needs a row in one of two tables:
 
@@ -31,9 +32,10 @@ _EXTENDS = re.compile(
     r"\b(?:max_over_time|last_over_time|present_over_time|sum_over_time|count_over_time"
     r"|quantile_over_time|increase|rate|irate|delta|changes|resets)\s*\("
 )
-# A verdict or a failed Job stands until its next run, so the `group_wait` alone proves nothing.
-_STANDS = re.compile(
-    r"\b(?:homelab_check_success|homelab_check_exit_status|kube_job_(?:status_)?failed)\b"
+# A verdict stands until its next run, so the `group_wait` alone proves nothing.
+_VERDICT = re.compile(r"\b(?:homelab_check_success|homelab_check_exit_status)\b")
+_LATCHED = re.compile(
+    r"\b(?:homelab_systemd_unit_failed|homelab_host_reconcile_ok|kube_job_(?:status_)?failed)\b"
 )
 _RANGE = re.compile(r"\[(\w+)(?::\w*)?\]")
 
@@ -48,6 +50,7 @@ CONFIRMED: dict[str, str] = {
     "ClaudeTranscriptScanCouldNotRun": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
     "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
+    "ConfigarrSyncFailed": "The Job runs a second pod, whose success clears the alert inside its `for: 10m`.",
     "ContainerRestartLoop": "Counts more than three restarts.",
     "CrowdSecAppSecVerifyFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
@@ -73,6 +76,7 @@ CONFIRMED: dict[str, str] = {
     "RkhunterScanFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "ScrapeTargetDown": "`for: 10m`; the range only names the service.",
     "ScrapeTargetFlapping": "Counts two outages in 30 minutes.",
+    "SystemdUnitsFailed": "Each job runs twice first (`renderer_lib/host_retries.py`), Ubuntu's through the check itself.",
     "TftAssistantCrawlFailing": "Counts more than one failed hourly crawl.",
     "WarningUnresolved": "Its warning has been firing for 48 hours.",
     "WorkloadLogErrors": "Counts more than 20 lines.",
@@ -86,6 +90,7 @@ SINGLE_READING: dict[str, str] = {
     "DomainRegistrationExpiring": "A date from the registry's record. A failed lookup exports none.",
     "HostFilesystemRemountedReadOnly": "The kernel gave up on a disk, and writes to it are lost until someone acts.",
     "HostOutOfMemoryKill": "The kernel killed a process.",
+    "HostReconcileFailed": "A failed reconcile holds the host's updates until something clears it.",
     "K3sConfigRestartFailed": "A second restart attempt could take the control plane down again.",
     "KubernetesPodSessionOpened": "One session opened in a pod is the event.",
     "KubernetesRbacChangedOutsideFlux": "One change of permissions is the event.",
@@ -132,10 +137,11 @@ def posts_on_one_reading(rule: Mapping, waits: Mapping[str, float]) -> bool:
     """Whether one bad reading can outlast the rule's `for:` and its route's `group_wait`."""
     critical = (rule.get("labels") or {}).get("severity") == "critical"
     held = prom_duration.seconds(str(rule.get("for", "0s"))) or 0
-    if not held and _STANDS.search(str(rule["expr"])):
+    expr = str(rule["expr"])
+    if _LATCHED.search(expr) or (not held and _VERDICT.search(expr)):
         return True
     wait = waits.get("discord" if critical else "discord-warnings", 0)
-    return held + wait <= reading_s(str(rule["expr"]))
+    return held + wait <= reading_s(expr)
 
 
 def retry_problems(

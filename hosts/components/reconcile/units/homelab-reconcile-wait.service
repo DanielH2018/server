@@ -6,6 +6,7 @@ Description=Wait for apt to release the dpkg lock before reconcile starts
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 ExecStart=/usr/lib/homelab/homelab-reconcile --wait-for-apt

@@ -22,9 +22,10 @@ def _render(
     script: str = "true\n",
     schedule: str = "*-*-* 04:00:00",
     severity: str | None = None,
+    timed: bool = True,
     **reasons: dict[str, str],
 ):
-    """daniel-pi's package with one timed job; `severity` lists it as a check too."""
+    """daniel-pi's package with one job; `severity` lists a timed one as a check too."""
     timer = f"OnCalendar={schedule}\n"
     component = {
         "files": [
@@ -32,7 +33,7 @@ def _render(
             {"src": "timer.j2", "dst": f"{UNITS}/homelab-job.timer"},
             {"src": "script", "dst": "/usr/lib/homelab/job"},
         ],
-        "enable": {"homelab-job.timer": "timers.target"},
+        "enable": {"homelab-job.timer": "timers.target"} if timed else {},
         **reasons,
     }
     if severity:
@@ -71,6 +72,11 @@ def _render(
             id="frequent-warning-check",
         ),
         pytest.param(
+            {"unit": "Type=oneshot\nX-HomelabRerun=yes\n", "timed": False},
+            id="untimed-oneshot-the-check-runs-again",
+        ),
+        pytest.param({"unit": "Type=simple\n", "timed": False}, id="daemon"),
+        pytest.param(
             {"unit": ALERT, "one_failure_pages": {JOB: "why"}}, id="named-exception"
         ),
     ],
@@ -98,6 +104,11 @@ def test_a_job_with_a_second_reading_is_clean(hosts, job):
             id="recheck-turned-off",
         ),
         pytest.param({"script": "recheck_if_down() {\n"}, id="definition-only"),
+        pytest.param({"unit": "Type=oneshot\n", "timed": False}, id="untimed-oneshot"),
+        pytest.param(
+            {"unit": "Type=oneshot\nX-HomelabRerun=yes\n"},
+            id="timed-homelab-job-the-check-leaves-alone",
+        ),
     ],
 )
 def test_a_job_that_pages_on_one_failure_is_flagged(hosts, job):

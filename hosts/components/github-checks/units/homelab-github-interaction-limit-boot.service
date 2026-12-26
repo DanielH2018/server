@@ -9,6 +9,7 @@ ConditionPathExists=/var/lib/homelab/check/github-interaction-limit.down
 [Service]
 SyslogLevel=notice
 Type=oneshot
+X-HomelabRerun=yes
 ExecStart=/usr/bin/systemctl start --no-block homelab-github-interaction-limit.service
 
 [Install]

@@ -488,7 +488,8 @@ writes it on every run, so either its textfile never arrived or the timer stoppe
 ### `SystemdUnitsFailed`
 
 A warning. The host's `systemd-units` check found a system unit in the failed state, and the
-alert fires once per failed unit.
+alert fires once per failed unit. For an Ubuntu timer job, or a unit that carries
+`X-HomelabRerun=yes`, the check has already started it a second time, and that run failed too.
 
 - Read `systemctl status <unit>` and `journalctl -u <unit> -b` on the host, and fix the cause.
 - `systemctl reset-failed <unit>`, or a clean run of the unit, clears the state. The next

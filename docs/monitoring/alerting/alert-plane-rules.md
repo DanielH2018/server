@@ -42,7 +42,8 @@ the second reading, and a check in CI refuses a new alert that has none:
 |---|---|---|---|
 | A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
 | A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
-| A host unit that fails | `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
+| A host unit that fails | on daniel-box and daniel-server, `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
+| An Ubuntu job that a timer starts, or a homelab job that no timer starts | the 5-minute `systemd-units` check starts the failed job again, once in 6 hours, and reports it until a run succeeds | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job without `X-HomelabRerun=yes`; an Ubuntu job needs nothing |
 | A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
 | A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
 | A Home Assistant phone alert | a `delay_on` on the template sensor, or a `for:` on the trigger | 30 seconds to 30 minutes | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` |
@@ -154,7 +155,7 @@ a check the host's list leaves out.
 
 `SystemdUnitsFailed` covers the other gap, a unit that fails with no hook or
 verdict of its own: host-maintenance's `systemd-units` check counts every failed system unit
-on each host every 5 minutes (#8219). It fires once per failed unit. A unit whose
+on each host every 5 minutes (#8219), and starts a failed job once more when a repeat is safe. It fires once per failed unit. A unit whose
 `OnFailure=` Discord hook had paged when the check first found it failed carries
 `paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance, the one a `homelab-retry@` hook
 starts, or the unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit
