@@ -389,8 +389,8 @@ def test_read_prints_both_caps_and_the_signing_verdict(capsys):
     )
     assert main(["read"], tools) == 0
     out = capsys.readouterr().out
-    assert "fleet cap=12884901888 current=1" in out
-    assert "plane cap=12884901888 current=1" in out
+    assert "fleet cap=12884901888 held=1" in out
+    assert "plane cap=12884901888 held=1" in out
     assert "signing=ok" in out
 
 

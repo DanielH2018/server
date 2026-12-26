@@ -44,7 +44,7 @@ LOCAL_HOST = LANDING_HOST
 # headroom and health reads, leaving this many launches.
 MAX_BATCHES_PER_REMOTE_HOST = 3
 # Each agent reserves RESERVATION_BYTES of its host, and this limit stacks across runs: a second
-# launch measures a memory.current the first run's agents have not yet grown into. Counted from the
+# launch measures memory the first run's agents have not yet grown into. Counted from the
 # run manifests, less batches whose unit has stopped.
 MAX_LIVE_BATCHES_PER_HOST = 6
 # DECIDED: the operator set both caps at 6 on 2026-11-13 to leave about 8 GiB of RAM free per

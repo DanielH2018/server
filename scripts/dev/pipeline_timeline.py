@@ -65,9 +65,10 @@ The summary also prints the share of the window with N fan-out batches live. A l
 `issue_to_batch` while that share sits at 0 or 1 means the launches, not the slots, are what
 an issue waits on.
 
-Each host keeps its own review records, so a daniel-server batch is joined only when its
-records are passed too. `--pull-reviews daniel-server` copies them with a read-only rsync
-into `<out>/reviews-daniel-server/` and joins that copy. When the pull fails the run warns and
+Each user keeps its own review records on each host. A run always copies the `claude` user's,
+from each host in `fanout_lib.account.AGENT_HOSTS`, with a read-only rsync into
+`<out>/reviews-claude@<host>/`, and joins the copies. The operator's records on another host are
+joined only when `--pull-reviews daniel-server` names it. When a pull fails the run warns and
 joins the copy the last pull left, so a server down for maintenance costs no snapshot.
 
 `waited_h` maps each reason a person had to clear (`lander-surface`, `operator-step`,
@@ -96,6 +97,7 @@ from pathlib import Path
 from deploy_tools.land_lib.outcome import Verdict
 from dev.ci_slot_cost import JobTimes, job_times, read_jobs
 from dev.fanout_lib import operator_waits
+from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
 from dev.fanout_lib.stops import load_stops, stop_lines
@@ -514,8 +516,22 @@ def lander_journal(since: str) -> list[str]:
     return _journal_lines(*(f"--unit={unit}" for unit in LANDER_UNITS), since=since)
 
 
-def pull_reviews(host: str, dest: Path) -> str:
-    """Copy `host`'s review records into `dest` with a read-only rsync; "" or why it failed.
+def pulled_reviews(logins: Iterable[str], out: Path) -> list[Path]:
+    """The copy under `out` of the review records at each of `logins`, pulled again first.
+
+    A failed pull prints a warning, and the copy the last pull left still counts.
+    """
+    copies = []
+    for login in logins:
+        copy = out / f"reviews-{login}"
+        if failed := pull_reviews(login, copy):
+            print(f"warning: {login} reviews not pulled: {failed}", file=_sys.stderr)
+        copies.append(copy)
+    return copies
+
+
+def pull_reviews(login: str, dest: Path) -> str:
+    """Copy the review records at `login` into `dest` with a read-only rsync; "" or why it failed.
 
     One ssh connection a run, because `ufw limit ssh` rejects 6 in 30 seconds. rsync only
     reads the host; `dest` keeps the last good copy when the pull fails.
@@ -524,7 +540,7 @@ def pull_reviews(host: str, dest: Path) -> str:
     cmd = [
         "rsync", "-a", "--include=*.json", "--exclude=*",
         "-e", shlex.join(ssh_command()),
-        f"{host}:{REMOTE_REVIEWS}", f"{dest}/",
+        f"{login}:{REMOTE_REVIEWS}", f"{dest}/",
     ]  # fmt: skip
     try:
         done = subprocess.run(
@@ -614,14 +630,10 @@ def main(argv: list[str] | None = None) -> int:
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
     directories = list(args.review_dir or [REVIEW_DIR])
+    logins = [AGENT.login(host) for host in AGENT_HOSTS]
     if args.pull_reviews:
-        copy = args.out / f"reviews-{args.pull_reviews}"
-        if failed := pull_reviews(args.pull_reviews, copy):
-            print(
-                f"warning: {args.pull_reviews} reviews not pulled: {failed}",
-                file=_sys.stderr,
-            )
-        directories.append(copy)
+        logins.append(args.pull_reviews)
+    directories += pulled_reviews(logins, args.out)
     reviews: dict[int, dict] = {}
     stops: list[dict] = []
     for directory in directories:

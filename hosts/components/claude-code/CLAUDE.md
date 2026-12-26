@@ -430,8 +430,8 @@ git refuses the agent's clone as dubious ownership, and `ubuntu` cannot write to
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
 
 - **Scope:** a daily `scripts/dev/pipeline_timeline.py` run, which appends its rows to
-  `~/.local/state/pipeline-timeline/<UTC date>.jsonl` and copies daniel-server's review records with a
-  read-only `rsync`. It changes no repository, cluster or GitHub state.
+  `~/.local/state/pipeline-timeline/<UTC date>.jsonl` and copies daniel-server's and the `claude`
+  user's review records with a read-only `rsync`. It changes no repository, cluster or GitHub state.
 - **Mode:** `claude_code_pipeline_timeline_enabled`. False keeps the snapshots.
 - **Authoritative sources:** GitHub, the review records, the landing ledger and the lander's journal.
 - **Abort valves:** the unit's start timeout. A failed pull joins the last copy, and a failed `gh` read

@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from pathlib import Path
 
 from lib import host_modules
 from ci_verdict import WorkflowRun
@@ -15,6 +16,7 @@ from dev.pipeline_timeline import (
     parse_holds,
     parse_landings,
     pull_reviews,
+    pulled_reviews,
     rates,
     reverts,
     summarize,
@@ -356,6 +358,31 @@ def test_pull_reviews_reads_the_host_into_a_local_directory(tmp_path, monkeypatc
     assert not any(
         a.startswith("--delete") or a == "--remove-source-files" for a in seen[0]
     )
+
+
+def test_a_batch_the_agent_user_ran_joins_its_pr_from_the_last_good_copy(
+    tmp_path, monkeypatch, capsys
+):
+    record = {
+        "pr": "https://github.com/DanielH2018/server/pull/13638",
+        "durations": {"implement": 600},
+    }
+
+    def fake_run(cmd, **_):
+        if cmd[-2].startswith("daniel-server:"):
+            return subprocess.CompletedProcess(cmd, 23, "", "rsync: refused\n")
+        Path(cmd[-1], "13634-20261226T141722Z.json").write_text(json.dumps(record))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    stale = tmp_path / "reviews-daniel-server"
+    stale.mkdir()
+
+    copies = pulled_reviews(["daniel-server", "claude@daniel-box"], tmp_path)
+
+    assert copies == [stale, tmp_path / "reviews-claude@daniel-box"]
+    assert load_reviews(copies[1])[13638]["issue"] == 13634
+    assert "daniel-server reviews not pulled: exit 23" in capsys.readouterr().err
 
 
 def test_the_lander_journal_reads_the_packaged_unit_and_its_ansible_era_name(
