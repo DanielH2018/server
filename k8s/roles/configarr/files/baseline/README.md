@@ -13,4 +13,4 @@ Sonarr's DB (on its Longhorn PVC, backed up to B2); these files are their git re
   bespoke `Anime Profile N_N_N` tier scheme that selects releases.
 
 Refresh with the command in the role `CLAUDE.md`. The only scores Configarr enforces are the
-four local CFs in `templates/config/config.yml.j2`; the role `CLAUDE.md` lists them.
+local CFs in `templates/config/config.yml.j2`; the role `CLAUDE.md` lists them.

@@ -285,7 +285,7 @@ stays on one line, so a narrow cell widens rather than break it at a hyphen
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
-three polls have missed, because a stalled poll otherwise looks like a quiet queue. The strip
+three refreshes at the page's rate (*Usage count*) have missed, because a stalled poll otherwise looks like a quiet queue. The strip
 makes no read of its own: it draws from the bodies the queue and *Changes* polls returned
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
 It reads `queue not read` when the landing read fails, in red, and when it lags, in yellow
@@ -625,7 +625,7 @@ selection:
   direction
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean`).
 - The page keeps the selection in `localStorage` under `deploy-ui:changes` and applies it at
-  every render, so it survives the 10 s poll and a reload. A saved stage the server does not
+  every render, so it survives a refresh and a reload. A saved stage the server does not
   send is ignored, and a malformed saved value falls back to the default
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged`).
 - A line above the table says how many rows are shown of how many. While any filter or sort
@@ -736,8 +736,14 @@ A client that closes the connection mid-response adds a line,
 other than `request`, so the count below does not see the request twice
 (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_client_closing_mid_response_logs_one_line_no_traceback_is_flagged`).
 
-The page polls each panel every 10 seconds, an open game console polls too, and an open
-landing viewer polls `/api/log` every 2 seconds (`hosts/components/deploy-ui/files/deploy_ui.html`).
+While a landing runs or waits, the page polls each panel every 10 seconds, an open game
+console polls too, and an open landing viewer polls `/api/log` every 2 seconds. With no
+landing, all of them ask once a minute, so a landing can show up to a minute late (operator
+ruling). An unread queue keeps the faster rate, and a write refreshes at once
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_polling.py::test_an_idle_page_asks_once_a_minute_and_a_busy_one_every_tick_is_clean`).
+A request that Authelia answers with a redirect or a 401 reloads the page into the sign-in page
+once. An outage does neither, so the page stays
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_polling.py::test_a_signed_out_page_goes_to_sign_in_once_is_clean`).
 Those polls show a tab was open, not that anyone used it, so they write no line. Count page
 loads and writes:
 

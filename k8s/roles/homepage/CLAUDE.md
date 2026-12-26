@@ -40,6 +40,10 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   public name goes in the script's `PUBLIC_ONLY`. Quicklaunch opens the configured `href`, so
   its links stay public. ENFORCED by
   `tests/services/homepage/test_homepage_prefers_lan_links.py`.
+- **`custom.js` sends a signed-out tab to the sign-in page once.** A failed request prompts a
+  probe of `/api/healthcheck`, and only Authelia's redirect or 401 to that probe counts. A
+  widget's own 401 and an outage leave the page alone. ENFORCED by
+  `tests/services/homepage/test_homepage_signs_in_once.py`.
 - `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
   `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 

@@ -102,12 +102,17 @@ VALUES = rows(
             (
                 "docs/deploy/landing/deploy-page.md",
                 r"polls each panel every (\d+) seconds",
-                match(r"setInterval\(refresh,(\d+)\)", per(1000)),
+                match(r"\bBUSY_S=(\d+)"),
             ),
             (
                 "docs/deploy/landing/deploy-page.md",
                 r"`/api/log` every (\d+) seconds",
-                match(r"setInterval\(pollLog,(\d+)\)", per(1000)),
+                match(r"pollLog\(\);\},(\d+)\)", per(1000)),
+            ),
+            (
+                "docs/deploy/landing/deploy-page.md",
+                r"all of them ask once (a minute)",
+                match(r"\bIDLE_S=(\d+)", phrase({"60": "a minute"})),
             ),
         ],
         "scripts/lib/exit_codes.py": [

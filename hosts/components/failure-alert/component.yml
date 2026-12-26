@@ -9,7 +9,15 @@
 #
 # The alert needs a curl newer than 8.5. The unit passes the time and the webhook as
 # `--variable 'name@file'`, and curl 8.5.0 exits 26 on reading them, so the alert sends nothing.
+#
+# By default a page pings nobody, so a channel set to notify on mentions alone stays quiet. A job
+# with a `mention.conf` entry below pages with `@everyone`: a failed builder or signer stops host
+# packages reaching the hosts, and a failed window-end dispatch leaves the window's commits
+# unpromoted.
 credentials:
   - discord_alert_webhook
 files:
   - {src: units/homelab-alert@.service, dst: /usr/lib/systemd/system/homelab-alert@.service}
+  - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-builder.service.service.d/50-homelab-mention.conf"}
+  - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-repo-sign.service.service.d/50-homelab-mention.conf"}
+  - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-promote-window-end.service.service.d/50-homelab-mention.conf"}

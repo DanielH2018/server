@@ -29,11 +29,15 @@ const vm = require("vm");
 const el = new Proxy({}, {get: (t, k) => k in t ? t[k] : () => {}, set: (t, k, v) => (t[k] = v, true)});
 globalThis.document = {getElementById: () => el, addEventListener: () => {}};
 globalThis.window = {addEventListener: () => {}};
-globalThis.location = {hash: "", pathname: "/"};
+globalThis.reloads = 0;
+globalThis.location = {hash: "", pathname: "/", reload: () => reloads++};
+const marks = new Map();
+globalThis.sessionStorage = {getItem: k => marks.get(k) ?? null, setItem: (k, v) => marks.set(k, v), removeItem: k => marks.delete(k)};
 globalThis.history = {replaceState: () => {}};
 globalThis.localStorage = {getItem: () => null, setItem: () => {}};
 globalThis.fetch = () => new Promise(() => {});
-globalThis.setInterval = () => 0;
+globalThis.timers = {};
+globalThis.setInterval = (f, ms) => { timers[ms] = f; };
 vm.runInThisContext(process.argv[1]);
 Promise.resolve(vm.runInThisContext(process.argv[2])).then(v => process.stdout.write(JSON.stringify(v)));
 """
