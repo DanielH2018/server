@@ -79,8 +79,6 @@ services:
   - file.read_file
   - frontend.reload_themes
   - frontend.set_theme
-  - google_assistant.reload
-  - google_assistant.request_sync
   - group.reload
   - group.remove
   - group.set

@@ -545,7 +545,7 @@ groups:
       # below stay silent through `unless`.
       # DECIDED: every UPS arm reads nut-exporter alone. Home Assistant's re-export reads the same
       # upsd, so it would cover only a dead nut-exporter, which `ScrapeTargetDown{job="nut"}` pages.
-      # DECIDED: `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (300s on
+      # DECIDED: `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (480s on
       # battery) powers off both nodes, and Prometheus and Alertmanager with them.
       - alert: UPSOnBattery
         expr: |

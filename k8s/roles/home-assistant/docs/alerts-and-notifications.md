@@ -6,9 +6,9 @@ that reports rather than actuates.
 
 - **Threshold alerts — unified engine (since 2026-06-18).** `thresholds.yaml` defines the
   built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst)
-  stops an alert from bouncing. All but VOC high feed ONE automation `bedroom_threshold_alert`
-  (files/automations/alerts.yaml) in **categories** — air quality (CO2/PM2.5/NOx, `upper`),
-  **air quality SEVERE** (the same 3 and VOC at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
+  stops an alert from bouncing. All but CO2 high and VOC high feed ONE automation `bedroom_threshold_alert`
+  (files/automations/alerts.yaml) in **categories** — air quality (PM2.5/NOx, `upper`),
+  **air quality SEVERE** (the same 2, CO2 and VOC at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
   T1 and window sensor at 30%, `lower`), humidity (high `upper` + low `lower`), temperature, outdoor
   air, and `watch`. The `watch` category alerts when `sensor.pixel_watch_3_next_alarm` has held a
   past time for over 36 h, the sign that the watch stopped reporting while its entities stay
@@ -36,13 +36,14 @@ that reports rather than actuates.
   **Adding a metric** = one threshold sensor + its `_held` sensor + that sensor in its category's two trigger lists; a **new
   category** = two trigger blocks + one `cfg` entry. Thresholds (incl. the severe cutoffs CO2 2000 /
   PM2.5 100 / VOC 400 / NOx 200) are starting points — tune in the ~2026-06-25 pass.
-- **Moderate VOC sends no alert** (operator, 2026-12-24). `binary_sensor.bedroom_voc_high_held` starts
-  the air purifier and counts as stale air for the "Open a window?" advice, and it is in neither of the
+- **Moderate CO2 and moderate VOC send no alert** (operator, VOC on 2026-12-24 and CO2 on 2026-12-25).
+  `binary_sensor.bedroom_co2_high_held` and `binary_sensor.bedroom_voc_high_held` count as stale air for
+  the "Open a window?" advice. Both are in neither of the
   alert's moderate trigger lists. `scripts/home_assistant/ha_state_checks.py:_HELD_WITHOUT_ALERT`
-  exempts it from the check that every held sensor is wired in.
-    - **Severe VOC alerts, and sends its own all-clear.** The text is "no longer severe", because the
-      index can still be high then. CO2, PM2.5 and NOx send no all-clear for the severe tier, because
-      their moderate alert sends one when the reading is back to normal.
+  exempts them from the check that every held sensor is wired in.
+    - **Severe CO2 and severe VOC alert, and send their own all-clear.** The text is "no longer severe",
+      because the reading can still be high then. PM2.5 and NOx send no all-clear for the severe tier,
+      because their moderate alert sends one when the reading is back to normal.
 - **Notification routing — `script.bedroom_notify` (since 2026-06-18).** The single cross-cutting
   layer EVERY bedroom alert calls (threshold engine, sensor-offline, away). Fields:
   `title, message, tag, watch, pierce` (last two default false), plus `alert_class`, which the
@@ -84,29 +85,22 @@ that reports rather than actuates.
       never waits pushes, like its alert did.
     - **On arrival** (`automation.bedroom_flush_held_notifications`, `person.daniel` to `home`)
       the held alerts go to the phone as one "While you were out (N)" digest, one
-      `• title: message` line each. The digest carries no action buttons. The automation fires
+      `• title: message` line each. The automation fires
       `flushed` only after the push succeeds, so a failed push leaves the alerts held for the
       next arrival. Arriving with nothing held is silent.
     - **An alert pushed while away also leaves a note in the HA panel**, keyed by its tag, and
       its recovery dismisses the note.
-    - **To exercise the store and the flush**, run the `held` scenario from the dashboard's
-      test card. It parks one test alert and runs the flush, so the phone gets one digest.
+    - **To exercise the store and the flush**, fire a `bedroom_held_alert` event from Developer Tools
+      → Events with `action: hold`, a `tag`, a `title` and a `message`. Then run
+      `automation.bedroom_flush_held_notifications` with its conditions, so the phone gets one digest
+      and `sensor.bedroom_held_alerts` ends at 0.
     - **HISTORY —** from 2026-06-19 to 2026-11-20 the hold parked alerts as persistent
       notifications and the flush counted `states.persistent_notification`. Home Assistant
       dropped that state domain in release 2023.6, so the flush never ran and no held alert
       reached the phone, UPS on battery included (#9598). The `critical_away` flag of that
       design is replaced by `alert_class`.
-- **Actionable notifications (since 2026-06-18).** `bedroom_notify` takes an optional `actions` list
-  (`[{action, title}]`, phone-only) → the companion app renders buttons; taps fire
-  `mobile_app_notification_action`, dispatched by `automation.bedroom_notification_action` on the
-  namespaced `BEDROOM_*` action id. Wired buttons: air-quality bad → **Boost fan**
-  (`BEDROOM_BOOST_FAN`: fan_manual on + 100% — persists until button-4/morning reset; moves air,
-  doesn't lower CO2); away "Left on" → **Turn back on** (`BEDROOM_AWAY_TURN_ON`: apply_natural +
-  apply_fan, ignores home-gates — undo a false-away); and a nightly **bedtime prompt**
-  (`automation.bedroom_bedtime_prompt`, alarm-anchored: fires at `sensor.bedroom_winddown_start` =
-  next morning alarm − 9h, with a 20:00 fallback on a night with no wind-down of its own; gated: present + not in sleep mode +
-  home) → **Start now** (`BEDROOM_START_BEDTIME` → `script.bedroom_bedtime`). Add a button = pass `actions` to
-  `bedroom_notify` + a case in the dispatcher.
+- **A message has no buttons** (operator, 2026-12-25). `bedroom_notify` takes no `actions`, and nothing
+  listens for a tap on one.
 - **Update-available digest (since 2026-06-18).** `automation.update_available_digest` (homelab-wide,
   no `bedroom_` prefix) — Sunday 10:00, notifies a digest of any `update.*` entity that is `on`
   (Zigbee/sensor firmware + Marketplace integrations — the gap Renovate doesn't cover; LSIO container HA has
@@ -145,15 +139,27 @@ that reports rather than actuates.
   add `sensor.ups_energy` directly as **Grid consumption**; if a whole-home meter is ever added, put
   THAT on grid and demote the UPS to an individual device.
 - **Unexpected-occupancy tripwire (since 2026-06-18).** `automation.bedroom_unexpected_occupancy` —
-  `binary_sensor.bedroom_presence_held` turns on, 30 s after the FP300 first sees someone, while
-  `person.daniel` is away (not home/unknown/unavailable)
-  **and** has been away >5 min → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
-  Edge-triggered so a GPS glitch while you're physically present can't fire it (presence already on);
-  the held sensor keeps its state through an FP300 outage, so a presence that began during one alarms
-  30 s after the FP300 returns. The >5-min guard filters brief away-glitches. It also keeps the alert
-  quiet for 5 min after a Home Assistant start, because a restart can restore an "away" up to 15 min
-  old and would raise the alarm on someone who just came home; the fan is off while away (no airflow false-positive).
-  Pure logic over two trusted sensors — pairs with the home/away work.
+  the bedroom has been occupied for 5 minutes while `person.daniel` is away (not
+  home/unknown/unavailable) → a security alert via `bedroom_notify` (`watch: true, pierce: true`).
+  The operator chose the 5-minute wait on 2026-12-25: wait, then check again before alerting. Three
+  template sensors in `files/templates.yaml` hold the logic, and the automation triggers on the last.
+    - **`binary_sensor.bedroom_presence_held`** turns on 30 s after the FP300 first sees someone. It keeps
+      its state through an FP300 outage, so a presence that began during one counts from the FP300's return.
+    - **`binary_sensor.bedroom_presence_while_away`** turns on when that presence begins with the phone
+      already away for over 5 min (the `presence_while_away` macro). So neither a brief away-glitch nor a
+      glitch while you are in the room can start it. It turns off when the room empties or the phone comes
+      home.
+    - **`binary_sensor.bedroom_occupied_while_away`** turns on once the one before it has been on for
+      5 minutes (`delay_on`).
+    - **A phone that comes home, or a room that empties, during the wait sends nothing.** If someone comes
+      back into the room, the wait starts over. The FP300 holds a presence for 60 s after it loses someone
+      (`absence_delay_timer`), so a shorter flicker never reaches Home Assistant.
+    - **A Home Assistant restart during the wait starts the 5 minutes again**, because Home Assistant
+      restores the second sensor and the third evaluates at every start. A restart after the alert does not
+      send it again.
+    - **A presence first seen in the 5 minutes after a start sends nothing.** A restart can restore an
+      "away" up to 15 min old and would raise the alarm on someone who just came home.
+    - The fan is off while away, so its airflow does not hold the FP300 on.
 - **Sensor-offline alerts (since 2026-06-18).** `bedroom_sensor_offline_alert` (files/automations/alerts.yaml,
   a structural twin of the threshold engine) fires when a
   bedroom-automation dependency goes `unavailable` for 5 min, with a coalescing-tag recovery notice.

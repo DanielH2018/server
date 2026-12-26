@@ -10,18 +10,14 @@ import yaml
 
 from bedroom.promises.book import (
     pushed,
-    HOUR,
     MINUTE,
     Finding,
-    alarm_ahead,
-    away,
     believed,
     forgotten,
     later,
     rule,
-    sensed,
 )
-from bedroom.room import AIR, CONTACT, NEXT_ALARM, source
+from bedroom.room import AIR, CONTACT, source
 from bedroom.trace import Span, Trace, overlap, without
 
 FILES = Path(__file__).resolve().parents[3] / "files"
@@ -72,7 +68,8 @@ def _limits() -> tuple[Limit, ...]:
     )
 
 
-HOLD = 5 * MINUTE  # the longest `delay_on` in templates.yaml
+HOLD = 5 * MINUTE  # the longest `delay_on` of a `_held` sensor in templates.yaml
+SILENT = ("binary_sensor.bedroom_co2_high", "binary_sensor.bedroom_voc_high")
 
 
 def _episodes(trace: Trace, limit: Limit) -> list[Span]:
@@ -102,8 +99,8 @@ def a_crossed_limit_always_alerts(trace: Trace) -> Iterator[Finding]:
     for limit in _limits():
         if "overdue" in limit.reading:
             continue
-        # docs/alerts-and-notifications.md: moderate VOC sends no alert.
-        if limit.id == "binary_sensor.bedroom_voc_high":
+        # docs/alerts-and-notifications.md: moderate CO2 and moderate VOC send no alert.
+        if limit.id in SILENT:
             continue
         severe = next(
             (x for x in _limits() if x.id == limit.id.replace("_high", "_severe")),
@@ -236,39 +233,6 @@ def a_window_message_names_the_right_cause(trace: Trace) -> Iterator[Finding]:
             yield at, f"advised for stale air with CO2 at {co2:.0f} ppm"
         if tag == "window_close_advice" and "PM2.5" in push["message"] and pm <= 25:
             yield at, f"blamed PM2.5 at {pm:.0f}"
-
-
-@rule("bedroom_bedtime_prompt's description; #12962")
-def the_bedtime_prompt_comes(trace: Trace) -> Iterator[Finding]:
-    """Someone up in the bedroom at wind-down time is asked about bedtime once that evening."""
-    for eight in trace.at_clock(20):
-        ahead = alarm_ahead(trace, eight)
-        wind_down = (
-            ahead - 9 * HOUR if ahead and 3 <= trace.clock(ahead).hour < 11 else None
-        )
-        # A late alarm's wind-down falls after midnight and is still tonight's.
-        tonight = wind_down and wind_down < eight + 12 * HOUR
-        due = wind_down if wind_down and tonight else eight
-        around = Span(due - 2 * MINUTE, due + 2 * MINUTE)
-        moved = any(
-            around.start < at < around.end
-            for at, _ in trace.entries("reading", entity=NEXT_ALARM)
-        )
-        if moved or not trace.start < due < trace.end - 3 * MINUTE:
-            continue
-        blocked = [
-            *believed(trace, "input_boolean.bedroom_sleep_mode", "on"),
-            *away(trace),
-            *later(trace.down(), MINUTE),
-            *trace.fault("offline:internet", "watch-frozen"),
-        ]
-        there = any(
-            s.start < around.start and s.end > around.end for s in sensed(trace)
-        )
-        if not there or overlap([around], blocked):
-            continue
-        if not pushed(trace, "bedtime_prompt", trace.start, due + MINUTE):
-            yield due, "nobody was asked about bedtime"
 
 
 @rule("bedroom_notify's description")

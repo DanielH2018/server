@@ -211,8 +211,8 @@ def test_is_record_reads_only_the_exact_marker():
 
 def test_the_live_registry_marks_exactly_the_three_record_keys():
     """Keys a rotation can find inert: authelia derives its hash from the live
-    Secret and prefers it, the tree only reads bazarr_api_key (monitor-bridge
-    and the bazarr providers check) and never writes it to Bazarr, and nothing
+    Secret and prefers it, only monitor-bridge reads bazarr_api_key and nothing
+    writes it to Bazarr, and nothing
     in the tree reads promote_token (the GitHub repository secret holds the
     credential)."""
     # fact: k8s/roles/flux/CLAUDE.md#`PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently

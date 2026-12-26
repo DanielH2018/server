@@ -75,6 +75,26 @@ def test_on_or_held_keeps_its_state_only_without_a_reading(state, held, on):
 
 
 @pytest.mark.parametrize(
+    ("present", "person", "away_s", "held", "counts"),
+    [
+        (True, "not_home", 301, False, True),
+        (True, "not_home", 300, False, False),
+        (True, "not_home", -60, False, False),
+        (True, "Work", -60, True, True),
+        (False, "not_home", 301, True, False),
+        (True, "home", 301, True, False),
+        (True, "unknown", 301, True, False),
+        (True, "unavailable", 301, True, False),
+    ],
+)
+def test_presence_while_away_counts_one_that_began_after_five_minutes_away(
+    present, person, away_s, held, counts
+):
+    macro = render_macro(DIAG, "presence_while_away", present, person, away_s, held)
+    assert macro == str(counts)
+
+
+@pytest.mark.parametrize(
     ("crossed", "value", "held", "due"),
     [
         (True, 1101, False, True),

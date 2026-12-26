@@ -22,11 +22,10 @@ VOCABULARY = {
     "wake": "the person wakes",
     "alarms": "the watch's alarms, in minutes from the day's start",
     "dial": "a Tap Dial action, by hand; a second argument repeats it",
-    "voice": "a voice command for the lights: on, off or a percentage",
-    "scene": "a voice command for a scene",
+    "voice": "a command for the lights from the app or by voice: on, off or a percentage",
+    "scene": "a scene picked in the app",
     "fan_remote": "the fan's own remote sets a level; 0 is off",
     "fan_app": "the dashboard sets the fan to a percentage",
-    "tap": "a tap on a notification's button",
     "window": "the window opens or closes: open or shut",
     "bedtime_mode": "the watch's Bedtime mode: on or off",
     "dnd": "the watch's Do Not Disturb: off, priority_only",
@@ -36,7 +35,7 @@ VOCABULARY = {
     "fault": "a fault starts: its name and how many minutes it lasts",
     "restart": "Home Assistant goes down: clean or kill, and for how many minutes",
 }
-BY_HAND = frozenset({"dial", "voice", "scene", "fan_remote", "fan_app", "tap"})
+BY_HAND = frozenset({"dial", "voice", "scene", "fan_remote", "fan_app"})
 FAULTS = {
     "lost-reply:<bulb>": "the bulb obeys, and Zigbee2MQTT never hears so",
     "lost-command:<bulb>": "the bulb never hears the command",
