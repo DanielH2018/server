@@ -58,9 +58,13 @@ to its web UI and to Subsonic clients.
 - **Each user turns on scrobbling in the UI:** Personal settings, ListenBrainz, then paste the
   user token from listenbrainz.org/settings. Nothing about it is in git.
 - **It stays in `BORN_FENCED_ROLES`** (`tests/k8s/edge/test_netpol_baseline_labels.py`).
-  Traefik and Prometheus are its only callers, and the baseline admits both. Its calls to
-  ListenBrainz and Deezer are egress, which the baseline does not fence
-  (`docs/adr/background/networkpolicy-default-deny.md`).
+  Traefik and Prometheus are its only callers, and the baseline admits both.
+- **The pod reaches the internet and DNS, and no private address**, through the
+  `navidrome-egress` policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  Everything it dials is on the internet: ListenBrainz, Deezer and the login page's background
+  images. A plugin or setting that dials a private address needs an entry in the policy's
+  `to_apps` (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
   and the `navidrome` scrape job reads it. The route keeps `/metrics` behind
   Authelia, because only `/rest/` bypasses it.

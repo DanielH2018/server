@@ -105,12 +105,13 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["prowlarr_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set.
+        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
+        # runs out its whole grace, and a host shutdown cuts off its volume.
         #
         # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
         # the image's uid 911 and the init re-owns /config to it.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Kept for TZ; on a read-only root the init ignores PUID and PGID.

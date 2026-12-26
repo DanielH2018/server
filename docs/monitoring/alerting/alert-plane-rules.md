@@ -184,7 +184,8 @@ No other rule may name a check that is on the list, apart from the check's own `
 `CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
 
 - `systemd-units`: `SystemdUnitsFailed` fires once per failed unit and holds 10 minutes.
-- `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem.
+- `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
+  `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
 - `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
 - `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
