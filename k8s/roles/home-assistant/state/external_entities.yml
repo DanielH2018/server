@@ -56,6 +56,7 @@ entities:
   - light.0x001788010ff46108
   - light.0x001788010ff47ed0
   - light.0x001788010ff4ac53
+  - light.bedroom_bulbs
   - light.bedroom_lights
   - notify.pixel_9_pro
   - notify.pixel_watch_3

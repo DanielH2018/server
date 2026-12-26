@@ -15,6 +15,7 @@ import yaml
 from home_sim import FILES, as_timestamp, passes, run_steps
 
 GROUP = "light.bedroom_lights"
+BULB_GROUP = "light.bedroom_bulbs"
 AL = "switch.bedroom_adaptive_lighting_bedroom"
 RIGHT = "light.0x001788010ff4ac53"
 LAMP = "light.0x001788010ff46108"
@@ -64,7 +65,7 @@ class FakeHome:
         }
         self.attributes: dict[tuple[str, str], Any] = {
             (AL, "color_temp_kelvin"): 2700,
-            (AL, "manual_control_color"): [RIGHT, LAMP, LEFT],
+            (AL, "manual_control_color"): [BULB_GROUP],
         }
         self.bulbs: dict[str, tuple[str, dict]] = {
             bulb: OFF for bulb in (RIGHT, LAMP, LEFT)
@@ -76,6 +77,9 @@ class FakeHome:
         self.calls: list[tuple[str, dict]] = []
         self.started: list[str] = []
         self.lost_replies: dict[str, int] = {}
+        # How many commands each bulb is still to miss, and what a bulb that missed one really shows.
+        self.missed: dict[str, int] = {}
+        self.really: dict[str, tuple[str, dict]] = {}
         self.on_light_command: Callable[[SimpleNamespace], object] = lambda event: None
         self.on_sleep: Callable[[], None] = lambda: None
         self.scripts: dict[str, dict] = {}
@@ -132,6 +136,9 @@ class FakeHome:
             self.states[data["entity_id"]] = "off"
         elif domain == "light":
             self.light_command(name, data)
+        elif service == "mqtt.publish":
+            bulb = f"light.{data['topic'].split('/')[1]}"
+            self.bulbs[bulb] = self.really.pop(bulb, self.bulbs[bulb])
         elif domain in ("input_boolean", "switch"):
             ids = data["entity_id"]
             for entity_id in [ids] if isinstance(ids, str) else ids:
@@ -175,7 +182,7 @@ class FakeHome:
         self.light_command("turn_on", {"entity_id": GROUP, **shown})
 
     def light_command(self, name: str, data: dict, user_id: str | None = None) -> None:
-        """Send one light command; HA's group forwards its own to the three bulbs as a second call."""
+        """Send one light command; HA's group forwards its own to Zigbee2MQTT's group as a second call."""
         ids = data["entity_id"]
         ids = [ids] if isinstance(ids, str) else list(ids)
         self.on_light_command(
@@ -189,10 +196,15 @@ class FakeHome:
             )
         )
         if GROUP in ids:
-            self.light_command(name, {**data, "entity_id": list(self.bulbs)}, user_id)
+            self.light_command(name, {**data, "entity_id": BULB_GROUP}, user_id)
             return
         self.changed[GROUP] = self.now
-        for bulb in ids:
+        for bulb in self.bulbs if BULB_GROUP in ids else ids:
+            if self.missed.get(bulb):
+                self.missed[bulb] -= 1
+                self.really.setdefault(bulb, self.bulbs[bulb])
+            else:
+                self.really.pop(bulb, None)
             shown = {k: v for k, v in data.items() if k != "entity_id"}
             if "brightness_step_pct" in shown:
                 was = _percent(self.bulbs[bulb][1])
@@ -209,7 +221,9 @@ class FakeHome:
                 self.bulbs[bulb] = ("on", {**kept, **shown})
 
     def _state(self, entity_id: str) -> str:
-        if entity_id == GROUP:
+        if entity_id in (GROUP, BULB_GROUP):
+            if {state for state, _ in self.bulbs.values()} == {"unavailable"}:
+                return "unavailable"
             return "on" if self.lit() else "off"
         if entity_id in self.bulbs:
             return self.bulbs[entity_id][0]
@@ -229,10 +243,11 @@ class FakeHome:
         states = States()
 
         def state_attr(entity_id: str, name: str):
-            if (entity_id, name) == (GROUP, "entity_id"):
+            if name == "entity_id" and entity_id in (GROUP, BULB_GROUP):
                 # HA drops the members from a group that is unavailable.
-                known = {state for state, _ in self.bulbs.values()} != {"unavailable"}
-                return list(self.bulbs) if known else None
+                if states(entity_id) == "unavailable":
+                    return None
+                return [BULB_GROUP] if entity_id == GROUP else list(self.bulbs)
             if entity_id == GROUP and name == "brightness" and self.lit():
                 shown = [_percent(self.bulbs[bulb][1]) for bulb in self.lit()]
                 return round(sum(shown) / len(shown) * 2.55)
@@ -246,7 +261,9 @@ class FakeHome:
             "is_state": lambda entity_id, state: states(entity_id) == state,
             "expand": lambda ids: [
                 SimpleNamespace(
-                    entity_id=i, state=self.bulbs[i][0], attributes=self.bulbs[i][1]
+                    entity_id=i,
+                    state=states(i),
+                    attributes=self.bulbs[i][1] if i in self.bulbs else {},
                 )
                 for i in ids or []
             ],

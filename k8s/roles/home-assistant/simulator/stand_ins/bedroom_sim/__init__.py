@@ -25,7 +25,17 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.helpers.restore_state import RestoreEntity
-from bedroom.room import BULBS, FAN, PLUG, UNITS, WEATHER, ZIGBEE, Room, source
+from bedroom.room import (
+    BULB_GROUP,
+    BULBS,
+    FAN,
+    PLUG,
+    UNITS,
+    WEATHER,
+    ZIGBEE,
+    Room,
+    source,
+)
 
 DOMAIN = "bedroom_sim"
 _LOGGER = logging.getLogger(__name__)
@@ -62,6 +72,7 @@ class Devices:
         made: list[Any] = []
         if domain == "light":
             made = [BulbEntity(self, entity) for entity in BULBS]
+            made.append(BulbGroupEntity(self, BULB_GROUP))
         elif domain == "fan":
             made = [FanDevice(self, FAN)]
         elif domain == "switch":
@@ -229,11 +240,23 @@ class BulbEntity(Device, LightEntity):
         ):
             if key in kwargs:
                 command[key] = kwargs[key]
-        self.room.command_bulb(self.entity_id, command)
+        self.send(command)
 
     async def async_turn_off(self, **_: object) -> None:
         """Publish the command and return, as the MQTT light does."""
-        self.room.command_bulb(self.entity_id, {"state": "OFF"})
+        self.send({"state": "OFF"})
+
+    def send(self, command: dict[str, Any]) -> None:
+        self.room.command_bulb(self.entity_id, command)
+
+
+class BulbGroupEntity(BulbEntity):
+    """Zigbee2MQTT's group of the three bulbs: one command for all of them."""
+
+    _attr_extra_state_attributes: ClassVar[dict[str, Any]] = {"entity_id": list(BULBS)}
+
+    def send(self, command: dict[str, Any]) -> None:
+        self.room.command_group(command)
 
 
 class FanDevice(Device, FanEntity):

@@ -1,7 +1,6 @@
 """Lights that a script or a hand set keep their level through a Home Assistant restart.
 
-Adaptive Lighting forgets which lights it was paused for when HA stops, and adapts every lit bulb as
-it loads. `Home.restart` models that load, the unclean stop that loses helper states HA has not
+Adaptive Lighting forgets that it was paused when HA stops, and adapts the lit bulbs as it loads. `Home.restart` models that load, the unclean stop that loses helper states HA has not
 saved, and bulbs that report over MQTT only after HA has started. `Home.reload_al` models a reload of
 the integration alone, where AL keeps its own pause list.
 """
@@ -10,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 import yaml
-from fake_home import AL, LAMP, LEFT, OFF, RIGHT, FakeHome, automation
+from fake_home import AL, BULB_GROUP, OFF, FakeHome, automation
 from home_sim import FILES
 
 NOON = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
@@ -43,9 +42,9 @@ class Home(FakeHome):
     def paused(self) -> list[str]:
         return self.attributes[(AL, "manual_control")]
 
-    def pause(self, bulbs: list[str], was: str = "on") -> None:
-        changed = self.attributes.get((AL, "manual_control")) != bulbs
-        self.attributes[(AL, "manual_control")] = bulbs
+    def pause(self, lights: list[str], was: str = "on") -> None:
+        changed = self.attributes.get((AL, "manual_control")) != lights
+        self.attributes[(AL, "manual_control")] = lights
         if changed:
             self._fire_pause_changed(was, now="on")
 
@@ -61,13 +60,12 @@ class Home(FakeHome):
 
     def adapt(self) -> None:
         """AL's interval pass, and the forced one it runs as it loads or its settings change."""
-        for bulb in self.lit():
-            if bulb not in self.paused:
-                self.bulbs[bulb] = ("on", {"brightness_pct": AL_LEVEL})
+        if self.lit() and self.paused != [BULB_GROUP]:
+            self.light(brightness_pct=AL_LEVEL)
 
     def script_sets(self, level: int) -> None:
         self.light(brightness_pct=level)
-        self.pause(list(self.bulbs))
+        self.pause([BULB_GROUP])
 
     def al_takes_over(self) -> None:
         self.pause([])
@@ -78,8 +76,7 @@ class Home(FakeHome):
         if service == "homeassistant.save_persistent_states":
             self.saved = dict(self.states)
         elif service == "adaptive_lighting.set_manual_control":
-            lights = [b for b in self.bulbs if b in {*self.paused, *data["lights"]}]
-            self.attributes[(AL, "manual_control")] = lights
+            self.attributes[(AL, "manual_control")] = [data["lights"]]
         elif service == "adaptive_lighting.change_switch_settings":
             self.only_once = data["only_once"]
             self.adapt()
@@ -141,43 +138,25 @@ def test_lights_adaptive_lighting_owned_go_back_to_it(report_after):
     assert home.only_once is False
 
 
-def test_each_bulb_goes_back_to_its_own_owner():
-    home = Home()
-    home.light(brightness_pct=45)
-    home.pause([RIGHT])
-    home.restart(report_after=5)
-    assert home.levels() == [45, AL_LEVEL, AL_LEVEL]
-    assert home.paused == [RIGHT]
-
-
 def test_a_reload_of_adaptive_lighting_keeps_the_pause_and_the_tracking():
     home = Home()
-    home.light(brightness_pct=45)
-    home.pause([RIGHT])
+    home.script_sets(45)
     home.calls.clear()
     home.reload_al()
     assert home.only_once is False
-    assert home.states[RECORD] == RIGHT
+    assert home.states[RECORD] == BULB_GROUP
     # A record cleared at the unload would be lost if AL failed to load again before a restart.
     assert "input_text.set_value" not in [service for service, _ in home.calls]
-    assert home.levels() == [45, AL_LEVEL, AL_LEVEL]
+    assert home.levels() == [45, 45, 45]
 
 
-def test_a_bulb_that_is_off_is_not_paused():
-    home = Home()
-    home.script_sets(45)
-    home.bulbs[LEFT] = OFF
-    home.restart()
-    assert home.paused == [RIGHT, LAMP]
-
-
-def test_a_bulb_that_never_reports_does_not_leave_adaptive_lighting_quiet():
+def test_bulbs_that_never_report_do_not_leave_adaptive_lighting_quiet():
     home = Home()
     home.script_sets(45)
     home.restart(report_after=3600)
     assert (home.now - NOON).total_seconds() == 60
     assert home.only_once is False
-    assert home.paused == [RIGHT, LAMP, LEFT]
+    assert home.paused == [BULB_GROUP]
 
 
 def test_the_record_clears_with_lights_that_went_off_while_it_waited():
