@@ -68,7 +68,7 @@ def test_a_code_in_a_sentence_is_flagged(text):
     [
         "R2 holds the daily backups and B2 the weekly ones.",
         "[Flux Deploys the Cluster](0020-flux.md) replaced it.",
-        "Write the marker as `# DECIDED: … (ADR-0011)`.",
+        "The status line reads `Superseded by ADR-0020`.",
         "---\nstatus: Superseded by ADR-0020\n---\n\nA page.",
         "```\nH7.53\n```\nA page drawn with D2.",
     ],
