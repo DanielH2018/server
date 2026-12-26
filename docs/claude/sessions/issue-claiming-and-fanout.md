@@ -1,4 +1,4 @@
-# Issue claiming and fan-out
+# Claiming Issues and Fan-Out
 
 Several Claude sessions work this repo at once. `findings.py` gives the backlog a status field
 and an owner-of-record, but nothing says which *session* is working an issue right now, and

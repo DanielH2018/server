@@ -1,12 +1,12 @@
 ---
 id: "0038"
-title: Design is checked where code is written, and a design finding only takes code out
+title: Design Checks While Writing Code
 status: Accepted
 date: 2026-11-19
 governs: []
 ---
 
-# ADR-0038: Design is checked where code is written, and a design finding only takes code out
+# Design Checks While Writing Code
 
 ## Status
 

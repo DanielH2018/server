@@ -1,12 +1,12 @@
 ---
 id: "0043"
-title: The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only
+title: Claude Can Read the Obsidian Vault
 status: Accepted
 date: 2026-11-28
 governs: []
 ---
 
-# ADR-0043: The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only
+# Claude Can Read the Obsidian Vault
 
 ## Status
 

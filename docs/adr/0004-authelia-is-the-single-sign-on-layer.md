@@ -1,12 +1,12 @@
 ---
 id: "0004"
-title: Authelia is the single sign-on layer, enforced at the edge
+title: Authelia for Every Login
 status: Superseded by ADR-0045
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0004: Authelia is the single sign-on layer, enforced at the edge
+# Authelia for Every Login
 
 ## Status
 

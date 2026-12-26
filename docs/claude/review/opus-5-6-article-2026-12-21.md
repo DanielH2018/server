@@ -1,4 +1,4 @@
-# What the Opus 5.6 article means for this setup (2026-12-21)
+# Opus 5.6 Article
 
 Most of the article's advice is already followed here. The gap is that fan-out batches still run on Opus 5.5, and no repo setting decides that. I propose three changes: move fan-out to 5.6 with a measurement, stop pinning interactive sessions to 5.5, and rerun the prompt audit on the 2.1.354 build.
 

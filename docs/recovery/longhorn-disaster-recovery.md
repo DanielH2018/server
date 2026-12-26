@@ -1,4 +1,4 @@
-# Longhorn Disaster Recovery — restore from B2 (and R2)
+# Longhorn Disaster Recovery
 
 Recover the cluster's PVC state when **daniel-box is gone** (dead disk, lost host,
 total-loss event). The backupstore lives off-site in B2 under

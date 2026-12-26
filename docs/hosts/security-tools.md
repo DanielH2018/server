@@ -1,4 +1,4 @@
-# Security Tools Reference
+# Security Tools
 
 This document covers the security and monitoring tools deployed by the host packages — what each one does and how to read its output.
 

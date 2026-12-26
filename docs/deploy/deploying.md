@@ -1,4 +1,4 @@
-# Deploying a change
+# Deploying a Change
 
 No script here deploys a workload by hand. `promote` and Flux apply every k8s change, and the
 host packages apply the host plane, the Pi's services included. This page says which path
@@ -23,14 +23,14 @@ incidents behind them.
   a green master commit that no promotion followed, dispatch `promote` with its full 40-hex SHA:
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>`.
 - **Anything under `hosts/`:** the builder publishes the package and the
-  host's updater installs it ([Host packages](host-packages.md)). `land.sh` waits for that host.
+  host's updater installs it ([Host Packages](host-packages.md)). `land.sh` waits for that host.
 - **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
   playbooks. A host's setup ships in its host package, as the bullet above says, and
-  `hosts/bootstrap-host.sh` brings up a new host. [Host packages](host-packages.md) orders the
-  steps for daniel-box and daniel-server, and [Break glass](../recovery/break-glass.md) for the Pi.
+  `hosts/bootstrap-host.sh` brings up a new host. [Host Packages](host-packages.md) orders the
+  steps for daniel-box and daniel-server, and [Break Glass](../recovery/break-glass.md) for the Pi.
 
 Flux follows the promoted artifact and applies every service's render, so no local command
-deploys a workload. [The Flux deploy plane](flux-deploy-plane.md) has what it runs and what it
+deploys a workload. [How Flux Deploys](flux-deploy-plane.md) has what it runs and what it
 reports.
 
 `homelab-checkout-sync.timer` fast-forwards the primary checkout on daniel-box and on
@@ -43,7 +43,7 @@ The host-package builder on daniel-box applies a change under `hosts/`.
 `homelab-builder.timer` builds each changed package from the newest green master commit,
 `homelab-repo-sign.service` signs and publishes it, and each host's `homelab-updater.service`
 installs it. The host's `homelab-updater-poll.timer` starts that service on a publish, and
-`homelab-updater.timer` is the fallback. [Host packages](host-packages.md) is the runbook.
+`homelab-updater.timer` is the fallback. [Host Packages](host-packages.md) is the runbook.
 A key rotation also needs a hand step. The operator generates the replacement key in the signer's GnuPG
 home on daniel-box and commits its public half under `hosts/keys/`. The builder's next run then
 rewrites the `archive-key.fpr` it checks the keyring against.
@@ -69,7 +69,7 @@ on the denylist gets a `manual —` PR.
 This is the one list of the jobs that take `/var/lock/server-git-tree.lock`. Other docs link
 here rather than naming the holders themselves. The table is generated from the templates that
 take the lock, so a new holder appears in it without an edit. Cadences are in
-[Scheduled jobs](../reference/crons.md).
+[Scheduled Jobs](../reference/crons.md).
 
 --8<-- "assets/generated/fragments/tree-lock-holders.md"
 

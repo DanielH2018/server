@@ -1,4 +1,4 @@
-# fact_status.py
+# Checking Facts in Instruction Files
 
 `uv run python scripts/dev/fact_status.py` checks and reports on the instruction files.
 `.claude/rules/facts.md` holds the short form a session loads before it edits one. This page has

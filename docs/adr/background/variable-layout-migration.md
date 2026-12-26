@@ -1,4 +1,4 @@
-# Variable layout migration
+# Where Variables Live
 
 The order of work for
 [ADR-0042](../0042-each-variable-lives-with-what-it-describes.md), which dissolves `inventory/`.

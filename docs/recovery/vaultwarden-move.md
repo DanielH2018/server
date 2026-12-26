@@ -1,4 +1,4 @@
-# Moving a password vault into Vaultwarden
+# Moving a Password Vault
 
 How to move a vault from another Bitwarden-compatible password manager into the lab's
 Vaultwarden, and how to back out. `k8s/roles/vaultwarden/CLAUDE.md` covers the signup window

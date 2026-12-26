@@ -1,4 +1,4 @@
-# prowlarr record — the deploy path, the API-key repair and flaresolverr's sizing
+# Prowlarr and FlareSolverr
 
 Working-out moved off `k8s/roles/prowlarr/CLAUDE.md`, which a session reads on every touch of
 the role. The role doc keeps the rules. This page keeps how the role deploys, how each trap

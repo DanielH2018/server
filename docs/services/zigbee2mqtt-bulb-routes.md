@@ -1,4 +1,4 @@
-# Why commands to the bedroom bulbs fail
+# Why Bedroom Bulb Commands Fail
 
 Since 2026-12-15 commands to the three bedroom Hue bulbs have failed far more often, two thirds of
 them to Right Light. The bulb often acts on the command, but its acknowledgement is lost, so Home
@@ -40,7 +40,7 @@ what.
 - **The desk's electrical load.** Since 2026-12-17, daytime hours with the desk drawing under 15 W
   fail as often as hours above 50 W, though only six hours were under 15 W.
 - **The adapter disconnects.** The rise starts a day before the 2026-12-16 one, and a socket reset
-  on 2026-12-05 caused no rise. [zigbee2mqtt restarts](zigbee2mqtt-restarts.md) explains each
+  on 2026-12-05 caused no rise. [Why Zigbee2MQTT Restarts](zigbee2mqtt-restarts.md) explains each
   disconnect.
 - **The bulb firmware update of 2026-11-29.** The bulbs' link quality fell from about 190 to 130
   that day, but failures stayed under 1 per 100 for two more weeks.

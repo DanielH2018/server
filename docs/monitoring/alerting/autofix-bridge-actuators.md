@@ -1,4 +1,4 @@
-# autofix-bridge actuators — how each one works, and what it refuses to do
+# Automatic Fixes
 
 `k8s/roles/autofix-bridge/CLAUDE.md` is the role doc, and it keeps the contract: what the
 sidecar may change, and the one env flip that returns it to report-only. This page is the

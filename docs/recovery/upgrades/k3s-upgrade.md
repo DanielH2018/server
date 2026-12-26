@@ -1,4 +1,4 @@
-# k3s control-plane upgrade runbook
+# Upgrading k3s
 
 Merging the k3s pin is the upgrade. SUC applies the merged pin to daniel-box and daniel-server,
 and on this single-server cluster that restarts daniel-box, the only control-plane node. The

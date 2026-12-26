@@ -1,4 +1,4 @@
-# Restoring the Terraria server, and the repro that gates it
+# Restoring Terraria
 
 Terraria retired on 2026-12-03 in PR #11047 (`0b7f2098d`). This page is the restore checklist,
 and it replaces the one in a comment on issue #822. That comment's step 1 names

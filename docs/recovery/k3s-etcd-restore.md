@@ -1,4 +1,4 @@
-# Restoring the k3s control plane from an off-box etcd snapshot
+# Restoring the k3s Control Plane
 
 **The restore is drilled.** `etcd-restore-drill-vm` restores the newest off-box snapshot in a
 throwaway guest on daniel-server every month (*The full drill runs monthly in a throwaway guest*

@@ -1,4 +1,4 @@
-# Pi host tuning record
+# Raspberry Pi Tuning
 
 What each step of the Pi's tuning does on daniel-pi, and the measurements behind the numbers it
 sets. Since H7.25 the `optimize_pi` role is empty and `homelab-daniel-pi` ships the steps:
@@ -914,5 +914,5 @@ Pi ships no notice-level journal line to Loki. #9926 tracks that gap.
 
 ## See also
 
-- [Security tools](security-tools.md) — the triage rows for `lastcomm` and `ausearch`,
+- [Security Tools](security-tools.md) — the triage rows for `lastcomm` and `ausearch`,
   whose retention the log RAM budget caps.

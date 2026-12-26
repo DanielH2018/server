@@ -1,12 +1,12 @@
 ---
 id: "0010"
-title: The homelab keeps its own pull-based deployer instead of Argo CD or Flux
+title: A Homemade Deployer over Argo CD and Flux
 status: Superseded by ADR-0020
 date: 2026-08-21
 governs: []
 ---
 
-# ADR-0010: The homelab keeps its own pull-based deployer instead of Argo CD or Flux
+# A Homemade Deployer over Argo CD and Flux
 
 ## Status
 

@@ -1,8 +1,8 @@
-# Homelab docs
+# Homelab Docs
 
 Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-server` and
 `daniel-pi5` (k3s agents), and `daniel-pi` (host services outside the cluster). The
-[Hosts reference](reference/hosts.md) lists every host the inventory declares.
+[All Hosts](reference/hosts.md) lists each machine.
 
 ## Where to start
 
@@ -12,15 +12,15 @@ Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-serv
   state of the lab's loops.
 - **Decisions** are the architecture-decision records: what was chosen, why, and what it cost.
   Its *Background* pages are the long-form working-out behind some of those records. The first,
-  [What the target-architecture migration built](adr/background/what-the-migration-built.md),
+  [How the Lab Fits Together](adr/background/what-the-migration-built.md),
   describes how the cluster, the monitoring and the hosts are each managed from git, and is the
   page to read first for how the lab fits together.
 - **Deploy, Land and CI**, **Monitoring and Alerting** and **Edge and Access** cover day-to-day
   operation.
 - **Recovery and Upgrades** is for upgrading a subsystem, or restoring one after something broke.
-  [Break glass](recovery/break-glass.md) is the single entry point for rebuilding or recovering
+  [Break Glass](recovery/break-glass.md) is the single entry point for rebuilding or recovering
   the lab when the author is unavailable or daniel-box is gone.
-  [A lost phone, tablet or computer](recovery/lost-device.md) says what to close when one goes
+  [A Lost Phone or Computer](recovery/lost-device.md) says what to close when one goes
   missing.
 - **The Repo** describes the repository itself: how its Python is laid out, what each script
   does, and how Renovate updates it.

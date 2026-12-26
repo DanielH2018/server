@@ -1,4 +1,4 @@
-# Claude memory store copy — daniel-box to daniel-server
+# Copying Claude's Memory Files
 
 `homelab-claude-memory-sync.timer` copies daniel-box's Claude memory store to daniel-server
 every 15 minutes. daniel-box's host package ships it

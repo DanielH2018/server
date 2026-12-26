@@ -1,13 +1,13 @@
 ---
 id: "0040"
-title: Dead names, copied tests and unused parameters are gated, and blind excepts are not
+title: Checks for Dead and Copied Code
 status: Accepted
 date: 2026-11-19
 governs:
   - "pyproject.toml#BLE001 and ARG005 stay off"
 ---
 
-# ADR-0040: Dead names, copied tests and unused parameters are gated, and blind excepts are not
+# Checks for Dead and Copied Code
 
 ## Status
 

@@ -1,4 +1,4 @@
-# CI throughput
+# CI Speed and Limits
 
 GitHub runs at most 20 hosted jobs at once for this account, and one full run of `ci.yml` is
 more jobs than that. This page records what the cap costs a landing, the rule for when a job
@@ -774,7 +774,7 @@ Its draft still stands in the line, so another landing can stack it.
 Who opens a draft, and what lands it:
 
 - **A session** opens its PR with `gh pr create --draft` and lands it with `land.sh`
-  ([Landing a merged PR](../landing/landing.md)).
+  ([Landing a Pull Request](../landing/landing.md)).
 - **A fan-out batch on daniel-box** leaves its PR a draft through the review, and its
   pipeline lands the draft (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), so
   no run is spent before the landing. A landing that ends `pr-ci-red` resumes the batch's
@@ -813,7 +813,7 @@ The slices:
 1. **R1, landed.** The shadow sweep's timer, its tool and its probe are deleted.
 1. **B2, landed.** A queue of one. Every landing that merges its PR takes the landing
    turn, marks a draft PR ready, updates its branch and merges after that one run
-   ([Landing a merged PR](../landing/landing.md)). The turn spans both hosts. D9 ruled on the two steps that followed: sessions open their PRs
+   ([Landing a Pull Request](../landing/landing.md)). The turn spans both hosts. D9 ruled on the two steps that followed: sessions open their PRs
    as drafts, and a daniel-box fan-out batch lands its PR as a draft.
 1. **B3, landed.** Batches of up to four, raised to six on 2026-11-27 (`docs/archive/landing-speed.md`). The landing that holds the turn opens one pull
    request that holds the batch's heads stacked on master, and that PR's run is the batch's
@@ -1593,6 +1593,6 @@ answer on every machine.
 
 ## See also
 
-- [Landing a merged PR](../landing/landing.md) holds the turn, the line and the batch as built.
+- [Landing a Pull Request](../landing/landing.md) holds the turn, the line and the batch as built.
 - [Self-hosted runner spike](../../archive/self-hosted-runner-spike.md) holds the 2026-09-22
   measurements behind ADR-0018.

@@ -421,7 +421,7 @@ def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
     from lib.docs_provenance import generated_banner, md_cell
 
     parts = [generated_banner("scripts/docs/reference/decisions.py")]
-    parts.append("# Decision markers\n")
+    parts.append("# Decision Notes in the Code\n")
     parts.append(
         f"{len(rows)} `DECIDED:` marker(s) found across the tree. A marker is a settled "
         "trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — "

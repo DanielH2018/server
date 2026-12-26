@@ -1,4 +1,4 @@
-# Sports analytics
+# Sports Analytics
 
 The sports analytics milestone loads public NFL data into the warehouse, so the
 operator can learn data engineering and ML on it and build dashboards. This page holds the

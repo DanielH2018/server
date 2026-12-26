@@ -1,4 +1,4 @@
-# code-server — the image, the pre-pull and the volume record
+# code-server Image and Storage
 
 The role's operating rules are `k8s/roles/code-server/CLAUDE.md`. This page holds the measurements, the incident and the mechanics behind them, kept off the file the inject hook loads on every touch of the role.
 

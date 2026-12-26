@@ -10,7 +10,7 @@ generated_sha: 61391a863
     To change what appears here, change the generator or the source it reads.
 
 
-# Hosts
+# All Hosts
 
 3 host(s) in `hosts/`.
 

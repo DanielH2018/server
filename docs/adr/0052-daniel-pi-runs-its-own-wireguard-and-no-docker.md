@@ -1,12 +1,12 @@
 ---
 id: "0052"
-title: daniel-pi runs its own WireGuard and no Docker, and stays out of the cluster
+title: daniel-pi Runs WireGuard Without Docker
 status: Accepted
 date: 2026-12-22
 governs: []
 ---
 
-# ADR-0052: daniel-pi runs its own WireGuard and no Docker, and stays out of the cluster
+# daniel-pi Runs WireGuard Without Docker
 
 ## Status
 

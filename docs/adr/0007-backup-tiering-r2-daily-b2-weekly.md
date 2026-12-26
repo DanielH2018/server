@@ -1,12 +1,12 @@
 ---
 id: "0007"
-title: Backups are tiered — R2 daily, B2 weekly and sharded across the week
+title: Daily Backups to R2, Weekly to B2
 status: Accepted
 date: 2026-08-16
 governs: []
 ---
 
-# ADR-0007: Backups are tiered — R2 daily, B2 weekly and sharded across the week
+# Daily Backups to R2, Weekly to B2
 
 ## Status
 

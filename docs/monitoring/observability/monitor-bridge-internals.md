@@ -1,4 +1,4 @@
-# monitor-bridge internals — module table, prerequisites and the test seams
+# How Monitor Bridge Works
 
 Working-out moved off `k8s/roles/monitor-bridge/CLAUDE.md` (#2993), which a session reads on
 every touch of the alert pipeline. The role doc keeps the rules; this page keeps the per-module

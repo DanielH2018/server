@@ -1,4 +1,4 @@
-# volume-snapshot: the revert runbook and the drill record
+# Volume Snapshots and Rollback
 
 This page holds two things. The first is the revert runbook for a flux-owned snapshot role,
 which the operator follows when `promote` holds a failed revision without resetting `prod`.

@@ -1,18 +1,18 @@
 ---
 id: "0034"
-title: GitHub quota is budgeted per session, inside the wrappers that already run gh
+title: A GitHub API Budget per Session
 status: Accepted
 date: 2026-11-14
 governs:
   - "scripts/lib/gh.py#the budget lives in the wrappers that already run gh, not in a shim"
 ---
 
-# ADR-0034: GitHub quota is budgeted per session, inside the wrappers that already run gh
+# A GitHub API Budget per Session
 
 ## Status
 
 Accepted. The operator accepted the design on 2026-11-14 and asked for its first slice.
-[GitHub API quota](../deploy/ci/github-quota.md) holds the design in full, the measurements behind it
+[GitHub API Quota](../deploy/ci/github-quota.md) holds the design in full, the measurements behind it
 and the state of each slice.
 
 Amended on 2026-11-26. The ledger does not answer an identical read from a short cache, and

@@ -1,4 +1,4 @@
-# Private homelab access over WireGuard (alongside Mullvad)
+# Private Access with WireGuard
 
 Reach the homelab without tripping its CrowdSec WAF, while keeping Mullvad as the
 everyday VPN. Route **only** homelab-bound traffic through the personal WireGuard

@@ -1,13 +1,13 @@
 ---
 id: "0027"
-title: Fan-out batches stay on host cgroups, with per-batch limits, not in k8s pods
+title: Claude Batches Run on the Hosts
 status: Accepted
 date: 2026-10-31
 governs:
   - "scripts/dev/fanout_lib/launch.py#each batch gets its own runaway limits"
 ---
 
-# ADR-0027: Fan-out batches stay on host cgroups, with per-batch limits, not in k8s pods
+# Claude Batches Run on the Hosts
 
 ## Status
 

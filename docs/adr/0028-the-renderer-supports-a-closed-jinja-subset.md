@@ -1,13 +1,13 @@
 ---
 id: "0028"
-title: The cluster render supports a closed Jinja subset
+title: A Limited Jinja for Templates
 status: Accepted
 date: 2026-11-06
 governs:
   - "scripts/renderer/renderer_lib/dialect.py#a closed list, read by the refusal and the census"
 ---
 
-# ADR-0028: The cluster render supports a closed Jinja subset
+# A Limited Jinja for Templates
 
 ## Status
 

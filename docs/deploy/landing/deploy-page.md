@@ -1,4 +1,4 @@
-# The deploy page
+# The Deploy Page
 
 deploy.local shows the landing queue, the open changes, the landing logs and the game servers.
 `deploy-ui.service` on daniel-box serves it. This page describes what each panel shows and why it

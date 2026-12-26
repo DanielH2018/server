@@ -1,4 +1,4 @@
-# Landing a merged PR
+# Landing a Pull Request
 
 `land.sh` follows a merged PR through to a verified deploy in one invocation: arm the merge,
 wait for master CI on the merge commit, wait on the promotion, gate the health, and
@@ -347,7 +347,7 @@ and `await_ci` all wait this way.
 across both hosts. A PR that has had no CI run gets its one run inside the turn, so the run
 tests the master the merge lands on, and master's own run proves the tree and skips its
 jobs. Every landing that merges its PR directly takes the turn.
-[CI throughput](../ci/ci-throughput.md) has the measurements and the plan this is slice B2 of.
+[CI Speed and Limits](../ci/ci-throughput.md) has the measurements and the plan this is slice B2 of.
 
 - A landing asks for the turn when it can use it, and prints `waiting for the landing turn`
   once while it stands in line. A head that has had no CI run that ran jobs asks before
@@ -387,7 +387,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   deferring others once its place goes stale, after `line.FRESH_S`, 120 s. The `flock`
   stays the only mutual exclusion.
 - The holder of the turn reads the line to test the drafts with its own, in the order the
-  turn serves them, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
+  turn serves them, which is slice B3 of [CI Speed and Limits](../ci/ci-throughput.md). A landing whose place reads
   `merged` stops waiting, because the holder merged its PR. The line is no gate: a landing
   that cannot reach it waits for the turn without it.
 - A landing that takes the turn with a draft tests the drafts in the line with its own in
@@ -424,7 +424,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   job, so its one full run is its batch's, shared with up to three other PRs, and master's
   run after its merge skips. A PR opened ready has a run of its own at every push. The
   operator ruled on 2026-11-14 that sessions and the fan-out open their PRs as drafts (D9 in
-  [CI throughput](../ci/ci-throughput.md)).
+  [CI Speed and Limits](../ci/ci-throughput.md)).
 - A head with a run that ran jobs keeps it, finished or not. Once it is green, a landing
   that has not yet asked for the turn compares the master that run tested with master's tip
   (`stale_base.rejoin_line`). When master has moved, the landing converts the PR to draft and

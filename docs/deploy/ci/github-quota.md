@@ -1,4 +1,4 @@
-# GitHub API quota
+# GitHub API Quota
 
 GitHub meters API calls per identity, per hour. Every Claude session on a host spends the same
 identity's quota, so one session's burst of calls refuses every other session, the lander and

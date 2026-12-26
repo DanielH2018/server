@@ -1,4 +1,4 @@
-# artifacts star list
+# Starred Artifacts
 
 The artifacts browser puts a star on each card, and each served HTML artifact shows the same
 star as a button at its top right. A starred artifact is never pruned, and the "starred only"

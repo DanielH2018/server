@@ -1,4 +1,4 @@
-# The `loki-homelab` pipeline catalogue
+# Log Filtering and Redaction
 
 This page lists what each Alloy `loki.process` stage in `k8s/roles/loki-homelab/` drops, labels
 or redacts, with the measurements behind each stage. `k8s/roles/loki-homelab/CLAUDE.md` keeps

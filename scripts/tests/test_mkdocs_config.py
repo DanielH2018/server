@@ -5,8 +5,10 @@ failure arrives late and reads as a build error rather than a broken link. This
 asserts the same property directly against the tree.
 """
 
+import re
 from urllib.parse import urlparse
 
+import pytest
 import yaml
 
 from lib.repo_paths import REPO
@@ -159,3 +161,103 @@ def test_an_external_nav_entry_uses_the_sentinel_host():
         if (urlparse(u).hostname or "").split(".")[-2:] != ["local", "invalid"]
     ]
     assert not baked, f"external nav entries with a baked-in domain: {baked}"
+
+
+# Lowercase inside a title. The first word of a title is capitalised whatever it is.
+SMALL_WORDS = frozenset(
+    "a an and as at but by for from in into of on or over per the to with".split()
+)
+# Names their owner spells with a lowercase first letter. Add a name here only when the product or
+# the host spells it that way.
+LOWERCASE_NAMES = frozenset(
+    "code-server daniel-box daniel-pi daniel-pi5 daniel-server k3s n8n qBittorrent zot".split()
+)
+# "Pi-hole" is one name, so its second half is not a word of the title.
+HYPHENATED_NAMES = frozenset({"Pi-hole"})
+
+
+def _nav_titles(nav: object) -> list[tuple[str, str | None]]:
+    """Every title in a `nav:` tree with the page it opens, or None for a section."""
+    found: list[tuple[str, str | None]] = []
+    if isinstance(nav, list):
+        for entry in nav:
+            found.extend(_nav_titles(entry))
+    elif isinstance(nav, dict):
+        for title, value in nav.items():
+            found.append((title, value if isinstance(value, str) else None))
+            found.extend(_nav_titles(value))
+    return found
+
+
+def title_problems(title: str) -> list[str]:
+    """What keeps `title` from being a plain title-case heading a reader would search for."""
+    problems = []
+    if re.search(r"\bADR\b", title):
+        problems.append("names a decision number; say what was decided")
+    if re.search(r"[`_]|\.(?:md|py|sh|ya?ml)\b", title):
+        problems.append("holds code or a file name")
+    if re.search(r"\d{4}-\d{2}-\d{2}", title):
+        problems.append("holds a date")
+    if "—" in title:
+        problems.append("carries a subtitle; put it in the page's first sentence")
+    for index, word in enumerate(title.split()):
+        word = word.strip(",:()")
+        if word in LOWERCASE_NAMES or word in HYPHENATED_NAMES:
+            continue
+        if word.lower() in SMALL_WORDS and index:
+            if word != word.lower():
+                problems.append(f"{word!r} is lowercase inside a title")
+        elif any(part[:1].islower() for part in word.split("-")):
+            problems.append(f"{word!r} is not capitalised")
+    return problems
+
+
+def test_every_sidebar_title_is_plain_title_case():
+    titles = [title for title, _ in _nav_titles(_load_config()["nav"])]
+    assert {"Hosts", "Break Glass", "Flux Deploys the Cluster"} <= set(titles)
+    broken = {t: problems for t in titles if (problems := title_problems(t))}
+    assert not broken, f"sidebar titles in mkdocs.yml out of style: {broken}"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Upgrading k3s",
+        "k3s Runs the Cluster",
+        "Pi-hole DNS",
+        "Claiming Issues and Fan-Out",
+    ],
+)
+def test_a_plain_title_is_clean(title):
+    assert title_problems(title) == []
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "ADR-0009 NetworkPolicy Default-Deny",
+        "Longhorn Backup Tiers (ADR-0007)",
+        "fact_status.py",
+        "Opus 5.6 Article (2026-12-21)",
+        "Host baseline record",
+        "Claude as Its Own User — on daniel-box",
+        "Setting Up A New Host",
+        "Claiming Issues and Fan-out",
+    ],
+)
+def test_a_title_out_of_style_is_flagged(title):
+    assert title_problems(title)
+
+
+def test_every_page_heading_is_its_sidebar_title():
+    """The home page is exempt: its sidebar entry says Home and its heading names the site."""
+    config = _load_config()
+    docs_dir = REPO / config.get("docs_dir", "docs")
+    differ = {}
+    for title, page in _nav_titles(config["nav"]):
+        if page is None or _is_external(page) or page == "index.md":
+            continue
+        heading = re.search(r"^# (.+)$", (docs_dir / page).read_text(), re.MULTILINE)
+        if heading is None or heading.group(1) != title:
+            differ[page] = (title, heading and heading.group(1))
+    assert not differ, f"page: (sidebar title, page heading) that differ: {differ}"

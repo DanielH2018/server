@@ -1,4 +1,4 @@
-# Measuring the fan-out reviewer against bugs that shipped
+# Measuring the Fan-Out Reviewer
 
 The fan-out reviewer (`scripts/dev/fanout_lib/review/review_system_prompt.md`) reviews every
 fan-out batch. This page describes the eval set that measures it against bugs that shipped, and

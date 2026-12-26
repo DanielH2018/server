@@ -1,13 +1,13 @@
 ---
 id: "0033"
-title: A game server's replica count is runtime state, set from deploy.local
+title: Game Servers Are Started from the Deploy Page
 status: Accepted
 date: 2026-11-14
 governs:
   - "k8s/roles/deploy-ui/builder.py#DECIDED: deployments/scale only"
 ---
 
-# ADR-0033: A game server's replica count is runtime state, set from deploy.local
+# Game Servers Are Started from the Deploy Page
 
 ## Status
 

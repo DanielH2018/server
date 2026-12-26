@@ -1,4 +1,4 @@
-# Secret rotation — audit, tiers, and runbooks
+# Secret Rotation
 
 Each secret has a file of its own under `secrets/values/`. A plaintext registry
 (`secrets/secret_rotation.yml`) and the tool `scripts/secrets_mgmt/secret_rotation.py` track their

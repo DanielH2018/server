@@ -1,4 +1,4 @@
-# Jellyfin plugins — the per-plugin record and the settled decisions
+# Jellyfin Plugins
 
 Working-out moved off `k8s/roles/jellyfin/CLAUDE.md` (#2991), which a session reads on every
 touch of the media server. The role doc keeps the rules; this page keeps what each installed plugin

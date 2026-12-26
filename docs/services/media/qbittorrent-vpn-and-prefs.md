@@ -1,4 +1,4 @@
-# qbittorrent record — the kill-switch deadlock, the netns reset and the prefs plane
+# qBittorrent VPN and Settings
 
 Working-out moved off `k8s/roles/qbittorrent/CLAUDE.md` (#2991), which a session reads on
 every touch of the role. The role doc keeps the rules; this page keeps the two outages behind them,

@@ -1,12 +1,12 @@
 ---
 id: "0015"
-title: A hand-drawn diagram is D2 source in the repo, not Mermaid in the page
+title: Diagrams Drawn in D2
 status: Accepted
 date: 2026-08-24
 governs: []
 ---
 
-# ADR-0015: A hand-drawn diagram is D2 source in the repo, not Mermaid in the page
+# Diagrams Drawn in D2
 
 ## Status
 

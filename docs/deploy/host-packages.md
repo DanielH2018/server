@@ -1,4 +1,4 @@
-# Host packages — the operator runbook
+# Host Packages
 
 The host-package pipeline builds `homelab-*` Debian packages from master on daniel-box, signs
 them, and serves them as an apt repository at `http://<daniel-box server_ip>:8791`. The

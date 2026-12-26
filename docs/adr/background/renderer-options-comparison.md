@@ -1,4 +1,4 @@
-# Renderer options compared on three roles
+# Renderer Options Compared
 
 Design comparison, written 2026-12-03 for
 [#10096](https://github.com/DanielH2018/server/issues/10096). It weighs three ways to change

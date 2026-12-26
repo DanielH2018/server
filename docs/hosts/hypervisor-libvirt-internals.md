@@ -1,4 +1,4 @@
-# hypervisor internals — the retired staging guest, the network and the fence
+# Virtual Machines on daniel-server
 
 Working-out moved off `hosts/components/hypervisor/CLAUDE.md` (#2991), which a session reads
 on every touch of the component. That doc keeps the rules; this page keeps how each one was

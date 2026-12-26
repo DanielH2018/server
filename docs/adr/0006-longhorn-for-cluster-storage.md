@@ -1,12 +1,12 @@
 ---
 id: "0006"
-title: Longhorn provides replicated block storage for the cluster
+title: Longhorn for Cluster Storage
 status: Accepted
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0006: Longhorn provides replicated block storage for the cluster
+# Longhorn for Cluster Storage
 
 ## Status
 

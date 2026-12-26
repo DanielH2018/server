@@ -1,4 +1,4 @@
-# Karakeep image and pre-pull record
+# Karakeep Image
 
 This page keeps the incidents, measurements and working-out behind the rules in `k8s/roles/karakeep/CLAUDE.md`, which a session reads on every touch of the role. The role doc keeps the rules. After the two pull records, this page holds the full reasons for each rule, the prepull Kustomization, the backend NetworkPolicies, the in-cluster time-tagger image and what persists.
 

@@ -184,7 +184,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     from lib.docs_provenance import generated_banner
 
     parts = [generated_banner("scripts/docs/reference/crons.py")]
-    parts.append("# Scheduled jobs\n")
+    parts.append("# Scheduled Jobs\n")
     parts.append(f"{len(rows)} job(s) scheduled by the host packages' timers.\n")
     parts.append(
         '!!! warning "The state column is a heuristic"\n'

@@ -1,12 +1,12 @@
 ---
 id: "0037"
-title: The renderer keeps Jinja after Ansible, and sheds the Ansible model instead
+title: The Renderer Keeps Jinja
 status: Superseded by ADR-0046
 date: 2026-11-19
 governs: []
 ---
 
-# ADR-0037: The renderer keeps Jinja after Ansible, and sheds the Ansible model instead
+# The Renderer Keeps Jinja
 
 ## Status
 

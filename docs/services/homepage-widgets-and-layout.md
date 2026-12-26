@@ -1,4 +1,4 @@
-# homepage widgets and layout — the CSS derivations and the per-widget record
+# Homepage Widgets and Layout
 
 Working-out moved off `k8s/roles/homepage/CLAUDE.md` (#2995), which a session reads on
 every touch of the dashboard. The role doc keeps the editing rules; this page keeps the grid and

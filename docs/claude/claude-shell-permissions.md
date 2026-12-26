@@ -1,4 +1,4 @@
-# Claude Shell Permissions — What Actually Decides
+# Shell Permissions
 
 Full reference for how this repo's Bash and `kubectl` commands get auto-approved, prompted, or
 denied. The repo-root `CLAUDE.md` carries the short always-on summary; this file holds the detail

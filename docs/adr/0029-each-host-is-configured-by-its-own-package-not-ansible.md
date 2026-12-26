@@ -1,13 +1,13 @@
 ---
 id: "0029"
-title: Each host is configured by its own package, and Ansible is gone
+title: Each Host Has Its Own Package
 status: Accepted
 date: 2026-11-12
 governs:
   - "hosts/lib/tests/reconcile/test_reconcile_size_census.py#raising CEILING is an operator ruling"
 ---
 
-# ADR-0029: Each host is configured by its own package, and Ansible is gone
+# Each Host Has Its Own Package
 
 ## Status
 

@@ -1,12 +1,12 @@
 ---
 id: "0026"
-title: "One alert plane on Prometheus and Alertmanager; Uptime Kuma retired"
+title: One Alert System
 status: Accepted
 date: 2026-10-24
 governs: []
 ---
 
-# ADR-0026: One alert plane on Prometheus and Alertmanager; Uptime Kuma retired
+# One Alert System
 
 ## Status
 

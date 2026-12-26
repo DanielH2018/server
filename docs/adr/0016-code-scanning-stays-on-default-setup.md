@@ -1,6 +1,6 @@
 ---
 id: "0016"
-title: Code scanning stays on default setup, and false positives are removed in code
+title: Code Scanning on Default Setup
 status: Superseded by ADR-0024
 date: 2026-09-02
 governs:
@@ -8,7 +8,7 @@ governs:
   - "k8s/roles/homelab-mcp/files/safe_reads.py#state the floor instead of leaving it to the platform default"
 ---
 
-# ADR-0016: Code scanning stays on default setup, and false positives are removed in code
+# Code Scanning on Default Setup
 
 ## Status
 

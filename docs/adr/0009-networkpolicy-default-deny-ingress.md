@@ -1,12 +1,12 @@
 ---
 id: "0009"
-title: Every pod is fenced by a default-deny ingress NetworkPolicy
+title: Pods Refuse Traffic by Default
 status: Accepted
 date: 2026-08-16
 governs: []
 ---
 
-# ADR-0009: Every pod is fenced by a default-deny ingress NetworkPolicy
+# Pods Refuse Traffic by Default
 
 ## Status
 

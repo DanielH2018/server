@@ -1,13 +1,13 @@
 ---
 id: "0021"
-title: The host-package builder trusts master plus green CI, and checks no signature
+title: What the Host Package Builder Trusts
 status: Accepted
 date: 2026-10-14
 governs:
   - "hosts/lib/host_package_builder.py#the anchor is a commit on origin/master's first-parent chain"
 ---
 
-# ADR-0021: The host-package builder trusts master plus green CI, and checks no signature
+# What the Host Package Builder Trusts
 
 ## Status
 

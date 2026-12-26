@@ -1,4 +1,4 @@
-# The recurring failure classes
+# Recurring Failure Classes
 
 This page turns the failure patterns the review corpus keeps rediscovering into one
 record: a class, the incidents that named it, an executable detector where one exists, and

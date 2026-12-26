@@ -1,13 +1,13 @@
 ---
 id: "0050"
-title: The vault connector's public route admits only Anthropic's egress
+title: Only Anthropic Reaches the Vault Connector
 status: Accepted
 date: 2026-12-10
 governs:
   - "k8s/roles/vault-mcp/builder.py#DECIDED: the public route admits only Anthropic's egress"
 ---
 
-# ADR-0050: The vault connector's public route admits only Anthropic's egress
+# Only Anthropic Reaches the Vault Connector
 
 ## Status
 

@@ -1,4 +1,4 @@
-# Email-to-RSS (Cloudflare Worker)
+# Email to RSS
 
 Converts email newsletters to RSS feeds. Runs as a Cloudflare Worker (not a Docker container).
 The code lives in its own repository, the fork <https://github.com/DanielH2018/Email-to-RSS>

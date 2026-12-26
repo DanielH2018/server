@@ -1,12 +1,12 @@
 ---
 id: "0001"
-title: A MkDocs site whose reference pages are generated from the Ansible tree
+title: This Docs Site
 status: Accepted
 date: 2026-08-24
 governs: []
 ---
 
-# ADR-0001: A MkDocs site whose reference pages are generated from the Ansible tree
+# This Docs Site
 
 ## Status
 
@@ -30,7 +30,7 @@ Three facts about the repo set the scope.
 **Nothing assembled the repo's facts into one readable place.** Services are declared across
 the inventory's `host_vars` and implemented one role each, at a scale where answering "what
 runs here, on which host, behind which auth, backed up how" meant reading the tree. (The
-counts are in [Services](../reference/services.md) and [Hosts](../reference/hosts.md), which
+counts are in [All Services](../reference/services.md) and [All Hosts](../reference/hosts.md), which
 this decision is what produced; this record quoted them until 2026-09-02, and both had
 drifted.) Two
 generators already solved parts of it — `scripts/infra_map/gen_infra_map.py` rendered a

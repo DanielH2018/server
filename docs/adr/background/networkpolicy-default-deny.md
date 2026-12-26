@@ -1,4 +1,4 @@
-# Default-deny ingress NetworkPolicies
+# Network Rules Between Pods
 
 Design doc. Written 2026-08-16. Status: **all five slices deployed and enforcing** (slice 2 on
 2026-08-17, slice 3 on 2026-08-19, slices 4, 4.5 and 5 on 2026-08-20). `netpol_baseline_enforced`

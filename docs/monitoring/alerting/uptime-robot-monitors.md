@@ -1,4 +1,4 @@
-# Uptime Robot — the off-premises reachability monitors
+# Uptime Robot Monitors
 
 Uptime Robot is the third alerting system in this homelab, alongside Alertmanager (on-prem, the
 spine) and Healthchecks.io (off-site, dead-man's switches). It watches the public hostnames from

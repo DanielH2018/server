@@ -1,4 +1,4 @@
-# The homelab-render renderer
+# Rendering Manifests
 
 `homelab-render` renders the k8s manifests from the git tree alone. Placeholder mode renders
 each secret reference as Flux's `${<key>}`, and stub mode renders each as a stub. Host and

@@ -1,13 +1,13 @@
 ---
 id: "0044"
-title: Docs pages live in directories that mirror the site navigation
+title: Docs Folders Match the Sidebar
 status: Accepted
 date: 2026-12-02
 governs:
   - "mkdocs.yml#a hand-written page lives in the directory of its nav section"
 ---
 
-# ADR-0044: Docs pages live in directories that mirror the site navigation
+# Docs Folders Match the Sidebar
 
 ## Status
 

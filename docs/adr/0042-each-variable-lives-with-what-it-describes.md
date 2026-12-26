@@ -1,12 +1,12 @@
 ---
 id: "0042"
-title: Each variable lives with what it describes, and inventory/ is dissolved
+title: Variables Live with What They Describe
 status: Accepted
 date: 2026-11-25
 governs: []
 ---
 
-# ADR-0042: Each variable lives with what it describes, and inventory/ is dissolved
+# Variables Live with What They Describe
 
 ## Status
 

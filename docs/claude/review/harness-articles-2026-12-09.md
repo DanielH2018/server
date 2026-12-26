@@ -1,4 +1,4 @@
-# What two Claude Code harness articles mean for this repo (2026-12-09)
+# Claude Code Harness Articles
 
 Sources:
 

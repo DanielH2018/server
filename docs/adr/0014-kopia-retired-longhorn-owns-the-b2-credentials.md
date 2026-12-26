@@ -1,12 +1,12 @@
 ---
 id: "0014"
-title: Kopia is retired and Longhorn owns the B2 credentials
+title: Longhorn Replaces Kopia for Backups
 status: Accepted
 date: 2026-08-14
 governs: []
 ---
 
-# ADR-0014: Kopia is retired and Longhorn owns the B2 credentials
+# Longhorn Replaces Kopia for Backups
 
 ## Status
 

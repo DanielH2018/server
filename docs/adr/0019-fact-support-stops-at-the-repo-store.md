@@ -1,12 +1,12 @@
 ---
 id: "0019"
-title: Fact support stops at the repo store, and the lock carries its own retirement test
+title: Fact Checks Cover Only the Repo
 status: Accepted
 date: 2026-10-10
 governs: []
 ---
 
-# ADR-0019: Fact support stops at the repo store, and the lock carries its own retirement test
+# Fact Checks Cover Only the Repo
 
 ## Status
 

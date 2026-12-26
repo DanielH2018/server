@@ -1,4 +1,4 @@
-# The Flux deploy plane
+# How Flux Deploys
 
 Flux's source controller, Kustomize controller and notification controller run in the
 `flux-system` namespace. They follow the promoted artifact, and Flux applies every k8s service

@@ -1,4 +1,4 @@
-# Break glass — rebuilding or recovering the lab without the author
+# Break Glass
 
 This page is the single entry point for two situations: the author is unavailable and
 something is red, or daniel-box (or the author's own machine) is gone entirely. It assumes
@@ -438,7 +438,7 @@ not say where the export is kept. Every step is **operator-only**:
    vault afterwards.
 
 The export holds no attachments, so an attachment that matters needs its own copy outside the
-vault. [Moving a password vault into Vaultwarden](vaultwarden-move.md) has the steps of a move from
+vault. [Moving a Password Vault](vaultwarden-move.md) has the steps of a move from
 another password manager.
 
 ## Rebuild a host, never restore a disk image
@@ -1181,7 +1181,7 @@ even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
 No part of normal operation runs on your own machine. daniel-box builds every host's package,
 and `promote` and Flux apply the cluster. If your own working machine is what's gone, the lab
 itself needs nothing done to it. If the machine was lost or stolen, first follow
-[A lost phone, tablet or computer](lost-device.md).
+[A Lost Phone or Computer](lost-device.md).
 
 1. SSH into daniel-box directly using credentials from the password manager — it holds
    its own age key and its own checkout, so you can work from there without rebuilding

@@ -1,4 +1,4 @@
-# Valheim modding, and the boot traps behind the server's rules
+# Valheim Mods
 
 `k8s/roles/valheim/CLAUDE.md` is the role doc, and it keeps the rules: plugins are
 baked into an image, `valheim_k8s_bepinex` is derived, and pod Ready proves nothing about
