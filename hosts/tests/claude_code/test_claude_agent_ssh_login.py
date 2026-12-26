@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""daniel-box's agent logs in to a peer as the peer's own agent user, for fan-out placement.
+"""Two keys on daniel-box log in to the agent user, for fan-out placement.
 
-The claude-code host component gives the key host's agent the key and the ssh config, and
-authorizes that key on each peer that switches the login on.
+The operator's machine key logs in on every host with the agent. The agent's own peer key logs in
+on each peer that switches the login on, and the claude-code host component gives the key host's
+agent that key and the ssh config.
 Each test pins one leg. A leg that slips fails no deploy: the login either stops working,
 which `fanout.py place read` reports, or works with more reach than the design gives it.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_agent_ssh_login.py
 """
 
-from _agent_package import SETUP, agent_setup_script, render_daniel_server_with
+from _agent_package import agent_setup_script, render_daniel_server_with
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
@@ -18,7 +19,7 @@ from renderer.renderer_lib import host as host_mode
 
 ROLE = CLAUDE_CODE
 HOME = "/usr/lib/homelab/claude-agent-home"
-PLACE_KEY = "place root root 0644 "
+AUTHORIZED_KEYS = "/usr/lib/homelab/claude-agent/authorized_keys"
 KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLD peers"
 )
@@ -28,29 +29,28 @@ def vars_of(path) -> dict:
     return as_object(yaml_fast.safe_load(path.read_text()), path.name)
 
 
-def test_the_key_half_runs_only_on_the_key_host_and_the_login_half_everywhere_else(
-    tmp_path,
-) -> None:
-    """On the key host `claude` holds the key, so it authorizes nothing there."""
+def test_only_the_key_host_makes_the_peer_key(tmp_path) -> None:
     assert shared_vars()["claude_agent_ssh_key_host"] == "daniel-box"
     key_path = shared_vars()["claude_agent_ssh_key_path"]
-    box = host_mode.render_host("daniel-box")
-    server = render_daniel_server_with(
-        tmp_path, claude_agent_ssh_login_enabled=True, claude_agent_peer_public_key=KEY
-    )
-    box_home = box.files[HOME][0].decode()
+    box_home = host_mode.render_host("daniel-box").files[HOME][0].decode()
+    server_home = render_daniel_server_with(tmp_path).files[HOME][0].decode()
     assert 'keypair "$peer_key" ' in box_home and f"peer_key={key_path}" in box_home
-    assert "peer_key" not in server.files[HOME][0].decode()
-    assert PLACE_KEY in server.files[SETUP][0].decode()
-    assert PLACE_KEY not in box.files[SETUP][0].decode()
+    assert "peer_key" not in server_home
 
 
-def test_a_key_that_was_not_read_as_one_ed25519_line_is_refused(tmp_path) -> None:
-    setup = agent_setup_script(
-        tmp_path, claude_agent_ssh_login_enabled=True, claude_agent_peer_public_key=KEY
+def test_the_operators_key_logs_in_on_each_host_and_the_peer_key_where_it_is_switched_on(
+    tmp_path,
+) -> None:
+    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
+    box = host_vars("daniel-box")
+    pin = f'from="{box["server_ip"]}",restrict'
+    operator = f"{pin} {box['ssh_machine_key']} ubuntu (daniel-box)\n"
+    server = render_daniel_server_with(tmp_path, claude_agent_peer_public_key=KEY)
+    assert (
+        host_mode.render_host("daniel-box").files[AUTHORIZED_KEYS][0].decode()
+        == operator
     )
-    assert '"$(wc -l < "$templates/' in setup and '" -ne 1' in setup
-    assert "grep -Eq '^from=\"[0-9.]+\",restrict ssh-ed25519 '" in setup
+    assert server.files[AUTHORIZED_KEYS][0].decode() == f"{operator}{pin} {KEY}\n"
 
 
 def test_the_agent_user_lingers_after_it_exists(tmp_path) -> None:

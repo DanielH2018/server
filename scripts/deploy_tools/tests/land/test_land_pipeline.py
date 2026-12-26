@@ -10,6 +10,7 @@ import pytest
 
 from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes, annotations, build_tools
+from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import VerdictFile
 from deploy_tools.land_lib.tools import Classifier
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
@@ -483,3 +484,28 @@ def test_every_numbered_step_header_uses_the_same_denominator(land_run):
         f"{n}/{pipeline.STEP_COUNT}" for n in range(1, pipeline.STEP_COUNT + 1)
     ]
     assert len(numbered) == pipeline.STEP_COUNT
+
+
+def test_a_settled_verdict_repeats_the_check_the_pr_body_owes(land_run):
+    fakes = _sonarr_settled(
+        gh_views={"body": {"body": "Check after the deploy: open\nthe page"}}
+    )
+    rc, out, _, _, _ = land_run([], fakes)
+    assert rc == 0
+    verdict = next(line for line in out.splitlines() if line.startswith("VERDICT:"))
+    assert verdict.startswith("VERDICT: settled")
+    assert verdict.endswith("; check owed: open the page)")
+
+
+def test_an_unread_pr_body_says_so_and_keeps_the_verdict(land_run, monkeypatch):
+    read = Landing.read_view
+
+    def fail_on_the_body(ln, fields):
+        if fields == "body":
+            raise ValueError("not JSON")
+        return read(ln, fields)
+
+    monkeypatch.setattr(Landing, "read_view", fail_on_the_body)
+    rc, out, _, _, _ = land_run([], _sonarr_settled())
+    assert rc == 0 and "VERDICT: settled" in out
+    assert "could not read the PR body for the check it owes (not JSON)" in out

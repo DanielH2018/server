@@ -91,6 +91,7 @@ class PrReview(TypedDict, total=False):
 
 # REST's `mergeable` is null until GitHub computes it, which `gh pr view` calls UNKNOWN.
 _REST = {
+    "body": '.body // ""',
     "headRefName": ".head.ref",
     "headRefOid": ".head.sha",
     "isDraft": ".draft",

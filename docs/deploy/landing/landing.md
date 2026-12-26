@@ -584,8 +584,8 @@ the landing, and a re-run checks the new head. `--verdict-file <path>` writes `P
 the landing's result line and a `cause=` line, for a unit to hand on to the agent that started
 it (`land_lib/outcome.py:VerdictFile`). A landing
 that sets neither setting is unchanged, and `--any-author` lifts neither.
-`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in daniel-box's
-host package) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
+`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in the host
+packages of daniel-box and daniel-server) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
 start it and do nothing else. That user's profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`,
 so its own `land.sh` starts the unit and reports the
 unit's verdict line and exit code as its own (`land_lib/handoff.py`).
@@ -605,6 +605,13 @@ seconds for GitHub to catch up, and closes any issue still open. It leaves an is
 after the merge and an issue in another repo open. A failed read or close keeps the verdict token
 and the exit code, and its message and remedy end the `VERDICT:` line's detail. `cc-wait land`
 prints that line, through a lander unit too. A PR merged without `land.sh` gets no such check.
+
+**A settled landing repeats the check the PR body leaves for after the deploy.** The PR
+template's `Check after the deploy:` line says how to exercise the change itself, which the
+health gate cannot see. `land_lib/owed_check.py` reads the text up to the next heading and ends
+the `VERDICT: settled` detail with `check owed: <text>`, so the session that lands a PR sees it
+when another one wrote the body. A body with no such line, or with `none`, adds nothing. A
+failed read says so and keeps the verdict.
 
 **Open the PR with `--fill` and a body file — the same evasion, one command earlier.**
 The worktree-containment check judges a command on its TEXT, so `gh pr create --title "…"` is

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Install, for the {{ claude_code_agent_user }} agent user, the Claude Code version the operator runs.
+#
+# Usage: claude-update-agent [-h|--help]
+# homelab-claude-update.service runs it as root after each claude-update. It takes the version from
+# the operator's ~/.local/bin/claude, so a batch runs the same release whichever user it runs as,
+# and a release the operator's update took back reaches neither. The install runs as the agent and
+# holds the agent's ~/.local/state/claude-update.lock, which that user's batches wait for.
+#
+# Exit 0 = the agent's launcher starts that version; anything else = it does not, and the failed
+# unit pages.
+set -euo pipefail
+
+case "${1-}" in
+  -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+esac
+
+agent={{ claude_code_agent_user }}
+home={{ claude_code_agent_user_home }}
+operator_launcher=/home/{{ sys_user }}/.local/bin/claude
+launcher=$home/.local/bin/claude
+lock=$home/.local/state/claude-update.lock
+# With the version check, inside the unit's 5-minute limit on each command.
+LIMIT_S=240
+VERSION_LIMIT_S=15
+
+as_agent() {
+  runuser -u "$agent" -- env HOME="$home" USER="$agent" TMPDIR=/tmp \
+    PATH="$home/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@" < /dev/null
+}
+
+fail() { echo "claude-update-agent: $*" >&2; exit 1; }
+
+version=$(basename "$(readlink "$operator_launcher")")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  || fail "$operator_launcher does not link to a version, but to '$version'"
+
+found=$(as_agent readlink "$launcher") || fail "$launcher is not a link"
+if [ "${found##*/}" != "$version" ]; then
+  as_agent mkdir -p "${lock%/*}"
+  # -o keeps the lock out of what the installer leaves running.
+  as_agent flock -n -o "$lock" timeout -k 5 "$LIMIT_S" "$launcher" install "$version" \
+    || fail "could not install $version for $agent"
+fi
+runs=$(as_agent timeout -k 5 "$VERSION_LIMIT_S" "$launcher" --version) || runs="nothing"
+[ "${runs%% *}" = "$version" ] || fail "$launcher starts $runs, not $version"
+echo "claude-update-agent: $agent was ${found##*/}, is $version"

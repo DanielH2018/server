@@ -15,7 +15,7 @@
   - `claude-guardrail-ack`: it posts only a change that no `.deb` md5, `main` dotfiles render or quiet settings key explains. A failed post retries next run.
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
-  - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the launcher on the version it found, and daniel-server updates only after a good run on daniel-box.
+  - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the operator's launcher on the version it found, the agent gets the version the operator runs, and daniel-server updates only after a good run on daniel-box.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
   - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
@@ -273,13 +273,12 @@ does, the reasons and the tests that hold it. Read a unit's section there before
 - **Next-run review:** compare `source.json` with the mirror's `verified.json`. A gap that outlasts a
   few runs means a held lock or a stage that fails a check.
 
-## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+## Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
 
-- **Scope:** the operator's `~/.local/bin/claude`. The agent user, triage, the Renovate agent and the
-  desktop app each have a copy this run never touches. Extend the update in the PR that sets
-  `claude_code_user` to the agent
-  (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_copy_the_phone_host_runs`),
-  and before you make a practice of launching fan-out batches as `claude`, which no check notices.
+- **Scope:** `~/.local/bin/claude` of the operator, then of the agent user, which gets the version
+  the operator's launcher starts
+  (`hosts/tests/host_checks/test_claude_update.py::test_the_agent_gets_the_version_the_operator_runs`).
+  Triage, the Renovate agent and the desktop app each have a copy this run never touches.
 - **Mode:** `claude_code_update_enabled`. The PR that sets it false takes the host out of the two alert
   rules' `hosts:`.
 - **Authoritative sources:** the release channel in the operator's `settings.json`.
@@ -288,7 +287,8 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   daniel-server changes nothing without a good run on daniel-box from the last day. The script holds
   `~/.local/state/claude-update.lock`, and each batch phase waits for it.
 - **Evidence:** both versions under `journalctl -t claude-update`, and `claude-update.prom`, which stays
-  red until a clean run.
+  red until a clean run. That file covers the operator's copy. A failure on the agent's copy fails
+  `homelab-claude-update.service`.
 - **Next-run review:** when batches fail in a new way early in the week, compare those versions first.
 
 ## Going back to the Claude Code version before

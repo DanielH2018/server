@@ -24,8 +24,8 @@ staging_net_cidr: "192.168.140.0/24"
 has_github_cli: false
 has_chezmoi: false
 
-# Group var, not a role default: the key host's ssh config reads every peer's switch through hosts.
-# False removes the key and the ssh-users membership.
+# Whether the key host's agent logs in to this host's agent. Group var, not a role default: the key
+# host's ssh config reads every peer's switch through hosts.
 claude_agent_ssh_login_enabled: false
 claude_agent_ssh_key_host: daniel-box
 claude_agent_ssh_key_path: /var/lib/claude/.ssh/peers_ed25519

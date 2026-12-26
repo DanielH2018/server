@@ -91,8 +91,7 @@ The `claude` agent reuses that shape: its own identity script in
   the `setgid` bit do not pass that check, and a shared `.git/config` lets either user run code as the
   other.
 - **The agent belongs to none of `ubuntu`, `sudo`, `adm`, `docker`, `lxd` or `kvm`.** Its
-  groups are `systemd-journal`, `worktree-holders`, `homelab-rootq` and, on a peer,
-  `ssh-users`. Without
+  groups are `systemd-journal`, `worktree-holders`, `homelab-rootq` and `ssh-users`. Without
   `adm` or `systemd-journal`, `journalctl` shows the agent only its own units. The operator
   granted `systemd-journal` after a secrets scan of the journal (`claude_code_agent_journal_access`).
 - **The agent has no sudo grant. Its root services are two sockets: the worktree holder scan
@@ -135,8 +134,14 @@ The `claude` agent reuses that shape: its own identity script in
 
 The `claude` user has home `/var/lib/claude`, and `claude_code_agent_user_enabled`, true by
 default, switches it on. The operator enters as `claude` with
-`sudo machinectl shell claude@ /bin/bash -l`. The user has no `ssh-users` membership and no
-authorized key.
+`sudo machinectl shell claude@ /bin/bash -l`.
+
+A session as `ubuntu` on daniel-box runs a command as `claude` with
+`ssh claude@daniel-box '<command>'` or `ssh claude@daniel-server '<command>'`. The login takes
+daniel-box's machine key, from daniel-box's address alone, and gives no terminal. A command
+sent this way reads no login profile, so one that needs the profile's exports runs under
+`bash -lc`. A command that acts in the agent's clone goes through this login: `ubuntu` runs no
+git and no code in `/var/lib/claude/server`.
 
 - **The clone stays current.** `claude-agent-setup` clones `~/server` when it is missing.
   `homelab-claude-clone-sync.timer` fast-forwards it as `claude` every
@@ -229,13 +234,14 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   with no import line, such as a non-empty `__init__.py` or a symlink.
   `--verdict-file` writes `PENDING`, then the final `VERDICT:` or `STOPPED:` line and a
   `cause=` line, which the handing-off `land.sh` records in the agent's own verdict log.
-- **The unit** `homelab-claude-land@.service`, a `hosts/components/claude-code` template that
-  daniel-box's host package ships, runs `land.sh` as `ubuntu` with the policy pinned to `claudemachineacct1`,
-  the `worktree-claude+` prefix and a root-owned approval-paths file. The pins are literals in
+- **The unit** `homelab-claude-land@.service`, a `hosts/components/claude-code` template that the
+  host packages of daniel-box and daniel-server ship, runs `land.sh` as `ubuntu` with the policy
+  pinned to `claudemachineacct1`, the `worktree-claude+` prefix and a root-owned approval-paths file. The pins are literals in
   `templates/claude-land-pins.j2`, so no inventory value moves them. A polkit rule lets `claude`
   start only `homelab-claude-land@<n>.service`.
   `scripts/validate/render_lib/units.py` node-checks every `*.rules.j2`.
-  `claude_code_lander_enabled` switches the unit and the rule on.
+  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. A PR lands
+  from the host its session runs on, and the landing turn serializes the two hosts' landings.
 - **An approval-list PR lands when the operator's latest review approves its head SHA.** An
   approval of an older commit refuses, and so does a later `CHANGES_REQUESTED`.
 - **The agent's side.** `land.sh` run as `claude` starts the unit and reports the unit's verdict
@@ -341,8 +347,8 @@ refuses such a file on any branch.
 daniel-box still sets it to `ubuntu`, because switching restarts the host and needs one
 interactive `/login` as `claude`. The variable routes the unit's `User=`, `Group=`, `HOME`,
 `PATH`, `KUBECONFIG`, `ExecStart` and `WorkingDirectory`, and `claude_code_memory_sync_dir`.
-It does not route `homelab-claude-update.service`, which updates the operator's Claude Code
-alone. The PR that makes the switch extends that update to the agent's copy.
+`homelab-claude-update.service` needs no routing, because it updates the operator's Claude Code
+and the agent's.
 
 - **Hardening renders only for a non-operator user.** `ProtectHome=tmpfs`, `NoNewPrivileges=yes`
   and `PrivateTmp=yes` render when `claude_code_user` is not `sys_user`. As `ubuntu`,
@@ -458,11 +464,13 @@ full agent user there over an ssh login as `ubuntu`, whose shell has sudo, becau
 a clone, `uv`, Claude Code, a GitHub identity and a signing key.
 
 - **daniel-server.** The claude-code component builds `claude` as on daniel-box,
-  minus the lander, `claude-rc.service`, the memory copy and the homelab-ui browser and login.
-  `claude_agent_ssh_login_enabled: true` adds `ssh-users` to the agent's exact group list
-  and `claude-agent-setup` writes a root-owned `authorized_keys` holding daniel-box's agent key
-  with `restrict` and a `from=` pin to daniel-box's address, so a copy of the key logs in from
-  no other host. The host carries that key's public half as `claude_agent_peer_public_key`.
+  minus `claude-rc.service`, the memory copy and the homelab-ui browser and login.
+  `claude-agent-setup` writes a root-owned `authorized_keys` whose every line carries `restrict`
+  and a `from=` pin to daniel-box's address, so a copy of a key logs in from no other host. It
+  holds the operator's machine key, and `claude_agent_ssh_login_enabled: true` adds daniel-box's
+  agent key
+  (`hosts/tests/claude_code/test_claude_agent_ssh_login.py::test_the_operators_key_logs_in_on_each_host_and_the_peer_key_where_it_is_switched_on`).
+  The component carries that second key's public half as `claude_agent_peer_public_key`.
   `claude_code_agent_dotfiles`, true by default, gives the agent the operator's dotfiles.
   A batch needs them: they hold the settings and the claude-guard hook that bound it.
 - **daniel-box.** `claude-agent-home` generates the agent's peer key once, as the agent, at
@@ -472,11 +480,10 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
 - **Both hosts.** The agent user lingers, so a batch started with `systemd-run --user`, over ssh
   or from a phone session, outlives the call that started it. The unit reads no login profile,
   so `scripts/dev/fanout_lib/launch.py:profile_environment` passes it each profile export
-  the launcher holds. `LAND_HANDOFF_UNIT` stays out, because its value differs per host, and the
-  review pipeline runs `land.sh` under `bash -l`, which reads it from the batch host's profile.
-  daniel-server's profile has none, so a review batch run as `claude` there leaves its PR a
-  draft, held with the reason `scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD` gives, for
-  a `land.sh` run as `claude` on daniel-box
+  the launcher holds. `LAND_HANDOFF_UNIT` stays out, because it names a unit of the batch's host,
+  and the review pipeline runs `land.sh` under `bash -l`, which reads it from that host's profile.
+  On daniel-server a review batch run as `claude` leaves its PR a draft, held with the reason
+  `scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD` gives, for a `land.sh` run as `claude`
   (`scripts/dev/tests/fanout_review/test_fanout_operator_hold.py::test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not`,
   `hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
 - **The Pi** gets no agent user.
@@ -1094,9 +1101,9 @@ operator can log in as `claude`, so only the operator can run the checks that st
 |---|---|---|
 | Entering as `claude` (slice 1) | As `claude`, `id` lists none of the denied groups, `ls /home/ubuntu` is refused, `sudo -n true` fails, `kubectl get pods -A` works and `uv run pytest` passes. `prek --version` runs, and `~/server/.git/hooks/pre-commit` names `/var/lib/claude/.local/bin/prek`. | Turn `claude_code_agent_user_enabled` off. That locks the account and stops its units. It keeps the home, which holds the agent's clone and any unpushed work. |
 | GitHub identity (slice 2) | As `claude`, a commit shows a good signature locally and `verified: true` on GitHub. A push to a `worktree-claude+` branch is accepted, and the PR is authored by `claudemachineacct1`. The merge is refused at once by the CI gate, the branch fence and, until its deletion on 2026-10-11, the review gate. A push to a branch outside the prefix is refused with `Cannot create ref due to creations being restricted`. | Delete the branch fence, and revoke the token. |
-| Landing (slice 3) | A session as `claude` runs `land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>` on three PRs. A deployable change ends in `VERDICT: settled` and the verdict file in `/var/lib/homelab-claude-land/<n>.verdict` ends with the same line. An approval-list path, a gate-imported module or an import shape such as a symlink refuses with `need the operator's approval: <path>`. After the operator approves the head, the lander logs `merged directly at the checked head`. | `claude_code_lander_enabled: false` removes the polkit rule and the unit. `claude` still opens PRs, and the operator lands them. |
+| Landing (slice 3) | A session as `claude` runs `land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>` on three PRs. A deployable change ends in `VERDICT: settled` and the verdict file in `/var/lib/homelab-claude-land/<n>.verdict` ends with the same line. An approval-list path, a gate-imported module or an import shape such as a symlink refuses with `need the operator's approval: <path>`. After the operator approves the head, the lander logs `merged directly at the checked head`. | `claude_code_lander_enabled: false` in a host's vars removes the polkit rule and the unit there. `claude` still opens PRs, and the operator lands them. |
 | Phone host (slice 4) | From the phone, a session prints `id` (it must show `claude`), names the entries in the copied `MEMORY.md`, and writes an artifact and a new memory file. The artifact renders under `/a/daniel-box-claude/`, which proves the artifacts pod can traverse to the file. As `ubuntu`, `cat` of both new files succeeds. A permission error on the memory file means Claude Code created it `0600`, which `UMask=0027` cannot widen, so file a finding with `findings.py open`. `journalctl -u claude-memory-sync` shows a run that copied the file to daniel-server. | `claude_code_user: ubuntu`. A `User=` change restarts the host and drops its live sessions. |
-| Fan-out agent and homelab-ui (slice 5) | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. For the login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify homepage` succeeds, and homelab-ui renders a service page. | `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes the key and the group. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-agent` block from the authelia role revokes the login. |
+| Fan-out agent and homelab-ui (slice 5) | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. For the login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify homepage` succeeds, and homelab-ui renders a service page. | `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes daniel-box's agent key. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-agent` block from the authelia role revokes the login. |
 | Sessions as `claude` (slice 6) | Starting `claude` as `ubuntu` shows up as `claude_uid_processes{uid="1000"}` within one 30-second timer interval. | Delete the two lines in daniel-box's host_vars. `claude_code_login_uids` returns to uid 1000, and an empty `claude_code_watch_uids` stops the series. |
 | rootq socket | After `claude-rc.service` restarts, in a session as `claude` on each host: `rootq-socket nft` prints the host's ruleset (several chains, not an empty one), `rootq-socket cat /etc/shadow` and `rootq-socket cat /etc/netplan/../shadow` exit 2, and `id` lists `homelab-rootq`. As `ubuntu`, `rootq nft` still works through sudo. | Removing the four `homelab-rootq` socket entries from `hosts/components/claude-code/component.yml` removes the socket, its units, the helper and the client from the next package version. The operator's `rootq` stays. |
 | Pre-merge dry run (slice 7) | As `claude`, `uv run python scripts/validate/cluster_dry_run.py --role cluster-base` exits 0 and prints its count line. With the dry-run kubeconfig, `kubectl --kubeconfig ~/.kube/dryrun-config -n homelab create configmap dryrun-probe` is denied by the `homelab-dryrun` policy, and the same command with `--dry-run=server` succeeds. | Set `claude_code_agent_dryrun_enabled: false` in `hosts/daniel-box/vars.yml` to take the dry run away from the agent: the next package version drops the token, and its setup run removes `/var/lib/claude/.kube/dryrun-config`. To retire the identity, revert `dryrun_rbac` in `k8s/roles/cluster-base/builder.py`, then delete its live objects (**operator-only**: `cluster-base` never prunes). Deleting only the token Secret rotates the token, because Flux re-applies it. |

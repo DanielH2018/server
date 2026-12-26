@@ -19,9 +19,7 @@ from dev.fanout_lib.autoland import Boundaries
 from dev.fanout_lib.lander_read import ELIGIBLE
 
 HEAD = "a" * 40
-CLEAN_BODY = (
-    "## What changed, and why\n\nFixes it.\n\n## Deploy\n- [ ] Deployed after merge\n"
-)
+CLEAN_BODY = "## What changed, and why\n\nFixes it.\n\n## Verification\n\n**Check after the deploy:** none\n"
 
 
 def _record(number=5001, **over):
