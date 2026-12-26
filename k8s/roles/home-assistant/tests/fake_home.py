@@ -245,7 +245,10 @@ class FakeHome:
             "state_attr": state_attr,
             "is_state": lambda entity_id, state: states(entity_id) == state,
             "expand": lambda ids: [
-                SimpleNamespace(entity_id=i, state=self.bulbs[i][0]) for i in ids or []
+                SimpleNamespace(
+                    entity_id=i, state=self.bulbs[i][0], attributes=self.bulbs[i][1]
+                )
+                for i in ids or []
             ],
             "now": lambda: self.now,
             "as_datetime": datetime.fromisoformat,

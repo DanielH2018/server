@@ -161,6 +161,7 @@ def test_a_person_s_lost_off_holds_the_lights_off(send, lost, expected):
 def test_color_tracking_writes_nothing_in_an_empty_room(presence, writes):
     home = _room(lost=0)
     home.states[PRESENCE] = presence
+    home.attributes[(AL, "color_temp_kelvin")] = 2900
     assert home.attributes[(AL, "manual_control_color")], "AL is paused"
     assert home.run_automation(COLOR_TRACK) is writes
     assert ("light.turn_on" in [name for name, _ in home.calls]) is writes

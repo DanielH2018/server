@@ -30,6 +30,15 @@
 {{ state == 'on' or (state != 'off' and held) }}
 {%- endmacro -%}
 
+{# Whether the room holds a presence that began while the phone was away. `away_s` is how long the phone
+   had been away when the presence began: over 5 min, so neither a brief location glitch nor a glitch
+   in a room already occupied counts. `held` keeps one that counted when `away_s` starts over, which a
+   restart and a move between two away zones both cause. An unknown tracker reads as home. Used by
+   binary_sensor.bedroom_presence_while_away. #}
+{%- macro presence_while_away(present, person, away_s, held) -%}
+{{ present and person not in ['home', 'unknown', 'unavailable'] and (held or away_s > 300) }}
+{%- endmacro -%}
+
 {# Whether a threshold alert is due, given the threshold sensor and the alert state held so far.
    `crossed` is the threshold sensor's own state. It starts over at every HA start and source dropout,
    and then reads off for a value inside the hysteresis band, so an alert already held ends only on a
