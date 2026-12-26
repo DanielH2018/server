@@ -12,6 +12,7 @@ Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_reso
 import collections
 
 from _k8s_render import sharing_tag_renders
+from _probe_health_fixtures import fake_kubectl
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
 from lib.repo_paths import K8S_ROLES
@@ -127,11 +128,15 @@ def test_statefulset_is_resolvable_and_lookupable():
 # makes that half silently inert.
 
 
-def _workload(name, selector, template=None):
-    spec = {"selector": {"matchLabels": selector}}
-    if template is not None:
-        spec["template"] = {"metadata": {"labels": template}}
-    return {"metadata": {"name": name}, "spec": spec}
+def _pihole(name):
+    """The Deployment of one pihole instance: both share a selector, and only labels differ."""
+    return {
+        "metadata": {"name": name},
+        "spec": {
+            "selector": {"matchLabels": {"app": "pihole"}},
+            "template": {"metadata": {"labels": {"app": "pihole", "instance": name}}},
+        },
+    }
 
 
 def test_pod_selector_separates_two_instances_sharing_one_selector():
@@ -141,21 +146,20 @@ def test_pod_selector_separates_two_instances_sharing_one_selector():
     be given a discriminating selector label. The pod template carries `instance:` instead, and
     reading the template is what makes each instance's query match only its own pods.
     """
-    shared = {"app": "pihole"}
-    one = Workload.from_item(
-        _workload("pihole", shared, {"app": "pihole", "instance": "pihole"})
-    ).pod_selector
-    two = Workload.from_item(
-        _workload("pihole-2", shared, {"app": "pihole", "instance": "pihole-2"})
-    ).pod_selector
-    assert one == "app=pihole,instance=pihole"
-    assert two == "app=pihole,instance=pihole-2"
-    assert one != two
+    one, two = (Workload.from_item(_pihole(n)) for n in ("pihole", "pihole-2"))
+    assert one.pod_selector == "app=pihole,instance=pihole"
+    assert two.pod_selector == "app=pihole,instance=pihole-2"
 
 
-def test_pods_args_prefer_an_explicit_selector():
-    argv = health_kubectl.k8s_pods_args("pihole-2", "homelab", "app=pihole")
-    assert "app=pihole" in argv and "app=pihole-2" not in argv
+def test_the_gate_reads_only_the_pods_the_workload_itself_labels():
+    asked = []
+
+    def answer(args):
+        asked.append(args)
+        return _pihole("pihole-2") if "deploy" in args else {"items": []}
+
+    health._fetch_workload("pihole-2", "homelab", "prod", fake_kubectl(answer))
+    assert "app=pihole,instance=pihole-2" in asked[-1]
 
 
 def _rendered_workloads():
@@ -166,52 +170,19 @@ def _rendered_workloads():
                 yield role_dir.name, doc
 
 
-def test_every_rendered_workload_yields_a_usable_pod_selector():
-    """The tree-wide pin.
-
-    Nothing else connects a manifest's selector to the query the gate runs, and a selector matching
-    nothing reads as a healthy quiet workload. An empty result here would send `kubectl get pods -l
-    ''` at the whole namespace.
-    """
-    workloads = list(_rendered_workloads())
-    assert len(workloads) > 50, len(workloads)
-    for role, doc in workloads:
-        name = (doc.get("metadata") or {}).get("name")
-        assert Workload.from_item(doc).pod_selector, (
-            f"{role}/{name} declares no matchLabels"
-        )
-
-
 def test_no_two_rendered_workloads_share_a_pod_selector():
     """The tree-wide pin.
 
     Two workloads resolving to the same `-l` expression means each reads the union of both's
-    pods, so a restart in either fails the gate for both. The unit tests above pin the pihole
-    pair; this one catches the next role that grows a second instance off one pod template.
+    pods, so a restart in either fails the gate for both. An empty selector sends the gate to its
+    `app=<name>` guess, which is right for every workload but pihole-2.
     """
     by_selector = collections.defaultdict(list)
     for role, doc in _rendered_workloads():
-        name = (doc.get("metadata") or {}).get("name")
-        by_selector[Workload.from_item(doc).pod_selector].append(f"{role}/{name}")
+        selector = Workload.from_item(doc).pod_selector
+        by_selector[selector].append(f"{role}/{doc['metadata']['name']}")
+    assert len(by_selector) > 50, len(by_selector)
+    assert "" not in by_selector, by_selector[""]
+    assert "pihole/pihole-2" not in by_selector["app=pihole-2"]
     shared = {sel: names for sel, names in by_selector.items() if len(names) > 1}
     assert not shared, shared
-
-
-def test_a_workload_selecting_labels_other_than_its_own_name_still_exists():
-    """The reject half.
-
-    `app=<name>` is the naive assumption, and it is right for every workload but one — so a test
-    asserting only that the selector is non-empty would pass just as well with the assumption back
-    in place. This names the counter-example.
-    """
-    divergent = {
-        (role, (doc.get("metadata") or {}).get("name"))
-        for role, doc in _rendered_workloads()
-        if Workload.from_item(doc).pod_selector
-        != f"app={(doc.get('metadata') or {}).get('name')}"
-    }
-    assert ("pihole", "pihole-2") in divergent, divergent
-
-
-# CronJob-only roles have no rollout-checkable workload, which `detach_notify` treats as `skipped`;
-# format_cronjob_health closes that gap.

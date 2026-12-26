@@ -7,12 +7,8 @@ named `metallb` in the default namespace and failed a healthy MetalLB. The role 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_checkout.py
 """
 
-import json
-import subprocess
-from pathlib import Path
-
-from diagnostics.probe_lib import health, health_alerts, health_checkout
-from lib import kubectl
+from _probe_health_fixtures import QUIET
+from diagnostics.probe_lib import health, health_checkout
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.git_testing import commit, git, init_repo, scrub_process_git_env
 
@@ -53,31 +49,24 @@ def test_role_on_origin_reads_the_origin_master_tree(tmp_path):
     assert not health_checkout.role_on_origin("metallb/tasks/main.yml", roles_dir, repo)
 
 
-def _behind_origin(tmp_path, role="metallb"):
-    """A checkout holding `role` at commit A, whose `origin/master` changed the role at B.
+def _behind_origin(tmp_path):
+    """A checkout holding metallb at commit A, whose `origin/master` changed the role at B.
 
     Returns `(repo, roles_dir, a, b)` with HEAD detached at A, as a long-lived orchestrator
     worktree is locked at an old master. The role directory is present here, so a check that
     reads only whether it exists cannot see that origin/master has moved it.
     """
     repo = init_repo(tmp_path / "repo")
-    prefix = f"k8s/roles/{role}"
+    prefix = "k8s/roles/metallb"
     a = commit(repo, "add role", **{f"{prefix}/tasks/main.yml": "---\n"})
     b = commit(
         repo,
         "change role",
-        **{f"{prefix}/files/upstream/app.yaml": _deployment("controller")},
+        **{f"{prefix}/files/upstream/app.yaml": "kind: Deployment\n"},
     )
     git(repo, "update-ref", "refs/remotes/origin/master", b)
     git(repo, "checkout", "-q", "--detach", a)
     return repo, repo / "k8s" / "roles", a, b
-
-
-def _deployment(name, namespace="metallb-system"):
-    return (
-        "apiVersion: apps/v1\nkind: Deployment\n"
-        f"metadata:\n  name: {name}\n  namespace: {namespace}\n"
-    )
 
 
 def test_a_role_origin_master_changed_after_this_checkout_is_stale(
@@ -112,106 +101,16 @@ def test_a_role_origin_master_changed_after_this_checkout_is_stale(
     )
 
 
-def _healthy_cluster():
-    """kubectl that serves the prod nodes and every Deployment Ready with one Ready pod."""
-    nodes = {
-        "items": [{"metadata": {"name": n}} for n in ("daniel-box", "daniel-server")]
-    }
-    deploy = {
-        "metadata": {"generation": 1},
-        "spec": {"replicas": 1, "selector": {"matchLabels": {"app": "controller"}}},
-        "status": {
-            "observedGeneration": 1,
-            "updatedReplicas": 1,
-            "readyReplicas": 1,
-            "availableReplicas": 1,
-        },
-    }
-    ready = {
-        "type": "Ready",
-        "status": "True",
-        "lastTransitionTime": "2026-10-22T00:00:00Z",
-    }
-    pods = {
-        "items": [
-            {
-                "metadata": {"name": "p"},
-                "status": {
-                    "conditions": [ready],
-                    "containerStatuses": [{"name": "app", "restartCount": 0}],
-                },
-            }
-        ]
-    }
-
-    def run(argv, timeout):
-        if argv[-4:] == ["get", "nodes", "-o", "json"]:
-            body = nodes
-        elif "pods" in argv:
-            body = pods
-        elif "deploy" in argv or "deployment" in argv:
-            body = deploy
-        else:
-            return subprocess.CompletedProcess(
-                argv, 1, "", "Error from server (NotFound): x"
-            )
-        return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
-
-    return kubectl.Tools(
-        run=run,
-        find_tool=lambda name: "/usr/local/bin/kubectl",
-        find_kubeconfig=lambda: Path("/tmp/kubeconfig"),
-    )
-
-
-def _quiet_prom():
-    """An alert plane with nothing firing, whose clock moves only when the gate sleeps.
-
-    The blackbox job is loaded and probes no route of this fixture role, which the gate
-    notes and passes.
-    """
-    now = [1_792_800_000.0]
-
-    def sleep(seconds):
-        now[0] += seconds
-
-    def query(promql):
-        if promql == f'up{{job="{health_alerts.PROBE_JOB}"}}':
-            return [
-                {"metric": {"job": health_alerts.PROBE_JOB}, "value": [now[0], "1"]}
-            ]
-        return []
-
-    return health_alerts.PromTools(query=query, sleep=sleep, clock=lambda: now[0])
-
-
-def test_health_from_a_checkout_behind_the_roles_merge_is_unreadable(
-    tmp_path, monkeypatch, capsys
-):
-    """No verdict from a stale role definition, even when the cluster reads healthy.
-
-    The fixture role borrows `sonarr`, a real k8s `containers_list` entry, because the gate
-    resolves only such a role. Its workload is healthy, so a probe that gates from the stale
-    definition exits 0: a green verdict about a role this checkout does not hold.
-    """
-    scrub_process_git_env(monkeypatch)
-    _repo, roles_dir, _a, _b = _behind_origin(tmp_path, role="sonarr")
-    (roles_dir / "sonarr" / "files" / "upstream").mkdir(parents=True)
-    (roles_dir / "sonarr" / "files" / "upstream" / "app.yaml").write_text(
-        _deployment("controller", "homelab")
-    )
+def test_health_from_a_checkout_behind_the_roles_merge_is_unreadable(capsys):
+    """No verdict from a stale role definition, though the role is here and resolves (#5912)."""
     code = health.run_health(
-        "sonarr",
-        cluster="prod",
+        "media-volume",
         served="prod",
-        tools=_healthy_cluster(),
-        roles_dir=roles_dir,
-        prom=_quiet_prom(),
-        on_origin=lambda _r: True,
+        prom=QUIET,
+        stale_reason=lambda *_: "behind origin/master",
     )
-    captured = capsys.readouterr()
-    assert code == PROBE_UNREADABLE, captured.out
-    assert "origin/master" in captured.err
+    assert code == PROBE_UNREADABLE
+    assert "media-volume: behind origin/master" in capsys.readouterr().err
 
 
 def test_a_squash_merged_branch_holding_origins_role_is_not_stale(
@@ -226,7 +125,7 @@ def test_a_squash_merged_branch_holding_origins_role_is_not_stale(
     """
     scrub_process_git_env(monkeypatch)
     repo, roles_dir, a, _b = _behind_origin(tmp_path)
-    upstream = {"k8s/roles/metallb/files/upstream/app.yaml": _deployment("x")}
+    upstream = {"k8s/roles/metallb/files/upstream/app.yaml": "kind: DaemonSet\n"}
     git(repo, "checkout", "-q", "--detach", a)
     squash = commit(repo, "squash of the branch", **upstream)
     git(repo, "update-ref", "refs/remotes/origin/master", squash)

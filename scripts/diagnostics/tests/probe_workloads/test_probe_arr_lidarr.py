@@ -1,53 +1,22 @@
 """`probe.py arr lidarr …`: Lidarr's API is readable read-only, like the other *arr apps (#8452).
 
-Lidarr listens on 8686 and speaks /api/v1; its key is SOPS `lidarr_api_key`. The run_arr
-tests put fake `kubectl`, `sops` and `curl` executables first on PATH and patch no module.
-The fake curl answers like Lidarr only at Lidarr's Service name pinned to its ClusterIP, with
-Lidarr's key, so what reaches
-stdout depends on the probe routing the request correctly. It also refuses to connect unless it
-runs on the node holding Lidarr's pod, as the NetworkPolicy refuses a host process on the other
-node. The fake ssh runs its command as if on the named host.
+Lidarr listens on 8686 and speaks /api/v1; its key is SOPS `lidarr_api_key`. The fake curl of
+`_fake_service.py` answers only at Lidarr's Service name pinned to its ClusterIP, with that key.
 """
 
 import json
-import socket
-import sys
 
 import pytest
+from _fake_service import HERE, install
 
 from diagnostics.probe_lib import arr
 from diagnostics.probe_lib.subcommands import build_parser
-from lib.proc_testing import fake_bin, path_with
 
 LIDARR_IP = "10.43.0.86"
 LIDARR_KEY = "lidarr-key-sentinel"
+SERVICE = "lidarr.homelab.svc.cluster.local:8686"
 WEBHOOK_SECRET = "LIDARR-WEBHOOK-TOKEN"
-HERE = socket.gethostname().split(".")[0]
-
-QUALITY_PROFILES = [
-    {
-        "id": 1,
-        "name": "Standard",
-        "upgradeAllowed": True,
-        "cutoff": 1005,
-        "items": [
-            {"quality": {"id": 4, "name": "MP3-320"}, "items": [], "allowed": True}
-        ],
-        "minFormatScore": 0,
-        "cutoffFormatScore": 0,
-        "formatItems": [],
-    },
-    {
-        "id": 2,
-        "name": "Lossless",
-        "upgradeAllowed": True,
-        "cutoff": 1007,
-        "items": [{"quality": {"id": 6, "name": "FLAC"}, "items": [], "allowed": True}],
-        "minFormatScore": 0,
-        "cutoffFormatScore": 0,
-        "formatItems": [],
-    },
-]
+SLOW_ROUTE = "release?albumId=1"
 
 NOTIFICATIONS = [
     {
@@ -65,113 +34,39 @@ NOTIFICATIONS = [
     }
 ]
 
-ROUTES = {
-    "qualityprofile": QUALITY_PROFILES,
-    "notification": NOTIFICATIONS,
-    "release?albumId=1": [],
-}
-SLOW_ROUTE = "release?albumId=1"
 
-FAKE_KUBECTL = """
-args = sys.argv[1:]
-if "nodes" in args:
-    print(json.dumps({"items": [{"metadata": {"name": "daniel-box"}}]}))
-elif "endpointslices" in args and "kubernetes.io/service-name=lidarr" in args:
-    endpoint = {"nodeName": os.environ["LIDARR_NODE"], "conditions": {"ready": True}}
-    labels = {"kubernetes.io/service-name": "lidarr"}
-    print(json.dumps({"items": [{"metadata": {"labels": labels}, "endpoints": [endpoint]}]}))
-elif "service" in args and "lidarr" in args:
-    print(LIDARR_IP, end="")
-else:
-    sys.exit("no such service")
-"""
-
-FAKE_SOPS = """
-if '["lidarr_api_key"]' not in sys.argv:
-    sys.exit("fake sops holds only lidarr_api_key")
-print(LIDARR_KEY)
-"""
-
-FAKE_CURL = """
-url, config = sys.argv[-1], sys.stdin.read()
-max_time = int(sys.argv[sys.argv.index("--max-time") + 1])
-if os.environ.get("FAKE_RUNS_ON", HERE) != os.environ["LIDARR_NODE"]:
-    sys.exit("curl: (7) Failed to connect")
-service = "lidarr.homelab.svc.cluster.local"
-pin = sys.argv[sys.argv.index("--resolve") + 1] if "--resolve" in sys.argv else None
-if pin != f"{service}:8686:{LIDARR_IP}":
-    sys.exit(f"curl: (6) Could not resolve host: {service}")
-prefix = f"http://{service}:8686/api/v1/"
-if url == prefix + SLOW_ROUTE and max_time < 120:
-    sys.exit(f"curl: (28) Operation timed out after {max_time}001 milliseconds")
-if not url.startswith(prefix) or LIDARR_KEY not in config:
-    print("<html>401 Unauthorized</html>")
-elif url[len(prefix):] not in ROUTES:
-    print("<html>404 Not Found</html>")
-else:
-    print(json.dumps(ROUTES[url[len(prefix):]]))
-"""
-
-
-FAKE_SSH = """
-args = sys.argv[1:]
-while args[0] == "-o":
-    args = args[2:]
-host, remote = args
-env = {**os.environ, "FAKE_RUNS_ON": host}
-sys.exit(subprocess.run(shlex.split(remote), env=env).returncode)
-"""
-
-
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def fake_lidarr(tmp_path, monkeypatch):
-    """Fake kubectl, sops, curl and ssh that together answer like the cluster's Lidarr.
-
-    Lidarr's pod sits on this host (`HERE`) until a test sets `LIDARR_NODE`.
-    """
-    prelude = (
-        f"#!{sys.executable}\nimport json, os, shlex, subprocess, sys\n"
-        f"LIDARR_IP = {LIDARR_IP!r}\nLIDARR_KEY = {LIDARR_KEY!r}\nROUTES = {ROUTES!r}\n"
-        f"HERE = {HERE!r}\nSLOW_ROUTE = {SLOW_ROUTE!r}\n"
+    install(
+        tmp_path,
+        monkeypatch,
+        name="lidarr",
+        ip=LIDARR_IP,
+        key=LIDARR_KEY,
+        auth=f"X-Api-Key: {LIDARR_KEY}",
+        prefix=f"http://{SERVICE}/api/v1/",
+        routes={"notification": NOTIFICATIONS, SLOW_ROUTE: []},
+        pin=f"{SERVICE}:{LIDARR_IP}",
+        slow_route=SLOW_ROUTE,
     )
-    bin_dir = fake_bin(
-        tmp_path / "bin",
-        kubectl=prelude + FAKE_KUBECTL,
-        sops=prelude + FAKE_SOPS,
-        curl=prelude + FAKE_CURL,
-        ssh=prelude + FAKE_SSH,
-    )
-    kubeconfig = tmp_path / "kubeconfig"
-    kubeconfig.write_text("apiVersion: v1\n")
-    monkeypatch.setenv("PATH", path_with(bin_dir))
-    monkeypatch.setenv("KUBECONFIG", str(kubeconfig))
-    monkeypatch.setenv("LIDARR_NODE", HERE)
-    monkeypatch.delenv("FAKE_RUNS_ON", raising=False)
 
 
-def _parse(argv):
-    try:
-        return build_parser().parse_args(argv)
-    except SystemExit as exc:
-        pytest.fail(f"probe.py refused {argv}: exit {exc.code}")
+def _run(*argv: str) -> int:
+    return arr.run_arr(build_parser().parse_args(["arr", "lidarr", *argv]))
 
 
-@pytest.mark.usefixtures("fake_lidarr")
 @pytest.mark.parametrize("extra", [[], ["--json"]])
 def test_lidarr_output_is_redacted(capsys, extra):
-    rc = arr.run_arr(_parse(["arr", "lidarr", "notification", *extra]))
+    assert _run("notification", *extra) == 0
     out = capsys.readouterr().out
-    assert rc == 0
     assert WEBHOOK_SECRET not in out
     assert arr.REDACTED in out
 
 
-@pytest.mark.usefixtures("fake_lidarr")
 @pytest.mark.parametrize("node", [HERE, f"not-{HERE}"], ids=["local", "over-ssh"])
 def test_a_release_search_outlasts_the_ten_second_curl_default(
     capsys, monkeypatch, node
 ):
-    monkeypatch.setenv("LIDARR_NODE", node)
-    rc = arr.run_arr(_parse(["arr", "lidarr", "release?albumId=1", "--json"]))
-    assert rc == 0
+    monkeypatch.setenv("POD_NODE", node)
+    assert _run(SLOW_ROUTE, "--json") == 0
     assert json.loads(capsys.readouterr().out) == []

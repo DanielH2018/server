@@ -13,13 +13,15 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_host_check_inhi
 import re
 
 import pytest
-from lib import yaml_fast
-from lib.json_types import as_object
-from _helpers import K8S_ROLES
-from _k8s_render import render_role_template
-from test_alertmanager_routing import BLACKHOLE, reached, route_tree
+from test_alertmanager_routing import (
+    WARNING_RECEIVERS,
+    reached,
+    rendered_alertmanager,
+    route_tree,
+    rules_of,
+)
+from test_ups_on_battery_hold import scrape_and_evaluation, seconds
 
-HOST_RULES = K8S_ROLES / "observability" / "files" / "rules" / "host-checks.yaml"
 OVERDUE = "HostCheckOverdue"
 MATCHER = re.compile(r'^(\w+)\s*(=~|!~|!=|=)\s*"([^"]*)"$')
 # The stale arm of a NotReporting rule names its check and origin as selector literals.
@@ -27,26 +29,6 @@ STALE_ARM = re.compile(
     r'homelab_check_last_run_timestamp_seconds\{check="([^"]+)",origin="([^"]+)"\}'
 )
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
-
-
-def host_rules() -> list[dict]:
-    doc: dict = as_object(yaml_fast.safe_load(HOST_RULES.read_text()), HOST_RULES.name)
-    [group] = doc["groups"]
-    return group["rules"]
-
-
-def inhibit_rules() -> list[dict]:
-    secret: dict = as_object(
-        yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml")
-        ),
-        "alertmanager-secret.yaml",
-    )
-    config: dict = as_object(
-        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
-        "alertmanager.yml",
-    )
-    return config.get("inhibit_rules") or []
 
 
 def _matcher(matcher: str, labels: dict[str, str]) -> bool:
@@ -81,7 +63,7 @@ def _selects(rule: dict, side: str, labels: dict[str, str]) -> bool:
 
 def inhibited(target: dict[str, str], firing: list[dict[str, str]]) -> bool:
     """Whether Alertmanager mutes `target` while every alert in `firing` fires."""
-    for rule in inhibit_rules():
+    for rule in rendered_alertmanager()["inhibit_rules"]:
         if not _selects(rule, "target", target):
             continue
         for source in firing:
@@ -95,7 +77,7 @@ def inhibited(target: dict[str, str], firing: list[dict[str, str]]) -> bool:
 
 
 def overdue_rules() -> list[dict]:
-    rules = [r for r in host_rules() if r["alert"] == OVERDUE]
+    rules = [r for r in rules_of("host-checks.yaml") if r["alert"] == OVERDUE]
     assert len(rules) == 4, [r["labels"]["service"] for r in rules]
     return rules
 
@@ -127,7 +109,7 @@ def _silent(alert: str, check: str, origin: str) -> dict[str, str]:
 def named_not_reporting() -> dict[str, dict[str, str]]:
     """Each NotReporting alert that names its own check, keyed `<alert>/<origin>`."""
     named = {}
-    for rule in host_rules():
+    for rule in rules_of("host-checks.yaml"):
         if not rule["alert"].endswith("NotReporting"):
             continue
         found = STALE_ARM.search(rule["expr"])
@@ -154,29 +136,24 @@ def test_a_not_reporting_alert_inhibits_the_duplicate_overdue(name):
     assert inhibited(target, [source, target])
 
 
-def test_an_unlisted_check_overdue_pages_beside_another_checks_not_reporting():
+@pytest.mark.parametrize(
+    ("check", "origin"),
+    [("a-producer-no-package-lists", "daniel-box"), ("ucf-dist", "daniel-server")],
+    ids=["another-check", "another-origin"],
+)
+def test_an_overdue_check_still_pages_beside_another_checks_not_reporting(
+    check: str, origin: str
+):
     source = SILENT["CheckNotReporting/daniel-box"]
-    target = overdue_alert("a-producer-no-package-lists", "daniel-box")
+    target = overdue_alert(check, origin)
     assert not inhibited(target, [source, target])
-    assert [r["receiver"] for r in reached(route_tree(), target)] == [
-        "discord-warnings"
-    ]
-
-
-def test_the_same_check_overdue_on_another_origin_still_pages():
-    source = SILENT["CheckNotReporting/daniel-box"]
-    target = overdue_alert("ucf-dist", "daniel-server")
-    assert not inhibited(target, [source, target])
-    assert BLACKHOLE not in [r["receiver"] for r in reached(route_tree(), target)]
+    assert [r["receiver"] for r in reached(route_tree(), target)] == WARNING_RECEIVERS
 
 
 def test_host_check_overdue_holds_past_another_groups_first_evaluation():
-    # CheckNotReporting is in another rule group, so it starts firing up to one evaluation interval (Prometheus's
-    # default 1m; prometheus.yml.j2 sets none) after HostCheckOverdue crosses. The hold must
-    # outlast that, or the target's page flushes before the inhibit's source exists.
-    assert {r["labels"]["service"]: r.get("for") for r in overdue_rules()} == {
-        "daniel-box": "2m",
-        "daniel-server": "2m",
-        "daniel-pi": "2m",
-        "daniel-pi5": "2m",
-    }
+    # CheckNotReporting is in another rule group, so it starts firing up to one evaluation
+    # interval after HostCheckOverdue crosses. A shorter hold sends the target's page before the
+    # inhibit's source exists.
+    _, evaluation = scrape_and_evaluation()
+    holds = {r["labels"]["service"]: seconds(r["for"]) for r in overdue_rules()}
+    assert {host: hold for host, hold in holds.items() if hold <= evaluation} == {}

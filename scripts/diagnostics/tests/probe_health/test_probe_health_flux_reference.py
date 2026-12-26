@@ -10,7 +10,6 @@ history, not by a canned value:
 
   - `min(min_over_time(timestamp(<sel>)[..]) and on(<labels>) <sel>)`: the earliest sample
     that agrees with the newest one on `<labels>`;
-  - `<sel>[<range>]` or `<sel>[<range>:<step>]`: a matrix, one series per label set;
   - `<sel>`: the newest sample as a vector.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_flux_reference.py
@@ -21,26 +20,23 @@ import re
 from diagnostics.probe_lib import health_alerts
 
 TAG = "peanut"
-PROM_START = 900_000.0
 T1 = 1_000_000.0  # the tag's content first applied
 
 CONTENT_LABEL = "content_digest"
 
 _ON = re.compile(r"and on\(([^)]*)\)")
-_RANGE = re.compile(r"gotk_resource_info\{[^}]*\}\[[^\]]+\]")
 
 
 class FluxHistoryProm:
-    """A Prometheus holding one tag's `gotk_resource_info` history and, optionally, one alert.
+    """A Prometheus holding one tag's `gotk_resource_info` history.
 
     `revisions` is a list of `(first_reported, revision, content)`; each holds until the next
     one starts, sampled every minute up to `now`.
     """
 
-    def __init__(self, revisions, now, alert_active=None):
+    def __init__(self, revisions, now):
         self.revisions = revisions
         self.now = now
-        self.alert_active = alert_active
 
     def _samples(self):
         out = []
@@ -66,9 +62,8 @@ class FluxHistoryProm:
                 ts += 60
         return out
 
-    def _flux(self, promql):
-        if f'name="{TAG}"' not in promql:
-            return []
+    def query(self, promql):
+        assert f'name="{TAG}"' in promql
         samples = self._samples()
         newest = samples[-1][1]
         if promql.startswith("min("):
@@ -78,39 +73,9 @@ class FluxHistoryProm:
                 ts for ts, lab in samples if all(lab[k] == newest[k] for k in keys)
             )
             return [{"metric": {}, "value": [self.now, str(first)]}]
-        if _RANGE.search(promql):
-            series = {}
-            for ts, lab in samples:
-                key = frozenset(lab.items())
-                series.setdefault(key, {"metric": lab, "values": []})
-                series[key]["values"].append([ts, "1"])
-            return list(series.values())
         if promql.startswith("gotk_resource_info{"):
             return [{"metric": newest, "value": [self.now, "1"]}]
         raise AssertionError(f"the fake cannot answer {promql}")
-
-    def query(self, promql):
-        if "gotk_resource_info" in promql:
-            return self._flux(promql)
-        if self.alert_active is None:
-            return []
-        labels = {"alertname": "SomethingBroke", "severity": "critical", "service": TAG}
-        if promql.startswith("ALERTS_FOR_STATE"):
-            return [{"metric": labels, "value": [self.now, str(self.alert_active)]}]
-        if promql.startswith("ALERTS{") and 'verify="true"' not in promql:
-            firing = {"__name__": "ALERTS", **labels, "alertstate": "firing"}
-            return [{"metric": firing, "value": [self.now, "1"]}]
-        if promql.startswith("process_start_time_seconds"):
-            return [{"metric": {}, "value": [self.now, str(PROM_START)]}]
-        return []
-
-    def tools(self):
-        def sleep(seconds):
-            self.now += seconds
-
-        return health_alerts.PromTools(
-            query=self.query, sleep=sleep, clock=lambda: self.now
-        )
 
 
 def test_a_flux_reference_holds_across_a_revision_that_leaves_the_tag_unchanged():

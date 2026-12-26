@@ -24,19 +24,19 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject
 
 
-def _svc(name, etp="Local", ip="10.0.0.240", type_="LoadBalancer", selector=None):
+def _svc(name, etp="Local", ip="10.0.0.240"):
     return {
         "metadata": {"namespace": "homelab", "name": name},
         "spec": {
-            "type": type_,
+            "type": "LoadBalancer",
             "externalTrafficPolicy": etp,
-            "selector": {"app": name} if selector is None else selector,
+            "selector": {"app": name},
         },
         "status": {"loadBalancer": {"ingress": [{"ip": ip}]}},
     }
 
 
-def _workload(app, replicas, namespace="homelab"):
+def _workload(app, replicas):
     """A Deployment as `kubectl get -o json` returns it. `replicas=None` omits the field."""
     spec = {
         "template": {
@@ -45,7 +45,7 @@ def _workload(app, replicas, namespace="homelab"):
     }
     if replicas is not None:
         spec["replicas"] = replicas
-    return {"metadata": {"namespace": namespace, "name": app}, "spec": spec}
+    return {"metadata": {"namespace": "homelab", "name": app}, "spec": spec}
 
 
 def _slice(service_name, node, ready=True):

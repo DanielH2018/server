@@ -1,10 +1,7 @@
-"""probe.py's command surface: argv parsing, URL building, output formatting.
+"""`probe.py`'s building blocks: durations, formatted output, a Service's ClusterIP, the curl GET.
 
-These cover the pieces a subcommand is assembled from — the URL builders in `core`, the
-argparse surface each probe_lib module declares, and the formatters each `run_*` prints through.
-
-`test_probe_curl_pipeline.py` covers the routing itself: which host `plan()` asks and which URL it
-builds for each streaming subcommand.
+`test_probe_curl_pipeline.py` covers which host and URL each streaming subcommand asks, and
+`test_probe_main.py` the exit code and verdict line.
 """
 
 import subprocess
@@ -15,16 +12,8 @@ from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
-from lib import obs_api
+from lib import observability
 from lib.json_types import JsonObject
-
-
-def test_loki_query_url_encodes_logql_and_limit():
-    url = obs_api.loki_query_url("https://loki.example", '{job="x"}', 50)
-    assert (
-        url
-        == "https://loki.example/loki/api/v1/query_range?query=%7Bjob%3D%22x%22%7D&limit=50"
-    )
 
 
 def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
@@ -126,93 +115,58 @@ def test_format_loki_empty_metric_query_is_no_data(result_type):
     assert metrics.format_loki(data) == "no data"
 
 
-# A `docker exec <arr> curl -H "X-Api-Key: <hex>" …/api/… | python3` pipeline
-# both prompts AND leaks the key into argv / shell history / the log.
-
-
-def test_arr_request_never_puts_key_in_argv():
-    # Regression guard mirroring the ha token: the key travels via stdin --config, never argv.
-    argv = core.ha_curl_argv(arr.arr_url("h", "sonarr", "health"))
-    assert "--config" in argv
-    assert not any("Api-Key" in a or "SECRET" in a for a in argv)
+def _completed(stdout="", returncode=0, stderr=""):
+    return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
 
 def test_resolve_arr_ip_uses_kubectl_not_docker(monkeypatch):
     monkeypatch.setattr(core, "k8s_namespace", lambda: "homelab")
-
-    class FakeResult:
-        returncode = 0
-        stdout = "10.43.114.186"
-        stderr = ""
-
     calls = []
 
     def fake_run(cluster, *argv, **kwargs):
         calls.append(argv)
-        return FakeResult()
+        return _completed("10.43.114.186")
 
     monkeypatch.setattr(cluster_ip, "kubectl", fake_run)
     assert arr.resolve_arr_ip("sonarr") == "10.43.114.186"
     assert calls == [tuple(cluster_ip.k8s_service_ip_args("sonarr", "homelab"))]
 
 
-def test_resolve_arr_ip_raises_on_kubectl_failure(monkeypatch):
+@pytest.mark.parametrize(
+    ("answer", "raised", "message"),
+    [
+        (
+            _completed(returncode=1, stderr='services "sonarr" not found'),
+            observability.Unreadable,
+            'services "sonarr" not found',
+        ),
+        (_completed(), SystemExit, "sonarr has no ClusterIP"),
+    ],
+    ids=["a-failed-read-is-unreadable", "a-service-with-no-ip-is-a-failure"],
+)
+def test_resolve_arr_ip_refuses_an_answer_with_no_ip(
+    monkeypatch, answer, raised, message
+):
     monkeypatch.setattr(core, "k8s_namespace", lambda: "homelab")
-
-    class FakeResult:
-        returncode = 1
-        stdout = ""
-        stderr = 'services "sonarr" not found'
-
-    monkeypatch.setattr(
-        cluster_ip, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
-    )
+    monkeypatch.setattr(cluster_ip, "kubectl", lambda cluster, *argv, **kw: answer)
     with pytest.raises(SystemExit) as excinfo:
         arr.resolve_arr_ip("sonarr")
-    assert "sonarr" in str(excinfo.value)
-
-
-def test_resolve_arr_ip_raises_on_empty_cluster_ip(monkeypatch):
-    monkeypatch.setattr(core, "k8s_namespace", lambda: "homelab")
-
-    class FakeResult:
-        returncode = 0
-        stdout = ""
-        stderr = ""
-
-    monkeypatch.setattr(
-        cluster_ip, "kubectl", lambda cluster, *argv, **kwargs: FakeResult()
-    )
-    with pytest.raises(SystemExit) as excinfo:
-        arr.resolve_arr_ip("sonarr")
-    assert "ClusterIP" in str(excinfo.value)
+    assert excinfo.type is raised
+    assert message in str(excinfo.value)
 
 
 # core.get_status: the (status, body) curl GET postflight judges its checks by
 
 
-def stub_curl(monkeypatch, run):
-    """Replace the subprocess `get_status()` shells out to."""
-    monkeypatch.setattr(subprocess, "run", run)
-
-
 def test_get_parses_status_and_body(monkeypatch):
-    class Result:
-        returncode = 0
-        stdout = '{"a": 1}\n200'
-        stderr = ""
-
-    stub_curl(monkeypatch, lambda *a, **kw: Result())
+    answer = _completed('{"a": 1}\n200')
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: answer)
     assert core.get_status("http://x") == (200, '{"a": 1}')
 
 
 def test_get_reports_curl_failure_as_status_zero(monkeypatch):
-    class Result:
-        returncode = 7
-        stdout = ""
-        stderr = "connection refused"
-
-    stub_curl(monkeypatch, lambda *a, **kw: Result())
+    answer = _completed(returncode=7, stderr="connection refused")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: answer)
     assert core.get_status("http://x") == (0, "connection refused")
 
 
@@ -222,27 +176,22 @@ def test_get_reports_a_curl_that_never_returns_as_status_zero(monkeypatch):
     def hang(argv, **kw):
         raise subprocess.TimeoutExpired(argv, kw["timeout"])
 
-    stub_curl(monkeypatch, hang)
+    monkeypatch.setattr(subprocess, "run", hang)
     status, body = core.get_status("http://x", timeout=3)
     assert status == 0
     assert "8s" in body
 
 
-def test_credentials_never_reach_argv(monkeypatch):
-    """The auth header goes in on stdin — a secret in argv would land in `ps`."""
+@pytest.mark.parametrize("get", [core.get_status, core.config_get])
+def test_credentials_never_reach_argv(monkeypatch, get):
+    """The auth header goes in on stdin, because a secret in argv lands in `ps`."""
     seen = {}
 
-    class Result:
-        returncode = 0
-        stdout = "\n200"
-        stderr = ""
-
     def fake_run(argv, input=None, **kw):
-        seen["argv"] = argv
-        seen["input"] = input
-        return Result()
+        seen.update(argv=argv, input=input)
+        return _completed("\n200")
 
-    stub_curl(monkeypatch, fake_run)
-    core.get_status("http://x", 'header = "X-Api-Key: hunter2"\n')
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    get("http://x", 'header = "X-Api-Key: hunter2"\n')
     assert "hunter2" not in " ".join(seen["argv"])
     assert "hunter2" in seen["input"]

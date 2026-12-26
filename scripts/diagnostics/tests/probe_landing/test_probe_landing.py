@@ -266,19 +266,11 @@ def test_landing_verdicts_all_lists_the_newest_verdict_of_each_pr_on_either_host
     ]
 
 
-def test_landing_verdicts_for_one_pr_prints_only_that_pr(monkeypatch, tmp_path, capsys):
-    rc, out = _verdicts(monkeypatch, tmp_path, capsys, ["#11", "--json"], RECORDS)
-    assert rc == 0
-    assert [(e["line"], e["host"]) for e in json.loads(out)] == [
-        ("VERDICT: settled (PR #11)", "daniel-box")
-    ]
-
-
 @pytest.mark.parametrize(
     ("pr", "server", "rc", "lines"),
     [
         (
-            "14",
+            "#14",
             lambda host: SERVER_RECORDS,
             0,
             [
@@ -323,6 +315,14 @@ def test_landing_verdicts_reads_a_pr_from_both_hosts(
 ):
     got, out = _verdicts(monkeypatch, tmp_path, capsys, [pr], RECORDS, server)
     assert (got, out.splitlines()) == (rc, lines)
+
+
+def test_landing_verdicts_for_one_pr_prints_that_pr_alone_as_json(
+    monkeypatch, tmp_path, capsys
+):
+    rc, out = _verdicts(monkeypatch, tmp_path, capsys, ["#11", "--json"], RECORDS)
+    assert rc == 0
+    assert [e["line"] for e in json.loads(out)] == ["VERDICT: settled (PR #11)"]
 
 
 @pytest.mark.parametrize(

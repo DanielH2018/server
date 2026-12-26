@@ -11,7 +11,7 @@ and one that started eating the whole record both fail their own test. What must
 `_handle_signal_show_view` marker: `docs/platform.md` tells the operator to query for it, and it is
 the only query that catches a cast timed out on a worker thread.
 
-The last test patches three names, which the monkeypatch ratchet caps at 0, so this module
+`test_ha_get_routes_its_body_through_the_redaction` patches three names, which the monkeypatch ratchet caps at 0, so this module
 carries an entry in `tests/repo/monkeypatch_allowlist.txt`. The seam those patches need belongs in
 `probe_lib/ha.py`. Add it there, then drop the entry.
 """

@@ -35,21 +35,14 @@ def test_rows_from_loki_flattens_and_sorts_streams():
 
 
 class _Seen(list):
-    """The fetched urls, with the extra keyword arguments of each call beside them.
-
-    Attributes:
-        kwargs: each call's keyword arguments other than `resolve`.
-        client: a client that records each read here and answers it with an empty result.
-    """
+    """The urls fetched through `client`, which answers each read with an empty result."""
 
     def __init__(self):
         super().__init__()
-        self.kwargs = []
         self.client = observability.Client(fetch=self._fetch)
 
-    def _fetch(self, url, resolve=None, **kwargs):
+    def _fetch(self, url, **_):
         self.append(url)
-        self.kwargs.append(kwargs)
         return '{"status":"success","data":{"result":[]}}'
 
 
@@ -158,12 +151,12 @@ def test_the_range_url_reads_alerts_over_the_whole_window():
 
 
 def test_samples_one_step_apart_are_one_episode():
-    times = [NOW, NOW + 60, NOW + 120]
+    times = [NOW + 60 * n for n in range(5)]
     (episode,) = alerts.alert_episodes([_series("A", "x", times)], 60)
     assert (episode["first_s"], episode["last_s"], episode["samples"]) == (
         NOW,
-        NOW + 120,
-        3,
+        NOW + 240,
+        5,
     )
 
 

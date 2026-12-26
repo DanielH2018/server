@@ -13,29 +13,19 @@ from lib.exit_codes import PROBE_UNREADABLE
 TAG = "littlelink"
 SILENCE_ID = "8f2c0d6e-0b1a-4c6e-9a51-3f6f2b7a9c10"
 INHIBITOR = "4a1b2c3d4e5f6a7b"
+LABELS = {"alertname": "PodCrashLooping", "severity": "critical", "service": TAG}
 
 
 def _firing_critical(promql):
     """A Prometheus holding one gated alert of TAG with no readable activation time."""
     if promql.startswith("ALERTS{") and 'severity="critical"' in promql:
-        labels = {
-            "alertname": "PodCrashLooping",
-            "severity": "critical",
-            "service": TAG,
-        }
-        return [{"metric": {"__name__": "ALERTS", **labels}, "value": [0, "1"]}]
+        return [{"metric": {"__name__": "ALERTS", **LABELS}, "value": [0, "1"]}]
     return []
 
 
-def _am_alert(silenced=(), inhibited=(), **labels):
-    labels = {
-        "alertname": "PodCrashLooping",
-        "severity": "critical",
-        "service": TAG,
-        **labels,
-    }
+def _am_alert(silenced=(), inhibited=()):
     return {
-        "labels": labels,
+        "labels": LABELS,
         "status": {
             "state": "suppressed" if silenced or inhibited else "active",
             "silencedBy": list(silenced),
@@ -82,7 +72,7 @@ def test_the_gate_reads_alertmanager_for_its_own_tag():
     )
 
 
-def _silence(sid, state, **extra):
+def _silence(sid, state):
     return {
         "id": sid,
         "status": {"state": state},
@@ -98,7 +88,6 @@ def _silence(sid, state, **extra):
         "endsAt": "2026-11-01T00:00:00.000Z",
         "createdBy": "daniel",
         "comment": "planned window",
-        **extra,
     }
 
 

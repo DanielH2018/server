@@ -5,12 +5,14 @@ Both halves matter: readiness flips a Deployment to Available before a bad liven
 killing it, so a rollout check alone reports green on a crashlooping pod. An unreadable restart
 time counts as recent, so the gate fails closed.
 
-The other two thirds of this gate have their own modules: `test_probe_health_resolver.py` for
-the deploy-tag-to-workload resolution and the pod selector, `test_probe_health_cronjobs.py` for
-the CronJob path. Shared fakes are in `_probe_health_fixtures.py`.
+The deploy-tag-to-workload resolution and the pod selector are in
+`test_probe_health_resolver.py`, and the CronJob path is in the `test_probe_health_cronjob_*.py`
+modules.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health.py
 """
+
+import pytest
 
 from _probe_health_fixtures import NOW, pods
 
@@ -19,13 +21,22 @@ from diagnostics.probe_lib import health_kubectl
 from diagnostics.probe_lib.health_rollout import Workload, parse_pods
 
 
-def _deploy(generation=1, observed=1, replicas=1, updated=1, ready=1, available=1):
+def _deploy(
+    generation=1,
+    observed=1,
+    replicas=1,
+    updated=1,
+    ready=1,
+    available=1,
+    status_replicas=0,
+):
     return Workload.from_item(
         {
             "metadata": {"generation": generation},
             "spec": {"replicas": replicas},
             "status": {
                 "observedGeneration": observed,
+                "replicas": status_replicas,
                 "updatedReplicas": updated,
                 "readyReplicas": ready,
                 "availableReplicas": available,
@@ -53,15 +64,54 @@ def test_k8s_health_stale_generation_exits_one():
     assert "not observed yet" in text
 
 
-def test_k8s_health_incomplete_rollout_exits_one():
+def _daemonset(ready=2):
+    return Workload.from_item(
+        {
+            "kind": "DaemonSet",
+            "status": {
+                "desiredNumberScheduled": 2,
+                "updatedNumberScheduled": 2,
+                "numberReady": ready,
+                "numberAvailable": ready,
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "workload",
+    [
+        _deploy(replicas=2, updated=1, ready=2, available=2),
+        _deploy(replicas=2, updated=2, ready=1, available=2),
+        _deploy(replicas=2, updated=2, ready=2, available=1),
+        _daemonset(ready=1),
+    ],
+    ids=["updated-short", "ready-short", "available-short", "daemonset-misses-a-node"],
+)
+def test_k8s_health_incomplete_rollout_exits_one(workload):
     text, code = health_rollout.format_k8s_health(
-        _deploy(replicas=2, updated=1, ready=1, available=1),
-        parse_pods(pods(("app", 0, None))),
-        "freshrss",
-        NOW,
+        workload, parse_pods(pods(("app", 0, None))), "freshrss", NOW
     )
     assert code == 1
     assert "rollout incomplete" in text
+
+
+def test_k8s_health_surge_fixture_pair_splits_on_status_replicas():
+    """An old ReplicaSet that still serves shows only in status.replicas (#4563).
+
+    With maxSurge >= 1 and maxUnavailable 0, karakeep-chrome's old pod supplied the ready and
+    available counts and its new pod the updated count, so all three equalled spec.replicas.
+    """
+    red, green = (
+        health_rollout.format_k8s_health(
+            _deploy(status_replicas=serving),
+            parse_pods(pods(("app", 0, None))),
+            "karakeep-chrome",
+            NOW,
+        )[1]
+        for serving in (2, 1)
+    )
+    assert (red, green) == (1, 0)
 
 
 def test_k8s_health_old_restart_does_not_fail():
@@ -75,26 +125,18 @@ def test_k8s_health_old_restart_does_not_fail():
     assert "restarts=3" in text
 
 
-def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open():
-    """An unreadable finishedAt must count as RECENT, not as 'long ago'.
+@pytest.mark.parametrize(
+    "finished_at",
+    ["2026-08-16T11:59:30", None],
+    ids=["no-utc-offset", "no-exit-record-and-no-running-start"],
+)
+def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open(finished_at):
+    """An unreadable restart time must count as RECENT, not as 'long ago'.
 
-    Treating unknown as old is the one direction a gate must never fail. Reachable whenever
-    kubectl's timestamp format shifts — a stamp with no UTC offset, for instance, parses as None.
+    Treating unknown as old is the one direction a gate must never fail.
     """
-    assert health_rollout.seconds_since("not-a-timestamp", NOW) is None
-    assert health_rollout.seconds_since(None, NOW) is None
-
     text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 1, "2026-08-16T11:59:30"))), "freshrss", NOW
-    )
-    assert code == 1
-    assert "unreadable time" in text
-
-
-def test_k8s_health_restart_with_no_laststate_fails_closed():
-    """restartCount > 0 with neither an exit record nor a running start fails."""
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 2, None))), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 1, finished_at))), "freshrss", NOW
     )
     assert code == 1
     assert "unreadable time" in text
@@ -159,22 +201,6 @@ def test_k8s_health_ignores_a_plain_init_containers_retries():
     assert "restarts=0" in text
 
 
-def _daemonset(generation=1, observed=1, desired=2, updated=2, ready=2, available=2):
-    return Workload.from_item(
-        {
-            "kind": "DaemonSet",
-            "metadata": {"generation": generation},
-            "status": {
-                "observedGeneration": observed,
-                "desiredNumberScheduled": desired,
-                "updatedNumberScheduled": updated,
-                "numberReady": ready,
-                "numberAvailable": available,
-            },
-        }
-    )
-
-
 def test_k8s_health_reads_a_daemonset():
     """Several workloads here are DaemonSets, alloy and node-exporter among them.
 
@@ -185,19 +211,6 @@ def test_k8s_health_reads_a_daemonset():
     )
     assert code == 0
     assert "2/2 ready" in text
-
-
-def test_k8s_health_daemonset_missing_a_node_exits_one():
-    """Scheduled on 2 nodes, ready on 1 — a Deployment's readyReplicas would read 0 here, so
-    the field mapping has to be per-kind rather than a shared default."""
-    text, code = health_rollout.format_k8s_health(
-        _daemonset(ready=1, available=1),
-        parse_pods(pods(("app", 0, None))),
-        "alloy",
-        NOW,
-    )
-    assert code == 1
-    assert "rollout incomplete" in text
 
 
 def test_k8s_health_args_target_the_named_namespace():

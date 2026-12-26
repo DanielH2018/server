@@ -11,7 +11,7 @@ matching, and one that started matching everything, both fail their own test.
 import pytest
 
 from diagnostics.probe_lib import arr
-from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
+from lib.json_types import JsonObject, JsonValue, as_object_list
 
 
 DOWNLOADCLIENT: JsonValue = [
@@ -61,6 +61,8 @@ def _field(payload: JsonValue, name) -> JsonObject:
     ("payload", "field_name"),
     [
         (DOWNLOADCLIENT, "password"),
+        # The API's privacy label alone marks this one: `username` matches no name rule.
+        (DOWNLOADCLIENT, "username"),
         (INDEXER, "apiKey"),
         (IMPORTLIST, "accessToken"),
     ],
@@ -85,125 +87,42 @@ def test_ordinary_field_is_printed(payload, field_name, expected):
 # The wiring: what reaches stdout
 
 
-def test_non_json_body_is_passed_through():
-    text, rc = arr.format_arr_response("<html>404</html>\n")
+def test_a_non_json_body_prints_without_its_credential_and_fails():
+    text, rc = arr.format_arr_response("GET /api/v1/x?apikey=TOP-SECRET failed\n")
     assert rc == 1
-    assert text.strip() == "<html>404</html>"
+    assert text == f"GET /api/v1/x?apikey={arr.REDACTED} failed\n"
 
 
-def test_a_credential_in_a_non_json_body_is_redacted():
-    text, _ = arr.format_arr_response("GET /api/v1/x?apikey=TOP-SECRET failed\n")
-    assert "TOP-SECRET" not in text
-
-
-# A credential inside a value: a Prowlarr download URL
-
-
-# Shaped like a Radarr `GET /api/v3/history/movie` page: a `grabbed` record's downloadUrl is
-# a Prowlarr proxy URL carrying Prowlarr's API key, under a key no name rule matches.
-PROWLARR_KEY = "not-a-real-key"
-GRAB_URL = (
-    f"http://prowlarr:9696/7/download?apikey={PROWLARR_KEY}&link=TGluaw&file=Movie"
-)
-
-
-def _history(download_url) -> JsonValue:
-    return {
-        "page": 1,
-        "pageSize": 10,
-        "records": [
-            {
-                "id": 41,
-                "movieId": 12,
-                "eventType": "grabbed",
-                "sourceTitle": "Movie.2024.1080p",
-                "data": {
-                    "indexer": "Some Indexer (Prowlarr)",
-                    "downloadUrl": download_url,
-                },
-            }
-        ],
-    }
-
-
-def _download_url(payload: JsonValue) -> str:
-    records = as_object_list(as_object(payload, "payload")["records"], "records")
-    url = as_object(records[0]["data"], "data")["downloadUrl"]
-    assert isinstance(url, str)
-    return url
-
-
-def test_history_download_url_is_clean_apart_from_the_key():
-    # Only the parameter's value goes: the indexer path and the other parameters survive.
-    out = arr.redact_arr_payload(_history(GRAB_URL))
-    assert _download_url(out) == (
-        f"http://prowlarr:9696/7/download?apikey={arr.REDACTED}&link=TGluaw&file=Movie"
-    )
-
-
-@pytest.mark.parametrize("param", ["apikey", "apiKey", "token", "passkey"])
-def test_sensitive_query_param_mid_url_is_flagged(param):
-    url = f"https://tracker.test/dl?id=9&{param}=S3CR3T-VALUE&name=x"
-    out = arr.redact_arr_payload(_history(url))
-    assert (
-        _download_url(out)
-        == f"https://tracker.test/dl?id=9&{param}={arr.REDACTED}&name=x"
-    )
-
-
-def test_url_inside_free_text_is_flagged():
-    # "Wherever it appears in a string": a message quoting the URL leaks it as surely.
-    record: JsonValue = {
-        "message": f"Couldn't fetch {GRAB_URL}: 502",
-        "level": "warning",
-    }
-    out = as_object(arr.redact_arr_payload(record), "out")
-    message = out["message"]
-    assert isinstance(message, str)
-    assert PROWLARR_KEY not in message
-    assert message.startswith("Couldn't fetch http://prowlarr:9696/7/download?")
-    assert out["level"] == "warning"
-
-
-@pytest.mark.parametrize("param", ["api_key", "key", "rsskey", "torrent_pass"])
-def test_tracker_style_query_param_is_flagged(param):
-    # Indexer and tracker URLs name the credential in ways the field-name list never sees.
-    url = f"https://tracker.test/dl?id=9&{param}=S3CR3T-VALUE&name=x"
-    out = arr.redact_arr_payload(_history(url))
-    assert (
-        _download_url(out)
-        == f"https://tracker.test/dl?id=9&{param}={arr.REDACTED}&name=x"
-    )
-
-
-NESTED_KEY = "NESTED-KEY"
+# A credential inside a value, as in the downloadUrl of a Radarr `grabbed` record: a Prowlarr proxy
+# URL carrying Prowlarr's API key, under a key no name rule matches. `{}` marks the credential.
+GRAB_URL = "http://prowlarr:9696/7/download?apikey={}&link=TGluaw&file=Movie"
+# Indexer and tracker URLs name the credential in ways the field-name list never sees.
+PARAMS = ("apikey", "apiKey", "token", "passkey")
+TRACKER_PARAMS = ("api_key", "key", "rsskey", "torrent_pass")
+# A URL carried as another URL's `link=` value: `%3F` and `%26` separate and `%3D` assigns, in
+# either hex case.
 OUTER = "http://prowlarr:9696/7/download?link=https%3A%2F%2Findexer.test%2Fdl"
+URLS = {
+    "prowlarr-download": ("downloadUrl", GRAB_URL),
+    "free-text": ("message", f"Couldn't fetch {GRAB_URL}: 502"),
+    **{
+        param: ("downloadUrl", f"https://tracker.test/dl?id=9&{param}={{}}&name=x")
+        for param in (*PARAMS, *TRACKER_PARAMS)
+    },
+    "nested-last": ("downloadUrl", f"{OUTER}%3Fid%3D1%26apikey%3D{{}}"),
+    "nested-last-lower-hex": ("downloadUrl", f"{OUTER}%3fid%3d1%26apikey%3d{{}}"),
+    "nested-first": ("downloadUrl", f"{OUTER}%3Fapikey%3D{{}}%26id%3D1"),
+    "nested-alone-lower-hex": ("downloadUrl", f"{OUTER}%3fapikey%3d{{}}"),
+    "nested-middle": (
+        "downloadUrl",
+        f"{OUTER}%3Fid%3D1%26apikey%3D{{}}%26file%3DMovie",
+    ),
+}
 
 
-def _nested(query):
-    # A URL carried as another URL's `link=` value, percent-encoded the way a client sends it.
-    return f"{OUTER}{query}"
+@pytest.mark.parametrize(("key", "text"), URLS.values(), ids=URLS)
+def test_only_the_credential_in_a_url_is_redacted(key: str, text: str):
+    def page(credential: str) -> JsonValue:
+        return {"records": [{"id": 41, "data": {key: text.format(credential)}}]}
 
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        f"%3Fid%3D1%26apikey%3D{NESTED_KEY}",
-        f"%3fid%3d1%26apikey%3d{NESTED_KEY}",
-        f"%3Fapikey%3D{NESTED_KEY}%26id%3D1",
-        f"%3fapikey%3d{NESTED_KEY}",
-    ],
-)
-def test_encoded_nested_apikey_is_flagged(query):
-    # `%3F`/`%26` separate and `%3D` assigns, in either hex case.
-    out = arr.redact_arr_payload(_history(_nested(query)))
-    assert NESTED_KEY not in _download_url(out)
-
-
-def test_encoded_nested_url_is_clean_apart_from_the_key():
-    # Only the nested parameter's value goes: the outer URL and the nested id and file survive.
-    url = _nested(f"%3Fid%3D1%26apikey%3D{NESTED_KEY}%26file%3DMovie")
-    out = arr.redact_arr_payload(_history(url))
-    assert _download_url(out) == _nested(
-        f"%3Fid%3D1%26apikey%3D{arr.REDACTED}%26file%3DMovie"
-    )
+    assert arr.redact_arr_payload(page("S3CR3T-VALUE")) == page(arr.REDACTED)

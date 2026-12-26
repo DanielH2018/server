@@ -1,4 +1,4 @@
-"""`plan()` and `cert_stages()`: which request each streaming subcommand makes.
+"""`plan()`: which request each streaming subcommand makes, and what of its body is printed.
 
 `plan()` decides which host a subcommand asks and which URL it builds, without making the
 request, so these are the tests that catch a subcommand pointed at the wrong host or built
@@ -9,56 +9,74 @@ with the wrong query — the class of bug that returns a confident answer about 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_curl_pipeline.py
 """
 
+import pytest
+
+from diagnostics import probe
 from diagnostics.probe_lib import curl_pipeline, subcommands
 from lib import estate
 from lib import observability
-from lib import obs_api
 
 
 def _parse(argv):
     return subcommands.build_parser().parse_args(argv)
 
 
-def test_plan_metric_uses_cluster_prometheus_route(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(_parse(["metric", "up == 0"]), fake_k8s_endpoint)
-    assert stages == [
-        observability.curl_argv(
+def _fake_cluster_ip():
+    return "10.43.0.99"
+
+
+_PROMETHEUS_PIN = "prometheus.example:443:10.0.0.240"
+_LOKI_PIN = "loki-homelab.example:443:10.0.0.240"
+
+
+@pytest.mark.parametrize(
+    ("argv", "url", "pin"),
+    [
+        pytest.param(
+            ["metric", "up == 0"],
             "https://prometheus.example/api/v1/query?query=up+%3D%3D+0",
-            resolve="prometheus.example:443:10.0.0.240",
-        )
-    ]
-
-
-def test_plan_targets_uses_cluster_prometheus_route(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(_parse(["targets"]), fake_k8s_endpoint)
-    assert stages == [
-        observability.curl_argv(
+            _PROMETHEUS_PIN,
+            id="metric-encodes-its-promql",
+        ),
+        pytest.param(
+            ["targets"],
             "https://prometheus.example/api/v1/targets",
-            resolve="prometheus.example:443:10.0.0.240",
-        )
-    ]
-
-
-def test_plan_loki_labels_uses_cluster_endpoint_with_vip_pin(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(_parse(["loki-labels"]), fake_k8s_endpoint)
-    assert stages == [
-        observability.curl_argv(
+            _PROMETHEUS_PIN,
+            id="targets-asks-prometheus",
+        ),
+        pytest.param(
+            ["loki-labels"],
             "https://loki-homelab.example/loki/api/v1/labels",
-            resolve="loki-homelab.example:443:10.0.0.240",
-        )
-    ]
-
-
-def test_plan_loki_query_with_limit(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(
-        _parse(["loki-query", '{job="x"}', "--limit", "50"]), fake_k8s_endpoint
-    )
-    assert stages == [
-        observability.curl_argv(
-            obs_api.loki_query_url("https://loki-homelab.example", '{job="x"}', 50),
-            resolve="loki-homelab.example:443:10.0.0.240",
-        )
-    ]
+            _LOKI_PIN,
+            id="loki-labels-asks-homelab-by-default",
+        ),
+        pytest.param(
+            ["loki-query", '{job="x"}', "--limit", "50"],
+            "https://loki-homelab.example/loki/api/v1/query_range"
+            "?query=%7Bjob%3D%22x%22%7D&limit=50",
+            _LOKI_PIN,
+            id="loki-query-encodes-its-logql-and-sends-its-limit",
+        ),
+        pytest.param(
+            ["loki-query", '{job="x"}', "--loki", "observability"],
+            "http://10.43.0.99:3100/loki/api/v1/query_range"
+            "?query=%7Bjob%3D%22x%22%7D&limit=100",
+            None,
+            id="loki-query-passes-its-store-on",
+        ),
+        pytest.param(
+            ["loki-labels", "--loki", "observability"],
+            "http://10.43.0.99:3100/loki/api/v1/labels",
+            None,
+            id="loki-labels-passes-its-store-on",
+        ),
+    ],
+)
+def test_plan_asks_the_right_backend_for_the_right_url(
+    fake_k8s_endpoint, argv, url, pin
+):
+    stages = curl_pipeline.plan(_parse(argv), fake_k8s_endpoint, _fake_cluster_ip)
+    assert stages == [observability.curl_argv(url, resolve=pin)]
 
 
 def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):
@@ -72,63 +90,26 @@ def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):
     assert "&end=" in stages[0][-1] and "&start=" in stages[0][-1]
 
 
-def test_plan_cert_defaults_port_and_sni_to_host():
-    stages = curl_pipeline.plan(_parse(["cert", "homepage.daniel-hunter.com"]))
-    assert stages == curl_pipeline.cert_stages(
-        "homepage.daniel-hunter.com", 443, "homepage.daniel-hunter.com"
-    )
-
-
-def test_plan_cert_explicit_port_and_sni():
-    stages = curl_pipeline.plan(
-        _parse(["cert", "10.0.0.161:443", "--sni", "homepage.daniel-hunter.com"])
-    )
-    assert stages == curl_pipeline.cert_stages(
-        "10.0.0.161", 443, "homepage.daniel-hunter.com"
-    )
-
-
-def test_cert_stages_is_a_two_stage_pipeline():
-    s1, s2 = curl_pipeline.cert_stages("h", 443, "h")
-    assert s1[:2] == ["openssl", "s_client"]
-    assert "h:443" in s1
-    assert s2[:2] == ["openssl", "x509"]
-
-
-def _fake_cluster_ip():
-    return "10.43.0.99"
-
-
-def test_plan_loki_query_observability_store_uses_cluster_ip_without_pin(
-    fake_k8s_endpoint,
-):
-    stages = curl_pipeline.plan(
-        _parse(
-            ["loki-query", '{service_name="claude-code"}', "--loki", "observability"]
+@pytest.mark.parametrize(
+    ("argv", "connect", "servername"),
+    [
+        (["cert", "home.example"], "home.example:443", "home.example"),
+        (
+            ["cert", "10.0.0.161:8443", "--sni", "home.example"],
+            "10.0.0.161:8443",
+            "home.example",
         ),
-        fake_k8s_endpoint,
-        _fake_cluster_ip,
-    )
-    assert stages == [
-        observability.curl_argv(
-            obs_api.loki_query_url(
-                "http://10.43.0.99:3100", '{service_name="claude-code"}', 100
-            )
-        )
-    ]
-
-
-def test_plan_loki_labels_observability_store_uses_cluster_ip_without_pin(
-    fake_k8s_endpoint,
+    ],
+    ids=["port-and-sni-default-to-the-host", "an-explicit-port-and-sni-are-used"],
+)
+def test_plan_cert_decodes_the_cert_the_target_serves_for_the_sni(
+    argv, connect, servername
 ):
-    stages = curl_pipeline.plan(
-        _parse(["loki-labels", "--loki", "observability"]),
-        fake_k8s_endpoint,
-        _fake_cluster_ip,
-    )
-    assert stages == [
-        observability.curl_argv("http://10.43.0.99:3100/loki/api/v1/labels")
-    ]
+    s_client, x509 = curl_pipeline.plan(_parse(argv))
+    assert s_client[:2] == ["openssl", "s_client"]
+    assert s_client[s_client.index("-connect") + 1] == connect
+    assert s_client[s_client.index("-servername") + 1] == servername
+    assert x509[:2] == ["openssl", "x509"]
 
 
 def test_plan_routes_bare_claude_code_selector_to_observability(
@@ -153,13 +134,10 @@ _TORZNAB_JSON = (
 )
 
 
-def test_stream_pipeline_redacts_the_loki_query_body(capfd):
-    rc = curl_pipeline.stream_pipeline(
-        [["printf", "%s", _TORZNAB_JSON]],
-        redact=curl_pipeline.output_redaction("loki-query"),
-    )
+def test_loki_query_json_prints_a_redacted_body(capfd):
+    argv = ["loki-query", '{app="sonarr"}', "--json"]
+    assert probe.main(argv, plan=lambda ns: [["printf", "%s", _TORZNAB_JSON]]) == 0
     out = capfd.readouterr().out
-    assert rc == 0
     assert "f" * 32 not in out
     assert "apikey=<redacted>&t=search" in out
 

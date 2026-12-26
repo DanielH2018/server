@@ -3,7 +3,7 @@
 H1's plumbing roles apply upstream manifests byte for byte from `files/upstream/`, with
 kustomize patches in `files/patches/`. Neither is a template, so a resolver that rendered only
 `templates/*.j2` would find no workload in `metallb` or `longhorn` and pass their gate with
-nothing checked. No role on master has vendored files yet, so each case builds a fixture role.
+nothing checked. Each case builds a fixture role.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_vendored.py
 """
@@ -28,9 +28,9 @@ def _manifest(kind, name, namespace=None):
     return f"apiVersion: v1\nkind: {kind}\nmetadata:\n{meta}"
 
 
-def _role(roles_dir, upstream=None, patches=None, name=_FIXTURE_ROLE):
+def _role(roles_dir, upstream, patches=None):
     """A role directory with no templates and `{filename: text}` under each vendored subdir."""
-    role_dir = roles_dir / name
+    role_dir = roles_dir / _FIXTURE_ROLE
     (role_dir / "templates").mkdir(parents=True)
     for sub, by_name in (("upstream", upstream), ("patches", patches)):
         (role_dir / "files" / sub).mkdir(parents=True)

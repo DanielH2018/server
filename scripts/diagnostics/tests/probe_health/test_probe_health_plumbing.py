@@ -13,10 +13,9 @@ import time
 import pytest
 
 from deploy_tools.land_lib import health_gate
+from _probe_health_fixtures import QUIET
 from diagnostics.probe_lib import health, health_alerts, health_plumbing
 from lib import observability
-
-_QUIET = health_alerts.PromTools(query=lambda promql: [], sleep=lambda s: None)
 
 _NODEHOSTS = "192.168.1.10 daniel-box\n192.168.1.11 daniel-server\n"
 _KUBE_DNS = {"spec": {"clusterIP": "10.43.0.10"}}
@@ -108,7 +107,7 @@ class _Answers:
     """A resolver that answers from {name: [answer]}, [] for anything else.
 
     `events` records each question and each `sleep`, in order, so a test can assert that the
-    wait came before the dig. A name mapped to a list of lists answers them in turn.
+    wait came before the dig.
     """
 
     def __init__(self, **by_name):
@@ -117,10 +116,7 @@ class _Answers:
     def __call__(self, server, name):
         self.asked.append((server, name))
         self.events.append(("dig", name))
-        answer = self.by_name.get(name, [])
-        if answer and isinstance(answer[0], list):
-            return answer.pop(0)
-        return answer
+        return self.by_name.get(name, [])
 
     def sleep(self, seconds):
         self.events.append(("sleep", round(seconds)))
@@ -184,9 +180,14 @@ def test_coredns_resolution_is_flagged():
     ]
 
 
-def test_a_settled_corefile_is_dug_at_once_and_is_clean():
+@pytest.mark.parametrize(
+    "write",
+    [_written(600), _written(10, key="f:NodeHosts")],
+    ids=["a-settled-corefile", "a-fresh-nodehosts-only-write"],
+)
+def test_a_write_that_leaves_the_corefile_settled_is_not_waited_for(write):
     resolve = _Answers(**_RESOLVING)
-    _coredns(_coredns_objects(managed=[_written(600)]), resolve)
+    _coredns(_coredns_objects(managed=[write]), resolve)
     assert [e for e in resolve.events if e[0] == "sleep"] == []
 
 
@@ -199,12 +200,6 @@ def test_a_fresh_corefile_is_waited_out_before_the_first_dig():
     assert resolve.events[0] == ("sleep", health_plumbing.COREFILE_SETTLE_S - 10)
     assert failures == []
     assert "waited 110s for the Corefile written 10s ago to reach CoreDNS" in notes
-
-
-def test_a_nodehosts_only_write_is_not_waited_for():
-    resolve = _Answers(**_RESOLVING)
-    _coredns(_coredns_objects(managed=[_written(10, key="f:NodeHosts")]), resolve)
-    assert [e for e in resolve.events if e[0] == "sleep"] == []
 
 
 def test_coredns_without_the_kube_dns_service_is_flagged():
@@ -301,7 +296,7 @@ def test_a_failing_check_leads_the_gate_verdict():
     drifted = {**_LIVE_PARAMS, "fsType": "xfs"}
     read = _Reader(_longhorn_objects(live_params=drifted))
     text, code = health._with_alert_plane(
-        "longhorn", "longhorn: all 1 workload healthy", 0, None, _QUIET, read
+        "longhorn", "longhorn: all 1 workload healthy", 0, None, QUIET, read
     )
     head = text.splitlines()[0]
     assert code == 1

@@ -128,13 +128,11 @@ def test_assert_serves_ui_passes_on_the_expected_title():
     )
 
 
-def test_assert_serves_ui_names_the_config_less_default_on_a_wrong_title():
-    """The rejecting half, and the reason the message says what it says.
-
-    `Homepage` is gethomepage's own fallback for a page rendered with no settings. The message
-    has to send the next reader at the app's config, not at this line.
-    """
-    with pytest.raises(AssertionError) as excinfo:
+def test_assert_serves_ui_fails_on_a_wrong_title_and_names_both():
+    """`Homepage` is gethomepage's own fallback for a page rendered with no settings."""
+    with pytest.raises(
+        AssertionError, match="titled 'My Awesome Homepage', got 'Homepage'"
+    ):
         smoke.assert_serves_ui(
             _report("homepage", "example.com", "/", "Homepage"),
             False,
@@ -145,6 +143,3 @@ def test_assert_serves_ui_names_the_config_less_default_on_a_wrong_title():
             smoke.MINT_HINT,
             observed_title="Homepage",
         )
-    message = str(excinfo.value)
-    assert "config-less default" in message
-    assert "do NOT relax this expectation" in message

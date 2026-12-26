@@ -1,11 +1,6 @@
-"""probe's REGISTRY: --list, dispatch, parser agreement and the completeness guard, as red-proof pairs.
+"""probe's REGISTRY names a `module=` for every `probe_lib` module that defines an entry point.
 
-The guard asserts every `probe_lib` module that defines a `run_*`/`main` entry point is
-covered by some REGISTRY entry's `module=`. It is deliberately checked against the literal
-names below, not just "REGISTRY matches whatever `package_entry_points` returns
-today" — see CLAUDE.md's "Python & Tests" on non-vacuity.
-
-Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_probe_registry.py
+Checked against the literal names below, not against whatever `package_entry_points` returns.
 """
 
 import diagnostics.probe_lib as probe_lib
@@ -40,7 +35,7 @@ EXPECTED_MODULES = frozenset(
 )
 
 
-def test_package_entry_points_matches_the_known_twenty():
+def test_package_entry_points_matches_the_known_modules():
     assert package_entry_points(probe_lib) == sorted(EXPECTED_MODULES)
 
 

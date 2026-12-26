@@ -91,9 +91,6 @@ PI_MEMORY = {"alertname": "PiMemoryLow", "service": "daniel-pi", "severity": "wa
 def test_the_pis_warnings_share_one_message_at_a_slower_pace():
     assert inherited("group_by", PI_MEMORY) == [["service"]]
     assert inherited("group_interval", PI_MEMORY) == ["30m"]
-
-
-def test_a_critical_on_the_pi_keeps_the_root_pace():
     critical = {**PI_MEMORY, "severity": "critical"}
     root = route_tree()["group_interval"]
     assert inherited("group_by", critical) == [["alertname"]] * 2
@@ -106,19 +103,13 @@ def test_a_warning_waits_fifteen_minutes_before_its_first_message():
         assert inherited("group_wait", labels) == ["15m"], labels
 
 
-def test_a_critical_does_not_wait():
-    root = route_tree()["group_wait"]
-    critical, receivers = PAGING["critical"]
-    assert inherited("group_wait", critical) == [root] * len(receivers)
-
-
 def test_a_failed_critical_probe_waits_two_minutes_longer_than_another_critical():
     probe = {
         "alertname": "IngressProbeFailedCritical",
         "service": STAND_IN_SERVICE,
         "severity": "critical",
     }
-    assert route_tree()["group_wait"] == "30s"
+    assert inherited("group_wait", PAGING["critical"][0]) == ["30s"] * 2
     assert inherited("group_wait", probe) == ["2m30s"] * 2
 
 

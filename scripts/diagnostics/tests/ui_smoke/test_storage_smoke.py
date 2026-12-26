@@ -44,7 +44,7 @@ def deleted(cluster: Cluster) -> bool:
 
 
 def test_a_claim_that_binds_passes_and_is_deleted():
-    cluster = Cluster(phases=("Pending", "Bound"))
+    cluster = Cluster(phases=(KubectlFailed("not found yet"), "Pending", "Bound"))
     assert smoke(cluster) == OK
     assert cluster.applied["metadata"]["namespace"] == "default"
     assert cluster.applied["spec"]["storageClassName"] == "longhorn"
@@ -56,11 +56,6 @@ def test_a_claim_stuck_pending_fails_names_the_phase_and_is_deleted(capsys):
     assert smoke(cluster) == FAILED
     assert "reached Pending rather than Bound" in capsys.readouterr().err
     assert deleted(cluster)
-
-
-def test_a_failed_read_is_retried_before_the_phase_decides():
-    cluster = Cluster(phases=(KubectlFailed("not found yet"), "Bound"))
-    assert smoke(cluster) == OK
 
 
 def test_a_failed_delete_fails_a_bound_claim(capsys):

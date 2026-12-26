@@ -10,25 +10,18 @@ drill's rendered CronJob document.
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_cronjob_suspended.py
 """
 
-import json
-import subprocess
 import copy
-from datetime import datetime, timezone
-from pathlib import Path
 
-from diagnostics.probe_lib import health, health_alerts
+from diagnostics.probe_lib import health
 from diagnostics.probe_lib.health_cronjob import (
     FluxRevision,
     declared_suspended,
     format_suspended,
 )
 from diagnostics.probe_lib.health_render import rendered_docs
-from lib.kubectl import Tools
-from _probe_health_fixtures import current_checkout
+from _probe_health_fixtures import NOW, QUIET, current_checkout, fake_kubectl
 
-NOW = datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc)
 NAME = "homelab/longhorn-restore-drill"
-_QUIET = health_alerts.PromTools(query=lambda promql: [], sleep=lambda s: None)
 
 
 def _cronjob(suspend):
@@ -93,36 +86,14 @@ def test_the_restore_drills_render_runs_and_a_suspending_render_names_its_cronjo
     assert reconcile == frozenset()
 
 
-def _tools(cronjob):
-    """A kubectl boundary: prod identity, one CronJob, no Jobs and no Kustomization."""
-
-    def run(argv, timeout):
-        if "nodes" in argv:
-            doc = {"items": [{"metadata": {"name": "daniel-box"}}]}
-        elif "cronjob" in argv:
-            doc = cronjob
-        else:
-            doc = {"items": []}
-        return subprocess.CompletedProcess(argv, 0, json.dumps(doc), "")
-
-    return Tools(
-        run=run,
-        find_tool=lambda name: "/usr/bin/kubectl",
-        find_kubeconfig=lambda: Path("/tmp/kubeconfig"),
-    )
-
-
-def _run(cronjob):
-    return health.run_health(
+def test_run_health_fails_the_drill_suspended_live_when_its_render_runs(capsys):
+    code = health.run_health(
         "longhorn-restore-drill",
         cluster="prod",
         served="prod",
-        tools=_tools(cronjob),
-        prom=_QUIET,
+        tools=fake_kubectl(lambda args: _cronjob(True) if "cronjob" in args else None),
+        prom=QUIET,
         stale_reason=current_checkout,
     )
-
-
-def test_run_health_fails_the_drill_suspended_live_when_its_render_runs(capsys):
-    assert _run(_cronjob(True)) == 1
+    assert code == 1
     assert "does not declare `suspend: true`" in capsys.readouterr().out

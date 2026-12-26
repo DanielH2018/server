@@ -1,5 +1,8 @@
 """Registry: the `--list` renderer and the completeness guard, each as a red-proof pair."""
 
+import sys
+from types import ModuleType
+
 import pytest
 
 from lib.cli_registry import Registry, package_entry_points
@@ -43,33 +46,17 @@ def test_assert_complete_rejects_an_unregistered_module():
         reg.assert_complete({"host", "unregistered_stub"})
 
 
-def test_package_entry_points_finds_run_and_main_modules():
-    import diagnostics.probe_lib as probe_lib
-
-    names = package_entry_points(probe_lib)
-    # Non-vacuity: the known module set, not just "found something".
-    assert names == [
-        "alerts",
-        "arr",
-        "builder",
-        "claude_spend",
-        "flux",
-        "ha",
-        "health",
-        "host_unit",
-        "landing_blockers",
-        "landing_verdicts",
-        "longhorn",
-        "metrics",
-        "monitors",
-        "pi_plane",
-        "push_rules",
-        "qbit",
-        "queue_wait",
-        "readonly_rbac",
-        "stray_claims",
-        "uptime_robot",
-        "usage",
-        "vip_placement",
-    ]
-    assert "core" not in names  # core.py defines helpers, not a run/main entry point
+def test_package_entry_points_finds_run_and_main_modules(monkeypatch, tmp_path):
+    sources = {
+        "alerts": "def run_alerts(): ...",
+        "usage": "def main(): ...",
+        "core": "def runner(): ...",
+        "importer": "from fake_probe_lib.alerts import run_alerts",
+        "_private": "def main(): ...",
+    }
+    for name, source in sources.items():
+        (tmp_path / f"{name}.py").write_text(source)
+    package = ModuleType("fake_probe_lib")
+    package.__path__ = [str(tmp_path)]
+    monkeypatch.setitem(sys.modules, "fake_probe_lib", package)
+    assert package_entry_points(package) == ["alerts", "usage"]

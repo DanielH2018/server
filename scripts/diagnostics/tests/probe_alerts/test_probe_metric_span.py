@@ -14,7 +14,7 @@ from diagnostics.probe_lib import metrics
 COVERED_S = 11.5 * 86400
 
 
-def _fake_prometheus(covered_s=COVERED_S, span_body=None):
+def _fake_prometheus(span_body=None):
     """A client that answers as this Prometheus does, and the list of urls it fetched, in order."""
     seen = []
 
@@ -25,15 +25,15 @@ def _fake_prometheus(covered_s=COVERED_S, span_body=None):
                 return span_body
             return (
                 '{"status":"success","data":{"resultType":"vector","result":'
-                '[{"metric":{},"value":[1788691702.874,"%s"]}]}}' % covered_s
+                '[{"metric":{},"value":[1788691702.874,"%s"]}]}}' % COVERED_S
             )
         return '{"status":"success","data":{"resultType":"vector","result":[]}}'
 
     return observability.Client(fetch=fake_fetch), seen
 
 
-def _run(promql, **kwargs):
-    client, _ = _fake_prometheus(**kwargs)
+def _run(promql, span_body=None):
+    client, _ = _fake_prometheus(span_body)
     ns = subcommands.build_parser().parse_args(["metric", promql])
     return metrics.run_query(ns, client)
 

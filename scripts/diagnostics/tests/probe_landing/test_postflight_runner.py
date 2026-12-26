@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for postflight.py's runner shell: `main()` and the parser.
+"""Tests for postflight.py's runner shell, `main()`.
 
 The per-check tests are in test_postflight.py. The curl transport, `core.get_status`, is
 tested in test_probe.py. What lives here reaches no service and

@@ -40,6 +40,11 @@ def test_the_reader_resolves_a_leading_tilde_to_the_reading_users_home(
     }
 
 
+def test_a_file_the_reader_cannot_open_is_unreadable_not_absent(tmp_path):
+    directory = str(tmp_path)
+    assert _local({"files": [directory]})["files"][directory]["status"] == "unreadable"
+
+
 def test_a_failed_transport_is_unreadable_not_empty():
     def refused(argv, **_):
         return subprocess.CompletedProcess(argv, 255, "", "ssh: connect refused")

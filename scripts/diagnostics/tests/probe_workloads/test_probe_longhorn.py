@@ -23,67 +23,36 @@ LSF = [
 ]
 
 
-def test_b2_longhorn_lines_strips_the_prefix_and_pages():
-    """Paths must come back RELATIVE to the prefix, as rclone's lsf produced them.
+AUTH = {
+    "apiInfo": {
+        "storageApi": {
+            "apiUrl": "https://api.example",
+            "allowed": {"buckets": [{"id": "bid", "name": "bucket"}]},
+        }
+    },
+    "authorizationToken": "tok",
+}
 
-    B2 returns absolute names (`longhorn/backupstore/...`). Leaving them absolute matches
-    none of parse_longhorn_listing's patterns, so a perfectly healthy bucket would report
-    "no Longhorn backup objects" — a false data-loss alarm.
-    """
-    pages = [
-        {
-            "apiInfo": {
-                "storageApi": {
-                    "apiUrl": "https://api.example",
-                    "allowed": {"buckets": [{"id": "b", "name": "bucket"}]},
-                }
-            },
-            "authorizationToken": "tok",
-            "accountId": "acct",
-        },
-        {
-            "files": [
-                {
-                    "fileName": "longhorn/backupstore/volumes/aa/bb/pvc-x/blocks/1/2/a.blk",
-                    "contentLength": 2097152,
-                }
-            ],
-            "nextFileName": "more",
-        },
-        {
-            "files": [
-                {
-                    "fileName": "longhorn/backupstore/volumes/aa/bb/pvc-x/volume.cfg",
-                    "contentLength": 120,
-                }
-            ]
-        },
-    ]
-    calls = iter(pages)
-    lines = b2_api.b2_longhorn_lines(
-        "k", "s", "bucket", "longhorn", _transport=lambda *_args: next(calls)
+
+def test_every_page_of_the_listing_reaches_the_volume_counts():
+    volume = "longhorn/backupstore/volumes/aa/bb/pvc-x"
+    block = {"fileName": f"{volume}/blocks/1/2/a.blk", "contentLength": 2097152}
+    config = {"fileName": f"{volume}/volume.cfg", "contentLength": 120}
+    pages = iter(
+        [AUTH, {"files": [block], "nextFileName": "more"}, {"files": [config]}]
     )
-    assert lines == [
-        "backupstore/volumes/aa/bb/pvc-x/blocks/1/2/a.blk;2097152",
-        "backupstore/volumes/aa/bb/pvc-x/volume.cfg;120",
-    ]
-    # The whole point: these lines survive the parser that the real command feeds them to.
-    vols = b2_api.parse_longhorn_listing(lines)
-    assert vols["pvc-x"]["blocks"] == 1 and vols["pvc-x"]["cfgs"] == 1
+    lines = b2_api.b2_longhorn_lines(
+        "k", "s", "bucket", "longhorn", _transport=lambda *_args: next(pages)
+    )
+    assert b2_api.parse_longhorn_listing(lines) == {
+        "pvc-x": {"blocks": 1, "block_bytes": 2097152, "cfgs": 1}
+    }
 
 
 def test_b2_longhorn_lines_exits_on_a_b2_error_rather_than_returning_a_partial_listing():
     """A cap refusal on page two must not read as a store holding only page one."""
     responses = [
-        {
-            "apiInfo": {
-                "storageApi": {
-                    "apiUrl": "https://api",
-                    "allowed": {"buckets": [{"id": "bid", "name": "bucket"}]},
-                }
-            },
-            "authorizationToken": "t",
-        },
+        AUTH,
         {
             "files": [{"fileName": "longhorn/a", "contentLength": 1}],
             "nextFileName": "b",

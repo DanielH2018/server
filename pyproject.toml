@@ -615,6 +615,7 @@ extraPaths = [
   "scripts/dev/tests/ci",
   "scripts/dev/tests/fanout_status",
   "scripts/diagnostics/tests/probe_landing",
+  "scripts/diagnostics/tests/probe_workloads",
   "scripts/diagnostics/tests/ui_smoke",
   "scripts/lib/tests/script_census",
   "scripts/renderer/tests/bundle",

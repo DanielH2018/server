@@ -1,18 +1,12 @@
-"""One Gmail app password feeds three services, and one of them can break silently.
+"""Authelia's SMTP notifier is wired, and its startup check is off at the level Authelia reads.
 
-`smtp_notify_app_password` is the credential Alertmanager's `email` receiver sends with,
-the credential monitor-bridge's `email_backstop` re-authenticates on a throttle, and the
-credential Authelia sends with. Authelia's failure mode renders clean:
+`disable_startup_check` belongs to `notifier`, not to `notifier.smtp`. Indented one level deeper
+it is still valid YAML, the manifest validator still parses it, and Authelia refuses to boot.
+Under this role's `Recreate` strategy that means SSO is down for the fleet with the old pod
+already gone.
 
-- **Authelia.** `disable_startup_check` belongs to `notifier`, not to `notifier.smtp`.
-  Indented one level deeper it is still valid YAML, the manifest validator still parses it,
-  and Authelia refuses to boot — which under this role's `Recreate` strategy means SSO is
-  down for the fleet with the old pod already gone.
-
-Each rule is a `..._is_clean` / `..._is_flagged` pair over a predicate, applied afterwards to
-the real rendered manifests behind a non-vacuity fixture. The render harness stubs SOPS
-values, so these rules speak to the SHAPE of the wiring — which key points where, and how it
-is nested — never to a credential's content.
+The render harness stubs SOPS values, so these rules speak to the SHAPE of the wiring — which key
+points where, and how it is nested — never to a credential's content.
 """
 
 import pytest

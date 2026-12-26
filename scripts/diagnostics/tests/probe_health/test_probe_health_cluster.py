@@ -13,17 +13,10 @@ refusal comes first and is one line, and it is a failure rather than a skip when
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py
 """
 
-import json
-import subprocess
-from pathlib import Path
-
-from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 
-from diagnostics.probe_lib import health, health_alerts
-from _probe_health_fixtures import current_checkout
-
-_QUIET = health_alerts.PromTools(query=lambda promql: [], sleep=lambda s: None)
+from diagnostics.probe_lib import health
+from _probe_health_fixtures import current_checkout, fake_kubectl
 
 
 def test_run_health_refuses_before_it_gates_anything(capsys):
@@ -40,45 +33,25 @@ def test_run_health_refuses_before_it_gates_anything(capsys):
     assert "not stage" in capsys.readouterr().err
 
 
-def _kubectl(deployment):
-    """kubectl that serves `deployment` for any Deployment read and NotFound for the rest."""
-
-    nodes = {
-        "items": [{"metadata": {"name": n}} for n in ("daniel-box", "daniel-server")]
-    }
-
-    def run(argv, timeout):
-        if argv[-4:] == ["get", "nodes", "-o", "json"]:
-            return subprocess.CompletedProcess(argv, 0, json.dumps(nodes), "")
-        if deployment is not None and ("deploy" in argv or "deployment" in argv):
-            return subprocess.CompletedProcess(argv, 0, json.dumps(deployment), "")
-        if deployment is not None and "pods" in argv:
-            return subprocess.CompletedProcess(argv, 0, '{"items": []}', "")
-        return subprocess.CompletedProcess(argv, 1, "", "Error (NotFound): x")
-
-    return kubectl.Tools(
-        run=run,
-        find_tool=lambda name: "/usr/local/bin/kubectl",
-        find_kubeconfig=lambda: Path("/tmp/kubeconfig"),
-    )
-
-
-def _guessed(tmp_path, deployment):
+def _guessed(tmp_path, answer):
     """run_health on a tag no k8s role declares, so the tag itself is the guessed name."""
     return health.run_health(
         "no-such-role",
         cluster="prod",
         served="prod",
-        tools=_kubectl(deployment),
+        tools=fake_kubectl(answer),
         roles_dir=tmp_path,
-        prom=_QUIET,
         stale_reason=current_checkout,
     )
 
 
+def _serving(kind, workload):
+    """Answers a read of `kind` with `workload`, a pod read with none, the rest with NotFound."""
+    return lambda args: {kind: workload, "pods": {"items": []}}.get(args[3])
+
+
 def test_a_guessed_name_with_no_workload_exits_the_skip_code(tmp_path, capsys):
-    """A tag that names no cluster workload is skipped."""
-    assert _guessed(tmp_path, None) == PROBE_NOT_APPLICABLE
+    assert _guessed(tmp_path, lambda args: None) == PROBE_NOT_APPLICABLE
     assert "no Deployment or DaemonSet" in capsys.readouterr().out
 
 
@@ -89,4 +62,13 @@ def test_a_guessed_name_whose_workload_is_unhealthy_fails(tmp_path, capsys):
         "spec": {"replicas": 1, "selector": {"matchLabels": {"app": "x"}}},
         "status": {"observedGeneration": 1, "readyReplicas": 0},
     }
-    assert _guessed(tmp_path, stuck) == 1
+    assert _guessed(tmp_path, _serving("deploy", stuck)) == 1
+
+
+def test_a_name_that_is_no_deployment_is_looked_up_as_a_daemonset(tmp_path):
+    counts = ("desiredNumberScheduled", "updatedNumberScheduled")
+    speaker = {
+        "kind": "DaemonSet",
+        "status": dict.fromkeys((*counts, "numberReady", "numberAvailable"), 2),
+    }
+    assert _guessed(tmp_path, _serving("daemonset", speaker)) == 0

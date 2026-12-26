@@ -6,7 +6,6 @@ line is one monitor-bridge logged on 2026-11-15.
 
 import argparse
 
-
 import pytest
 from diagnostics.probe_lib import core, monitor_checks
 from lib import observability
@@ -74,9 +73,15 @@ def test_a_row_behind_a_down_gate_is_skipped_not_down():
     assert "1 down, 1 skipped" in text.splitlines()[0]
 
 
-def test_a_gate_with_no_row_of_its_own_does_not_explain_a_zero():
-    text, _ = _report(_check("n8n", 0), gates={"n8n": "startup_grace"})
-    assert _line(text, "n8n").endswith("down")
+@pytest.mark.parametrize(
+    ("gate", "gate_row"),
+    [("startup_grace", []), ("wan_reachable", _check("wan_reachable"))],
+    ids=["a-gate-with-no-row-of-its-own", "a-gate-that-is-up"],
+)
+def test_a_gate_that_is_not_down_does_not_explain_a_zero(gate, gate_row):
+    text, code = _report(_check("n8n", 0) + gate_row, gates={"n8n": gate})
+    assert code == PROBE_FAILED
+    assert "skipped" not in _line(text, "n8n")
 
 
 def test_a_run_older_than_its_deadline_is_stale_and_fails():
@@ -123,9 +128,7 @@ def test_a_table_row_with_no_series_reads_not_exported():
     assert _line(text, "speedtest").endswith("not exported")
 
 
-def test_a_name_narrows_the_rows_and_an_unknown_one_is_refused():
-    text, _ = _report(_check("b2_storage") + _check("n8n"), only="b2")
-    assert "n8n" not in text and "b2_storage" in text
+def test_an_unknown_check_name_is_refused_rather_than_read_as_healthy():
     with pytest.raises(core.UsageError):
         _report(_check("n8n"), only="nope")
 

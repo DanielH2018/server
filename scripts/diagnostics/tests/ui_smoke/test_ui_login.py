@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import re
+import stat
 import subprocess
 
 import pytest
@@ -103,61 +104,30 @@ def test_one_factor_session_is_accepted():
     assert "1" in detail
 
 
-def test_two_factor_requirement_rejects_a_one_factor_session():
-    """The guard that keeps a valid-but-insufficient cookie from reading green.
-
-    A level-1 session is genuinely authenticated and still bounces off code-server, n8n and
-    longhorn, so `authenticated` alone is the wrong question for the two_factor jar.
-    """
-    valid, detail = _classify(_state(1), required_level=2)
-    assert valid is False
-    assert "one_factor" in detail
-
-
 def test_the_two_tiers_never_share_a_state_file():
     """`ui_mcp.sh` loads a jar unconditionally, so an admin-capable session sharing the
     default path would put two_factor auth behind every ordinary page load."""
     assert ui_login.state_path(two_factor=True) != ui_login.state_path(two_factor=False)
 
 
-def test_a_session_of_another_account_is_flagged():
-    """A jar the operator's login left behind must be replaced, not browsed with."""
-    valid, detail = _classify(_state(1, user="op"))
+@pytest.mark.parametrize(
+    ("payload", "required_level", "phrase"),
+    [
+        pytest.param(_state(1), 2, "only one_factor", id="too-low-for-two-factor"),
+        pytest.param(_state(1, user="op"), 1, "another account", id="operator-session"),
+        pytest.param(_state(0), 1, "authentication_level 0", id="dropped-by-authelia"),
+        pytest.param(_state(1, status="KO"), 1, "KO", id="status-not-ok"),
+        pytest.param({"status": "OK"}, 1, "no authentication_level", id="no-level"),
+        pytest.param(None, 1, "unreadable", id="body-is-not-json"),
+    ],
+)
+def test_a_session_that_does_not_open_the_tier_is_refused(
+    payload, required_level, phrase
+):
+    """Authelia answers HTTP 200 even to a cookie it no longer honours."""
+    valid, detail = _classify(payload, required_level)
     assert valid is False
-    assert ui_login.AGENT_USER in detail
-
-
-def test_deauthenticated_cookie_is_flagged():
-    """The whole point of asking Authelia.
-
-    It answers HTTP 200 with level 0 to a cookie it no longer honours — after a restart or an
-    authelia_secret rotation — while the expiry stamped in the local file goes on reading valid for
-    weeks.
-    """
-    valid, detail = _classify(_state(0))
-    assert valid is False
-    assert "authentication_level 0" in detail
-
-
-def test_non_ok_status_is_flagged():
-    valid, detail = _classify(_state(1, status="KO"))
-    assert valid is False
-    assert "KO" in detail
-
-
-def test_missing_authentication_level_is_flagged():
-    valid, detail = _classify({"status": "OK", "data": {}})
-    assert valid is False
-    assert "authentication_level" in detail
-
-
-def test_unparseable_body_is_flagged():
-    """check() passes None when the response is not JSON — a captive portal or an error
-    page must not read as a live session."""
-    assert _classify(None)[0] is False
-
-
-# local_state_problem: the cheap pre-filter, not the verdict
+    assert phrase in detail
 
 
 # check and mint on the two_factor tier
@@ -233,26 +203,51 @@ def test_an_accepted_code_saves_the_two_factor_session(monkeypatch, two_factor_j
     assert _saved_cookie(two_factor_jar) == "two"
 
 
+@pytest.fixture
+def two_factor_mint(monkeypatch, tmp_path):
+    """A mint into a new directory: its state file, and the (argv, stdin) of both POSTs."""
+    answer = _portal_answering_the_code_with(200)
+    posts = []
+
+    def portal(argv, input=None, **_):
+        if argv[0] == "curl":
+            posts.append((" ".join(argv), input))
+        return answer(argv)
+
+    monkeypatch.setattr(subprocess, "run", portal)
+    return ui_login.mint(totp_code="typed-code", state_dir=str(tmp_path / "new")), posts
+
+
+def test_the_state_file_is_readable_by_its_owner_alone(two_factor_mint):
+    assert stat.S_IMODE(os.stat(two_factor_mint[0]).st_mode) == 0o600
+
+
+def test_no_login_secret_reaches_curls_argv(two_factor_mint):
+    """`ps` shows an argv to every user."""
+    (login, body), (code, config) = two_factor_mint[1]
+    assert json.loads(body)["password"] == RFC6238_SECRET
+    assert f"{ui_login.COOKIE_NAME}=one" in config
+    for secret in (RFC6238_SECRET, "typed-code", ui_login.COOKIE_NAME):
+        assert secret not in login + code
+
+
+def test_a_two_factor_session_is_not_remembered(two_factor_mint):
+    """Authelia would keep a remembered one, an admin-capable cookie, for a month."""
+    assert json.loads(two_factor_mint[1][0][1])["keepMeLoggedIn"] is False
+
+
 def test_storage_state_is_playwright_shaped():
     state = ui_login.build_storage_state("tok", "example.com", 1900000000)
     assert state["origins"] == []
     (cookie,) = as_object_list(state["cookies"], "cookies")
     assert cookie["name"] == ui_login.COOKIE_NAME
     assert cookie["value"] == "tok"
+    # The leading dot sends the cookie to every service route, not to the portal host alone.
+    assert cookie["domain"] == ".local.example.com"
     assert cookie["secure"] is True
     assert cookie["httpOnly"] is True
     assert cookie["expires"] == 1900000000
     json.dumps(state)  # Playwright reads this off disk; it must serialise.
-
-
-def test_cookie_is_scoped_to_the_whole_lan_cookie_domain():
-    """The leading dot is what makes one login cover every service route.
-
-    Without it the cookie would only be sent to the portal host itself.
-    """
-    state = ui_login.build_storage_state("tok", "example.com", 0)
-    cookie = as_object_list(state["cookies"], "cookies")[0]
-    assert cookie["domain"] == ".local.example.com"
 
 
 # derive_totp: the RFC's own vectors, and the parameters both sides must agree on
@@ -282,9 +277,11 @@ def test_derive_totp_matches_the_rfc6238_vectors():
 
 
 def test_derive_totp_accepts_an_unpadded_secret():
-    """Authelia stores the shared secret unpadded, so padding must not be required."""
-    padded = RFC6238_SECRET + "=" * (-len(RFC6238_SECRET) % 8)
-    assert ui_login.derive_totp(RFC6238_SECRET, 59) == ui_login.derive_totp(padded, 59)
+    """Authelia stores the secret unpadded, and base32 of 16 bytes ends in padding."""
+    padded = base64.b32encode(b"1234567890123456").decode()
+    unpadded = padded.rstrip("=")
+    assert unpadded != padded
+    assert ui_login.derive_totp(unpadded, 59) == ui_login.derive_totp(padded, 59)
 
 
 @pytest.mark.parametrize(
