@@ -3,7 +3,6 @@
 # docs/deploy/flux-deploy-plane.md, *Alerts*, says what each rule means.
 # The controllers' series come from the `flux` scrape job; gotk_resource_info comes from
 # kube-state-metrics' custom-resource-state config (observability_ksm_flux_resource_state).
-# notification-controller's Discord alerts stay as a second channel beside these.
 groups:
   - name: flux
     rules:

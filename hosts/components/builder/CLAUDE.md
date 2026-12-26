@@ -240,7 +240,8 @@ not a plain directory fails the run with reason `staged` and touches nothing.
 
 A failure other than a refusal exits 1 once per reason (`key`, `index`, `sign`, `staged`, or
 `io` for a filesystem or tool error), then 0 on a repeat, so
-`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. A refusal pages once per refused set.
+`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. Run as a script, such a failure
+runs once more after a minute, and only a second failure exits 1. A refusal pages once per refused set.
 A failure keeps `staged/`, and the next successful builder run starts the signer again. A
 publish that fails before its index goes live removes the pool files it added. Once the
 `dists` swap has happened, the live index lists those files, so a later failure keeps them.

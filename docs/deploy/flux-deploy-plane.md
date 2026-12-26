@@ -220,7 +220,10 @@ M1's Alertmanager. Every rule carries `service="flux"`.
       health-check wait already in progress, so each held worker frees when its current wait
       ends. The suspended Kustomization then does not retry.
 
-notification-controller's Discord alerts stay as a second channel beside these.
+Flux posts nothing to Discord itself: a failed apply that a retry clears stays quiet, and
+`FluxNotReady` reports one that lasts. The error text is on the Kustomization and in
+`kustomize-controller`'s log.
+
 `k8s/roles/observability/tests/rules/flux.test.yaml` fires each rule and holds a
 case one evaluation short of each hold. A lost `gotk_resource_info` leaves `FluxNotReady`'s
 readiness arms and `FluxSuspended` quiet ([#4809](https://github.com/DanielH2018/server/issues/4809)).
@@ -379,8 +382,6 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
 - **The Provider `github-status` and the Alert `commit-status`** post a commit status with the
   context `flux/<kustomization>` on the commit the artifact carries. A Ready reconcile posts
   `success`, and an error event posts `failure`.
-- **The Provider `discord` and the Alert `deploy-errors`** post error events from every
-  Kustomization and from the `OCIRepository` `homelab` to the `discord_alert_webhook` channel.
 
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
@@ -391,8 +392,7 @@ Flux by hand* says, with its resume beside it.
 
 The signature drill uses a lever. `flux_verify_drill: true` renders an `OCIRepository`
 `verify-drill`, which follows the unsigned tag that a `verify_drill` dispatch of `promote`
-pushes, and must read Ready=False with a verification error. It is not a source of
-`deploy-errors`, so the drill posts nothing to Discord. Setting the lever back to `false`
+pushes, and must read Ready=False with a verification error. Setting the lever back to `false`
 drops the object from the render, and `flux-deferred`'s prune deletes it.
 
 ## Recovering Flux by hand

@@ -144,7 +144,7 @@ def test_the_unit_runs_the_script_as_the_agent_with_its_seed() -> None:
         "ExecStart=/usr/local/bin/claude-dotfiles-sync.sh /var/lib/claude/.local/bin/chezmoi "
         "/var/lib/claude/.config/chezmoi/seed.toml\n"
     ) in unit
-    assert "OnFailure=homelab-alert@%n.service\n" in unit
+    assert "OnFailure=homelab-retry@%n.service\n" in unit
 
 
 DOTFILES_UNIT = "/usr/lib/systemd/system/homelab-claude-dotfiles-sync.service"

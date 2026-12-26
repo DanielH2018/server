@@ -14,6 +14,7 @@ groups:
             node_filesystem_size_bytes{origin="daniel-box", mountpoint=~"/|/boot|/boot/efi"}
         )
       ) > 90
+    for: 2m
     labels:
       severity: critical
       service: daniel-box
@@ -35,6 +36,7 @@ groups:
             node_filesystem_size_bytes{origin="daniel-server", mountpoint=~"/|/boot|/boot/efi"}
         )
       ) > 90
+    for: 2m
     labels:
       severity: critical
       service: daniel-server

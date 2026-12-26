@@ -37,6 +37,12 @@ for arg in "$@"; do
   esac
 done
 
+# shellcheck source=/dev/null
+source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
+  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi" >&2
+  exit 1
+}
+
 STATE="{{ optimize_pi_gz_integrity_state_file }}"
 FLOOR={{ optimize_pi_gz_integrity_min_files }}
 ROOTS=({% for root in optimize_pi_gz_integrity_roots %}"{{ root }}"{{ " " if not loop.last }}{% endfor %})
@@ -97,6 +103,7 @@ else
   fi
 fi
 
+recheck_if_down "$verdict"
 # Written via a temp file: a half-written verdict would read as an empty status (down).
 mkdir -p "${STATE%/*}" 2>/dev/null || true
 if ! { printf '%s\n%s\n' "$verdict" "$detail" >"$work/state" && mv -f "$work/state" "$STATE"; }; then

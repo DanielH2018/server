@@ -8,4 +8,6 @@ Type=oneshot
 SyslogLevel=notice
 SyslogIdentifier=fwupd-auto
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin HOMELAB_LIB_DIR=/usr/lib/homelab
+# Read as the second reading already, so a failed firmware write is not repeated.
+Environment=HOMELAB_RECHECK=1
 ExecStart=/usr/lib/homelab/host-maintenance firmware-update

@@ -26,6 +26,11 @@ ALERT = f"{UNITS}/homelab-alert@.service"
 DROPIN = re.compile(
     re.escape(f"{UNITS}/homelab-alert@") + r"(.+)\.service\.d/50-homelab-mention\.conf"
 )
+# A homelab-retry@ instance starts the job's homelab-alert@ instance when the second run fails.
+HOOKS = {
+    "OnFailure=homelab-alert@%n.service",
+    "OnFailure=homelab-retry@%n.service",
+}
 RINGS = [
     "homelab-builder.service",
     "homelab-promote-window-end.service",
@@ -61,7 +66,7 @@ def mention_problems(files: dict) -> list[str]:
         unit = f"{UNITS}/{job}"
         if unit not in files:
             problems.append(f"{job}: no unit of that name")
-        elif "OnFailure=homelab-alert@%n.service" not in text(files, unit).splitlines():
+        elif not HOOKS & set(text(files, unit).splitlines()):
             problems.append(f"{job}: does not name homelab-alert@")
     return problems
 

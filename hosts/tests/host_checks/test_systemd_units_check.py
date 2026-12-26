@@ -211,6 +211,7 @@ def test_a_unit_without_a_delivered_hook_page_carries_no_paged_by(tmp_path, show
 SHIPPED_PAGERS = frozenset(
     {
         "homelab-alert@%n.service",
+        "homelab-retry@%n.service",
         "homelab-claude-rc-alert.service",
         "homelab-claude-triage-poll-alert.service",
     }
@@ -234,7 +235,10 @@ def test_every_on_failure_hook_a_host_ships_is_a_page_the_check_reads(tmp_path):
         run_dir.mkdir()
         shown = {
             HOOKED: _hooked_unit(resolved),
-            resolved: _hook("inactive", "success", FAILED_AT + 1),
+            # A homelab-retry@ instance pages through the homelab-alert@ instance it starts.
+            resolved.replace("homelab-retry@", "homelab-alert@"): _hook(
+                "inactive", "success", FAILED_AT + 1
+            ),
         }
         _run(run_dir, f"{HOOKED} loaded failed failed builder\n", shown=shown)
         if "paged_by" not in "".join(_unit_series(run_dir)):

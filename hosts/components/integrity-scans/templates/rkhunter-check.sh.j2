@@ -100,6 +100,9 @@ fi
 # Unconditional, so a DOWN leaves a record in syslog and Loki. NOTICE, not INFO:
 # journald caps MaxLevelStore=notice, dropping info lines.
 echo "status=${STATUS} ${MSG}" >&2
+# Only a scan that did not finish runs again: rkhunter reports an account change once, so a
+# second scan would clear a real finding.
+[[ -n "$SUMMARY" ]] || recheck_if_down "$STATUS"
 
 # A DOWN is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
 write_check_textfile rkhunter-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {

@@ -1,8 +1,13 @@
 # Shipped by homelab-daniel-pi. Started by homelab-pi-gz-integrity.timer.
 [Unit]
 Description=Check every rotated log on the Pi with gzip -t
+# A second failure inside the interval is the last try, and leaves the unit failed.
+StartLimitIntervalSec=10min
+StartLimitBurst=2
 
 [Service]
+Restart=on-failure
+RestartSec=1min
 Type=oneshot
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice

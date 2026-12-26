@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 sys.path.append("/usr/lib/homelab")
-from host_lib import write_check_textfile, write_textfile
+from host_lib import recheck_if_down, write_check_textfile, write_textfile
 
 CHECK = "claude-dotfiles-mirror"
 GIT_TIMEOUT_S = 300
@@ -131,10 +131,14 @@ def main(argv: list[str]) -> int:
         return 0 if argv[1:] in (["-h"], ["--help"]) else 2
     config = json.loads(Path(argv[1]).read_text())
     started = time.time()
-    try:
-        ok, line = run(config, Path(config["state_dir"]))
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        ok, line = False, f"run failed: {exc}"
+
+    def read() -> tuple[bool, str]:
+        try:
+            return run(config, Path(config["state_dir"]))
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            return False, f"run failed: {exc}"
+
+    ok, line = recheck_if_down(read, lambda reading: reading[0])
     print(f"status={'up' if ok else 'down'} {line}", flush=True)
     textfile_dir = os.environ.get("TEXTFILE_DIR", "/var/lib/node-exporter-textfile")
     write_check_textfile(

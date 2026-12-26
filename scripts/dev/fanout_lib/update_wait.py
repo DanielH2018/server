@@ -17,7 +17,7 @@ from lib.flock import holder_pid
 
 # Relative to the home of the user who runs both the update and the batch.
 UPDATE_LOCK = ".local/state/claude-update.lock"
-# The update unit's 5-minute limit, and slack for systemd to end it.
+# The 5 minutes one update run may take, and slack. The script frees the lock before a second.
 WAIT_S = 330.0
 POLL_S = 1.0
 

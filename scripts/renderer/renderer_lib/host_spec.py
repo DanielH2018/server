@@ -17,6 +17,7 @@ import pydantic
 from lib import yaml_fast
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_arms import ARM_KEYS
+from renderer.renderer_lib.host_retries import RETRY_KEYS
 from renderer.renderer_lib.key_models import key_errors, keys_model
 
 
@@ -36,7 +37,7 @@ _UNIT_KEYS = (
 _PACKAGE_KEYS = ("components", "description", "maintainer_scripts", "tools", "tools_on")
 
 # A `hosts/components/<name>/component.yml`.
-ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "checks"))
+ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "checks", *RETRY_KEYS))
 # A `hosts/<host>/package.yml` or `hosts/packages/<pkg>/package.yml`.
 PackageFile = keys_model("PackageFile", (*_UNIT_KEYS, *_PACKAGE_KEYS))
 

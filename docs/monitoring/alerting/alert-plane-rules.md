@@ -33,6 +33,34 @@ every rule file. Two more need a reader:
   the failed scrape, so without the clause one fault pages twice. An `absent(up{job="…"})` arm needs
   no clause, because no other rule sees a job that left the config.
 
+## Every alert takes a second reading before it posts
+
+One bad reading that the next one clears posts nothing. Each kind of producer has one way to take
+the second reading, and a check in CI refuses a new alert that has none:
+
+| Producer | Second reading | Delay it adds | What refuses a new one without it |
+|---|---|---|---|
+| A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
+| A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
+| A host unit that fails | `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
+
+A lasting fault still posts. The second reading stands whatever it says, and a check that cannot
+read its source reads as down.
+
+Some alerts post on one event, by decision. `SINGLE_READING` in `alert_retries.py` names each such
+rule, and `one_failure_pages:` in a `component.yml` names each such unit, with the reason beside
+it. They are of two kinds:
+
+- **A second run is unsafe.** Examples are the weekly reboot, a k3s restart, and an agent session
+  that lands pull requests.
+- **The alert reports something that happened.** Examples are a process killed for memory, a change
+  to cluster permissions, and a credential found in a transcript.
+
+A `second_reading:` line in a `component.yml`, or a `CONFIRMED` row in `alert_retries.py`, says
+where the second reading comes from when the check cannot see it.
+
+To take one reading from a check by hand, set `HOMELAB_RECHECK=1` in its environment.
+
 ## Warning escalation
 
 `WarningUnresolved` in `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and
@@ -120,9 +148,9 @@ a check the host's list leaves out.
 verdict of its own: host-maintenance's `systemd-units` check counts every failed system unit
 on each host every 5 minutes (#8219). It fires once per failed unit. A unit whose
 `OnFailure=` Discord hook had paged when the check first found it failed carries
-`paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance or the
-unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit skipped
-counts as paged. The label never changes mid-failure, because a changed label set would
+`paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance, the one a `homelab-retry@` hook
+starts, or the unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit
+skipped counts as paged. The label never changes mid-failure, because a changed label set would
 resolve the firing alert. A black-hole route in `templates/config/alertmanager.yml.j2`
 takes that label, so the unit pages once, and `WarningUnresolved` drops the label so its
 escalation still pages.
@@ -173,7 +201,8 @@ lists.
 
 Two rules read the list, in `files/rule-tables/expected-checks.yaml`, and page every check on it:
 
-- `CheckFailed` fires on a listed check whose last verdict is down.
+- `CheckFailed` fires on a listed check whose last verdict is down. The rule has no `for:`, because
+  the check took its second reading on the host before it wrote the verdict.
 - `CheckNotReporting` fires on a listed check whose last run is older than its deadline, whose file
   is gone, which never ran, or whose file lost its verdict or its deadline. It also fires when a
   host exports no list. A check with no result is late one deadline after its last run, or after

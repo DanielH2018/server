@@ -1640,7 +1640,8 @@ Those lines would otherwise inflate the denial count the upgrade procedure reads
 ## The signer's page
 
 `homelab-repo-sign.service` pages once per new failure through
-`homelab-alert@homelab-repo-sign.service`. A repeat of the same failure exits 0, so the page does not
+`homelab-alert@homelab-repo-sign.service`. A failure other than a refusal runs again after a
+minute, and pages only when that run fails too. A repeat of the same failure exits 0, so the page does not
 repeat every 2 minutes. Read `journalctl -u homelab-repo-sign` for the reason:
 
 - **`refused staged/`.** A staged entry broke the refusal rule. It was a package not named
@@ -1670,7 +1671,8 @@ such as a full disk while writing the metric, keeps them, because the live index
 
 ## The builder's pages
 
-The builder pages once per new failure through `homelab-alert@homelab-builder.service`.
+The builder pages once per new failure through `homelab-alert@homelab-builder.service`, after a
+second run a minute later fails too.
 `HostPackageBuilderStalled` (monitor-bridge's `host_packages` row) pages on a condition that
 persists, in two cases:
 

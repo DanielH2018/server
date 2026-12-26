@@ -7,6 +7,11 @@
 # A failed delivery re-runs every five minutes until it succeeds, and the page ends
 # `Failed at <UTC time>`, the time of the first attempt.
 #
+# A unit that is safe to run twice names `OnFailure=homelab-retry@%n.service` instead. That
+# template runs the unit again after a minute and starts its homelab-alert@ page only when the
+# second run fails too. `scripts/renderer/renderer_lib/host_retries.py` refuses a unit that pages
+# on one failure without a reason in its component.
+#
 # The alert needs a curl newer than 8.5. The unit passes the time and the webhook as
 # `--variable 'name@file'`, and curl 8.5.0 exits 26 on reading them, so the alert sends nothing.
 #
@@ -18,6 +23,7 @@ credentials:
   - discord_alert_webhook
 files:
   - {src: units/homelab-alert@.service, dst: /usr/lib/systemd/system/homelab-alert@.service}
+  - {src: units/homelab-retry@.service, dst: /usr/lib/systemd/system/homelab-retry@.service}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-builder.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-repo-sign.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-promote-window-end.service.service.d/50-homelab-mention.conf"}

@@ -36,6 +36,7 @@ groups:
                 node_filesystem_size_bytes{origin="${host}", mountpoint=~"/|/boot|/boot/efi"}
             )
           ) > 90
+        for: 2m
         labels:
           severity: critical
           service: ${host}

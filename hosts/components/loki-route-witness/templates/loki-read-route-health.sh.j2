@@ -67,6 +67,7 @@ fi
 # Unconditional: the textfile keeps only the current verdict, so this line is the durable record.
 # NOTICE, not INFO: journald caps MaxLevelStore=notice.
 echo "status=${STATUS} ${MSG}" >&2
+recheck_if_down "$STATUS"
 
 write_check_textfile loki-read-route-health "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2

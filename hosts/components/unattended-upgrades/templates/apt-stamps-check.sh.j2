@@ -47,6 +47,7 @@ check_stamp() {
 }
 check_stamp update-stamp "$UPDATE_MAX_DAYS"
 check_stamp upgrade-stamp "$UPGRADE_MAX_DAYS"
+recheck_if_down "$SUCCESS"
 
 # An old stamp is the verdict: exiting 1 would make SystemdUnitsFailed page the same cause twice.
 write_check_textfile apt-stamps "$SUCCESS" "$NOW" "$DEADLINE_S" || {

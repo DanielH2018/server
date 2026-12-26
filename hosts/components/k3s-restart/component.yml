@@ -28,3 +28,6 @@ files:
   - {src: units/homelab-k3s-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-k3s-restart.timer}
 enable:
   homelab-k3s-restart.timer: timers.target
+# These page on their first failure (host_retries.py).
+one_failure_pages:
+  homelab-k3s-restart.service: A second run would restart the control plane again after a failed restart.

@@ -249,7 +249,7 @@ Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its hos
 ### `CheckFailed` and `CheckNotReporting`
 
 These two rules watch every check a host package lists. `CheckFailed` fires when a check's last
-verdict is down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
+verdict is down, which means two readings a minute apart were both down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
 Prometheus, so nothing watches what the check watches. The `check` label names the check, and the
 description says what it does. A check with more to say has a heading below.
 
@@ -426,7 +426,7 @@ Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` i
 
 ### `HostDiskFull`
 
-A host filesystem is over 90% full.
+A host filesystem has been over 90% full for 2 minutes.
 
 - Read `df -h` on the host, then `du -xh --max-depth=1` on the mount.
 - Longhorn stops scheduling replicas on a node at 75%, so a node root this full already
@@ -496,7 +496,8 @@ alert fires once per failed unit.
 - A summary that names no unit means the host wrote no `homelab_systemd_unit_failed` series.
   Either `systemctl` could not list the units (`journalctl -t systemd-units`), or the host's
   package predates the per-unit series. Run `systemctl --failed` on the host.
-- A unit that names `OnFailure=homelab-alert@%n.service`, or its own
+- A unit that names `OnFailure=homelab-retry@%n.service`, which runs the unit once more before it
+  pages, or `OnFailure=homelab-alert@%n.service`, or its own
   `homelab-<name>-alert.service` such as `homelab-claude-triage-poll-alert.service`, pages
   Discord through that hook first. Once the hook delivers, the check labels the unit's
   series `paged_by="homelab-alert"`, and Alertmanager sends this alert to its `blackhole`

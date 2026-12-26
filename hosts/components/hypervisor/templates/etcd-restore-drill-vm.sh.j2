@@ -42,6 +42,8 @@
 # restored etcd database, the token copies and the R2 credentials live on the guests' disks, which
 # step 8 deletes.
 #
+# A monthly drill that fails runs once more a minute later, and the second result is the verdict.
+#
 # Exit 0 = the drill's verdict was written, passed or failed; the syslog line says which.
 # Non-zero = it could not be written. A rehearsal writes no verdict, so it exits non-zero when it
 # fails. Each verdict is written to
@@ -238,6 +240,12 @@ teardown() {
 # A DOWN is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
 # A rehearsal has only its exit code to report through.
 fail() {
+  if [[ "${REHEARSE:-0}" != 1 ]]; then
+    log "failed: $*"
+    # The second drill takes the lock itself, and builds its guests afresh.
+    exec 9>&-
+    recheck_if_down "down"
+  fi
   report down "$*" || exit 1
   exit "${REHEARSE:-0}"
 }

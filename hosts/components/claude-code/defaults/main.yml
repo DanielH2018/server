@@ -7,10 +7,10 @@ claude_code_rc_enabled: true
 claude_code_rc_unit: homelab-claude-rc.service
 claude_code_cgroup_metrics_unit: homelab-claude-cgroup-metrics.service
 
-# claude-rc.service pages through its own alert unit; the other units use the shared instanced
-# alert.
+# claude-rc.service pages through its own alert unit; the other units run once more and then page
+# through the shared instanced alert.
 claude_code_rc_alert_unit: homelab-claude-rc-alert.service
-claude_code_sync_alert_unit: homelab-alert@%n.service
+claude_code_sync_alert_unit: homelab-retry@%n.service
 
 # Deliberately no default: a guessed uid would bind another account's runtime directory.
 claude_code_user: "{{ sys_user }}"

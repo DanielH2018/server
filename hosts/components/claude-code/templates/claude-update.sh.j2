@@ -32,8 +32,8 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
 
 DEADLINE_S={{ checks["claude-update"].deadline_s }}
 # The update and two version checks, each with the 5 seconds `timeout` allows after TERM, and one
-# query per Prometheus URL end inside the unit's 5-minute limit, so a hang still leaves a verdict
-# and the launcher restored.
+# query per Prometheus URL end inside 5 minutes, so a hang still leaves a verdict and the launcher
+# restored. The unit's limit fits two such runs and the wait of recheck_if_down between them.
 LIMIT_S=240
 VERSION_LIMIT_S=15
 QUERY_LIMIT_S=5
@@ -95,6 +95,7 @@ fi
 exec 9>&-
 
 echo "status=${STATUS} ${MSG}" >&2
+recheck_if_down "$STATUS"
 # A failed update is the verdict, not this unit's failure: exiting 1 would also page
 # SystemdUnitsFailed.
 write_check_textfile claude-update "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
