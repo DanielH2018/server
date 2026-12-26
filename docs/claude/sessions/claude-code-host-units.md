@@ -772,9 +772,11 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 
 - **Scope:** every 1440 minutes, `pipeline_timeline.py --days 3 --pull-reviews daniel-server`
   reads GitHub, the landing ledger and the journal of the lander, and appends its rows to
-  `~/.local/state/pipeline-timeline/<UTC date>.jsonl`. It first copies daniel-server's review
-  records with a read-only `rsync` into `~/.local/state/pipeline-timeline/reviews-daniel-server/`
-  (one ssh connection, inside the `ufw limit ssh` budget). It writes nothing else, and changes
+  `~/.local/state/pipeline-timeline/<UTC date>.jsonl`. It first copies the review records it
+  cannot read in place, with a read-only `rsync` into `~/.local/state/pipeline-timeline/reviews-<login>/`:
+  the `claude` user's from each host in `scripts/dev/fanout_lib/account.py:AGENT_HOSTS`, and the
+  operator's from daniel-server. That is one ssh connection for each login, inside the
+  `ufw limit ssh` budget. It writes nothing else, and changes
   no repository, cluster or GitHub state.
 - **Mode:** `claude_code_pipeline_timeline_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer and its units from the next package version, and keeps the snapshots. The

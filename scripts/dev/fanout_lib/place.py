@@ -1,8 +1,8 @@
 """Place issue-fanout batches on the session host with the most memory headroom.
 
-Reads memory.current against MemoryHigh for BOTH cgroups an agent lives in — user.slice (the
-fleet) and the batch's user's user-<uid>.slice (the login plane) — on daniel-box and daniel-server, scores each host
-on the tighter of the two, picks the host with the most headroom per batch, creates a fresh
+Reads the memory held, less the file cache, against MemoryHigh for BOTH cgroups an agent lives
+in — user.slice (the fleet) and the batch's user's user-<uid>.slice (the login plane) — on
+daniel-box and daniel-server, scores each host on the tighter of the two, picks the host with the most headroom per batch, creates a fresh
 worktree there, and starts a headless agent, at the rung `--size` names
 (`fanout_lib.sizing`), as a transient user service. The operator's daniel-box agents land their
 PR; any other agent stops at `gh pr create`.
@@ -183,8 +183,8 @@ def cmd_read(_args: argparse.Namespace, tools: Tools) -> int:
         # Placement scores the tighter of the fleet and plane caps, and on the control-plane
         # host the MemAvailable floor too.
         print(
-            f"{r.login}: fleet cap={r.cap_bytes} current={r.current_bytes} "
-            f"plane cap={r.plane_cap_bytes} current={r.plane_current_bytes} "
+            f"{r.login}: fleet cap={r.cap_bytes} held={r.held_bytes} "
+            f"plane cap={r.plane_cap_bytes} held={r.plane_held_bytes} "
             f"mem_available={r.mem_available_bytes} "
             f"agents={r.live_agents} "
             f"signing={signing_mod.read_verdict(r.login, r.signing_key, registered)}"

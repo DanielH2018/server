@@ -1,7 +1,9 @@
-"""Placement is a pure function over (host, cap, current, live_agents) — spec §2.
+"""Placement is a pure function over (host, cap, held, live_agents) — spec §2.
 
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_placement.py
 """
+
+from pathlib import Path
 
 import pytest
 
@@ -14,9 +16,11 @@ from dev.fanout_lib.placement import (
     headroom,
     parse_reading,
     place,
+    slice_read,
 )
 from dev.fanout_lib.account import AGENT, OWN
 from dev.fanout_lib.transport import host_read_command, read_host
+from lib.proc_testing import run
 
 GIB = 1024**3
 
@@ -24,10 +28,10 @@ GIB = 1024**3
 def _r(
     host,
     cap,
-    current,
+    held,
     agents=0,
     plane_cap=None,
-    plane_current=0,
+    plane_held=0,
     available: float | None = 64 * GIB,
 ):
     """A reading whose login plane and MemAvailable do not bound it unless a test says so.
@@ -37,7 +41,7 @@ def _r(
     64 GiB MemAvailable does the same for daniel-box's floor.
     """
     return HostReading(
-        host, cap, current, plane_cap, plane_current, agents,
+        host, cap, held, plane_cap, plane_held, agents,
         mem_available_bytes=None if available is None else int(available),
     )  # fmt: skip
 
@@ -105,7 +109,7 @@ def test_an_uncapped_host_has_no_headroom():
 
 def test_a_host_capped_on_only_one_side_is_bounded_by_that_side():
     """`max` on one cgroup does not make the host uncapped — the other still throttles."""
-    plane_only = _r("h", None, 20 * GIB, plane_cap=8 * GIB, plane_current=1 * GIB)
+    plane_only = _r("h", None, 20 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB)
     assert headroom(plane_only) == 7 * GIB - RESERVATION_BYTES
 
 
@@ -115,11 +119,9 @@ def test_headroom_subtracts_current_and_one_reservation():
 
 def test_headroom_is_the_smaller_of_the_fleet_and_login_plane_headrooms():
     """The plane binds first at the real caps: 12G fleet over an 8G plane."""
-    plane_tighter = _r("h", 12 * GIB, 5 * GIB, plane_cap=8 * GIB, plane_current=6 * GIB)
+    plane_tighter = _r("h", 12 * GIB, 5 * GIB, plane_cap=8 * GIB, plane_held=6 * GIB)
     assert headroom(plane_tighter) == 2 * GIB - RESERVATION_BYTES
-    fleet_tighter = _r(
-        "h", 12 * GIB, 11 * GIB, plane_cap=8 * GIB, plane_current=1 * GIB
-    )
+    fleet_tighter = _r("h", 12 * GIB, 11 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB)
     assert headroom(fleet_tighter) == 1 * GIB - RESERVATION_BYTES
 
 
@@ -208,10 +210,8 @@ def test_slots_are_spent_one_per_placement():
 def test_a_full_login_plane_refuses_a_batch_the_fleet_cap_would_allow():
     """12G/10G fleet with room, 8G plane full on both hosts."""
     readings = [
-        _r("daniel-box", 12 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_current=8 * GIB),
-        _r(
-            "daniel-server", 10 * GIB, 1 * GIB, plane_cap=8 * GIB, plane_current=8 * GIB
-        ),
+        _r("daniel-box", 12 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_held=8 * GIB),
+        _r("daniel-server", 10 * GIB, 1 * GIB, plane_cap=8 * GIB, plane_held=8 * GIB),
     ]
     with pytest.raises(NoHeadroom):
         place(["a"], readings)
@@ -220,14 +220,14 @@ def test_a_full_login_plane_refuses_a_batch_the_fleet_cap_would_allow():
 def test_the_refusal_names_which_cap_the_number_came_from():
     """A min() over two caps is unreadable without it: the fleet here looks 9 GiB free."""
     readings = [
-        _r("daniel-box", 12 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_current=8 * GIB)
+        _r("daniel-box", 12 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_held=8 * GIB)
     ]
     with pytest.raises(NoHeadroom) as exc:
         place(["a"], readings)
     assert "under its login-plane cap" in str(exc.value)
 
     fleet_bound = [
-        _r("daniel-box", 12 * GIB, 12 * GIB, plane_cap=8 * GIB, plane_current=1 * GIB)
+        _r("daniel-box", 12 * GIB, 12 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB)
     ]
     with pytest.raises(NoHeadroom) as exc:
         place(["a"], fleet_bound)
@@ -236,13 +236,13 @@ def test_the_refusal_names_which_cap_the_number_came_from():
 
 def test_a_full_fleet_refuses_a_batch_the_login_plane_would_allow():
     readings = [
-        _r("daniel-box", 12 * GIB, 12 * GIB, plane_cap=8 * GIB, plane_current=1 * GIB),
+        _r("daniel-box", 12 * GIB, 12 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB),
         _r(
             "daniel-server",
             10 * GIB,
             10 * GIB,
             plane_cap=8 * GIB,
-            plane_current=1 * GIB,
+            plane_held=1 * GIB,
         ),
     ]
     with pytest.raises(NoHeadroom):
@@ -251,10 +251,8 @@ def test_a_full_fleet_refuses_a_batch_the_login_plane_would_allow():
 
 def test_a_batch_is_placed_when_both_the_fleet_and_the_plane_have_room():
     readings = [
-        _r("daniel-box", 12 * GIB, 9 * GIB, plane_cap=8 * GIB, plane_current=5 * GIB),
-        _r(
-            "daniel-server", 10 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_current=1 * GIB
-        ),
+        _r("daniel-box", 12 * GIB, 9 * GIB, plane_cap=8 * GIB, plane_held=5 * GIB),
+        _r("daniel-server", 10 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB),
     ]
     assert place(["a"], readings) == [("a", "daniel-server")]
 
@@ -304,6 +302,19 @@ def test_the_read_command_reads_both_cgroups_an_agent_lives_in():
     assert "/sys/fs/cgroup/user.slice/memory.high" in READ_COMMAND
     assert "/sys/fs/cgroup/user.slice/user-$u.slice/memory.high" in READ_COMMAND
     assert "/sys/fs/cgroup/user.slice/user-$u.slice/memory.current" in READ_COMMAND
+
+
+def test_a_slices_file_cache_is_not_memory_it_holds(tmp_path: Path):
+    """9 GiB with 7 GiB of cache is 2 GiB held, 1 GiB of it files on a tmpfs."""
+    (tmp_path / "memory.current").write_text(f"{9 * GIB}\n")
+    (tmp_path / "memory.high").write_text(f"{13 * GIB}\n")
+    (tmp_path / "memory.stat").write_text(
+        f"anon {GIB}\nfile {8 * GIB}\nshmem {GIB}\n"
+        f"inactive_file {4 * GIB}\nactive_file {3 * GIB}\n"
+        f"workingset_activate_file {GIB}\n"
+    )
+    done = run(["bash", "-c", slice_read(str(tmp_path))])
+    assert done.stdout.split() == [str(2 * GIB), str(13 * GIB)]
 
 
 def test_the_read_command_reads_the_running_users_own_login_plane():
