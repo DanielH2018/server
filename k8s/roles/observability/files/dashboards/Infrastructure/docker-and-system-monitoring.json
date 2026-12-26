@@ -97,6 +97,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -244,6 +248,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -329,6 +337,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -412,6 +424,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -500,6 +516,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },

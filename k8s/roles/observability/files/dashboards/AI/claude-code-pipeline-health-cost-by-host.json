@@ -380,12 +380,6 @@
         "uid": "loki"
       },
       "description": "error, status_code, model, session_id fields — verbatim from the hook_execution_complete/api_error event.",
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "No API errors in this range"
-        },
-        "overrides": []
-      },
       "gridPos": {
         "h": 8,
         "w": 24,
