@@ -109,12 +109,16 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 ### `DiscordDeliveryFailing`
 
-One of the two Discord webhooks (Alertmanager, `gitops-deploy`) no longer
-resolves, or the Gmail SMTP backstop login failed.
+One of the two Discord webhooks no longer resolves, or the Gmail SMTP backstop login failed.
+One webhook is Alertmanager's. The other is the one the log calls `GitOps/Renovate`
+(`discord_alert_webhook`), which carries Flux errors, promotion holds, host job failures and
+Renovate digests.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
-  redeploy its consumer.
+  redeploy its consumer. A host gets the value through its package. For `discord_alert_webhook`,
+  also set GitHub's `DEPLOY_DISCORD_WEBHOOK` copy by hand, as
+  [Secret rotation](../../deploy/secret-rotation.md) says.
 
 ### `DomainRegistrationExpiring`
 
@@ -227,13 +231,14 @@ healthy.
 ### `TraefikIngressAddressNotPinned`
 
 The traefik Service does not hold the reserved ingress VIP, or Prometheus has no
-kube-state-metrics scrape job. Cloudflare's origin, the router's port-forward and the LAN DNS
-all hardcode that VIP, so a Service on an auto-assigned address serves nothing those clients
-dial, behind a Ready pod.
+kube-state-metrics scrape job. The LAN DNS answers with that VIP, so a Service on an
+auto-assigned address fails every `.local.` name, behind a Ready pod. Public names keep working,
+because the router forwards to daniel-box's own address, which the same Service also holds.
 
 - MetalLB does not re-evaluate an existing allocation, so editing the pinned address does not
   move the Service.
-- Delete the Service. The next apply of traefik re-creates it with a fresh allocation.
+- Delete the Service. The next apply of traefik re-creates it with a fresh allocation. Until
+  then the public names are down too, because one Service holds both addresses.
 - The same rule exists for the mosquitto-lan, jellyfin-lan and pihole-dns Services, each with
   its own pinned address.
 
@@ -259,6 +264,20 @@ description says what it does. A check with more to say has a heading below.
   `/var/lib/node-exporter-textfile/homelab-expected-checks.prom` is missing on the host.
 - A check whose timer the package stops shipping leaves the list with that install. If its `.prom`
   file stays, `HostCheckOverdue` fires once the file is past its deadline. Delete the file.
+
+#### `apt-stamps`
+
+Down means Ubuntu's own update job has not finished well for days, so the host may be missing
+security fixes. The job hides its own failures, and this check reads the date stamps it leaves in
+`/var/lib/apt/periodic`.
+
+- Run `journalctl -t apt-stamps` on the host to read which stamp is old. `update-stamp` is the
+  download of the package lists, and `upgrade-stamp` is the install.
+- For `update-stamp`, run `sudo apt-get update` and read its errors.
+- For `upgrade-stamp`, run `sudo unattended-upgrade --dry-run --debug`, and read
+  `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- After the repair, run `sudo systemctl start apt-daily.service apt-daily-upgrade.service`. The
+  next hourly check resolves the alert.
 
 #### `checkout-sync`
 
@@ -975,7 +994,16 @@ fine.
 The etcd database is near its 2 GiB quota. At the quota etcd rejects every write and the
 control plane stops.
 
-- Compact etcd and run `etcdctl defrag` on daniel-box, or raise `--etcd-arg=quota-backend-bytes`.
+1. On daniel-box, run `sudo systemctl restart k3s`. The control plane stops briefly. At start,
+   etcd shrinks its database file when at least 100 MB can be freed, and k3s clears the no-space
+   alarm. Clearing that alarm is read from the k3s source and is untested.
+1. Read the size again with
+   `uv run python scripts/diagnostics/probe.py metric 'max(apiserver_storage_size_bytes)'`.
+1. If the size stays high, the space is live data. Find what writes so much, or raise
+   `--etcd-arg=quota-backend-bytes` in `hosts/components/k3s-server/component.yml`. Change the
+   number in the alert rule with it, because
+   `hosts/tests/k3s/test_etcd_quota_and_its_monitor_agree.py` holds the two equal.
+
 - `docs/recovery/k3s-etcd-restore.md` holds the restore procedure if the control plane is already down.
 
 ## Nodes

@@ -602,6 +602,9 @@ sudo systemctl restart homelab-k3s-kubeconfig.service
 The `homelab` Namespace and its LimitRange come from the shared kind `homelab-namespace`, which
 step 6 applies.
 
+The `gh` commands below need a GitHub login. On a rebuilt daniel-box, run `gh auth login` before
+step 1, or run them from another logged-in machine.
+
 1. Confirm that `prod`'s `longhorn-backup` render arms both backup targets, from a checkout of
    `prod`'s commit (step 2 reads it):
 
@@ -663,9 +666,9 @@ step 6 applies.
 
     ```bash
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/cluster/flux/components.yaml
-    kubectl -n flux-system rollout status deployment/source-controller --timeout=300s
-    kubectl -n flux-system rollout status deployment/kustomize-controller --timeout=300s
-    kubectl -n flux-system rollout status deployment/notification-controller --timeout=300s
+    sudo k3s kubectl -n flux-system rollout status deployment/source-controller --timeout=300s
+    sudo k3s kubectl -n flux-system rollout status deployment/kustomize-controller --timeout=300s
+    sudo k3s kubectl -n flux-system rollout status deployment/notification-controller --timeout=300s
     ```
 
 4. Create `flux-system/sops-age` from the cluster age key in the password manager (item 10 of
@@ -682,7 +685,7 @@ step 6 applies.
     ```bash
     uv run python -c 'import sys, yaml; [d] = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == sys.argv[2] and d["metadata"]["name"] == "homelab"]; print(yaml.safe_dump(d))' <out>/cluster/flux-deferred/sync.yaml OCIRepository > <out>/ocirepository.yaml
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/ocirepository.yaml
-    kubectl -n flux-system wait ocirepository/homelab --for=condition=Ready --timeout=300s
+    sudo k3s kubectl -n flux-system wait ocirepository/homelab --for=condition=Ready --timeout=300s
     ```
 
 6. Apply the child Kustomizations the restores need: the `flux/<tag>.yaml` of each plumbing
@@ -695,7 +698,7 @@ step 6 applies.
 
     ```bash
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/flux/<tag>.yaml
-    kubectl -n flux-system wait kustomization/<tag> --for=condition=Ready --timeout=600s
+    sudo k3s kubectl -n flux-system wait kustomization/<tag> --for=condition=Ready --timeout=600s
     ```
 
     Wait until each reads `Ready`. Then join the agent by
@@ -713,7 +716,7 @@ step 6 applies.
    step 4 says:
 
     ```bash
-    uv run python scripts/deploy_tools/runbook_gates.py longhorn-dr
+    sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
     ```
 
 9. Apply the root Kustomization `homelab` from `cluster/flux-deferred/`. It applies every
@@ -1159,6 +1162,12 @@ re-run a failed `<tag>-verify` Job, and the next promotion applies the same Job 
 same failure holds again. When a verify Job failed for an environmental reason, delete the
 Job before the clear (**operator-only**). `docs/recovery/drills/volume-snapshot-drills.md`, *A verify Job
 that failed for an environmental reason*, has the steps.
+
+**A clear also re-holds while daniel-pi5 is broken but still reads Ready.** The `homepage`
+Deployment prefers that node for its second copy, so a pod that cannot start there fails the
+rollout. When the failed name is `homepage` and its stuck pod is on daniel-pi5, first run
+`sudo k3s kubectl cordon daniel-pi5` on daniel-box (**operator-only**). After the repair, run
+`sudo k3s kubectl uncordon daniel-pi5`, or the node stays unused.
 
 **The revert rule is off.** `promote.REVERT_RULE` is `False`. Turning it on is an
 **operator-only** ruling, made in a PR of its own. With it on, a

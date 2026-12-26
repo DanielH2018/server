@@ -43,9 +43,12 @@ The host-package builder on daniel-box applies a change under `hosts/`.
 `homelab-builder.timer` builds each changed package from the newest green master commit,
 `homelab-repo-sign.service` signs and publishes it, and each host's `homelab-updater.service`
 installs it. The host's `homelab-updater-poll.timer` starts that service on a publish, and
-`homelab-updater.timer` is the fallback. [Host packages](host-packages.md) is the runbook. One change needs two paths: a
-key rotation commits the new keyring under `hosts/keys/`, and only a `homelab_builder` apply
-rewrites the `archive-key.fpr` the builder checks it against. The runbook names that apply.
+`homelab-updater.timer` is the fallback. [Host packages](host-packages.md) is the runbook.
+A key rotation also needs a hand step. The operator generates the replacement key in the signer's GnuPG
+home on daniel-box and commits its public half under `hosts/keys/`. The builder's next run then
+rewrites the `archive-key.fpr` it checks the keyring against.
+[Rotating the archive key](host-packages.md#rotating-the-archive-key-or-recovering-from-a-revoked-one)
+has the steps.
 
 ### Which image bumps Renovate may automerge
 

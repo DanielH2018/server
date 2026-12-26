@@ -27,6 +27,7 @@ from docs.catalog_lib.route_facts import (
     has_page,
     has_route,
     linkify_fqdns,
+    open_paths,
     reachability,
     route_cell,
     route_label,
@@ -53,10 +54,16 @@ def build_rows(
         if not has_route(role_dir, entry):
             continue
 
-        middlewares = [_ALWAYS]
+        middlewares = [f"`{_ALWAYS}`"]
         if gated(entry):
-            middlewares.append("authelia")
-        middlewares.extend(extra_middlewares(role_dir))
+            skipped = ", ".join(f"`{path}`" for path in open_paths(entry))
+            middlewares.append(
+                "`authelia`" + (f" (not on public {skipped})" if skipped else "")
+            )
+        middlewares.extend(
+            f"`{name}`" + ("" if everywhere else " (public only)")
+            for name, everywhere in extra_middlewares(role_dir).items()
+        )
 
         label = route_label(role_dir, entry)
         reach = reachability(role_dir, entry)
@@ -67,7 +74,7 @@ def build_rows(
                 "hostname": label,
                 "reach": "LAN only" if reach == LAN else "LAN + public",
                 "route": route_cell(label, reach, page=has_page(role_dir, entry)),
-                "middlewares": ", ".join(f"`{m}`" for m in middlewares),
+                "middlewares": ", ".join(middlewares),
             }
         )
     return rows
@@ -119,7 +126,8 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "\n## Reading the middleware column\n\n"
         "`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present "
         "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
-        "meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik "
+        "meet the SSO gate. A path listed as `not on public` skips that gate, because its callers "
+        "hold no session, and the app checks them itself. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "
         "nothing about whether the backend is healthy.\n"
     )

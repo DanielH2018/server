@@ -137,7 +137,7 @@ extend retention, matches neither, so check 10 reports that run as not completin
 ready `ETCDSnapshotFile` with an S3 location, and its bound is one period of
 `etcd-snapshot-schedule-cron` plus two hours. The reader takes that key and `etcd-s3` from
 `/etc/rancher/k3s/config.yaml.d/50-homelab.yaml` each run, so a schedule change in the package
-moves the bound with no `setup/k3s` apply. A missing file or key, a false `etcd-s3`, and a file
+moves the bound with no second edit. A missing file or key, a false `etcd-s3`, and a file
 `sys_user` cannot read each report DOWN with their own message.
 
 The drill stamps `ATTEMPT_DIR` on every run and `SUCCESS_DIR` only after the assertions pass;

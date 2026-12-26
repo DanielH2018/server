@@ -21,6 +21,7 @@ from docs.catalog_lib.route_facts import (
     built_manifest_texts,
     has_page,
     has_route,
+    open_paths,
     reachability,
     route_cell,
     route_label,
@@ -117,7 +118,11 @@ def pod_placement(
         nodes = dict.fromkeys(n for c in claims for n in pv_nodes[c])
         return f"pinned {' or '.join(nodes)} (local PV {', '.join(claims)})"
     if obj.kind == "DaemonSet":
-        return "every node"
+        tolerates_all = any(
+            t.get("operator") == "Exists" and not t.get("key")
+            for t in pod.get("tolerations") or []
+        )
+        return "every node" if tolerates_all else "every untainted node"
     preferred = preferred_nodes(pod)
     if preferred:
         return f"prefers {' or '.join(preferred)}"
@@ -186,4 +191,6 @@ def auth_tier(entry: dict[str, Any], route: str) -> str:
     if not gated(entry):
         return "none (no route)" if route == NO_ROUTE else "none (public/no-auth)"
     policy = entry.get("auth_tier")
-    return f"Authelia {policy}" if policy else "Authelia"
+    tier = f"Authelia {policy}" if policy else "Authelia"
+    skipped = open_paths(entry)
+    return f"{tier}, not on public {', '.join(skipped)}" if skipped else tier

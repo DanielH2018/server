@@ -25,7 +25,7 @@ work already executed.
 
 | Host | Role | Notes |
 |------|------|-------|
-| `daniel-box` | k3s server (control plane) | Runs almost every workload. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
+| `daniel-box` | k3s server (control plane) | Runs the control plane and every service pinned to it. The rest are spread over both big nodes. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
 | `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. |
 | `daniel-pi` | Raspberry Pi, outside the cluster | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. It runs host services and no containers. |
 | `daniel-pi5` | k3s agent node, Raspberry Pi 5 | Tainted `homelab/host=daniel-pi5:NoSchedule`, so it runs only second copies of services that tolerate the taint. Longhorn and the DaemonSets stay off it. |
@@ -91,10 +91,12 @@ flowchart TD
     end
 ```
 
-Network segmentation is **not** blanket-enforced: only a few roles define NetworkPolicies
-(`n8n`, `prowlarr`, `registry`) — everything else is reachable pod-to-pod within the
-namespace. Where policies do exist, kube-router enforces **ingress** and **egress** rules. An egress
-rule does not cover the first seconds of a pod's life (ADR-0009).
+A default rule (`baseline-ingress`) closes incoming traffic. A pod in `homelab` accepts only
+Traefik, Prometheus and the nodes, plus the callers its own rule names. Five workloads
+(`flaresolverr`, `headlamp`, `n8n`, `zot`, `karakeep-chrome`) are exempt, because each carries a
+full rule of its own. Outgoing traffic is open unless a role closes it. kube-router enforces both
+**ingress** and **egress** rules. An egress rule does not cover the first seconds of a pod's life
+(ADR-0009).
 
 ## How deploys work
 
@@ -128,12 +130,13 @@ that no package can do is verified by
   DaemonSet) for homelab logs. Prometheus scrapes node-exporter / cAdvisor / Traefik /
   CrowdSec. Grafana dashboards stay provisioned as code from
   [`k8s/roles/observability/files/dashboards/`](k8s/roles/observability/files/dashboards/) — that
-  tree is the single source of truth and is mounted into the cluster Grafana, which is why
-  the role survives the migration despite not being in any `containers_list`.
+  tree is the single source of truth and is mounted into the cluster Grafana. The
+  `observability` entry in `k8s/services.yml` deploys the role.
   `monitor-bridge` exports Prometheus/Longhorn signals (backup freshness, disk, memory) as
   gauges that page through Alertmanager.
-- **Backups** — Longhorn takes scheduled volume backups to **Backblaze B2**; the per-volume
-  tier (daily / weekly / no-backup) and its rationale are in
+- **Backups** — Longhorn takes scheduled volume backups: daily to **Cloudflare R2** for the few
+  volumes that matter most, and weekly to **Backblaze B2** for the others that are backed up.
+  The per-volume tier (daily / weekly / no-backup) and its rationale are in
   [`docs/adr/background/longhorn-backup-tiering.md`](docs/adr/background/longhorn-backup-tiering.md). Recovery procedure:
   [`docs/recovery/longhorn-disaster-recovery.md`](docs/recovery/longhorn-disaster-recovery.md). The Pi holds
   no data that needs a backup. **Kopia is retired** (2026-08-13; repo deleted
@@ -150,8 +153,9 @@ that no package can do is verified by
 ## Quality gates (pre-commit)
 
 The repo uses [`prek`](https://prek.j178.dev) (`prek.toml`): YAML/JSON lint,
-`gitleaks`, rendered-template validation (compose + config + Home Assistant + Grafana),
-secret-rotation-registry sync, `ruff` (lint + format), and the `pytest` suite.
+`gitleaks`, rendered-template validation (config + Home Assistant + Grafana),
+secret-rotation-registry sync, `ruff` (lint + format), and a fixed set of static `pytest` files,
+not the whole suite.
 
 ```bash
 prek run --all-files

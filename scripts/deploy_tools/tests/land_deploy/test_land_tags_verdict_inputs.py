@@ -162,7 +162,9 @@ def test_a_rotation_every_reader_gets_from_the_deploy_owes_no_hand(rotation):
 def test_a_rotation_names_only_the_secrets_no_deploy_reaches(rotation):
     repo, files, range_ = rotation("pod_token", "sonarr_api_key", "ui_login")
     note = land_tags.plane_note(files, range_, repo=repo)
-    assert "`sonarr_api_key`: no deploy reaches its copy in Prowlarr's Sonarr" in note
+    assert (
+        "`sonarr_api_key`: no deploy reaches its copy in Maintainerr's Sonarr" in note
+    )
     assert "`ui_login`: no file in the tree reads it" in note
     assert "docs/deploy/secret-rotation.md" in note
     assert "pod_token" not in note

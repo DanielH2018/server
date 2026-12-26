@@ -1398,7 +1398,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image, while its GHCR package is private
+      packages: read  # the pinned test image
     strategy:
       # Each leg reports its own conclusion, so one release's failure does not hide another's.
       fail-fast: false
@@ -1512,7 +1512,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image, while its GHCR package is private
+      packages: read  # the pinned test image
     strategy:
       fail-fast: false
       matrix:
@@ -1626,7 +1626,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image, while its GHCR package is private
+      packages: read  # the pinned test image
     env:
       UV_NO_GROUP: lint
       PYTHON: "3.14"
@@ -1686,7 +1686,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: read  # the pinned test image, while its GHCR package is private
+      packages: read  # the pinned test image
     steps:
       - uses: actions/checkout@v7.0.1
         with:

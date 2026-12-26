@@ -53,11 +53,7 @@ The zone holds these records and settings:
   missing. Both are DNS-only because Cloudflare's proxy carries no UDP. Every client config of
   both VPN servers names `wireguard.<domain>` as the endpoint. Cloudflare refuses an A
   record beside a CNAME of the same name, so a hand-made CNAME at either name stops its
-  update. On 2026-12-17 `wireguard.<domain>` was a DNS-only CNAME to the apex. The operator
-  deletes that CNAME in the console once the updater that names `wireguard.<domain>` is
-  deployed, and the updater's next cycle creates the A record. Until then
-  `CloudflareDdnsUpdateFailing` fires on the refused create. Filed for later:
-  [#12486](https://github.com/DanielH2018/server/issues/12486) tracks the deletion.
+  update.
 - **The public service names, `<svc>.<domain>`.** They must be proxied, so that Traefik's
   origin-pull check and CrowdSec see Cloudflare in front of every public request. A public
   lookup of a name no service uses answers with Cloudflare's proxy addresses, so the zone
@@ -110,3 +106,9 @@ the token. Break-glass kit item 5 carries the same list.
 - **ForwardEmail:** mail reception for email-to-RSS (`docs/services/email-to-rss.md`).
 - **Bitwarden's push relay:** Vaultwarden sends mobile push notifications through it with the
   installation ID and key from bitwarden.com/host (`k8s/roles/vaultwarden/builder.py`).
+- **Anthropic:** the API account behind `karakeep_anthropic_api_key`, which Karakeep's AI tagger
+  uses (`k8s/roles/karakeep/`).
+- **Riot:** the developer account behind `riot_api_key` (`k8s/roles/tft-assistant/`).
+- **Soulseek:** the account slskd signs in with (`k8s/roles/slskd/`).
+- **Spotify:** the account Lidarr's Spotify lists sign in with (`k8s/roles/lidarr/`). SOPS
+  holds no token for it.
