@@ -468,11 +468,13 @@ A1 has no Alertmanager inhibit on
 pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
 neither `job` nor `instance`, and a dead exporter also pages through them.
 
-## A new routed entry rolls Prometheus, because `blackbox-ingress` renders one target per entry
+## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
 The job is hand-written in `k8s/roles/observability/templates/config/prometheus.yml.j2` and renders one target per entry the
 `ingress_probe_targets` filter yields. An entry opts out with `probe: false`. A new routed
-entry therefore changes `prometheus.yml` and rolls Prometheus.
+entry therefore changes `prometheus.yml`, which Prometheus reloads without a restart. The
+`observability-verify` Job fails the deploy when the running config does not take the edit
+(`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
 `tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the filter's
 output.
 

@@ -28,6 +28,7 @@ from .builder_lib.metrics import (
     alertmanager,
     alertmanager_read_route,
     alertmanager_secret,
+    config_marker,
     kube_state_metrics,
     prometheus,
     prometheus_route,
@@ -77,12 +78,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """`observability-verify`: the Job that reads the collector's OTLP bind address back.
+    """`observability-verify`: prove the collector stays on loopback and the config loaded.
 
-    The Job's spec carries a digest of the rendered `collector.yaml`, so an edit to the
-    DaemonSet it reads renames the Job and Flux runs it again. The pod dials the API server
-    only, which no NetworkPolicy fences, and its one grant is `get` on the `otel-collector`
-    DaemonSet.
+    The Job's spec carries a digest of the rendered `collector.yaml` and the config's marker, so
+    an edit to either renames the Job and Flux runs it again. The pod dials the API server,
+    which no NetworkPolicy fences, and Prometheus, which the observability baseline admits it
+    to. Its one grant is `get` on the `otel-collector` DaemonSet.
     """
     name = "observability-verify"
     namespace = ctx["k8s_observability_namespace"]
@@ -100,15 +101,20 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "name": "OBSERVABILITY_RENDER_DIGEST8",
             "value": digest8(ctx["manifests_documents"]["collector.yaml"]),
         },
+        {"name": "PROMETHEUS_URL", "value": f"http://prometheus.{namespace}.svc:9090"},
+        {
+            "name": "PROMETHEUS_CONFIG_MARKER",
+            "value": config_marker(ctx["manifests_documents"]["prometheus.yaml"]),
+        },
         # The API server's certificate is signed by the cluster CA the token mount carries.
         {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
     ]
     spec = {
         # A flaky check fails rather than passing on a retry.
         "backoffLimit": 0,
-        # Below the 600s `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT` every `<tag>-verify`
-        # Kustomization takes.
-        "activeDeadlineSeconds": 120,
+        # Above the script's `RELOAD_WAIT_SECONDS`, and below the 600s
+        # `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT` every `<tag>-verify` Kustomization takes.
+        "activeDeadlineSeconds": 420,
         "template": {
             "metadata": {"labels": {"app": name}},
             "spec": {
