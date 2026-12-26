@@ -1,7 +1,7 @@
 # jupyterlab — notebooks over the sports-db marts
 
 JupyterLab on daniel-server for the sports analytics milestone. See repo-root `CLAUDE.md` for
-shared conventions, and `docs/services/sports-analytics.md`, *Slice 5*, for the plan.
+shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for how it is used.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

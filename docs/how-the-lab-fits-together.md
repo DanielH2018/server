@@ -70,7 +70,7 @@ outside and sends the alert instead.
 ## Why it works this way
 
 The deploy path, the alerts and the machines' packages took this form between 2026-10-11 and
-2026-11-12. They replaced a homemade deployer, Uptime Kuma and Ansible.
+2026-11-12, when each replaced an older tool.
 [Flux Deploys the Cluster](adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md),
 [One Alert System](adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) and
 [Each Host Has Its Own Package](adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)

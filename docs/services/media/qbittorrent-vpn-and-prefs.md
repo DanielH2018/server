@@ -1,122 +1,69 @@
 # qBittorrent VPN and Settings
 
-Working-out moved off `k8s/roles/qbittorrent/CLAUDE.md` (#2991), which a session reads on
-every touch of the role. The role doc keeps the rules; this page keeps the two outages behind them,
-the measurements the netns-reset gate was proven with, LinuxServer's `modcache` behaviour line by
-line, and why the prefs plane is shaped the way it is.
+qBittorrent sends all its traffic through a Mullvad WireGuard tunnel, held by a `wireguard`
+sidecar in the same pod. The sidecar installs firewall rules that reject traffic that does not
+leave through the tunnel. Flux writes the tuned preferences into qBittorrent whenever the pod
+rolls. `k8s/roles/qbittorrent/CLAUDE.md` holds the rules for editing the role.
 
-## The 2026-08-16 kill-switch deadlock
+## The netns reset
 
-One momentary registry blip cost 9 hours down and 107 restarts.
+The firewall rules live in the pod's network namespace (netns), which survives a container
+restart. A dropped tunnel could therefore block its own reconnection for as long as the pod
+lived. `files/netns-reset.sh` clears that state at every start of the sidecar.
 
-The `wireguard` sidecar init container fetches `linuxserver/mods:wireguard-mullvad` from lscr.io at
-every container start. The mod writes `/config/wg_confs/wg0.conf` and installs iptables rules that
-REJECT anything not leaving via `wg0`, permitting only `LAN_NETWORKS`. Its startup probe is `wg
-show wg0`, failure 60 × 5s, so a pod with no tunnel is killed and restarted every ~5 minutes.
+It first installs a gate with one atomic `iptables-restore`. The gate accepts `LAN_NETWORKS` and
+rejects any other packet from qbittorrent's user that does not leave through `wg0`. Root's
+packets pass, so the mod can call Mullvad's API. The mod adds its own reject rule once the tunnel
+is up, and both stay.
 
-The deadlock: iptables rules live in the pod's network namespace, and the netns survives container
-restarts. Once the tunnel dropped, the kill-switch stayed behind with nothing to exit through.
-`LAN_NETWORKS` includes `10.42.0.0/15`, which covers the `10.43.x` service CIDR, so cluster DNS
-kept resolving normally while every external connection was rejected. The mod fetch failed as
-`[mod-init] (ERROR) No response from lscr.io` — not a DNS error — then `OFFLINE: ... not found in
-modcache, skipping`, so `wg0.conf` was never written, so `wg0` never came up, so the rules never
-lifted. Self-sustaining.
+The gate also exempts `fwmark` 51820. WireGuard wraps qbittorrent's packets in UDP that still
+belongs to qbittorrent's socket. Without the exemption the tunnel looks up and the pod reads
+Ready, but qbittorrent only times out (`DHT: 0 nodes`).
+`test_the_gate_exempts_wireguards_own_carrier_packets` holds the exemption.
 
-What made the diagnosis certain: lscr.io answered the host fine (`HTTP 401` in 0.36s, the expected
-unauthenticated reply) and cluster DNS returned three A records with an empty AAAA, so it was
-neither an outage nor a Pi-hole AAAA problem. The decisive evidence came after — the replacement
-pod downloaded the mod from the same registry minutes later. A registry that gives no response to
-one pod while serving another at the same instant is not the broken party. **Generalise: when a
-network failure is scoped to one pod, suspect the pod's own netns before the remote host.**
+**Check a gate change by the REJECT rule's packet counter after a uid-1000 attempt**, never with
+a `curl` as root, because the gate exempts root:
 
-The failure is also invisible while it happens: the init container exits **0** ("Completed"), so it
-reads as a restart loop rather than an error.
+```bash
+iptables -Z OUTPUT; s6-setuidgid abc curl …; iptables -L OUTPUT -v -n
+```
 
-## The 2026-09-13 recurrence, and why the state is self-sustaining twice
+## When the tunnel does not come up
 
-It recurred with a different trigger and the same deadlock (#1838). The mod's first API call failed
-with `curl: (6) Could not resolve host: api.mullvad.net (Could not contact DNS servers)` after the
-previous container's tunnel had dropped, and 1005 sidecar restarts over 3.5 days never cleared it.
+- **The sidecar restarts every few minutes but reports `Completed`, not an error.** Read its log. If
+  the netns reset is ever removed, delete the pod to clear the state.
+- **The log shows a skipped mod or a lock timeout** instead of `Downloading` or `found in
+  modcache`. Delete `/modcache/<name>.lock`, as below.
+- **A network failure that only one pod has** points at that pod's own netns, not the remote
+  host.
 
-The stale state sustains itself twice over, not once: the API call routes into the dead wg0 and
-fails, and even a successful call ends in wg-quick's PostUp hitting the LAN routes the previous
-PostUp already added (`RTNETLINK answers: File exists`, the fatal case documented on
-`qbittorrent_k8s_lan_networks`), so the tunnel is torn back down.
+## The mod cache
 
-## The 2026-11-13 loop: a failed tunnel deletes the default route
+The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, a
+`subPath` of the config claim, so a registry outage does not stop the tunnel. LinuxServer's
+`docker-mods.v3` behaves like this:
 
-Mullvad refused a key with `KEY_LIMIT_REACHED`, first for qbittorrent and then for slskd's first
-deploy (#8402). Each start after the first failed with `Could not resolve host: api.mullvad.net
-(Could not contact DNS servers)`, and only a pod delete recovered it. kube-router's chains for the
-pod counted no packets, so the queries never left the netns.
+- When the registry lookup fails, it sets `MOD_OFFLINE="true"` itself. No env var is needed.
+- A cached tarball whose sha256 matches the registry's layer is applied from the cache.
+- Offline with a cached tarball, it logs `OFFLINE: … found in modcache` and applies it.
+- Offline without one, it logs `OFFLINE: … not found in modcache, skipping`.
+- A successful download writes the tarball into `/modcache`.
+- It holds `/modcache/<name>.lock` while it downloads.
 
-LSIO's `svc-wireguard/run` runs `ip route del default` when `wg-quick up` fails. The default route
-belongs to the pod netns, so it stays deleted across container restarts. With no default route,
-neither CoreDNS's service address nor anything off-link is reachable. The netns reset stashes the
-route in routing table 51819 and restores it. Nobody has read `ip route` inside a stuck sidecar, so
-the cause rests on LSIO's source and the symptoms, not on a live observation.
+A pod killed mid-download leaves the lock behind. Later starts wait on it, then skip the mod. If
+no other container is using the mod, delete `/modcache/<name>.lock`.
 
-## How the netns reset was measured, and the leak the first deploy found
+## How the preferences are applied
 
-Measured in the real image on daniel-pi (2026-09-17, `linuxserver/wireguard` under Docker with
-NET_ADMIN+NET_RAW, staged stale state, then the script): the after-state had no wg0, no
-fwmark/suppress rules, no LAN routes, empty raw/mangle, and the OUTPUT chain reduced to the gate; a
-second run on the clean netns was a no-op. Through the gate, `curl https://1.1.1.1` as uid 1000 was
-refused (`curl: (7)`), as root it reached the host, and a LAN address passed. To rerun it, copy the
-script to the Pi and stage the state inside the image the same way — the cluster nodes refuse
-unprivileged user namespaces, so there is no sandbox on them.
+`k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED` holds the values. Flux applies them
+through the prefs Job (`k8s/roles/qbittorrent/builder.py:prefs_job`) in `qbittorrent-verify`, on
+every revision that rolls the pod. Nothing reports a preference you change by hand between rolls.
 
-**That measurement never sent uid-1000 traffic through a live tunnel, and the first deploy did.** A
-packet qbittorrent sends into wg0 leaves the pod as an encrypted UDP carrier on eth0, and the
-carrier still belongs to the originating socket: `--uid-owner 1000` matched it, `! -o wg0` was true,
-and the gate rejected it. Deployed 2026-09-17 15:20, the tunnel stayed up (the liveness curl runs
-as root), the pod read 2/2 Ready, and qbittorrent saw only timeouts — `DHT: 0 nodes`, every tracker
-and peer dead, `s6-setuidgid abc curl https://1.1.1.1` timing out where root's succeeded. The gate
-now exempts `fwmark` 51820 (`wg set wg0 fwmark`) exactly as the mod's own REJECT does, and
-`test_the_gate_exempts_wireguards_own_carrier_packets` holds it.
+The Jobs run only once the `qbittorrent` Kustomization reads Ready. A check such as `kubectl wait
+--for=condition=Available` returns at once during a roll, because the old pod satisfies it.
 
-**Verify a gate change by the REJECT rule's packet counter after a uid-1000 attempt** —
-`iptables -Z OUTPUT; s6-setuidgid abc curl …; iptables -L OUTPUT -v -n` — never by root's curl, since
-root is the uid the gate exempts.
-
-The script installs the gate with one atomic `iptables-restore`: the `LAN_NETWORKS` ACCEPTs and
-`! -o wg0 -m owner --uid-owner $PUID ... -j REJECT`, so every off-LAN packet from qbittorrent's uid
-that is not leaving via wg0 is refused while root's (the mod's API calls) is not. The mod's own
-mark-exempt REJECT lands after it; both stay, and they agree wherever they overlap.
-
-## What LinuxServer's `docker-mods.v3` does with `/modcache`
-
-| line | behaviour |
-|---|---|
-| 385, 394 | `MOD_OFFLINE="true"` is set **automatically** when the registry lookup fails — there is no env var to add |
-| 403 | cached tarball present and its sha256 matches the registry's layer → apply from cache |
-| 405 | cached tarball present and offline → `OFFLINE: … found in modcache`, apply it |
-| 408 | tarball absent and offline → `OFFLINE: … not found in modcache, skipping` — **the line from the 2026-08-16 incident** |
-| 413-421 | `/modcache/<name>.lock` is held for the duration of a download |
-| 431-438 | a successful download writes the tarball into `/modcache` itself — the cache is self-populating |
-
-So the fallback already existed and already fired during the outage. It had nothing to fall back to
-only because line 257 creates `/modcache` inside the container, where it died with each pod.
-
-The mount is a `subPath` of the existing config claim rather than a PVC of its own: the tarball is
-a few MB against 1Gi, and a second claim would add a storage-class decision and a backup surface
-for a cache any successful start can rebuild.
-
-A pod killed mid-download leaves the lock behind, and later starts wait on it and then skip the
-mod. The script says so itself: "If no other containers are using this mod you may need to delete
-/modcache/<name>.lock".
-
-## The rollout-gate exposure was not unique to this role
-
-The `qbittorrent-verify` Job starts only once the `qbittorrent` Kustomization reads Ready, so `get pod -l app=<x>` cannot return the outgoing pod to it. `wait --for=condition=Available`, `wait --for=condition=ready pod` and `--field-selector status.phase=Running` all return instantly mid-roll, because the old pod satisfies each of them.
-
-## The whole `apply_prefs.py` command
-
-Flux applies `DESIRED` on every revision that rolls the pod, through the prefs Job
-(`k8s/roles/qbittorrent/builder.py:prefs_job`) in `qbittorrent-verify`. A hand run is for a
-PVC restore that no roll follows, or to read drift between rolls.
-
-Run this from the repo root, against the live pod's IP, with `--dry-run` first. It is
+Run `apply_prefs.py` by hand after a PVC restore that no roll follows, or to read drift between
+rolls. Run it from the repo root against the live pod's IP, with `--dry-run` first. It is
 **operator-only**: the agent guard denies `sops -d`, `--extract` included, because the
 credentials would land in the transcript. An agent hands the operator the command instead.
 
@@ -127,28 +74,31 @@ QBT_URL=http://<pod-ip>:8080 \
 uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
 ```
 
-## Why the prefs plane is shaped the way it is
+Its exit codes are fixed: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1), `EXIT_BAD_ARGS` (2) and
+`EXIT_DRIFT` (3, `--dry-run` only).
 
-Flux applies `DESIRED` on every revision that rolls the pod, and nothing reports a preference
-changed by hand between rolls.
-
-**HISTORY —** a daily CronJob, `qbittorrent-prefs-check`, compared the two until 2026-12-25. It
-logged its verdict and paged nobody. It found no drift in its last 14 days, so the operator chose to
-remove it.
-
-Three decisions hold:
-
-- **No SOPS key of its own.** The two Jobs reuse the `qbittorrent_username` and
-  `qbittorrent_password` keys that `homepage`'s widget renders. They reach the pods from the
-  `qbittorrent-webui-login` Secret as one value, `QBT_CREDENTIALS`, the username and the password
-  on two lines. One value rather than a key each, because a key whose whole value is one secret is
-  a standalone Flux placeholder, and Flux types its value by its text
+- **No login is retried**, because `web_ui_max_auth_fail_count` is 5.
+- **The Jobs have no SOPS key of their own.** They reuse `qbittorrent_username` and
+  `qbittorrent_password`, which `homepage`'s widget also renders. Both reach the pods as one
+  value, `QBT_CREDENTIALS`, from the `qbittorrent-webui-login` Secret. A key whose whole value is
+  one secret would be a standalone Flux placeholder, which Flux types by its text
   (`docs/deploy/homelab-render.md`, *The standalone-value guard*).
-- **`apply_prefs.py`'s exit codes are a contract**: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1),
-  `EXIT_BAD_ARGS` (2) and `EXIT_DRIFT` (3, `--dry-run` only).
-- **A login is never retried**, because `web_ui_max_auth_fail_count` is 5.
 
-**Why the values themselves.** The pod egresses through Mullvad, which forwards no ports, so
-the client can only pair with peers it dials itself. Every raised limit is about dialing faster
-and wider; none of it substitutes for an inbound port, and
-`k8s/roles/qbittorrent/files/desired_prefs.py` has the per-setting reasons.
+**Why the values are so high.** Mullvad forwards no ports, so the client can only pair with peers
+it dials itself. Each raised limit makes it dial faster and wider. `desired_prefs.py` has the
+reason for each setting.
+
+## Why it works this way
+
+- **2026-08-16.** One failed mod download left the old firewall rules blocking every retry: 9
+  hours down and 107 restarts. The mod cache and, later, the netns reset come from it.
+- **2026-09-13.** The same deadlock ran for 3.5 days and 1005 restarts. It holds twice over: the
+  Mullvad API call routes into the dead `wg0`, and a successful call still fails on LAN routes
+  that already exist.
+- **2026-09-17.** The first deploy of the gate blocked WireGuard's own packets. The test before
+  it never sent qbittorrent's traffic through a live tunnel, so the `fwmark` exemption followed.
+- **2026-11-13.** Mullvad refused a key, and LinuxServer's script then deleted the pod's default
+  route, which outlives a restart. The reset saves and restores the route. The cause rests on
+  that script's source, not on a look inside a stuck sidecar.
+- **2026-12-25.** A daily drift check of the preferences was removed: it paged nobody and had
+  found nothing.
