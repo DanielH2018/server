@@ -89,7 +89,7 @@ configarr_k8s_anime_formats:
   - {id: "2_2_37", score: -10000, pattern: '(\[Judas\]|-Judas|\[Cleo\]|-Cleo)'}
   - {id: "2_2_38", score: -10000, pattern: '(AnimeRG|bonkai77|URANiME)'}
   - {id: "2_2_39", score: -15000, pattern: '(\[Harunatsu\]|-Harunatsu\b)'}
-  - {id: "2_2_40", score: -15000, pattern: '(\[Pixel\]|-Pixel\b\[EDGE\]|-EDGE\b|\[Ranger\]|-Ranger\b)'}
+  - {id: "2_2_40", score: -15000, pattern: '(\[Pixel\]|-Pixel\b|\[EDGE\]|-EDGE\b|\[Ranger\]|-Ranger\b)'}
   - {id: "2_2_41", score: -15000, pattern: '(SpaceFish|DeadFish|\bDB\b|Man\.K|\bHR\b)'}
   - {id: "2_2_42", score: -15000, pattern: '(BakedFish|N[eo][wo]b[ ._-]?Subs|\bAnime[ .]Time\b)'}
   - {id: "2_2_43", score: -15000, pattern: '(AnimeKaizoku|\[Kaizoku\]|-Kaizoku\b|\bCBB\b|phazer11)'}
