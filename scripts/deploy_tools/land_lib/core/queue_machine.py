@@ -46,9 +46,9 @@ from deploy_tools.land_lib.core.queue_state import (
     Turn,
 )
 
-# DECIDED: 6. The operator set it on 2026-11-15 (D10 in docs/deploy/ci/ci-throughput.md): on 2026-11-14,
-# 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000
-# GraphQL calls. Lower it from data.
+# DECIDED: 6. The operator set it on 2026-11-15 (docs/deploy/ci/ci-throughput.md, *The limit on
+# live landings*): 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and
+# 2,250 of the 5,000 GraphQL calls. Lower it from data.
 SLOTS = 6
 # How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
 # DECIDED: 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more

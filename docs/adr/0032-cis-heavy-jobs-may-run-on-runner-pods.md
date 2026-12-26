@@ -1,23 +1,20 @@
 ---
 id: "0032"
 title: Heavy CI Jobs May Run in the Cluster
-status: Accepted
+status: Superseded by ADR-0054
 date: 2026-11-13
-governs:
-  - "hosts/components/github-checks/templates/github-ruleset-drift.sh.j2#a fork's pull request waits for approval"
+governs: []
 ---
 
 # Heavy CI Jobs May Run in the Cluster
 
-This record allows the `hooks` and `pytest` CI jobs to run on runner pods in the cluster, under
-strict conditions. **No runner pod exists, and none is planned.** The operator ruled on 2026-11-20
-that CI gets no self-hosted runner and no paid GitHub plan ([CI Speed and
-Limits](../deploy/ci/ci-throughput.md)). Every job runs on GitHub's runners. The repository stays
-public.
+This record is superseded by [No Self-Hosted CI Runner](0054-ci-gets-no-self-hosted-runner.md).
+Every CI job runs on GitHub's runners, and no runner pod exists. This page keeps the conditions a
+runner would have to meet if the question reopened.
 
 ## Status
 
-Accepted on 2026-11-13. It supersedes [CI Only on GitHub's
+Superseded by that record. Accepted on 2026-11-13, when it superseded [CI Only on GitHub's
 Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md).
 
 ## Context
@@ -124,10 +121,5 @@ manages.
 
 ## Governs
 
-The check that reads the fork approval policy is in
-`hosts/components/github-checks/templates/github-ruleset-drift.sh.j2`. The `# DECIDED:` marker
-there opens "a fork's pull request waits for approval" and cites this record.
-`hosts/tests/repo_crons/test_github_ruleset_drift.py` holds its accepting and rejecting cases. The same
-component's `github-interaction-limit` script re-applies the interaction limit. Conditions 1, 2
-and 5 have no line in the tree until the runner role exists, and that role's markers join this
-list in the change that adds it.
+No line in the tree. The check on the fork approval policy, which condition 3 needs, is governed by
+[No Self-Hosted CI Runner](0054-ci-gets-no-self-hosted-runner.md).

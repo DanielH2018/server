@@ -20,6 +20,7 @@ the site says how the thing works today, and links here for the reason.
 | [Services Need a Login by Default](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | A routed service sits behind Authelia unless its entry records why it does not | 2026-12-02 |
 | [Claude Can Read the Obsidian Vault](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only. [Claude May Add Vault Notes](0047-the-vault-connector-may-add-notes-but-not-change-them.md) changes part of it | 2026-11-28 |
 | [Variables Live with What They Describe](0042-each-variable-lives-with-what-it-describes.md) | Each variable lives with what it describes, and inventory/ is dissolved | 2026-11-25 |
+| [No Self-Hosted CI Runner](0054-ci-gets-no-self-hosted-runner.md) | Every CI job runs on GitHub's runners, and the homelab pays for no GitHub plan | 2026-11-20 |
 | [Locked Backup Buckets](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | The B2 weekly bucket and the R2 etcd snapshots are locked, and the R2 daily tier is not | 2026-11-20 |
 | [Pull Requests Run Only Affected Tests](0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | A pull request runs the tests its changes can affect, and a nightly run covers all of them | 2026-11-19 |
 | [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) | Design is checked where code is written, and a design finding only takes code out. [How Design Findings Are Graded](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) changes part of it | 2026-11-19 |
@@ -30,7 +31,6 @@ the site says how the thing works today, and links here for the reason.
 | [No Turn Limit for Two Claude Agents](0035-skeptic-and-implementer-carry-no-maxturns.md) | The skeptic and implementer agents carry no turn cap | 2026-11-14 |
 | [The Ansible Folder Is Renamed](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | The `ansible/` folder is renamed for what it holds: `k8s/`, `hosts/` and `estate/` | 2026-11-13 |
 | [One Check per Kind of Fact](0031-each-kind-of-fact-has-one-stateless-detector.md) | Each kind of documented fact has one home and one stateless detector | 2026-11-13 |
-| [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md) | CI's two heavy jobs may run on runner pods, and the repository stays public | 2026-11-13 |
 | [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) | Each host is configured by its own package, and Ansible is gone | 2026-11-12 |
 | [A Limited Jinja for Templates](0028-the-renderer-supports-a-closed-jinja-subset.md) | The renderer accepts a fixed list of Jinja features and refuses the rest | 2026-11-06 |
 | [Claude Batches Run on the Hosts](0027-fanout-batches-stay-on-host-cgroups.md) | Fan-out batches stay on host cgroups, with per-batch limits, not in k8s pods | 2026-10-31 |
@@ -63,6 +63,7 @@ keeping. The page that replaced it says what happens now.
 | Decision | What it said | Replaced by | Date |
 |---|---|---|---|
 | [The Renderer Keeps Jinja](0037-the-renderer-keeps-jinja-after-ansible.md) | The renderer keeps Jinja after Ansible, and sheds the Ansible model instead | [Python Builds the Cluster Manifests](0046-python-builders-render-the-cluster-manifests.md) | 2026-11-19 |
+| [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md) | CI's two heavy jobs may run on runner pods, and the repository stays public | [No Self-Hosted CI Runner](0054-ci-gets-no-self-hosted-runner.md) | 2026-11-13 |
 | [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) | The repository stays public, and CI stays on GitHub-hosted runners | [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-09-28 |
 | [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) | The tree lock guards the tree, and per-service locks guard the cluster | [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-09-11 |
 | [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) | Code scanning stays on default setup, and false positives are removed in code | [Code Scanning Is Off](0024-code-scanning-is-off.md) | 2026-09-02 |

@@ -11,7 +11,8 @@ governs: []
 This record is superseded by
 [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md). The
 repository stays public and every job runs on GitHub's runners, as decided here. The newer record
-allows runner pods in the cluster under strict conditions, and none exists.
+allowed runner pods in the cluster, and
+[No Self-Hosted CI Runner](0054-ci-gets-no-self-hosted-runner.md) has since ruled them out.
 
 ## Status
 

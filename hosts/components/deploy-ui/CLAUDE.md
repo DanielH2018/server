@@ -82,7 +82,7 @@ daemon may have carried it out before the connection dropped. The page then refr
 does not send the write again
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_whose_request_fails_shows_the_error_in_red_and_is_not_retried_is_flagged`).
 
-The page has no `land` button, by operator ruling; `docs/deploy/landing/landing-architecture.md` has the history.
+The page has no `land` button, by operator ruling; `docs/archive/landing-architecture-plan.md` has the history.
 
 ## Seeing a page change before a merge
 
