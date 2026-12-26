@@ -154,7 +154,7 @@ decision from you:
 
 | Verdict | What to do |
 |---|---|
-| `settled` | Exercise the thing you actually changed. The gate sees the workload, not your change. |
+| `settled` | Run the check the detail names after `check owed:`, which is the PR body's `Check after the deploy:` line. With none named, exercise the thing you actually changed. The gate sees the workload, not your change. |
 | `unhealthy` | The deploy went out, but a changed workload failed its health gate, and the lines above the verdict name it. Fix the workload in a new PR. With cause `outside-diff` (`next=rerun`), the PR's diff reached none of the unhealthy tags the detail names. Find out whether another change or this PR's dependency broke them, then re-run once they are healthy. |
 | `intended-outage` | The gate failed only on what the PR's `Intended-Outage:` lines declare, and the detail names each input. A line added after the PR's first `land.sh` does not count. Land the PR that restores the workload once the outage has served its purpose. |
 | `needs-manual-apply` | **Read every remediation line, not the first.** One PR can reach two, and each prints its own. |

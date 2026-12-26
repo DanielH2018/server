@@ -36,7 +36,8 @@ and frozen; `plane` is a read-only property over it:
 
 Every phase may end the landing by raising an `Outcome`, and the last one always does.
 `run` holds that end to `verdict_map.ENDS`, which lists the verdicts each state may end with,
-and copies the `cause` the `Outcome` carries to `ledger.cause`.
+and copies the `cause` the `Outcome` carries to `ledger.cause`. A `settled` end also names the
+check the PR body leaves for after the deploy (`owed_check`).
 """
 
 import contextlib
@@ -53,6 +54,7 @@ from deploy_tools.land_lib import (
     health_verdict,
     host_wait,
     merge,
+    owed_check,
     slots,
     turn,
     verdict_map,
@@ -123,7 +125,10 @@ def run(ln: Landing) -> Outcome:
         ln.ledger.verdict = outcome.verdict or ""
         if outcome.cause:
             ln.ledger.cause = outcome.cause
-        outcome.add_notes(ln.warnings)
+        notes = list(ln.warnings)
+        if outcome.verdict == Verdict.SETTLED:
+            notes += owed_check.notes(ln)
+        outcome.add_notes(notes)
         return outcome
     # Unreachable (the last step is `NoReturn`). Returned, not raised, because `run`'s `except
     # Outcome` would not catch it and land.py would show a traceback.

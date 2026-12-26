@@ -229,6 +229,7 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     # What `first_attempt.record` reads.
     views.setdefault("headRefOid,state", [{"state": "OPEN", **views["headRefOid"][0]}])
     views.setdefault("commits", [{"commits": []}])
+    views.setdefault("body", [{"body": ""}])
     views.setdefault("body,commits", [{"body": "", "commits": []}])
     # What `Landing.changed_paths` reads for the merge wait's rules: no file, so no rule bars.
     head = polls[0].get("headRefOid", "") if polls else ""
