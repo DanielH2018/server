@@ -90,7 +90,7 @@ def running_account(env: Mapping[str, str] = os.environ) -> Account:
 OWN = running_account()
 # The hosts whose ordinary batches the operator's launcher starts as `AGENT`. Taking a host out
 # sends its batches back to the operator's account.
-AGENT_HOSTS = ("daniel-box",)
+AGENT_HOSTS = ("daniel-box", "daniel-server")
 
 
 def account_of(user: str) -> Account:

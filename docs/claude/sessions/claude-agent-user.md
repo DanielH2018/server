@@ -274,8 +274,9 @@ operator.
 
 **A fan-out PR the floor refuses is the coordinating session's to read and land.** The operator
 asked on 2026-12-26 for the unattended batches to run as `claude`, and for their PRs to land
-with no approval of the operator's wherever that is possible. The list stays as it is, and three
-rules apply:
+with no approval of the operator's wherever that is possible. Asked the same day whether to
+remove the list as well, the operator kept it, so that somebody reads such a change before it
+lands. Three rules apply:
 
 - The launcher keeps a batch whose issues cite a listed path on the operator's account
   (`scripts/dev/fanout_lib/routing.py:held_paths`), so few such PRs are the agent's.
