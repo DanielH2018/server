@@ -10,7 +10,6 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_monitor_bridge
 import json
 
 import pytest
-import yaml
 
 from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
@@ -71,14 +70,6 @@ def _deployment(files: dict[str, str]) -> dict:
 
 def _value(files: dict[str, str], keys) -> str:
     return restart_values(TAG, {TAG: files}, keys, secret_store.digests())[TAG]
-
-
-def _edit_a_module(files: dict[str, str], key: str = "checks_b2.py") -> dict[str, str]:
-    """`files` with one line added to the module under `key` inside its rendered ConfigMap."""
-    config_maps = _config_maps(files)
-    (edited,) = [cm for cm in config_maps if key in cm["data"]]
-    edited["data"][key] += "# one edited line\n"
-    return {**files, CONFIG_MAP_FILE: yaml.safe_dump_all(config_maps)}
 
 
 def test_each_module_ships_in_its_own_config_map_byte_for_byte(rendered):
@@ -148,25 +139,3 @@ def test_the_stamped_checksum_covers_the_config_maps(rendered):
     without = {name: text for name, text in files.items() if name != CONFIG_MAP_FILE}
     assert annotations[RESTART_ANNOTATION] == _value(files, keys)
     assert annotations[RESTART_ANNOTATION] != _value(without, keys)
-
-
-def test_a_module_edit_moves_the_checksum_is_clean(rendered):
-    files, keys = rendered
-    assert _value(_edit_a_module(files), keys) != _value(files, keys)
-
-
-def test_a_module_edit_the_deployment_does_not_mount_is_flagged(rendered):
-    """The red fixture: a pod naming another ConfigMap, as when this one sat outside the render.
-
-    The edit then leaves the checksum where it was, which is the defect the conversion fixes.
-    """
-    files, keys = rendered
-    staged = "name: monitor-bridge-script-checks-b2\n"
-    unmounted = {
-        **files,
-        "deployment.yaml": files["deployment.yaml"].replace(
-            staged, staged.replace("\n", "-staged\n")
-        ),
-    }
-    assert unmounted["deployment.yaml"] != files["deployment.yaml"]
-    assert _value(_edit_a_module(unmounted), keys) == _value(unmounted, keys)

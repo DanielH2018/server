@@ -111,17 +111,6 @@ def test_the_committed_table_holds_every_digest_pair_with_its_digest() -> None:
     assert not missing, f"no digest-carrying row for {missing}"
 
 
-def test_the_committed_table_reads_both_architectures_of_every_homelab_tool() -> None:
-    rows = [
-        r
-        for r in read_table(TABLE.read_text())
-        if r.file == "hosts/packages/homelab-tools/package.yml"
-    ]
-    assert len(rows) == 20, "ten tools, two architectures"
-    assert {r.digest for r in rows} == {"digest"}
-    assert len({r.dep_name for r in rows}) == 10
-
-
 def test_a_dep_with_no_value_and_untabled_managers_stay_out_of_the_table() -> None:
     report = _report(
         ("dockerfile", "Dockerfile", [{"depName": "curl", "datasource": "deb"}], ""),

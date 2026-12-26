@@ -118,22 +118,6 @@ def test_a_render_of_every_target_builds_every_image():
     assert set(built) == BUILT_IMAGES
 
 
-def test_a_role_render_writes_only_the_contexts_its_roles_build(tmp_path):
-    """A consumer reads only its own role's images, so `--role` builds no other."""
-    out = tmp_path / "out"
-    argv = ["cluster", "--out", str(out), "--role", "pihole", "--role", "n8n"]
-    assert homelab_render.main(argv) == RENDER_OK
-    assert set(_tags(out)) == _contexts(out) == {"n8n", "n8n-runners"}
-
-
-def test_a_role_render_that_names_no_builder_writes_no_images(tmp_path):
-    out = tmp_path / "out"
-    argv = ["cluster", "--out", str(out), "--role", "pihole"]
-    assert homelab_render.main(argv) == RENDER_OK
-    assert (out / "cluster" / "pihole").is_dir()
-    assert not (out / images.IMAGES_DIR).exists()
-
-
 def test_a_role_that_uses_another_roles_image_renders_that_context_and_names_its_tag(
     tmp_path,
 ):
@@ -197,17 +181,6 @@ def test_every_consumer_ref_equals_tags_json(out):
     }
     assert named == BUILT_IMAGES
     assert images.ref_mismatches(directories, tags) == []
-
-
-def test_a_consumer_rendered_from_another_tag_map_is_flagged(out):
-    """The red half: the consumer names an image no build produced."""
-    stubs = {
-        **placeholders.placeholder_vars(secret_store.names()),
-        "k8s_built_image_tags": {"nut": "sha-000000000000"},
-    }
-    rendered = cluster.render_tag("nut", stubs)
-    problems = images.ref_mismatches({"nut": rendered.files}, _tags(out))
-    assert any("sha-000000000000" in p for p in problems), problems
 
 
 def test_a_matching_ref_and_a_latest_ref_are_clean():

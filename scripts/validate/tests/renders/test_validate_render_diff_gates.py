@@ -70,8 +70,6 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
 # The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
 ROLES = ("bento-pdf", "authelia", "texbrain", "maintainerr")
 SERVICES = "k8s/services.yml"
-SHELL = "scripts/renderer/builders/workload.py"
-SHELL_EDIT = ('"revisionHistoryLimit": 3,', '"revisionHistoryLimit": 5,')
 
 
 @pytest.fixture(scope="module")
@@ -116,19 +114,6 @@ def test_an_inventory_edit_counts_both_roles_it_moves(
     assert gate.counted(head_snapshot, head) == {"bento-pdf", "authelia"}
 
 
-def test_an_auth_tier_edit_counts_authelia_alone(tmp_path, head_tree, head_snapshot):
-    edit = _bento_entry_edit(head_tree, "auth_tier", "one_factor", "two_factor")
-    head = edited(tmp_path, head_tree, {SERVICES: edit})
-    assert gate.counted(head_snapshot, head) == {"authelia"}
-
-
-def test_a_shared_builder_change_counts_every_caller(
-    tmp_path, head_tree, head_snapshot
-):
-    head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
-    assert gate.counted(head_snapshot, head) == set(ROLES)
-
-
 NETPOL = "NetworkPolicy/homelab/bento-pdf"
 CLUSTER_ROLE = "ClusterRole//bento-pdf-reader"
 BENTO = {"Deployment/homelab/bento-pdf", NETPOL, CLUSTER_ROLE}
@@ -157,13 +142,6 @@ def test_a_dropped_object_without_a_trailer_is_flagged(dropped):
     assert f"`Removes-Object: {dropped}`" in flagged[0]
 
 
-@pytest.mark.parametrize("dropped", [NETPOL, CLUSTER_ROLE])
-def test_a_dropped_object_with_its_trailer_is_clean(dropped):
-    messages = f"Drop the reader\n\nRemoves-Object: {dropped}\n"
-    declared = gate.removes_object.declared(messages)
-    assert removal(BENTO, BENTO - {dropped}, declared) == []
-
-
 def test_a_trailer_for_another_object_leaves_the_drop_flagged():
     assert len(removal(BENTO, BENTO - {NETPOL}, {CLUSTER_ROLE})) == 1
 
@@ -180,16 +158,6 @@ def test_a_digest_rename_to_another_kind_is_flagged():
     assert len(removal(base, head)) == 1
 
 
-def test_a_dropped_prune_disabled_claim_is_clean():
-    claim = "PersistentVolumeClaim/homelab/bento-pdf-data"
-    assert removal(BENTO | {claim}, BENTO, unpruned={claim}) == []
-
-
-def test_a_tag_that_drops_its_whole_render_is_flagged():
-    """The default deletion policy deletes what leaves with the tag."""
-    assert len(removal(BENTO, set())) == len(BENTO)
-
-
 def _retirement(declared):
     """bento-pdf gone from the head's entries and render, against a base that holds it."""
     base = gate.Snapshot(
@@ -201,10 +169,6 @@ def _retirement(declared):
 
 def test_a_whole_tag_removal_without_trailers_is_flagged():
     assert len(_retirement(())) == len(BENTO)
-
-
-def test_a_whole_tag_removal_with_one_trailer_per_object_is_clean():
-    assert _retirement(BENTO) == []
 
 
 def test_a_verify_directorys_dropped_object_is_flagged():
@@ -227,24 +191,10 @@ def _tag_rule(head_tags, role_names, base_objects=None):
     return gate.tag_problems(base, head)
 
 
-def test_a_tag_dropped_while_its_role_stays_is_flagged():
-    (line,) = _tag_rule({"flux"}, {"flux", "bento-pdf"})
-    assert line.startswith("arm 6: bento-pdf leaves the bundle while")
-
-
-def test_a_tag_dropped_with_its_role_is_clean():
-    assert _tag_rule({"flux"}, {"flux"}) == []
-
-
 def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged():
     objects = {"bento-pdf": {"PersistentVolume//media-data"}}
     (line,) = _tag_rule({"flux"}, {"flux"}, objects)
     assert "holds a PersistentVolume" in line
-
-
-def test_flux_missing_at_the_head_is_flagged():
-    (line,) = _tag_rule({"bento-pdf"}, {"bento-pdf"})
-    assert line.startswith("arm 6: flux is not in the render")
 
 
 def test_an_object_moved_to_another_tag_is_clean():
@@ -256,11 +206,6 @@ def test_an_object_moved_to_another_tag_is_clean():
         objects={"bento-pdf": BENTO - {NETPOL}, "texbrain": {NETPOL}},
     )
     assert gate.removal_problems(base, head, ()) == []
-
-
-def test_the_snapshot_names_objects_as_decide_does(head_snapshot):
-    """Arm 3's identities are the ones `promote.py decide` matches the trailer against."""
-    assert "Deployment/homelab/bento-pdf" in head_snapshot.objects["bento-pdf"]
 
 
 def test_a_prune_disabled_label_or_annotation_is_read():

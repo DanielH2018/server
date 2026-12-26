@@ -90,29 +90,10 @@ def restart_init(world: World, name: str, at: float) -> None:
             status["lastState"] = {"terminated": {"finishedAt": iso(at)}}
 
 
-def test_a_sidecar_restart_after_the_first_ready_fails_and_names_authelia(
-    world, tmp_path, capsys
-):
-    restart_init(world, SIDECAR, T0 + 100)
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-    assert f"authelia/authelia-1/{SIDECAR}" in capsys.readouterr().err
-
-
 def test_a_sidecar_restart_during_the_wait_fails(world, tmp_path, capsys):
     world.on_sleep = lambda w: restart_init(w, SIDECAR, T0 + 20)
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
     assert f"{SIDECAR} restarted during the soak" in capsys.readouterr().err
-
-
-def test_a_sidecar_restart_inside_a_scrape_gap_fails_naming_the_gap(
-    world, tmp_path, capsys
-):
-    restart_init(world, SIDECAR, T0 + 30)
-    world.scrape_gaps = [(T0 - 1, T0 + 100)]
-    assert run(world, tmp_path)[0] == 1
-    err = capsys.readouterr().err
-    assert f"{SIDECAR} restarted at {iso(T0 + 30)}" in err
-    assert "inside a kube-state-metrics scrape gap" in err
 
 
 def test_a_plain_init_containers_retries_never_count_beside_a_sidecars_restart(

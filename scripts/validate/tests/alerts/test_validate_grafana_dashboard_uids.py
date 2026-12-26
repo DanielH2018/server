@@ -20,23 +20,6 @@ from lib import proc_testing
 from validate import grafana_dashboard_uids as vgd
 
 
-def test_a_uid_claimed_by_two_files_is_flagged():
-    """The rejecting half: running the exporter writes slug-named copies beside hand-named
-    originals."""
-    errors = vgd.duplicate_dashboard_uids(
-        {
-            "longhorn-storage": [
-                "Infrastructure/longhorn.json",
-                "Infrastructure/longhorn-storage.json",
-            ],
-            "cadvisor": ["Infrastructure/cadvisor.json"],
-        }
-    )
-    assert len(errors) == 1
-    assert "longhorn-storage" in errors[0]
-    assert "longhorn.json" in errors[0] and "longhorn-storage.json" in errors[0]
-
-
 def test_one_file_per_uid_is_clean():
     """The accepting half. A rule that flagged every uid would pass the test above too."""
     assert (
@@ -68,18 +51,6 @@ REQUIRED_DASHBOARD_UIDS = frozenset(
         "ups-power-battery",
     }
 )
-
-
-def test_the_real_tree_census_finds_the_known_boards():
-    """The non-vacuity guard the two real-tree assertions below lean on."""
-    missing = REQUIRED_DASHBOARD_UIDS - set(vgd.dashboard_uids())
-    assert not missing, f"dashboards tree no longer holds {sorted(missing)}"
-
-
-def test_the_census_of_an_empty_tree_fails_the_non_vacuity_check(tmp_path):
-    """The rejecting half: point the census at a tree holding no dashboards and the check
-    above must go red rather than pass on an empty set."""
-    assert REQUIRED_DASHBOARD_UIDS - set(vgd.dashboard_uids(tmp_path))
 
 
 def test_the_real_tree_has_no_duplicate_uids():

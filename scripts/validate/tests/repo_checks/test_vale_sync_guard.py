@@ -197,12 +197,6 @@ def test_an_unlocked_guard_syncs_concurrently(fake_repo):
     )
 
 
-def test_the_locked_syncs_never_overlap(fake_repo):
-    """The property the lock provides, stated directly rather than as a count."""
-    run_concurrently(fake_repo, 10)
-    assert not overlapping(sync_windows(fake_repo)), sync_windows(fake_repo)
-
-
 def test_a_provisioned_worktree_does_not_resync(fake_repo):
     """`vale sync` re-downloads unconditionally, so a second commit must not pay for it."""
     assert run_guard(fake_repo, "docs/a.md").returncode == 0

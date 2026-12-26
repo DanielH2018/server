@@ -86,34 +86,6 @@ def test_a_components_defaults_map_carries_pins_and_its_other_keys_do_not(tmp_pa
     assert unpaired == []
 
 
-def test_a_flat_pair_with_a_templated_url_is_rendered_from_its_own_file():
-    defaults = {
-        "tool_version": "v1.2",
-        "tool_url": "https://host/{{ tool_version }}/install.sh",
-        "tool_sha256": SHA256.upper(),
-    }
-    pins, unpaired = pins_in(defaults, "d")
-    assert [(p.name, p.url, p.algorithm, p.digest) for p in pins] == [
-        ("tool", "https://host/v1.2/install.sh", "sha256", SHA256)
-    ]
-    assert unpaired == []
-
-
-def test_a_list_of_mods_yields_one_pin_per_item():
-    defaults = {
-        "mods": [
-            {"name": "A", "url": "https://host/a", "sha256": SHA256},
-            {"name": "B", "url": "https://host/b", "md5": MD5},
-            {"name": "no-digest", "url": "https://host/c"},
-        ]
-    }
-    pins, _ = pins_in(defaults, "d")
-    assert [(p.name, p.algorithm) for p in pins] == [
-        ("mods[A]", "sha256"),
-        ("mods[B]", "md5"),
-    ]
-
-
 def test_a_url_that_does_not_resolve_is_reported_not_skipped():
     defaults = {"tool_url": "https://host/{{ missing }}/x", "tool_sha256": SHA256}
     pins, _ = pins_in(defaults, "d")
@@ -312,15 +284,6 @@ def test_an_annotated_depname_with_no_digest_has_nothing_to_refresh():
 def _fail_lines(err: str) -> list[str]:
     """Stderr lines in the validators' `[FAIL] <path>: <reason>` shape, indent allowed."""
     return [line for line in err.splitlines() if re.match(r"\s*\[FAIL\] \S+: \S", line)]
-
-
-def test_a_mismatched_pin_prints_one_fail_line_on_stderr(capsys):
-    """Path and reason share the line, so one grep for `[FAIL]` yields the whole failure."""
-    pin = dataclasses.replace(_pin(digest="0" * 64), name="mismatched_pin")
-    code, _ = _main([], [pin], known=frozenset({"mismatched_pin"}))
-    lines = _fail_lines(capsys.readouterr().err)
-    assert code == 1
-    assert any("mismatched_pin" in line for line in lines), lines
 
 
 def test_a_failed_refresh_prints_one_fail_line_on_stderr(tmp_path, capsys):

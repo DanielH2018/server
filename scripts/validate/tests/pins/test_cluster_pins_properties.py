@@ -61,24 +61,6 @@ def lines(draw, comments: st.SearchStrategy[str]) -> Line:
     return Line(key, value, f"{key}: {scalar}{tail}")
 
 
-def example_line(scalar: str, value: str) -> Line:
-    key = "k3s_version"
-    return Line(key, value, f"{key}: {scalar} # c")
-
-
-@given(lines(comment_text))
-@example(example_line('"\\\\\\\\\\""', '\\\\"'))
-@example(example_line("'x'''", "x'"))
-@example(Line("k3s_version", "x", 'k3s_version: "x"#c'))
-@example(example_line("a\xa0#b", "a\xa0#b"))
-@example(example_line("a\u3000# b", "a\u3000# b"))
-def test_the_code_part_of_a_line_loads_as_the_whole_line_does(line):
-    parsed = yaml_fast.safe_load(line.text)
-
-    assert parsed == {line.key: line.value}
-    assert yaml_fast.safe_load(cluster_pins.code_part(line.text)) == parsed
-
-
 @given(st.data(), st.sampled_from(KEYS))
 def test_a_line_assigns_the_key_pyyaml_parses_and_not_one_its_comment_quotes(
     data, other

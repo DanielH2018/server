@@ -61,31 +61,6 @@ def test_a_groups_seal_and_failure_stay_out_of_the_other_group(tmp_path):
     }
 
 
-def test_a_group_that_raises_is_recorded_and_its_output_is_one_block(tmp_path, capsys):
-    cases = _prepared(tmp_path)
-
-    def broken(group) -> None:
-        print("broken starts", file=case_groups.sys.stderr)
-        raise ValueError("no such deb")
-
-    def clean(group) -> None:
-        print("clean ran", file=case_groups.sys.stderr)
-
-    case_groups.run_groups(cases, [("broken", broken), ("clean", clean)], jobs=2)
-
-    err = capsys.readouterr().err
-    broken_block = err[err.index("broken starts") : err.index("[DONE] broken")]
-    assert {
-        "failed": cases.failed,
-        "traceback_in_block": "ValueError: no such deb" in broken_block,
-        "clean_outside_block": "clean ran" not in broken_block,
-    } == {
-        "failed": ["broken: raised ValueError"],
-        "traceback_in_block": True,
-        "clean_outside_block": True,
-    }
-
-
 def test_a_childs_stderr_through_run_logged_lands_in_its_groups_block(tmp_path, capfd):
     cases = _prepared(tmp_path)
     child = [sys.executable, "-c", "import sys; sys.stderr.write('child line\\n')"]

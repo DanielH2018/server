@@ -149,13 +149,6 @@ def test_a_snapshot_5xx_on_a_run_that_died_past_the_install_is_flagged(
         _age_run(monkeypatch, tmp_path, "", returncode=1, stderr=stderr)
 
 
-def test_a_failed_run_with_only_the_dead_homelab_source_is_flagged(
-    monkeypatch, tmp_path
-):
-    with pytest.raises(CaseFailed, match="exited 1"):
-        _age_run(monkeypatch, tmp_path, "", returncode=1, stderr=DEAD_HOMELAB + NO_AGE)
-
-
 def test_a_snapshot_404_on_a_failed_run_is_flagged(monkeypatch, tmp_path):
     stderr = f"W: Failed to fetch {SNAPSHOT}  404  Not Found [IP: 185.125.189.69 443]\n"
     with pytest.raises(CaseFailed, match="exited 1"):

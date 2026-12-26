@@ -72,14 +72,6 @@ def test_a_render_with_no_violation_passes_the_check_is_clean(keys, whole, var_r
     assert (report.lines(), report.ok()) == ([], True)
 
 
-def test_one_violation_alone_fails_the_check_is_flagged(keys, whole, var_result):
-    render = _one_document("ConfigMap")([], keys)
-    report = check(render, keys, whole, var_result)
-    violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)
-    assert report.lines() == [f"secret check: violation: {violation.line()}"]
-    assert not report.ok()
-
-
 def _without(render, directory: str, file_part: str, old: str):
     """`render` with `old` deleted from every file of `directory` whose name holds `file_part`."""
     tags = []

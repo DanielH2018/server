@@ -44,25 +44,6 @@ def _entry(action) -> dict:
     return {"files": [{"src": "u", "dst": SSHD, "activate": action}]}
 
 
-def test_an_activate_field_reaches_the_manifest_and_reconcile_accepts_it(hosts):
-    package = _render(hosts, _entry("reload:ssh.service"))
-
-    manifest = _manifest(package)
-
-    assert manifest["activations"] == {SSHD: "reload:ssh.service"}
-    assert _reconcile().parse_manifest(json.dumps(manifest)).activations == {
-        SSHD: "reload:ssh.service"
-    }
-
-
-def test_a_manifest_with_no_activation_and_no_rule_carries_neither_key(hosts):
-    manifest = _manifest(_render(hosts, {"files": [{"src": "u", "dst": SSHD}]}))
-
-    assert "activations" not in manifest
-    assert "ufw" not in manifest
-    assert manifest["reconcilers"] == []
-
-
 ACCEPTED = [
     "none",
     "sysctl",

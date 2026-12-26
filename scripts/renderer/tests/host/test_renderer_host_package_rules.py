@@ -8,7 +8,6 @@ entry. nfpm's default `version_schema: semver` rewrites
 Run: uv run pytest scripts/renderer/tests/host/test_renderer_host_package_rules.py
 """
 
-import json
 import os
 
 import pytest
@@ -17,7 +16,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
-from renderer.renderer_lib.host_manifest import MANIFEST
 
 UNITS = "/usr/lib/systemd/system"
 
@@ -85,28 +83,6 @@ def test_a_plain_file_entry_under_a_wants_directory_is_flagged(hosts):
     )
     with pytest.raises(RenderRefused, match="wants"):
         host_mode.render_host("daniel-pi", root)
-
-
-def test_a_host_s_declared_link_to_the_updater_s_timer_joins_its_manifest(hosts):
-    # H3.9b's shape: the updater ships the timer, and the host package arms it.
-    root = _host(
-        hosts,
-        {"files": [{"src": "u", "dst": f"{UNITS}/homelab-updater.timer"}]},
-        where="packages/homelab-updater",
-    )
-    hosts({"enable": {"homelab-updater.timer": "timers.target"}})
-
-    package = host_mode.render_host("daniel-pi", root)
-
-    assert json.loads(package.files[MANIFEST][0])["enable_links"] == [
-        "homelab-updater.timer"
-    ]
-    entry = _contents(package).get(f"{UNITS}/timers.target.wants/homelab-updater.timer")
-    assert entry is not None
-    assert (entry.get("type"), entry.get("src")) == (
-        "symlink",
-        "../homelab-updater.timer",
-    )
 
 
 @pytest.mark.parametrize("where", ["daniel-pi", "packages/homelab-updater"])

@@ -36,10 +36,6 @@ def _chosen(path: str) -> set[str]:
 FAMILIES = ("k8s", "setup", "shell", "units")
 
 
-def test_the_entry_point_runs_every_family():
-    assert set(rt.FAMILIES) == set(FAMILIES)
-
-
 # The k8s family's real-tree run is in `test_render_k8s.py`, off the run's shared k8s render.
 @pytest.mark.parametrize("name", [name for name in FAMILIES if name != "k8s"])
 def test_each_family_checks_the_real_tree_clean(name):

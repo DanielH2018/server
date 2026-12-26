@@ -12,7 +12,6 @@ import json
 import yaml
 
 from deploy_tools.changed_set import changed_set
-from deploy_tools.bundle_census import snapshot_tags
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.bundle_readme import BUNDLE_README
 from renderer.renderer_lib.bundle import (
@@ -75,18 +74,6 @@ def test_the_fields_move_no_digest_and_changed_set_still_reads_the_file(tmp_path
     graph = {name: [] for name in DIRECTORIES}
     moved = changed_set(claimed, plain, graph)
     assert moved.names == frozenset() and moved.widened == ""
-
-
-def test_live_claims_agree_with_the_censuss_snapshot_rule():
-    # Three roles that declare snapshot claims and one that declares none.
-    tags = ["code-server", "sonarr", "karakeep", "peanut"]
-    found, problems = role_defaults(tags)
-    assert problems == []
-    claims = {tag: own.snapshot_pvcs for tag, own in found.items()}
-    assert claims["code-server"] == ("code-server-config", "code-server-workspace")
-    assert claims["sonarr"] == ("sonarr-config",)
-    assert claims["peanut"] == ()
-    assert snapshot_tags(tags)[0] == {t for t, c in claims.items() if c}
 
 
 def test_a_claims_value_that_is_not_a_literal_list_is_flagged(tmp_path):

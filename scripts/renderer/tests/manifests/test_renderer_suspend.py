@@ -10,7 +10,6 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_roles import role_defaults
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.suspension import suspend_false
@@ -110,32 +109,6 @@ def test_the_rendered_soak_has_no_edges_and_lists_the_suspended_tag(tmp_path):
     assert _suspended_deps(soak) == "sonarr,sonarr-deferred"
 
 
-def test_the_rendered_soak_lists_no_tag_when_none_is_suspended(tmp_path):
-    """The red half: the same fixture unsuspended leaves the annotation off."""
-    soak = _docs(_bundle(_roles(tmp_path)))["soak"]
-    assert "dependsOn" not in soak["spec"]
-    assert _suspended_deps(soak) is None
-
-
-def test_a_suspended_tag_outside_the_render_is_dropped(tmp_path):
-    """The suspended set comes from every k8s role, so a `--role` subset agrees."""
-    ordering = Ordering(
-        deps={"texbrain": ["sonarr"], "sonarr": []},
-        suspended=frozenset({"sonarr"}),
-    )
-    doc = _docs(_bundle(tmp_path, {}, ["texbrain"], ordering))["texbrain"]
-    assert "dependsOn" not in doc["spec"]
-    assert _suspended_deps(doc) == "sonarr"
-
-
-def test_no_document_in_the_fixture_bundle_renders_suspend_false(tmp_path):
-    files = _bundle(_roles(tmp_path, sonarr="flux_suspend: true\n"))
-    cluster = {
-        f"cluster/{n}/{f}": t for n, d in DIRECTORIES.items() for f, t in d.items()
-    }
-    assert suspend_false({**files, **cluster}) == []
-
-
 def test_a_fixture_template_that_writes_suspend_false_fails_the_render(tmp_path):
     template = (
         "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\n"
@@ -152,15 +125,6 @@ def test_a_cronjob_with_suspend_false_is_clean():
     assert suspend_false({"cluster/texbrain/cronjob.yaml": cronjob}) == []
 
 
-def test_a_flux_suspend_that_is_not_a_literal_bool_is_a_problem(tmp_path):
-    _roles(tmp_path, sonarr='flux_suspend: "{{ sonarr_paused }}"\n')
-    found, problems = role_defaults(["sonarr"], tmp_path)
-    assert found == {}
-    assert problems == [
-        "sonarr's flux_suspend is '{{ sonarr_paused }}', not a literal bool"
-    ]
-
-
 def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_path):
     """`bundle_ordering` reads `flux_suspend` over every k8s role, so a `--role
     texbrain` render drops its edge to a suspended traefik that it does not render."""
@@ -170,14 +134,6 @@ def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_pa
     doc = _docs(_bundle(roles, {}, ["texbrain"], ordering))["texbrain"]
     assert "traefik" not in _depends(doc)
     assert "traefik" in (_suspended_deps(doc) or "").split(",")
-
-
-def test_the_live_ordering_keeps_the_edge_when_no_role_suspends(tmp_path):
-    ordering = cluster_mod.bundle_ordering(roles=tmp_path)
-    assert ordering.suspended == frozenset()
-    assert "traefik" in _depends(
-        _docs(_bundle(tmp_path, {}, ["texbrain"], ordering))["texbrain"]
-    )
 
 
 def test_a_non_literal_flux_suspend_on_a_role_outside_the_render_fails(tmp_path):

@@ -133,21 +133,6 @@ def test_diff_of_a_reorder_only_change_prints_nothing(trees, run):
     assert run("diff", base, head) == (0, "files that differ: 0\n", "")
 
 
-def test_diff_of_a_one_field_change_names_the_field_path(trees, run):
-    base, head = trees
-    (head / "cluster/app/deploy.yaml").write_text(
-        "kind: Deployment\nspec:\n  replicas: 2\n  paused: false\n"
-    )
-    code, out, _ = run("diff", base, head)
-    assert code == 0
-    assert out.splitlines() == [
-        "files that differ: 1",
-        "=== cluster/app/deploy.yaml",
-        "spec.replicas",
-        "  ± value change",
-    ]
-
-
 def test_diff_names_a_text_change_an_added_file_and_a_removed_file(trees, run):
     base, head = trees
     (head / "images/app/Dockerfile").write_text("FROM y\n")

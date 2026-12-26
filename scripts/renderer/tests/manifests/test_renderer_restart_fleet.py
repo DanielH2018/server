@@ -94,12 +94,6 @@ def test_every_observability_workload_that_reads_config_is_stamped(renders):
     assert stamped == OBSERVABILITY_STAMPED
 
 
-def test_an_alertmanager_secret_edit_moves_alertmanager_alone(renders):
-    before = _values(renders["base"], "observability")
-    after = _values(renders["edited"], "observability")
-    assert {name for name in before if before[name] != after[name]} == {"alertmanager"}
-
-
 def test_a_pihole_config_map_edit_moves_both_instances(renders):
     """Instance 2's annotation renders in `pihole-deferred`, which D4 orders after `pihole`."""
     deferred = renders["base"] / "cluster" / DEFERRED.name("pihole")

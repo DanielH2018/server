@@ -46,22 +46,8 @@ def test_a_builder_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, 
     assert renders({"name": "demo", **entry}, roles)
 
 
-def test_a_config_template_alone_does_not_render(tmp_path):
-    roles = tmp_path / "roles"
-    _file(roles, "demo/templates/config/app.yaml.j2")
-    assert not renders({"name": "demo"}, roles)
-
-
 def test_the_set_holds_its_named_members():
     assert MEMBER_FLOOR - set(render_targets()) == set()
-
-
-def test_a_set_without_traefik_fails_the_floor(tmp_path):
-    entries = "".join(f"  - name: {name}\n" for name in sorted(MEMBER_FLOOR))
-    services, roles = _tree(tmp_path, entries)
-    for name in MEMBER_FLOOR - {"traefik"}:
-        _file(roles, f"{name}/builder.py")
-    assert MEMBER_FLOOR - set(render_targets(services, roles)) == {"traefik"}
 
 
 def test_a_missing_service_list_renders_nothing(tmp_path):

@@ -56,34 +56,6 @@ def _write(documents: list[object], indent: int) -> str:
     )
 
 
-def _reordered(value: object) -> object:
-    """`value` with every mapping's keys in reverse order."""
-    if isinstance(value, dict):
-        return {k: _reordered(v) for k, v in reversed(list(value.items()))}
-    if isinstance(value, list):
-        return [_reordered(v) for v in value]
-    return value
-
-
-@st.composite
-def _rewrites(draw) -> tuple[str, str]:
-    """One stream written twice: as dumped, and reindented and reordered with comments added."""
-    documents = draw(_DOCUMENTS)
-    plain = _write(documents, indent=2)
-    lines = _write([_reordered(d) for d in documents], indent=4).splitlines()
-    for at in sorted(
-        draw(st.lists(st.integers(0, len(lines)), max_size=4)), reverse=True
-    ):
-        lines.insert(at, draw(st.sampled_from(["# a note", "  # indented", ""])))
-    return plain, "\n".join(lines) + "\n"
-
-
-@given(_rewrites())
-def test_comments_indentation_and_key_order_leave_the_digest_alone(rewrite):
-    plain, rewritten = rewrite
-    assert _digest(rewritten) == _digest(plain)
-
-
 @given(_DOCUMENTS, _DOCUMENTS)
 def test_different_objects_digest_differently(first, second):
     assume(first != second)

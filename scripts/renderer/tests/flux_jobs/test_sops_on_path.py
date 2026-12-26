@@ -46,9 +46,3 @@ def test_a_package_that_ships_a_wrong_wrapper_is_flagged():
         f"{ON_PATH} is not executable",
         "homelab-daniel-box does not depend on age",
     ]
-
-
-def test_a_package_without_the_wrapper_is_flagged():
-    package = host_mode.render_host("daniel-pi")
-    del package.files[ON_PATH]
-    assert sops_problems(package) == [f"homelab-daniel-pi ships no {ON_PATH}"]

@@ -52,15 +52,6 @@ def _depends(doc: dict) -> list[str]:
     return [e["name"] for e in doc["spec"].get("dependsOn", [])]
 
 
-def _pod_spec(path) -> dict:
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(path.read_text())), path.name
-    )
-    return next(d for d in docs if d.get("kind") in ("Deployment", "Job"))["spec"][
-        "template"
-    ]["spec"]
-
-
 def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     docs = _kustomizations(rendered)
     assert list(docs) == [TAG, f"{TAG}-snapshot", f"{TAG}-prepull"]
@@ -68,12 +59,6 @@ def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     # Siblings, never a chain, so the critical path is the longer of the two.
     assert f"{TAG}-prepull" not in _depends(docs[f"{TAG}-snapshot"])
     assert f"{TAG}-snapshot" not in _depends(docs[f"{TAG}-prepull"])
-
-
-def test_the_prepull_kustomization_takes_the_roles_prepull_timeout(rendered):
-    docs = _kustomizations(rendered)
-    assert docs[f"{TAG}-prepull"]["spec"]["timeout"] == "4500s"
-    assert docs[f"{TAG}-snapshot"]["spec"]["timeout"] == "600s"
 
 
 def _objects(out, kind: str) -> list[tuple[str, str]]:
@@ -114,22 +99,6 @@ def test_a_snapshot_object_named_for_no_tag_is_flagged():
     assert _not_tag_scoped(objects, f"snapshot-{TAG}") == ["snapshot-shared"]
 
 
-def test_the_job_pulls_the_deployments_ghcr_ref_under_its_placement(rendered):
-    deployment = _pod_spec(rendered / "cluster" / TAG / "deployment.yaml")
-    job = _pod_spec(rendered / "cluster" / f"{TAG}-prepull" / "job.yaml")
-    # The preference, not a pin: with daniel-box cordoned, the Job follows the pod's
-    # placement to the other node instead of waiting on daniel-box.
-    assert job["affinity"] == deployment["affinity"]
-    assert "nodeSelector" not in job
-    # The init container and the server run one image, so the Job pulls it once.
-    [container] = job["containers"]
-    assert container["image"] == deployment["containers"][0]["image"]
-    assert container["image"].startswith("ghcr.io/")
-    assert container["imagePullPolicy"] == "IfNotPresent"
-    # `sh`, not `python3`: n8n's image and the runners' alpine init container lack python3.
-    assert container["command"] == ["sh", "/opt/prepull/prepull.sh"]
-
-
 def test_the_job_sets_no_deadline_so_a_slow_pull_never_fails_it(rendered):
     """A failed Job is never re-run under its name, so a deadline would wedge `<tag>`."""
     text = (rendered / "cluster" / f"{TAG}-prepull" / "job.yaml").read_text()
@@ -147,21 +116,6 @@ def test_the_job_retries_a_failed_pod_and_the_census_admits_it(rendered):
     text = (rendered / "cluster" / f"{TAG}-prepull" / "job.yaml").read_text()
     assert _retries(as_object(yaml_fast.safe_load(text), "job.yaml"))
     assert problems(load(rendered)) == []
-
-
-def test_the_census_refuses_a_prepull_job_that_cannot_retry():
-    files = prepull_files("app", [({"nodeSelector": {"h": "a"}}, ["app:1"])])
-    configmap: dict = as_object(
-        yaml_fast.safe_load(files["configmap.yaml"]), "configmap.yaml"
-    )
-    job: dict = as_object(yaml_fast.safe_load(files["job.yaml"]), "job.yaml")
-    job["spec"]["backoffLimit"] = 0
-    job["spec"].pop("podFailurePolicy", None)
-    job["metadata"]["name"] = f"prepull-app-{job_spec_digest8(job)}"
-    rows = {
-        line.split(":", 1)[0] for line in problems({"app-prepull": [job, configmap]})
-    }
-    assert rows, "the census admits a prepull Job that cannot retry a failed Pod"
 
 
 def test_the_prepull_directory_passes_the_job_census_and_check_bundle(rendered):

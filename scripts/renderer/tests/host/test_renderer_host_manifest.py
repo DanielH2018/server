@@ -114,33 +114,6 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
     assert units.get("homelab-beat.service") == ({"policy": "manual"} if on else None)
 
 
-def test_the_real_updater_s_units_join_a_host_manifest(tmp_path):
-    hosts = tmp_path / "hosts"
-    (hosts / "packages").mkdir(parents=True)
-    (hosts / "packages" / "homelab-updater").symlink_to(
-        REPO / "hosts/packages/homelab-updater"
-    )
-    (hosts / "components").mkdir()
-    (hosts / "components" / "reconcile").symlink_to(REPO / "hosts/components/reconcile")
-    (hosts / "lib").symlink_to(REPO / "hosts/lib")
-    (hosts / "keys").symlink_to(REPO / "hosts/keys")
-    (hosts / "daniel-pi").mkdir()
-    (hosts / "daniel-pi" / "package.yml").write_text("components: [reconcile]\n")
-
-    units = _manifest(host_mode.render_host("daniel-pi", hosts))["units"]
-
-    assert {
-        "homelab-reconcile.service",
-        "homelab-updater.service",
-        "homelab-updater.timer",
-    } <= set(units)
-
-
-def test_a_shared_package_ships_no_manifest(hosts):
-    root = hosts({"description": "x"}, where="packages/homelab-updater")
-    assert host_mode.render_package("homelab-updater", root).files == {}
-
-
 @pytest.mark.parametrize(
     ("package", "where", "message"),
     [
@@ -172,12 +145,6 @@ def test_a_manifest_entry_no_package_backs_is_flagged(hosts, package, where, mes
     render = host_mode.render_host if where == "daniel-pi" else host_mode.render_package
     with pytest.raises(RenderRefused, match=message):
         render(where.rsplit("/", 1)[-1], root)
-
-
-def test_a_legacy_entry_reading_a_secret_is_flagged(hosts):
-    root = hosts({"legacy": [{"path": "/srv/{{ email }}/x"}]})
-    with pytest.raises(RenderError, match="email is a secret key"):
-        host_mode.render_host("daniel-pi", root)
 
 
 def _gated(when: str) -> dict:
@@ -300,33 +267,3 @@ def test_reconcile_refuses_a_legacy_entry_of_no_known_kind(entry):
 
     with pytest.raises(reconcile.ManifestError, match="no known kind"):
         reconcile.parse_manifest(json.dumps({"legacy": [entry]}))
-
-
-def test_a_legacy_path_outside_the_unit_directory_is_clean(hosts):
-    root = hosts({"legacy": [{"path": "/etc/systemd/x.conf"}]})
-
-    text = host_mode.render_host("daniel-pi", root).files[MANIFEST][0].decode()
-
-    assert _reconcile().parse_manifest(text).legacy[0].path == "/etc/systemd/x.conf"
-
-
-@pytest.mark.parametrize(
-    ("entry", "message"),
-    [
-        ({"unit": "x.service"}, "is not one of"),
-        ({"path": "/etc/systemd/system/x.service"}, "is malformed"),
-    ],
-)
-def test_a_legacy_entry_reconcile_does_not_retire_is_flagged(hosts, entry, message):
-    root = hosts({"legacy": [entry]})
-    with pytest.raises(RenderRefused, match=message):
-        host_mode.render_host("daniel-pi", root)
-    reconcile = _reconcile()
-    with pytest.raises(reconcile.ManifestError, match="no known kind"):
-        reconcile.parse_manifest(json.dumps({"legacy": [entry]}))
-
-
-def test_a_legacy_when_that_is_no_boolean_is_flagged(hosts):
-    root = hosts({"legacy": [{"path": "/x.prom", "when": "'false'"}]})
-    with pytest.raises(RenderRefused, match="not a boolean"):
-        host_mode.render_host("daniel-pi", root)

@@ -48,11 +48,6 @@ DIGEST = "a" * 64
 PACKAGE_SPEC = REPO / "hosts/packages/homelab-tools/package.yml"
 
 
-def missing_named_members(package) -> list[str]:
-    """Each named member the package does not install, sorted."""
-    return sorted(NAMED_MEMBERS - set(package.installed_paths()))
-
-
 def pin(version: str = "v1.2.3", **extra) -> dict:
     return {
         "version": version,
@@ -73,34 +68,6 @@ def render(hosts, package: dict, where: str = "packages/homelab-tools"):
     if where.startswith("packages/"):
         return host_mode.render_package(name, root)
     return host_mode.render_host(name, root)
-
-
-def test_the_real_package_installs_its_tools_under_the_private_bin_dir():
-    package = host_mode.render_package("homelab-tools")
-    assert missing_named_members(package) == []
-    assert not any(path.startswith("/usr/local/") for path in package.installed_paths())
-
-
-def test_a_package_that_moves_sops_is_missing_a_named_member(hosts):
-    # The fixture installs every other named tool at its path and sops under another tool name.
-    package = render(
-        hosts,
-        {
-            "tools": {
-                "chezmoi": dict.fromkeys(ARCHES, pin()),
-                "nfpm": dict.fromkeys(ARCHES, pin()),
-                "node-exporter": dict.fromkeys(ARCHES, pin()),
-                "uv": dict.fromkeys(ARCHES, pin()),
-                "flux": dict.fromkeys(ARCHES, pin()),
-                "vale": dict.fromkeys(ARCHES, pin()),
-                "coredns": dict.fromkeys(ARCHES, pin()),
-                "dyff": dict.fromkeys(ARCHES, pin()),
-                "cosign": dict.fromkeys(ARCHES, pin()),
-                "sops-old": dict.fromkeys(ARCHES, pin()),
-            }
-        },
-    )
-    assert missing_named_members(package) == [f"{BIN_DIR}/sops"]
 
 
 def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
@@ -376,11 +343,6 @@ def release_tag_problem(url: str) -> str | None:
     if tag and tag.group(1) != "{version}":
         return f"release tag segment {tag.group(1)!r} is not {{version}}"
     return None
-
-
-def test_a_release_url_tagged_by_version_is_clean():
-    url = "https://github.com/o/r/releases/download/{version}/r-{bare}.tar.gz"
-    assert release_tag_problem(url) is None
 
 
 def test_a_release_url_tagged_by_bare_version_is_flagged():

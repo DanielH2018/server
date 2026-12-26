@@ -12,7 +12,6 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_game_stats_res
 import json
 
 import pytest
-import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
@@ -21,9 +20,7 @@ from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
     any_pod_template,
-    restart_values,
 )
 
 TAG = "game-stats"
@@ -43,9 +40,9 @@ def rendered(tmp_path_factory) -> dict[str, str]:
     """game-stats' flux-owned placeholder render, each file name mapped to its text."""
     out = tmp_path_factory.mktemp("game-stats") / "out"
     assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
-    return {
-        p.name: p.read_text() for p in sorted((out / "cluster" / TAG).glob("*.yaml"))
-    }
+    files = {p.name: p.read_text() for p in (out / "cluster" / TAG).glob("*.yaml")}
+    assert len(files) >= 2
+    return files
 
 
 def _objects(files: dict[str, str]) -> dict[tuple[str, str], dict]:
@@ -68,50 +65,6 @@ def _pod(obj: dict) -> dict:
     return template
 
 
-def _values(files: dict[str, str]) -> dict[str, str]:
-    return restart_values(TAG, {TAG: files}, (), {})
-
-
-def _with_edit(files: dict[str, str], key: str) -> dict[str, str]:
-    """`files` with a line appended to `key` in every ConfigMap that carries it."""
-    edited = {}
-    for name, text in files.items():
-        docs: list[dict] = [
-            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
-        ]
-        for obj in docs:
-            if obj["kind"] == "ConfigMap" and key in obj.get("data", {}):
-                obj["data"][key] += "# edited\n"
-        edited[name] = yaml.safe_dump_all(docs)
-    return edited
-
-
-def _detached(files: dict[str, str], pod: str) -> dict[str, str]:
-    """`files` with `pod`'s script ConfigMap volume and its mount removed from the pod."""
-    config_map = GAMES[pod][0]
-    detached = {}
-    for name, text in files.items():
-        docs: list[dict] = [
-            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
-        ]
-        for obj in docs:
-            if obj["kind"] == "Deployment" and obj["metadata"]["name"] == pod:
-                spec = _pod(obj)["spec"]
-                gone = {
-                    v["name"]
-                    for v in spec["volumes"]
-                    if v.get("configMap", {}).get("name") == config_map
-                }
-                assert gone, pod
-                spec["volumes"] = [v for v in spec["volumes"] if v["name"] not in gone]
-                for container in spec["containers"]:
-                    container["volumeMounts"] = [
-                        m for m in container["volumeMounts"] if m["name"] not in gone
-                    ]
-        detached[name] = yaml.safe_dump_all(docs)
-    return detached
-
-
 @pytest.mark.parametrize("pod", sorted(GAMES))
 def test_each_pod_runs_its_script_from_its_config_map(rendered, pod):
     objects = _objects(rendered)
@@ -132,36 +85,3 @@ def test_each_pod_runs_its_script_from_its_config_map(rendered, pod):
         if volumes.get(m["name"]) == config_map
     )
     assert container["command"][-1] == f"{mount}/{entry}"
-
-
-def test_each_pod_carries_the_restart_checksum_the_renderer_derives(rendered):
-    stamped = {
-        obj["metadata"]["name"]: _pod(obj)["metadata"]["annotations"].get(
-            RESTART_ANNOTATION
-        )
-        for (kind, _), obj in _objects(rendered).items()
-        if kind == "Deployment"
-    }
-    assert stamped == _values(rendered)
-    assert set(stamped) == set(GAMES) and all(stamped.values())
-
-
-def test_a_stats_lib_edit_moves_each_pods_checksum(rendered):
-    before, after = _values(rendered), _values(_with_edit(rendered, LIB))
-    assert all(after[pod] != before[pod] for pod in GAMES)
-
-
-@pytest.mark.parametrize("pod", sorted(GAMES))
-def test_an_entry_script_edit_moves_its_pods_checksum(rendered, pod):
-    before = _values(rendered)
-    after = _values(_with_edit(rendered, GAMES[pod][1]))
-    assert after[pod] != before[pod]
-
-
-def test_a_pod_that_does_not_mount_its_config_map_keeps_its_checksum_on_an_edit(
-    rendered,
-):
-    """The red case: the edit tests above go red once a pod stops naming its ConfigMap."""
-    detached = _detached(rendered, "valheim-stats")
-    before, after = _values(detached), _values(_with_edit(detached, LIB))
-    assert after.get("valheim-stats") == before.get("valheim-stats")

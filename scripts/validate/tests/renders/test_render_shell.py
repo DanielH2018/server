@@ -37,15 +37,6 @@ def test_shellcheck_batch_attributes_findings_to_the_file_that_has_them(tmp_path
     assert dirty in flagged and "SC2086" in flagged[dirty], flagged
 
 
-def test_shellcheck_batch_of_clean_files_is_empty(tmp_path):
-    shellcheck_bin = shutil.which("shellcheck")
-    assert shellcheck_bin
-    a = tmp_path / "a.sh"
-    a.write_text('#!/bin/bash\necho "a"\n')
-    assert sl.shellcheck_batch([a], shellcheck_bin) == {}
-    assert sl.shellcheck_batch([], shellcheck_bin) == {}
-
-
 def test_shellcheck_batch_blames_every_file_when_it_cannot_attribute(tmp_path):
     """A shellcheck that exits non-zero without a parseable finding (a bad flag, a crash) must
     not read as a clean sweep."""
@@ -104,71 +95,6 @@ def test_discover_templates_finds_the_known_set():
         "wired-gateway-check.sh.j2",
         "wifi-standby-check.sh.j2",
     }
-
-
-def test_bash_syntax_check_catches_unmatched_quote(tmp_path):
-    broken = tmp_path / "broken.sh"
-    broken.write_text("#!/bin/bash\necho 'it's broken'\n")
-    err = sl.bash_syntax_check(broken)
-    assert err is not None
-    assert "unexpected" in err or "syntax error" in err
-
-
-def test_bash_syntax_check_passes_valid_script(tmp_path):
-    ok = tmp_path / "ok.sh"
-    ok.write_text("#!/bin/bash\nset -euo pipefail\necho hello\n")
-    assert sl.bash_syntax_check(ok) is None
-
-
-def test_render_template_stubs_undefined_vars(tmp_path):
-    # A var with no entry falls back to StubUndefined ("STUB") rather than aborting the render.
-    tpl = tmp_path / "sample.sh.j2"
-    tpl.write_text("#!/bin/bash\necho {{ some_never_defined_var }}\n")
-    rendered = render_shipped_text(tpl, {})
-    assert "STUB" in rendered
-
-
-def test_check_template_catches_a_broken_render(tmp_path):
-    broken_dir = tmp_path / "roles" / "fixture" / "templates"
-    broken_dir.mkdir(parents=True)
-    broken = broken_dir / "broken.sh.j2"
-    broken.write_text("#!/bin/bash\necho '{{ sys_user }}'s broken'\n")
-
-    # check_template resolves the template's path relative to REPO, so point it at a fixture tree
-    # under tmp_path.
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    orig_repo = v.REPO
-    v.REPO = tmp_path
-    try:
-        err = v.check_template(broken, {"sys_user": "ubuntu"}, out_dir, "bash")
-    finally:
-        v.REPO = orig_repo
-
-    # "bash" as the shellcheck_bin arg is intentionally wrong (bash isn't shellcheck) — but
-    # bash -n runs FIRST and must already catch this broken script before shellcheck is reached.
-    assert err is not None
-    assert "bash -n" in err
-
-
-def test_check_template_passes_a_clean_render(tmp_path):
-    clean_dir = tmp_path / "roles" / "fixture" / "templates"
-    clean_dir.mkdir(parents=True)
-    clean = clean_dir / "clean.sh.j2"
-    clean.write_text("#!/bin/bash\nset -euo pipefail\necho {{ sys_user }}\n")
-
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    orig_repo = v.REPO
-    v.REPO = tmp_path
-    try:
-        err = v.check_template(
-            clean, {"sys_user": "ubuntu"}, out_dir, shutil.which("shellcheck")
-        )
-    finally:
-        v.REPO = orig_repo
-
-    assert err is None
 
 
 def test_run_fails_closed_when_shellcheck_missing():

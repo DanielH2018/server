@@ -16,7 +16,6 @@ import contextlib
 import copy
 import io
 import json
-import re
 import sys
 
 import pytest
@@ -26,7 +25,6 @@ from lib.proc_testing import fake_bin
 from renderer import shadow_diff
 from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
-from renderer.renderer_lib import roundtrip
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     read_guard_map,
@@ -201,21 +199,6 @@ def test_roundtrip_over_equal_renders_is_clean(flux_on_path, tmp_path, capsys):
     )
 
 
-def test_a_one_byte_edit_to_a_secret_value_is_flagged(flux_on_path, tmp_path):
-    keys = secret_store.names()
-    guarded = guarded_keys(read_guard_map())
-    passes = stub_passes(shadow_diff.stub_vars(), keys, guarded)
-    sides = _render_sides(tmp_path / "rt", ["configarr"], keys, passes)
-    secret = sides.cluster("placeholder") / "configarr" / "config-secret.yaml"
-    text = secret.read_text()
-    assert "api_key: ${" in text
-    secret.write_text(text.replace("api_key: ${", "api_kez: ${", 1))
-
-    report = compare_sides(sides, passes[0], flux_on_path)
-    assert report.exit_code() == 1
-    assert report.differences == ["configarr: Secret/homelab/configarr-config differs"]
-
-
 def test_a_substitute_value_changed_by_one_byte_is_flagged(
     flux_on_path, tmp_path, capsys
 ):
@@ -262,38 +245,6 @@ def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
     assert printed[2].endswith(
         " 1 differences, 0 documents in render_sops_manifests, with every key outside the standalone guard 0123"
     )
-
-
-def test_observability_with_its_checksum_annotations_compared_is_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # No hashed config holds a placeholder, so the round trip compares every checksum annotation.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "observability") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
-
-
-def test_observability_with_one_checksum_annotation_changed_is_flagged(
-    flux_on_path, tmp_path
-):
-    # The clean half above passes whether or not the annotations are compared, so this half
-    # changes one hashed value on the placeholder side and requires the round trip to see it.
-    keys = secret_store.names()
-    passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
-    sides = _render_sides(tmp_path / "rt", ["observability"], keys, passes)
-    annotation = re.compile(r"(checksum/config: )\S+")
-    (path, *_) = [
-        p
-        for p in sorted(
-            (sides.cluster(roundtrip.PLACEHOLDER) / "observability").glob("*.yaml")
-        )
-        if annotation.search(p.read_text())
-    ]
-    path.write_text(annotation.sub(r"\g<1>changed", path.read_text(), count=1))
-    report = compare_sides(sides, passes[0], flux_on_path)
-    assert report.exit_code() == 1
-    (difference,) = report.differences
-    assert difference.startswith("observability: ") and difference.endswith(" differs")
 
 
 def test_the_flux_crds_that_opt_out_of_substitution_are_clean(

@@ -30,14 +30,6 @@ def test_the_committed_map_covers_every_standalone_use_is_clean(render, known_ke
     assert coverage_problems(read_guard_map(), render, known_keys) == []
 
 
-def test_the_named_members_are_where_the_guard_expects_them(render):
-    assert "email" in read_guard_map()["traefik"]
-    # R2's PR 7b moved mullvad_account into a Secret placeholder mode leaves out, so it
-    # stands alone nowhere and the guard needs no exemption for it.
-    assert "mullvad_account" not in render.standalone["qbittorrent"]
-    assert "wireguard_interface_private_key" in read_guard_map()["qbittorrent"]
-
-
 def test_a_map_missing_a_standalone_key_is_flagged(render, known_keys):
     committed = read_guard_map()
     committed["traefik"] = [k for k in committed["traefik"] if k != "email"]

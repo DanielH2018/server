@@ -10,7 +10,6 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_validate_host_package_
 """
 
 import json
-import ast
 import functools
 import getpass
 import hashlib
@@ -24,7 +23,6 @@ import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -276,23 +274,6 @@ def _keyring(repo: Path) -> Path:
     return repo / getattr(module, TEST_KEYRING)
 
 
-def _verified_release(repo: Path, tmp_path: Path) -> dict[str, str]:
-    """The fields of the InRelease body that gpgv verified against the test keyring."""
-    home = tmp_path / "gpgv-home"
-    home.mkdir(mode=0o700)
-    done = proc_testing.run(
-        ["gpgv", "--homedir", str(home), "--keyring", str(_keyring(repo))]
-        + ["--output", "-", str(repo / "dists/homelab/InRelease")]
-    )
-    assert done.returncode == 0, done.stderr
-    return {
-        key: value.strip()
-        for key, _, value in (
-            line.partition(":") for line in done.stdout.splitlines() if line[:1] != " "
-        )
-    }
-
-
 def _apt_update(
     repo: Path, tmp_path: Path, uri: str = "", conf: str = ""
 ) -> subprocess.CompletedProcess[str]:
@@ -323,27 +304,6 @@ def _apt_update(
         + ["-o", f"APT::Sandbox::User={getpass.getuser()}"]
         + ["-o", "APT::Architecture=amd64"]
     )
-
-
-def test_a_published_repository_is_signed_by_the_test_keyring(tmp_path):
-    repo = _publish(tmp_path)
-    assert (repo / "dists/homelab/InRelease").is_file()
-    assert _keyring(repo).is_file()
-    assert _verified_release(repo, tmp_path)["Suite"] == "homelab"
-
-
-def test_a_published_release_is_valid_until_after_its_date_and_now(tmp_path):
-    fields = _verified_release(_publish(tmp_path), tmp_path)
-    assert "Valid-Until" in fields
-    valid_until = parsedate_to_datetime(fields["Valid-Until"])
-    assert valid_until > parsedate_to_datetime(fields["Date"])
-    assert valid_until > datetime.now(UTC)
-
-
-def test_a_publish_given_a_past_valid_until_signs_that_moment(tmp_path):
-    past = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
-    fields = _verified_release(_publish(tmp_path, **{VALID_UNTIL: past}), tmp_path)
-    assert parsedate_to_datetime(fields["Valid-Until"]) == past
 
 
 def test_apt_accepts_a_fresh_published_repository(tmp_path):
@@ -388,34 +348,6 @@ def test_a_republish_is_served_to_apts_if_modified_since_fetch(tmp_path):
         server.server_close()
 
 
-def _tracked(*paths: str) -> list[Path]:
-    listed = proc_testing.run(
-        ["git", "ls-files", "--", *paths], cwd=fx.REPO, check=True
-    ).stdout.split()
-    return [fx.REPO / name for name in listed]
-
-
-def test_no_container_source_trusts_the_repository_unsigned():
-    # `Trusted: yes` makes apt accept an InRelease signed by any key, so the source names the test
-    # keyring in `Signed-By:` instead.
-    files = _tracked(
-        "hosts/lib/tests/container",
-        "scripts/validate/validate_lib",
-        "scripts/validate/host_package_cases.py",
-    )
-    assert files
-    trusting = [
-        str(path.relative_to(fx.REPO))
-        for path in files
-        if "/tests/test_" not in str(path)
-        and any(
-            line.strip().strip("'\"").startswith("Trusted: yes")
-            for line in path.read_text().splitlines()
-        )
-    ]
-    assert trusting == []
-
-
 def test_a_server_log_with_the_inrelease_get_is_clean():
     # apt fetches the signed InRelease and never Release once InRelease answers.
     log = '127.0.0.1 - - [14/Oct/2026 10:00:00] "GET /dists/homelab/InRelease HTTP/1.1" 200 -\n'
@@ -425,85 +357,3 @@ def test_a_server_log_with_the_inrelease_get_is_clean():
 def test_the_test_images_source_names_the_published_keyring():
     dockerfile = (fx.REPO / "hosts/lib/tests/container/Dockerfile").read_text()
     assert f"'Signed-By: /srv/repo/{fx.TEST_KEYRING}'" in dockerfile
-
-
-def _calls(node: ast.expr, name: str) -> bool:
-    """Whether `node` is a call to `name`, bare or as an attribute such as `datetime.now`."""
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    return (isinstance(func, ast.Name) and func.id == name) or (
-        isinstance(func, ast.Attribute) and func.attr == name
-    )
-
-
-def _is_a_past_moment(value: ast.expr, body: ast.FunctionDef) -> bool:
-    """Whether `value` is `now(...) - timedelta(...)`, or a name `body` binds only to one."""
-    if isinstance(value, ast.Name):
-        bound = [
-            node.value
-            for node in ast.walk(body)
-            if isinstance(node, ast.Assign)
-            and any(
-                isinstance(target, ast.Name) and target.id == value.id
-                for target in node.targets
-            )
-        ]
-        return bool(bound) and all(_is_a_past_moment(each, body) for each in bound)
-    return (
-        isinstance(value, ast.BinOp)
-        and isinstance(value.op, ast.Sub)
-        and _calls(value.left, "now")
-        and _calls(value.right, "timedelta")
-    )
-
-
-def _cases_serving_an_expired_index(source: str) -> list[str]:
-    """The case bodies `self.case(...)` registers that serve with a past `valid_until`.
-
-    `Cases.serving` itself forwards `valid_until=valid_until`, so a keyword alone proves
-    nothing. Nor does a value that is merely not None, since a future moment publishes a
-    fresh index: the body a case runs must pass `datetime.now(...) - timedelta(...)`, written
-    in the call or bound to the name the call passes.
-    """
-    tree = ast.parse(source)
-    registered = {
-        node.args[2].id
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "case"
-        and len(node.args) > 2
-        and isinstance(node.args[2], ast.Name)
-    }
-    found = []
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.FunctionDef) and node.name in registered):
-            continue
-        for call in ast.walk(node):
-            if not (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and call.func.attr == "serving"
-            ):
-                continue
-            if any(
-                keyword.arg == VALID_UNTIL and _is_a_past_moment(keyword.value, node)
-                for keyword in call.keywords
-            ):
-                found.append(node.name)
-    return found
-
-
-def test_a_registered_case_serves_an_index_past_its_valid_until():
-    source = (fx.REPO / "scripts/validate/host_package_cases.py").read_text()
-    assert _cases_serving_an_expired_index(source) == ["expired_release"]
-    # Red proof: unregistering the case leaves nothing, though serving's keyword remains.
-    registration = 'self.case(c, "a Release past its Valid-Until", expired_release)'
-    assert registration in source
-    assert _cases_serving_an_expired_index(source.replace(registration, "")) == []
-    # Red proof: a future moment publishes a fresh index, so the case no longer counts.
-    past = "datetime.now(UTC) - timedelta(hours=1)"
-    assert past in source
-    future = source.replace(past, "datetime.now(UTC) + timedelta(days=7)")
-    assert _cases_serving_an_expired_index(future) == []

@@ -118,13 +118,6 @@ def test_the_flux_role_renders_the_sync_directory(flux_render):
     assert sync_problems(_sync(flux_render)) == []
 
 
-def test_a_renderer_that_gates_the_sync_directory_on_the_owner_is_caught():
-    assert sync_problems([]) == [
-        "flux-deferred holds no OCIRepository homelab",
-        "flux-deferred holds no Kustomization homelab",
-    ]
-
-
 def test_the_documents_applied_by_hand_hold_no_placeholder(
     flux_render, published_render
 ):

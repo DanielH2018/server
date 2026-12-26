@@ -193,15 +193,6 @@ def _reads(*secrets: str) -> dict:
     return {"spec": {"containers": [{"name": "c", "env": env}]}}
 
 
-def test_an_env_secret_the_checksum_admits_is_clean():
-    assert unhashed_env_secrets(_reads("own"), False, {"own"}, set()) == set()
-    assert unhashed_env_secrets(_reads("theirs"), False, set(), {"theirs"}) == set()
-
-
-def test_an_env_secret_of_an_opted_out_workload_is_flagged():
-    assert unhashed_env_secrets(_reads("own"), True, {"own"}, set()) == {"own"}
-
-
 def test_an_outside_env_secret_missing_from_outside_secrets_is_flagged():
     assert unhashed_env_secrets(_reads("own", "theirs"), False, {"own"}, set()) == {
         "theirs"

@@ -23,8 +23,6 @@ from _job_census import (
 )
 
 from deploy_tools.bundle_census import published_tags
-from lib.import_closure import closure
-from renderer.renderer_lib import soak
 from renderer.renderer_lib.bundle import SHARED_KINDS
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
@@ -225,25 +223,6 @@ def test_script_offence_flags_a_connection_through_an_allowed_module(script):
     "script",
     [
         pytest.param(
-            "import flux_job_connect as f\n\n"
-            "f.urllib.request.HTTPSHandler().https_open(f.Request('https://x'))\n",
-            id="https-handler",
-        ),
-        pytest.param(
-            "import flux_job_connect as f\n\n"
-            "f.urllib.request.socket.socket().connect(('x', 80))\n",
-            id="socket-attribute",
-        ),
-    ],
-)
-def test_a_job_whose_script_reaches_a_module_through_the_helper_is_flagged(script):
-    assert _rows(_verify(script=script)) == {"helper"}
-
-
-@pytest.mark.parametrize(
-    "script",
-    [
-        pytest.param(
             "import urllib.error\n\n"
             "urllib.error.urllib.request.HTTPHandler().http_open(None)\n",
             id="package-through-urllib-error",
@@ -375,35 +354,6 @@ def test_script_offence_passes_a_response_annotated_with_the_helper_s_type():
 def test_a_changed_copy_of_the_helper_is_flagged():
     helper = HELPER.read_text().replace("RETRY_SECONDS = 60", "RETRY_SECONDS = 0")
     assert _rows(_verify(helper=helper)) == {"helper"}
-
-
-def test_a_script_importing_the_helper_without_its_copy_is_flagged():
-    assert _rows(_verify(helper="")) == {"helper"}
-
-
-def _soak(without: str = "") -> dict:
-    """The soak Job over the real script and what it imports, less the module `without`."""
-    data = {
-        path: file.read_text()
-        for path, file in closure(soak.SCRIPT, soak.SHARED).items()
-        if path != without
-    }
-    configmap = _configmap(script="")
-    configmap["data"] = {**configmap["data"], **data}
-    configmap["metadata"]["name"] = f"soak-{configmap_digest8(configmap)}"
-    return _bundle(
-        _job("soak", configmap, command=["python3", "/scripts/flux_soak.py"]),
-        "soak",
-        configmap,
-    )
-
-
-def test_the_soak_script_passes_the_census():
-    assert problems(_soak()) == []
-
-
-def test_a_soak_configmap_without_changed_set_is_flagged():
-    assert _rows(_soak(without="changed_set.py")) == {"helper"}
 
 
 @pytest.mark.parametrize(

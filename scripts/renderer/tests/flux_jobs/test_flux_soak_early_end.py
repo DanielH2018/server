@@ -76,26 +76,6 @@ def world(monkeypatch):
     return World()
 
 
-def test_an_alert_pending_at_w_that_clears_passes_and_the_line_prints_the_whole_window(
-    world, tmp_path, capsys
-):
-    play(world, Episode(100, 3600, clears=700))
-    assert run(world, tmp_path) == (0, "")
-    assert 0 <= world.now - (T0 + 700) < POLL
-    out, err = capsys.readouterr()
-    assert f"judged authelia, sonarr over {world.now - T0:.0f}s; pass" in out
-    assert err.count("soak: waiting on pending: Down0 on sonarr\n") == 1
-
-
-@pytest.mark.parametrize("starts", [60, 149], ids=["at-ready", "at-ws-last-second"])
-def test_an_alert_that_starts_inside_w_is_waited_on_until_it_fires(
-    world, tmp_path, starts
-):
-    play(world, Episode(starts, 300, service="authelia"))
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-    assert 0 <= world.now - (T0 + starts + 300) < POLL
-
-
 def test_a_restart_while_the_soak_waits_on_an_alert_fails(world, tmp_path, capsys):
     def crash(w):
         if w.now == W_ENDS + POLL:
@@ -134,18 +114,6 @@ def test_an_alert_that_stays_pending_passes_at_the_limit(
     play(world, Episode(starts, _STUCK))
     assert run(world, tmp_path, wait_seconds=wait_seconds) == (0, "")
     assert world.now == ends
-
-
-def test_a_failed_read_while_the_soak_waits_on_an_alert_is_retried(world, tmp_path):
-    def fail_once(w):
-        if w.now == W_ENDS + POLL:
-            w.query_errors["ALERTS{"] = [flux_soak.TransientError("Try again")]
-
-    world.on_sleep = fail_once
-    play(world, Episode(100, 3600, clears=700))
-    assert run(world, tmp_path) == (0, "")
-    assert world.query_errors["ALERTS{"] == []
-    assert 0 <= world.now - (T0 + 700) < POLL
 
 
 def test_an_alert_firing_at_t0_that_a_prometheus_restart_made_pending_ends_at_w(

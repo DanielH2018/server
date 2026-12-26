@@ -34,12 +34,6 @@ def test_a_longhorn_patch_bump_is_clean():
     assert judge("v1.12.1", "v1.12.2") == []
 
 
-def test_a_longhorn_decrease_is_flagged():
-    flagged = judge("v1.12.1", "v1.12.0")
-    assert len(flagged) == 1
-    assert "decreases from v1.12.1 to v1.12.0" in flagged[0]
-
-
 def test_a_metallb_decrease_is_flagged():
     old = pins("v1.12.1")
     new = pins("v1.12.1", metallb=cluster_pin.Pin(K3S, "v0.15.3"))

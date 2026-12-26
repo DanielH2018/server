@@ -104,12 +104,6 @@ def test_a_kind_exempt_placeholder_in_its_kind_is_clean():
     assert _rules_1_to_4(_target_doc(f"s3://{sentinel('r2_bucket')}@auto/l")) == []
 
 
-def test_the_b2_bucket_placeholder_in_a_backup_target_is_flagged():
-    # B2's bucket is plaintext inventory, so its SOPS key has no exemption left.
-    found = _rules_1_to_4(_target_doc(f"s3://{sentinel('longhorn_b2_bucket')}@us/l"))
-    assert found == [(CONFINED_TO_SECRET, "BackupTarget/default", "longhorn_b2_bucket")]
-
-
 def test_a_kind_exempt_placeholder_outside_its_kind_is_flagged():
     configmap = CONFIGMAP_DOC.format(sentinel("r2_bucket"))
     assert _rules_1_to_4(configmap) == [

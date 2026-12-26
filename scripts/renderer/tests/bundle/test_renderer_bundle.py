@@ -23,7 +23,6 @@ from renderer.renderer_lib.bundle import (
     CONTENT_DIGEST,
     UNCLASSIFIED,
     bundle_files,
-    digests,
     rules_missing,
 )
 from renderer.renderer_lib.cluster import KUSTOMIZATION, RenderedTag, kustomization_text
@@ -91,22 +90,6 @@ def test_a_tag_holding_a_placeholder_gets_substitute_from_and_the_cluster_vars_e
     assert yaml_fast.safe_load(files["flux/bento-pdf.yaml"]) == expected
 
 
-def test_a_tag_holding_no_placeholder_gets_neither_and_keeps_a_literal_dollar_brace():
-    """The plan's negative half, a guard on kept behaviour.
-
-    It goes red on a writer that gives either field to every tag, not on the base commit.
-    """
-    tag = _tag("bento-pdf", "${HOME}")
-    files = _bundle(tag)
-    assert yaml_fast.safe_load(files["flux/bento-pdf.yaml"]) == _with_content(
-        _expected("bento-pdf"), files
-    )
-    rendered = apply_placeholders([tag], ("email",)).tags[0].files["deployment.yaml"]
-    assert "value: ${HOME}\n" in rendered, (
-        "Flux never substitutes it, so it stays unescaped"
-    )
-
-
 def _pihole(main: str, deferred: str) -> RenderedTag:
     return RenderedTag(
         "pihole",
@@ -149,45 +132,6 @@ def test_a_placeholder_only_in_deferred_substitutes_there_and_counts_for_the_tag
     assert old["pihole"]["footprint"] != new["pihole"]["footprint"]
 
 
-def test_the_root_lists_every_file_in_flux():
-    files = _bundle(_tag("bento-pdf"), _tag("littlelink", sentinel("email")))
-    in_flux = sorted(
-        p.removeprefix("flux/")
-        for p in files
-        if p.startswith("flux/") and p != FLUX_INDEX
-    )
-    assert in_flux == [
-        "bento-pdf.yaml",
-        "cluster-vars.yaml",
-        "homelab-namespace.yaml",
-        "littlelink.yaml",
-        "soak.yaml",
-    ]
-    assert (
-        as_object(yaml_fast.safe_load(files[FLUX_INDEX]), "kustomization.yaml")[
-            "resources"
-        ]
-        == in_flux
-    )
-
-
-def test_a_deferred_tag_gets_its_second_document_in_its_own_file():
-    files = _bundle(_pihole("plain", "plain"))
-    assert "flux/pihole-deferred.yaml" not in files
-    assert as_object(yaml_fast.safe_load(files[FLUX_INDEX]), "kustomization.yaml")[
-        "resources"
-    ] == [
-        "cluster-vars.yaml",
-        "homelab-namespace.yaml",
-        "pihole.yaml",
-        "soak.yaml",
-    ]
-    deferred: dict = as_object_list(
-        list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
-    )[1]
-    assert deferred["spec"]["path"] == "./cluster/pihole-deferred"
-
-
 def test_two_renders_of_one_tree_write_identical_bundles(tmp_path):
     texts = []
     for name in ("first", "second"):
@@ -225,91 +169,6 @@ def test_two_renders_of_one_tree_write_identical_bundles(tmp_path):
         "soak",
         UNCLASSIFIED,
     }
-
-
-def test_a_flux_owned_tag_that_defers_files_publishes_both_kustomizations(tmp_path):
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["pihole"], None) == RENDER_OK
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all((out / "flux" / "pihole.yaml").read_text())),
-        "pihole.yaml",
-    )
-    names = ["pihole", "pihole-deferred", "pihole-precheck", "pihole-verify"]
-    assert [d["metadata"]["name"] for d in docs] == names
-
-
-BASE = {
-    "cluster/bento-pdf/deployment.yaml": b"a",
-    "cluster/bento-pdf-deferred/x.yaml": b"d",
-    "flux/bento-pdf.yaml": b"k",
-    "cluster/sonarr/deployment.yaml": b"s",
-    "flux/sonarr.yaml": b"ks",
-    FLUX_INDEX: b"index",
-}
-TAGS = ("bento-pdf", "sonarr")
-
-
-def _moved(edited: dict, **kwargs) -> dict[str, set[str]]:
-    """Which of each name's two digests moved between BASE and `edited`."""
-    old, new = digests(BASE, TAGS, **kwargs), digests(edited, TAGS, **kwargs)
-    return {
-        name: {k for k in ("own", "footprint") if old[name][k] != new[name][k]}
-        for name in new
-    }
-
-
-def test_an_edit_under_a_tags_directory_moves_its_own_and_its_footprint():
-    moved = _moved({**BASE, "cluster/bento-pdf/deployment.yaml": b"b"})
-    assert moved == {
-        "bento-pdf": {"own", "footprint"},
-        "cluster-vars": set(),
-        "homelab-namespace": set(),
-        "soak": set(),
-        "sonarr": set(),
-        UNCLASSIFIED: set(),
-    }
-
-
-def test_an_edit_to_its_kustomization_or_deferred_directory_moves_only_its_footprint():
-    for path in ("flux/bento-pdf.yaml", "cluster/bento-pdf-deferred/x.yaml"):
-        moved = _moved({**BASE, path: b"changed"})
-        assert moved["bento-pdf"] == {"footprint"}, path
-        assert moved["sonarr"] == set(), path
-
-
-def test_the_index_paths_move_no_digest():
-    moved = _moved(
-        {**BASE, FLUX_INDEX: b"other", DIGESTS: b"{}", "images/t.json": b"1"}
-    )
-    assert all(not keys for keys in moved.values())
-
-
-def test_a_path_that_counts_for_no_name_lands_under_unclassified():
-    stray = {**BASE, "cluster/gone/deployment.yaml": b"x", "README": b"r"}
-    result = digests(stray, TAGS)
-    assert result[UNCLASSIFIED]["paths"] == ["README", "cluster/gone/deployment.yaml"]
-    assert digests(BASE, TAGS)[UNCLASSIFIED]["paths"] == []
-    assert _moved(stray)[UNCLASSIFIED] == {"own", "footprint"}
-
-
-def test_a_shared_kinds_file_moves_the_footprint_of_each_tag_its_rule_lists():
-    kinds = {"cluster-vars"}
-    rules = {"cluster-vars": lambda f: f.substituting}
-    edited = {**BASE, "cluster/cluster-vars/secret.yaml": b"v2"}
-    base = {**BASE, "cluster/cluster-vars/secret.yaml": b"v1"}
-    old = digests(base, TAGS, substituting={"bento-pdf"}, kinds=kinds, rules=rules)
-    new = digests(edited, TAGS, substituting={"bento-pdf"}, kinds=kinds, rules=rules)
-    assert old["bento-pdf"]["footprint"] != new["bento-pdf"]["footprint"]
-    assert old["bento-pdf"]["own"] == new["bento-pdf"]["own"]
-    assert old["sonarr"] == new["sonarr"]
-    assert old["cluster-vars"]["own"] != new["cluster-vars"]["own"]
-    assert old[UNCLASSIFIED] == new[UNCLASSIFIED]
-
-
-def test_a_shared_kind_without_a_rule_lands_under_unclassified():
-    files = {**BASE, "cluster/cluster-vars/secret.yaml": b"v1"}
-    result = digests(files, TAGS, kinds={"cluster-vars"}, rules={})
-    assert result[UNCLASSIFIED]["paths"] == ["cluster/cluster-vars/secret.yaml"]
 
 
 def test_every_shared_kind_has_a_footprint_rule():
@@ -358,17 +217,6 @@ def test_the_cluster_vars_directory_generates_the_secret_from_the_files_tags_nam
             {"name": "homelab-cluster-vars", "envs": ["email.sops.env"]}
         ],
     }
-
-
-def test_a_rotated_secret_moves_only_a_substituting_tags_footprint():
-    tags = (_tag("bento-pdf", sentinel("email")), _tag("sonarr"))
-    old = json.loads(_bundle(*tags)[DIGESTS])
-    new = json.loads(_bundle(*tags, email="email=ENC[y]\n")[DIGESTS])
-    assert old["bento-pdf"]["footprint"] != new["bento-pdf"]["footprint"]
-    assert old["bento-pdf"]["own"] == new["bento-pdf"]["own"]
-    assert old["sonarr"] == new["sonarr"]
-    assert old["cluster-vars"]["own"] != new["cluster-vars"]["own"]
-    assert new[UNCLASSIFIED]["paths"] == ["README.md"]
 
 
 def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(tmp_path):

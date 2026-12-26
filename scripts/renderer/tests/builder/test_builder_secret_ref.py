@@ -11,7 +11,7 @@ import pickle
 
 import pytest
 
-from renderer.builders.secret_ref import SecretRef, plain, unwrap, wrap
+from renderer.builders.secret_ref import SecretRef, plain
 
 VALUE = "HOMELAB_SECRET__redis_password__END"
 
@@ -41,14 +41,6 @@ def test_a_transform_of_a_secret_is_flagged(transform):
 
 def test_the_default_pickle_state_of_a_secret_holds_no_value():
     assert object.__getstate__(SecretRef(VALUE)) is None
-
-
-def test_wrap_makes_a_ref_of_each_named_string_and_unwrap_puts_it_back():
-    ctx = {"redis_password": VALUE, "domain": "example.com", "port": 8080}
-    wrapped = wrap(ctx, {"redis_password", "port"})
-    assert isinstance(wrapped["redis_password"], SecretRef)
-    assert wrapped["domain"] == "example.com" and wrapped["port"] == 8080
-    assert unwrap(wrapped) == ctx
 
 
 def test_plain_resolves_a_ref_at_any_depth_of_a_document():

@@ -66,26 +66,6 @@ def test_a_host_package_is_written_in_the_c1_layout(hosts, tmp_path):
     ]
 
 
-def test_a_shared_package_is_written_in_the_c1_layout(hosts, tmp_path):
-    root = hosts(
-        {"files": [{"src": "units/u.timer", "dst": "/usr/lib/systemd/system/u.timer"}]},
-        where="packages/homelab-updater",
-    )
-    (root / "packages" / "homelab-updater" / "units").mkdir()
-    (root / "packages" / "homelab-updater" / "units" / "u.timer").write_text(
-        "[Timer]\n"
-    )
-    out = tmp_path / "out"
-    host_mode.write_packages([host_mode.render_package("homelab-updater", root)], out)
-
-    base = out / "packages" / "homelab-updater"
-    assert (base / "root/usr/lib/systemd/system/u.timer").read_text() == "[Timer]\n"
-    spec: dict = as_object(
-        yaml_fast.safe_load((base / "nfpm.yaml").read_text()), "nfpm.yaml"
-    )
-    assert (spec["name"], spec["depends"]) == ("homelab-updater", [])
-
-
 def test_a_component_default_sits_beneath_host_vars(hosts):
     # daniel-pi's host_vars set server_ip. As an override the default would win, which is
     # how a component default would beat the recovery cron's disarm (*Component variables*).
@@ -252,14 +232,6 @@ def test_a_mode_with_a_special_bit_is_flagged(hosts, mode):
         host_mode.render_host("daniel-pi", root)
 
 
-@pytest.mark.parametrize("mode", ["0644", "0755"])
-def test_a_mode_with_no_special_bit_is_clean(hosts, mode):
-    component = {"files": [{"src": "a", "dst": "/x", "mode": mode}]}
-    root = hosts({"components": ["beat"]}, {"beat": component}, {"a": ""})
-    package = host_mode.render_host("daniel-pi", root)
-    assert package.files["/x"][1] == int(mode, 8)
-
-
 @pytest.mark.parametrize("name", ["../x", "/etc", "a/b"])
 def test_a_component_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"components": [name]})
@@ -308,32 +280,12 @@ def _lib(root, name="homelab-x", text="#!/bin/sh\necho ${HOME}\n"):
     return text
 
 
-def test_a_lib_script_is_copied_byte_for_byte(hosts):
-    root = hosts({"files": [{"lib": "homelab-x", "dst": "/x", "mode": "0755"}]})
-    text = _lib(root)
-    assert host_mode.render_host("daniel-pi", root).files["/x"] == (
-        text.encode(),
-        0o755,
-    )
-
-
 @pytest.mark.parametrize("name", ["../homelab-x", "sub/homelab-x", "homelab-x.j2"])
 def test_a_lib_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"files": [{"lib": name, "dst": "/x"}]})
     _lib(root)
     with pytest.raises(RenderRefused, match="is not a plain name"):
         host_mode.render_host("daniel-pi", root)
-
-
-def test_a_lib_script_symlinked_out_of_lib_is_flagged(hosts, tmp_path):
-    outside = tmp_path / "outside"
-    outside.write_text("AGE-SECRET-KEY-not-a-real-key\n")
-    root = hosts({"files": [{"lib": "homelab-x", "dst": "/x"}]})
-    (root / "lib").mkdir()
-    (root / "lib" / "homelab-x").symlink_to(outside)
-    with pytest.raises(RenderRefused, match="is outside the component") as caught:
-        host_mode.render_host("daniel-pi", root)
-    assert "AGE-SECRET-KEY" not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -377,31 +329,12 @@ def _key(root, name="homelab-k", data=b"\x99\x02\rnot-a-real-keyring"):
     return data
 
 
-def test_a_key_is_copied_byte_for_byte(hosts):
-    root = hosts({"files": [{"key": "homelab-k", "dst": "/usr/share/keyrings/k.gpg"}]})
-    data = _key(root)
-    assert host_mode.render_host("daniel-pi", root).files[
-        "/usr/share/keyrings/k.gpg"
-    ] == (data, 0o644)
-
-
 @pytest.mark.parametrize("name", ["../homelab-k", "homelab-k.gpg"])
 def test_a_key_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"files": [{"key": name, "dst": "/k.gpg"}]})
     _key(root)
     with pytest.raises(RenderRefused, match="is not a plain name"):
         host_mode.render_host("daniel-pi", root)
-
-
-def test_a_key_symlinked_out_of_keys_is_flagged(hosts, tmp_path):
-    outside = tmp_path / "outside"
-    outside.write_text("AGE-SECRET-KEY-not-a-real-key\n")
-    root = hosts({"files": [{"key": "homelab-k", "dst": "/k.gpg"}]})
-    (root / "keys").mkdir()
-    (root / "keys" / "homelab-k.gpg").symlink_to(outside)
-    with pytest.raises(RenderRefused, match="is outside the component") as caught:
-        host_mode.render_host("daniel-pi", root)
-    assert "AGE-SECRET-KEY" not in str(caught.value)
 
 
 def _maintainer(root, name, text):

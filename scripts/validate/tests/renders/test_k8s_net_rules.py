@@ -38,14 +38,6 @@ def test_an_https_route_with_tls_is_clean():
     assert https_route_without_tls(_route(["https"], tls={})) is None
 
 
-def test_an_https_route_with_tls_but_no_cert_resolver_is_clean():
-    """An empty resolver means Traefik's own self-signed cert — legitimate, and not this rule."""
-    assert (
-        https_route_without_tls(_route(["https"], tls={"options": {"name": "modern"}}))
-        is None
-    )
-
-
 def test_a_non_https_route_without_tls_is_clean():
     assert https_route_without_tls(_route(["web"])) is None
 

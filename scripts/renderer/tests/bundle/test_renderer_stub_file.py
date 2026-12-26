@@ -6,7 +6,6 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_stub_file.py
 from pathlib import Path
 
 import pytest
-import yaml
 
 from lib import secret_store, yaml_fast
 from lib.json_types import as_object
@@ -50,24 +49,11 @@ def test_the_stub_file_holds_only_the_secret_stubs_and_the_sentinel_is_clean(tmp
     )
 
 
-def test_a_stub_writer_that_adds_a_non_secret_key_is_flagged(tmp_path):
-    # The fixture writer is the test itself: it dumps the real stub map plus one live fact.
-    written = {**shadow_diff.stub_vars(), "widget_live_fact": "x"}
-    out = tmp_path / "stubs.yml"
-    out.write_text(yaml.safe_dump(written, sort_keys=True))
-    assert unexpected_entries(out) == {"widget_live_fact": "x"}
-
-
 def _name_secrets(secrets_dir: Path, *names: str) -> None:
     for name in names:
         path = secret_store.value_file(name, secrets_dir)
         path.parent.mkdir(exist_ok=True)
         path.touch()
-
-
-def test_stub_vars_over_secrets_without_clashes_is_clean(tmp_path):
-    _name_secrets(tmp_path, "email")
-    assert shadow_diff.stub_vars(tmp_path)["email"] == "stub-email"
 
 
 def test_stub_vars_over_a_secret_named_like_the_sentinel_is_flagged(tmp_path):

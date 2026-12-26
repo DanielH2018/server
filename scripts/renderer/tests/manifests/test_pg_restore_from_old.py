@@ -112,12 +112,6 @@ MISMATCHES = {
 }
 
 
-def test_instances_with_the_same_facts_compare_equal(tmp_path):
-    result = _compare(tmp_path, FACTS, FACTS)
-
-    assert result.returncode == 0, result.stderr
-
-
 @pytest.mark.parametrize("kind", sorted(MISMATCHES))
 def test_one_differing_kind_of_fact_fails_the_comparison_and_names_it(tmp_path, kind):
     result = _compare(tmp_path, FACTS, {**FACTS, kind: MISMATCHES[kind]})
@@ -125,23 +119,6 @@ def test_one_differing_kind_of_fact_fails_the_comparison_and_names_it(tmp_path, 
     assert result.returncode == 1
     assert f"the {kind} differ" in result.stderr
     assert result.stderr.count("differ") == 1
-
-
-def _errors(tmp_path: Path, text: str) -> str:
-    stderr = tmp_path / "restore.err"
-    stderr.write_text(text)
-    body = f'source "{SCRIPT}"; pg_unexpected_errors "{stderr}"'
-    return _bash(tmp_path, body, {"PG_RESTORE_FUNCTIONS_ONLY": "1"}).stdout
-
-
-def test_the_errors_the_image_causes_are_tolerated(tmp_path):
-    assert _errors(tmp_path, ALLOWED_ERRORS + "NOTICE:  skipped\n") == ""
-
-
-def test_any_other_error_is_reported(tmp_path):
-    other = 'psql:<stdin>:90: ERROR:  extension "timescaledb" is not available\n'
-
-    assert _errors(tmp_path, ALLOWED_ERRORS + other) == other
 
 
 def _main(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:

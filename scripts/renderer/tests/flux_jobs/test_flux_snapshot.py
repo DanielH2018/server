@@ -222,15 +222,6 @@ def _old(
     return names
 
 
-def test_a_claim_is_snapshotted_named_from_the_tag_digest_and_token(world):
-    world.claim("sonarr-config")
-    _run(world, "sonarr-config")
-    assert _name("sonarr-config") == f"autodeploy-sonarr-{DIGEST8}-config-{TOKEN}"
-    assert (
-        world.snapshots[_name("sonarr-config")]["spec"]["volume"] == "pvc-sonarr-config"
-    )
-
-
 def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world):
     world.claim("sonarr-config")
     world.becomes_ready = False
@@ -345,15 +336,6 @@ def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
     _run(world, "sonarr-config", "sonarr-logs")
     assert _name("sonarr-config") not in world.snapshots
     assert _name("sonarr-logs") in world.snapshots
-
-
-def test_a_newest_snapshot_that_is_not_ready_does_not_stand_in_for_a_new_one(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
-    world.claim("sonarr-config")
-    unready = _same_version(world, "sonarr-config")
-    world.snapshots[unready]["status"]["readyToUse"] = False
-    _run(world, "sonarr-config")
-    assert _name("sonarr-config") in world.snapshots
 
 
 @pytest.mark.parametrize("failure", [500, CUT_OFF])

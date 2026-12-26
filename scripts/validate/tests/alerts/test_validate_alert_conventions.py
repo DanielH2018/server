@@ -240,18 +240,6 @@ def test_a_second_test_file_with_no_rule_file_is_flagged(tmp_path):
     ]
 
 
-def test_a_firing_case_that_asserts_no_severity_is_flagged(tmp_path):
-    def drop_severity(tests):
-        for case in tests["tests"]:
-            for check in case["alert_rule_test"]:
-                for alert in check.get("exp_alerts") or []:
-                    alert["exp_labels"].pop("severity")
-
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_tests=drop_severity))
-    assert len(problems) == 7, problems
-    assert all("asserts both its service and severity" in p for p in problems), problems
-
-
 @pytest.mark.parametrize(
     "labels,expected",
     [

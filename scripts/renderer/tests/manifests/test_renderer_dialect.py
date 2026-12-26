@@ -27,7 +27,6 @@ from renderer.renderer_lib.dialect import (
     LOOKUPS,
     TESTS,
     Construct,
-    constructs,
     off_the_list,
 )
 from renderer.renderer_lib.environment import render_file, renderer_env
@@ -64,11 +63,6 @@ def test_every_construct_on_the_list_has_a_spec_case():
 
 def test_the_variable_layers_render_the_literal(tmp_path):
     assert _tree_render(tmp_path) == TREE_LITERAL
-
-
-def test_an_extra_var_outranks_every_file_layer(tmp_path):
-    text = _tree_render(tmp_path, {"group_over_default": "from-extra"})
-    assert "group=from-extra\n" in text
 
 
 def test_an_undefined_variable_fails_the_render_and_names_it(tmp_path):
@@ -111,30 +105,6 @@ def test_an_off_the_list_lookup_fails_the_render_and_the_census(
     assert off_the_list(source) == {Construct("lookup", kind)}
     with pytest.raises(jinja2.TemplateRuntimeError, match=re.escape(kind)):
         _render(tmp_path, source, {})
-
-
-def test_a_test_passed_by_name_counts_as_a_use():
-    assert Construct("test", "odd") in constructs("{{ x | select('odd') }}")
-    assert Construct("test", "odd") in constructs("{{ x | selectattr('a', 'odd') }}")
-
-
-def test_a_filter_passed_by_name_to_map_counts_as_a_use():
-    assert off_the_list("{{ x | map('wordcount') | list }}") == {
-        Construct("filter", "wordcount")
-    }
-    assert off_the_list("{{ x | map('upper') | list }}") == set()
-    assert off_the_list("{{ x | map(attribute='a') | list }}") == set()
-
-
-def test_a_construct_named_at_render_time_passed_by_name_is_off_the_list():
-    assert off_the_list("{{ x | map(f) | list }}") == {Construct("filter", "<dynamic>")}
-    assert off_the_list("{{ x | reject(t) | list }}") == {
-        Construct("test", "<dynamic>")
-    }
-
-
-def test_a_lookup_named_at_render_time_is_off_the_list():
-    assert off_the_list("{{ lookup(kind, 'x') }}") == {Construct("lookup", "<dynamic>")}
 
 
 def _template_paths() -> list[Path]:

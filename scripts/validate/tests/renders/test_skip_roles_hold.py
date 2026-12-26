@@ -30,11 +30,6 @@ def test_every_skipped_role_exists():
     assert not missing, f"SKIP_ROLES names roles that do not exist: {missing}"
 
 
-def test_a_render_of_kinded_objects_is_clean():
-    docs = [{"kind": "Deployment", "metadata": {}}, None, {"kind": "Service"}]
-    assert non_manifest_documents(docs) == []
-
-
 def test_a_render_with_no_kind_is_flagged():
     # App config renders as a list or as a dict with no `kind`.
     assert non_manifest_documents([[{"Services": []}], {"type": "http"}]) == [

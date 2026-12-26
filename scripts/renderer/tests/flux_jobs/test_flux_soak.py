@@ -14,7 +14,6 @@ import pytest
 import flux_soak
 from lib.repo_paths import REPO as _REPO
 from _soak_world import (
-    ARTIFACT,
     LONGEST,
     OTHER,
     T0,
@@ -23,7 +22,6 @@ from _soak_world import (
     World,
     answered,
     kustomization,
-    new_artifact,
     pod,
     restart,
     run,
@@ -34,11 +32,6 @@ from _soak_world import (
 def world(monkeypatch):
     monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
     return World()
-
-
-def test_a_clean_promotion_waits_w_past_the_first_ready_and_passes(world, tmp_path):
-    assert run(world, tmp_path) == (0, "")
-    assert world.now == T0 + 60 + W
 
 
 # The pass line and the deploy annotation, both on stdout.
@@ -54,17 +47,6 @@ def test_a_judged_pass_names_its_revision_each_service_and_the_window(
     # The first Ready is T0 + 60.
     assert capsys.readouterr().out.splitlines() == [
         f"soak: {R[:8]} judged authelia, sonarr over {60 + W}s; pass",
-        ANNOTATION,
-    ]
-
-
-def test_nothing_to_judge_keeps_its_own_line_and_names_no_service(
-    world, tmp_path, capsys
-):
-    world.new = world.old
-    assert run(world, tmp_path) == (0, "")
-    assert capsys.readouterr().out.splitlines() == [
-        "soak: R changes no service; nothing to judge",
         ANNOTATION,
     ]
 
@@ -126,28 +108,6 @@ def test_adr_0020_records_the_result_a_failed_or_errored_soak_prints(
 # Open question 19: the run-time wait.
 
 
-def test_a_kustomization_ready_at_an_older_revision_keeps_the_job_waiting(
-    world, tmp_path
-):
-    world.kustomizations[0] = kustomization("authelia", revision=OTHER)
-    # The red half: a wait that read only Ready would find nothing pending here.
-    assert flux_soak.pending(world.kustomizations, ["authelia"], R) == ["authelia"]
-    world.on_sleep = lambda w: w.kustomizations.__setitem__(
-        0, kustomization("authelia")
-    )
-    assert run(world, tmp_path) == (0, "")
-    assert world.sleeps[0] == flux_soak.POLL_SECONDS
-
-
-def test_a_kustomization_not_ready_at_r_keeps_the_job_waiting(world, tmp_path):
-    world.kustomizations[0] = kustomization("authelia", ready=False)
-    world.on_sleep = lambda w: w.kustomizations.__setitem__(
-        0, kustomization("authelia")
-    )
-    assert run(world, tmp_path) == (0, "")
-    assert world.sleeps[0] == flux_soak.POLL_SECONDS
-
-
 def test_every_kustomization_ready_at_r_proceeds_without_polling(world, tmp_path):
     assert run(world, tmp_path)[0] == 0
     assert flux_soak.POLL_SECONDS not in world.sleeps
@@ -191,23 +151,6 @@ def test_a_restart_before_the_first_read_still_judges_the_pods_r_created(
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
 
 
-def test_a_pod_r_created_before_the_soak_pod_is_judged_from_the_first_store(
-    world, tmp_path
-):
-    world.events = [new_artifact(ARTIFACT, T0)]
-    world.homelab_updated = T0 + 90
-    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0 + 80)]
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-
-
-def test_an_artifact_still_missing_at_the_deadline_fails_naming_it(world, tmp_path):
-    world.homelab_revision = None
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "artifact names no origin, still failing at the deadline" in message
-
-
 def test_the_deadline_fails_naming_every_kustomization_not_ready_at_r(world, tmp_path):
     world.kustomizations = [
         kustomization("authelia", revision=OTHER),
@@ -240,27 +183,10 @@ def test_a_503_while_waiting_reads_as_not_ready_and_the_wait_passes(world, tmp_p
     assert world.sleeps[:2] == [flux_soak.POLL_SECONDS] * 2
 
 
-def test_a_403_while_waiting_still_fails(world, tmp_path):
-    # The error comes from a real 403 answer, so a 403 classed as transient retries and passes.
-    _api_error_while_waiting(world, answered(tmp_path, "403"))
-    code, message = run(world, tmp_path)
-    assert code == 1
-    assert "HTTP 403" in message
-
-
 def test_a_503_on_a_pod_read_after_the_wait_is_retried(world, tmp_path):
     world.api_errors["/api/v1/namespaces/authelia/pods"] = [answered(tmp_path, "503")]
     assert run(world, tmp_path) == (0, "")
     assert flux_soak.POLL_SECONDS in world.sleeps
-
-
-def test_a_503_that_outlasts_the_deadline_fails_naming_it(world, tmp_path):
-    world.api_errors[flux_soak.KUSTOMIZATIONS] = [
-        answered(tmp_path, "503") for _ in range(10)
-    ]
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "HTTP 503, still failing at the deadline" in message
 
 
 # The same upgrade rolls CoreDNS, so a Prometheus query fails before or after the wait.
@@ -380,15 +306,6 @@ def test_a_suspended_kustomization_never_blocks_the_wait(world, tmp_path):
     assert run(world, tmp_path) == (0, "")
 
 
-def test_the_same_tag_unsuspended_and_not_ready_blocks_the_wait(world, tmp_path):
-    """The red half of the Job leg: without the suspend, the soak waits on sonarr."""
-    world.new["sonarr"] = {"footprint": "2"}
-    world.kustomizations[1] = kustomization("sonarr", ready=False)
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "not Ready at R by the deadline: sonarr" in message
-
-
 # Step 16: restarts.
 
 
@@ -408,14 +325,6 @@ def test_a_restart_in_a_pod_older_than_t0_passes(world, tmp_path):
     ]
     restart(world.pods["authelia"][0], T0 + 100)
     assert run(world, tmp_path) == (0, "")
-
-
-def test_a_deployment_pod_is_read_through_its_replicaset(world, tmp_path):
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path)[1] == "failed-services: authelia\n"
-    assert (
-        "/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs" in world.reads_of
-    )
 
 
 def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path):

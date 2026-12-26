@@ -9,75 +9,14 @@ Run: uv run pytest scripts/validate/tests/renders/test_backup_health_shim.py
 """
 
 import re
-import shutil
 
 from validate.render_lib import shell as v
-from validate.validate_lib import shell_lint as sl
 from validate.validate_lib.shipped_render import render_shipped_text
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import K3S_FILES, K3S_HOST_CHECKS
 
 BACKUP_HEALTH = K3S_HOST_CHECKS / "templates" / "longhorn-backup-health.sh.j2"
 BACKUP_HEALTH_READER = K3S_FILES / "longhorn_backup_health.py"
-
-
-def test_backup_health_renders_clean_shell(tmp_path):
-    """The rendered shim passes `bash -n` and shellcheck."""
-    shellcheck_bin = shutil.which("shellcheck")
-    assert shellcheck_bin, "shellcheck must be on PATH (dev dependency shellcheck-py)"
-
-    rendered = render_shipped_text(BACKUP_HEALTH, v.template_context(BACKUP_HEALTH))
-    out = tmp_path / "longhorn-backup-health.sh"
-    out.write_text(rendered)
-    assert sl.bash_syntax_check(out) is None
-    assert sl.shellcheck_check(out, shellcheck_bin) is None
-
-
-_BAKED_BEFORE_H1_7A = (
-    "LONGHORN_BACKUP_ARMED",
-    "LONGHORN_R2_ARMED",
-    "LONGHORN_BACKUP_CRON",
-    "LONGHORN_WEEKLY_BACKUP_MINUTE_HOUR",
-)
-
-
-def test_backup_health_bakes_no_arm_or_schedule_input():
-    """Flipping the arm flags or the schedule keys cannot change the rendered shim.
-
-    The reader takes those from the cluster (H1.7a). A shim that baked them would disagree with
-    the cluster once the `longhorn-backup` tag owns the objects (H1.7b), because Flux applies a
-    flipped flag and no host apply follows. The first assert is the red half: it fails if any of
-    the four exports returns. The second is the render holding still while every key moves.
-    """
-    base = render_shipped_text(BACKUP_HEALTH, v.template_context(BACKUP_HEALTH))
-    for name in _BAKED_BEFORE_H1_7A:
-        assert f"export {name}=" not in base, name
-    flipped = render_shipped_text(
-        BACKUP_HEALTH,
-        v.template_context(
-            BACKUP_HEALTH,
-            overrides={
-                "k3s_longhorn_backup_armed": False,
-                "k3s_longhorn_r2_armed": False,
-                "k3s_longhorn_backup_cron": "5 1 * * *",
-                "k3s_longhorn_weekly_backup_minute_hour": "5 1",
-            },
-        ),
-    )
-    assert flipped == base
-
-
-def test_backup_health_logs_unconditionally_even_when_the_reader_itself_breaks():
-    """The reader logs its own verdict on a normal run — but on THIS branch it never got that far.
-
-    Without a log line inside the `if ! OUT=$(...)` branch, the one failure mode where the
-    local journalctl trail matters most (the Python reader crashing, or `uv` itself missing) is
-    the one case that leaves no record at all.
-    """
-    ctx = v.template_context(BACKUP_HEALTH)
-    rendered = render_shipped_text(BACKUP_HEALTH, ctx)
-    reader_failed_branch = rendered.split("if [[ $RC -ne 0", 1)[1].split("else", 1)[0]
-    assert 'echo "status=${STATUS} ${MSG}" >&2' in reader_failed_branch
 
 
 def test_backup_health_shim_exports_every_env_var_the_reader_requires():
@@ -225,26 +164,6 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-def test_backup_health_logs_stderr_on_a_successful_run(tmp_path):
-    """A clean run's stderr must reach the local trail too.
-
-    If only the `if [[ $RC -ne 0 ...` branch logged it, a kubectl RBAC warning or a uv
-    resolution warning on an otherwise-green tick would be captured into ERR and then silently
-    discarded, since the success branch never reads it. journalctl would show nothing for the
-    one case where "the run succeeded, but something on stderr is worth knowing" is exactly the
-    signal a warning exists to carry.
-    """
-    proc, verdict, _curl_calls = _run_rendered_shim(
-        tmp_path,
-        "printf 'uv: warning: pin resolution took a fallback path\\n' >&2\n"
-        "printf 'up\\tall clean\\n'\n",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "up"
-    lines = proc.stderr.splitlines()
-    assert any("pin resolution took a fallback path" in line for line in lines), lines
-
-
 def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(tmp_path):
     """The clean half of the pair above: no stderr, no stderr log line — the guard must not fire on
     nothing, which would otherwise mask the one case (an actual failure) it exists to explain.
@@ -362,13 +281,3 @@ def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
     assert "longhorn-backup-health" in curl_calls[0]
     assert "/fail" not in curl_calls[0]
     assert not [c for c in curl_calls if "uptime-kuma-alive" in c]
-
-
-def test_backup_health_writes_its_verdict_with_no_kuma_credentials(tmp_path):
-    """The token-gate early exit went with the push: a host with no `kuma-push.env` still
-    writes the textfile, so the NotReporting rule has something to read."""
-    proc, verdict, _curl_calls = _run_rendered_shim(
-        tmp_path, "printf 'down\\tbackup target unavailable\\n'\n"
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "down"

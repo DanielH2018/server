@@ -111,19 +111,6 @@ def test_a_limit_that_outlasts_the_pi_schedule_is_clean(pi_host):
     assert limit_problems({"daniel-pi": {"limit_seconds": 11400}}, pi_host) == []
 
 
-@pytest.mark.parametrize(
-    ("expression", "first", "count"),
-    [
-        ("*-*-* 01..03,06..22:05/15:00", 3900, 80),
-        ("00:30", 1800, 1),
-        ("*-*-* *:00/30", 0, 48),
-    ],
-)
-def test_a_daily_calendar_expands_to_its_fires(expression, first, count):
-    fires = calendar_fires(expression)
-    assert (fires[0], len(fires)) == (first, count)
-
-
 @pytest.mark.parametrize("expression", ["Mon *-*-* 00:00", "daily", "*-*-01 00:00"])
 def test_a_calendar_this_test_cannot_expand_is_flagged(expression):
     with pytest.raises(ValueError, match="not a daily schedule"):

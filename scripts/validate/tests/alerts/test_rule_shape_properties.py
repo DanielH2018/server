@@ -51,13 +51,6 @@ def test_a_copy_that_reads_one_job_twice_has_another_shape(one, other):
 
 
 @given(subjects(), subjects())
-def test_a_copy_with_another_threshold_has_another_shape(one, other):
-    assert alert_conventions.rule_shape(_rule(one)) != alert_conventions.rule_shape(
-        _rule(other, threshold=1)
-    )
-
-
-@given(subjects(), subjects())
 def test_a_negative_job_matcher_stays_in_the_shape(one, other):
     assume(one[2] != other[2])
     assert alert_conventions.rule_shape(

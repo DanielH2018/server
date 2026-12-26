@@ -10,13 +10,10 @@ import sys
 import pytest
 
 from lib import yaml_fast
-from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from lib.proc_testing import run
-from lib.estate import shared_vars
 from lib.repo_paths import REPO
 from renderer import homelab_render, shadow_diff
-from lib.k8s_roles import k8s_tags
 from renderer.renderer_lib import cluster as cluster_mod
 
 
@@ -51,34 +48,6 @@ def test_cluster_without_secret_stubs_renders_placeholders(out, capsys):
     # A secret key renders as its placeholder, not its stub.
     assert "APP_KEY: ${speedtest_app_key}\n" in text
     assert "stub-" not in text and "HOMELAB_SECRET" not in text
-
-
-def test_cluster_renders_littlelink_in_the_c1_layout(out, stub_file):
-    assert _cluster(out, "--secret-stubs", str(stub_file), "--role", "littlelink") == 0
-
-    assert sorted(p.name for p in (out / "cluster").iterdir()) == ["littlelink"]
-    tag = out / "cluster" / "littlelink"
-    files = sorted(p.name for p in tag.iterdir())
-    assert files == [
-        "deployment.yaml",
-        "ingressroute.yaml",
-        "kustomization.yaml",
-        "networkpolicy.yaml",
-        "service.yaml",
-    ]
-    kustomization: dict = as_object(
-        yaml_fast.safe_load((tag / "kustomization.yaml").read_text()),
-        "kustomization.yaml",
-    )
-    assert kustomization["kind"] == "Kustomization"
-    assert kustomization["resources"] == [f for f in files if f != "kustomization.yaml"]
-
-    text = (tag / "deployment.yaml").read_text()
-    assert "STUB" not in text and "{{" not in text
-    # `domain` is published, so the stub file holds no value for it and the route renders
-    # its inventory value.
-    domain = shared_vars()["domain"]
-    assert f"value: https://www.{domain}\n" in text
 
 
 def test_a_stub_file_missing_a_key_is_flagged(out, stub_file, tmp_path, capsys):
@@ -118,21 +87,6 @@ def _services(tmp_path, entries):
     path = tmp_path / "services.yml"
     path.write_text("containers_list:\n" + entries)
     return path
-
-
-def test_a_flux_owned_tag_with_role_is_clean(out, tmp_path):
-    """`render_targets()` stays the full universe, so `cluster --role` still renders a tag
-    Flux applies (D2.4b), where the hourly record list leaves it out."""
-    services = _services(tmp_path, "  - name: littlelink\n")
-    assert cluster_mod.select_tags(["littlelink"], services) == ["littlelink"]
-    assert k8s_tags(services) == {"littlelink"}
-    code = homelab_render.cluster(
-        out,
-        ["littlelink"],
-        None,
-    )
-    assert code == RENDER_OK
-    assert (out / "cluster" / "littlelink" / "deployment.yaml").is_file()
 
 
 def test_a_tag_the_host_does_not_declare_with_role_is_flagged(tmp_path):

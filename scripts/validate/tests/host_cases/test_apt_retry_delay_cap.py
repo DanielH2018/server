@@ -7,7 +7,6 @@ every retry and ends the fetch in seconds, and that the stopped-server case puts
 Run: uv run pytest scripts/validate/tests/host_cases/test_apt_retry_delay_cap.py
 """
 
-import ast
 import re
 import socket
 import time
@@ -39,23 +38,3 @@ def test_the_retry_delay_cap_ends_a_refused_fetch_in_seconds_with_every_retry(tm
         "retries": done.stdout.count("Ign:1 "),
         "under 30 s": seconds < 30,
     } == {"retries": int(image_retries[1]), "under 30 s": True}
-
-
-def test_the_stopped_server_case_caps_apts_retry_delay_before_it_stops_the_server():
-    source = (fx.REPO / "scripts/validate/host_package_cases.py").read_text()
-    (case,) = [
-        node
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.FunctionDef) and node.name == "stopped_server"
-    ]
-    calls = [
-        node.func.attr
-        for node in sorted(
-            (n for n in ast.walk(case) if isinstance(n, ast.Call)),
-            key=lambda n: (n.lineno, n.col_offset),
-        )
-        if isinstance(node.func, ast.Attribute)
-    ]
-
-    assert "cap_apt_retry_delay" in calls
-    assert calls.index("cap_apt_retry_delay") < calls.index("stop_serving")

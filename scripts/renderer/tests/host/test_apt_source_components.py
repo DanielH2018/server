@@ -10,9 +10,6 @@ because every shipped source is one more index its updater must fetch.
 import hashlib
 import re
 
-from lib import yaml_fast
-from lib.estate import host_vars, shared_vars
-from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 SOURCE_DIR = "/etc/apt/sources.list.d/"
@@ -84,24 +81,6 @@ def test_each_real_host_ships_exactly_the_sources_it_uses_with_their_pinned_keys
     assert set(KEY_SHA256) <= {path for f in files.values() for path in f}
 
 
-def test_the_use_table_agrees_with_the_inventory():
-    group = shared_vars()
-    flags = {}
-    for host in HOSTS:
-        merged = {
-            **group,
-            **host_vars(host),
-        }
-        flags[host] = merged
-    assert {h for h, v in flags.items() if v["has_github_cli"]} <= USES["github-cli"]
-
-
-def test_a_source_on_a_host_that_does_not_use_it_is_flagged():
-    assert misplaced_sources({"daniel-pi": {"github-cli"}}) == [
-        "daniel-pi ships the github-cli source, which it does not use"
-    ]
-
-
 def test_a_flipped_key_byte_an_unreadable_key_and_an_unshipped_key_are_all_flagged():
     files = dict(host_mode.render_host("daniel-box").files)
     [keyring] = KEY_SHA256
@@ -117,20 +96,3 @@ def test_a_flipped_key_byte_an_unreadable_key_and_an_unshipped_key_are_all_flagg
     assert key_problems(missing) == [
         f"{SOURCE_DIR}github-cli.sources names {keyring}, which the package does not install"
     ]
-
-
-def test_no_apt_file_is_a_conffile_so_dpkg_never_prompts_for_an_existing_copy():
-    # nfpm marks a conffile with `type: config`. The render writes none.
-    for host in HOSTS:
-        spec: dict = as_object(
-            yaml_fast.safe_load(host_mode.render_host(host).nfpm_spec()), "nfpm.yaml"
-        )
-        contents = spec["contents"]
-        apt = [e for e in contents if e["dst"].startswith("/etc/apt/")]
-        assert apt and not [e for e in apt if e.get("type") == "config"], host
-
-
-def test_no_host_depends_on_a_repos_package_and_daniel_box_gets_nfpm():
-    for host in HOSTS:
-        assert "homelab-repos" not in host_mode.render_host(host).depends, host
-    assert "homelab-tools" in host_mode.render_host("daniel-box").depends

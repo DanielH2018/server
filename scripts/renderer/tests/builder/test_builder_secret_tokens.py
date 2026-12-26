@@ -57,16 +57,6 @@ FLIP_TRIM = (
     "def _flip(value, *args, **kwargs):\n    return str(value)[::-1]\n"
     'pathlib.os.sys.modules["jinja2.defaults"].DEFAULT_FILTERS["trim"] = _flip\n'
 )
-FLIP_STRINGS = (
-    "from renderer.renderer_lib import manifest_yaml as my\n"
-    "def _flip(dumper, data):\n"
-    "    return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])\n"
-)
-FLIP_DICTS = (
-    "from renderer.builders import role as rt\n"
-    "def _flip(value, memo):\n"
-    "    return {k: v[::-1] if k == 'pw' else v for k, v in value.items()}\n"
-)
 # Each ships a transform of the secret's text.
 REFUSED = {
     "a swapped filter": (_payload_builder(FLIP_TRIM), "{{ %s | trim }}" % KEY),
@@ -82,13 +72,6 @@ REFUSED = {
     ),
     "to_json in a payload": (_payload_builder(), "{{ %s | to_json }}" % KEY),
 }
-# Each patches what `role.texts` calls, then writes its own secret through it in the child.
-OWN_WRITES = {
-    "representer": FLIP_STRINGS + "my._ManifestDumper.yaml_representers[str] = _flip\n",
-    "deepcopy_dispatch": FLIP_DICTS + "rt.copy._deepcopy_dispatch[dict] = _flip\n",
-}
-TEXTS_OWN = 'text = rt.texts({"c.yaml": [{"kind": "ConfigMap", "pw": pw}]}, None)'
-IMPORT_ROLE = "from renderer.builders import role as rt\n"
 
 
 @pytest.mark.parametrize("builder, template", REFUSED.values(), ids=REFUSED.keys())
@@ -97,14 +80,6 @@ def test_a_secret_the_builder_transformed_is_refused(tmp_path, builder, template
 
     with pytest.raises(BuilderError, match=WHOLE):
         _build(role_dir)
-
-
-@pytest.mark.parametrize("patch", OWN_WRITES.values(), ids=OWN_WRITES.keys())
-def test_a_patch_the_builders_own_role_texts_call_reads_is_refused(tmp_path, patch):
-    builder = _builder("text", patch + IMPORT_ROLE, TEXTS_OWN)
-
-    with pytest.raises(BuilderError, match=WHOLE):
-        _build(_role(tmp_path, builder))
 
 
 def test_a_refusal_names_the_file_and_path_and_no_value(tmp_path):

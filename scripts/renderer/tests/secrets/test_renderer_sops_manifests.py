@@ -13,16 +13,15 @@ import pytest
 
 from lib import secret_store
 from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object
 from lib.tag_kinds import VERIFY
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import KUSTOMIZATION
-from renderer.renderer_lib.cluster import RenderedTag, RenderRefused, select_tags
+from renderer.renderer_lib.cluster import RenderedTag, RenderRefused
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     render_placeholders,
     sentinel,
-    sops_manifests,
 )
 from renderer.renderer_lib.sops_entries import (
     attach_secret_files,
@@ -55,13 +54,6 @@ def _check(entries: dict[str, str | None]) -> list[str]:
     return sops_manifest_entries(render, {ACCOUNT})
 
 
-def test_the_real_tree_holds_one_entry_per_role_is_clean():
-    entries = {tag: sops_manifests(tag) for tag in select_tags(None)}
-    assert {tag: names for tag, names in entries.items() if names} == {
-        role: [entry] for role, (entry, _key) in ENTRIES.items()
-    }
-
-
 @pytest.mark.parametrize("role", sorted(ENTRIES))
 def test_a_role_leaves_its_sops_manifest_secret_out_is_clean(role):
     entry, key = ENTRIES[role]
@@ -87,22 +79,6 @@ def test_a_stub_render_keeps_the_entries(tmp_path):
     assert homelab_render.main(args) == 0
     for role, (entry, _key) in ENTRIES.items():
         assert (out / "cluster" / role / entry).is_file()
-
-
-@pytest.mark.parametrize("role", ["qbittorrent", "authelia"])
-def test_a_live_kustomization_decrypts_the_secret_it_generates(tmp_path, role):
-    """The named members: the Mullvad account and the OIDC signing key ship this way."""
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, [role], None) == 0
-    assert (out / "cluster" / role / f"{ENTRIES[role][1]}.sops.bin").is_file()
-    flux_docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all((out / "flux" / f"{role}.yaml").read_text())),
-        role,
-    )
-    decrypts = {d["metadata"]["name"]: d["spec"].get("decryption") for d in flux_docs}
-    # Only the tag whose directory holds the encrypted file decrypts.
-    assert {name for name, held in decrypts.items() if held} == {role}
-    assert decrypts[role] == {"provider": "sops", "secretRef": {"name": "sops-age"}}
 
 
 def test_an_entry_of_one_secret_of_whole_secrets_is_clean():

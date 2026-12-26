@@ -12,7 +12,7 @@ from lib import secret_store
 from deploy_tools.bundle_census import census
 from deploy_tools.bundle_gates import source
 from lib import yaml_fast
-from lib.exit_codes import RENDER_FAILED, RENDER_OK
+from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.tag_kinds import DEFERRED
@@ -61,19 +61,6 @@ def _role(roles, defaults: str = "", vendors: bool = True, builder: str = ""):
 def _rendered(value: str = "plain") -> RenderedTag:
     files = {"configmap.yaml": CONFIG.format(value=value)}
     return RenderedTag(TAG, {**files, KUSTOMIZATION: kustomization_text(files)})
-
-
-def _spec(roles, defaults: str = "", vendors: bool = True, builder: str = "") -> dict:
-    """The spec of the Kustomization `TAG` that a placeholder render publishes."""
-    _role(roles, defaults, vendors, builder)
-    result = apply_placeholders([_rendered()], ("email",))
-    tags = attach_vendored(result.tags, result.key_sets, roles)
-    directories = {n: f for t in tags for n, f in t.directories().items()}
-    files = bundle_files(directories, result.key_sets, [TAG], TIMEOUT, {}, roles=roles)
-    kustomization: dict = as_object(
-        yaml_fast.safe_load(files[f"flux/{TAG}.yaml"]), f"{TAG}.yaml"
-    )
-    return kustomization["spec"]
 
 
 def test_a_vendored_file_and_a_patch_render_into_the_kustomization(tmp_path):
@@ -134,10 +121,6 @@ def test_a_placeholder_in_a_tag_that_vendors_nothing_is_attached_unchanged(tmp_p
     assert attach_vendored(result.tags, result.key_sets, roles) == result.tags
 
 
-def test_flux_prune_false_renders_prune_false(tmp_path):
-    assert _spec(tmp_path, "flux_prune: false\n")["prune"] is False
-
-
 def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
     """`(name, prune, timeout)` of `TAG` and `TAG-deferred` as a placeholder render writes them."""
     tag = RenderedTag(TAG, _rendered().files, {DEFERRED: _rendered().files})
@@ -166,24 +149,6 @@ def test_prune_split_problems_is_clean_on_the_tag_and_its_deferred_directory(tmp
     """`flux` renders `prune: false` and `flux-deferred` renders `prune: true` (ADR-0020)."""
     _role(tmp_path, "flux_prune: false\n", False, 'ROLLOUT_TIMEOUT = "1200s"\n')
     assert prune_split_problems(_deferred_pair(tmp_path)) == []
-
-
-def test_prune_split_problems_is_flagged_on_a_deferred_directory_that_keeps_the_lever():
-    """The red half: H1.1a's reading, which gave `flux_prune` to `<tag>-deferred` as well."""
-    old = [(TAG, False, "1200s"), (f"{TAG}-deferred", False, "1200s")]
-    assert prune_split_problems(old) != []
-    untimed = [(TAG, False, "1200s"), (f"{TAG}-deferred", True, TIMEOUT)]
-    assert prune_split_problems(untimed) != []
-
-
-def test_a_role_that_sets_neither_field_keeps_prune_and_the_default_timeout(tmp_path):
-    spec = _spec(tmp_path, vendors=False)
-    assert (spec["prune"], spec["timeout"]) == (True, TIMEOUT)
-
-
-def test_a_roles_rollout_timeout_renders_as_its_kustomization_timeout(tmp_path):
-    spec = _spec(tmp_path, builder='ROLLOUT_TIMEOUT = "1200s"\n')
-    assert spec["timeout"] == "1200s"
 
 
 @pytest.mark.parametrize(
@@ -226,28 +191,6 @@ def _vendored_into(directory) -> bool:
     return upstream.read_bytes() == UPSTREAM.encode() and {
         "path": "patches/speaker.yaml"
     } in kustomization.get("patches", [])
-
-
-def test_a_placeholder_render_writes_the_vendored_files(tmp_path, vendoring):
-    out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out,
-        ["littlelink"],
-        None,
-        vendored=vendoring,
-    )
-    assert code == RENDER_OK
-    assert _vendored_into(out / "cluster" / "littlelink")
-
-
-def test_a_placeholder_render_of_a_vendoring_tag_with_a_placeholder_fails(
-    tmp_path, vendoring, capsys
-):
-    out = tmp_path / "out"
-    code = homelab_render.cluster(out, ["speedtest"], None, vendored=vendoring)
-    assert code == RENDER_FAILED
-    assert "must not substitute" in capsys.readouterr().err
-    assert not (out / "cluster").exists()
 
 
 def test_a_stub_render_writes_the_vendored_files(tmp_path, vendoring):

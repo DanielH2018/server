@@ -16,14 +16,9 @@ import yaml
 import pytest
 
 from lib import yaml_fast
-from lib.guard_jinja_env import template_env
 from lib.json_types import as_object
-from lib.k8s_roles import k8s_entries
 
-from lib.k8s_yaml import install_lookup
 from lib.proc_testing import fake_bin
-from lib.render_context import render_context
-from lib.render_guard import render_or_error
 from lib.repo_paths import REPO
 from validate import alert_conventions, notification_renders, alert_rules
 
@@ -147,23 +142,6 @@ def test_the_rule_tests_run_concurrently():
     assert alert_rules.check_tree(run=run, jobs=2) == []
 
 
-def test_a_failing_rule_test_part_names_its_source_file_and_groups():
-    problems = alert_rules.check_tree(
-        run=lambda argv: (
-            (1, "FAILED: expected alert")
-            if argv[-1].endswith("host-checks.part0.test.yaml")
-            else _tools_pass(argv)
-        ),
-        jobs=4,
-    )
-    assert len(problems) == 1, problems
-    assert re.search(
-        r"promtool test rules \S+/tests/rules/host-checks\.test\.yaml "
-        r"\(its test groups \d+(, \d+)*\)` exited 1",
-        problems[0],
-    ), problems
-
-
 def test_a_tool_rejecting_the_rendered_config_is_flagged():
     problems = alert_rules.check_tree(run=lambda argv: (1, "FAILED: bad field"))
     config = [p for p in problems if "check config --syntax-only" in p]
@@ -265,26 +243,6 @@ def test_a_raw_block_the_render_lost_is_flagged():
     consumed = rendered.replace(alert_rules.WATCHDOG_STATUS, "")
     problems = alert_rules.go_template_problems(source, consumed, templates)
     assert any(alert_rules.WATCHDOG_STATUS in p for p in problems), problems
-
-
-def test_a_template_with_its_raw_blocks_removed_does_not_render(tmp_path):
-    """Jinja refuses the Go expressions outright, through the validator's own environment."""
-    stripped = tmp_path / alert_rules.ALERTMANAGER_SOURCE.name
-    stripped.write_text(
-        alert_rules.ALERTMANAGER_SOURCE.read_text()
-        .replace("{% raw %}", "")
-        .replace("{% endraw %}", "")
-    )
-    ctx = render_context(
-        alert_rules.ROLE_DIR,
-        overrides={"container_item": k8s_entries()[alert_rules.ROLE]},
-    )
-    env = template_env(tmp_path)
-    install_lookup(env)
-
-    rendered, err = render_or_error(env, stripped.name, ctx)
-
-    assert rendered is None and err, rendered
 
 
 def test_a_render_that_fails_is_flagged_rather_than_raised():

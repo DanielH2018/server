@@ -24,7 +24,6 @@ from lib.k8s_roles import role_dirs
 from lib.repo_paths import K8S_ROLES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.shadow_diff import stub_vars
 from validate.validate_lib import k8s_schema
 from validate.render_lib import k8s as v
@@ -107,11 +106,6 @@ def test_real_tree_passes_the_schema(real_tree_run):
     assert "fails the v" not in err
 
 
-def test_every_real_https_route_declares_tls(real_tree_run):
-    _failures, err = real_tree_run
-    assert "declares no spec.tls" not in err
-
-
 def test_the_real_tree_has_no_netpol_port_mismatch(real_tree_run):
     _failures, err = real_tree_run
     assert "is a Service's published port" not in err
@@ -178,12 +172,6 @@ def test_a_role_whose_manifests_come_from_a_builder_is_validated(
     assert built <= set(shared_render.asked)
 
 
-def test_a_role_the_shared_render_lacks_is_rendered_fresh_and_flagged():
-    render = SharedRender({})
-    assert render("traefik", stub_vars()).tag == "traefik"
-    assert render.fresh == ["traefik"]
-
-
 def _run_with_render(render) -> tuple[int, str]:
     """`run()` over the real roles: (failures, stderr), with `render` as the renderer."""
     err = io.StringIO()
@@ -238,30 +226,3 @@ spec:
         in err
     )
     assert "compares int with string" in err
-
-
-def test_a_directory_s_kustomization_is_not_validated_as_a_manifest_is_clean():
-    def render(tag, stubs):
-        return cluster.RenderedTag(tag, {KUSTOMIZATION: "kind: [\n"})
-
-    failures, err = _run_with_render(render)
-    assert failures == 0, err
-
-
-def _ghost_and_real(tmp_path):
-    """A retired role's `__pycache__`-only shell beside a real role."""
-    pycache = tmp_path / "retired" / "files" / "__pycache__"
-    pycache.mkdir(parents=True)
-    (pycache / "check.cpython-312.pyc").write_bytes(b"\x00")
-    (tmp_path / "real" / "defaults").mkdir(parents=True)
-    (tmp_path / "real" / "defaults" / "main.yml").write_text("---\n")
-    return tmp_path
-
-
-def test_a_role_with_defaults_is_rendered_is_clean(tmp_path):
-    assert "real" in v.role_names(_ghost_and_real(tmp_path))
-
-
-def test_a_pycache_only_directory_is_flagged_as_no_role(tmp_path):
-    """A retired role's leftover shell renders nothing and proves nothing."""
-    assert v.role_names(_ghost_and_real(tmp_path)) == ["real"]

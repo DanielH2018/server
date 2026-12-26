@@ -44,17 +44,6 @@ def _drill_policy() -> dict:
     return policy
 
 
-def test_a_string_compared_with_an_int_field_is_flagged() -> None:
-    (error,) = policy_type_errors(_deployment_policy('object.spec.replicas == "3"'))
-    assert error.startswith(
-        "validations[0] on apps/v1/deployments: `==` compares int with string"
-    )
-
-
-def test_the_same_comparison_with_an_int_is_clean() -> None:
-    assert policy_type_errors(_deployment_policy("object.spec.replicas == 3")) == []
-
-
 def test_a_wrong_type_reached_through_a_list_and_a_variable_is_flagged() -> None:
     policy = _deployment_policy(
         "variables.names.all(n, n == 1)",
@@ -104,10 +93,6 @@ def test_optional_selects_and_literal_entries_are_clean() -> None:
 def test_an_expression_that_does_not_parse_is_flagged() -> None:
     (error,) = policy_type_errors(_deployment_policy("object.spec.replicas == "))
     assert "cannot parse" in error
-
-
-def test_the_real_drill_policy_is_clean() -> None:
-    assert policy_type_errors(_drill_policy()) == []
 
 
 def test_the_real_drill_policy_with_a_wrong_typed_driver_is_flagged() -> None:

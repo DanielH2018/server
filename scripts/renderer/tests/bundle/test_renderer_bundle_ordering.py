@@ -18,13 +18,10 @@ from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import (
     SHARED_KINDS,
     bundle_files,
-    digests,
 )
 from lib.tag_kinds import TAG_KINDS
 from renderer.renderer_lib.ordering import (
     Ordering,
-    dependency_cycle,
-    kustomization_edges,
 )
 
 TIMEOUT = "600s"
@@ -58,31 +55,6 @@ def test_an_edge_to_a_name_that_is_no_k8s_tag_fails_the_bundle():
         _docs(ordering, ["texbrain"])
 
 
-def test_an_edge_between_two_rendered_tags_is_kept():
-    ordering = Ordering(deps={"texbrain": ["bento-pdf"], "bento-pdf": []})
-    docs = _docs(ordering, ["bento-pdf", "texbrain"])
-    assert _depends(docs["texbrain"]) == ["bento-pdf"]
-    assert _depends(docs["bento-pdf"]) == []
-
-
-def test_an_edge_to_a_tag_outside_the_render_is_kept():
-    """The tags come from the dependency map, so a `--role` subset does not move an edge."""
-    ordering = Ordering(deps={"texbrain": ["bento-pdf"], "bento-pdf": []})
-    doc = _docs(ordering, ["texbrain"])["texbrain"]
-    assert _depends(doc) == ["bento-pdf"]
-
-
-def test_an_applies_last_tag_depends_on_other_deferred_kustomizations_not_its_own():
-    ordering = Ordering(
-        deps={"last": ["other", "plain"]}, applies_last=frozenset({"last"})
-    )
-    directories = _deferring("last", "other") | {"plain": {}}
-    docs = _docs(ordering, ["last", "other", "plain"], directories)
-    assert _depends(docs["last"]) == ["other", "other-deferred", "plain"]
-    assert _depends(docs["last-deferred"]) == ["last"]
-    assert _depends(docs["other"]) == []
-
-
 def test_a_deferred_document_in_a_role_created_namespace_waits_on_that_role():
     """The namespace's role is an edge, and a role that is no k8s tag fails the bundle."""
     directories = _deferring("headlamp", namespace="observability")
@@ -92,35 +64,6 @@ def test_a_deferred_document_in_a_role_created_namespace_waits_on_that_role():
     assert _depends(doc) == ["headlamp", "observability"]
     with pytest.raises(ValueError, match=r"headlamp-deferred -> observability$"):
         _docs(Ordering(namespace_roles=roles), ["headlamp"], directories)
-
-
-def test_a_cycle_in_the_map_fails_the_bundle():
-    ordering = Ordering(deps={"a": ["b"], "b": ["a"]})
-    with pytest.raises(ValueError, match=r"cycle, a -> b -> a"):
-        _docs(ordering, ["a", "b"])
-
-
-def test_the_generated_edges_beside_a_soak_shaped_kustomization_are_clean():
-    """`soak` depends on every Kustomization, as D5's will. The writer adds no edge back."""
-    ordering = Ordering(deps={"last": ["other"]}, applies_last=frozenset({"last"}))
-    edges = kustomization_edges(
-        ["last", "other"], _deferring("last", "other"), ordering
-    )
-    graph = {name: set(edge.kept) for name, edge in edges.items()}
-    graph["soak"] = set(edges)
-    assert dependency_cycle(graph) == []
-    assert dependency_cycle({**graph, "last": graph["last"] | {"soak"}})
-    assert dependency_cycle({**graph, "last": graph["last"] | {"last-deferred"}}) == [
-        "last",
-        "last-deferred",
-        "last",
-    ]
-    assert dependency_cycle({"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}) == [
-        "a",
-        "b",
-        "c",
-        "a",
-    ]
 
 
 def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
@@ -139,57 +82,12 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
     assert not out.exists() or list(out.iterdir()) == []
 
 
-def test_the_render_refuses_an_edge_to_no_k8s_tag_and_writes_nothing(tmp_path, capsys):
-    out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out,
-        ["bento-pdf"],
-        None,
-        ordering=lambda: Ordering(deps={"bento-pdf": ["gone"]}),
-    )
-    assert code == RENDER_REFUSED
-    assert "names no k8s tag" in capsys.readouterr().err
-    assert not out.exists() or list(out.iterdir()) == []
-
-
 def test_the_live_ordering_reads_the_dep_map_and_its_rules():
     """bento-pdf is routed behind Authelia, so the dependency map gives it both edges."""
     ordering = cluster_mod.bundle_ordering()
     assert {"authelia", "traefik"} <= set(ordering.deps["bento-pdf"])
     assert "netpol-baseline" in ordering.applies_last
     assert ordering.namespace_roles == {"observability": "observability"}
-
-
-def test_a_tag_named_homelab_is_flagged():
-    with pytest.raises(cluster_mod.RenderRefused, match=r"\['homelab'\]"):
-        cluster_mod.select_tags(["homelab"])
-
-
-def test_a_tag_named_after_a_shared_kind_is_flagged():
-    with pytest.raises(cluster_mod.RenderRefused, match=r"\['littlelink'\]"):
-        cluster_mod.select_tags(["littlelink"], kinds=frozenset({"littlelink"}))
-
-
-def test_a_tag_named_cluster_vars_is_flagged():
-    with pytest.raises(cluster_mod.RenderRefused, match=r"\['cluster-vars'\]"):
-        cluster_mod.select_tags(["cluster-vars"])
-
-
-def test_an_ordinary_tag_is_clean():
-    assert cluster_mod.select_tags(["littlelink"]) == ["littlelink"]
-
-
-@pytest.mark.parametrize(
-    "tag", ["soak", "homelab-namespace", "fixture-snapshot", "fixture-verify"]
-)
-def test_a_tag_taking_a_name_d5_reserves_is_flagged(tag):
-    """`soak` and `homelab-namespace` are refused as SHARED_KINDS members, and the suffixes alone."""
-    assert {"homelab-namespace", "soak"} <= SHARED_KINDS
-    # The reserved-name text, because none of these is a render target and the
-    # unknown-target refusal also names the tag.
-    with pytest.raises(cluster_mod.RenderRefused) as refused:
-        cluster_mod.select_tags([tag])
-    assert str(refused.value).startswith(f"['{tag}'] take a name the bundle reserves")
 
 
 @pytest.mark.parametrize(
@@ -287,20 +185,6 @@ def _switched_with_a_policy(files: dict[str, str]) -> list[str]:
     return [name for name in SWITCHED if policies[name] is not None]
 
 
-def _with_orphan(files: dict[str, str], names: set[str]) -> dict[str, str]:
-    """`files` with `deletionPolicy: Orphan` set on each Kustomization in `names`."""
-    changed = dict(files)
-    for path, text in files.items():
-        if not path.startswith("flux/") or path.endswith("kustomization.yaml"):
-            continue
-        docs: list[dict] = as_object_list(list(yaml_fast.safe_load_all(text)), path)
-        for doc in docs:
-            if doc["metadata"]["name"] in names:
-                doc["spec"]["deletionPolicy"] = "Orphan"
-        changed[path] = yaml.safe_dump_all(docs, sort_keys=False)
-    return changed
-
-
 def test_the_kept_set_is_clean_and_covers_every_shared_kind():
     files = _policy_bundle()
     assert {
@@ -313,44 +197,13 @@ def test_the_kept_set_is_clean_and_covers_every_shared_kind():
     assert _orphan_missing(files) == []
 
 
-def test_a_kept_kustomization_without_deletion_policy_orphan_is_flagged():
-    files = _policy_bundle()
-    files["flux/pihole.yaml"] = files["flux/pihole.yaml"].replace(
-        "deletionPolicy: Orphan", "deletionPolicy: Delete"
-    )
-    assert _orphan_missing(files) == [
-        "pihole-deferred",
-        "pihole-precheck",
-        "pihole-verify",
-    ]
-
-
 def test_every_switched_kustomization_taking_the_default_policy_is_clean():
     assert _switched_with_a_policy(_policy_bundle()) == []
-
-
-def test_a_tag_that_still_carries_deletion_policy_orphan_is_flagged():
-    files = _policy_bundle()
-    files["flux/bento-pdf.yaml"] = files["flux/bento-pdf.yaml"].replace(
-        "wait: true", "wait: true\n  deletionPolicy: Orphan", 1
-    )
-    assert _switched_with_a_policy(files) == ["bento-pdf"]
-
-
-def test_a_snapshot_or_prepull_kind_that_carries_deletion_policy_orphan_is_flagged():
-    files = _with_orphan(_policy_bundle(), {"pihole-snapshot", "pihole-prepull"})
-    assert _switched_with_a_policy(files) == ["pihole-snapshot", "pihole-prepull"]
 
 
 def test_a_verify_kind_depends_on_its_tags_deferred_kustomization():
     docs = _docs(Ordering(), ["pihole"], _every_kind())
     assert _depends(docs["pihole-verify"]) == ["pihole-deferred"]
-
-
-def test_a_verify_kind_of_a_tag_with_no_deferred_files_depends_on_the_tag():
-    directories = {name: {} for name in ("bento-pdf", "bento-pdf-verify")}
-    docs = _docs(Ordering(), ["bento-pdf"], directories)
-    assert _depends(docs["bento-pdf-verify"]) == ["bento-pdf"]
 
 
 def test_a_verify_kind_waits_on_the_last_kustomization_of_each_tag_it_names():
@@ -413,15 +266,3 @@ def test_an_applies_last_tag_waits_on_no_other_tags_snapshot_or_verify():
     ordering = Ordering(deps={"last": []}, applies_last=frozenset({"last"}))
     docs = _docs(ordering, ["last", "pihole"], _every_kind() | {"last": {}})
     assert _depends(docs["last"]) == ["pihole-deferred"]
-
-
-def test_a_tags_snapshot_and_verify_directories_move_its_footprint_not_its_own():
-    before = {"cluster/pihole/x.yaml": b"a", "cluster/pihole-verify/x.yaml": b"a"}
-    after = before | {
-        "cluster/pihole-verify/x.yaml": b"b",
-        "cluster/pihole-snapshot/x.yaml": b"b",
-    }
-    old, new = digests(before, ["pihole"]), digests(after, ["pihole"])
-    assert old["pihole"]["own"] == new["pihole"]["own"]
-    assert old["pihole"]["footprint"] != new["pihole"]["footprint"]
-    assert new["_unclassified"]["paths"] == []

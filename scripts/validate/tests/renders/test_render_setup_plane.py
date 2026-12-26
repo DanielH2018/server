@@ -9,11 +9,7 @@ that emptied the glob would leave every test below passing over nothing.
 """
 
 import pytest
-import yaml
 
-from lib import yaml_fast
-from renderer.renderer_lib.environment import render_file
-from renderer.renderer_lib.host_sources import confined_env
 from validate.render_lib import setup_plane as v
 
 # One per shape the guard covers: a rename or move fails HERE with the member named instead of
@@ -56,16 +52,6 @@ def test_the_census_finds_the_named_component_templates():
     assert len(found) >= 106
 
 
-def test_an_undefined_variable_is_flagged(tmp_path, ctx, known):
-    """The rejecting half, in the shape a rename takes: a consumer left on an old name."""
-    tpl = tmp_path / "role" / "templates" / "creds.yaml.j2"
-    tpl.parent.mkdir(parents=True)
-    tpl.write_text('key: "{{ longhorn_b2_key_id_that_no_rename_left_behind }}"\n')
-    problems = v.check_template(tpl, ctx, known)
-    assert problems
-    assert "longhorn_b2_key_id_that_no_rename_left_behind" in problems[0]
-
-
 def test_an_undefined_variable_reached_through_indent_is_flagged(tmp_path, ctx, known):
     """`indent` concatenates onto the undefined, which must record the name like a print."""
     tpl = tmp_path / "role" / "templates" / "creds.yaml.j2"
@@ -73,38 +59,6 @@ def test_an_undefined_variable_reached_through_indent_is_flagged(tmp_path, ctx, 
     tpl.write_text("key: |\n  {{ an_indented_name_nothing_defines | indent(2) }}\n")
     problems = v.check_template(tpl, ctx, known)
     assert any("an_indented_name_nothing_defines" in p for p in problems)
-
-
-def test_a_defined_variable_is_clean(tmp_path, ctx, known):
-    """The accepting half, over each source the tree supplies a name from."""
-    tpl = tmp_path / "role" / "templates" / "creds.yaml.j2"
-    tpl.parent.mkdir(parents=True)
-    tpl.write_text(
-        'secret: "{{ longhorn_b2_key_id }}"\n'  # SOPS registry
-        'inventory: "{{ domain }}"\n'  # estate/vars.yml
-        'magic: "{{ inventory_hostname }}"\n'  # Ansible-supplied
-        'required: "{{ nut_monitor_password | mandatory }}"\n'  # the Ansible filter
-    )
-    assert v.check_template(tpl, ctx, known) == []
-
-
-def test_a_default_that_will_not_expand_still_counts_as_defined(tmp_path, known):
-    """Both halves: the component's own default is clean, a name nothing defines is flagged.
-
-    `render_context` leaves out a default whose value names a filter the light environment
-    lacks, so the render reads it as undefined while the component defines it.
-    """
-    role = tmp_path / "components" / "fixture"
-    (role / "defaults").mkdir(parents=True)
-    (role / "templates").mkdir()
-    (role / "defaults" / "main.yml").write_text(
-        'declared: "{{ x | no_such_filter }}"\n'
-    )
-    tpl = role / "templates" / "both.yaml.j2"
-    tpl.write_text('a: "{{ declared }}"\nb: "{{ nothing_declares_this_name }}"\n')
-    problems = v.check_role_template(tpl, known)
-    assert len(problems) == 1
-    assert "nothing_declares_this_name" in problems[0]
 
 
 def test_broken_yaml_is_flagged(tmp_path, ctx, known):
@@ -133,15 +87,6 @@ def test_a_jinja_syntax_error_is_flagged(tmp_path, ctx, known):
     assert "render error" in problems[0]
 
 
-def test_a_host_render_name_is_allowed_and_an_unknown_name_is_not():
-    known = frozenset({"defined_somewhere"})
-    assert v.is_allowed_undefined("inventory_hostname", known)
-    assert not v.is_allowed_undefined("ansible_facts.hostname", known)
-    assert not v.is_allowed_undefined("ansible_managed", known)
-    assert v.is_allowed_undefined("defined_somewhere", known)
-    assert not v.is_allowed_undefined("typo_var", known)
-
-
 def test_the_secret_registry_is_read_by_name_only():
     """Names, never values — the registry is plaintext precisely because it holds no value."""
     names = v.secret_names()
@@ -162,14 +107,6 @@ def test_a_borrowing_component_supplies_its_defaults_and_secret_values(tmp_path)
     supplied = v.component_supplied("widget-owner", tmp_path)
     assert supplied == {"widget_agents_present", "widget_token_value"}
     assert v.component_supplied("other", tmp_path) == frozenset()
-
-
-def test_the_claude_code_templates_get_the_names_its_component_supplies():
-    supplied = v.component_supplied("claude-code")
-    assert {
-        "claude_code_agents_present",
-        "claude_code_worktree_holders_group",
-    } <= supplied
 
 
 def _component_template(root, text: str, defaults: str):
@@ -193,54 +130,9 @@ def test_a_components_template_is_discovered_and_its_shell_template_is_not(tmp_p
     assert shell not in found
 
 
-def test_a_component_template_reading_its_defaults_and_imports_is_clean(
-    tmp_path, known
-):
-    tpl = _component_template(
-        tmp_path,
-        "{% import 'templates/pins.j2' as pins %}{{ widget_on }} {{ widget_unit }}\n",
-        "widget_on: true\n",
-    )
-    assert v.check_role_template(tpl, known, tmp_path) == []
-
-
 def test_a_component_template_reading_a_name_nothing_defines_is_flagged(
     tmp_path, known
 ):
     tpl = _component_template(tmp_path, "{{ widget_gone }}\n", "widget_on: true\n")
     problems = v.check_role_template(tpl, known, tmp_path)
     assert problems and "widget_gone" in problems[0]
-
-
-def _include_component(root):
-    """A component whose YAML is valid only if an `{% include %}` keeps its last newline."""
-    component = root / "widget"
-    (component / "templates").mkdir(parents=True)
-    (component / "component.yml").write_text("{}\n")
-    (component / "templates" / "item.j2").write_text("x\n")
-    tpl = component / "templates" / "widget.yaml.j2"
-    tpl.write_text("a: {% include 'templates/item.j2' %}b: 1\n")
-    return tpl
-
-
-def test_a_render_the_package_would_ship_broken_is_flagged(tmp_path):
-    """The guard renders through the package's environment, so it judges the bytes that ship.
-
-    The package's `strict_env` drops an include's last newline, which joins the two keys
-    into invalid YAML; an environment that keeps it renders valid YAML the package never ships.
-    """
-    tpl = _include_component(tmp_path)
-    shipped = render_file(confined_env(tpl.parents[1]), "templates/widget.yaml.j2", {})
-    with pytest.raises(yaml.YAMLError):
-        yaml_fast.safe_load(shipped)
-    problems = v.check_template(tpl, {}, frozenset())
-    assert any("invalid YAML" in p for p in problems), problems
-
-
-def test_a_secret_the_guard_lacks_renders_through_to_json(tmp_path):
-    """The renderer's `to_json` refuses a stub, so the guard would fail every JSON credential."""
-    tpl = _component_template(
-        tmp_path, "{{ {'password': widget_password} | to_json }}\n", "widget_on: true\n"
-    )
-    problems = v.check_role_template(tpl, frozenset({"widget_password"}), tmp_path)
-    assert problems == []

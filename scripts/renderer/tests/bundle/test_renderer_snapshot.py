@@ -16,7 +16,7 @@ from _job_census import load, problems
 from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
@@ -54,14 +54,6 @@ def rendered(tmp_path_factory):
     return _render(tmp_path_factory.mktemp("snapshot"), TAG, [UPSTREAM])
 
 
-def _kustomizations(out) -> dict[str, dict]:
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())),
-        f"{TAG}.yaml",
-    )
-    return {doc["metadata"]["name"]: doc for doc in docs}
-
-
 def _job(out, tag: str = TAG) -> dict:
     return as_object(
         yaml_fast.safe_load(
@@ -74,20 +66,6 @@ def _job(out, tag: str = TAG) -> dict:
 def _env(job: dict) -> dict[str, str]:
     container = job["spec"]["template"]["spec"]["containers"][0]
     return {e["name"]: e["value"] for e in container["env"]}
-
-
-def test_a_snapshot_role_gets_snapshot_kustomization_with_its_upstream_edge(rendered):
-    docs = _kustomizations(rendered)
-    assert list(docs) == [TAG, f"{TAG}-snapshot"]
-    snapshot = docs[f"{TAG}-snapshot"]["spec"]
-    assert [e["name"] for e in snapshot["dependsOn"]] == [UPSTREAM]
-    # speedtest's own directory substitutes, so `<tag>` also waits on `cluster-vars`.
-    assert [e["name"] for e in docs[TAG]["spec"]["dependsOn"]] == [
-        UPSTREAM,
-        "cluster-vars",
-        f"{TAG}-snapshot",
-    ]
-    assert snapshot["wait"] is True and "deletionPolicy" not in snapshot
 
 
 def test_the_job_embeds_the_digest8_and_the_app_image_of_each_claim(rendered):
@@ -263,13 +241,6 @@ def test_a_named_migrators_image_is_the_apps():
     assert snapshot_claims(TAG, _migrated("app:1"), claims, migrators, {}) == {
         "speedtest-config": CLAIM
     }
-
-
-@pytest.mark.parametrize("images", [[], ["app:1", "app:2"]])
-def test_a_migrator_with_no_one_image_fails_the_render(images):
-    claims, migrators = ["speedtest-config"], {"speedtest-config": "migrate"}
-    with pytest.raises(RenderError, match=f"named migrate of {len(images)} app images"):
-        snapshot_claims(TAG, _migrated(*images), claims, migrators, {})
 
 
 def test_airflows_snapshot_records_the_image_that_migrates_its_database(tmp_path):

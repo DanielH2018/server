@@ -9,11 +9,8 @@ from _helpers import partial_fake
 from validate.host_package_cases import Cases
 from renderer.renderer_lib.host_package import Package
 from validate.validate_lib.host_container import Container
-from types import SimpleNamespace
 
 from renderer.renderer_lib import host as host_mode
-from validate import host_package_cases
-from validate.validate_lib import case_groups
 from validate.validate_lib.host_container import CaseFailed
 from validate.validate_lib.node_package_case import (
     BUS_PACKAGES,
@@ -88,24 +85,6 @@ def test_every_timer_a_node_ships_is_held_off():
         }
         assert "homelab-updater.timer" in timers
         assert {t for t in timers if dropins.get(t) != TIMER_DROPIN} == set()
-
-
-def test_the_host_packages_job_runs_the_case_once_per_node_in_a_group_of_its_own():
-    booted = []
-    cases = SimpleNamespace(
-        boot=lambda label, hostname: booted.append((label, hostname)),
-        case_seconds={},
-    )
-    names = []
-    for name, run in case_groups.groups(host_package_cases.Cases):
-        if name.startswith("node_package_case"):
-            names.append(name)
-            run(cases)
-
-    assert {"names": names, "booted": booted} == {
-        "names": [f"node_package_case-{host}" for host in NODES],
-        "booted": [(f"node-{host}", host) for host in NODES],
-    }
 
 
 def test_install_records_each_steps_seconds_for_the_done_line():

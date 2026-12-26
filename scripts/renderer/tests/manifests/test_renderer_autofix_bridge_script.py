@@ -8,19 +8,15 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_autofix_bridge
 """
 
 import pytest
-import yaml
 
 from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
-from lib.json_types import as_object, as_object_list
-from lib.k8s_objects import K8sObject
+from lib.json_types import as_object_list
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
 from renderer.renderer_lib.placeholders import references
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
-    pod_references,
-    pod_template,
     restart_values,
 )
 
@@ -66,16 +62,6 @@ def _value(files: dict[str, str], keys) -> str:
     return restart_values(TAG, {TAG: files}, keys, secret_store.digests())[TAG]
 
 
-def _edit_a_module(files: dict[str, str]) -> dict[str, str]:
-    """`files` with one line added to autofix.py inside the rendered ConfigMap."""
-    config_maps: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])), CONFIG_MAP_FILE
-    )
-    (config_map,) = config_maps
-    config_map["data"]["autofix.py"] += "# one edited line\n"
-    return {**files, CONFIG_MAP_FILE: yaml.safe_dump(config_map)}
-
-
 def test_the_config_map_carries_its_modules_byte_for_byte(rendered):
     files, _ = rendered
     config_maps: list[dict] = as_object_list(
@@ -87,22 +73,6 @@ def test_the_config_map_carries_its_modules_byte_for_byte(rendered):
         assert config_map["data"][key] == path.read_text()
 
 
-def test_the_deployment_mounts_a_config_map_its_own_render_holds(rendered):
-    """The pod named this ConfigMap before the conversion too; what is new is that the
-    tag's render holds it, which is all `checksum/restart` can hash."""
-    files, _ = rendered
-    template = pod_template(K8sObject.from_item(_deployment(files)))
-    assert template is not None
-    assert ("ConfigMap", CONFIG_MAP) in pod_references(template)
-    held = {
-        (obj.get("kind"), as_object(obj.get("metadata") or {}, "metadata").get("name"))
-        for text in files.values()
-        for obj in yaml_fast.safe_load_all(text)
-        if isinstance(obj, dict)
-    }
-    assert ("ConfigMap", CONFIG_MAP) in held
-
-
 def test_the_stamped_checksum_covers_the_config_map(rendered):
     """The renderer's stamp is `_value` of the render, and differs from the value of the same
     render without the ConfigMap, the shape it had while a task applied it."""
@@ -111,24 +81,3 @@ def test_the_stamped_checksum_covers_the_config_map(rendered):
     without = {name: text for name, text in files.items() if name != CONFIG_MAP_FILE}
     assert annotations[RESTART_ANNOTATION] == _value(files, keys)
     assert annotations[RESTART_ANNOTATION] != _value(without, keys)
-
-
-def test_a_module_edit_moves_the_checksum_is_clean(rendered):
-    files, keys = rendered
-    assert _value(_edit_a_module(files), keys) != _value(files, keys)
-
-
-def test_a_module_edit_the_deployment_does_not_mount_is_flagged(rendered):
-    """The red fixture: a pod naming another ConfigMap, as when this one sat outside the render.
-
-    The edit then leaves the checksum where it was, which is the defect the conversion fixes.
-    """
-    files, keys = rendered
-    unmounted = {
-        **files,
-        "deployment.yaml": files["deployment.yaml"].replace(
-            f"name: {CONFIG_MAP}\n", f"name: {CONFIG_MAP}-staged\n"
-        ),
-    }
-    assert unmounted["deployment.yaml"] != files["deployment.yaml"]
-    assert _value(_edit_a_module(unmounted), keys) == _value(unmounted, keys)

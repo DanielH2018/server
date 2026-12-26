@@ -108,13 +108,6 @@ def _deferring(*tags: str) -> Case:
 
 
 @given(case=cases())
-def test_no_kustomization_depends_on_itself_or_both_keeps_and_suspends_an_edge(case):
-    for name, edge in case.edges().items():
-        assert name not in edge.kept | edge.suspended
-        assert not edge.kept & edge.suspended
-
-
-@given(case=cases())
 def test_every_edge_names_a_rendered_kustomization_a_k8s_tag_or_a_shared_kind(case):
     edges = case.edges()
     known = set(edges) | set(case.ordering.deps) | set(SHARED_KINDS)

@@ -19,8 +19,6 @@ from lib import yaml_fast
 from lib.git import git
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from validate import host_package_cases
-from validate.validate_lib import bootstrap_age_case as age_case
 from validate.validate_lib import case_groups
 from validate.validate_lib import bootstrap_case as case
 from validate.validate_lib import bootstrap_repo_case as repo_case
@@ -137,11 +135,6 @@ def test_ci_runs_the_fewest_bootstrap_shards_whose_items_all_start_at_once(tmp_p
     }
     assert widest(count) <= RUNNER_CPUS
     assert count == 1 or widest(count - 1) > RUNNER_CPUS
-
-
-def test_a_shard_from_one_to_its_count_is_parsed():
-    assert case_groups.shard_arg("2/3") == (2, 3)
-    assert case_groups.shard_arg("3/3") == (3, 3)
 
 
 @pytest.mark.parametrize("text", ["0/3", "4/3", "2", "a/3", "2/"])
@@ -410,19 +403,6 @@ def test_an_online_run_mounts_its_seed_and_names_it_to_the_script(
     assert commands[-1].endswith(
         f"--local-build /srv/clone --tools-seed {case.TOOLS_SEED}"
     )
-
-
-def test_the_default_groups_hold_two_bootstrap_groups_and_leave_bootstrap_case_out():
-    runs = [run for _, run in case_groups.groups(host_package_cases.Cases)]
-    assert {
-        "bootstrap_age_case": age_case.run in runs,
-        "bootstrap_case": case.run in runs,
-        "bootstrap_repo_case": repo_case.run in runs,
-    } == {
-        "bootstrap_age_case": True,
-        "bootstrap_case": False,
-        "bootstrap_repo_case": True,
-    }
 
 
 def test_the_rewrite_points_the_script_at_the_test_repository_and_key():

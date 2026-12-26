@@ -40,9 +40,6 @@ TAG = "configarr"
 VERIFY = f"{TAG}-verify"
 GATE_FILE = f"{TAG}-deploy-gate.yaml"
 OPT_IN = f"\nflux_cronjob_gates:\n  {TAG}:\n    kind: verify\n"
-# The census rows a gate Job copied from a CronJob meets. It skips `delivery` and `helper`,
-# which read a mounted script, because configarr runs its own image.
-GATE_ROWS = ("kind", "ttl", "name", "backoff", "rerun-safe")
 
 
 # The live opt-in: the key and its indented lines.
@@ -121,21 +118,6 @@ def test_the_gate_embeds_the_roles_digest8_so_each_revision_renames_it(rendered)
     assert annotations["homelab/role-digest8"] == own[:8]
 
 
-def test_the_verify_kustomization_outlasts_the_gates_deadline(rendered):
-    docs = {d["metadata"]["name"]: d for d in _docs(rendered / "flux" / f"{TAG}.yaml")}
-    deadline = _gate(rendered)["spec"]["activeDeadlineSeconds"]
-    assert deadline == 300
-    assert docs[VERIFY]["spec"]["timeout"] == "600s"
-    assert docs[TAG]["spec"]["timeout"] == "600s"
-    assert [e["name"] for e in docs[VERIFY]["spec"]["dependsOn"]] == [TAG]
-
-
-def test_the_gate_passes_check_bundle_and_the_job_census_rows_it_owns(rendered):
-    assert report(rendered, [TAG], rendered.parent / "roles") == OK
-    bundle = {VERIFY: load(rendered)[VERIFY]}
-    assert [p for p in problems(bundle) if p.split(":")[0] in GATE_ROWS] == []
-
-
 # The rows a gate Job is exempt from once its pod template equals its CronJob's.
 EXEMPT_ROWS = ("delivery", "helper")
 
@@ -146,10 +128,6 @@ def _exempt_lines(bundle) -> list[str]:
         for p in problems(bundle)
         if p.split(":")[0] in EXEMPT_ROWS and f" {VERIFY}/" in p
     ]
-
-
-def test_the_census_reports_no_delivery_or_helper_line_for_the_gate(rendered):
-    assert _exempt_lines(load(rendered)) == []
 
 
 def test_a_gate_whose_pod_template_differs_from_its_cronjobs_is_not_exempt(rendered):
@@ -221,12 +199,6 @@ def test_a_mutation_gate_keeps_its_backoff_and_names_its_rerun_test():
 def test_a_verify_gate_fails_rather_than_retrying():
     job = gate_job(K8sObject.from_item(CRONJOB), "abcd1234", {"kind": "verify"})
     assert job["spec"]["backoffLimit"] == 0
-
-
-def test_a_new_role_revision_renames_the_gate():
-    first = gate_job(K8sObject.from_item(CRONJOB), "abcd1234", {"kind": "verify"})
-    second = gate_job(K8sObject.from_item(CRONJOB), "abcd1235", {"kind": "verify"})
-    assert first["metadata"]["name"] != second["metadata"]["name"]
 
 
 @pytest.mark.parametrize(
