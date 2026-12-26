@@ -169,7 +169,9 @@ def test_an_unlisted_check_overdue_pages_beside_another_checks_not_reporting():
     source = SILENT["CheckNotReporting/daniel-box"]
     target = overdue_alert("a-producer-no-package-lists", "daniel-box")
     assert not inhibited(target, [source, target])
-    assert [r["receiver"] for r in reached(route_tree(), target)] == ["discord"]
+    assert [r["receiver"] for r in reached(route_tree(), target)] == [
+        "discord-warnings"
+    ]
 
 
 def test_the_same_check_overdue_on_another_origin_still_pages():
