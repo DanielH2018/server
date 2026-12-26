@@ -2,7 +2,7 @@
 # Renovate's k8s-defaults manager tracks this pin. The tag stays beside the digest
 # (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
 # The image's repository publishes a version tag per release, not per merge.
-tft_assistant_k8s_image: ghcr.io/danielh2018/tft-assistant:0.2.60@sha256:b8ec9b62a8645572174074c1097ccbb2abd05e5879a45c1f0473d6e79891d584
+tft_assistant_k8s_image: ghcr.io/danielh2018/tft-assistant:0.2.61@sha256:7146f071ba6d0546f0fa2ecc8c1f801403c20030e0bf089265c75fcc7c1c286d
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
