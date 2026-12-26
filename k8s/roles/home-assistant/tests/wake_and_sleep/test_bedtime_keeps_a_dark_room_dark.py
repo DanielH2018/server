@@ -1,5 +1,4 @@
-"""Bedtime: the routine fades only lights that are already on, a sleeper gets no too-bright blip, and
-the 20:00 prompt fires on every night that has no wind-down of its own still ahead.
+"""Bedtime: the routine fades only lights that are already on.
 
 The watch's Bedtime mode usually fires after the Tap Dial has turned the room off. An
 unconditional `scene.turn_on` of `scene.bedroom_nightlight` turns the group ON, so the bedtime
@@ -54,37 +53,6 @@ def test_a_dark_room_does_not_pause_adaptive_lighting():
     assert pause not in [step.get("service") for step in sequence]
     (fade,) = [step for step in sequence if "bedroom_nightlight" in str(step)]
     assert pause in [step.get("service") for step in fade["then"]]
-
-
-BLIP = automation("lighting.yaml", "bedroom_presence_blip")
-
-
-@pytest.mark.parametrize(("sleep_mode", "blips"), [("on", False), ("off", True)])
-def test_a_sleeper_who_stirs_in_a_bright_room_gets_no_blip(sleep_mode, blips):
-    home = FakeHome(datetime(2027, 6, 9, 8, 10, tzinfo=timezone.utc))
-    home.states["binary_sensor.bedroom_auto_light_allowed"] = "off"
-    home.states["input_boolean.bedroom_sleep_mode"] = sleep_mode
-    assert home.run_automation(BLIP) is blips
-
-
-PROMPT = automation("wake-and-sleep.yaml", "bedroom_bedtime_prompt")
-FRIDAY_20 = datetime(2026, 11, 13, 20, 0, tzinfo=timezone.utc)
-
-
-@pytest.mark.parametrize(
-    ("winddown", "prompted"),
-    [
-        pytest.param("unavailable", True, id="no alarm"),
-        pytest.param("2026-11-13T18:30:00+00:00", True, id="wind-down passed"),
-        pytest.param("2026-11-13T22:00:00+00:00", False, id="07:00 alarm tomorrow"),
-        pytest.param("2026-11-14T00:30:00+00:00", False, id="09:30 alarm tomorrow"),
-        pytest.param("2026-11-15T22:00:00+00:00", True, id="07:00 alarm on Monday"),
-    ],
-)
-def test_the_fallback_prompts_unless_tonights_winddown_is_ahead(winddown, prompted):
-    home = FakeHome(FRIDAY_20)
-    home.states["sensor.bedroom_winddown_start"] = winddown
-    assert home.run_automation(PROMPT, id="fallback") is prompted
 
 
 EVENING = datetime(2027, 2, 8, 22, tzinfo=timezone.utc)

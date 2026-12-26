@@ -56,9 +56,10 @@ advisor.
   2026-12-23), so an "off" from the afternoon does not cost the night its white noise. An "off" of 30
   minutes or less holds for the night, and so does a speed set by hand, whatever its age.
   - **When.** `script.bedroom_fan_end_old_off` clears `bedroom_fan_manual` only as Sleep starts:
-    `script.bedroom_bedtime` calls it while sleep mode is still off, and `bedroom_sleep_mode_fan`
-    calls it when a person switches sleep mode on. The watch can run the bedtime routine again in the
-    night, and an "off" given during Sleep must survive that.
+    `script.bedroom_bedtime` calls it while sleep mode is still off. The watch can run the bedtime
+    routine again in the night, and an "off" given during Sleep must survive that.
+  - **The dashboard's Sleep mode switch only sets the flag** (operator, 2026-12-25). It does not end an
+    old "off", and its fan limits apply from the next temperature reading or the next 22:00 or 06:00.
   - **A second Sleep in one night keeps the "off".** A Button 1 press ends Sleep, so a tap at 03:00
     starts it again. An "off" that Sleep kept, or that was given during Sleep, therefore holds until 2
     hours after that Sleep ends. A nap's "off" is past that by the night, so Sleep ends it. One from a nap
@@ -75,11 +76,11 @@ advisor.
     none, so it holds for that Sleep. A fan on automatic has no override to hold, and the temperature
     starts it again. The helper is an `input_text` because an `input_datetime` with no saved state reads
     midnight today.
-- **Air purifier.** `automation.bedroom_air_purifier_presence` (`files/automations/fan-and-air.yaml`)
-  runs `switch.air_purifier` while the room is occupied, overnight, and while indoor PM2.5 or VOC is
-  high. It reads the two thresholds' `_held` sensors, which keep their state while the AirGradient is
-  out. After a clean reading an empty room stops the purifier as usual, and after a dirty one it runs
-  until the AirGradient is back and reads clean.
+- **The air purifier is always on** (operator, 2026-12-25). No automation writes `switch.air_purifier`.
+  The purifier starts whenever its plug gets power, so the plug's `power_on_behavior` must be `on`, or a
+  power cut can leave it off. The *Air Purifier* table in `lighting-and-presence.md` holds that
+  setting. The dashboard's **Purifier** tile still turns the plug off and on by hand, and nothing
+  undoes it.
 - **YAML dashboard + entity customization.** `configuration.yaml` registers a YAML
   dashboard via `lovelace: dashboards:` (NOT the legacy top-level `mode: yaml` — deprecated,
   removed in HA 2026.8) pointing at `config/ui-lovelace.yaml`

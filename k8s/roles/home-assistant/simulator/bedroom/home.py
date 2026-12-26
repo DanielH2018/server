@@ -32,7 +32,7 @@ LEFT_OUT = {
     "file": "no automation reads it",
     "frontend": "needs the web server",
     "go2rtc": "cameras",
-    "google_assistant": "needs Google; the reload service is a stand-in",
+    "google_assistant": "needs Google; only older commits have it",
     "history": "needs the recorder",
     "homeassistant_alerts": "needs the internet",
     "logger": "the simulator reads the log itself",

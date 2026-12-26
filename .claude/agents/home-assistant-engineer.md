@@ -33,7 +33,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 ## Where things live (the mental model)
 
 - **`builder.py` — the k8s manifests ONLY.** `k8s/roles/home-assistant/builder.py:manifests`
-  returns the ConfigMaps, the Deployment, the Secrets and the routes, and the role has no
+  returns the ConfigMaps, the Deployment, the Secret and the routes, and the role has no
   manifest template. `templates/config/` holds the one payload template, `secrets.yaml.j2`.
   The Service is built by `scripts/renderer/builders/edge.py:default_service`, and the named
   port HA needs comes from `service_port_name` on its containers_list entry.

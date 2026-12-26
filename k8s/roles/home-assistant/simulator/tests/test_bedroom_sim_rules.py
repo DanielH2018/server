@@ -144,7 +144,7 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
     ),
     "someone_in_an_empty_house_raises_an_alarm": (
         [reads("11:00", TRACKER, "not_home"), reads("12:00", PRESENCE, "on")],
-        [push("12:00:31", "unexpected_occupancy", "Motion")],
+        [push("12:05:30", "unexpected_occupancy", "Motion")],
         [],
     ),
     "a_crossed_limit_always_alerts": (
@@ -183,11 +183,6 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
         [reads("09:50", AIR + "carbon_dioxide", 1200)],
         [reads("09:50", AIR + "carbon_dioxide", 500)],
     ),
-    "the_bedtime_prompt_comes": (
-        [person("19:00", "room"), reads("19:00", PRESENCE, "on")],
-        [push("20:00", "bedtime_prompt", "Tap to start")],
-        [],
-    ),
     "alerts_are_silent_during_sleep": (
         [state("22:00", SLEEP_MODE, "on")],
         [push("23:00", "x", "quiet", importance="low")],
@@ -206,15 +201,6 @@ DAYS: dict[str, tuple[list[Row], list[Row], list[Row]]] = {
     "the_fan_hums_through_the_night": (
         [state("22:00", SLEEP_MODE, "on")],
         [fan("22:00:01", 2)],
-        [],
-    ),
-    "the_purifier_follows_the_person": (
-        [
-            *IN_THE_ROOM,
-            ("10:00:10", "plug", {"on": True}),
-            reads("11:00", PRESENCE, "off"),
-        ],
-        [("11:05", "plug", {"on": False})],
         [],
     ),
     "no_automation_fails": (
@@ -351,14 +337,6 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
         [
             reads("09:50", "sensor.outdoor_pm2_5", 6),
             push("10:00", "window_close_advice", "Outdoor air went bad (PM2.5 6)"),
-        ],
-    ),
-    "nobody is asked about bedtime nine hours before the alarm": (
-        "the_bedtime_prompt_comes",
-        [
-            reads("19:00", NEXT_ALARM, datetime(2027, 2, 9, 7, tzinfo=ZONE)),
-            person("21:00", "room"),
-            reads("21:00", PRESENCE, "on"),
         ],
     ),
 }

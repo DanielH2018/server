@@ -327,5 +327,6 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     hass.services.async_register("notify", "mobile_app_pixel_9_pro", push("phone"))
     hass.services.async_register("notify", "mobile_app_pixel_watch_3", push("watch"))
 
+    # Only older commits call this.
     hass.services.async_register("google_assistant", "reload", lambda call: None)
     return True
