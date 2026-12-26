@@ -358,8 +358,8 @@ pushed grants cut the median time from a landing's first ask to its merge from 5
 
 ## Invariants
 
-Each invariant is a predicate in `core/invariants.py`, and the Hypothesis state machines check
-every one after every step.
+Where an invariant is a predicate in `core/invariants.py`, the Hypothesis state machines check
+it after every step. The others name what holds them.
 
 - **Tested-tree merge.** The tree a merge makes equals a tree a green run tested, or master's
   own run tests it. Held by `merge._merge_directly`'s `sha` pin, `stale_base.batch_tested`,

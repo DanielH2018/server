@@ -217,6 +217,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
         batched = 0
         in_turn, waited = take_turn(draft)
         if in_turn and draft:
+            # A landing of this PR that died in the turn left its batch named.
+            publish(ln)
             # Before the draft's run, so a PR its merge would be refused spends no run.
             slots.refuse_before_merge(ln, draft)
             # A rate-limit wait in those rules can end without the turn (`turn.held`).

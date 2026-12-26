@@ -392,6 +392,22 @@ def test_a_holder_publishes_its_batch_for_the_run_and_none_once_it_ends(
     assert record.read_text().split() == [OWN, line.NO_HEAD]
 
 
+def test_a_holder_clears_the_batch_a_dead_landing_of_its_pr_left(batch_of, tmp_path):
+    ln, hub, the_line = batch_of(drafts=("7",))
+    the_line("publish", OWN, "a" * 40, OWN, "9")
+    record = tmp_path / "line" / f"tip.{os.getuid()}"
+    seen = []
+
+    def gh_json(*args, **kwargs):
+        if "repos/{owner}/{repo}/git/refs" in args:
+            seen.append(record.read_text().split())
+        return hub.gh_json(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh_json=gh_json)
+    land(ln)
+    assert seen[0] == [OWN, line.NO_HEAD]
+
+
 def test_the_batchs_run_counts_as_waited(batch_of, capsys):
     ln, _, _ = batch_of(
         drafts=("7",),
