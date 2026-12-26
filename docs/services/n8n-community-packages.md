@@ -7,14 +7,16 @@ page is the account behind that — which flags are set and why, where a package
 and the two routes for reading what is installed. Kept off the role doc the inject hook loads
 on every touch of the role (#2985).
 
-`N8N_COMMUNITY_PACKAGES_ENABLED=true` in `deployment.yaml.j2` since 2026-09-10 (#1449). n8n's
-own default is disabled, and the variable was unset before that, so the instance ran on the
-default rather than on a decision.
+`k8s/roles/n8n/builder.py` sets `N8N_COMMUNITY_PACKAGES_ENABLED=true` since 2026-09-10 (#1449).
+n8n's own default is also `true`, read in its source at 3.7.6. The variable was unset before that,
+so the instance ran on the default rather than on a decision.
 
 The two sibling scope flags are set explicitly beside it (#1588):
-`N8N_UNVERIFIED_PACKAGES_ENABLED=true` holds the behaviour that 2.38.5 (read 2026-09-29) warns it changes in v3,
-and `N8N_REINSTALL_MISSING_PACKAGES=false` holds upstream's default. The template carries the
-reasoning for each, including why `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE` is not set — that
+`N8N_UNVERIFIED_PACKAGES_ENABLED=true` overrides the default of n8n 3, which is `false`, and
+`N8N_REINSTALL_MISSING_PACKAGES=false` holds upstream's default. Both defaults were read in the
+source of 3.7.6 on 2026-12-26. n8n describes the first as allowing it to install and load packages
+it has not verified, so removing the line can stop an installed package from loading. The builder
+carries the reasoning for each, including why `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE` is not set — that
 variable did not exist at 2.38.5. Recheck both against the pinned version before relying on them.
 
 **Where a package lands.** n8n npm-installs each community package under

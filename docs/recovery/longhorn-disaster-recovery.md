@@ -347,7 +347,7 @@ check after a real loss of daniel-box, so when a step is unclear, keep the volum
 
     A match is a copy to keep, so delete neither the Orphan nor the volume. Deleting an Orphan
     deletes its directory. Longhorn documents how to
-    [export a volume from one replica directory](https://longhorn.io/docs/1.13.0/advanced-resources/data-recovery/export-from-replica/).
+    [export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 
 1. Confirm the answer on the disk (**operator-only**, on daniel-server). A usable copy has a
    directory named as DIR shows, with a `volume-head-*.img` file in it. No directory for the

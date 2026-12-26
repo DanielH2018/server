@@ -9,8 +9,8 @@ SETUID, SETGID, NET_RAW, ...) however locked-down the pod block looks.
 A grep for `securityContext` across the fleet matches the pod block and reports a template
 clean, so this check reads the container.
 
-Nothing else enforces this: the cluster has no PodSecurity admission labels on any namespace,
-so an absent container securityContext is simply honoured.
+Nothing else enforces this: no namespace enforces a PodSecurity level stricter than `privileged`,
+so a container without a securityContext is admitted.
 
 Rendering goes through validate.render_lib.k8s' own machinery rather than a second stub set, so
 this cannot drift from what that validator considers a renderable manifest.

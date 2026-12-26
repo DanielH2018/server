@@ -59,9 +59,8 @@ below. Nothing else here is built. The milestone is
 Each fact names the symbol that holds it. The code read is master at the PR that rewrote
 this section.
 
-- **Size.** `land_lib/` holds 49 modules and 13,378 lines, `land_lib/core/` 6 more modules
-  and 1,773 lines, and `land.py` 501. The pre-merge half is the largest: `turn` 791 lines,
-  `batch` 671, `merge` 662, `slots` 624, `stale_base` 397 and `stall` 321.
+- **Size.** The pre-merge half is the largest: `turn`, `batch`, `merge` and `slots`, then
+  `stale_base` and `stall`.
 - **The merge wait's state is one record, and the turn's state is still spread out.**
   `LandingState` holds the merge wait, `in_turn` included, and `merge.await_merge` only
   carries out the actions `landing_machine.step` returns. `Landing` still carries the turn's

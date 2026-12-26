@@ -32,7 +32,7 @@ HOSTS = REPO / "hosts"
 ROLES = {
     "daniel-box": "k3s server / control-plane node. The host-package builder, the docs build, "
     "landings and most workloads run here.",
-    "daniel-server": "k3s agent node. Intel iGPU for transcoding, LVM storage, and the "
+    "daniel-server": "k3s agent node. LVM storage and the "
     "UPS hardware behind the NUT shutdown chain.",
     "daniel-pi5": "k3s agent node, a Raspberry Pi 5 on an SD card. It is tainted, so only a "
     "workload that tolerates the taint runs here.",

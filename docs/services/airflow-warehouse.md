@@ -19,8 +19,8 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 
 ## Decisions
 
-- **Hand-written Jinja manifests, not the Helm chart.** No role uses Helm, and Flux applies
-  only rendered output.
+- **Manifests from the role's own `builder.py`, not the Helm chart.** No role uses Helm, and Flux
+  applies only rendered output.
 - **KubernetesExecutor.** No idle workers, and no Redis or Celery.
 - **Four components:** api-server, scheduler, dag-processor and Postgres. Airflow's
   deferred-task process and its metrics emitter are off.

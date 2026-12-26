@@ -339,8 +339,8 @@ def test_config_env_stays_root_owned_and_group_read_only() -> None:
 
 def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     """Below one period the rule fires on a run that merely started late; at two periods
-    a whole missed run goes unreported. The timer is daily with a 10-min jitter and up to a
-    100-min run, so the gap between two verdicts can exceed a day by under two hours."""
+    a whole missed run goes unreported. The timer is daily with a 10-min jitter, and a run
+    that lands nothing slow ends within two hours."""
     [deadline] = UNIT_DEADLINE.findall(unit)
     assert DAY + 2 * 3600 < int(deadline) < 2 * DAY, (
         f"deadline {deadline}s must sit between one jittered daily period and two days"
