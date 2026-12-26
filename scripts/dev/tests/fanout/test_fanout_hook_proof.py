@@ -9,6 +9,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_hook_proof.py
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -137,7 +138,7 @@ def test_this_repos_instructions_hook_writes_the_row_the_check_reads():
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / LOG_NAME
         subprocess.run(
-            [REPO / ".claude" / "hooks" / "run-hook.sh", LOG_HOOK.stem],
+            [sys.executable, REPO / LOG_HOOK],
             input=json.dumps(payload),
             text=True,
             check=True,
