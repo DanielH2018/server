@@ -333,8 +333,8 @@ def await_ready(
     """The settled scope, once it and the root all read Ready at R, less the excused names.
 
     The second value lists the excused: each dependent that does not read Ready at R and was
-    failing before R. `promote.py verify` excuses a dependent on the same terms, and neither
-    excuses a name whose own footprint R moved.
+    failing before R. `promote.py verify` excuses a dependent by its status on `prod`'s commit
+    alone, so this rule is the stricter one. Neither excuses a name whose own footprint R moved.
 
     `digests.json` keys no reserved-suffix name, so the live list decides those. It holds a
     name R removes until the root prunes it and lacks a name R adds until the root applies

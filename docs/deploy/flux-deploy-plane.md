@@ -2042,12 +2042,15 @@ from. The Job's exit is the `flux/soak` status.
   (`soak_prior.py:failing_before`). `verify` excuses a dependent on its own record
   (*Verification*).
 
-  Two faults that look older than R still fail it:
+  Three faults that look older than R still fail it:
     - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
       through a dependency that it changed first.
     - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
       fails at its Ready deadline before it judges any pod, whatever the Kustomization read before
       R. `verify` never excuses such a name either.
+    - **A dependent that began failing under a revision that never passed.** `verify` may excuse
+      it, because it reads only the status on `prod`'s commit. The soak fails R, because a pass
+      would move `last-good` onto a failure that no soak has cleared.
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
