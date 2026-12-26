@@ -119,7 +119,7 @@ def _records(tmp_path) -> Path:
 def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path),
         "4242",
@@ -150,7 +150,7 @@ def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clea
 def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     reason = "to wait up to 60s for GitHub's core quota to reset"
     _landing(
         _records(tmp_path), "4242", "daniel-box", [(State.HOLDING, NOW - 200)]
@@ -165,7 +165,7 @@ def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(
 def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
     make_app,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     body = make_app(board_fails=(1, "manifest locked")).change_view.changes()
     assert "manifest locked" in body["batches_unavailable"]
     (row,) = body["changes"]
@@ -183,7 +183,7 @@ USAGE = "usage: fanout.py [-h] {place,probe}\nfanout.py: error: argument command
 def test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged(
     make_app, rc, lags
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     body = make_app(board_fails=(rc, USAGE)).change_view.changes()
     assert ("daniel-box: " in body["batches_lagging"]) is lags
     assert ("homelab-checkout-sync" in body["batches_lagging"]) is lags
@@ -194,7 +194,7 @@ def test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_f
 def test_an_ended_landing_names_the_next_action_its_record_gives_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path), "4242", "daniel-server", [(State.TESTING, NOW - 400)]
     ).end(
@@ -208,14 +208,14 @@ def test_an_ended_landing_names_the_next_action_its_record_gives_is_clean(
         "operator",
         NEXT_LABELS[Next.OPERATOR],
     )
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     assert (row["tone"], row["needs_action"]) == ("warn", True)
 
 
 def test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _landing(
         _records(tmp_path), "4242", "daniel-box", [(State.TESTING, NOW - 400)]
     ).end(Verdict.PR_CI_RED)
@@ -226,7 +226,7 @@ def test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_fla
 def test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     for pr, state, t_merged in (("78", State.MERGED, 1.0), ("79", State.TESTING, None)):
         died = Ledger(pr=pr, t_start=0.0, t_merged=t_merged)
         _landing(_records(tmp_path), pr, "daniel-box", [(state, NOW - 400)]).end(
@@ -341,7 +341,7 @@ UNHEALTHY = Ending("", ("sonarr", "radarr"), Next.FIX_AND_RERUN)
 def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "70", Verdict.PR_CI_RED, Ending("", (), Next.FIX_AND_RERUN))
     _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
     _ended(tmp_path, "73", Verdict.DEFERRED, TIMED_OUT)
@@ -356,7 +356,7 @@ def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
 def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     github = {"70": "CLOSED"}
     app = _left_app(make_app, github, unpromoted_s=0)
     app.land_status._cache_s = 0
@@ -390,7 +390,7 @@ def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagge
 def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
     _ended(tmp_path, "73", Verdict.DEFERRED, TIMED_OUT)
     app = _left_app(make_app, {"71": "MERGED", "73": "MERGED"}, unpromoted_s=600)
@@ -401,7 +401,8 @@ def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(
 def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
     app = _left_app(make_app, {"71": "MERGED"}, unpromoted_s=60)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
@@ -421,7 +422,7 @@ def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_c
 def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushed_after_it_is_flagged(
     tmp_path, make_app, unpromoted_s, green
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ci_red(tmp_path)
     app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, green)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
@@ -431,7 +432,7 @@ def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushe
 def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ci_red(tmp_path)
     app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
@@ -441,7 +442,7 @@ def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_i
 def test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ci_red(tmp_path)
     app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),), read_ago=200)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
@@ -451,7 +452,7 @@ def test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_
 def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ci_red(tmp_path)
     app = _left_app(make_app, {"74": "MERGED"}, 30, ((60, 30), (300, 200)))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
@@ -461,7 +462,8 @@ def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_p
 def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
     _ended(
         tmp_path, "75", Verdict.SETTLED, Ending("", ("sonarr",), Next.DONE), NOW - 100
@@ -474,7 +476,7 @@ def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_
 def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
     settled = Ending("", ("radarr", "sonarr", "bazarr"), Next.DONE)
     _ended(tmp_path, "75", Verdict.SETTLED, settled, NOW - 100)
@@ -486,7 +488,7 @@ def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_i
 def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path), "77", "daniel-server", [(State.GRADING, NOW - 400)]
     ).end("settled")
@@ -510,7 +512,7 @@ def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is
 def test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean(
     tmp_path, make_app
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path),
         "4242",
@@ -528,7 +530,7 @@ def test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean(
 def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(
     make_app,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
     assert make_app().change_view.changes()["stages"] == [
         "implementation",
         "review",
@@ -542,5 +544,5 @@ def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(
 def test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean(
     make_app,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
     assert make_app().change_view.changes()["hosts"] == ["daniel-box"]

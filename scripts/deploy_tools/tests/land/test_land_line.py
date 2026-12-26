@@ -237,7 +237,7 @@ def test_the_line_is_a_sticky_directory_every_user_can_write_whatever_the_umask(
 def test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask(
     the_line, tmp_path
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     old = os.umask(0o077)
     try:
         the_line("join", "7", HEAD, "1")
@@ -299,7 +299,7 @@ def test_a_state_record_replaces_this_users_last_one_and_takes_no_place(
 def test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_else(
     the_line, tmp_path
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     lines, uid = tmp_path / "line", os.getuid()
     the_line("join", "7", HEAD, "1")
     the_line("publish", "7", HEAD, "7")

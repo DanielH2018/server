@@ -1,7 +1,7 @@
 """`land.sh --status`: every landing's state, its place in the queue, and the turn's locks.
 
 It prints one compact JSON object, and it only reads. The deploy UI runs it in place of
-reading the landing files itself (`hosts/components/deploy-ui/CLAUDE.md`, *Landing queue*).
+reading the landing files itself (`docs/deploy/landing/deploy-page.md`, *Landing queue*).
 
 The read sees the landings of both hosts from the turn host alone. A landing writes its
 state record, `<pr>.<uid>.state`, into the line's directory there at each change of state
