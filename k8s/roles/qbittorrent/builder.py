@@ -120,10 +120,12 @@ def deployment(ctx: Context) -> Manifest:
         # from the estate (templates/Dockerfile.j2). The torrents tree on media-data is owned
         # by the estate uid, mode 2775 and 2755, so abc must be that uid to write a download.
         # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
-        # Non-root mode would drop these five capabilities, but LSIO does not support it on a
+        # Non-root mode would drop these six capabilities, but LSIO does not support it on a
         # read-only root.
+        #
+        # KILL lets root's s6 signal abc: without it the pod runs out its whole grace.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Still read: the sidecar's egress gate fences PUID, and the init re-owns /config.

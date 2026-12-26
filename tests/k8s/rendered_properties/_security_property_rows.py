@@ -167,7 +167,73 @@ def _containers(*contexts: dict) -> dict:
     }
 
 
+_WIREGUARD_RUNS_AS_ROOT = (
+    "every service in the sidecar runs as root, so s6 signals each without KILL"
+)
+
+
+def _added_capabilities(container: dict) -> list[str]:
+    context = container.get("securityContext") or {}
+    return (context.get("capabilities") or {}).get("add") or []
+
+
+def _root_init_containers(role: str, tpl: str, doc: dict):
+    """The containers that start as root and drop to `PUID`, native sidecars included."""
+    for _name, pod in pod_specs(role, tpl, doc):
+        for key in ("initContainers", "containers"):
+            for container in pod.get(key) or []:
+                env = {entry["name"] for entry in container.get("env") or []}
+                if "PUID" in env and "SETUID" in _added_capabilities(container):
+                    yield f"{role}/{container['name']}", container
+
+
+def _cannot_signal_offence(role: str, container: dict) -> str | None:
+    if "KILL" in _added_capabilities(container):
+        return None
+    return (
+        "adds SETUID without KILL, so its root init cannot stop the app it runs as PUID. Add "
+        "KILL, or add an `allow` entry giving the reason"
+    )
+
+
+def _with_capabilities(*add: str) -> dict:
+    return {"securityContext": {"capabilities": {"add": list(add), "drop": ["ALL"]}}}
+
+
 SECURITY_PROPERTIES = (
+    Property(
+        name="root-can-signal-the-user-it-drops-to",
+        reason=(
+            "A LinuxServer image runs s6 as root and the app as PUID. Root needs KILL to signal "
+            "another user, so without it the stop signal never reaches the app: the pod runs "
+            "out its whole grace and is killed with its database open."
+        ),
+        select=_root_init_containers,
+        offence=_cannot_signal_offence,
+        red=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID")),
+        green=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID", "KILL")),
+        must_find=frozenset(
+            {
+                "code-server/code-server",
+                "freshrss/freshrss",
+                "home-assistant/home-assistant",
+                "jellyfin/jellyfin",
+                "lidarr/lidarr",
+                "prowlarr/prowlarr",
+                "qbittorrent/qbittorrent",
+                "radarr/radarr",
+                "sonarr/sonarr",
+                "speedtest/speedtest",
+            }
+        ),
+        allow={
+            "homepage/homepage": (
+                "the entrypoint execs su-exec, so the app is PID 1 and gets the signal itself"
+            ),
+            "qbittorrent/wireguard": _WIREGUARD_RUNS_AS_ROOT,
+            "slskd/wireguard": _WIREGUARD_RUNS_AS_ROOT,
+        },
+    ),
     Property(
         name="every-container-states-its-root-filesystem",
         reason=(

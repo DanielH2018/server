@@ -135,9 +135,10 @@ def deployment(
         "image": workload.built_image(ctx, app),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set.
+        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
+        # runs out its whole grace and is killed with its database open.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Still read: the init re-owns /config to abc on every start.
