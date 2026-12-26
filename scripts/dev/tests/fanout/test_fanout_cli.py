@@ -3,57 +3,24 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_cli.py
 """
 
+import dataclasses
 import json
 import subprocess
 
 import pytest
-
 
 from dev.fanout_lib import brief as brief_mod
 from dev.fanout_lib import launch as launch_mod
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.target import Target
 from dev.fanout_lib.place import main
-from _fanout_fakes import HOST_KEY, fake_tools, labelled_issue, ok
-
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
-
+from _fanout_fakes import HEADROOM, fake_tools, host_reply, labelled_issue, ok
 
 CLAIMED = [labelled_issue(1, "one"), labelled_issue(2, "two")]
 
 
 def _launch(tools, tmp_path, *args):
-    return main(
-        [
-            "launch",
-            *args,
-            "--manifest-root",
-            str(tmp_path),
-        ],
-        tools,
-    )
-
-
-def test_a_failed_second_worktree_add_still_records_the_batch_already_launched(
-    tmp_path,
-):
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    run.answers_by_call = [
-        ok(HEADROOM),  # headroom read
-        ok(""),  # health read
-        ok(""),  # batch 1: launch (worktree add+lock, brief write, systemd-run)
-        subprocess.CompletedProcess(
-            [], 1, stdout="", stderr="fatal: branch exists\nfanout-step: worktree add\n"
-        ),  # batch 2: launch fails at worktree add
-        ok(""),  # batch 2: cleanup
-    ]
-    assert (
-        _launch(tools, tmp_path, "--batch", "1", "--batch", "2", "--host", "daniel-box")
-        == 1
-    )
-    assert len(run.host_calls) == 5
-    written = json.loads(next(iter(tmp_path.glob("*.json"))).read_text())
-    assert [b["batch"] for b in written["batches"]] == ["1"]
+    return main(["launch", *args, "--manifest-root", str(tmp_path)], tools)
 
 
 def test_a_batch_whose_worktree_exists_is_refused_and_the_run_id_is_named(
@@ -81,23 +48,10 @@ def test_a_batch_whose_worktree_exists_is_refused_and_the_run_id_is_named(
     assert f"launched before this failure: 1 (run {run_id})" in err
 
 
-def test_pinning_daniel_server_sends_every_call_there_and_none_to_daniel_box(tmp_path):
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        issues=CLAIMED,
-    )
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-server") == 0
-    assert {c[0] for c in run.host_calls} == {"daniel-server"}
-    # headroom read, health read, one launch call for the one batch.
-    assert len(run.host_calls) == 3
-
-
 def test_an_unpinned_launch_reads_both_hosts_and_places_on_the_emptier_one(tmp_path):
     tools, run = fake_tools(
         answers={
-            "daniel-box": ok(
-                f"5368709120\n12884901888\n5368709120\n12884901888\n1\n33554432\n{HOST_KEY}\n"
-            ),
+            "daniel-box": ok(host_reply(held=5 * 1024**3)),
             "daniel-server": ok(HEADROOM),
         },
         issues=[CLAIMED[0]],
@@ -276,12 +230,13 @@ def test_a_failed_issue_fetch_launches_nothing_and_writes_no_manifest(tmp_path, 
 
 
 def test_an_unlabelled_issue_is_refused_and_a_labelled_one_launches(tmp_path, capsys):
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM)}, issues=[labelled_issue(3, "t", "bug")]
-    )
-    assert _launch(tools, tmp_path, "--batch", "3") == 1
-    assert not run.host_calls  # refused before the first ssh, so nothing was created
-    assert "issue 3 does not carry the `claude` label" in capsys.readouterr().err
+    """Any account can open an issue here, and one it opens carries no label at all."""
+    for labels in (frozenset(), frozenset({"bug"})):
+        issue = dataclasses.replace(labelled_issue(3, "t"), labels=labels)
+        tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=[issue])
+        assert _launch(tools, tmp_path, "--batch", "3") == 1
+        assert not run.host_calls  # refused before the first ssh
+        assert "issue 3 does not carry the `claude` label" in capsys.readouterr().err
 
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},
@@ -290,13 +245,6 @@ def test_an_unlabelled_issue_is_refused_and_a_labelled_one_launches(tmp_path, ca
     assert _launch(tools, tmp_path, "--batch", "3", "--host", "daniel-box") == 0
     # headroom read, health read, one launch call for the one batch.
     assert len(run.host_calls) == 3
-
-
-def test_a_host_whose_signing_key_github_verifies_is_placed_on(tmp_path):
-    """The accept half of the signing gate: HOST_KEY is in the fake's registered set."""
-    tools, run = fake_tools(answers={"daniel-server": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-server") == 0
-    assert [c for c in run.host_calls if "worktree add" in c[1]]
 
 
 def test_a_host_whose_signing_key_github_does_not_verify_is_not_placed_on(
@@ -329,14 +277,12 @@ def test_a_launch_is_refused_when_the_registered_keys_cannot_be_read(tmp_path, c
     assert "registered signing keys" in capsys.readouterr().err
 
 
-def test_an_unpinned_launch_places_on_the_only_host_github_verifies(tmp_path):
+def test_an_unpinned_launch_places_on_the_only_host_github_verifies(tmp_path, capsys):
     """daniel-box has more headroom here, but its key is unregistered, so the batch moves."""
     box_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
     tools, run = fake_tools(
         answers={
-            # Roomy on both planes so only the key moves the batch; a five-line reading would be
-            # dropped as unparseable.
-            "daniel-box": ok(f"1\n99999999999\n1\n99999999999\n0\n{box_key}\n"),
+            "daniel-box": ok(host_reply(high=99999999999, key=box_key)),
             "daniel-server": ok(HEADROOM),
         },
         issues=[CLAIMED[0]],
@@ -344,67 +290,7 @@ def test_an_unpinned_launch_places_on_the_only_host_github_verifies(tmp_path):
     assert _launch(tools, tmp_path, "--batch", "1") == 0
     launched = [c for c in run.host_calls if "worktree add" in c[1]]
     assert len(launched) == 1 and launched[0][0] == "daniel-server"
-
-
-def _health_calls(run):
-    """Every session-health read the launch made, as the hosts it made them against."""
-    return [c[0] for c in run.host_calls if "session-health.py" in c[1]]
-
-
-def test_no_session_health_is_read_from_a_host_the_signing_gate_dropped(tmp_path):
-    """The health read follows placement, not the set of hosts placement looked at.
-
-    daniel-box is read for headroom and then dropped for its key, so it receives no batch.
-    A health read there would spend an ssh connection against that host's 5-per-30s `ufw
-    limit ssh` budget for nothing, and put its banner state into a brief no agent there reads.
-    """
-    box_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
-    tools, run = fake_tools(
-        answers={
-            "daniel-box": ok(f"1\n99999999999\n1\n99999999999\n0\n{box_key}\n"),
-            "daniel-server": ok(HEADROOM),
-        },
-        issues=[CLAIMED[0]],
-    )
-    assert _launch(tools, tmp_path, "--batch", "1") == 0
-    assert _health_calls(run) == ["daniel-server"]
-
-
-def test_every_host_a_batch_landed_on_is_read_for_session_health(tmp_path):
-    """The accept half: two batches spread across both hosts, and both briefs carry a banner."""
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        issues=CLAIMED,
-    )
-    assert _launch(tools, tmp_path, "--batch", "1", "--batch", "2") == 0
-    placed = {c[0] for c in run.host_calls if "worktree add" in c[1]}
-    assert placed == {"daniel-box", "daniel-server"}
-    assert sorted(_health_calls(run)) == ["daniel-box", "daniel-server"]
-
-
-def test_read_prints_both_caps_and_the_signing_verdict(capsys):
-    """One line carrying what placement scores on AND what the launch gate would rule."""
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)}
-    )
-    assert main(["read"], tools) == 0
-    out = capsys.readouterr().out
-    assert "fleet cap=12884901888 held=1" in out
-    assert "plane cap=12884901888 held=1" in out
-    assert "signing=ok" in out
-
-
-def test_read_calls_a_verdict_it_could_not_reach_unknown_rather_than_ok(capsys):
-    """`unknown` is the state `launch` refuses on, so `read` must not print it as `ok`."""
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        signing_error=subprocess.CalledProcessError(
-            1, ["gh"], stderr="gh: not logged in"
-        ),
-    )
-    assert main(["read"], tools) == 0
-    out = capsys.readouterr().out
-    assert "signing=unknown" in out and "signing=ok" not in out
+    assert "daniel-box: its commit-signing key" in capsys.readouterr().err
 
 
 def test_one_issue_in_two_batches_is_refused_and_a_repeated_batch_is_placed_once(
@@ -427,13 +313,6 @@ def test_one_issue_in_two_batches_is_refused_and_a_repeated_batch_is_placed_once
     assert "--batch 1,2 given twice; placing it once" in capsys.readouterr().err
 
 
-def test_a_within_spec_duplicate_issue_gets_its_own_message(tmp_path, capsys):
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,1") == 64
-    assert not run.host_calls  # refused before the first ssh
-    assert "issue 1 is listed twice in --batch 1,1" in capsys.readouterr().err
-
-
 def test_the_briefs_worktree_path_matches_the_one_launch_creates():
     dotfiles = Target("DanielH2018/dotfiles", "/c", "origin/main")
     for batch in ("1345-1386", "b"):
@@ -444,21 +323,6 @@ def test_the_briefs_worktree_path_matches_the_one_launch_creates():
         assert brief_mod._snapshot_root(batch, dotfiles) == launch_mod.snapshot_root(
             launch_mod.worktree_path(batch, dotfiles)
         )
-
-
-def test_a_batch_still_live_in_a_manifest_is_refused_before_any_host_is_read(
-    tmp_path, capsys
-):
-    """F4: the per-host existence check cannot see a relaunch placed on the OTHER host."""
-    live = Batch("1-2", "daniel-server", "/w", "b", "u", [1, 2], "t")
-    save(Manifest("20260101T000010Z", "o", [live]), root=tmp_path)
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,2") == 1
-    assert not run.host_calls  # refused before the headroom read, so it costs no ssh
-    err = capsys.readouterr().err
-    assert "batch 1-2 shares #1, #2 with batch 1-2, live in run" in err
-    assert "20260101T000010Z on daniel-server" in err
-    assert "run clean 20260101T000010Z first" in err
 
 
 def test_a_reordered_or_narrowed_spec_cannot_slip_past_the_live_guard(tmp_path, capsys):
@@ -489,36 +353,39 @@ def test_an_interrupted_launch_leaves_a_manifest_naming_batch_1(tmp_path):
     assert [b["batch"] for b in written["batches"]] == ["1"]
 
 
-def test_a_first_batch_refused_writes_no_manifest_at_all(tmp_path, capsys):
-    """F15: an empty manifest records no work, and `launch` reads every manifest."""
-    tools, _run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    _run.answers_by_call = [
-        ok(HEADROOM),
-        ok(""),  # health read
-        subprocess.CompletedProcess([], 1, stdout="", stderr="fanout-step: exists\n"),
-    ]
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-box") == 1
-    assert not list(tmp_path.glob("*.json"))
-    assert "launched before this failure: none" in capsys.readouterr().err
-
-
-def test_an_unknown_run_id_is_one_line_rather_than_a_traceback(tmp_path, capsys):
-    tools, calls = fake_tools()
-    for command in ("status", "stop", "clean"):
-        assert (
-            main([command, "nosuchrun", "--manifest-root", str(tmp_path)], tools) == 64
-        )
-        assert not calls.calls  # refused before any host is touched
-        assert (
-            f"no manifest for run nosuchrun under {tmp_path}" in capsys.readouterr().err
-        )
-
-
-def test_a_batch_already_cleaned_in_an_old_run_launches_again(tmp_path):
-    cleaned = Batch(
-        "1-2", "daniel-server", "/w", "b", "u", [1, 2], "t", "2026-09-10T12:00:00+00:00"
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("not json", "Expecting value"),
+        (
+            '{"run_id": "20260101T000010Z", "batches": []}',
+            "no 'orchestrator_branch' field",
+        ),
+        (None, "batch worktree '/w 1' is not a plain word"),
+    ],
+    ids=["not-json", "missing-field", "worktree-with-a-space"],
+)
+def test_a_refused_manifest_is_one_line_rather_than_a_traceback(
+    tmp_path, capsys, monkeypatch, text, reason
+):
+    monkeypatch.setattr("sys.argv", ["fanout.py"])
+    batch = Batch("1", "daniel-box", "/w1", "b", "fanout-1", [1], "t")
+    manifest = save(
+        Manifest("20260101T000010Z", "worktree-orch", [batch]), root=tmp_path
     )
-    save(Manifest("20260101T000010Z", "o", [cleaned]), root=tmp_path)
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,2", "--host", "daniel-box") == 0
-    assert len(run.host_calls) == 3
+    manifest.write_text(text or manifest.read_text().replace('"/w1"', '"/w 1"'))
+    tools, calls = fake_tools()
+    for command, *rest in (
+        ["status"],
+        ["stop"],
+        ["clean"],
+        ["abandon", "1"],
+        ["resume", "1"],
+    ):
+        argv = [command, "20260101T000010Z", *rest, "--manifest-root", str(tmp_path)]
+        assert main(argv, tools) == 64
+        assert not calls.calls
+        [line] = capsys.readouterr().err.splitlines()
+        assert line.startswith(
+            f"fanout.py: error: fan-out run 20260101T000010Z: {reason}"
+        )

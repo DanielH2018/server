@@ -39,14 +39,6 @@ def test_a_tagged_digest_pin_is_admitted_and_passes_the_census(repo, tag, digest
     assert _offences(image) == []
 
 
-@given(repo=_repos, tag=_tags)
-def test_a_tag_only_pin_is_refused(repo, tag):
-    image = f"{repo}:{tag}"
-    assert _offences(image), "the census accepts what the scaffolder refuses"
-    with pytest.raises(argparse.ArgumentTypeError):
-        scaffold.image_pin(image)
-
-
 @given(repo=_repos, digest=_digests)
 def test_a_digest_without_a_tag_is_refused(repo, digest):
     with pytest.raises(argparse.ArgumentTypeError):

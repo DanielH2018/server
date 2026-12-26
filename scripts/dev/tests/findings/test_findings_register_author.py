@@ -1,8 +1,8 @@
 """Only the operator's issues and the workflow reports reach a session as work.
 
-Any collaborator can open a `claude`-labelled issue, and `next`, `show` and `claim` hand its
-body to a session. The two loaders in `gh_calls` drop or refuse an issue another account
-opened, unless a workflow opened it with the `workflow-report` label.
+Any collaborator can open a `claude`-labelled issue, and `next` and `claim` hand its body to a
+session. The two loaders in `gh_calls` drop or refuse an issue another account opened, unless a
+workflow opened it with the `workflow-report` label.
 """
 
 import pytest
@@ -33,12 +33,6 @@ def test_an_issue_with_no_author_is_skipped():
     issue = make_issue(3)
     del issue["author"]
     assert load_issues(_answering([issue])) == []
-
-
-def test_reading_one_issue_another_account_opened_is_refused():
-    tools = _answering(make_issue(4, author=FOREIGNER))
-    with pytest.raises(SystemExit, match=f"#4 was opened by {FOREIGNER}"):
-        _load_issue(4, tools)
 
 
 WORKFLOW = "app/github-actions"

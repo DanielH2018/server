@@ -6,7 +6,7 @@ daniel-server path is `own_surface.pr_problems`, which `pipeline_lands` and the 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_operator_hold.py
 """
 
-from _review_fakes import PR, _pipeline, _report
+from _review_fakes import LANDABLE, PR, _pipeline, _report
 from dev.fanout_lib import operator_hold, operator_waits, own_surface
 from dev.fanout_lib.review.review_prompts import FINDINGS_SCHEMA
 
@@ -28,13 +28,6 @@ CLEAN = (
     BODY_11429.split("\n\n")[0]
     + "\n\nA batch that cannot finish ends `needs input:` in `place status`.\n"
 )
-LANDABLE = {
-    "headRefName": "worktree-fanout-1345",
-    "baseRefName": "master",
-    "isCrossRepository": False,
-    "author": {"login": "DanielH2018"},
-    "files": [{"path": "k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2"}],
-}
 
 
 def _reviewed(ruling=""):
@@ -50,6 +43,9 @@ def test_the_11429_body_is_refused_on_the_daniel_box_path(tmp_path):
     assert final["result"].startswith("needs input: operator ruling asked")
     assert pipeline.record.outcome == "needs-input"
     assert pipeline.record.land_hold.startswith(operator_hold.BODY)
+    assert (
+        f"Not landed by the pipeline: {pipeline.record.land_hold}." in run.comments[0]
+    )
 
 
 def test_an_operator_step_in_the_body_leads_the_hold_for_a_failed_review(tmp_path):
@@ -65,20 +61,6 @@ def test_an_operator_step_in_the_body_leads_the_hold_for_a_failed_review(tmp_pat
     assert "land.sh" not in result and run.lands == []
 
 
-def test_the_daniel_box_review_comment_names_the_operator_hold(tmp_path):
-    pipeline, run = _pipeline(tmp_path, _reviewed())
-    run.pr_body = BODY_11429
-    pipeline.run_all()
-    [comment] = [c for c in run.comments if c and c.startswith("## Fan-out review")]
-    assert f"Not landed by the pipeline: {pipeline.record.land_hold}." in comment
-
-
-def test_the_11429_body_is_refused_on_the_daniel_server_path():
-    held = own_surface.pr_problems({**LANDABLE, "body": BODY_11429}, "1345")
-    assert held.startswith(operator_hold.BODY)
-    assert operator_waits.reason_of(held) == "operator-step"
-
-
 def test_a_clean_body_lands_on_both_paths(tmp_path):
     assert own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345") == ""
     pipeline, run = _pipeline(tmp_path, _reviewed())
@@ -88,7 +70,7 @@ def test_a_clean_body_lands_on_both_paths(tmp_path):
 
 
 def test_an_unreadable_body_is_refused_on_both_paths(tmp_path):
-    held = own_surface.pr_problems(LANDABLE, "1345")
+    held = own_surface.pr_problems({**LANDABLE, "body": None}, "1345")
     assert held == operator_hold.UNREAD
     pipeline, run = _pipeline(tmp_path, _reviewed())
     run.pr_body = None

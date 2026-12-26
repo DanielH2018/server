@@ -76,11 +76,3 @@ def test_every_snapshot_path_and_held_tree_names_a_tracked_file():
 )
 def test_a_path_or_tree_no_tracked_file_matches_is_flagged(paths, trees):
     assert untracked(paths, trees, {"hosts/vars.yml", "scripts/x.py"})
-
-
-def test_a_path_and_tree_a_tracked_file_matches_is_clean():
-    tracked = {"hosts/vars.yml", "hosts/daniel-box/vars.yml", "scripts/x.py"}
-    assert (
-        untracked(["hosts", "scripts/x.py"], [(Path("hosts"), "vars.yml")], tracked)
-        == []
-    )

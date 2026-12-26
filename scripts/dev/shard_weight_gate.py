@@ -187,14 +187,7 @@ def _under_complaint(
     )
 
 
-def durations_complaints(
-    text: str,
-    weights: dict[str, float],
-    threshold: float = RUNNER_HEAVY_SECONDS,
-    ratio: float = STALE_WEIGHT_RATIO,
-    under_ratio: float = UNDER_WEIGHT_RATIO,
-    under_threshold: float = UNDER_WEIGHT_WARN_SECONDS,
-) -> list[str]:
+def durations_complaints(text: str, weights: dict[str, float]) -> list[str]:
     """What is wrong with a shard's durations report, as readable complaints.
 
     Three arms over the one report, and all are reported: a heavy module with NO recorded
@@ -210,12 +203,14 @@ def durations_complaints(
             "test step drop --durations=0?"
         ]
     complaints = []
-    if heavy := heavy_unweighted(text, weights, threshold):
-        complaints.append(_heavy_complaint(heavy, threshold))
-    if under := heavy_underweighted(text, weights, under_threshold, under_ratio):
-        complaints.append(_under_complaint(under, under_threshold, under_ratio))
-    if stale := stale_overweight(text, weights, ratio):
-        complaints.append(_stale_complaint(stale, ratio))
+    if heavy := heavy_unweighted(text, weights):
+        complaints.append(_heavy_complaint(heavy, RUNNER_HEAVY_SECONDS))
+    if under := heavy_underweighted(text, weights, UNDER_WEIGHT_WARN_SECONDS):
+        complaints.append(
+            _under_complaint(under, UNDER_WEIGHT_WARN_SECONDS, UNDER_WEIGHT_RATIO)
+        )
+    if stale := stale_overweight(text, weights):
+        complaints.append(_stale_complaint(stale, STALE_WEIGHT_RATIO))
     return complaints
 
 

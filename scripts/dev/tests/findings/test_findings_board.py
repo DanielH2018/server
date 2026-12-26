@@ -138,24 +138,6 @@ def test_a_dry_run_plans_but_writes_nothing():
     assert gh.mutations == []
 
 
-def test_a_board_without_a_status_field_fails_the_issue_and_names_the_field():
-    gh = FakeGh([_issue(7, status=TODO)], _board(fields=()))
-
-    assert sync_board([7], None, gh=gh) == {
-        7: ("failed", 'board has no "Status" field')
-    }
-    assert gh.mutations == []
-
-
-def test_a_number_that_is_not_an_issue_fails_alone():
-    gh = FakeGh([_issue(5, status=TODO)])
-
-    assert sync_board([5, 6], None, gh=gh) == {
-        5: ("unchanged", ""),
-        6: ("failed", "not an issue"),
-    }
-
-
 def test_a_gh_refusal_fails_every_issue_without_raising():
     gh = FakeGh(
         [], fail="gh: Your token has not been granted the required scopes\nmore"

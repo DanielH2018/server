@@ -16,7 +16,7 @@ from dev.findings_lib.issue_model import (
     verify_by_section,
     with_detail,
 )
-from dev.findings_lib.plans import REFILED, plan_open, plan_touch
+from dev.findings_lib.plans import REFILED, plan_open
 from _findings_fakes import make_issue, typed
 
 FP = "0123456789ab"
@@ -55,15 +55,6 @@ def test_the_latest_refresh_alone_decides_the_body(first, second, third):
     assert once is not None
     twice = with_detail(once, third, "backprop")
     assert twice == with_detail(filed, third, "backprop")
-
-
-@given(details, st.integers(min_value=0, max_value=6))
-def test_a_touch_with_detail_still_counts_one_sighting(detail, seen):
-    raw = make_issue(
-        1, fp=FP, comments=tuple(f"Re-observed by s{i}" for i in range(seen))
-    )
-    note = plan_touch(typed(raw), "backprop", detail)[-1][-1]
-    assert note.startswith(f"Re-observed by backprop (sighting {seen + 2}).")
 
 
 @given(

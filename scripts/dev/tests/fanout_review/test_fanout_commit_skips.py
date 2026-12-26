@@ -7,7 +7,7 @@ import json
 import tomllib
 
 import pytest
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import _pipeline, fixed_review
 
 from dev.fanout_lib.target import SERVER_TARGET, Target
 from lib.repo_paths import REPO
@@ -23,13 +23,7 @@ def _static_test_ids():
 
 def _skips(tmp_path, host, target):
     """The hook ids each `claude` call of a batch with a fix round skips, by phase."""
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, host=host, target=target)
+    pipeline, run = _pipeline(tmp_path, fixed_review(), host=host, target=target)
     pipeline.run_all()
     assert len(run.claude) == 4
     skips = []

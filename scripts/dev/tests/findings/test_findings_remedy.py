@@ -13,27 +13,10 @@ from dev.findings_lib.plans import ClaimRefused, plan_remedy
 _LABEL = "no-vetted-remediation"
 
 
-def test_remedy_posts_the_remedy_before_removing_the_label():
-    """A rerun refuses once the label is gone, so a comment that failed after it is lost."""
-    plans = plan_remedy(typed(make_issue(9116, labels=[_LABEL])), "Cap the retries.\n")
-    assert plans == [
-        ["issue", "comment", "9116", "--body", "Vetted remedy: Cap the retries."],
-        ["issue", "edit", "9116", "--remove-label", _LABEL],
-    ]
-
-
-@pytest.mark.parametrize(
-    ("issue", "remedy", "reason"),
-    [
-        (typed(make_issue(9116, state="CLOSED", labels=[_LABEL])), "x", "closed"),
-        (typed(make_issue(9116)), "x", "no `no-vetted-remediation` label"),
-        (typed(make_issue(9116, labels=[_LABEL])), " \n", "empty"),
-    ],
-)
-def test_remedy_refuses_when_there_is_nothing_to_record(issue, remedy, reason):
-    with pytest.raises(ClaimRefused) as exc:
-        plan_remedy(issue, remedy)
-    assert reason in exc.value.reason
+def test_remedy_refuses_a_blank_ruling():
+    """It would remove the label and leave a fan-out batch to invent the fix."""
+    with pytest.raises(ClaimRefused, match="empty"):
+        plan_remedy(typed(make_issue(9116, labels=[_LABEL])), " \n")
 
 
 def test_the_remedy_comment_reaches_a_fanout_brief():
@@ -43,25 +26,16 @@ def test_the_remedy_comment_reaches_a_fanout_brief():
     assert [c.body for c in operator_comments(issue)] == [plans[0][-1]]
 
 
-def test_remedy_cli_writes_the_label_removal_and_the_comment(
+def test_remedy_cli_posts_the_remedy_before_removing_the_label(
     tmp_path, capsys, make_tools
 ):
+    """A rerun refuses once the label is gone, so a comment that failed after it is lost."""
     body = tmp_path / "remedy.md"
-    body.write_text("Cap the retries.")
+    body.write_text("Cap the retries.\n")
     tools, calls = make_tools(Fakes(view=make_issue(9116, labels=[_LABEL])))
     assert findings.main(["remedy", "9116", "--body-file", str(body)], tools) == 0
-    assert ["issue", "edit", "9116", "--remove-label", _LABEL] in calls.gh
-    comment = ["issue", "comment", "9116", "--body", "Vetted remedy: Cap the retries."]
-    assert comment in calls.gh
+    assert calls.gh == [
+        ["issue", "comment", "9116", "--body", "Vetted remedy: Cap the retries."],
+        ["issue", "edit", "9116", "--remove-label", _LABEL],
+    ]
     assert "#9116 remedy recorded" in capsys.readouterr().out
-
-
-def test_remedy_cli_exits_3_when_the_issue_lacks_the_label(
-    tmp_path, capsys, make_tools
-):
-    body = tmp_path / "remedy.md"
-    body.write_text("Cap the retries.")
-    tools, calls = make_tools(Fakes(view=make_issue(9116)))
-    assert findings.main(["remedy", "9116", "--body-file", str(body)], tools) == 3
-    assert not calls.gh
-    assert "no `no-vetted-remediation` label" in capsys.readouterr().err

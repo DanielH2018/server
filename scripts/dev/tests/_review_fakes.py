@@ -18,6 +18,16 @@ ISSUES = [
         1345, "Traefik startupProbe has no red-proof", IssueState.OPEN, body="body one"
     )
 ]
+# The fields `own_surface.pr_problems` reads, for a PR the pipeline may land.
+LANDABLE = {
+    "headRefName": "worktree-fanout-1345",
+    "baseRefName": "master",
+    "isCrossRepository": False,
+    "author": {"login": "DanielH2018"},
+    "files": [{"path": "docs/deploy/landing/landing.md"}],
+    "body": "",
+}
+OWN_SURFACE = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
 
 
 def _report(result="", session="sid-1", structured=None, is_error=False, cost=1.0):
@@ -47,13 +57,40 @@ def _finding(title, severity="high", confidence=0.9, category="correctness"):
     }
 
 
-def saved_review(tmp_path, head):
-    """Save the record of a review that read `head`, unless a run has saved one already."""
+def fixed_review(*left, implement=1.0, fix=1.0):
+    """The reports up to a delta review that leaves `left` of the review's one finding."""
+    return [
+        _report(f"Opened {PR}", cost=implement),
+        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
+        _report(f"Fixed it. {PR}", cost=fix),
+        _report(structured={"summary": "", "findings": list(left)}),
+    ]
+
+
+def _record(tmp_path):
+    (path,) = (tmp_path / "state").glob("1345-*.json")
+    return json.loads(path.read_text())
+
+
+def _phases(run):
+    return [phase for _, _, phase in run.claude]
+
+
+def _landings(run):
+    return [c for c in run.lands if c[0].endswith("land.sh")]
+
+
+def save_record(tmp_path, **saved):
+    """Save `saved` as the record of the batch's earlier unit."""
     state = tmp_path / "state"
     state.mkdir(exist_ok=True)
-    if not any(state.iterdir()):
-        record = state / "1345-20261204T000000Z.json"
-        record.write_text(json.dumps({"head": head}))
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+
+
+def saved_review(tmp_path, head):
+    """Save the record of a review that read `head`, unless a run has saved one already."""
+    if not list((tmp_path / "state").glob("*")):
+        save_record(tmp_path, head=head)
 
 
 class Killed(BaseException):
@@ -72,6 +109,20 @@ def kill_in(pipeline, run, phase):
         return done
 
     pipeline.run = killed
+
+
+def unreadable_head(pipeline, run, after=""):
+    """Fail each read of the PR's head, or only those made once the `after` phase ran."""
+    inner = pipeline.run
+
+    def unanswered(argv, stdin):
+        if argv[-2:] == ["--json", "headRefOid"] and (
+            not after or after in _phases(run)
+        ):
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
+        return inner(argv, stdin)
+
+    pipeline.run = unanswered
 
 
 def unprefixed(argv):

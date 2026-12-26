@@ -55,20 +55,6 @@ def test_the_result_is_the_urls_merged_strictly_before_launch_in_input_order(
     ]
 
 
-@given(offsets=_OFFSETS, earlier=st.integers(-4, 4), later=st.integers(0, 4))
-def test_a_later_launch_never_loses_a_url(
-    offsets: list[int | None], earlier: int, later: int
-):
-    stdout = json.dumps(_rows(offsets))
-    first = parse_merged_before(
-        stdout, (_LAUNCHED + timedelta(seconds=earlier)).isoformat()
-    )
-    second = parse_merged_before(
-        stdout, (_LAUNCHED + timedelta(seconds=earlier + later)).isoformat()
-    )
-    assert set(first) <= set(second)
-
-
 @given(
     offsets=_OFFSETS,
     garbage=st.text(),

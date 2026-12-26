@@ -258,20 +258,14 @@ def cmd_clean_one(
     list_worktrees: Callable[[], str] | None = None,
     ask: Callable[[str, str, str], bool] | None = None,
     dirty: Callable[[str], bool] | None = None,
-    remover: Callable[[str, Worktree], tuple[bool, str]] | None = None,
-    unlocker: Callable[[str, str], None] | None = None,
-    locker: Callable[[str, str, str], None] | None = None,
-    brancher: Callable[[str, str], tuple[bool, str]] | None = None,
     clean: Callable[..., tuple[str, str]] | None = None,
 ) -> int:
     """Hidden: runs ON the host holding the worktree. `clean` calls it over Tools.run.
 
-    `list_worktrees`, `ask`, `dirty`, `remover`, `unlocker`, `locker`, `brancher` and
-    `clean` are seams — parameters rather than patched module attributes, so a test can
-    drive this without pinning a first-party module name. Every default reaches the real
-    thing, and all six of `clean_one`'s own seams are forwarded so a REMOVABLE-with-lock case
-    run through this entry point stays hermetic too. `clean` replaces `clean_one` itself, so
-    a test can read the default `ask` this function builds.
+    `list_worktrees`, `ask`, `dirty` and `clean` are seams — parameters rather than patched
+    module attributes, so a test can drive this without pinning a first-party module name.
+    Every default reaches the real thing. `clean` replaces `clean_one` itself, so a test can
+    read the default `ask` this function builds.
 
     An absent worktree reads `removed`, not `kept` — it is the goal state, not a failure. This
     is not how `clean` handles a gone tree: the copy of this script that a remote leg runs
@@ -306,10 +300,6 @@ def cmd_clean_one(
         tree,
         ask=ask if ask is not None else partial(is_merged, base=target.base),
         dirty=dirty if dirty is not None else is_dirty,
-        remover=remover if remover is not None else remove,
-        unlocker=unlocker if unlocker is not None else unlock,
-        locker=locker if locker is not None else lock,
-        brancher=brancher if brancher is not None else delete_branch,
     )
     print(f"{state}: {args.worktree} {why}".rstrip())
     return 0

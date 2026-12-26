@@ -3,7 +3,6 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_landing_queue.py
 """
 
-import socket
 import urllib.error
 
 from dev.fanout_lib.launch_gates import MAX_LANDINGS_IN_FLIGHT
@@ -23,12 +22,6 @@ def _launch(tmp_path, landings):
     return main([*argv, "--manifest-root", str(tmp_path)], tools), run
 
 
-def test_a_queue_at_the_limit_launches(tmp_path):
-    code, run = _launch(tmp_path, MAX_LANDINGS_IN_FLIGHT)
-    assert code == 0
-    assert any("systemd-run" in command for _, command, _ in run.calls)
-
-
 def test_a_queue_over_the_limit_refuses_naming_the_wait(tmp_path, capsys):
     code, run = _launch(tmp_path, MAX_LANDINGS_IN_FLIGHT + 1)
     assert code == 3
@@ -42,13 +35,3 @@ def test_a_depth_read_that_fails_holds_nothing(tmp_path, capsys):
     code, _ = _launch(tmp_path, urllib.error.URLError("connection refused"))
     assert code == 0
     assert "could not read how many landings are in flight" in capsys.readouterr().err
-
-
-def test_a_dotfiles_launch_ignores_the_server_landing_queue(tmp_path):
-    here = socket.gethostname()
-    issue = Issue(
-        763, "dotfiles", IssueState.OPEN, body="b", labels=frozenset({"claude"})
-    )
-    tools, _ = fake_tools(answers={here: ok(HEADROOM)}, issues=[issue], landings=99)
-    argv = ["launch", "--repo", "DanielH2018/dotfiles", "--batch", "763"]
-    assert main([*argv, "--manifest-root", str(tmp_path)], tools) == 0

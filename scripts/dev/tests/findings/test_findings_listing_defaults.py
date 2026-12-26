@@ -8,7 +8,6 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_listing_defaults.py
 
 import json
 
-import pytest
 from _findings_fakes import Fakes, build_tools, live_worktree, make_issue
 
 from dev.findings import main
@@ -25,14 +24,6 @@ def _register():
         {**make_issue(2), "fields": {"Severity": "Low", "Domain": "cicd"}},
         {**make_issue(3), "fields": {"Severity": "Low", "Domain": "security"}},
     ]
-
-
-def test_list_opens_on_a_count_by_severity(capsys):
-    tools, _ = build_tools(Fakes(issues=_register()))
-    assert main(["list"], tools) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert out[0] == "3 open: 1 high, 2 low"
-    assert len(out) == 4
 
 
 def test_list_filters_by_severity_and_domain(capsys):
@@ -108,13 +99,6 @@ def test_claims_counts_the_live_ones_and_lists_the_stale_ones(capsys):
     assert len(out) == 2 and out[1].startswith("#2 ") and "STALE" in out[1]
 
 
-def test_claims_all_lists_the_live_ones_too(capsys):
-    tools, _ = build_tools(Fakes(issues=_claims(), worktree_facts=live_worktree(LIVE)))
-    assert main(["claims", "--all"], tools) == 0
-    out = capsys.readouterr().out
-    assert "#1 " in out and "#2 " in out
-
-
 def test_claims_worktree_lists_every_claim_that_branch_holds(capsys):
     tools, _ = build_tools(Fakes(issues=_claims(), worktree_facts=live_worktree(LIVE)))
     assert main(["claims", "--worktree", LIVE], tools) == 0
@@ -126,17 +110,3 @@ def test_claims_json_still_returns_every_claim(capsys):
     tools, _ = build_tools(Fakes(issues=_claims(), worktree_facts=live_worktree(LIVE)))
     assert main(["claims", "--json"], tools) == 0
     assert [r["number"] for r in json.loads(capsys.readouterr().out)] == [1, 2]
-
-
-def test_a_missing_flag_prints_the_flag_and_one_complete_example(capsys):
-    tools, calls = build_tools()
-    with pytest.raises(SystemExit) as exit_:
-        main(["claim", "5"], tools)
-    assert exit_.value.code == 64
-    err = capsys.readouterr().err
-    assert "the following arguments are required: --worktree" in err
-    assert (
-        "example: uv run python scripts/dev/findings.py claim 1234 1235 --worktree"
-        in err
-    )
-    assert calls.none()

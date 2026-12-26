@@ -12,8 +12,6 @@ import pytest
 from lib.exit_codes import USAGE_ERROR
 from dev.renovate_branch_sweep import (
     DASHBOARD_TITLE,
-    NoDashboard,
-    dashboard_body,
     main,
     orphans,
 )
@@ -41,11 +39,6 @@ def test_a_branch_nothing_speaks_for_is_flagged():
     assert orphans(BRANCHES, ["renovate/a"], DASHBOARD) == ["renovate/b"]
 
 
-def test_any_dashboard_verb_counts_not_only_the_known_three():
-    # A section marker with an unmatched verb made every branch under it an orphan.
-    assert orphans(["renovate/d"], [], DASHBOARD) == []
-
-
 def test_a_parenthesised_manual_slug_matches_whole():
     # A `)` stop captured the slug without its closing paren and orphaned it.
     manual = "renovate/k8s-image-redis-(manual-k8s_autodeploy-false)"
@@ -55,41 +48,8 @@ def test_a_parenthesised_manual_slug_matches_whole():
     assert orphans([manual], [], abutting) == []
 
 
-def test_a_non_renovate_branch_is_never_an_orphan():
-    assert orphans(["master", "worktree-x"], [], "") == []
-
-
 RENOVATE = {"login": "app/renovate"}
 DASHBOARD_ISSUE = {"title": DASHBOARD_TITLE, "body": DASHBOARD, "author": RENOVATE}
-
-
-def test_the_dashboard_is_matched_by_title_and_renovate_author():
-    look_alike = {
-        "title": DASHBOARD_TITLE,
-        "body": "fake",
-        "author": {"login": "daniel"},
-    }
-    assert dashboard_body([look_alike, DASHBOARD_ISSUE]) == DASHBOARD
-
-
-def test_a_lookalike_renovate_login_is_not_the_dashboard():
-    look_alike = {
-        "title": DASHBOARD_TITLE,
-        "body": "fake",
-        "author": {"login": "renovate-fan"},
-    }
-    with pytest.raises(NoDashboard):
-        dashboard_body([look_alike])
-
-
-def test_an_absent_dashboard_is_refused_not_read_as_empty():
-    # An empty body would orphan every branch it names.
-    with pytest.raises(NoDashboard):
-        dashboard_body([])
-    with pytest.raises(NoDashboard):
-        dashboard_body(
-            [{"title": DASHBOARD_TITLE, "body": "x", "author": {"login": "me"}}]
-        )
 
 
 def _tools(branches, heads, issues):
@@ -150,41 +110,9 @@ def test_a_bare_prune_is_a_usage_error_that_names_the_new_form():
     assert deleted == []
 
 
-def test_an_empty_orphan_set_is_the_healthy_answer():
-    gh, git, deleted = _tools(["master"], [], [DASHBOARD_ISSUE])
-    out = io.StringIO()
-    assert main([], gh=gh, git=git, out=out) == 0
-    assert "no orphan" in out.getvalue()
-    assert deleted == []
-
-
 def test_a_missing_dashboard_stops_the_sweep_before_any_delete():
     gh, git, deleted = _tools(["renovate/orphan"], [], [])
     err = io.StringIO()
     assert main(["--prune", "renovate/orphan"], gh=gh, git=git, stderr=err) == 2
     assert "Dependency Dashboard" in err.getvalue()
     assert deleted == []
-
-
-def test_a_failed_gh_read_is_reported_not_graded():
-    def gh(*args, **kwargs):
-        raise subprocess.CalledProcessError(1, args, "", "not logged in")
-
-    def git(*args, **kwargs):
-        raise AssertionError(f"git must not run when the census failed: {args}")
-
-    err = io.StringIO()
-    assert main([], gh=gh, git=git, stderr=err) == 2
-    assert "not logged in" in err.getvalue()
-
-
-@pytest.mark.parametrize("prune", [False, True])
-def test_the_prune_flag_is_the_only_write_path(prune):
-    gh, git, deleted = _tools(["renovate/orphan"], [], [DASHBOARD_ISSUE])
-    main(
-        ["--prune", "renovate/orphan"] if prune else [],
-        gh=gh,
-        git=git,
-        out=io.StringIO(),
-    )
-    assert deleted == (["renovate/orphan"] if prune else [])

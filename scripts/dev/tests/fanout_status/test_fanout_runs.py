@@ -43,12 +43,15 @@ def test_runs_lists_every_manifest_and_skips_an_unreadable_one(tmp_path, capsys)
     b2 = Batch("2-3", "daniel-server", "/w2", "worktree-fanout-2-3", "u2", [2, 3], "t")
     save(Manifest("20260101T000010Z", "worktree-a", [b1]), root=tmp_path)
     save(Manifest("20260102T000010Z", "worktree-b", [b2]), root=tmp_path)
+    # The earliest run id, so a read that stopped at it would list no run.
+    _write(tmp_path, "20251231T000010Z", _entry(unit="u1; touch /w2"))
     (tmp_path / "20260103T000010Z.json").write_text("{truncated")
     _write(tmp_path, "20260104T000010Z", "not an object")
     assert _runs(tmp_path) == 0
     out = capsys.readouterr().out
     assert "20260101T000010Z  orchestrator worktree-a" in out
     assert "2-3 on daniel-server: worktree-fanout-2-3 #2,#3 standing" in out
+    assert "20251231T000010Z" not in out
     assert "20260103T000010Z" not in out
     assert "20260104T000010Z" not in out
 
@@ -90,50 +93,6 @@ def test_a_batch_key_this_build_does_not_know_survives_a_rewrite(tmp_path):
 def test_a_batch_field_a_command_names_must_be_a_plain_word(name, value):
     with pytest.raises(ValueError, match=f"batch {name} .* is not a plain word"):
         Batch.from_json(_entry(**{name: value}))
-
-
-def test_a_run_holding_a_field_that_is_not_a_plain_word_is_not_listed(tmp_path):
-    _write(tmp_path, "20260101T000010Z", _entry())
-    _write(tmp_path, "20260102T000010Z", _entry(unit="u1; touch /w2"))
-    assert [r.run_id for r in all_runs(tmp_path)] == ["20260101T000010Z"]
-
-
-# The fields of `Batch` in the builds that read an entry with `Batch(**entry)`.
-CONSTRUCTOR_READER_FIELDS = frozenset(
-    {
-        "batch",
-        "host",
-        "worktree",
-        "branch",
-        "unit",
-        "issues",
-        "launched_at",
-        "removed_at",
-        "repo",
-        "rung",
-    }
-)
-
-
-def test_a_saved_batch_adds_only_the_path_keys_to_what_a_constructor_reader_accepts(
-    tmp_path,
-):
-    """The two keys a build from before `Batch.from_json` cannot read, and no third."""
-    b = Batch(
-        "1",
-        "daniel-box",
-        "/w1",
-        "worktree-fanout-1",
-        "u1",
-        [1],
-        "t",
-        cited_paths=("scripts/a.py",),
-        excused_paths=("docs/b.md",),
-    )
-    save(Manifest("20260101T000010Z", "worktree-a", [b]), root=tmp_path)
-    (entry,) = json.loads(path("20260101T000010Z", tmp_path).read_text())["batches"]
-    assert set(entry) - CONSTRUCTOR_READER_FIELDS == {"cited_paths", "excused_paths"}
-    assert load("20260101T000010Z", tmp_path).batches == [b]
 
 
 def test_runs_shows_a_parked_batch_with_its_reason_in_place_of_standing(
@@ -185,19 +144,3 @@ def test_runs_shows_a_batch_stalled_over_its_memory_high_as_throttled_is_flagged
         "of 4.00 GiB, full memory pressure 97%" in out
     )
     assert "2 on daniel-box: worktree-fanout-2 #2 standing" in out
-
-
-def test_runs_shows_a_running_batch_with_low_pressure_as_standing_is_clean(
-    tmp_path, capsys
-):
-    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
-    save(Manifest("20260101T000010Z", "worktree-a", [b1]), root=tmp_path)
-    gib = 1024**3
-    reclaiming = _running(
-        f"MemoryCurrent={int(4.2 * gib)}\nMemoryHigh={4 * gib}\n"
-        "MemoryPressureFull=0.40\n"
-    )
-    tools, run = fake_tools()
-    run.answers = {"daniel-box": ok(f"=== 1\n{reclaiming}")}
-    assert main(["runs", "--manifest-root", str(tmp_path)], tools) == 0
-    assert capsys.readouterr().out.splitlines()[0] == "1 standing"

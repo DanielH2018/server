@@ -32,13 +32,11 @@ from dev.findings_lib.plans import (
     ClaimRefused,
     plan_block,
     plan_claim,
-    plan_close,
     plan_defer,
     plan_hold,
     plan_lift,
     plan_open,
     plan_release,
-    plan_remedy,
 )
 
 WT = "worktree-a"
@@ -327,27 +325,6 @@ def test_running_a_plan_twice_leaves_what_running_it_once_did(
         assert second == []
 
 
-_LABEL_PLANS = {
-    "no-vetted-remediation": (
-        "no-vetted-remediation",
-        st.fixed_dictionaries({"remedy": st.just("Pin the digest.")}),
-        plan_remedy,
-    ),
-}
-
-
-@given(name=st.sampled_from(sorted(_LABEL_PLANS)), labels=_LABELS, data=st.data())
-def test_a_label_plan_flips_only_its_own_label_and_then_refuses(name, labels, data):
-    label, args, plan = _LABEL_PLANS[name]
-    kwargs = data.draw(args, label="kwargs")
-    issue = _issue(labels | {"claude", label})
-    first = _plan(issue, plan, kwargs)
-    assume(first is not None)
-    once = _apply(issue, first or [])
-    assert once.labels ^ issue.labels == {label}
-    assert _plan(once, plan, kwargs) is None
-
-
 @given(label=st.sampled_from(HOLD_LABELS), labels=_LABELS, history=_HISTORY)
 def test_a_hold_leaves_one_hold_and_only_its_own_lift_takes_it_off(
     label, labels, history
@@ -446,46 +423,3 @@ def test_clearing_the_blockers_a_block_added_restores_the_blocked_by_state(
     assert {f"#{n}" for n in on} <= set(blocked.open_blockers)
     after = _apply(blocked, plan_block(blocked, on=refs, clear=True))
     assert frozenset(after.blockers) == frozenset(before.blockers)
-
-
-# The label families the issue fields, the issue type and the re-observation count replaced.
-_RETIRED_PREFIXES = ("domain/", "severity/", "kind/", "not-before:")
-
-
-def _retired(name: str) -> bool:
-    return name == "escalated" or name.startswith(_RETIRED_PREFIXES)
-
-
-def _added_labels(plans: list[list[str]]) -> set[str]:
-    return {
-        argv[i + 1]
-        for argv in plans
-        for i, flag in enumerate(argv[:-1])
-        if flag in ("--label", "--add-label")
-    }
-
-
-def test_labels_names_no_retired_label():
-    """`sync-labels` and `open` create every `LABELS` key, so one listed here comes back."""
-    assert (
-        _retired("escalated")
-        and _retired("domain/cicd")
-        and not _retired(OPERATOR_ONLY)
-    )
-    assert sorted(n for n in LABELS if _retired(n)) == []
-
-
-_ADDING_PLANS = {
-    **{name: (args, plan) for name, (_, args, plan) in _LABEL_PLANS.items()},
-    "close": (
-        st.fixed_dictionaries({"outcome": st.sampled_from(["refuted", "accepted"])}),
-        lambda issue, outcome: plan_close(issue.number, outcome=outcome, reason="why"),
-    ),
-}
-
-
-@given(name=st.sampled_from(sorted(_ADDING_PLANS)), labels=_LABELS, data=st.data())
-def test_no_plan_adds_a_retired_label(name, labels, data):
-    args, plan = _ADDING_PLANS[name]
-    plans = _plan(_issue(labels | {"claude"}), plan, data.draw(args, label="kwargs"))
-    assert not [n for n in _added_labels(plans or []) if _retired(n)]

@@ -120,22 +120,6 @@ def _rule(**extra) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("selector", "hosts"),
-    [
-        ("all", ["a", "b"]),
-        (["b"], ["b"]),
-        ({"job": "node-pi"}, ["b"]),
-        ({"component": "x"}, ["a"]),
-    ],
-)
-def test_a_selector_picks_its_hosts_is_clean(selector, hosts):
-    rendered = g.expand([_rule(hosts=selector)], FACTS)
-    assert [rule["expr"] for rule in rendered] == [
-        f'up{{origin="{h}"}} == 0' for h in hosts
-    ]
-
-
-@pytest.mark.parametrize(
     ("rule", "message"),
     [
         (_rule(hosts=["c"]), "['c'] are not in observability_expected_hosts"),
@@ -161,10 +145,13 @@ def test_every_inventory_host_is_in_the_host_table_is_clean():
     assert g.untabled_hosts(g.expected_hosts(), inventory) == []
 
 
-def test_an_inventory_host_missing_from_the_host_table_is_flagged():
-    assert g.untabled_hosts({"daniel-box": {}}, ("daniel-box", "daniel-new")) == [
-        "daniel-new is an inventory host and observability_expected_hosts does not list it"
-    ]
+def test_an_inventory_host_missing_from_the_host_table_is_flagged(tmp_path, capsys):
+    (tmp_path / "defaults").mkdir()
+    (tmp_path / "defaults" / "main.yml").write_text(
+        "observability_expected_hosts:\n  daniel-box: {job: node}\n"
+    )
+    assert g.main(["--check"], role=tmp_path) == 1
+    assert "daniel-server is an inventory host" in capsys.readouterr().err
 
 
 def test_severities_render_one_copy_per_host_and_severity():

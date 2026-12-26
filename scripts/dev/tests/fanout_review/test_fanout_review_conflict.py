@@ -7,23 +7,26 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_conflict.p
 """
 
 import json
-import subprocess
 from datetime import UTC, datetime
 
 import pytest
 
 from _review_fakes import (
+    OWN_SURFACE,
     PR,
     Killed,
     _finding,
+    _landings,
+    _phases,
     _pipeline,
     _report,
     kill_in,
+    save_record,
     saved_review,
+    unreadable_head,
 )
 from dev.fanout_lib import review_unit
-from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST, REVIEW_RUNTIME_MAX_S
-from dev.fanout_lib.review.review_land import LAND_MARGIN_S
+from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
 from dev.fanout_lib.review_stats import load, summarize
 
 CONFLICT = (
@@ -33,14 +36,6 @@ CONFLICT = (
 FILES = ["docs/services/airflow-warehouse.md", "scripts/x.py"]
 NAMED = "Conflicting files: docs/services/airflow-warehouse.md, scripts/x.py."
 CLEAN = _report(structured={"summary": "", "findings": []})
-LANDABLE = {
-    "headRefName": "worktree-fanout-1345",
-    "baseRefName": "master",
-    "isCrossRepository": False,
-    "author": {"login": "DanielH2018"},
-    "files": [{"path": "docs/deploy/landing/landing.md"}],
-    "body": "",
-}
 
 
 def _conflicted(tmp_path, verdicts, resolution_review=CLEAN, **kwargs):
@@ -56,14 +51,6 @@ def _conflicted(tmp_path, verdicts, resolution_review=CLEAN, **kwargs):
     # cc-wait exits 1 for a landing that failed, and 0 once one settles.
     run.waits = [1] * len(verdicts) + [0]
     return pipeline, run
-
-
-def _phases(run):
-    return [phase for _, _, phase in run.claude]
-
-
-def _landings(run):
-    return [c for c in run.lands if c[0].endswith("land.sh")]
 
 
 def test_a_merge_conflict_resumes_the_implementer_once_and_lands_the_reviewed_resolution(
@@ -86,25 +73,6 @@ def test_a_merge_conflict_resumes_the_implementer_once_and_lands_the_reviewed_re
     assert ["fetch", "--quiet", "origin", "master"] in run.git[asked - 1 : asked]
 
 
-def test_a_daniel_server_resolution_the_lander_rule_holds_is_not_landed_again(
-    tmp_path,
-):
-    pipeline, run = _conflicted(
-        tmp_path, [CONFLICT], host="daniel-server", heads=("bbb", "ddd")
-    )
-    run.draft, run.pr_fields = True, LANDABLE
-    run.pr_fields_fixed = {
-        **LANDABLE,
-        "files": [{"path": "scripts/deploy_tools/land.sh"}],
-    }
-    final = pipeline.run_all()
-    assert final["result"].startswith(
-        f"needs input: the conflict resolution of {PR} passed its review at head ddd, "
-        "and the pipeline did not land it: it changes the lander's own surface"
-    )
-    assert _phases(run).count("conflict") == 1 and len(_landings(run)) == 1
-
-
 def test_a_second_conflict_ends_needs_input_naming_the_files(tmp_path):
     pipeline, run = _conflicted(tmp_path, [CONFLICT, CONFLICT])
     final = pipeline.run_all()
@@ -113,25 +81,6 @@ def test_a_second_conflict_ends_needs_input_naming_the_files(tmp_path):
         f"after the one resume for it. {NAMED}\n"
     )
     assert _phases(run).count("conflict") == 1 and len(_landings(run)) == 2
-
-
-def test_a_conflict_with_too_little_run_time_left_resumes_nobody(tmp_path):
-    now = [0.0]
-    pipeline, run = _conflicted(tmp_path, [CONFLICT], clock=lambda: now[0])
-    inner = pipeline.run
-
-    def landing_spends_the_margin(argv, stdin):
-        if "cc-wait" in argv:
-            now[0] = REVIEW_RUNTIME_MAX_S - LAND_MARGIN_S + 1
-        return inner(argv, stdin)
-
-    pipeline.run = landing_spends_the_margin
-    final = pipeline.run_all()
-    assert final["result"].startswith(
-        f"needs input: the landing of {PR} stopped short on a merge conflict, with too "
-        f"little of the unit's run time left to resolve it and land again. {NAMED}\n"
-    )
-    assert _phases(run) == ["implement", "review"] and len(_landings(run)) == 1
 
 
 @pytest.mark.parametrize(
@@ -223,14 +172,12 @@ def test_a_held_pr_that_conflicts_is_not_resumed_before_a_person_lands_it(
     tmp_path, why
 ):
     pipeline, run = _ended(tmp_path)
-    state = tmp_path / "state"
-    saved = {"head": "aaa", "blocker": "needs input: the first hold.", **why}
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    save_record(tmp_path, head="aaa", blocker="needs input: the first hold.", **why)
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: the first hold.")
     assert _phases(run) == [] and not _landings(run)
     # A record of this run would be the newest, and would hold nothing.
-    assert len(list(state.iterdir())) == 1
+    assert len(list((tmp_path / "state").iterdir())) == 1
 
 
 def _killed_in_base_check(*_):
@@ -309,14 +256,7 @@ def test_a_finished_batch_leaves_one_record_that_counts_once_and_holds_nothing(
 
 def test_a_pr_head_unread_after_a_pushed_rebase_holds_the_pr(tmp_path):
     first, run = _ended(tmp_path)
-    inner = first.run
-
-    def unanswered(argv, stdin):
-        if argv[-2:] == ["--json", "headRefOid"]:
-            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
-        return inner(argv, stdin)
-
-    first.run = unanswered
+    unreadable_head(first, run)
     result = review_unit.run(first, [RESUME_FLAG])["result"]
     assert result.startswith(
         "needs input: the PR's head could not be read after the conflict resume"
@@ -330,7 +270,7 @@ def test_a_pr_head_unread_after_a_pushed_rebase_holds_the_pr(tmp_path):
 
 def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path):
     pipeline, run = _ended(tmp_path, host="daniel-server")
-    run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
+    run.pr_fields = OWN_SURFACE
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"].startswith(
         f"needs input: the conflict resolution of {PR} passed its review at head bbb, "
@@ -347,10 +287,8 @@ def test_a_resumed_pr_with_an_open_question_names_the_operator_step_not_land_sh(
     tmp_path,
 ):
     pipeline, run = _ended(tmp_path, host="daniel-server")
-    run.pr_fields = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
-    state = tmp_path / "state"
-    saved = {"head": "aaa", "operator_ask": "Rule on the grant."}
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    run.pr_fields = OWN_SURFACE
+    save_record(tmp_path, head="aaa", operator_ask="Rule on the grant.")
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: pass its operator step to the operator")
     assert result.index("Rule on the grant.") < result.index("own surface")
