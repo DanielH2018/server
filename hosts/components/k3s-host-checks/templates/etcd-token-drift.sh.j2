@@ -62,6 +62,7 @@ push_healthchecks() {
 report() {
   local status="$1" msg="$2" success=0
   echo "status=${status} ${msg}" >&2
+  recheck_if_down "$status"
   # Every exit path reports here; the textfile is written before the ping, which must not delay it.
   [[ "$status" == "up" ]] && success=1
   write_check_textfile etcd-snapshot-offbox "$success" "$(date +%s)" "$DEADLINE_S" \

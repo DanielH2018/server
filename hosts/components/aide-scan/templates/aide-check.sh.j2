@@ -219,6 +219,12 @@ DETAIL_MAX_ENTRIES=50
 # Prometheus.
 report() {
   echo "status=${STATUS} ${MSG}" >&2
+  if [[ "$STATUS" != up ]]; then
+    # The second run takes the lock itself. A down run leaves the baseline alone, so it finds the
+    # same changes.
+    exec 8>&-
+    recheck_if_down "$STATUS"
+  fi
   write_check_textfile aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
     && return
   echo "textfile write failed (status=${STATUS})" >&2

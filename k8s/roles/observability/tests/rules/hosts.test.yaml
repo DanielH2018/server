@@ -60,6 +60,36 @@ tests:
               summary: 'daniel-server: /boot/efi is 92% full.'
               description: "daniel-server has its /boot/efi filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
+  # HostDiskFull holds 2m: box's one bad reading at 2m posts nothing, and server's lasting one
+  # is pending at 2m and fires at 4m.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '50 50 5 50x10'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '100x13'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '50 50 5x11'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '100x13'
+    alert_rule_test:
+      - alertname: HostDiskFull
+        eval_time: 2m
+        exp_alerts: []
+      - alertname: HostDiskFull
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-server
+              job: node
+              mountpoint: /
+              origin: daniel-server
+              service: daniel-server
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-server: / is 95% full.'
+              description: "daniel-server has its / filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
   # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server at 85% does not.
   - interval: 1m
     input_series:

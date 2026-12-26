@@ -140,16 +140,18 @@ def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path):
     assert done.returncode == 1
 
 
-def test_the_script_gives_up_inside_the_units_five_minutes():
+def test_two_runs_and_the_wait_between_them_end_inside_the_units_limit():
     limits = dict(re.findall(r"^(\w+)=(\d+)$", SCRIPT, re.M))
     calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', SCRIPT)
     assert len(calls) == SCRIPT.count('"$LAUNCHER" --version') + 1 == 3
     unit = shipped_text("daniel-server", f"{UNITS}/homelab-claude-update.service")
-    assert "\nTimeoutStartSec=5min\n" in unit
     urls = re.findall(r'PROM_URLS=([^"]+)"', unit)[0].split()
     queries = len(urls) * int(limits["QUERY_LIMIT_S"])
     updates = sum(int(kill) + int(limits[name]) for kill, name in calls)
+    # A batch waits out one run, because the script drops the lock before its second.
     assert queries + updates < 300 < WAIT_S
+    [limit] = re.findall(r"^TimeoutStartSec=(\d+)min$", unit, re.M)
+    assert 2 * 300 + 60 <= int(limit) * 60
 
 
 FIRST = {

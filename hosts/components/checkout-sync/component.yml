@@ -5,8 +5,8 @@
 # homelab-checkout-sync.timer starts homelab-checkout-sync.service every 10 minutes as sys_user in
 # /home/<sys_user>/server. hosts/lib/checkout_sync.py does the work, and its docstring lists the
 # steps. The run writes checkout_sync.prom: CheckFailed pages while a refusal lasts, and
-# CheckNotReporting pages when no verdict lands within the 2-hour deadline. A crashed run pages through
-# `homelab-alert@` (the `failure-alert` component).
+# CheckNotReporting pages when no verdict lands within the 2-hour deadline. A run that
+# crashes twice pages through `homelab-retry@` (the `failure-alert` component).
 #
 # A host that lists this component lists `secrets-unit`, `failure-alert`, `host-lib` and `uv` (for
 # /usr/bin/uv) too, and has `sys_user`, `server_git_tree_lock`, `host_python_version`,

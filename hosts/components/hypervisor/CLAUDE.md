@@ -107,7 +107,8 @@ not accepted on first connect.
   `/usr/local/bin/k3s`, and `K3S_TOKEN` from the k3s-agent unit's env file — a wrong token fails
   the restore loudly. Nothing rewrites that file on a joined agent, so after a deliberate
   server-token rotation the drill fails until the operator updates it.
-- **Abort valves:** teardown on every exit path; the pinned guest host key; the deadline pinned
+- **Abort valves:** a failed drill runs once more a minute later, and only the second one reports;
+  teardown on every exit path; the pinned guest host key; the deadline pinned
   between one timer period and two; the egress-fence leg, which aborts before any credential is
   staged.
 - **Required evidence:** `/var/log/etcd-restore-drill/<run-id>/` — including

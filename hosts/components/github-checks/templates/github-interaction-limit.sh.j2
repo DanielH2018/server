@@ -62,6 +62,7 @@ DEADLINE_S={{ checks["github-interaction-limit"].deadline_s }}
 
 push() { # up|down msg
   echo "status=$1 $2" >&2
+  recheck_if_down "$1"
   write_check_textfile github-interaction-limit "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
     || echo "textfile write failed (status=$1)" >&2
 }

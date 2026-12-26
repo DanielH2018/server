@@ -7,7 +7,8 @@
 # plus homelab_systemd_failed_units with the count and one homelab_systemd_unit_failed series
 # per failed unit, labelled with the unit's name. A unit whose OnFailure= Discord hook has paged
 # since the unit failed also carries paged_by="homelab-alert". The hook is a homelab-alert@
-# instance or a unit's own homelab-<name>-alert.service, and a page its rate limit skipped counts.
+# instance, the homelab-alert@ instance a homelab-retry@ hook starts, or a unit's own
+# homelab-<name>-alert.service, and a page its rate limit skipped counts.
 # The run that first finds a failure decides the label. It records the decision in
 # $STATE_DIRECTORY/paged-by, keyed by the boot ID and the unit's InactiveEnterTimestampMonotonic,
 # so later runs copy it for that same failure and decide again for a new one.
@@ -67,7 +68,8 @@ prop() { awk -v key="$1" 'index($0, key "=") == 1 { print substr($0, length(key)
 # a hook still retrying, or one that never ran, fails.
 hook_delivered() {
   local hook failed_at props delivered_at
-  hook=$(grep -m1 -E '^homelab-(alert@|[a-z0-9-]+-alert\.service$)' < <(prop OnFailure <<<"$1" | tr ' ' '\n')) || return 1
+  hook=$(grep -m1 -E '^homelab-((alert|retry)@|[a-z0-9-]+-alert\.service$)' < <(prop OnFailure <<<"$1" | tr ' ' '\n')) || return 1
+  hook=${hook/#homelab-retry@/homelab-alert@}
   failed_at=$(prop InactiveEnterTimestampMonotonic <<<"$1")
   props=$(systemctl show -p ActiveState -p Result -p InactiveEnterTimestampMonotonic "$hook") || return 1
   delivered_at=$(prop InactiveEnterTimestampMonotonic <<<"$props")

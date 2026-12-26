@@ -37,7 +37,8 @@ It reads the filesystem, reports, and advances its own baseline.
   The script's header has why the exit code alone cannot say. An account or `authorized_keys`
   change is judged from files the host package ships and the root-only copies the last accepted
   run kept, never from a file a user can write.
-- **Abort valves:** a DOWN advances no baseline, and a missing `aide.db` stays missing.
+- **Abort valves:** a DOWN advances no baseline, so the scan that `recheck_if_down` runs a minute
+  later finds the same change, and only that second scan reports; a missing `aide.db` stays missing.
 - **Required evidence, every run:** an `aide-check` line in the journal and the textfile the
   `host-checks` rule group reads.
 - **Next-run review:** after an `AideCheckFailed` alert, read `journalctl -t aide-check` on the

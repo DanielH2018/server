@@ -15,7 +15,7 @@
   - `claude-guardrail-ack`: it posts only a change that no `.deb` md5, `main` dotfiles render or quiet settings key explains. A failed post retries next run.
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
-  - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the operator's launcher on the version it found, the agent gets the version the operator runs, and daniel-server updates only after a good run on daniel-box.
+  - `claude-update`: it runs once a week for at most 5 minutes, and once more a minute after a failed run. A failed run leaves the operator's launcher on the version it found, the agent gets the version the operator runs, and daniel-server updates only after a good run on daniel-box.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
   - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.

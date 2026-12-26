@@ -30,7 +30,8 @@ State, all under `STATE_DIR` (`/var/lib/homelab-builder`):
 
 Exit codes: 0 when the run built, had nothing to build, was held, found no green commit, or
 failed for the same reason on the same tip as the run before it; 1 on a new failure, which
-`OnFailure=homelab-builder-alert.service` pages once.
+`OnFailure=homelab-alert@homelab-builder.service` pages once. As a script, a new failure runs
+once more a minute later, and the exit is 1 only when that run fails too.
 
 Run: uv run --no-project --python <host_python_version> host_package_builder.py
 `--help` prints this text and exits 0.
@@ -52,7 +53,7 @@ from typing import Any
 
 sys.path.append("/usr/lib/homelab")
 from github_rest import github_get, github_token
-from host_lib import ERR, atomic_write, parse_env_file
+from host_lib import ERR, atomic_write, exit_confirmed, parse_env_file
 from host_lib import log as host_log
 import homelab_tool_fetch as tools
 from builder_ci_grade import CiSettings, read_check_pages, token_refused
@@ -597,4 +598,4 @@ if __name__ == "__main__":
     if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
         print((__doc__ or "").strip())
         sys.exit(0)
-    sys.exit(Builder().main())
+    sys.exit(exit_confirmed(Builder))

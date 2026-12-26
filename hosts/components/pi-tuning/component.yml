@@ -148,3 +148,6 @@ legacy:
   - {path: /etc/apt/sources.list.d/azlux.sources}
   - {path: /etc/apt/sources.list.d/azlux.sources.distUpgrade}
   - {path: /usr/share/keyrings/azlux-archive-keyring.gpg}
+# These page on their first failure (host_retries.py).
+one_failure_pages:
+  homelab-kernel-upgrade.service: A half-applied kernel upgrade is not repeated with nobody watching.

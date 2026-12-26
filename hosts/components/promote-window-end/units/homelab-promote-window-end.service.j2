@@ -3,8 +3,9 @@
 Description=Dispatch promote for master's newest green commit when the no-promotion window ends
 After=network-online.target
 Wants=network-online.target
-# A failed dispatch pages once; promote.yml's late `schedule:` run still promotes the window's commits.
-OnFailure=homelab-alert@%n.service
+# A dispatch that fails twice pages once; promote.yml's late `schedule:` run still promotes the
+# window's commits. A second dispatch of the same commit promotes nothing new.
+OnFailure=homelab-retry@%n.service
 
 [Service]
 SyslogLevel=notice

@@ -38,7 +38,7 @@ def test_the_service_files_findings_as_sys_user_in_the_primary_checkout(package)
 
 def test_a_failed_run_pages_and_the_service_loads_no_credential(package):
     unit = _text(package, "homelab-backprop.service")
-    assert "OnFailure=homelab-alert@%n.service\n" in unit
+    assert "OnFailure=homelab-retry@%n.service\n" in unit
     assert "Credential" not in unit
 
 

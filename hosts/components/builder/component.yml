@@ -52,3 +52,7 @@ ufw:
   legacy:
     - {spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-server}
     - {spec: "allow from {{ hosts['daniel-pi'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-pi}
+# How these take a second reading before they page (host_retries.py).
+second_reading:
+  homelab-builder.service: The script runs again a minute after a new failure and exits 1 only if that run fails.
+  homelab-repo-sign.service: The script runs again as the builder's does. A refused package set exits 1 at once.

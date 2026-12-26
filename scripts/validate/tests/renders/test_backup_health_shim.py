@@ -163,6 +163,7 @@ def _run_rendered_shim(
     check_lib = tmp_path / "homelab-check-lib.sh"
     check_lib.write_text(
         "boot_grace_active() { return 1; }\n"
+        "recheck_if_down() { return 0; }\n"
         f'write_check_textfile() {{ printf "%s" "$2" > {textfile_call}; }}\n'
     )
     script = script.replace("/usr/lib/homelab/homelab-check-lib.sh", str(check_lib))

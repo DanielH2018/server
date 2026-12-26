@@ -154,6 +154,7 @@ fi
 
 # Textfile before the ping: the verdict must not wait on the network. A failed write logs and the
 # ping still runs.
+recheck_if_down "$STATUS"
 SUCCESS=0
 [[ "$STATUS" == "up" ]] && SUCCESS=1
 # One series per problem class on a down verdict, so a second problem opens its own alert.

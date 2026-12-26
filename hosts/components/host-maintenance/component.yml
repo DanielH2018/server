@@ -82,3 +82,7 @@ legacy:
   # Unowned do-release-upgrade backups that apt ignores; a shared package lists no legacy entry.
   - {path: /etc/apt/sources.list.d/homelab.sources.distUpgrade}
   - {path: /etc/apt/sources.list.d/ubuntu.sources.distUpgrade}
+# These page on their first failure (host_retries.py).
+one_failure_pages:
+  homelab-reboot.service: A second run would restart the host outside its window.
+  homelab-firmware-update.service: A failed firmware write is not repeated with nobody watching.

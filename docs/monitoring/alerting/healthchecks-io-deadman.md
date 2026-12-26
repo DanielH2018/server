@@ -75,6 +75,12 @@ the pinging scripts go silent with it.
 rule, and M6's C-1a deleted that rule. `longhorn-backup-health.sh` used to carry its Kuma push's
 exit status to that slug, and the script no longer pushes or pings it.
 
+### A failed check runs again before it pings
+
+A check that pings `/fail` calls `recheck_if_down` first (`homelab-check-lib.sh`), so one bad
+reading pings nothing and a lasting fault pings about a minute later. The
+[alert plane rules](alert-plane-rules.md) list every kind of second reading.
+
 ### The first run after a boot is skipped
 
 The slug this script feeds pages on a `/fail`, and a `/fail` alerts immediately whatever the

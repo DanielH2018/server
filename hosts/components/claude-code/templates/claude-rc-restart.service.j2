@@ -1,5 +1,6 @@
 [Unit]
 Description=Restart the Claude Code Remote Control host to adopt a background auto-update
+OnFailure=homelab-retry@%n.service
 
 [Service]
 Type=oneshot

@@ -67,6 +67,7 @@ SUCCESS=0
 VERDICT_TS=$(date +%s)
 
 echo "status=${STATUS} ${MSG}" >&2
+recheck_if_down "$STATUS"
 
 # mktemp's suffix never ends in .prom, so node_exporter skips a half-written file;
 # `mv` replaces the old one in one step. A failed write logs and the ping still runs.
