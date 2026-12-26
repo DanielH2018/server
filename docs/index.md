@@ -63,7 +63,7 @@ neither. Plain `kubectl` needs no `sudo`, because the `ubuntu` kubeconfig reads 
 
 ## What generates what
 
-A generated page starts with a *Generated file* banner, whichever section lists it. The scripts
+A generated page starts with a folded *Generated page* note, whichever section lists it. The scripts
 under `scripts/docs/` render it from this repository, and a cron regenerates it. Do not edit one
 by hand: a hook rejects the edit.
 

@@ -51,7 +51,8 @@ a gate the repo requires, so nothing downstream notices either way.
   8. A `probe.py` gate from a worktree behind `origin/master` (#5912); `_stale_probe_rule.py`.
 
   9. `gh pr create` without `--draft`. The PR opens ready, spends a CI run before its landing
-     and can never join a landing batch (D9 in `docs/deploy/ci/ci-throughput.md`).
+     and can never join a landing batch (`docs/deploy/ci/ci-throughput.md`, *Who opens a
+     draft, and what lands it*).
 
  10. `pyright` without a test slot. A whole-project run holds about 3 GiB, and on daniel-box
      several at once push k3s out of memory. `scripts/lib/run_slots.py` has the bound.
@@ -416,7 +417,7 @@ _LAND_SH = Path("scripts") / "deploy_tools" / "land.sh"
 
 
 def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
-    """`gh pr create` without `--draft` in a repo whose landing marks drafts ready (D9).
+    """`gh pr create` without `--draft` in a repo whose landing marks drafts ready.
 
     A ready PR gets a CI run of its own before its landing and can never join a landing
     batch. On 2026-11-15, 9 of 34 landings were ready PRs, three of them opened by sessions
@@ -437,8 +438,8 @@ def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
     return (
         "Open the PR as a draft: `gh pr create --draft ...`. A ready PR spends a CI run "
         "before its landing and can never join a landing batch; `land.sh` marks the draft "
-        "ready at its turn (D9 in docs/deploy/ci/ci-throughput.md). A PR that must show CI before "
-        "anyone lands it takes `gh pr ready <n>` after it opens."
+        "ready at its turn (docs/deploy/ci/ci-throughput.md, 'Who opens a draft, and what "
+        "lands it'). A PR that must show CI before anyone lands it takes `gh pr ready <n>` after it opens."
     )
 
 
