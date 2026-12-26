@@ -111,12 +111,13 @@ def running_config(url: str) -> tuple[str, bool]:
             body with neither field.
     """
 
-    def data(path: str) -> dict:
+    def field(path: str, name: str) -> object:
         with open_url(f"{url}{path}", timeout=TIMEOUT, retry_seconds=0) as response:
-            return json.load(response)["data"]
+            return json.load(response)["data"][name]
 
-    config = data("/api/v1/status/config")["yaml"]
-    return config, data("/api/v1/status/runtimeinfo")["reloadConfigSuccess"]
+    config = field("/api/v1/status/config", "yaml")
+    succeeded = field("/api/v1/status/runtimeinfo", "reloadConfigSuccess")
+    return str(config), succeeded is True
 
 
 def await_config(
