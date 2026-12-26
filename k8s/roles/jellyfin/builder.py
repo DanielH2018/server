@@ -12,8 +12,6 @@ PLUGIN_INIT = (
     "sweep-unlisted-plugins",
     "install-ani-sync",
     "install-intro-skipper",
-    "install-webhook",
-    "install-merge-versions",
 )
 VERIFY_SA = "jellyfin-verify"
 CAP_SA = "jellyfin-snapshot-cap"

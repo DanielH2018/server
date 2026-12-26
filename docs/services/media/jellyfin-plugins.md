@@ -9,13 +9,12 @@ only on the config volume.
 ## Moving to a new Jellyfin line
 
 Ask this before planning an image bump: does every installed plugin publish a build for the new
-line? The image moves only when all four do, in one PR with all four pins, because Jellyfin's
+line? The image moves only when both do, in one PR with both pins, because Jellyfin's
 loader rejects an ABI-mismatched plugin **without logging a failure**. The pod stays healthy and
 the rollout stays green (the #1648 silence).
 
 The move from 10.11.11 to 12.4 (2026-11-23) is the worked example. ani-sync 4.7.0.0 declares
 `targetAbi 12.4.0.0`, which set the image. Intro Skipper `12.0/v12.0.8.0` also declares 12.4.0.0.
-Webhook 22.0.0.0 and Merge Versions `12.0.1` declare 12.0.
 
 Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 
@@ -38,7 +37,7 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 
 SSO-Auth publishes no 12 build; the section below has why it is gone.
 
-## The four installed plugins
+## The two installed plugins
 
 - **`jellyfin-ani-sync`** syncs watch status to AniList but never a score, so it is safe alongside a
   rating set by hand on AniList. Its zip is installed by a `python:3.15-alpine` init container —
@@ -51,30 +50,12 @@ SSO-Auth publishes no 12 build; the section below has why it is gone.
   itself rather than letting Jellyfin invent one from the directory name. It draws no UI of its own:
   it publishes timestamps through Jellyfin's Media Segments API and the clients render the skip
   button, so nothing here writes `/usr/share/jellyfin/web`.
-- **Webhook** is Jellyfin's own first-party plugin, sending playback and library events to an HTTP
-  endpoint. Nothing consumes them yet, so the repo owns the install and the destination is dashboard
-  state. Each major targets one Jellyfin line — 21.0.0.0 declares `targetAbi 10.11.8.0` and
-  22.0.0.0 declares `12.0.0.0` — so a newer major is the wrong one until the image reaches its
-  ABI. Its zip carries its own
-  `meta.json`, so unlike Intro Skipper nothing writes one. Its Renovate manager (added for #1557) is
-  the odd one out: Webhook ships from `repo.jellyfin.org` rather than a GitHub release, so the
-  manager tracks the `jellyfin/jellyfin-plugin-webhook` tags (a bare major, `v21`) and carries the
-  Jellyfin-line ceiling in `extractVersionTemplate` — raise that anchor only when the image
-  reaches the next major's `targetAbi`.
-- **Merge Versions** collapses the several files one movie can have — 1080p beside 2160p, a remux
-  beside a web-dl — into a single library entry whose versions the client offers in a picker. It is
-  third-party (`danieladov/jellyfin-plugin-mergeversions`) and absent from the official
-  `repo.jellyfin.org` manifest, so its `targetAbi`, `guid` and digest come from the plugin's own
-  published manifest (`danieladov/JellyfinPluginManifest`) and release asset. Upstream tags the
-  release LINE by Jellyfin version — `10.11.0.1` and `12.0.1` are the two live lines, and the 12
-  line's tags have three parts — so the pin follows the line the image runs. Its zip carries the DLL alone, so this install is Intro
-  Skipper's shape, not Webhook's. Which libraries it merges is dashboard state on the PVC.
 
-## Why the four installers are duplicated rather than looped
+## Why the two installers are duplicated rather than looped
 
 Each installer is pinned by literal string assertions in its own test file, and a textual guard stops
 seeing what it guards once the thing it reads moves behind an indirection. The duplication is what
-keeps four independent guards honest, so fold them into a loop only by replacing those assertions
+keeps two independent guards honest, so fold them into a loop only by replacing those assertions
 with something that still fails on a wrong pin.
 
 ## Every plugin the pod actually loads
@@ -87,15 +68,16 @@ kubectl -n homelab logs <pod> -c jellyfin | grep 'Loaded plugin:'
 ```
 
 The plugins this role installs, each guarded by its own test file, read from `defaults/main.yml`
-(the 2026-09-28 census, #2873, found five, and Media Cleaner has since been removed):
+(the 2026-09-28 census, #2873, found five, and three have since been removed):
 
 --8<-- "assets/generated/fragments/jellyfin-plugin-pins.md"
 
 Read 2026-09-28 (#2873), grouped by who owns the version:
 
-- **Installed by this role**: the table above. Merge Versions arrived in #1616. Three plugins were
-  installed and later removed — Trakt (#1617), SSO-Auth (#1648, removed #1674) and Media Cleaner
-  (#1619, removed #12484); `sweep-unlisted-plugins` keeps all three off.
+- **Installed by this role**: the table above. Five plugins were installed and later
+  removed — Trakt (#1617), SSO-Auth (#1648, removed #1674), Media Cleaner
+  (#1619, removed #12484), Webhook (#1557) and Merge Versions (#1616);
+  `sweep-unlisted-plugins` keeps all five off.
 - **Bundled with the image**, so they move with `jellyfin_k8s_image` and need no pin here: `AudioDB`,
   `MusicBrainz`, `OMDb`, `Studio Images`, `TMDb` — each at the server version.
 - **Unmanaged state on the `jellyfin-config` PVC** — **this group is empty**, and that is #1648's
@@ -104,8 +86,8 @@ Read 2026-09-28 (#2873), grouped by who owns the version:
   silently drop it. #1648 brought it under an init container and #1674 then removed the plugin
   outright. Every plugin the pod loads is therefore named in git, at the version git names.
 
-Plugin CONFIGURATION is not in git and cannot be: Webhook's destination and the libraries Merge
-Versions merges live under `/config/data/plugins/configurations/` on this PVC.
+Plugin CONFIGURATION is not in git and cannot be: it lives in the plugins directory, under
+`configurations/` on this PVC.
 
 ## Plugin analyses that outlive their decision
 
@@ -155,6 +137,17 @@ first start after the removal.
 Its rules stay in `configurations/` on the PVC, because the sweep never
 touches that directory, and no loaded plugin reads them. A reinstall through the dashboard does
 not survive a restart.
+
+### Webhook and Merge Versions: installed #1557 and #1616, removed 2026-12-25
+
+The operator ruled on 2026-12-25 to remove both. Webhook sends playback and library events to an
+HTTP endpoint, and nothing in this repo reads them. Merge Versions joins several files of one
+movie into one entry, and Radarr keeps one file per movie. Each one was another pin that a move
+to a new Jellyfin line had to wait for.
+
+The settings of both stay in `configurations/`. To bring one back, restore its installer, its
+`KEEP` name and its pins from git history (`git log --diff-filter=D --
+k8s/roles/jellyfin/templates/config/`), and it reads its old settings.
 
 ## Why the snapshot cap is 16 GiB and deliberately loose
 
@@ -225,6 +218,6 @@ The cast photos under `/config/data/metadata/People` held 245 MB of the `jellyfi
 
 Each installer holds its own version on every start (#2905), through two steps that both sit outside the `already installed` branch, which is the branch a restart takes. The superseded sweep removes every `<Name>_*` directory the pin does not name. `autoUpdate: false` goes into the plugin's `meta.json`, which stops the fetch recurring, because it defaults to true. The sweep runs after the download, so a failed install leaves the working version in place.
 
-Webhook ships a zip with its own `meta.json`, which the installer unpacks as is. Intro Skipper and Merge Versions ship a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
+Intro Skipper ships a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
 
-Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel. Each Webhook major targets one Jellyfin line. Merge Versions tags the release line by Jellyfin version.
+Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel.
