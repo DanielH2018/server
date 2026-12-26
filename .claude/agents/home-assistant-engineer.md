@@ -143,7 +143,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 - **Don't re-flag intentional designs:** Authelia-off on HA (companion app/webhooks need it),
   `ip_ban`+TOTP as the compensating control, the lux gate's feedback-loop caveat, the FP300
   fan-interference tuning, pod (not host) networking, so Cloud/mDNS discovery doesn't work and the Zigbee coordinator is
-  network-attached (SLZB-06M over TCP) precisely so no dongle passthrough is needed. Plus any
+  network-attached (an SLZB-06MU over TCP) precisely so no dongle passthrough is needed. Plus any
   "don't re-flag" items provided in your dispatch context.
 - Z2M **device** settings (FP300/Hue tuning) are NOT templated — they're set by `scripts/z2m/set_device_option.sh`
   and must be re-applied after a re-pair. Use `z2m-device-setting`; record them in the Zigbee device
