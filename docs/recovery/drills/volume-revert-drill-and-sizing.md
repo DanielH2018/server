@@ -1,7 +1,8 @@
 # Volume Revert Timing
 
-`scripts/backup/volume_revert.py` performs the revert. The Ansible-era role this page describes,
-`k8s/volume-revert`, was deleted in H7.55 after the 2026-11-08 drill passed through the script.
+`scripts/backup/volume_revert.py` reverts a service's Longhorn volumes to a snapshot. The
+Ansible-era role this page describes, `k8s/volume-revert`, was deleted after the 2026-11-08 drill
+passed through the script.
 The script's module docstring holds the caller contract and the sequence. This page keeps the
 2026-08-21 drill timings, the timeout derivation behind
 `volume_revert_state_timeout` and `volume_revert_api_timeout`, the longhorn-manager behaviour the
@@ -12,9 +13,10 @@ test in this repo covers.
 
 A multi-claim revert is not atomic: `code-server` (`code-server-config`,
 `code-server-workspace`) holds two claims, each claim reverts
-separately, and a failure on the second stops the play with the first already reverted. The play
+separately, and a failure on the second stops the script with the first already reverted. The script
 stops with the workload at zero replicas and possibly one volume still attached in maintenance
-mode. Read the failing task's name to see which claim it stopped on, then:
+mode. The error line starts with the claim it stopped on, and each claim that finished has a
+`<claim>: reverted to <snapshot>` line above it. Then:
 
 1. `kubectl -n longhorn-system get volumes.longhorn.io <vol> -o jsonpath='{.status.state}{"|"}{.spec.disableFrontend}'`
    for each of the service's volumes.
@@ -22,14 +24,14 @@ mode. Read the failing task's name to see which claim it stopped on, then:
    `POST {api}/v1/volumes/<vol>?action=detach {}` against **this node's own** longhorn-manager
    pod IP — the ClusterIP is a coin flip, see `scripts/renderer/template_filters/longhorn_manager.py`.
 3. Decide per claim whether to finish the revert or to accept the volumes as they are. Reverting
-   the remaining claims by hand is the same sequence the role runs.
+   the remaining claims by hand is the same sequence the script runs.
 4. Resume the service's Kustomizations to bring it back up. No local script applies a k8s
    workload. The apply that restores `replicas: 1` is Flux
    reconciling `<s>` after the operator resumes it, `<s>-snapshot` first. Branch 1 of *The revert
    runbook* in `docs/recovery/drills/volume-snapshot-drills.md` owns the whole order (suspend, revert, reset
    `prod`, resume) and the resume command.
 
-**A timeout is not proof the revert did not happen.** `volume_revert_api_timeout` bounds the
+**A timeout is not proof the revert did not happen.** The script's `API_TIMEOUT_S` bounds the
 client, not the server: a `snapshotRevert` that timed out may still have been performed. Read the
 volume's snapshot chain before retrying rather than assuming nothing changed — a revert applied
 twice to the same snapshot is harmless, but a revert applied to a volume that already moved on is
@@ -37,7 +39,7 @@ not what the operator thinks they are doing.
 
 A successful revert leaves nothing to clean up. The drill measured `spec.disableFrontend: false`
 on the volume after the normal scale-up that follows a revert: the flag lives on the attachment
-ticket, the ticket this role creates is removed by its own detach, and the pod's own attach
+ticket, the ticket the script creates is removed by its own detach, and the pod's own attach
 afterwards is an ordinary one. A **failed** revert can leave the flag set, because the detach is
 the last step.
 
@@ -84,7 +86,7 @@ where the server refuses a snapshot it sees as `Removed`.
 
 ## `gitops-deploy`'s rollback passed a fixed 8-character slice
 
-**HISTORY — D6.12 deleted the tick's rollback, the one caller that passed a slice.** The role's
+**HISTORY — the tick's rollback, the one caller that passed a slice, is deleted.** The role's
 rule is that `volume_revert_sha` is `k8s/volume-snapshot`'s own string, used verbatim.
 `gitops_deploy.py` passed `restore_sha=origin[:8]`, a fixed 8-character slice of the FULL 40-char
 SHA, not `git rev-parse --short=8`'s own (possibly longer) output. A collision made the prefix
@@ -117,8 +119,8 @@ independent measurement of the same transition (scaling to zero outside the role
 consistent. So the cycle cost is close to fixed per claim, and what varies with the volume is only
 the few seconds Longhorn spends coalescing the delta written since the snapshot.
 
-**This measurement is on a 1Gi volume and is not the worst case.** The largest volume slice 7's
-promotion actually covers is `home-assistant-config` at 4Gi; `code-server`'s 10Gi stays blocked on
+**This measurement is on a 1Gi volume and is not the worst case.** The largest volume that
+auto-deploy promotion covered at the time of the drill is `home-assistant-config` at 4Gi; `code-server`'s 10Gi stays blocked on
 an immutable image tag. The media-adjacent volumes — `jellyfin-config`, the *-arr configs — are **unmeasured**, and nothing here should be read as covering them. The
 grace-period finding is what makes 4Gi a reasonable extrapolation rather than a guess, but it is
 still an extrapolation.
@@ -132,7 +134,7 @@ claim, 1440s for a two-claim service** — and `code-server` holds two claims an
 does not exempt it: its defaults declare those PVCs regardless of that flag, precisely because the
 snapshot and revert protect a MANUAL deploy too, and a manual deploy is the only kind it gets.
 
-Task 4's manifests-level rehearsal (Phase 4 of the task-6 drill) is the number this sizing uses,
+The manifests-level rehearsal in the 2026-08-21 drill is the number this sizing uses,
 because a rollback redeploy paid the snapshot wait AND the full revert cycle, not the revert
 alone. That run measured the detach wait after the revert at
 **40.80s** (worst observed state wait) and every API call under **0.41s**. Set, with the headroom
@@ -148,7 +150,7 @@ case is much smaller: the drill's own two-claim-shaped numbers (one claim's 47s 
 manifests-level cycle) put a real two-claim revert closer to **150s**, not 720s — the 720s figure
 is a ceiling sized for a stalled Longhorn API, not the expected run.
 
-**HISTORY — D6.12 deleted the tick's rollback and the budget below.**
+**HISTORY — the tick's rollback and the budget below are deleted.**
 `gitops_deploy_k8s_rollback_timeout_s` (`K8S_ROLLBACK_TIMEOUT_S`) stayed at **900s** when this was
 sized, its own budget rather than sharing the forward deploy's. That covered the 720s worst-case revert with 180s left for
 the rest of the SAME playbook run — the pre-revert snapshot wait and the post-apply rollout — at
@@ -178,7 +180,7 @@ full success getting cut short), not a proven-safe one. The unit's `TimeoutStart
   `array index out of bounds`, which aborts the task before any guard runs. `{range .items[…]}`
   returns rc=0 and empty stdout, which is what makes the failure message reachable.
 - `argv:`, never a folded `cmd:` string. `ansible.builtin.command` shlex-splits a `cmd`, so an
-  argument containing a space is torn in half — slice 4 shipped that and made a branch dead code
+  argument containing a space is torn in half — one change shipped that and made a branch dead code
   for a round.
 - `snapshotRevert` takes a `snapshotInput`, whose only field this needs is `name` — read from the
   server's own schema at `/v1/schemas/snapshotInput`, not from memory.
@@ -188,7 +190,7 @@ full success getting cut short), not a proven-safe one. The unit's `TimeoutStart
 `kubectl` in a Claude session authenticates as a read-only ServiceAccount and `sudo` is denied, so
 **no test in this repo drives this sequence against a real Longhorn volume**. The tests pin the
 order, the guards, the request bodies and the snapshot selection. That the Longhorn API performs
-the revert is proven by the task-6 drill of 2026-08-21, which ran the Ansible-era role against
+the revert is proven by the drill of 2026-08-21, which ran the Ansible-era role against
 `speedtest-config` and verified the outcome with marker files.
 
 That drill also found what source-text tests structurally cannot. The role's input guard wrote its
@@ -196,4 +198,4 @@ SHA check as a bare `regex_search`, which returns the matched STRING; ansible-co
 non-boolean conditional, so **the assert aborted on every invocation, with a valid SHA, before the
 role did anything** — the rollback path could never have run. Every test of that guard read its
 source text and passed throughout. A test that ran the guard would have caught it, and the
-role's input-guard test did so until H7.55 deleted the role.
+role's input-guard test did so until the role was deleted.

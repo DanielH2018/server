@@ -49,20 +49,19 @@ lists.
 - `homelab-daniel-pi` ships reconcile, the secrets unit and the Pi's heartbeats. It depends on
   `homelab-tools`, whose `arm64` build ships only `sops` and `node-exporter`: `tools_on` in
   `hosts/packages/homelab-tools/package.yml` holds that build to the tools the Pi's packages
-  name (#8883).
+  name.
 - `homelab-daniel-server` ships reconcile, the secrets unit, the
   UPS shutdown chain and the `k3s-gates` component, whose `/usr/lib/homelab/k3s_gates.py` the
-  k3s-agent Plan's `prepare` runs (#6413). Since H7.34 it also ships the k3s agent's whole host
+  k3s-agent Plan's `prepare` runs. It also ships the k3s agent's whole host
   half (`hosts/components/k3s-agent/`) and the hypervisor with its monthly etcd restore drill
   (`hosts/components/hypervisor/`). The `k3s-agent` component also writes the read-only
-  `~/.kube/config` there (#8261), from `k3s_readonly_token` and the CA the agent fetched at its
+  `~/.kube/config` there, from `k3s_readonly_token` and the CA the agent fetched at its
   join, so `kubectl`, `probe.py` and a landing read the cluster from a session on that node.
-- `homelab-daniel-box` ships reconcile (H6.2), and since H6.3b the secrets unit and the
+- `homelab-daniel-box` ships reconcile, the secrets unit and the
   `k3s-restart` component, with the `k3s-gates` component that ships the script the restart
-  imports. Its one credential is `k3s_readonly_token`. Before H7, the Ansible-era roles kept the builder, the
-  repository and every other daniel-box timer, and before H6.4a the GitOps deployer kept k3s's
-  files. Since H6.4a the package owns files that `k3s.service`'s `ExecStart` names, and removing it deletes them.
-  daniel-server's package does not ship `k3s-restart` yet, so a k3s-agent restart there stays a
+  imports. Its one credential is `k3s_readonly_token`. The package owns files that `k3s.service`'s
+  `ExecStart` names, and removing it deletes them.
+  daniel-server's package leaves `k3s-restart` off, so a k3s-agent restart there stays a
   hand step.
 - `homelab-daniel-pi5` ships reconcile, the secrets unit, the k3s agent's host half
   (`hosts/components/k3s-agent/`) and its own node exporter
@@ -84,7 +83,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   dropped. Two other processes restart such a unit, each under its own condition:
     - **SUC's upgrade container** restarts it after replacing the binary. It runs when `promote`
       applies a changed Plan, behind the Plan's `prepare` gates, outside any window.
-    - **`homelab-k3s-restart.service`** (the `k3s-restart` component, H6.3b) restarts it inside
+    - **`homelab-k3s-restart.service`** (the `k3s-restart` component) restarts it inside
       the host's `k3s_restart_window`, once per changed hash of the files the package ships for
       the unit. It runs behind `k3s_gates.py host` and makes one attempt per hash. A package
       that lists the component declares the credential `k3s_readonly_token`.
@@ -117,7 +116,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   `applied.json`, or `homelab-secrets.service` is not active, reconcile runs a blocking
   `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
   that unit is active and every credential and output in `secrets.json` exists. A package
-  without the field makes no call that names `homelab-secrets`, as the Pi's did until H4.5.
+  without the field makes no call that names `homelab-secrets`, as the Pi's once did.
 - **A legacy entry whose replacement failed to start.** Reconcile keeps the entry while a unit
   the same component or package spec ships failed to start in that run, and logs
   `keeping <entry>: <unit> failed to start`. The failed start already fails the run, so the host
@@ -180,7 +179,7 @@ changes. The grammar and the validations are the docstring of
 - **A validation failure is a fault.** `sshd -t` or `rsyslogd -N1` fails, or reconcile
   cannot parse a sysctl or journald file. The running service stays as it was, the run exits 1,
   the host holds, and reconcile writes `/run/homelab/validate-failed`. The next run that passes
-  every validation removes the flag. `homelab-reboot.timer`, which H7.7 adds, refuses to reboot
+  every validation removes the flag. `homelab-reboot.timer` refuses to reboot
   while the flag exists.
 - **Reboot-pending and activation-pending.** A `reboot` action creates
   `/run/homelab/reboot-pending`, which the next boot clears. A `manual:<unit>` action, or any
@@ -192,7 +191,7 @@ changes. The grammar and the validations are the docstring of
   host first owed the reboot; a later reboot-class change leaves it alone. The updater runs
   reconcile only when a package changes, so `homelab-reconcile-metrics.service` runs
   `homelab-reconcile --metrics` once per boot. It rewrites the file from `applied.json`, and
-  the reboot-pending series reads 0 after the reboot that cleared the flag (#6188).
+  the reboot-pending series reads 0 after the reboot that cleared the flag.
   `HostRebootOverdue` pages a flag older than 8 days, which means the weekly reboot did not
   run or was refused: read `journalctl -t weekly-restart` on the host, then reboot it.
 - **Start times.** Each time reconcile starts or restarts a unit in steps 2 or 3, it
@@ -267,7 +266,7 @@ arm sets both, which reloads nothing. Last, on an active UFW, the arm reads
 the run fails, and the failure holds the host. The check only reads and restarts nothing. The
 repair is an operator's `ufw reload`, which opens the same window again. The check reads once,
 straight after the arm's commands, so it misses a restore that lands later. The arm owns
-the enable on every host since H7.32, which deleted initial_setup's `Enable UFW firewall` task.
+the enable on every host.
 
 A rule add, relabel or delete on an active firewall still reloads the user chains. Those
 chains sit below the before chains, so loopback and established traffic survive that window.
@@ -372,13 +371,13 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
 Each limit exceeds the longest gap between two of the host's updater fires plus the updater's
 `TimeoutStartSec`, so one failed fetch never pages.
 `scripts/renderer/tests/host/test_renderer_host_update_limits.py` fails a limit the host's rendered
-schedule outgrows. The map lists daniel-pi (job `node-pi`, 90000 seconds), added by H3.9c and raised by H3.13 (#6911).
+schedule outgrows. The map lists daniel-pi (job `node-pi`, 90000 seconds).
 
 ## Clearing a host's hold
 
 A failed reconcile makes a host's updater write `/var/lib/homelab-updater/hold`, and
 `HostReconcileFailed` pages 15 minutes later. The hold stops the updater only. No setup apply
-upgrades a host's packages since H7.60 (#7491), but a hand `apt upgrade` still can. Each lever runs
+upgrades a host's packages, but a hand `apt upgrade` still can. Each lever runs
 as root on the held host, from a LAN session:
 
 1. Read `journalctl -u homelab-updater -u homelab-reconcile` and fix the cause. Reconcile logs
@@ -440,7 +439,7 @@ the restart broker reads `/etc/claude-restart/hold` itself.
 - `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
   `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;
-- `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
+- `homelab-crowdsec-probe.timer` (`hosts/components/crowdsec-probe/`) runs CrowdSec's edge
   probe once a minute, as the same user as the heartbeats;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
   coming back after an outage, and wakes the k3s nodes that the outage took down;
@@ -526,7 +525,7 @@ up to 8 hours. daniel-box runs the builder and the signer, so it is never a cana
 `NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py` names both. A gate whose host is not in
 `CANARY_ORDER`, such as one an older builder opened, closes on the builder's next run.
 `HostPackageBuilderStalled` pages once a gate has stayed open for 7200 seconds, like every
-other reason (#6919).
+other reason.
 
 To close the gate before the canary reports, name the gate's commit on daniel-box. The gate's
 commit is the `sha` label of the series, and a descendant of it also works:
@@ -647,9 +646,9 @@ this section is **operator-only**.
 
 ### What the packages do not hold yet
 
-`homelab-daniel-box` holds the server's whole host half since H7.35. `homelab-daniel-server`
+`homelab-daniel-box` holds the server's whole host half. `homelab-daniel-server`
 holds the agent's join rules, the Longhorn host prerequisites, the `multipathd` blacklist and
-the static LAN address since H7.34. The address pin takes effect at the next boot, so
+the static LAN address. The address pin takes effect at the next boot, so
 *Rebuilding daniel-box* and *Rebuilding daniel-server* each reboot before k3s starts. Neither
 package touches LVM. The Ubuntu installer creates each node's one volume, `ubuntu-vg/ubuntu-lv`,
 and step 2 below grows it.
@@ -1679,7 +1678,7 @@ persists, in two cases:
 
 - the builder's last good fetch of master is older than 30 minutes, or its series is absent.
   That covers a dead `homelab-builder.timer`, a missing token and a fetch that keeps failing;
-- a commit of master has waited more than 7200 seconds to be built (#6919). The builder runs and
+- a commit of master has waited more than 7200 seconds to be built. The builder runs and
   exits 0 in each of these cases,
   so only the alert reports them.
 

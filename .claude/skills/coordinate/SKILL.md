@@ -14,7 +14,7 @@ over that milestone's backlog. The workers are fan-out batches: headless units t
 You are a **sub-coordinator** when your brief names a milestone title. You are the **root**
 when the operator asks you to run projects. Read your role's section, then *Recap*.
 
-`docs/claude/sessions/issue-claiming-and-fanout.md`, *The coordinator tree*, records why each rule here
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *Why it works this way*, records why each rule here
 exists. The `issue-fanout` skill owns triage, launch, status and clean. The
 `land-after-merge` skill owns the `land.sh` command. `findings.py <cmd> --help` owns every
 flag. This skill adds only what a coordinator does differently.

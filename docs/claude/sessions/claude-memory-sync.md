@@ -1,41 +1,32 @@
 # Copying Claude's Memory Files
 
 `homelab-claude-memory-sync.timer` copies daniel-box's Claude memory store to daniel-server
-every 15 minutes. daniel-box's host package ships it
-from the `hosts/components/claude-code/` component, whose `CLAUDE.md` carries the contract. This page holds the reasoning and the checks.
+every 15 minutes, so that a session on daniel-server reads the same memory. daniel-box is the
+source, the copy overwrites, and daniel-server's store is read-only. daniel-box's host package
+ships the timer from the `hosts/components/claude-code/` component, whose `CLAUDE.md` carries the
+contract.
 
-## Why it exists (#3123)
+## How the copy works
 
-Claude Code keeps one memory store per project per host, and nothing kept daniel-server's store in
-step with daniel-box's. Fan-out sessions placed on daniel-server therefore loaded a stale store
-whose index contradicted the root `CLAUDE.md`.
-
-## The decision
-
-The operator chose daniel-box as the source on 2026-10-01. The copy is one-way and overwriting:
+The copy is one-way:
 
 - `rsync -a --delete` makes daniel-server's store match daniel-box's, including `archive/`. Without
   `--delete`, daniel-server would keep every entry daniel-box retired.
 - daniel-server's store is read-only. `--chmod=a-w` strips every write bit from what the copy
   leaves there, directories included, so a session's write fails at once with
-  `EACCES: permission denied`. Before 2026-11-14 the write succeeded, and the next run replaced
-  or deleted the file without a message
-  ([One Check per Kind of Fact](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)). A lesson learned on
-  daniel-server belongs in daniel-box's store, a `CLAUDE.md` rule or a `findings.py` issue.
+  `EACCES: permission denied`. A lesson learned on daniel-server belongs in daniel-box's store, a
+  `CLAUDE.md` rule or a `findings.py` issue.
 
-The read-only target needs no second step. rsync, running as the files' owner, adds the
-owner's write bit back to a directory only while it changes that directory. Measured with
-rsync 3.2.7 on 2026-11-14: a run that changed one file, deleted one and added two left every
-file and directory without a write bit, and a run with nothing to copy printed nothing. A
-target left writable, with a stray file in it, was emptied of the file and locked by the next
-run. A session on a store with no write bit starts and reads the index as before (Claude Code
-2.1.312, headless).
+The read-only target needs no second step. rsync, running as the files' owner, adds the owner's
+write bit back to a directory only while it changes that directory. A target left writable, with a
+stray file in it, is emptied of the file and locked by the next run. A session on a store with no
+write bit starts and reads the index as usual.
 
-The contract (scope, mode, authoritative sources, abort valve, evidence and next-run review) is the *Autonomous-role contract
-(`claude-memory-sync` ...)* section of `hosts/components/claude-code/CLAUDE.md`. The unit runs
-as `sys_user`, so ssh uses that user's key and the far files keep their owner. The source is the
-agent's store when `claude_code_user` is the agent, as `docs/claude/sessions/claude-agent-user.md`,
-*The phone host and `claude_code_user`*,
+The contract (scope, mode, authoritative sources, abort valve, evidence and next-run review) is the
+*Autonomous-role contract (`claude-memory-sync` ...)* section of
+`hosts/components/claude-code/CLAUDE.md`. The unit runs as `sys_user`, so ssh uses that user's key
+and the far files keep their owner. The source is the agent's store when `claude_code_user` is the
+agent, as `docs/claude/sessions/claude-agent-user.md`, *The phone host and `claude_code_user`*,
 describes.
 
 ## Checking it
@@ -67,3 +58,11 @@ To see what the last runs changed, run `journalctl -u homelab-claude-memory-sync
 To turn the copy off, set `claude_code_memory_sync_enabled: false`; the contract's *Mode* line has the
 mechanics. daniel-server keeps the store the last run wrote, still read-only. To let sessions
 there write it again, run `chmod -R u+w` on the store once.
+
+## Why it works this way
+
+- **2026-10-01.** The operator chose daniel-box as the source. Nothing kept daniel-server's store
+  in step, so fan-out sessions there loaded a stale index that contradicted the root `CLAUDE.md`.
+- **2026-11-14.** The target became read-only. A write there used to succeed, and the next run
+  replaced or deleted the file without a message
+  ([One Check per Kind of Fact](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)).

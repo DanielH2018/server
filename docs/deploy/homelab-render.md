@@ -5,7 +5,7 @@ each secret reference as Flux's `${<key>}`, and stub mode renders each as a stub
 package modes render the host packages (*Render a host package*). The renderer writes only to
 the directory it is given. `promote` and Flux carry a published bundle to the cluster.
 
-C1 in [the contracts](../archive/contracts.md) defines the interface.
+*Renderer* in [the contracts](../archive/contracts.md) defines the interface.
 
 ## What is in place
 
@@ -14,7 +14,7 @@ C1 in [the contracts](../archive/contracts.md) defines the interface.
 - `scripts/renderer/shadow_diff.py stubs` writes the stub file a stub-mode render takes.
 - The renderer pins no live fact, because no value a template reads comes from live state
   (*The renderer pins nothing*).
-- `scripts/renderer/homelab_render.py cluster` renders into the C1 layout. It applies the file
+- `scripts/renderer/homelab_render.py cluster` renders into the contract's layout. It applies the file
   rules (*The file rules*), and renders every k8s render target of daniel-box.
 - `scripts/renderer/renderer_lib/context.py` builds the variables a role's templates see,
   and `renderer_lib/cluster.py` renders each tag and writes its directories.
@@ -68,7 +68,8 @@ file that leaves any key without its stub, and writes nothing (*Write the stub f
 
 ## Render the cluster tree
 
-`cluster` has two modes, and `--secret-stubs` alone selects between them (C1 *Modes*):
+`cluster` has two modes, and `--secret-stubs` alone selects between them (*Modes* in
+[the contracts](../archive/contracts.md)):
 
 - Without `--secret-stubs`, the render is in placeholder mode (*Placeholder mode*):
 
@@ -137,7 +138,8 @@ also gets a byte copy of each `.sops.bin` file those entries name, a `secretGene
 makes each Secret from them, and `decryption` on its Kustomization
 (*Manifests placeholder mode leaves out*, below).
 
-Every placeholder render also writes the image contexts (D5.4a1, C1 *Cluster output*).
+Every placeholder render also writes the image contexts (*Cluster output* in
+[the contracts](../archive/contracts.md)).
 `DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
 as `scripts/renderer/builders/image_context.py:context_data` returns it. `DIR/images/tags.json`
 maps each name to its content tag, `sha-<12 hex>`, which
@@ -146,7 +148,7 @@ writes the contexts of each role among the render's tags that lists `image_build
 of each role that one of those tags' roles names in `image_builder_uses`, because a consumer reads
 only those images. A render
 without `--role` therefore writes every one. A `--role` render writes the named builders'
-contexts alone, and no `DIR/images/` when it names none (#5374). `--all-images` renders every
+contexts alone, and no `DIR/images/` when it names none. `--all-images` renders every
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
 every context. Every placeholder render refuses an `--out` whose `images/` already holds a
 file. A consumer's ref reads its tag
@@ -170,13 +172,14 @@ placeholder-form documents and the digest of each secret's ciphertext
 
 Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
-object in place when it leaves the render (C3 *Prune exemptions*). The label is
+object in place when it leaves the render (*Prune exemptions* in
+[the contracts](../archive/contracts.md)). The label is
 inserted as text and moves no other byte. `scripts/renderer/renderer_lib/prune_label.py` holds
 the rule.
 
 `cluster --out DIR --shared-only` writes the shared kinds, a root listing them and
 `digests.json`, and renders no tag. The publish job calls it when no tag is flux-owned, with
-`--all-images`, so the `images` job still finds every context and `tags.json` (#5593). It
+`--all-images`, so the `images` job still finds every context and `tags.json`. It
 takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
 `cluster-vars` kind copies the dotenv file of each secret that a published tag names, byte for
 byte, and lists every copy in its `secretGenerator`'s `envs`.
@@ -191,7 +194,8 @@ byte, and lists every copy in its `secretGenerator`'s `envs`.
 - A render that writes the bundle cannot read the binary file of a secret that a published
   tag's role lists in `render_sops_manifests`.
 - A tag to render is named `homelab`, the root Kustomization's name, after a member of
-  `SHARED_KINDS`, or ends in `-deferred` (C3 *Reserved names*). An all-tag render refuses it
+  `SHARED_KINDS`, or ends in `-deferred` (*Reserved names* in
+  [the contracts](../archive/contracts.md)). An all-tag render refuses it
   too.
 - The `dependsOn` edges a bundle render generates form a cycle
   (`docs/deploy/flux-deploy-plane.md`, *Ordering: `dependsOn`*).
@@ -558,7 +562,8 @@ the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 ## Placeholder mode
 
-Placeholder mode is the mode the publish job runs (C1 *Only placeholder mode publishes*).
+Placeholder mode is the mode the publish job runs (*Only placeholder mode publishes* in
+[the contracts](../archive/contracts.md)).
 `cluster` without `--secret-stubs` renders every secret reference as `${<key>}`, where `<key>`
 is the secret's name. Flux substitutes the real values at apply time.
 
@@ -596,16 +601,15 @@ are decided apart. A directory's key set is the keys whose sentinel its render h
 
 The key set is the one source for every reader that asks whether a directory substitutes,
 and each reads it in process from `PlaceholderRender.key_sets`: the escape, the round trip,
-the five secret rules, and later D2's `postBuild` writer. pihole substitutes, because its
+the five secret rules, and the `postBuild` writer. pihole substitutes, because its
 Secret holds keys, and `pihole-deferred` does not. At `65b52ff2f`, 46 of the 61 directories
 substitute.
 
 ### Every tag renders in placeholder mode
 
-Placeholder mode renders every tag it is asked for, as stub mode does. R2's PR 9 deleted the
-set of tags it skipped, `PLACEHOLDER_DEFERRED`, so a tag that cannot render with sentinels
-fails the render instead of being left out. The set's last member was `home-assistant`, which
-parsed a JSON key with `from_json`, and a sentinel is not JSON.
+Placeholder mode renders every tag it is asked for, as stub mode does. It skips no tag, so a tag
+that cannot render with sentinels fails the render instead of being left out. A template that
+parses a JSON key with `from_json` fails this way, because a sentinel is not JSON.
 
 A `<tag>-deferred` directory is a different thing: it holds the files a role's builder
 writes from `deferred(ctx)`.
@@ -635,7 +639,7 @@ literal, because nothing shows which variable it reads. It reads
 secret values, so a default that named a key would hand a builder the value under a name
 that is no secret, and the builder's two builds would not differ.
 
-No rule reads a template's syntax tree. The operator ruled on 2026-12-17 (#11188) that the
+No rule reads a template's syntax tree. The operator ruled on 2026-12-17 that the
 scan of the templates is deleted and the payload templates that name a secret stay as
 they are. A payload template renders through `payload()` in its builder's child, so one that
 transforms a secret, as `{{ K | upper }}` does, makes the two builds differ and the role is
@@ -648,17 +652,7 @@ A build's Dockerfile and context templates render in the parent, so no token sta
 secret there. `task_inputs.site_variables` leaves every secret key out of their variables,
 and a template that names one fails to render.
 
-Until R2's PR 9, the ratchet `KNOWN_VIOLATIONS` held every violation the first fleet render
-found and the tree still had. An entry that no longer matched failed the check, so the set
-shrank only through fixes, and PR 9 deleted it once it was empty. Admitting a violation now
-means changing the rule itself. R2's PRs 6 and 7 removed rule 4 on pi-peer-backup's and authelia's Secrets and the template
-scan's `indent`s on their keys, by moving each key into a Secret of its own. R2's PR 4 removed qbittorrent's two `trim`s and
-mosquitto's `string`, and `secret.py set` refuses a hash that holds a colon.
-R2's PR 5 removed Home Assistant's two entries, the `from_json` parse and
-the Secret that embedded its output through `indent`. R2's PR 3 removed the 24 truthiness
-tests, each now `{% if K is defined %}`. Domain PR 2b removed the `hash('sha1')` on
-Prometheus's config block, which output `domain`
-([#4952](https://github.com/DanielH2018/server/issues/4952)), by publishing `domain`.
+`secret.py set` refuses a hash that holds a colon.
 
 Rules 1 to 3 must find their named members, so a rule that stops matching cannot pass: rule 3
 `${email}` in traefik's `traefik-static` ConfigMap, rule 1 a placeholder in authelia's config
@@ -731,9 +725,9 @@ the first object that differs. It prints no file content.
 
 It runs two passes:
 
-1. **Each key's R1 stub**, on both sides.
+1. **Each key's plain stub**, on both sides.
 2. **Every key outside the standalone-value guard `0123`**, on both sides, and every other key
-   its R1 stub. A key is inside the guard when the guard's map names it under any tag. The
+   its plain stub. A key is inside the guard when the guard's map names it under any tag. The
    stub side is a stub-mode render with those keys set to
    `0123`, so Jinja writes the template's quotes around it there. Flux drops them on the
    placeholder side (*What the pinned flux CLI does*). A difference therefore marks a
@@ -746,18 +740,15 @@ It runs two passes:
 One thing is left out of the comparison, by count, and nothing else: the files a role's
 `render_sops_manifests` names. Placeholder mode emits no document for them, and each stub
 render drops the same files. Each pass counts the documents it dropped and fails unless the
-count equals the number of entries in the tags it built. Until R2's PR 9 the round trip also
-left out the documents a `KNOWN_VIOLATIONS` entry of rules 1 to 4 named. The last was
-authelia's `Secret/authelia-config`, compared since R2's PR 7 moved its multi-line key out.
+count equals the number of entries in the tags it built.
 
-Every `checksum/...` pod annotation is compared. Until domain PR 2b the round trip also left
-out observability's five `checksum/config` annotations, because Prometheus's hashed config
-held `${domain}`. No hashed config holds a placeholder since `domain` was published, so a
-placeholder that reaches one is a difference.
+Every `checksum/...` pod annotation is compared. No hashed config holds a placeholder, because
+`domain` is published, so a placeholder that reaches one is a difference.
 
 Each pass prints a summary line, such as `roundtrip: 58 tags, 4 deferred directories, 47
 substituting, 450 objects, 0 differences, 4 documents in render_sops_manifests, with each
-key's R1 stub`. `roundtrip` exits 0 only when both passes find no difference and the
+key's R1 stub`. `R1 stub` is the tool's name for the plain stub. `roundtrip` exits 0 only when both
+passes find no difference and the
 exclusion count holds.
 
 It needs the pinned flux CLI. daniel-box has none, so it runs in CI's `flux_roundtrip` job.
@@ -844,7 +835,7 @@ template shape fixes it, so the guard checks each value when `secret.py set` sto
 - **The map is the round trip's list of guarded keys.** `standalone_map.py` writes
   `scripts/renderer/job_files/standalone_secret_keys.json`, which maps each deploy tag to the
   sorted keys standing alone in its directories, every one of them. `shadow_diff.py roundtrip`
-  reads it in its second pass, where a key the map names keeps its R1 stub (*The round trip*).
+  reads it in its second pass, where a key the map names keeps its plain stub (*The round trip*).
   To regenerate it, run `uv run python scripts/renderer/standalone_map.py` and commit the file.
 - **`secret.py set` checks the value.** It reads the standalone key sets from a placeholder
   render, not from the map, and refuses a value the resolver refuses when its key is in one. It
@@ -912,8 +903,7 @@ which ships the value whole.
 ## The renderer pins nothing
 
 No value a k8s template reads comes from live state, so the renderer gives no fact a fixed
-stand-in. Target slice R3 removed the three live reads: pi-peer-backup's host key, n8n's
-registry digest and authelia's password digests. The stub file holds exactly R1's secret-key
+stand-in. The stub file holds exactly the secret-key
 stub map plus the sentinel `homelab_secret_stubs`, and a placeholder render overrides only
 the secret keys.
 
@@ -933,9 +923,8 @@ key, a committed file, or a value `task_inputs.built_image_tags` computes from t
 
 A stub render is a comparison input. Nothing may push it as the cluster artifact, because
 every secret key in it holds a stub, not a value the workload can use.
-The plan's section *Stub output is never published* names the guards later slices add.
-A publish job states its mode by passing no `--secret-stubs` (C1 *Only placeholder mode
-publishes*).
+A publish job states its mode by passing no `--secret-stubs` (*Only placeholder mode publishes*
+in [the contracts](../archive/contracts.md)).
 
 ## Write the stub file
 
@@ -960,7 +949,7 @@ commit you render.
 every file's path relative to its directory and the file's bytes, with paths sorted by byte, so
 no line depends on the absolute directory or the locale. A render of some tags gives the same
 lines for those tags as a render of all of them. `digest_line` and `directory_digests` in
-`scripts/renderer/renderer_lib/shadow.py` build the same lines for R1's determinism tests.
+`scripts/renderer/renderer_lib/shadow.py` build the same lines for the determinism tests.
 
 It exits 64 on a usage error. `scripts/lib/exit_codes.py` holds the codes as its `SHADOW_*`
 family.
@@ -986,7 +975,7 @@ advisory and that these bumps never automerge.
 
 ## The render is deterministic and reads only the repo
 
-Four test modules prove R1's exit criterion 2: `test_renderer_determinism_0.py` to
+Four test modules prove that the render is deterministic: `test_renderer_determinism_0.py` to
 `test_renderer_determinism_3.py` in `scripts/renderer/tests/`. Module `k` takes the tags at
 positions `k`, `k + 4`, ... of the sorted `render_targets` list, so the parts stay balanced as
 tags join. It writes the stub file and renders its tags twice, each time in a subprocess with
@@ -995,7 +984,7 @@ when a module for one of the four positions is missing.
 
 The split is four because of CI time. A module runs about 3.4 times slower on the CI runner
 than serially on daniel-box. The two-module split of 2026-10-13 took 28.0s per module in CI
-against 8.2s locally. Three parts were projected at 20.3s, over R1's 20s budget, and four at
+against 8.2s locally. Three parts were projected at 20.3s, over the 20s budget, and four at
 about 16.6s. `PARTS` in `scripts/renderer/tests/_render_audit.py` is the modulus, and changing
 it means adding or removing modules to match.
 
@@ -1093,8 +1082,8 @@ Each renders from `hosts/lib/maintainer-scripts/<name>.j2` with the package's co
 `/usr/lib/systemd/system/`. The render writes it to `DIR/<package>/scripts/<name>`, mode 0755,
 outside `root/`, and `nfpm.yaml`'s `scripts:` names it. Only a host package may list
 `preinst`, because it refuses a hostname mismatch. The maintainer-script lint in
-`hosts/lib/tests/host_lib/test_maintainer_scripts.py` holds each rendered script to the line shapes H3's
-*Package rules* allow.
+`hosts/lib/tests/host_lib/test_maintainer_scripts.py` holds each rendered script to the line shapes that
+*Package rules* in [the contracts](../archive/contracts.md) allow.
 
 A package spec or a component may also carry `units:`, `enable:` and `legacy:`, which feed
 the manifest.
@@ -1124,7 +1113,8 @@ unit the host package drops a `50-homelab.conf` into, each with its policy or `{
 `enable_links` lists each unit the host package's `enable:` maps link from a
 `/usr/lib/systemd/system/<target>.wants/` directory. `legacy` holds the rendered entries.
 `handoffs` pairs each spec's legacy entries with the units that spec ships, and reconcile keeps
-an entry while one of those units failed to start. `reconcilers` is empty until H4. A spec file entry may not install the manifest's path.
+an entry while one of those units failed to start. `reconcilers` lists each arm the package
+declares state for. A spec file entry may not install the manifest's path.
 The render refuses any manifest that `homelab-reconcile:parse_manifest` would refuse: an enable
 link for a unit no package installs or drops in on, or a drop-in on a unit that is not a
 service, timer, socket or path.

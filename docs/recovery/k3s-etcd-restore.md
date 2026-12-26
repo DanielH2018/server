@@ -2,7 +2,7 @@
 
 **The restore is drilled.** `etcd-restore-drill-vm` restores the newest off-box snapshot in a
 throwaway guest on daniel-server every month (*The full drill runs monthly in a throwaway guest*
-below). The first full pass, on 2026-09-11 (#1175), restored `offbox-daniel-box-1789094702.zip`
+below). The first full pass, on 2026-09-11, restored `offbox-daniel-box-1789094702.zip`
 and served its object graph — 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs, 51 Secrets — in 50
 seconds end to end.
 
@@ -186,7 +186,7 @@ anything created outside the repo.
 ## Where the snapshots are
 
 - Local, k3s's own schedule: `/var/lib/rancher/k3s/server/db/snapshots/`, 00:00 and 12:00.
-  Since H2.8a each one is compressed and named `offbox-*`, and 28 are kept. The flags are the
+  Each one is compressed and named `offbox-*`, and 28 are kept. The flags are the
   `etcd-snapshot-*` keys of `k3s_server_config` in `hosts/components/k3s-server/component.yml`.
 - Off-box, on R2 at `s3://<r2_bucket>/etcd-snapshots/`. k3s's own schedule uploads each 00:00
   and 12:00 snapshot. It reads every S3 value from the `k3s-etcd-snapshot-s3-config` Secret in
@@ -202,8 +202,8 @@ anything created outside the repo.
 --8<-- "assets/generated/fragments/etcd-offbox-retention.md"
 
 Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, including the
-objects the retired 02:45 UTC upload cron wrote, and it prunes the oldest first. H2.8c read this
-on production on 2026-11-13. Before the 00:00 UTC native snapshot, the bucket held 28 S3 entries,
+objects the retired 02:45 UTC upload cron wrote, and it prunes the oldest first. A read of
+production on 2026-11-13 showed this. Before the 00:00 UTC native snapshot, the bucket held 28 S3 entries,
 the oldest being the 2026-10-25 02:45 script object. After it, the bucket again held 28: that
 object was gone, and the oldest entry was the 2026-10-26 02:45 script object. The eleven script
 objects left age out as native snapshots push them off the end. The last one (2026-11-05 02:45)
@@ -217,7 +217,7 @@ when the drop-in's `etcd-s3` is false, missing or unreadable.
 The `CheckFailed` and `CheckNotReporting` alerts for `etcd-snapshot-offbox` (read from the
 node_exporter textfile verdict of `etcd-token-drift.sh`, the daily token comparison) plus the
 `etcd-snapshot-offbox` Healthchecks.io check cover that comparison. They keep the name of the
-upload cron that H2.8b retired, so no rule or dead-man changed name.
+retired upload cron, so no rule or dead-man changed name.
 The Healthchecks ping is sent from the first run regardless — but it is discarded until the check
 is created by hand in the console, because the slug is sent bare and never with `?create=1`. See
 `healthchecks-io-deadman.md` for its schedule and grace.
@@ -284,7 +284,7 @@ the next scheduled k3s outage.
 Three conditions decide whether the snapshot you are about to restore is a backup at all. Two
 are recorded on daniel-box by crons rather than checked by hand; the third is the cluster's own
 record of the snapshot you name. They run as one script, in order, and the exit code names the
-first gate that refused (#2216, the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
+first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
 ```bash
 uv run python scripts/deploy_tools/runbook_gates.py etcd-restore <snapshot-name>
@@ -315,11 +315,11 @@ gate 3 needs the API server up.
    stopped. An unknown name is reported with the snapshots the cluster does record, which
    separates a typo from a bucket k3s has not reconciled into CRs. The commands under *Listing
    what is available*, run as root, read the bucket itself. The read needs `k3s.cattle.io` in
-   `k3s_readonly_crd_api_groups` (#2243); without it the gate exits 69 on a Forbidden.
+   `k3s_readonly_crd_api_groups`; without it the gate exits 69 on a Forbidden.
 
    **This gate is drilled weekly, unlike gates 1 and 2.** Since 2026-09-24 the `--list-only`
    drill on daniel-box runs `runbook_gates.py etcd-restore --gate 3` against the snapshot it just
-   listed, and treats any non-zero exit — 69 included — as a drill failure (#2420). So a k3s
+   listed, and treats any non-zero exit — 69 included — as a drill failure. So a k3s
    change to the `ETCDSnapshotFile` CR, or a loss of the read-only ServiceAccount's access to
    it, fires `CheckFailed` within about a week rather than waiting for the day you
    read this page. The drill cannot run gates 1 and 2: gate 1 reads the stamp that drill
@@ -341,7 +341,7 @@ gate 3 needs the API server up.
 Single-server cluster, so this is a `--cluster-reset` restore on daniel-box. **It rolls the whole
 cluster back to the snapshot's moment** — anything created since is gone.
 
-**First mask the two timers that restart or replace k3s unattended** (H6), so neither fires while
+**First mask the two timers that restart or replace k3s unattended**, so neither fires while
 k3s is stopped or half restored. `homelab-k3s-restart.timer` would restart the unit inside its
 window, and `homelab-updater.timer` installs package changes that reach it. Mask them before the
 stop, and unmask them only once the checks under *After the restore* pass. Do not start the
@@ -367,7 +367,7 @@ k3s server \
 ```
 
 `k3s server` also reads `/etc/rancher/k3s/config.yaml.d/50-homelab.yaml`, which sets `etcd-s3:
-true` and `etcd-s3-config-secret` (H2.8a). The explicit `--etcd-s3-*` flags above make k3s
+true` and `etcd-s3-config-secret`. The explicit `--etcd-s3-*` flags above make k3s
 ignore that Secret, which a restore could not read anyway.
 
 To restore from one of the 28 local snapshots instead, pass `--etcd-s3=false` and no other S3

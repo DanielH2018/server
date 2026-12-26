@@ -173,10 +173,10 @@ def test_the_guard_finds_citations_to_check():
     hits = sum(
         len(cited_paths(line)) for doc in DOCS for line in doc.read_text().splitlines()
     )
-    # A floor just under the count catches the pattern breaking.
-    assert hits >= 5, (
-        f"only {hits} line-numbered citations found across {len(DOCS)} docs -- the pattern "
-        "has stopped matching, so the existence check below is passing on an empty set."
+    # No count: pages are expected to drop line numbers, and the sample above holds the pattern.
+    assert hits, (
+        f"no line-numbered citation found across {len(DOCS)} docs, so the existence check below "
+        "is passing on an empty set."
     )
 
 

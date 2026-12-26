@@ -4,7 +4,7 @@
 A `longhorn`-class PVC in none of the three routing lists in
 `hosts/components/k3s-server/defaults/main.yml` is labelled by the `longhorn-reconcile` role's
 `files/longhorn_reconcile.py` into recurring group `default` — daily backups to B2, retain 14 — against the weekly-only policy in
-`docs/adr/background/longhorn-backup-tiering.md:27-31`. This guard asserts that every bound `longhorn`-class
+`docs/adr/background/longhorn-backup-tiering.md`, *Tier map*. This guard asserts that every bound `longhorn`-class
 PVC appears in one of the three lists;
 `test_longhorn_storageclass.py::test_every_routed_volume_is_a_real_pvc` only checks the
 list -> PVC direction, so a PVC a role declares and no list names is invisible to it.

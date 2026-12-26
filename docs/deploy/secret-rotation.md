@@ -129,10 +129,10 @@ still reads.
 daniel-box's key and the recovery key open every file, so replacing either re-encrypts them all.
 `sops rotate` mints a new data key, so every ciphertext changes while every value stays the same.
 The restart digests hash the ciphertext, so Flux then restarts every workload that reads a secret
-and re-runs every verify Job. #7905 dropped one age recipient this way and restarted about 60
+and re-runs every verify Job. Dropping one age recipient this way once restarted about 60
 services at once. Schedule such a change, and land it alone while the hosts are idle.
 
-The operator chose this cost over a keyed hash of the plaintext (#8061). The `# DECIDED:` marker
+The operator chose this cost over a keyed hash of the plaintext. The `# DECIDED:` marker
 at `scripts/lib/secret_store.py:digests` records it.
 
 `secrets/.sops.yaml` lists each machine's public key once, and `check` compares every file with
@@ -255,7 +255,7 @@ Examples:
     client.
   - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
     grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
-- `k3s_readonly_token` (H6.3b): the token of the cluster's read-only ServiceAccount
+- `k3s_readonly_token`: the token of the cluster's read-only ServiceAccount
   (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
   `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
   daniel-server. It is non-expiring, so rotating it means deleting the ServiceAccount's token
@@ -272,12 +272,12 @@ Examples:
   claude-code host component renders the plaintext `mqtt_agent_password` into
   `/etc/homelab/mqtt-agent.json` on both hosts, so set it in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
-  bouncer since E7 retired the Docker edge and its `dockertraefik` key) and the agent password
+  bouncer) and the agent password
   (`crowdsec_k8s_agent_password`, shared by all four agents and the `crowdsec-verify` machine).
-  Since slice-6 B2 the single LAPI lives in the cluster. Bouncer registration is DECLARATIVE —
+  The single LAPI lives in the cluster. Bouncer registration is DECLARATIVE —
   the engine reads `BOUNCER_KEY_*` from its env rather than running `cscli`. Agent
   registration is not: the LAPI pod's `lapi-register` initContainer runs `cscli machines add`
-  on every pod start, and adds a machine only when it is absent (#5741). It passes no
+  on every pod start, and adds a machine only when it is absent. It passes no
   `--force` and has no update path. A deleted machine comes back only when the engine pod next
   starts.
   Flux owns the `crowdsec`, `traefik` and `authelia` roles, and no local script applies them.
@@ -329,7 +329,7 @@ Examples:
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec
   `config.go` at the release the `crowdsec` role's `Dockerfile.j2` pins. A Traefik pod that rolled onto such a key would
   refuse every request, and the roll is `Recreate`, so no old pod would serve meanwhile.
-  The `traefik-precheck` Job prevents that (#6095, switched on by #6157). It runs after `crowdsec`
+  The `traefik-precheck` Job prevents that. It runs after `crowdsec`
   and before `traefik`, sends the new key to the LAPI, and fails on a 403, so Flux holds
   `traefik` while the old pod serves. Its name changes with the key, so every rotation runs it.
   The `crowdsec-verify` Job cannot prevent it, because it waits on the `traefik` Kustomization
@@ -565,7 +565,7 @@ instance of this discipline, and the history entry shows the retirement variant:
   The conditions above are gates, and they run as one script before the first command below:
   the registry row is still `pinned`, a hand-taken Longhorn snapshot of `authelia-config` is
   younger than two hours, Authelia has an available replica, and this shell is a plain one on
-  daniel-box. The exit code names the first gate that refused (#2216, the shape
+  daniel-box. The exit code names the first gate that refused (the shape
   `docs/recovery/upgrades/k3s-upgrade.md` set); exit 4 from a Claude Code session is the expected reading, and
   the three state gates still print their verdicts before it:
 

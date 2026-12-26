@@ -1,26 +1,9 @@
 # Python Code Organization
 
-How the first-party Python in this repo is laid out, which layout decisions are settled and
-why, and the conventions a new module follows.
-
-This is a reference, not a plan. A 2026-09-04 review of `land_lib`, `monitor-bridge` and
-`gitops_deploy` produced ranked structural findings. The PR that added this page fixed every
-finding the review did not refute, and git history holds the review.
+This page says how the repo's own Python is laid out, which layout decisions are settled and why,
+and what a new module follows.
 
 ## The shape of the code
-
-The census below is the 2026-09-04 review's, and the tree has grown since. Recount before
-quoting a number.
-
-| Measure | Value |
-|---|---|
-| First-party `.py` files | 758 |
-| Lines | 160,395 |
-| Non-test modules | 250 |
-| Test, conftest and `_helper` files | 508 |
-| `__init__.py` files | 0 |
-| Modules with a `sys.path` bootstrap | 232 |
-| Non-test modules over 600 lines | 3 |
 
 Three kinds of Python live here, and they ship by three different mechanisms. The mechanism
 decides what a module may import, so it is the first thing to establish about any file.
@@ -51,15 +34,13 @@ source are recorded so the next reader can check whether the reason still holds.
 dependencies` holds only what the renderer imports at runtime, `pyyaml` and `jinja2`. The
 `lint` group holds the tools that only prek hooks and hand-run commands call: ruff, `pyright`,
 `actionlint-py`, `zizmor` and `mkdocs-material`. The `dev` group holds everything else, which is
-the test deps. No group holds `ansible-core` since H7.56.
-`[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
+the test deps. `[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
 `UV_NO_DEV` and `UV_NO_GROUP=lint`, so a promotion installs those two packages and no tool. A
 dependency that a promote job imports therefore goes in `[project] dependencies`. The four
 `ci.yml` validator jobs (`pr_gates`, `flux_roundtrip`, `host_packages_build` and
 `sops_manifest_type_proof`) set both variables too. Every other job in any workflow that runs
 no prek hook sets `UV_NO_GROUP=lint`. actionlint-py ships no wheel and
-fetches its binary from a GitHub release, so its install failed every job during a release
-outage (#7625). `test_ci_lint_group.py` holds the split. `test_promote_runtime_imports.py` traces every script a `UV_NO_DEV` job runs, in `promote.yml`
+fetches its binary from a GitHub release, so a release outage fails its install. `test_ci_lint_group.py` holds the split. `test_promote_runtime_imports.py` traces every script a `UV_NO_DEV` job runs, in `promote.yml`
 and `ci.yml`, and fails on a third-party import outside that list's closure.
 `uv run pytest` syncs
 the env from `uv.lock` first, and needs [uv installed][uv-install] once. The
@@ -85,14 +66,14 @@ step. pytest's guide "strongly" suggests a `src` layout under the default `prepe
 mode ([pytest good practices][pytest-good]); that advice is knowingly declined here, and the
 unique-basename rule for tests is the price.
 
-Re-examined on 2026-09-28 (#2809) and kept. Packaging `scripts/` as the uv project would retire
+Re-examined on 2026-09-28 and kept. Packaging `scripts/` as the uv project would retire
 the `sys.path` bootstraps and the layout meta-guards, but it would not reach the hosts,
 which have no checkout and no install step.
 
-**HISTORY —** On 2026-11-19 `scripts/` was installed in place
-([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)), so in a venv it no longer runs
-uninstalled, and its modules carry no `sys.path` bootstraps. The role-shipped programs and
-the files a host package or a Job stages still run with no install.
+In a venv, `scripts/` is installed in place
+([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)), and its modules carry no
+`sys.path` bootstraps. The role-shipped programs and the files a host package or a Job stages run
+with no install.
 
 ### PEP 420 namespace packages, no `__init__.py` anywhere
 
@@ -108,8 +89,7 @@ collide at collection.
 beats a namespace portion whatever the `sys.path` order, so a `deploy_tools.py` on the path
 shadows `scripts/deploy_tools/` and every
 `from deploy_tools.deploy_lib.detach_notify import ...` raises `ModuleNotFoundError: 'deploy_tools' is not a package` — for the whole suite, not just for the
-role that added the file. **HISTORY —** that is why the retired deployer kept its boundaries object in
-`deploy_toolbox.py` while the class it held was `DeployTools`.
+role that added the file.
 
 The names at risk are the subdirectories of **every** `pythonpath` root in `pyproject.toml`,
 not `scripts/` alone. `tests` is a root too, so `deploy`, `k8s`, `longhorn`, `repo`,
@@ -151,7 +131,7 @@ into the backup-health reader's install directory, and the dev tools that reach 
 checkout, or set `sys.path[0]` for the pytest run they trace. `scripts-import-their-siblings-dotted` refuses a bare import of a sibling
 module or package. Outside `scripts/`, a module under `tests/` has pytest as its only
 invoker, and `scripts/tests/test_test_module_bootstraps_present.py` refuses an insert there
-that `pythonpath` already supplies (#2061, #2099). Neither covers `k8s/roles/**/files/`;
+that `pythonpath` already supplies. Neither covers `k8s/roles/**/files/`;
 those modules resolve their siblings by bare name from `sys.path[0]`, which is correct by
 construction on the host.
 
@@ -237,8 +217,7 @@ until the last caller moves. The
 `module-families-live-in-a-package` row of `tests/repo/census_rows/test_census_rows_layout.py`
 enforces the rule for a `scripts/` subdirectory and a role's `files/`. Its `allow` names each
 family that stays flat, with the reason. One stays flat by design: the
-`scripts/validate/*_templates.py` checks, each its own prek hook. The retired deployer's
-`gitops_*` modules were the second until #7962 deleted them.
+`scripts/validate/*_templates.py` checks, each its own prek hook.
 
 **I/O behind one injectable object.** Every subprocess, HTTP, git and filesystem boundary a
 program crosses lives in one frozen dataclass whose fields default to the real implementation.
@@ -265,8 +244,7 @@ branch is testable without `gh`, and `monitor-bridge/files/verdicts/` against `c
 states) is a `StrEnum` or `Literal`, so `pyright` catches a typo that a runtime frozenset only
 catches when the branch runs. Reference: `land_lib/outcome.py` (`Verdict`, `CAUSES`),
 `land_lib/tools.py` (`CiVerdict`, the `Classifier` Protocols) and
-`monitor-bridge/files/bridge/types.py` (`Check`, `CheckResult`). Before the 2026-09-04 review the
-tree had 28 dataclasses and no `NamedTuple`, `StrEnum`, `Protocol` or `Literal` at all.
+`monitor-bridge/files/bridge/types.py` (`Check`, `CheckResult`).
 
 **Exit codes are named once.** A program that has an exit contract defines it in one place
 and imports the names at every site that reads a return code.
@@ -362,32 +340,6 @@ erases it.
   `tests/repo/copied_tests_allowlist.txt` and `tests/repo/long_rulings_allowlist.txt` run on one
   harness, `tests/_ratchet.py`, and none records a textual read.
 
-## Why the check rules exist
-
-`.claude/rules/python-layout.md` states the rules a new check meets. These are the incidents
-behind them.
-
-- **A proof it can go red.** `volume-claim`'s short-circuit shipped behind 16 passing tests
-  and a mutation test, then fired for 0 of 25 claims across two full deploys. The bare-boot
-  rule of an image check, deleted since, never caught a real image problem across 11 failures. Both read green
-  throughout.
-- **A named member.** Nine guards broke by globbing an empty set in six consecutive PRs (#838,
-  #846, #852, two in #858, four in the monitor-bridge package move), and the non-vacuity
-  assertion alone caught every one.
-- **A measured transport.** The Pi-detached arm (PR #482) polled glances' container
-  list, which took 4.43s on an idle Pi and then timed out at the 10s
-  `HTTP_TIMEOUT`, where the sibling endpoints answered in 0.03-0.06s. PR #484 reshaped it so the
-  cheap signal decides and the expensive one only explains.
-- **Retirement.** In the 90 days to 2026-09-28 the repo added 889 test files and deleted 62
-  while the service count held near 50. #3023 retired the two tests that pinned the deploy
-  and land skills' copies of their exit codes once both tools printed their own.
-- **Unique basenames.** Two roles' `app.py` failed six tests only in a full run (#2608). The
-  uid validator, then `scripts/validate/grafana_dashboards.py`, hid the filter plugin from
-  `pytest scripts` (#5956), because a `scripts/<dir>` holding a `tests/` counts as an import
-  root too.
-- **Role tests import their own `files/`.** `k8s/conftest.py` added that directory
-  in #3746.
-
 ## Strengths to copy from
 
 - `scripts/deploy_tools/land_lib/tools.py`: one dataclass holding every process
@@ -426,3 +378,20 @@ behind them.
 - pytest: [good integration practices][pytest-good] and [pythonpath and import modes][pytest-path]
 - Python docs: [`sys.path` initialization][syspath], [`__main__`][main-doc], [What's new in 3.14][py314]
 - [Google Python style guide][google], sections 2.2, 3.8 and 3.17
+
+## Why it works this way
+
+`.claude/rules/python-layout.md` states the rules a new check meets. These incidents are behind
+them.
+
+- **A proof it can go red.** A `volume-claim` short-circuit shipped behind 16 passing tests and a
+  mutation test, then fired for 0 of 25 claims across two full deploys.
+- **A named member.** Nine guards broke by globbing an empty set in six consecutive PRs, and the
+  non-vacuity assertion alone caught every one.
+- **A measured transport.** A Pi check polled the glances container list, which took 4.43s on an
+  idle Pi and then timed out at the 10s `HTTP_TIMEOUT`. The cheap signal decides, and the
+  expensive one only explains.
+- **Retirement.** In the 90 days to 2026-09-28 the repo added 889 test files and deleted 62 while
+  the service count held near 50.
+- **Unique basenames.** Two roles' `app.py` failed six tests only in a full run, and a validator
+  once hid a filter plugin of the same name from `pytest scripts`.

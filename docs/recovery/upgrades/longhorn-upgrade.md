@@ -16,7 +16,7 @@ Upstream's own instruction is *"Always back up volumes before upgrading. If anyt
 you can restore the volume using the backup."* With no downgrade path, that is the whole safety net.
 
 Each condition is a stop, not a checklist item. They run as one script, in order, and the exit
-code names the first gate that refused (#2216, the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
+code names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
 ```bash
 uv run python scripts/deploy_tools/runbook_gates.py longhorn-upgrade
@@ -143,13 +143,11 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
 ## Lessons from the ladder
 
 The ladder from v1.7.2 to v1.12.1 is walked, and v1.12.1 to v1.13.0 is the first hop taken
-through Flux (H1.8b). `k3s_longhorn_version` records where it stands. Four lessons carry to the next hop:
+through Flux. `k3s_longhorn_version` records where it stands. Four lessons carry to the next hop:
 
 - **StorageClass parameters are immutable.** Kubernetes forbids updating `parameters` on an
   existing StorageClass, so an apply of the class itself fails when a release adds one (v1.8
-  added `backupTargetName`). Until H1.5a, a task in `roles/setup/k3s/tasks/longhorn.yml` deleted
-  the class when the whole live parameter map differed from the rendered class. That task is gone,
-  and the manager creates the class from the ConfigMap. Step 3 above says what to do when the live
+  added `backupTargetName`). The manager creates the class from the ConfigMap. Step 3 above says what to do when the live
   class differs. Deleting is safe, because parameters are read at provision time only.
 - **The manager manifest and the Settings apply in the same revision.** A removed or renamed
   setting fails to apply after the new version is live (v1.8 moved backup-target configuration
@@ -164,9 +162,9 @@ through Flux (H1.8b). `k3s_longhorn_version` records where it stands. Four lesso
   Kubernetes ≥ v1.34, and v1.13 keeps that floor for its CSI external-provisioner v6.3.0.
   v1.13 also adds the `longhorn-global-manager` Deployment, three replicas with a preferred
   (not required) anti-affinity. The role's `longhorn-global-manager.yaml` patch cuts it to two,
-  one per node, and gives it a memory request (#5968).
+  one per node, and gives it a memory request.
 
-- **The manager DaemonSet rolls one pod at a time** (#6009). Upstream ships
+- **The manager DaemonSet rolls one pod at a time**. Upstream ships
   `maxUnavailable: 100%`, and the role's `longhorn-manager-update-strategy.yaml` patch sets
   `1`. The manager pods serve the admission webhook that every claim's dry run calls. On
   the v1.13.0 hop both pods went down at once, and four claim-holding tags posted `failure`

@@ -214,7 +214,7 @@ the per-volume map and each exclusion's rationale:
    empty PVCs under the same names. Before the first restore, run the gates: both targets
    armed and available, a `BackupVolume` on each (the sync happened), and no backed-up PVC
    name already bound to an empty volume. They run as one script, in order, and the exit code
-   names the first gate that refused (#2216, the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
+   names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
    ```bash
    sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
@@ -722,8 +722,8 @@ auto-salvages them. Accepted: auto-salvage is the designed recovery, and on 2026
 salvaged volume returned to `healthy`.
 The hazard that follows is a weekly shard's missed run, which this section covers.
 
-**The 2026-10-08 measurement (#3892).** Both nodes rebooted on 2026-10-05: daniel-box at 23:55:01,
-daniel-server at 23:59:26. The k3s API stayed down for about 70 h (#3882). The reboot killed
+**The 2026-10-08 measurement.** Both nodes rebooted on 2026-10-05: daniel-box at 23:55:01,
+daniel-server at 23:59:26. The k3s API stayed down for about 70 h. The reboot killed
 every instance-manager process. Instance-manager pods run with `restartPolicy: Never`, and nothing
 could restart them while the API was down. When the API returned at 21:55, longhorn-manager found
 both pods `in phase Failed` and recreated them. It then marked every engine and replica those
@@ -743,7 +743,7 @@ only when its newest backup passed `k3s_longhorn_weekly_backup_max_age_hours` (1
 prowlarr that was 2026-10-09 10:40, 13 h after the skip. A volume in the daily tier recovers on
 the next night's run.
 
-**How the skip surfaces (#3968).** Check 11 of `longhorn-backup-health.sh` reads the logs of each
+**How the skip surfaces.** Check 11 of `longhorn-backup-health.sh` reads the logs of each
 RecurringJob's newest pod on every 10-minute tick. It turns `LonghornBackupHealthFailed` on
 for each skipped volume in the weekly tier that has no backup newer than the skip. Any backup
 clears it, including a seed. Longhorn keeps one pod per RecurringJob, so the evidence lasts until
@@ -791,7 +791,7 @@ sudo .venv/bin/python -B scripts/backup/seed_volume_backup.py --claim <pvc-name>
 
 ## A stale iSCSI session blocks an attach
 
-**The symptom (#5826).** A pod loops in `ContainerCreating`, and Longhorn deletes it about
+**The symptom.** A pod loops in `ContainerCreating`, and Longhorn deletes it about
 every 30 s through `auto-delete-pod-when-volume-detached-unexpectedly`. The pod churn hides the
 cause. The instance-manager on the attaching node logs the decisive line:
 
@@ -804,7 +804,7 @@ kernel. Each one stays in state `FREE` with a `failed` connection. The next time
 attaches on that node, the engine's frontend init tries to log the old session out, gets
 error 32, and exits. On 2026-10-21 the instance-manager that daniel-server replaced at
 2026-10-18T17:48:11Z had left sessions 2 and 14 behind. They blocked Alertmanager's and
-Grafana's volumes when Flux took over observability (#5816).
+Grafana's volumes when Flux took over observability.
 
 **How it surfaces.** The node-exporter DaemonSet's `iscsi-sessions` sidecar writes one
 `homelab_iscsi_session_info` series per session on each k3s node, read from
@@ -874,9 +874,7 @@ against the volume's default target.
 
 **Scheduled since 2026-08-19; nightly and rotating since 2026-08-20.**
 The CronJob `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`,
-script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night, running since
-H2.3e, in place of the root cron and `/usr/local/bin/longhorn-restore-drill.sh` that ran it until
-H2.3d. Each run restores the
+script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night. Each run restores the
 newest backup of ONE volume into a throwaway volume,
 checks the restored filesystem has files and clears a byte floor, then tears everything down. It
 resolves the backup, volume and size from the cluster — the hand-run version pinned all three, and
