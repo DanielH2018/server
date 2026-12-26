@@ -12,12 +12,12 @@ import pytest
 from _ci_conditions import evaluate
 from _helpers import REPO
 from _row_table import tracked
-from _workflow_rows import jobs, load, step_index, steps
+from _workflow_rows import index_of, jobs, load, steps
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import run, write_exec
 
 DRILL = jobs(load(".github/workflows/flux-deletion-drill.yml"))["drill"]
-SCOPE_AT = step_index(DRILL, "scope") or 0
+SCOPE_AT = index_of(DRILL, "scope")
 SCOPE = steps(DRILL)[SCOPE_AT]
 
 # What Flux decides a deletion by: `spec.prune`, `spec.deletionPolicy` and the prune label, and
@@ -63,8 +63,7 @@ def test_every_file_that_decides_a_deletion_is_in_scope_or_excused():
     texts = {p: (REPO / p).read_text() for p in sources if "/tests/" not in p}
     in_scope = set(tracked(*_scope_paths()))
     assert _undrilled_writers(texts, in_scope) == []
-    deciding = set(_undrilled_writers(texts, set())) | NOT_DRILLED.keys()
-    assert "scripts/renderer/renderer_lib/bundle.py" in deciding
+    assert "scripts/renderer/renderer_lib/bundle.py" in _undrilled_writers(texts, set())
     assert {p for p in NOT_DRILLED if not _DECIDES.search(texts[p])} == set()
 
 
