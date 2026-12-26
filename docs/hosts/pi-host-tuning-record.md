@@ -179,8 +179,10 @@ On 2026-11-25 the file times on the card show the sequence. `apt-daily-upgrade` 
 `watchdog.conf(5)`), but only on a host with a mail server, and the Pi has none since the purge
 of postfix. With the load tests off, two tests can still do that: a failed write to
 `/dev/watchdog`, and a file table too full to open `/proc/uptime`. The daemon also logs the
-reason, but `/var/log` is a tmpfs, so the reset usually loses that line. A hung kernel or a dead
-daemon never sent mail. To read the old mail on the Pi, run `sudo tail -20 /var/mail/root`.
+reason, but `/var/log` is a tmpfs and the reset loses it. So `homelab-pi-watchdog-log.service`
+follows the daemon's errors into `/var/lib/pi-health/watchdog.log` on the card, and
+`PiWatchdogFailed` fires for the day after such a reboot. A hung kernel or a dead daemon never
+sent mail. To read the old mail on the Pi, run `sudo tail -20 /var/mail/root`.
 
 A watchdog reboot in the middle of a kernel install can leave the Pi unable to boot. On
 2026-11-24 the install wrote the initial RAM disk image at 05:45 and the boot firmware at

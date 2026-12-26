@@ -8,7 +8,8 @@
 #   verdict the SD-health heartbeat reads. It alerts nothing itself.
 # - homelab-pi-watchdog-health, every 5 minutes: watchdog.service's state, written to
 #   pi-watchdog-health.prom, where PiWatchdogFailed reads it. It reports a stopped daemon and never
-#   starts one.
+#   starts one. For a day after the daemon reboots the board it reports the daemon's reason, which
+#   homelab-pi-watchdog-log keeps on the SD card.
 # - homelab-pi-audit-health, every 5 minutes: auditd.service's state and the time of the last
 #   write to audit.log, written to pi-audit-health.prom, where PiAuditFailed reads it. Its unit
 #   takes the `adm` group to read the log. It reports a suspended auditd and never restarts one.
@@ -44,6 +45,7 @@ files:
   - {src: units/homelab-pi-gz-integrity.timer, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.timer}
   - {src: units/homelab-pi-watchdog-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.service}
   - {src: units/homelab-pi-watchdog-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.timer}
+  - {src: units/homelab-pi-watchdog-log.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-log.service}
   - {src: units/homelab-pi-audit-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.service}
   - {src: units/homelab-pi-audit-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.timer}
   - {src: units/homelab-pi-journal-warnings.service.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.service}
@@ -52,6 +54,7 @@ enable:
   homelab-pi-sd-health.timer: timers.target
   homelab-pi-gz-integrity.timer: timers.target
   homelab-pi-watchdog-health.timer: timers.target
+  homelab-pi-watchdog-log.service: multi-user.target
   homelab-pi-audit-health.timer: timers.target
   homelab-pi-journal-warnings.timer: timers.target
 checks:
@@ -64,7 +67,7 @@ checks:
     timer: homelab-pi-watchdog-health.timer
     on_calendar: "*:0/5"
     own_rule: PiWatchdogFailed
-    about: Watches the watchdog daemon.
+    about: Watches the watchdog daemon. Down means it is stopped, or it rebooted the board in the last day.
   pi-audit-health:
     timer: homelab-pi-audit-health.timer
     on_calendar: "*:0/5"
