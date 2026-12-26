@@ -75,6 +75,8 @@ def deployment(ctx: Context) -> Manifest:
             # floor flags a pin that degrades.
             {"name": "SPEEDTEST_SERVERS", "value": "41671"},
             {"name": "PRUNE_RESULTS_OLDER_THAN", "value": "30"},
+            # The results page alone needs no app login. Authelia still gates the route.
+            {"name": "PUBLIC_DASHBOARD", "value": "true"},
         ],
         "envFrom": [{"secretRef": {"name": NAME}}],
         "volumeMounts": [

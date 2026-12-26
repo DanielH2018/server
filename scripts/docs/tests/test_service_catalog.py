@@ -122,24 +122,10 @@ def test_k8s_route_is_no_route_when_role_has_no_ingressroute(tmp_path):
     assert row.route == "no route (infra role)"
 
 
-def _jellyfin_row(tmp_path):
-    paths = make_repo(tmp_path)
-    write(
-        paths["k8s_roles"] / "jellyfin" / "defaults" / "main.yml",
-        "k8s_autodeploy: true\n",
-    )
-    return next(
-        r
-        for r in service_catalog.build_rows(**catalog_args(paths))
-        if r.name == "jellyfin"
-    )
-
-
-def test_autodeploy_of_a_k8s_entry_names_flux(tmp_path):
-    """The cell names Flux and the `land.sh` gate, with no `owner` key on the entry (H1.9)."""
-    row = _jellyfin_row(tmp_path)
-    assert row.autodeploy.startswith("n/a: applied by Flux, through `promote`")
-    assert "`land.sh`" in row.autodeploy
+def test_the_catalogue_says_once_what_applies_a_change(tmp_path):
+    rows = service_catalog.build_rows(**catalog_args(make_repo(tmp_path)))
+    assert len(rows) > 1
+    assert render_markdown(rows).count("Flux applies") == 1
 
 
 def _placement(pod, kind="Deployment"):
@@ -320,8 +306,8 @@ _ROW = ServiceRow
 
 def test_markdown_has_one_row_per_service():
     rows = [
-        _ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly", "yes"),
-        _ROW("wg-easy", "free", "LAN-direct", "none", "none", "no"),
+        _ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly"),
+        _ROW("wg-easy", "free", "LAN-direct", "none", "none"),
     ]
     out = render_markdown(rows)
     # Count ROWS, not substrings: a route equal to its name puts the same text in two cells.
@@ -331,7 +317,7 @@ def test_markdown_has_one_row_per_service():
 
 
 def test_markdown_and_html_state_each_services_node():
-    rows = [_ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly", "yes")]
+    rows = [_ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly")]
     assert "| Service | Node |" in render_markdown(rows)
     assert "| sonarr | pinned daniel-box |" in render_markdown(rows)
     assert '<td>sonarr</td><td class="muted">pinned daniel-box</td>' in render_html(
@@ -352,10 +338,10 @@ def test_markdown_escapes_pipes_in_values():
     No current value contains one, but route and backup_tier are derived from
     template text and nothing stops one appearing.
     """
-    rows = [_ROW("odd", "pinned daniel-box", "a|b", "authelia", "none", "no")]
+    rows = [_ROW("odd", "pinned daniel-box", "a|b", "authelia", "none")]
     out = render_markdown(rows)
     row_line = next(ln for ln in out.splitlines() if ln.startswith("| odd |"))
-    assert row_line.count("|") == 8, f"pipe count wrong, row split: {row_line}"
+    assert row_line.count("|") == 7, f"pipe count wrong, row split: {row_line}"
 
 
 def test_markdown_counts_unknown_fields():
@@ -364,7 +350,7 @@ def test_markdown_counts_unknown_fields():
     An underivable fact silently rendered as a blank cell is the failure the
     'unknown' convention exists to prevent.
     """
-    rows = [_ROW("x", "pinned daniel-box", "unknown", "authelia", "none", "no")]
+    rows = [_ROW("x", "pinned daniel-box", "unknown", "authelia", "none")]
     out = render_markdown(rows)
     assert "unknown" in out.lower()
 
@@ -372,8 +358,8 @@ def test_markdown_counts_unknown_fields():
 def test_markdown_is_stable_across_calls():
     """Unstable ordering would make the docs-refresh cron commit on every run."""
     rows = [
-        _ROW("b", "pinned daniel-box", "b", "authelia", "none", "no"),
-        _ROW("a", "free", "LAN-direct", "none", "none", "no"),
+        _ROW("b", "pinned daniel-box", "b", "authelia", "none"),
+        _ROW("a", "free", "LAN-direct", "none", "none"),
     ]
     first = render_markdown(rows)
     second = render_markdown(list(reversed(rows)))
@@ -387,9 +373,7 @@ def test_markdown_ends_with_exactly_one_newline():
     hook keeps rewriting fails that commit on every run until someone fixes the
     generator. Canonical output at the source is what stops that.
     """
-    out = render_markdown(
-        [_ROW("a", "pinned daniel-box", "a", "authelia", "none", "no")]
-    )
+    out = render_markdown([_ROW("a", "pinned daniel-box", "a", "authelia", "none")])
     assert out.endswith("\n")
     assert not out.endswith("\n\n")
 

@@ -30,8 +30,8 @@
   signal may spend at most ten on its gaps
   (`scripts/dev/backprop_lib/register.py:SIGNAL_LOOKUPS`). An alert firing now is never
   filed. A finding the operator closed as not planned, accepted or refuted silences every
-  subject its title covers. The updater's hold stops every package install after a failed
-  reconcile until `--clear-hold`.
+  subject its title covers. After a failed reconcile the updater's hold stops every
+  package install but one try at each newer host package.
 - **Required evidence, every run:** one count line per signal in the journal under
   `backprop`, such as `alerts: <n> alert(s) over their weekly episode budget, last 7d; ...`,
   one row per gap with its action, and one line per write naming the issue it created,

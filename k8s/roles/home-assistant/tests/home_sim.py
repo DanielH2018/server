@@ -105,6 +105,7 @@ def run_steps(steps: list, house: House, scope: dict) -> bool:
             for item in _render(step["repeat"]["for_each"], live):
                 scope["repeat"] = SimpleNamespace(item=item)
                 run_steps(step["repeat"]["sequence"], house, scope)
+            scope["repeat"] = live.get("repeat")
         elif "repeat" in step:
             loop = step["repeat"]
             for index in range(1, 100):

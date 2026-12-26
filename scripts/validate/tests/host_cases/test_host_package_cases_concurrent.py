@@ -27,6 +27,7 @@ from validate.validate_lib import (
     case_groups,
     conffile_case,
     disarm_case,
+    hold_case,
     node_package_case,
     node_units_case,
     repos_case,
@@ -38,6 +39,7 @@ MODULES = {
     "disarm": disarm_case,
     "secrets_case": secrets_case,
     "conffile_case": conffile_case,
+    "hold_case": hold_case,
     "repos_case": repos_case,
     "node_package_case": node_package_case,
     "node_units_case": node_units_case,
@@ -151,7 +153,7 @@ def test_a_case_with_no_verdict_passes_the_leg_and_is_counted_last(
     last = capfd.readouterr().err.splitlines()[-1]
     assert (status, last) == (
         0,
-        "[NO VERDICT] 1 no verdict, 12 passed; --all to list the passes: ['bootstrap_age_case']",
+        "[NO VERDICT] 1 no verdict, 13 passed; --all to list the passes: ['bootstrap_age_case']",
     )
 
 
@@ -173,8 +175,8 @@ def test_a_failed_case_is_annotated_and_summarised_and_no_pass_is_listed(
         "status": 1,
         "errors": ["::error title=host package case failed::cold_install"],
         "passes": [],
-        "last": "[FAIL] 1 failed, 12 passed; --all to list the passes: ['cold_install']",
-        "summary": ["1 failed, 12 passed", "", "- failed: cold_install"],
+        "last": "[FAIL] 1 failed, 13 passed; --all to list the passes: ['cold_install']",
+        "summary": ["1 failed, 13 passed", "", "- failed: cold_install"],
     }
 
 
@@ -185,7 +187,7 @@ def test_a_clean_run_ends_with_one_count_line(tmp_path, monkeypatch, capfd):
     err = capfd.readouterr().err.splitlines()
     assert (status, err[-1], [line for line in err if "::error" in line]) == (
         0,
-        "[PASS] 13 passed; --all to list the passes",
+        "[PASS] 14 passed; --all to list the passes",
         [],
     )
 
@@ -198,7 +200,7 @@ def test_the_all_flag_lists_each_passing_case(tmp_path, monkeypatch, capfd):
     passes = {
         line.removeprefix("[PASS] ") for line in err[:-1] if line.startswith("[PASS] ")
     }
-    assert (status, passes, err[-1]) == (0, GROUPS, "[PASS] 13 passed")
+    assert (status, passes, err[-1]) == (0, GROUPS, "[PASS] 14 passed")
 
 
 def test_failures_past_the_annotation_cap_are_counted_in_the_last_annotation(capfd):

@@ -47,8 +47,6 @@ FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
     every node, and a preferred node affinity only prefers. A pod constrained by any other
     node label or affinity reads unknown. A claim a node-local dynamic provisioner would bind
     at run time is not in the render, so such a claim would read as free.
-  - owner. A k8s entry is not Ansible's to deploy, so its Auto-deploy cell names what applies
-    it (`catalog_backup.owner_stance`): Flux through `promote`, gated by `land.sh`.
 
 Run: uv run python scripts/docs/service_catalog.py --out /tmp/service_catalog.html
 Tests: uv run pytest scripts/docs/tests/test_service_catalog.py
@@ -60,7 +58,6 @@ from docs.catalog_lib.catalog_backup import (
     backup_tier,
     claim_index,
     load_longhorn_tier_lists,
-    owner_stance,
 )
 from docs.catalog_lib.catalog_facts import (
     auth_tier,
@@ -102,7 +99,6 @@ def build_rows(
     pv_nodes = local_pv_nodes(k8s_roles / entry["name"] for entry in estate.services)
 
     rows: list[ServiceRow] = []
-    autodeploy = f"n/a: applied by {owner_stance()}"
     for entry in estate.services:
         route = k8s_route(entry, k8s_roles)
         rows.append(
@@ -118,7 +114,6 @@ def build_rows(
                     k8s_roles,
                     claim_classes,
                 ),
-                autodeploy=autodeploy,
             )
         )
     return rows

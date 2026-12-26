@@ -243,6 +243,10 @@
                 "value": {
                   "type": "color-background"
                 }
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 65
               }
             ]
           },
@@ -255,6 +259,10 @@
               {
                 "id": "unit",
                 "value": "s"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 80
               }
             ]
           },
@@ -267,6 +275,10 @@
               {
                 "id": "unit",
                 "value": "s"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 80
               }
             ]
           },
@@ -309,6 +321,34 @@
                     }
                   ]
                 }
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Check"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Host"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 100
               }
             ]
           }
@@ -390,12 +430,12 @@
               "Time": true
             },
             "indexByName": {
-              "Value #A": 2,
-              "Value #B": 3,
-              "Value #C": 4,
-              "Value #D": 5,
-              "check": 1,
-              "origin": 0
+              "Value #A": 1,
+              "Value #B": 4,
+              "Value #C": 5,
+              "Value #D": 2,
+              "check": 0,
+              "origin": 3
             },
             "renameByName": {
               "Value #A": "Verdict",
@@ -793,7 +833,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The version dpkg holds of each installed homelab-* package beyond the host package (homelab_package_installed_info, written by homelab-updater). Compare a package's sha with the builder's published sha: a host whose homelab-tools lags the repository is held or failing, and the landing settles such a host through this series.",
+      "description": "The version dpkg holds of each installed homelab-* package (homelab_package_installed_info, written by homelab-updater). Compare a package's sha with the builder's published sha: a host whose homelab-tools lags the repository is held or failing, and the landing settles such a host through this series.",
       "fieldConfig": {
         "defaults": {
           "custom": {

@@ -31,7 +31,7 @@ Nothing applies it by hand.
 
 | Device / source | HA integration | Key entities |
 |---|---|---|
-| 3× Hue color bulbs (Lamp, Left Light, Right Light) | Zigbee2MQTT | grouped as `light.bedroom_lights` |
+| 3× Hue color bulbs (Lamp, Left Light, Right Light) | Zigbee2MQTT | in the Zigbee group `Bedroom Bulbs`, shown as `light.bedroom_lights` |
 | Hue Tap Dial (RDM002) | Zigbee2MQTT (raw topic `zigbee2mqtt/Tap Dial`) | `sensor.0x001788010f0ccda4_battery` |
 | Aqara FP300 presence sensor | Zigbee2MQTT | `binary_sensor.aqara_fp300_presence` / `_pir_detection`, `sensor.aqara_fp300_{illuminance,temperature,humidity,battery,target_distance}` |
 | Aqara T1 light sensor (GZCGQ11LM) | Zigbee2MQTT (Z2M name `Aqara T1`) | `sensor.aqara_t1_{illuminance,battery,voltage}`, `number.aqara_t1_detection_period` — drives the auto-light lux gate (`< 90` lux) since 2026-09-01 |
@@ -51,7 +51,8 @@ These are **not** captured by `deploy.yml` — they're device/app/UI state:
    (a full HA restart loads them; the deploy does that). `configuration.yaml` declares the
    `adaptive_lighting:` block.
 2. **Zigbee** — pair the bulbs, Tap Dial, and FP300 in the Z2M UI; name them (Lamp / Left Light /
-   Right Light / Tap Dial / Aqara FP300 / Aqara T1). Z2M `availability:` is enabled in the role.
+   Right Light / Tap Dial / Aqara FP300 / Aqara T1). Put the three bulbs in a Z2M group named
+   `Bedroom Bulbs`. Z2M `availability:` is enabled in the role.
    Then re-apply the device settings in the *Zigbee device settings* table of
    [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md).
 3. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs

@@ -152,7 +152,32 @@
           },
           "unit": "percent"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Battery"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Charge"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 80
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -182,8 +207,17 @@
               "Time": true,
               "__name__": true,
               "domain": true,
+              "entity": true,
               "instance": true,
               "job": true
+            },
+            "indexByName": {
+              "Value": 1,
+              "friendly_name": 0
+            },
+            "renameByName": {
+              "Value": "Charge",
+              "friendly_name": "Battery"
             }
           }
         },
@@ -194,7 +228,7 @@
             "sort": [
               {
                 "desc": false,
-                "field": "Value"
+                "field": "Charge"
               }
             ]
           }
@@ -609,6 +643,32 @@
       "datasource": {
         "type": "prometheus",
         "uid": "EGdsQqhVk"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "text",
+            "mode": "fixed"
+          },
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "color": "#4a4d57",
+                  "index": 0,
+                  "text": "off"
+                },
+                "1": {
+                  "color": "blue",
+                  "index": 1,
+                  "text": "on"
+                }
+              },
+              "type": "value"
+            }
+          ]
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,

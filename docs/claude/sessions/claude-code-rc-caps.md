@@ -598,6 +598,9 @@ second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` o
 - **A run over the bound waits.** It prints who holds the slots, and pytest repeats the length of
   the wait in its last lines. prek hides a hook's output, so a hook's wait is also printed on the
   stderr of its `git commit`.
+- **A stuck run ends.** Each process of a run that holds a slot may use two hours of CPU time
+  (`scripts/lib/run_slots.py:CPU_LIMIT_S`). The kernel then ends it with `SIGXCPU`, and the slot
+  opens when the run exits.
 - **The first slot never waits on memory**, so the queue drains even while memory is short.
 - **A replay of four days of session calls put the wait between two bounds.** With two
   unconditional slots, 3-9% of calls waited, 123 s at most. With one, 27-42% waited, 1,357 s at

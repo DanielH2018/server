@@ -1,7 +1,7 @@
 ---
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
-bento_pdf_k8s_image: ghcr.io/alam00000/bentopdf:v2.8.12@sha256:beec9d0e0ccb96e59dbff6d26bd7c954c89c880a8c0be5c85004ecc707736516
+bento_pdf_k8s_image: ghcr.io/alam00000/bentopdf-simple:v2.8.12@sha256:f96da8c4a347880b891d66aa2ebfa6b63f76277dafcfcdfa40c8e6b92c59ef44
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless: RollingUpdate Deployment, no PVC, readinessProbe on the only Deployment, and the

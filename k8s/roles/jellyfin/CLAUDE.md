@@ -130,6 +130,12 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   the `usermod` that applies `PUID`, so jellyfin would run as uid 911. Its database and the
   cast photos on `media-data` belong to uid 1000, and `init-jellyfin-config` re-owns
   `/config/data/plugins` to uid 911, which locks out the installers on the next start.
+- **The pod reaches the internet and DNS, and no private address**, through the `jellyfin-egress`
+  policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  Metadata, artwork, the plugin downloads and Ani-Sync are all on the internet. A Live TV tuner or
+  a plugin that dials a LAN address therefore fails until the policy admits it
+  (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
 - **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into
