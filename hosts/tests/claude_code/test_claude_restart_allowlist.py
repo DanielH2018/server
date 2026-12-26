@@ -271,6 +271,7 @@ def _container(doc: dict) -> dict:
     ],
 )
 def test_a_deployment_a_restart_could_take_down_is_flagged(change) -> None:
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
     assert entry_problems(ENTRY, [("web", "d.yaml.j2", CLEAN)], {}) == []
     assert entry_problems(ENTRY, [("web", "d.yaml.j2", _doc(change))], {})
 

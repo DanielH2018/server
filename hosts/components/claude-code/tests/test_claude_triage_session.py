@@ -39,6 +39,7 @@ def test_a_token_pasted_across_a_wrapped_line_reaches_the_session_whole(
 
 
 def test_the_session_is_diagnose_only_and_capped() -> None:
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     argv = session.build_argv(
         {"CLAUDE_BIN": "claude", "BUDGET_USD": "10", "MAX_TURNS": "60"}, "/s.json"
@@ -113,6 +114,7 @@ def _transcript_run(tmp_path, claude_body: str) -> tuple:
 
 def test_no_session_starts_without_the_published_settings(tmp_path) -> None:
     """A missing publish leaves the session with no deny floor, so claude never starts."""
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
     started = tmp_path / "started"
     config, _ = _transcript_run(tmp_path, f"touch {started}")
     (tmp_path / "published" / "current").unlink()
